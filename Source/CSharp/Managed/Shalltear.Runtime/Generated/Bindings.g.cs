@@ -1270,6 +1270,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> moduleSystemGetNativeHandle;
 	public delegate* unmanaged<ulong*, ulong*, int> moduleSystemGetExecutableImage;
 	public delegate* unmanaged<ulong*, ulong*, int> moduleSystemFindSymbol;
+	public delegate* unmanaged[SuppressGCTransition]<SltString, ulong> moduleThunksGetTable;
+	public delegate* unmanaged[SuppressGCTransition]<SltString, uint> moduleThunksGetCount;
+	public delegate* unmanaged[SuppressGCTransition]<ulong> moduleThunksGetEpoch;
+	public delegate* unmanaged[SuppressGCTransition]<ulong> moduleThunksGetEpochAddress;
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoGetId;
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoSetId;
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoGetName;
@@ -4406,7 +4410,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x6c4528f274674452;
+	internal const ulong LAYOUT_HASH = 0xf7ba3c497b4367c8;
 
 	internal static SltBindings table;
 
