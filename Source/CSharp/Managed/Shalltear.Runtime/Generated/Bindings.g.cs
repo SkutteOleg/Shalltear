@@ -1656,6 +1656,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<SltString, float, float, float, ulong, SltString*, int> probeCallJoin;
 	public delegate* unmanaged<int> probeCallThrow;
 	public delegate* unmanaged<SltString, byte*, int> probeIsExported;
+	public delegate* unmanaged<ulong, SltString, ulong*, int> proceduralAssetsCreateTransient;
+	public delegate* unmanaged<ulong, int> proceduralAssetsDestroyTransient;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetItem;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetPass;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetValue;
@@ -4414,7 +4416,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x409723571172b947;
+	internal const ulong LAYOUT_HASH = 0x60dac6955d6baac5;
 
 	internal static SltBindings table;
 
