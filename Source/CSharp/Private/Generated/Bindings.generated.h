@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x3da374e538823901ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xd05a6791af9cf80dull
+#define SLT_BRIDGE_LAYOUT_HASH 0xc87fdb7d68d0932bull
+#define SLT_BINDINGS_INPUT_DIGEST 0xf4791389f5235557ull
 
 typedef struct SltString SltString;
 
@@ -1708,6 +1708,8 @@ typedef struct SltBindings {
 	int32_t (*probeCallJoin)(SltString left, float middleX, float middleY, float middleZ, uint64_t right, SltString* outResult);
 	int32_t (*probeCallThrow)(void);
 	int32_t (*probeIsExported)(SltString name, uint8_t* outResult);
+	int32_t (*proceduralAssetsCreateTransient)(uint64_t typeHash, SltString name, uint64_t* outResult);
+	int32_t (*proceduralAssetsDestroyTransient)(uint64_t id);
 	int32_t (*proceduralContextGetItem)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetPass)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetValue)(const uint64_t* arguments, uint64_t* results);
