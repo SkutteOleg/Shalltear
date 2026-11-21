@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x60dac6955d6baac5ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x1425df2bfb9ff7dfull
+#define SLT_BRIDGE_LAYOUT_HASH 0xeb02320a1285576bull
+#define SLT_BINDINGS_INPUT_DIGEST 0x7e31c84d6abdd023ull
 
 typedef struct SltString SltString;
 
@@ -1324,6 +1324,10 @@ typedef struct SltBindings {
 	int32_t (*moduleSystemGetNativeHandle)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*moduleSystemGetExecutableImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*moduleSystemFindSymbol)(const uint64_t* arguments, uint64_t* results);
+	uint64_t (*moduleThunksGetTable)(SltString moduleName);
+	uint32_t (*moduleThunksGetCount)(SltString moduleName);
+	uint64_t (*moduleThunksGetEpoch)(void);
+	uint64_t (*moduleThunksGetEpochAddress)(void);
 	int32_t (*monitorInfoGetId)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*monitorInfoSetId)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*monitorInfoGetName)(const uint64_t* arguments, uint64_t* results);
