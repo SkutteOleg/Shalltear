@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
+#include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
 #include "Shalltear/Core/Module/ModuleEvents.h"
@@ -18,11 +19,18 @@ namespace Shalltear {
 		constexpr std::string_view Content = "Data/Content.slpak";
 
 		FileReader reader;
-		if (!reader.OpenContent(Content)) {
-			outError = std::format("installed content '{}' couldn't be opened for reading", Content);
-			return false;
+		if (reader.OpenContent(Content)) {
+			return AssetDatabase::MountPackage(std::move(reader), Content, outError);
 		}
-		return AssetDatabase::MountPackage(std::move(reader), Content, outError);
+		const Path exePath = FileSystem::GetExecutablePath();
+		if (!exePath.ToString().empty() && FileSystem::Exists(exePath)) {
+			str overlayError;
+			if (AssetDatabase::MountPackage(exePath, overlayError)) {
+				return true;
+			}
+		}
+		outError = std::format("installed content '{}' couldn't be opened for reading", Content);
+		return false;
 	}
 
 	void UsePackagedProjectSettings(SettingsPaths& paths) {
