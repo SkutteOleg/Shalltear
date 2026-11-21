@@ -76,6 +76,7 @@ namespace Shalltear {
 		str executableSuffix = ".exe";
 
 		Vector<str> defines;
+		Vector<str> extraConfigureArgs;
 
 		// NAME=VALUE, passed to configure as -D
 		Vector<str> configureDefinitions;
