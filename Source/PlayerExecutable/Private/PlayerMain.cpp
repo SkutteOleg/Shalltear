@@ -47,6 +47,7 @@ namespace Shalltear {
 			bool console = false;
 			bool deviceReport = false;
 			bool logFile = false;
+			bool thirdPartyNotices = false;
 			ScreenLaunch screen;
 		};
 
@@ -63,6 +64,8 @@ namespace Shalltear {
 					options.deviceReport = true;
 				} else if (std::strcmp(argv[i], "--log-file") == 0) {
 					options.logFile = true;
+				} else if (std::strcmp(argv[i], "--third-party-notices") == 0) {
+					options.thirdPartyNotices = true;
 				} else if (std::strcmp(argv[i], "--lose-device") == 0 && i + 1 < argc) {
 					options.loseDeviceFrame = number(argv[++i]);
 				} else if (std::strcmp(argv[i], "--fail-rebuilds") == 0 && i + 1 < argc) {
@@ -261,10 +264,16 @@ namespace Shalltear {
 
 		JobSystem::Initialize();
 		LogInitConfig logConfig;
-		logConfig.createConsole = options.console;
+		if (options.thirdPartyNotices) {
+			logConfig.enableConsoleSink = false;
+			logConfig.enableFileSink = false;
+			logConfig.createConsole = false;
+		} else {
+			logConfig.createConsole = options.console;
 #ifndef NDEBUG
-		logConfig.systemLogOrigins = true;
+			logConfig.systemLogOrigins = true;
 #endif
+		}
 		LogManager::Initialize(logConfig);
 		TypeRegistry::InitializePrimitives();
 		ModuleThunkRegistry::RegisterPendingThunkTables();
@@ -290,7 +299,10 @@ namespace Shalltear {
 			if (!MountStagedContent(mountError)) {
 				SLT_LOG_FATAL("Player", "{}", mountError);
 				exitCode = 1;
+			} else if (options.thirdPartyNotices) {
+				exitCode = PrintThirdPartyNotices(root);
 			} else {
+				UnpackThirdPartyNotices(root);
 				exitCode = RunGame(options);
 			}
 		} catch (const std::exception& e) {
