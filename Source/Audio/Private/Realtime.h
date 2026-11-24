@@ -4,6 +4,7 @@
 #include "Platform/FloatEnvironment.h"
 
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Platform.h"
 #include "Shalltear/Core/Time.h"
 #include "Shalltear/Core/Types.h"
 
@@ -38,7 +39,7 @@ namespace Shalltear {
 				DenormalsFlushed(const DenormalsFlushed&) = delete;
 				DenormalsFlushed& operator=(const DenormalsFlushed&) = delete;
 			private:
-				u32 _saved;
+				u32 _saved = 0;
 			};
 
 			inline bool ReadAt(const FileReader& file, u64 offset, std::span<u8> out) [[clang::nonallocating]] {

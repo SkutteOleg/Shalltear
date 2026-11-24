@@ -10,6 +10,7 @@ namespace Shalltear {
 		Xlib,
 		Wayland,
 		Android,
+		WebCanvas,
 	};
 
 	struct NativeWindowHandle {

@@ -142,6 +142,35 @@
 			"displayName": "Android x64 Release (static)",
 			"binaryDir": "${sourceDir}/build-android-x64-static-release",
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_ANDROID_ABI": "x86_64" }
+		},
+		{
+			"name": "web-toolchain",
+			"hidden": true,
+			"description": "Emscripten wasm32 toolchain from Scripts/fetch_prebuilt.py --web",
+			"generator": "Ninja",
+			"toolchainFile": "${sourceDir}/CMake/Toolchains/Web-wasm32.cmake",
+			"cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+		},
+		{
+			"name": "web-static-debug",
+			"inherits": "web-toolchain",
+			"displayName": "Web Debug (wasm32, single-threaded)",
+			"binaryDir": "${sourceDir}/build-web-debug",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SHALLTEAR_WEB_THREADS": "OFF" }
+		},
+		{
+			"name": "web-static-release",
+			"inherits": "web-toolchain",
+			"displayName": "Web Release (wasm32, single-threaded)",
+			"binaryDir": "${sourceDir}/build-web-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_WEB_THREADS": "OFF" }
+		},
+		{
+			"name": "web-threads-static-release",
+			"inherits": "web-toolchain",
+			"displayName": "Web Release (wasm32, pthreads)",
+			"binaryDir": "${sourceDir}/build-web-threads-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_WEB_THREADS": "ON" }
 		}
 	],
 	"buildPresets": [
@@ -157,7 +186,10 @@
 		{ "name": "android-arm64-static-debug", "configurePreset": "android-arm64-static-debug" },
 		{ "name": "android-arm64-static-release", "configurePreset": "android-arm64-static-release" },
 		{ "name": "android-x64-static-debug", "configurePreset": "android-x64-static-debug" },
-		{ "name": "android-x64-static-release", "configurePreset": "android-x64-static-release" }
+		{ "name": "android-x64-static-release", "configurePreset": "android-x64-static-release" },
+		{ "name": "web-static-debug", "configurePreset": "web-static-debug" },
+		{ "name": "web-static-release", "configurePreset": "web-static-release" },
+		{ "name": "web-threads-static-release", "configurePreset": "web-threads-static-release" }
 	],
 	"testPresets": [
 		{ "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },

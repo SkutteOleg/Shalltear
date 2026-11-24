@@ -19,6 +19,7 @@ namespace {
 		"__APPLE__",
 		"__ANDROID__",
 		"__MINGW32__",
+		"__EMSCRIPTEN__",
 		"SLT_PLATFORM_",
 		"__builtin_ia32_",
 		"__builtin_arm_",
@@ -46,6 +47,7 @@ namespace {
 		"<aaudio/",
 		"<immintrin.h>",
 		"<arm_neon.h>",
+		"<emscripten",
 	};
 
 	constexpr std::string_view DeclaringFiles[] = {
