@@ -177,4 +177,10 @@ namespace Shalltear::Platform {
 		return code;
 	}
 
+	bool RunProcessCapture(const str&, std::span<const str>, str& outOutput, i32& outExitCode) {
+		outOutput.clear();
+		outExitCode = -1;
+		return false;
+	}
+
 } // namespace Shalltear::Platform

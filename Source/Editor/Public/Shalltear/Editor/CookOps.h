@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Types.h"
 
@@ -48,6 +49,7 @@ namespace Shalltear {
 			CookCompression compression = CookCompression::None;
 			// textures imported again for this family through the import cache
 			TextureFamily textureFamily = TextureFamily::Desktop;
+			RHI::ShaderBytecodeFormat shaderFormat = RHI::ShaderBytecodeFormat::Spirv;
 			Vector<str> strings{GetMemoryResource(MemTag::Editor)};
 
 			Vector<PakDocumentSource> documents{GetMemoryResource(MemTag::Editor)};
