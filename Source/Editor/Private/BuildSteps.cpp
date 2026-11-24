@@ -20,6 +20,7 @@
 #include "BuildIcon.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/WebTarget.h"
 
 #include <chrono>
 #include <cstring>
@@ -305,7 +306,9 @@ namespace Shalltear {
 			str commandLine = std::format("{} -S {} -B {} -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE={}", Quote(toolchain.cmake.path),
 										  Quote(sourceDirectory), Quote(context.intermediateDir),
 										  context.configuration);
-			commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
+			if (toolchain.sdkCompilerTarget != WebTarget::Triple) {
+				commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
+			}
 			commandLine += " -DCMAKE_MAKE_PROGRAM=" + Quote(toolchain.ninja.path);
 			// stupid find_package prefers a cached Shalltear_DIR over Shalltear_ROOT
 			commandLine += " -UShalltear_DIR -DShalltear_ROOT=" + Quote(context.sdkRoot);
@@ -578,6 +581,7 @@ namespace Shalltear {
 			desc.shipDebugNames = !ResolvedBool(context, "stripDebugNames");
 			desc.compression = ResolveCompression(ResolvedString(context, "compressionMethod"));
 			desc.textureFamily = context.target ? context.target->GetTextureFamily() : TextureFamily::Desktop;
+			desc.shaderFormat = context.shaderFormat;
 
 			if (context.bootManifest.empty()) {
 				context.AddIssue(BuildIssueSeverity::Error, "",
@@ -781,6 +785,7 @@ namespace Shalltear {
 		Register("compile", BuildPhase::Compile, &CompileStep, nullptr);
 		Register("cook-content", BuildPhase::Stage, &CookContentStep, nullptr);
 		Register("stage-runtime", BuildPhase::Stage, &StageRuntimeStep, nullptr);
+		Register("web-stage", BuildPhase::Stage, &WebTarget::StageStep, nullptr);
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
 		AndroidTarget::RegisterSteps();
 	}
