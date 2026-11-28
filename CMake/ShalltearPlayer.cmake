@@ -14,7 +14,11 @@ function(_shalltear_player_entry_sources OUT_VAR)
 			"  Looked in: ${SHALLTEAR_PLAYER_SOURCE_DIR}")
 	endif()
 
-	set(platformEntry "Platform/Desktop/DesktopEntry.cpp")
+	if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+		set(platformEntry "Platform/Android/AndroidEntry.cpp")
+	else()
+		set(platformEntry "Platform/Desktop/DesktopEntry.cpp")
+	endif()
 	if(NOT EXISTS "${SHALLTEAR_PLAYER_SOURCE_DIR}/${platformEntry}")
 		message(FATAL_ERROR
 			"this SDK does not have '${platformEntry}'.\n"
@@ -185,7 +189,11 @@ function(_shalltear_add_player_impl MODULE_NAME)
 	endif()
 	_shalltear_write_package_umbrellas(${MODULE_NAME} "${playerPackageTargets}")
 
-	add_executable(${playerTarget} ${playerEntrySources} "${playerPackageSource}")
+	if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+		add_library(${playerTarget} SHARED ${playerEntrySources} "${playerPackageSource}")
+	else()
+		add_executable(${playerTarget} ${playerEntrySources} "${playerPackageSource}")
+	endif()
 	if(WIN32)
 		_shalltear_add_player_resources(${playerTarget} "${SHALLTEAR_PLAYER_ICON}")
 	endif()
@@ -233,7 +241,21 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-s>)
 	endif()
 
-	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+		# lib prefix needed by Android's loader
+		set_target_properties(${playerTarget} PROPERTIES OUTPUT_NAME "ShalltearPlayer" PREFIX "lib" SUFFIX ".so")
+		set(playerExports "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/PlayerExports.map")
+		file(GENERATE OUTPUT "${playerExports}" CONTENT "{\n\tglobal: JNI_OnLoad; ShalltearRegisterCoreExtensions;\n\tlocal: *;\n};\n")
+		# no ShalltearRegisterCoreExtensions in a game without extensions
+		target_link_options(${playerTarget} PRIVATE "-Wl,-u,JNI_OnLoad" "-Wl,--version-script=${playerExports}" "-Wl,--undefined-version")
+		set_property(TARGET ${playerTarget} APPEND PROPERTY LINK_DEPENDS "${playerExports}")
+		if(SHALLTEAR_PLAYER_DEBUG_SYMBOLS)
+			add_custom_command(TARGET ${playerTarget} POST_BUILD
+				COMMAND ${CMAKE_OBJCOPY} --only-keep-debug "$<TARGET_FILE:${playerTarget}>" "$<TARGET_FILE:${playerTarget}>.debug"
+				COMMAND ${CMAKE_OBJCOPY} --strip-all "--add-gnu-debuglink=$<TARGET_FILE:${playerTarget}>.debug" "$<TARGET_FILE:${playerTarget}>"
+				VERBATIM)
+		endif()
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		set_target_properties(${playerTarget} PROPERTIES SUFFIX ".${CMAKE_SYSTEM_PROCESSOR}")
 		# looked up by name at boot (BootManifest.cpp)
 		target_link_options(${playerTarget} PRIVATE -static-libstdc++ "-Wl,--export-dynamic-symbol=ShalltearRegisterCoreExtensions")
@@ -268,7 +290,7 @@ function(_shalltear_add_player_impl MODULE_NAME)
 				RUNTIME_OUTPUT_DIRECTORY_${configUpper} "${playerOutput}")
 		endforeach()
 	endif()
-	set_target_properties(${playerTarget} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${playerOutput}")
+	set_target_properties(${playerTarget} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${playerOutput}" LIBRARY_OUTPUT_DIRECTORY "${playerOutput}")
 
 	set_target_properties(${MODULE_NAME} PROPERTIES EXPORT_COMPILE_COMMANDS ON)
 	set_target_properties(${playerTarget} PROPERTIES EXPORT_COMPILE_COMMANDS ON)

@@ -1,0 +1,118 @@
+#pragma once
+
+#include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Types.h"
+
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <vector>
+
+#include <pthread.h>
+
+namespace Shalltear::Android {
+
+	// must match PlayerBridge.java's constants
+	enum class RecordKind : u8 {
+		None = 0,
+		Start = 1,
+		Resume = 2,
+		Pause = 3,
+		Stop = 4,
+		Destroy = 5,
+		Focus = 6,
+		TrimMemory = 7,
+		Configuration = 8,
+		Back = 9,
+		SurfaceCreated = 10,
+		SurfaceChanged = 11,
+		SurfaceDestroyed = 12,
+		ActivityReplaced = 13,
+	};
+
+	struct Record {
+		RecordKind kind = RecordKind::None;
+		i32 value = 0;
+		i32 width = 0;
+		i32 height = 0;
+		// acquired ANativeWindow*, or a replaced activity's global reference
+		void* pointer = nullptr;
+		u64 sequence = 0;
+		bool awaited = false;
+	};
+
+	class EventQueue {
+	public:
+		void Post(const Record& record);
+		// blocks until game thread acknowledges (or has exited)
+		void PostAndWait(const Record& record);
+		size_t Drain(std::vector<Record>& out);
+		bool Wait(f64 timeoutSeconds);
+		void Acknowledge(u64 sequence);
+		void Close();
+	private:
+		std::mutex _mutex;
+		std::condition_variable _posted;
+		std::condition_variable _acknowledged;
+		std::deque<Record> _records;
+		u64 _nextSequence = 1;
+		u64 _lastAcknowledged = 0;
+		bool _closed = false;
+	};
+
+	struct JavaHooks {
+		void (*attachThread)() = nullptr;
+		// game thread's last call (thread detached)
+		void (*gameExited)(int code) = nullptr;
+		void (*finishActivity)() = nullptr;
+		void (*releaseReference)(void* globalReference) = nullptr;
+	};
+
+	struct StartInfo {
+		// global reference, owned by the bridge from here
+		void* activity = nullptr;
+		str filesDirectory;
+		std::vector<str> arguments;
+	};
+
+	using GameEntry = int (*)(int argc, char** argv);
+
+	class Bridge {
+	public:
+		Bridge() = default;
+		~Bridge();
+		Bridge(const Bridge&) = delete;
+		Bridge& operator=(const Bridge&) = delete;
+
+		bool Start(StartInfo&& info, GameEntry entry);
+		bool IsGameRunning() const;
+		bool HasGameStarted() const;
+		// global reference, valid until next Drain on the game thread
+		void* GetActivity() const;
+		EventQueue& GetQueue() { return _queue; }
+
+		void SetHooks(const JavaHooks& hooks);
+		const JavaHooks& GetHooks() const { return _hooks; }
+	private:
+		static void* RunGame(void* bridge);
+
+		EventQueue _queue;
+		JavaHooks _hooks;
+		mutable std::mutex _mutex;
+		void* _activity = nullptr;
+		bool _started = false;
+		bool _running = false;
+		GameEntry _entry = nullptr;
+		std::vector<str> _arguments;
+		pthread_t _game{};
+		bool _joinable = false;
+	};
+
+	Bridge& GetBridge();
+
+	void SetVM(void* javaVM);
+	void* GetVM();
+	void SetAssetManager(void* assetManager);
+	void* GetAssetManager();
+
+} // namespace Shalltear::Android

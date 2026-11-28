@@ -1,0 +1,200 @@
+#include "Platform/Android/AndroidBridge.h"
+
+#include "Platform/Android/AndroidProcess.h"
+#include "Platform/Process.h"
+#include "Platform/Text.h"
+
+#include "Shalltear/Core/Log.h"
+
+#include <format>
+#include <iterator>
+#include <string>
+
+#include <android/asset_manager_jni.h>
+#include <android/native_window_jni.h>
+#include <jni.h>
+
+// defined by each Android image (player library, test package)
+extern "C" int ShalltearPlayerMain(int argc, char** argv);
+
+namespace Shalltear::Android {
+
+	namespace {
+
+		constexpr const char* BRIDGE_CLASS = "dev/shalltear/player/PlayerBridge";
+
+		JavaVM* _vm = nullptr;
+		jclass _playerBridge = nullptr;
+		jmethodID _finish = nullptr;
+		jmethodID _gameExited = nullptr;
+		jobject _assets = nullptr;
+
+		JNIEnv* CurrentEnv() {
+			JNIEnv* env = nullptr;
+			return _vm && _vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK ? env : nullptr;
+		}
+
+		str ToUTF8(JNIEnv* env, jstring text) {
+			if (!text) {
+				return {};
+			}
+			const jsize length = env->GetStringLength(text);
+			const jchar* units = env->GetStringChars(text, nullptr);
+			std::wstring points;
+			points.reserve(static_cast<size_t>(length));
+			for (jsize at = 0; at < length; ++at) {
+				char32_t unit = units[at];
+				if (unit >= 0xD800 && unit < 0xDC00 && at + 1 < length && units[at + 1] >= 0xDC00 && units[at + 1] < 0xE000) {
+					unit = 0x10000 + ((unit - 0xD800) << 10) + (units[at + 1] - 0xDC00);
+					++at;
+				}
+				points.push_back(static_cast<wchar_t>(unit));
+			}
+			env->ReleaseStringChars(text, units);
+			return Platform::WideToUTF8(points);
+		}
+
+		void CallWithActivity(jmethodID method, jint value, bool withValue) {
+			void* activity = GetBridge().GetActivity();
+			if (!_vm || !activity) {
+				return;
+			}
+			JNIEnv* env = CurrentEnv();
+			const bool attached = !env && _vm->AttachCurrentThread(&env, nullptr) == JNI_OK;
+			if (!env) {
+				return;
+			}
+			if (withValue) {
+				env->CallStaticVoidMethod(_playerBridge, method, static_cast<jobject>(activity), value);
+			} else {
+				env->CallStaticVoidMethod(_playerBridge, method, static_cast<jobject>(activity));
+			}
+			if (env->ExceptionCheck()) {
+				env->ExceptionDescribe();
+				env->ExceptionClear();
+			}
+			if (attached) {
+				_vm->DetachCurrentThread();
+			}
+		}
+
+		void AttachThread() {
+			JNIEnv* env = nullptr;
+			JavaVMAttachArgs arguments{JNI_VERSION_1_6, "ShalltearGame", nullptr};
+			_vm->AttachCurrentThread(&env, &arguments);
+		}
+
+		void GameExited(int code) {
+			CallWithActivity(_gameExited, static_cast<jint>(code), true);
+			_vm->DetachCurrentThread();
+		}
+
+		void FinishActivity() {
+			CallWithActivity(_finish, 0, false);
+		}
+
+		void ReleaseReference(void* globalReference) {
+			if (JNIEnv* env = CurrentEnv()) {
+				env->DeleteGlobalRef(static_cast<jobject>(globalReference));
+			}
+		}
+
+		void Post(RecordKind kind, jint value = 0, jint width = 0, jint height = 0, void* pointer = nullptr) {
+			Record record;
+			record.kind = kind;
+			record.value = value;
+			record.width = width;
+			record.height = height;
+			record.pointer = pointer;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeStart(JNIEnv* env, jclass, jobject activity, jobject assets, jstring files, jobjectArray arguments) {
+			if (!_assets && assets) {
+				_assets = env->NewGlobalRef(assets);
+				SetAssetManager(AAssetManager_fromJava(env, _assets));
+			}
+			StartInfo info;
+			info.activity = env->NewGlobalRef(activity);
+			if (!GetBridge().HasGameStarted()) {
+				Platform::SetUserDataDirectory(ToUTF8(env, files));
+				info.arguments.push_back("ShalltearPlayer");
+				const jsize count = arguments ? env->GetArrayLength(arguments) : 0;
+				for (jsize at = 0; at < count; ++at) {
+					jstring argument = static_cast<jstring>(env->GetObjectArrayElement(arguments, at));
+					info.arguments.push_back(ToUTF8(env, argument));
+					env->DeleteLocalRef(argument);
+				}
+			}
+			GetBridge().Start(std::move(info), &ShalltearPlayerMain);
+		}
+
+		void JNICALL NativeLifecycle(JNIEnv*, jclass, jint kind, jint value) {
+			Post(static_cast<RecordKind>(kind), value);
+		}
+
+		void JNICALL NativeSurfaceCreated(JNIEnv* env, jclass, jobject surface) {
+			Post(RecordKind::SurfaceCreated, 0, 0, 0, ANativeWindow_fromSurface(env, surface));
+		}
+
+		void JNICALL NativeSurfaceChanged(JNIEnv* env, jclass, jobject surface, jint format, jint width, jint height) {
+			Post(RecordKind::SurfaceChanged, format, width, height, ANativeWindow_fromSurface(env, surface));
+		}
+
+		void JNICALL NativeSurfaceDestroyed(JNIEnv*, jclass) {
+			Record record;
+			record.kind = RecordKind::SurfaceDestroyed;
+			GetBridge().GetQueue().PostAndWait(record);
+		}
+
+		jint Refuse(JNIEnv* env, const str& message) {
+			if (env->ExceptionCheck()) {
+				env->ExceptionDescribe();
+				env->ExceptionClear();
+			}
+			Platform::WriteSystemLog(LogLevel::Fatal, "[Android] " + message);
+			return JNI_ERR;
+		}
+
+	} // anonymous namespace
+
+} // namespace Shalltear::Android
+
+extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
+	using namespace Shalltear::Android;
+	JNIEnv* env = nullptr;
+	if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+		return JNI_ERR;
+	}
+	jclass local = env->FindClass(BRIDGE_CLASS);
+	if (!local) {
+		return Refuse(env, std::format("{} wasn't found. Package the engine's classes.dex", BRIDGE_CLASS));
+	}
+	_playerBridge = static_cast<jclass>(env->NewGlobalRef(local));
+	env->DeleteLocalRef(local);
+	const JNINativeMethod natives[] = {
+		{"nativeStart", "(Landroid/app/Activity;Landroid/content/res/AssetManager;Ljava/lang/String;[Ljava/lang/String;)V",
+		 reinterpret_cast<void*>(&NativeStart)},
+		{"nativeLifecycle", "(II)V", reinterpret_cast<void*>(&NativeLifecycle)},
+		{"nativeSurfaceCreated", "(Landroid/view/Surface;)V", reinterpret_cast<void*>(&NativeSurfaceCreated)},
+		{"nativeSurfaceChanged", "(Landroid/view/Surface;III)V", reinterpret_cast<void*>(&NativeSurfaceChanged)},
+		{"nativeSurfaceDestroyed", "()V", reinterpret_cast<void*>(&NativeSurfaceDestroyed)},
+	};
+	if (env->RegisterNatives(_playerBridge, natives, static_cast<jint>(std::size(natives))) != JNI_OK) {
+		return Refuse(env, std::format("{} lacks a native method of this engine. Package this engine's classes.dex", BRIDGE_CLASS));
+	}
+	_finish = env->GetStaticMethodID(_playerBridge, "finish", "(Landroid/app/Activity;)V");
+	_gameExited = env->GetStaticMethodID(_playerBridge, "onGameExited", "(Landroid/app/Activity;I)V");
+	if (!_finish || !_gameExited) {
+		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
+	}
+	_vm = vm;
+	SetVM(vm);
+	JavaHooks hooks;
+	hooks.attachThread = &AttachThread;
+	hooks.gameExited = &GameExited;
+	hooks.finishActivity = &FinishActivity;
+	hooks.releaseReference = &ReleaseReference;
+	GetBridge().SetHooks(hooks);
+	return JNI_VERSION_1_6;
+}

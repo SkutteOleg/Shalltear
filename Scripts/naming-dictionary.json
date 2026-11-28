@@ -108,6 +108,7 @@
 		"WinMain",
 		"wWinMain",
 		"DllMain",
+		"JNI_OnLoad",
 		"ShalltearModuleGetApi",
 		"ShalltearRegisterCoreExtensions",
 		"ShalltearRegisterEditorExtensions"
