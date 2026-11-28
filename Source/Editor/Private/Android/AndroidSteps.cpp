@@ -13,6 +13,7 @@
 
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
+#include "Android/AndroidBundle.h"
 #include "Android/AndroidLibraryReader.h"
 #include "Android/AndroidManifest.h"
 #include "Android/AndroidSigning.h"
@@ -43,12 +44,26 @@ namespace Shalltear::AndroidSteps {
 
 		constexpr Density Densities[] = {{"mdpi", 4}, {"hdpi", 6}, {"xhdpi", 8}, {"xxhdpi", 12}, {"xxxhdpi", 16}};
 
+		constexpr u64 BYTES_PER_MB = 1000 * 1000;
+
 		struct Run {
 			const BuildContext* context = nullptr;
 			i64 started = 0;
 			u32 phase = 0;
 			str what;
 			u64 startTicks = 0;
+			str rememberedKeystore;
+		};
+
+		enum class PackagePhase : u32 {
+			Compile,
+			Link,
+			Zip,
+			Bundle,
+			Keystore,
+			Sign,
+			Symbols,
+			Done
 		};
 
 		struct Runs {
@@ -114,6 +129,30 @@ namespace Shalltear::AndroidSteps {
 
 		u32 VersionCode(const BuildContext& context) {
 			return std::max<u32>(context.buildNumber, 1);
+		}
+
+		bool IsBundle(const ResolvedProfile& profile) {
+			return Setting(profile, "packageFormat", "APK") == "AAB";
+		}
+
+		str SymbolsZipPath(const BuildContext& context) {
+			return (fs::path{context.artifactPath}.parent_path() / (context.executableName + "-symbols.zip")).generic_string();
+		}
+
+		str SymbolsFolder(const BuildContext& context) {
+			return context.intermediateDir + "/symbols";
+		}
+
+		PackagePhase PhaseOf(const Run& run) {
+			return static_cast<PackagePhase>(run.phase);
+		}
+
+		void Goto(Run& run, PackagePhase phase) {
+			run.phase = static_cast<u32>(phase);
+		}
+
+		bool IsSignature(std::string_view name) {
+			return name.starts_with("META-INF/") && (name.ends_with(".RSA") || name.ends_with(".EC") || name.ends_with(".DSA"));
 		}
 
 		bool WriteBytes(BuildContext& context, const str& path, std::span<const u8> bytes) {
@@ -313,12 +352,14 @@ namespace Shalltear::AndroidSteps {
 					return BuildStepStatus::Failed;
 				}
 			}
-			if (Setting(profile, "packageFormat", "APK") == "AAB") {
+			if (IsBundle(profile)) {
 				std::error_code ec;
 				const AndroidTools tools = AndroidTools::Locate();
-				if (!fs::is_regular_file(fs::path(tools.bundletool), ec)) {
-					context.AddIssue(BuildIssueSeverity::Error, "packageFormat", std::format("Android tools are missing: bundletool. {}", FetchFix));
-					return BuildStepStatus::Failed;
+				for (const auto& [name, path] : {std::pair<const char*, const str*>{"bundletool", &tools.bundletool}, {"jarsigner", &tools.jarsigner}}) {
+					if (!fs::is_regular_file(fs::path(*path), ec)) {
+						context.AddIssue(BuildIssueSeverity::Error, "packageFormat", std::format("Android tools are missing: {}. {}", name, FetchFix));
+						return BuildStepStatus::Failed;
+					}
 				}
 			}
 			return BuildStepStatus::Succeeded;
@@ -487,23 +528,28 @@ namespace Shalltear::AndroidSteps {
 			if (!Begin(context, run)) {
 				return BuildStepStatus::Failed;
 			}
+			const PackagePhase polledPhase = PhaseOf(run);
+			const str rememberedKeystore = run.rememberedKeystore;
 			const BuildStepStatus polled = Poll(context, run);
+			if (polled == BuildStepStatus::Failed && polledPhase == PackagePhase::Sign && !rememberedKeystore.empty() &&
+				AndroidSigning::ForgetPasswords(rememberedKeystore)) {
+				context.AddIssue(BuildIssueSeverity::Error, "keystorePassword", "the password typed for this keystore didn't open it (now forgotten). Enter it again.");
+			}
 			if (polled != BuildStepStatus::Succeeded) {
 				return polled;
 			}
 			const ResolvedProfile& profile = *context.profile;
 			const AndroidTools tools = AndroidTools::Locate();
+			const bool bundle = IsBundle(profile);
 			const str tree = TreeFolder(context);
 			const str work = WorkFolder(context);
-			const str unsignedPackage = work + "/unsigned.apk";
+			const str unsignedPackage = work + (bundle ? "/unsigned.aab" : "/unsigned.apk");
+			const bool symbols = BoolSetting(profile, "copyDebugSymbols", false);
 			std::error_code ec;
 
 			while (true) {
-				switch (run.phase) {
-				case 0: {
-					if (Setting(profile, "packageFormat", "APK") == "AAB") {
-						return Fail(context, run, "packageFormat", "bundles (AAB) aren't in this build yet. Set packageFormat to APK.");
-					}
+				switch (PhaseOf(run)) {
+				case PackagePhase::Compile: {
 					if (!tools.missing.empty()) {
 						str names;
 						for (const str& name : tools.missing) {
@@ -517,20 +563,24 @@ namespace Shalltear::AndroidSteps {
 					return Launch(context, run, "aapt2 compile",
 								  std::format("{} compile --dir {} -o {}", Quote(tools.aapt2), Quote(tree + "/res"), Quote(work + "/compiled.zip")));
 				}
-				case 1: {
+				case PackagePhase::Link: {
 					const str minimum = Setting(profile, "minimumAPILevel", std::format("{}", tools.minAPI));
-					str command = std::format("{} link --output-to-dir -o {} -I {} --manifest {} --min-sdk-version {} --target-sdk-version {} --version-code {}",
-											  Quote(tools.aapt2), Quote(work + "/linked"), Quote(tools.androidJar), Quote(tree + "/AndroidManifest.xml"),
-											  minimum, tools.targetAPI, VersionCode(context));
+					str command = std::format("{} link {}--output-to-dir -o {} -I {} --manifest {} --min-sdk-version {} --target-sdk-version {} --version-code {}",
+											  Quote(tools.aapt2), bundle ? "--proto-format " : "", Quote(work + "/linked"), Quote(tools.androidJar),
+											  Quote(tree + "/AndroidManifest.xml"), minimum, tools.targetAPI, VersionCode(context));
 					if (!context.version.empty()) {
 						command += " --version-name " + Quote(context.version);
 					}
 					command += " " + Quote(work + "/compiled.zip");
-					return Launch(context, run, "aapt2 link", command);
+					return Launch(context, run, bundle ? "aapt2 link (bundle)" : "aapt2 link", command);
 				}
-				case 2: {
+				case PackagePhase::Zip: {
 					Vector<StagedFile> entries{GetMemoryResource(MemTag::Editor)};
-					CollectPackageEntries(work + "/linked", tree, entries);
+					if (bundle) {
+						CollectModuleEntries(work + "/linked", tree, entries);
+					} else {
+						CollectPackageEntries(work + "/linked", tree, entries);
+					}
 					Vector<ZipSizedEntry> sized{GetMemoryResource(MemTag::Editor)};
 					for (const StagedFile& entry : entries) {
 						sized.push_back(ZipSizedEntry{entry.entry, FileSize(entry.source), entry.alignment});
@@ -539,41 +589,79 @@ namespace Shalltear::AndroidSteps {
 					if (!CheckPackageSize(ZipWriter::MeasureArchive(sized), error)) {
 						return Fail(context, run, "packageFormat", error);
 					}
+					const str output = bundle ? work + "/base.zip" : unsignedPackage;
 					ZipWriter writer;
 					for (const StagedFile& entry : entries) {
 						writer.AddFile(entry.entry, entry.source, entry.alignment);
 					}
-					if (!writer.Finish(unsignedPackage, error)) {
+					if (!writer.Finish(output, error)) {
 						return Fail(context, run, "", error);
 					}
-					context.Log(std::format("zipped {} file(s) into {} ({} B)", writer.GetEntryCount(), unsignedPackage, FileSize(unsignedPackage)));
-					++run.phase;
+					if (bundle && !WriteText(context, work + "/BundleConfig.json", AndroidBundle::RenderConfig())) {
+						run = Run{};
+						return BuildStepStatus::Failed;
+					}
+					context.Log(std::format("zipped {} file(s) into {} ({} B)", writer.GetEntryCount(), output, FileSize(output)));
+					Goto(run, PackagePhase::Bundle);
 					continue;
 				}
-				case 3: {
+				case PackagePhase::Bundle: {
+					if (!bundle) {
+						Goto(run, PackagePhase::Keystore);
+						continue;
+					}
+					Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Editor)};
+					if (symbols) {
+						AndroidBundle::CollectSymbols(SymbolsFolder(context), Architecture(context), files);
+					}
+					const str modules[] = {work + "/base.zip"};
+					return Launch(context, run, "bundletool build-bundle",
+								  AndroidBundle::MakeBuildBundleCommand(tools, modules, work + "/BundleConfig.json", files, unsignedPackage));
+				}
+				case PackagePhase::Keystore: {
 					AndroidSigning::Key key;
 					str error;
 					if (!AndroidSigning::ResolveKey(context.projectRoot, profile, key, error)) {
 						return Fail(context, run, "keystore", error);
 					}
+					if (bundle && key.debug && context.configuration == "Release") {
+						return Fail(context, run, "keystore", "a Release bundle can't use the debug key. Set keystore + keyAlias.");
+					}
 					const AndroidSigning::Command command = key.debug ? AndroidSigning::MakeDebugKeystoreCommand(tools, key) : AndroidSigning::Command{};
 					if (command.commandLine.empty()) {
-						++run.phase;
+						Goto(run, PackagePhase::Sign);
 						continue;
 					}
 					fs::create_directories(fs::path{key.keystore}.parent_path(), ec);
 					context.Log("making this machine's debug key at " + key.keystore);
 					return Launch(context, run, "keytool", command.commandLine, command.variables);
 				}
-				case 4: {
+				case PackagePhase::Sign: {
 					AndroidSigning::Key key;
 					str error;
 					if (!AndroidSigning::ResolveKey(context.projectRoot, profile, key, error)) {
 						return Fail(context, run, "keystore", error);
 					}
+					run.rememberedKeystore =
+						AndroidSigning::GetPasswordSource(context.projectRoot, profile) == AndroidSigning::PasswordSource::Remembered ? key.keystore : str();
 					fs::create_directories(fs::path{context.artifactPath}.parent_path(), ec);
-					const AndroidSigning::Command command = AndroidSigning::MakeSignCommand(tools, key, unsignedPackage, context.artifactPath);
-					return Launch(context, run, key.debug ? "apksigner sign (debug key)" : "apksigner sign", command.commandLine, command.variables);
+					const AndroidSigning::Command command = bundle ? AndroidSigning::MakeBundleSignCommand(tools, key, unsignedPackage, context.artifactPath)
+																   : AndroidSigning::MakeSignCommand(tools, key, unsignedPackage, context.artifactPath);
+					const str tool = bundle ? "jarsigner" : "apksigner sign";
+					return Launch(context, run, key.debug ? tool + " (debug key)" : tool, command.commandLine, command.variables);
+				}
+				case PackagePhase::Symbols: {
+					if (symbols) {
+						Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Editor)};
+						AndroidBundle::CollectSymbols(SymbolsFolder(context), Architecture(context), files);
+						str error;
+						if (!AndroidBundle::WriteSymbolsZip(files, SymbolsZipPath(context), error)) {
+							return Fail(context, run, "copyDebugSymbols", std::format("couldn't write the symbols zip ({})", error));
+						}
+						context.Log(std::format("symbols of {} librar{} in {}", files.size(), files.size() == 1 ? "y" : "ies", SymbolsZipPath(context)));
+					}
+					Goto(run, PackagePhase::Done);
+					continue;
 				}
 				default:
 					context.Log(std::format("signed {} ({} B) in {:.1f} s", context.artifactPath, FileSize(context.artifactPath), SecondsSince(run.startTicks)));
@@ -594,28 +682,47 @@ namespace Shalltear::AndroidSteps {
 			}
 			const AndroidTools tools = AndroidTools::Locate();
 			const str& package = context.artifactPath;
-			switch (run.phase) {
-			case 0:
+			const bool bundle = IsBundle(*context.profile);
+			if (run.phase == 0) {
+				if (bundle) {
+					return Launch(context, run, "bundletool validate", AndroidBundle::MakeValidateCommand(tools, package));
+				}
 				return Launch(context, run, "zipalign -c", std::format("{} -c -P 16 4 {}", Quote(tools.zipalign), Quote(package)));
-			case 1:
+			}
+			if (run.phase == 1 && !bundle) {
 				return Launch(context, run, "apksigner verify", std::format("{} -jar {} verify {}", Quote(tools.java), Quote(tools.apksigner), Quote(package)));
-			default: {
-				Vector<str> problems{GetMemoryResource(MemTag::Editor)};
+			}
+			Vector<str> problems{GetMemoryResource(MemTag::Editor)};
+			if (bundle) {
+				VerifyBundle(package, Architecture(context), problems);
+			} else {
 				VerifyPackage(package, Architecture(context), problems);
-				for (const str& problem : problems) {
-					context.AddIssue(BuildIssueSeverity::Error, "", problem);
-				}
-				if (!problems.empty()) {
-					run = Run{};
-					return BuildStepStatus::Failed;
-				}
-				const str packageName = AndroidTarget::ResolvePackageName(context.projectRoot, *context.profile);
-				BuildProfileOps::RecordVersionCode(context.projectRoot, packageName, VersionCode(context));
-				context.Log(std::format("{} verified (version code {} of {})", package, VersionCode(context), packageName));
+			}
+			for (const str& problem : problems) {
+				context.AddIssue(BuildIssueSeverity::Error, "", problem);
+			}
+			if (!problems.empty()) {
 				run = Run{};
-				return BuildStepStatus::Succeeded;
+				return BuildStepStatus::Failed;
 			}
+			if (bundle) {
+				u64 base = 0;
+				str error;
+				if (AndroidBundle::MeasureModule(package, AndroidBundle::BaseModule, base, error)) {
+					if (const str over = DescribeOverLimit("the base module", base, tools.baseModuleMegabytes); !over.empty()) {
+						context.AddIssue(BuildIssueSeverity::Warning, "", over);
+					}
+				}
+			} else if (context.configuration == "Release") {
+				if (const str over = DescribeOverLimit("this APK", FileSize(package), tools.apkMegabytes); !over.empty()) {
+					context.AddIssue(BuildIssueSeverity::Warning, "packageFormat", over + " Set packageFormat to AAB (Google Play's bundle limit is higher).");
+				}
 			}
+			const str packageName = AndroidTarget::ResolvePackageName(context.projectRoot, *context.profile);
+			BuildProfileOps::RecordVersionCode(context.projectRoot, packageName, VersionCode(context));
+			context.Log(std::format("{} verified (version code {} of {})", package, VersionCode(context), packageName));
+			run = Run{};
+			return BuildStepStatus::Succeeded;
 		}
 
 	} // anonymous namespace
@@ -665,6 +772,37 @@ namespace Shalltear::AndroidSteps {
 			ListFiles(stagedTree, folder, files);
 			for (const str& path : files) {
 				out.push_back(StagedFile{stagedTree + "/" + path, path, path.ends_with(".so") ? LIBRARY_ALIGNMENT : ENTRY_ALIGNMENT});
+			}
+		}
+	}
+
+	void CollectModuleEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out) {
+		out.clear();
+		Vector<str> linked{GetMemoryResource(MemTag::Editor)};
+		ListFiles(linkedFolder, "", linked);
+		auto manifest = std::find(linked.begin(), linked.end(), "AndroidManifest.xml");
+		if (manifest != linked.end()) {
+			out.push_back(StagedFile{linkedFolder + "/AndroidManifest.xml", "manifest/AndroidManifest.xml"});
+			linked.erase(manifest);
+		}
+		for (const str& path : linked) {
+			out.push_back(StagedFile{linkedFolder + "/" + path, path});
+		}
+
+		Vector<str> dex{GetMemoryResource(MemTag::Editor)};
+		ListFiles(stagedTree, "dex", dex);
+		std::erase_if(dex, [](const str& path) { return !IsDexName(fs::path(path).filename().generic_string()); });
+		std::sort(dex.begin(), dex.end(), [](const str& a, const str& b) {
+			return DexNumber(fs::path(a).filename().generic_string()) < DexNumber(fs::path(b).filename().generic_string());
+		});
+		for (const str& path : dex) {
+			out.push_back(StagedFile{stagedTree + "/" + path, "dex/" + fs::path(path).filename().generic_string()});
+		}
+		for (std::string_view folder : {"lib", "assets"}) {
+			Vector<str> files{GetMemoryResource(MemTag::Editor)};
+			ListFiles(stagedTree, folder, files);
+			for (const str& path : files) {
+				out.push_back(StagedFile{stagedTree + "/" + path, path});
 			}
 		}
 	}
@@ -729,6 +867,54 @@ namespace Shalltear::AndroidSteps {
 			}
 			AndroidLibraryReader::Check(entry.name, read, problems);
 		}
+	}
+
+	void VerifyBundle(const str& bundlePath, std::string_view abi, Vector<str>& problems) {
+		ZipReader reader;
+		str error;
+		if (!reader.Open(bundlePath, error)) {
+			problems.push_back(error);
+			return;
+		}
+		const Vector<ZipEntryInfo>& entries = reader.GetEntries();
+		auto has = [&entries](std::string_view name) {
+			return std::any_of(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
+		};
+		const str library = std::format("base/lib/{}/{}", abi, PlayerLibrary);
+		const str content = "base/" + str(PackageEntry);
+		for (std::string_view required : {std::string_view("BundleConfig.pb"), std::string_view("base/manifest/AndroidManifest.xml"),
+										  std::string_view("base/dex/classes.dex"), std::string_view("base/resources.pb"), std::string_view(library),
+										  std::string_view(content)}) {
+			if (!has(required)) {
+				problems.push_back(std::format("'{}' has no '{}'.", bundlePath, required));
+			}
+		}
+		if (!std::any_of(entries.begin(), entries.end(), [](const ZipEntryInfo& entry) { return IsSignature(entry.name); })) {
+			problems.push_back(std::format("'{}' has no JAR signature in META-INF.", bundlePath));
+		}
+		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
+		for (const ZipEntryInfo& entry : entries) {
+			if (!entry.name.starts_with("base/lib/") || !entry.name.ends_with(".so")) {
+				continue;
+			}
+			if (!reader.Read(entry, bytes, error)) {
+				problems.push_back(std::format("couldn't read '{}' from '{}' ({})", entry.name, bundlePath, error));
+				continue;
+			}
+			AndroidLibraryReader::Library read;
+			if (!AndroidLibraryReader::Read(bytes, read, error)) {
+				problems.push_back(std::format("'{}' isn't a library Android can load ({}).", entry.name, error));
+				continue;
+			}
+			AndroidLibraryReader::Check(entry.name, read, problems);
+		}
+	}
+
+	str DescribeOverLimit(std::string_view what, u64 bytes, u32 limitMegabytes) {
+		if (limitMegabytes == 0 || bytes <= static_cast<u64>(limitMegabytes) * BYTES_PER_MB) {
+			return {};
+		}
+		return std::format("{} is about {} MB (Google Play's limit is {} MB).", what, (bytes + BYTES_PER_MB / 2) / BYTES_PER_MB, limitMegabytes);
 	}
 
 	void Register() {

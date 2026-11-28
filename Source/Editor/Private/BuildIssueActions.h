@@ -11,13 +11,21 @@
 
 namespace Shalltear::BuildIssueActions {
 
+	struct Request {
+		UI::Context* context = nullptr;
+		str projectPath;
+		str profile;
+	};
+
+	using RunFn = std::function<void(const Request& request)>;
+
 	struct Action {
 		str label;
-		std::function<void(UI::Context& context)> run;
+		RunFn run;
 	};
 
 	// false when another owner has the id
-	SHALLTEAR_EDITOR_API bool Register(std::string_view id, str label, std::function<void(UI::Context& context)> run, const void* owner);
+	SHALLTEAR_EDITOR_API bool Register(std::string_view id, str label, RunFn run, const void* owner);
 
 	SHALLTEAR_EDITOR_API u32 UnregisterOwnedBy(const void* owner);
 

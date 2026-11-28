@@ -10,6 +10,7 @@
 
 #include "AndroidFakeTools.h"
 #include "ScopedSettingsStore.h"
+#include "Android/AndroidBundle.h"
 #include "Android/AndroidLibraryReader.h"
 #include "Android/AndroidManifest.h"
 #include "Android/AndroidSigning.h"
@@ -23,8 +24,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 
@@ -332,6 +335,145 @@ namespace {
 		}
 	};
 
+	class AndroidBundleToolTest : public AndroidPackageToolTest {
+	protected:
+		bool Run(const str& commandLine, str& output) const {
+			int exitCode = -1;
+			output = Tool(commandLine, exitCode);
+			return exitCode == 0;
+		}
+
+		str Bundle(std::span<const u8> library, bool symbols) {
+			if (!WriteTree()) {
+				return {};
+			}
+			int exitCode = -1;
+			str log = Tool(Q(_tools.aapt2) + " compile --dir " + Q(At("tree/res")) + " -o " + Q(At("compiled.zip")), exitCode);
+			EXPECT_EQ(exitCode, 0) << log;
+			fs::create_directories(_root / "linked");
+			log = Tool(Q(_tools.aapt2) + " link --proto-format --output-to-dir -o " + Q(At("linked")) + " -I " + Q(_tools.androidJar) + " --manifest " +
+						   Q(At("tree/AndroidManifest.xml")) + std::format(" --min-sdk-version {} --target-sdk-version {} --version-code 9 ", _tools.minAPI, _tools.targetAPI) +
+						   Q(At("compiled.zip")),
+					   exitCode);
+			EXPECT_EQ(exitCode, 0) << log;
+			if (exitCode != 0) {
+				return {};
+			}
+			const str bytes(reinterpret_cast<const char*>(library.data()), library.size());
+			WriteFile(_root / "tree" / "lib" / "x86_64" / str(AndroidSteps::PlayerLibrary), bytes);
+			WriteFile(_root / "tree" / "dex" / "classes.dex", "dex\n035");
+			WriteFile(_root / "tree" / str(AndroidSteps::PackageEntry), str(5000, 'c'));
+			Vector<AndroidSteps::StagedFile> entries{GetMemoryResource(MemTag::Debug)};
+			AndroidSteps::CollectModuleEntries(At("linked"), At("tree"), entries);
+			ZipWriter writer;
+			for (const AndroidSteps::StagedFile& entry : entries) {
+				writer.AddFile(entry.entry, entry.source, entry.alignment);
+			}
+			str error;
+			EXPECT_TRUE(writer.Finish(At("base.zip"), error)) << error;
+			WriteFile(_root / "BundleConfig.json", AndroidBundle::RenderConfig());
+
+			Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Debug)};
+			if (symbols) {
+				WriteFile(_root / "symbols" / "x86_64" / str(AndroidSteps::PlayerLibrary), bytes);
+				AndroidBundle::CollectSymbols(At("symbols"), "x86_64", files);
+			}
+			const str modules[] = {At("base.zip")};
+			if (!Run(AndroidBundle::MakeBuildBundleCommand(_tools, modules, At("BundleConfig.json"), files, At("unsigned.aab")), log)) {
+				ADD_FAILURE() << log;
+				return {};
+			}
+			_key = AndroidSigning::MakeDebugKey(At("debug.keystore"));
+			EXPECT_TRUE(RunWith(AndroidSigning::MakeDebugKeystoreCommand(_tools, _key), _root.generic_string()));
+			EXPECT_TRUE(RunWith(AndroidSigning::MakeBundleSignCommand(_tools, _key, At("unsigned.aab"), At("signed.aab")), _root.generic_string()));
+			return At("signed.aab");
+		}
+
+		AndroidSigning::Key _key;
+	};
+
+	struct PhoneBuild {
+		BuildResult result;
+		str logged;
+	};
+
+	BuildProfile PhoneProfile() {
+		BuildProfile profile;
+		profile.name = "Phone";
+		profile.target = str(AndroidTarget::Id);
+		return profile;
+	}
+
+	PhoneBuild BuildPhone(const fs::path& root, const fs::path& receipt, const fs::path& project, const BuildProfile& profile,
+						  std::initializer_list<std::pair<const char*, str>> environment = {}) {
+		PhoneBuild build;
+		const AndroidFakeTools::ScopedToolEnvironment tools;
+		const ScopedUserDataDirectory userData(root / "UserData");
+		const fs::path checkout = root / "checkout";
+		WriteFile(checkout / "CMake" / "Toolchains" / "AndroidVersions.json", AndroidFakeTools::VersionsJSON("1.0"));
+		AndroidFakeTools::WriteLayout(checkout / "External" / "Prebuilt" / "android", "1.0", StandIn());
+		AndroidTools::SetCheckout(checkout.generic_string());
+		EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(project.generic_string(), profile.name), profile));
+
+		Vector<std::pair<str, str>> previous{GetMemoryResource(MemTag::Debug)};
+		for (const auto& [name, value] : environment) {
+			previous.push_back({str(name), TestPlatform::GetEnvironment(name)});
+			TestPlatform::SetEnvironment(name, value);
+		}
+		previous.push_back({str("SLT_TEST_STAND_IN_RECEIPT"), TestPlatform::GetEnvironment("SLT_TEST_STAND_IN_RECEIPT")});
+		TestPlatform::SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", receipt.generic_string());
+
+		Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Debug)};
+		BuildStepRegistry::GetSteps(steps, AndroidTarget::Id);
+		for (const BuildStepDesc& step : steps) {
+			if (step.name != "android-package" && step.name != "build-number") {
+				BuildStepRegistry::Unregister(step.name);
+			}
+		}
+
+		JobSystem::Initialize();
+		LogManager::Initialize({false, false});
+		LogManager::SetGlobalLevel(LogLevel::Trace);
+		auto sink = std::make_shared<LogCapture>();
+		LogManager::AddSink(sink);
+		{
+			BuildPipeline pipeline;
+			BuildRequest request;
+			request.projectPath = project.generic_string();
+			request.profiles.push_back(profile.name);
+			str refusal;
+			EXPECT_TRUE(pipeline.Request(request, refusal)) << refusal;
+			const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+			while (pipeline.IsBusy() && std::chrono::steady_clock::now() < deadline) {
+				pipeline.PumpMainThread();
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+			build.result = pipeline.GetResult();
+		}
+		SLT_LOG_INFO("AndroidSigningTest", "barrier");
+		for (int spin = 0; spin < 2000 && sink->Messages().find("barrier") == str::npos; ++spin) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		build.logged = sink->Messages();
+		LogManager::Terminate();
+		JobSystem::Terminate();
+		for (auto it = previous.rbegin(); it != previous.rend(); ++it) {
+			TestPlatform::SetEnvironment(it->first.c_str(), it->second);
+		}
+		BuildStepRegistry::Shutdown();
+		BuildTargetRegistry::Shutdown();
+		AndroidTools::SetCheckout({});
+		return build;
+	}
+
+	str Issues(const BuildProfileResult& result) {
+		str out = result.reason + "\n";
+		for (const BuildIssue& issue : result.issues) {
+			out += issue.key + ": " + issue.message + "\n";
+		}
+		return out;
+	}
+
 } // anonymous namespace
 
 TEST(AndroidStageTest, EnabledPackagesAddTheirDex) {
@@ -496,70 +638,17 @@ TEST_F(AndroidSigningTest, DebugKeyIsMadeOnce) {
 
 TEST_F(AndroidSigningTest, LogHasNoPassword) {
 	const str store = "pw-logged-Q4m";
-	const AndroidFakeTools::ScopedToolEnvironment environment;
-	const ScopedUserDataDirectory userData(_root / "UserData");
-	const fs::path checkout = _root / "checkout";
-	WriteFile(checkout / "CMake" / "Toolchains" / "AndroidVersions.json", AndroidFakeTools::VersionsJSON("1.0"));
-	AndroidFakeTools::WriteLayout(checkout / "External" / "Prebuilt" / "android", "1.0", StandIn());
-	AndroidTools::SetCheckout(checkout.generic_string());
-
 	const fs::path project = _root / "Game";
 	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
 	WriteFile(project / "release.p12", "store");
-	BuildProfile profile;
-	profile.name = "Phone";
-	profile.target = str(AndroidTarget::Id);
+	BuildProfile profile = PhoneProfile();
 	profile.SetString("keystore", "release.p12");
 	profile.SetString("keyAlias", "upload");
 	profile.SetString("keystorePassword", "${ENV:SLT_TEST_ANDROID_STORE}");
 	profile.SetString("buildNumber", "3");
-	ASSERT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(project.generic_string(), "Phone"), profile));
-
-	const str previousStore = TestPlatform::GetEnvironment("SLT_TEST_ANDROID_STORE");
-	const str previousReceipt = TestPlatform::GetEnvironment("SLT_TEST_STAND_IN_RECEIPT");
-	TestPlatform::SetEnvironment("SLT_TEST_ANDROID_STORE", store);
-	TestPlatform::SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", _receipt.generic_string());
-
-	Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Debug)};
-	BuildStepRegistry::GetSteps(steps, AndroidTarget::Id);
-	for (const BuildStepDesc& step : steps) {
-		if (step.name != "android-package" && step.name != "build-number") {
-			BuildStepRegistry::Unregister(step.name);
-		}
-	}
-
-	JobSystem::Initialize();
-	LogManager::Initialize({false, false});
-	LogManager::SetGlobalLevel(LogLevel::Trace);
-	auto sink = std::make_shared<LogCapture>();
-	LogManager::AddSink(sink);
-	BuildResult result;
-	{
-		BuildPipeline pipeline;
-		BuildRequest request;
-		request.projectPath = project.generic_string();
-		request.profiles.push_back("Phone");
-		str refusal;
-		ASSERT_TRUE(pipeline.Request(request, refusal)) << refusal;
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-		while (pipeline.IsBusy() && std::chrono::steady_clock::now() < deadline) {
-			pipeline.PumpMainThread();
-			std::this_thread::sleep_for(std::chrono::milliseconds(5));
-		}
-		result = pipeline.GetResult();
-	}
-	SLT_LOG_INFO("AndroidSigningTest", "barrier");
-	for (int spin = 0; spin < 2000 && sink->Messages().find("barrier") == str::npos; ++spin) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(1));
-	}
-	const str logged = sink->Messages();
-	LogManager::Terminate();
-	JobSystem::Terminate();
-	TestPlatform::SetEnvironment("SLT_TEST_ANDROID_STORE", previousStore);
-	TestPlatform::SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", previousReceipt);
-	BuildStepRegistry::Shutdown();
-	BuildTargetRegistry::Shutdown();
-	AndroidTools::SetCheckout({});
+	const PhoneBuild build = BuildPhone(_root, _receipt, project, profile, {{"SLT_TEST_ANDROID_STORE", store}});
+	const BuildResult& result = build.result;
+	const str& logged = build.logged;
 
 	ASSERT_EQ(result.profiles.size(), 1u);
 	EXPECT_EQ(result.profiles[0].outcome, BuildOutcome::Succeeded) << result.profiles[0].reason << "\n"
@@ -646,4 +735,202 @@ TEST_F(AndroidPackageToolTest, ForeignDependencyIsRefused) {
 	AndroidSteps::VerifyPackage(package, "x86_64", problems);
 	ASSERT_EQ(problems.size(), 1u) << Joined(problems);
 	EXPECT_EQ(problems[0], "'lib/x86_64/libShalltearPlayer.so' needs 'libxy.so' (not an Android system library).");
+}
+
+TEST(AndroidBundleTest, ModuleHasTheBundleLayout) {
+	const fs::path root = MakeRoot("androidmodule");
+	WriteFile(root / "linked" / "AndroidManifest.xml", "proto");
+	WriteFile(root / "linked" / "resources.pb", "table");
+	WriteFile(root / "linked" / "res" / "mipmap-mdpi" / "ic_launcher.png", "png");
+	WriteFile(root / "tree" / "AndroidManifest.xml", "text");
+	WriteFile(root / "tree" / "dex" / "classes2.dex", "second");
+	WriteFile(root / "tree" / "dex" / "classes.dex", "first");
+	WriteFile(root / "tree" / "lib" / "x86_64" / str(AndroidSteps::PlayerLibrary), "elf");
+	WriteFile(root / "tree" / str(AndroidSteps::PackageEntry), "content");
+	Vector<AndroidSteps::StagedFile> entries{GetMemoryResource(MemTag::Debug)};
+	AndroidSteps::CollectModuleEntries((root / "linked").generic_string(), (root / "tree").generic_string(), entries);
+	Vector<str> names;
+	for (const AndroidSteps::StagedFile& entry : entries) {
+		names.push_back(entry.entry);
+	}
+	const Vector<str> expected = {"manifest/AndroidManifest.xml", "res/mipmap-mdpi/ic_launcher.png", "resources.pb", "dex/classes.dex", "dex/classes2.dex",
+								  "lib/x86_64/libShalltearPlayer.so", "assets/Data/Content.slpak"};
+	EXPECT_EQ(names, expected) << Joined(names);
+	std::error_code ec;
+	fs::remove_all(root, ec);
+}
+
+TEST(AndroidBundleTest, CommandsCarryTheConfigSymbolsAndKey) {
+	const str config = AndroidBundle::RenderConfig();
+	EXPECT_NE(config.find("\"uncompressedGlob\": [\"assets/**\"]"), str::npos) << config;
+	EXPECT_NE(config.find("\"alignment\": \"PAGE_ALIGNMENT_16K\""), str::npos) << config;
+
+	AndroidTools tools;
+	tools.java = "java";
+	tools.bundletool = "bundletool.jar";
+	tools.aapt2 = "aapt2";
+	tools.adb = "adb";
+	const AndroidBundle::SymbolFile symbol{"x86_64", str(AndroidSteps::PlayerLibrary), "symbols/x86_64/libShalltearPlayer.so"};
+	const str modules[] = {"base.zip"};
+	const str build = AndroidBundle::MakeBuildBundleCommand(tools, modules, "BundleConfig.json", {&symbol, 1}, "unsigned.aab");
+	EXPECT_NE(build.find(" build-bundle "), str::npos) << build;
+	EXPECT_NE(build.find("--modules=base.zip"), str::npos) << build;
+	EXPECT_NE(build.find("--config=BundleConfig.json"), str::npos) << build;
+	EXPECT_NE(build.find("--metadata-file=com.android.tools.build.debugsymbols/x86_64/libShalltearPlayer.so.dbg:symbols/x86_64/libShalltearPlayer.so"),
+			  str::npos)
+		<< build;
+
+	const AndroidSigning::Key key = AndroidSigning::MakeDebugKey("debug.keystore");
+	const str universal = AndroidBundle::MakeBuildApksCommand(tools, {"game.aab", "game.apks", "universal", {}}, key);
+	EXPECT_NE(universal.find("--mode=universal"), str::npos) << universal;
+	EXPECT_NE(universal.find("--ks=debug.keystore"), str::npos) << universal;
+	EXPECT_NE(universal.find("--ks-key-alias=androiddebugkey"), str::npos) << universal;
+	EXPECT_EQ(universal.find("--connected-device"), str::npos) << universal;
+	const str device = AndroidBundle::MakeBuildApksCommand(tools, {"game.aab", "game.apks", {}, "emulator-5554"}, key);
+	EXPECT_NE(device.find("--connected-device"), str::npos) << device;
+	EXPECT_NE(device.find("--device-id=emulator-5554"), str::npos) << device;
+	EXPECT_NE(device.find("--adb=adb"), str::npos) << device;
+	const str install = AndroidBundle::MakeInstallApksCommand(tools, "game.apks", "emulator-5554");
+	EXPECT_NE(install.find(" install-apks "), str::npos) << install;
+	EXPECT_NE(install.find("--apks=game.apks"), str::npos) << install;
+	EXPECT_NE(install.find("--adb=adb"), str::npos) << install;
+	EXPECT_NE(install.find("--device-id=emulator-5554"), str::npos) << install;
+}
+
+TEST(AndroidBundleTest, SymbolsZipHasDbgEntries) {
+	const fs::path root = MakeRoot("androidsymbols");
+	WriteFile(root / "symbols" / "x86_64" / str(AndroidSteps::PlayerLibrary), "elf for x86_64");
+	WriteFile(root / "symbols" / "arm64-v8a" / str(AndroidSteps::PlayerLibrary), "elf for arm64");
+	Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Debug)};
+	AndroidBundle::CollectSymbols((root / "symbols").generic_string(), "x86_64", files);
+	ASSERT_EQ(files.size(), 1u);
+	str error;
+	const str zip = (root / "Builds" / "Pocket-symbols.zip").generic_string();
+	ASSERT_TRUE(AndroidBundle::WriteSymbolsZip(files, zip, error)) << error;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(ReadZipDirectory(zip, entries, error)) << error;
+	ASSERT_EQ(entries.size(), 1u);
+	EXPECT_EQ(entries[0].name, "x86_64/libShalltearPlayer.so.dbg");
+	EXPECT_EQ(entries[0].size, 14u);
+	files.clear();
+	EXPECT_FALSE(AndroidBundle::WriteSymbolsZip(files, zip, error));
+	std::error_code ec;
+	fs::remove_all(root, ec);
+}
+
+TEST(AndroidBundleTest, OverLimitIsDescribed) {
+	EXPECT_EQ(AndroidSteps::DescribeOverLimit("this APK", 100'000'000, 100), "");
+	EXPECT_EQ(AndroidSteps::DescribeOverLimit("this APK", 150'400'000, 100), "this APK is about 150 MB (Google Play's limit is 100 MB).");
+	EXPECT_EQ(AndroidSteps::DescribeOverLimit("the base module", 900'000'000, 0), "");
+}
+
+TEST_F(AndroidSigningTest, PromptedPasswordsStayInMemory) {
+	const str store = "pw-typed-W7c";
+	const fs::path project = _root / "Game";
+	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
+	WriteFile(project / "release.p12", "store");
+	BuildProfile profile = PhoneProfile();
+	profile.SetString("keystore", "release.p12");
+	profile.SetString("keyAlias", "upload");
+	profile.SetString("packageFormat", "AAB");
+	profile.SetString("configuration", "Release");
+	profile.SetString("buildNumber", "4");
+	AndroidSigning::RememberPasswords((project / "release.p12").generic_string(), "upload", store, {});
+	const PhoneBuild build = BuildPhone(_root, _receipt, project, profile);
+	AndroidSigning::ForgetAllPasswords();
+
+	ASSERT_EQ(build.result.profiles.size(), 1u);
+	EXPECT_EQ(build.result.profiles[0].outcome, BuildOutcome::Succeeded) << Issues(build.result.profiles[0]) << build.logged;
+	EXPECT_EQ(build.result.profiles[0].outputPath, (project / "Builds" / "Phone" / "PocketGame.aab").generic_string());
+	EXPECT_NE(build.logged.find("jarsigner: "), str::npos) << build.logged;
+	EXPECT_NE(build.logged.find("-storepass:env SLT_SIGN_"), str::npos) << build.logged;
+	EXPECT_EQ(build.logged.find(store), str::npos) << build.logged;
+	const str receipt = ReadFile(_receipt);
+	EXPECT_NE(receipt.find("RUN link --proto-format --output-to-dir"), str::npos) << receipt;
+	EXPECT_NE(receipt.find(" build-bundle "), str::npos) << receipt;
+	EXPECT_NE(receipt.find("-signedjar"), str::npos) << receipt;
+	EXPECT_EQ(receipt.find(store), str::npos) << receipt;
+	std::error_code ec;
+	for (const fs::path& folder : {project, _root / "UserData"}) {
+		for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+			if (it->is_regular_file()) {
+				EXPECT_EQ(ReadFile(it->path()).find(store), str::npos) << it->path().generic_string();
+			}
+		}
+	}
+}
+
+TEST_F(AndroidSigningTest, ReleaseBundleRefusesTheDebugKey) {
+	const fs::path project = _root / "Game";
+	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
+	BuildProfile profile = PhoneProfile();
+	profile.SetString("packageFormat", "AAB");
+	profile.SetString("configuration", "Release");
+	profile.SetString("buildNumber", "5");
+	const PhoneBuild release = BuildPhone(_root, _receipt, project, profile);
+	ASSERT_EQ(release.result.profiles.size(), 1u);
+	EXPECT_EQ(release.result.profiles[0].outcome, BuildOutcome::Failed);
+	EXPECT_NE(Issues(release.result.profiles[0]).find("a Release bundle can't use the debug key"), str::npos) << Issues(release.result.profiles[0]);
+	EXPECT_EQ(ReadFile(_receipt).find("-signedjar"), str::npos);
+
+	std::error_code ec;
+	fs::remove(_receipt, ec);
+	profile.SetString("configuration", "Debug");
+	const PhoneBuild debug = BuildPhone(_root, _receipt, project, profile);
+	ASSERT_EQ(debug.result.profiles.size(), 1u);
+	EXPECT_EQ(debug.result.profiles[0].outcome, BuildOutcome::Succeeded) << Issues(debug.result.profiles[0]) << debug.logged;
+	EXPECT_NE(debug.logged.find("jarsigner (debug key): "), str::npos) << debug.logged;
+}
+
+TEST_F(AndroidBundleToolTest, BundleValidates) {
+	const str bundle = Bundle(Layer(), false);
+	ASSERT_FALSE(bundle.empty());
+	str log;
+	EXPECT_TRUE(Run(AndroidBundle::MakeValidateCommand(_tools, bundle), log)) << log;
+	Vector<str> problems;
+	AndroidSteps::VerifyBundle(bundle, "x86_64", problems);
+	EXPECT_TRUE(problems.empty()) << Joined(problems);
+	problems.clear();
+	AndroidSteps::VerifyBundle(At("unsigned.aab"), "x86_64", problems);
+	ASSERT_EQ(problems.size(), 1u) << Joined(problems);
+	EXPECT_NE(problems[0].find("has no JAR signature"), str::npos) << problems[0];
+}
+
+TEST_F(AndroidBundleToolTest, ConfigAsksFor16KPageAlignment) {
+	const str bundle = Bundle(Layer(), false);
+	ASSERT_FALSE(bundle.empty());
+	str config;
+	ASSERT_TRUE(Run(AndroidBundle::MakeDumpConfigCommand(_tools, bundle), config)) << config;
+	EXPECT_NE(config.find("PAGE_ALIGNMENT_16K"), str::npos) << config;
+	EXPECT_NE(config.find("assets/**"), str::npos) << config;
+}
+
+TEST_F(AndroidBundleToolTest, SymbolsAreInTheMetadata) {
+	const str bundle = Bundle(Layer(), true);
+	ASSERT_FALSE(bundle.empty());
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(bundle, entries, error)) << error;
+	const ZipEntryInfo* found = nullptr;
+	for (const ZipEntryInfo& entry : entries) {
+		if (entry.name == "BUNDLE-METADATA/com.android.tools.build.debugsymbols/x86_64/libShalltearPlayer.so.dbg") {
+			found = &entry;
+		}
+	}
+	ASSERT_NE(found, nullptr);
+	EXPECT_EQ(found->size, Layer().size());
+}
+
+TEST_F(AndroidBundleToolTest, UniversalApkPassesVerify) {
+	const str bundle = Bundle(Layer(), false);
+	ASSERT_FALSE(bundle.empty());
+	str log;
+	ASSERT_TRUE(Run(AndroidBundle::MakeBuildApksCommand(_tools, {bundle, At("game.apks"), "universal", {}}, _key), log)) << log;
+	str error;
+	ASSERT_TRUE(AndroidBundle::ExtractEntry(At("game.apks"), "universal.apk", At("universal.apk"), error)) << error;
+	EXPECT_TRUE(Run(Q(_tools.zipalign) + " -c -P 16 4 " + Q(At("universal.apk")), log)) << log;
+	EXPECT_TRUE(Run(Q(_tools.java) + " -jar " + Q(_tools.apksigner) + " verify " + Q(At("universal.apk")), log)) << log;
+	Vector<str> problems;
+	AndroidSteps::VerifyPackage(At("universal.apk"), "x86_64", problems);
+	EXPECT_TRUE(problems.empty()) << Joined(problems);
 }

@@ -1200,9 +1200,9 @@ namespace Shalltear {
 			context.SetStyle(text, textStyle);
 			if (const BuildIssueActions::Action* action = BuildIssueActions::Find(issue.action)) {
 				UI::Context* contextPtr = &context;
-				Button(context, row, action->label, [contextPtr, id = issue.action]() {
+				Button(context, row, action->label, [contextPtr, id = issue.action, project = _projectPath, profile = issue.profile]() {
 					if (const BuildIssueActions::Action* found = BuildIssueActions::Find(id)) {
-						found->run(*contextPtr);
+						found->run(BuildIssueActions::Request{contextPtr, project, profile});
 					}
 				});
 			}

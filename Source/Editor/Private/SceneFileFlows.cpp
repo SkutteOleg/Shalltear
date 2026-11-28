@@ -299,6 +299,66 @@ namespace Shalltear::SceneFileFlows {
 		return card;
 	}
 
+	UI::ElementHandle OpenFormPopup(UI::Context& context, str title, std::span<const FormField> fields, str acceptLabel,
+									std::function<str(std::span<const str> values)> onAccept) {
+		UI::ElementHandle card = BeginPopupCard(context);
+		AddPopupTitle(context, card, title);
+		const f32 rowFont = EditorTheme::GetMetric(EditorTheme::MetricToken::FontRow);
+		auto inputs = std::make_shared<Vector<UI::ElementHandle>>(GetMemoryResource(MemTag::Editor));
+		for (const FormField& field : fields) {
+			UI::ElementHandle label = context.CreateElement();
+			context.AppendChild(card, label);
+			UI::Style labelStyle;
+			labelStyle.margin = {0.0f, 6.0f, 0.0f, 2.0f};
+			context.SetStyle(label, labelStyle);
+			context.SetText(label, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody), TextDim(), field.label);
+
+			UI::Widgets::TextFieldDesc desc;
+			desc.text = field.text;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = rowFont;
+			desc.kind = field.kind;
+			inputs->push_back(UI::Widgets::TextField(context, card, desc));
+		}
+		UI::ElementHandle error = context.CreateElement();
+		context.AppendChild(card, error);
+		UI::Style errorStyle;
+		errorStyle.margin = {0.0f, 8.0f, 0.0f, 0.0f};
+		context.SetStyle(error, errorStyle);
+		context.SetText(error, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody),
+						EditorTheme::GetColor(EditorTheme::ColorToken::StatusError), "");
+
+		UI::ElementHandle buttons = AddButtonRow(context, card);
+		AddPopupButton(context, buttons, card, "Cancel", {});
+		UI::Context* contextPtr = &context;
+		UI::Widgets::ButtonDesc accept;
+		accept.label = acceptLabel;
+		accept.font = UISystem::GetDefaultFont();
+		accept.fontSizePx = rowFont;
+		accept.defaultForPopup = card;
+		accept.onClick = [contextPtr, card, error, inputs, onAccept = std::move(onAccept)]() {
+			Vector<str> values{GetMemoryResource(MemTag::Editor)};
+			for (UI::ElementHandle input : *inputs) {
+				values.push_back(contextPtr->GetTextString(input));
+			}
+			const str problem = onAccept ? onAccept(values) : str();
+			if (!problem.empty()) {
+				contextPtr->SetTextString(error, problem);
+				return;
+			}
+			contextPtr->ClosePopup(card);
+		};
+		UI::ElementHandle acceptButton = UI::Widgets::Button(context, buttons, accept);
+		UI::Style acceptStyle = context.GetStyle(acceptButton);
+		acceptStyle.margin = {6.0f, 0.0f, 0.0f, 0.0f};
+		context.SetStyle(acceptButton, acceptStyle);
+		context.OpenPopup(card, {}, DIALOG_FLAGS);
+		if (!inputs->empty()) {
+			context.SetFocus(inputs->front());
+		}
+		return card;
+	}
+
 	void ConfirmUnsavedThen(UI::Context& context, std::function<void()> proceed) {
 		bool scenes = EditorSceneOps::AnyDirty();
 		bool assets = EditorAssetOps::AnyDirty();

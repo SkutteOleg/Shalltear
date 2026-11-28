@@ -61,7 +61,10 @@ namespace Shalltear::AndroidFakeTools {
 		const std::filesystem::path jdk = root / "jdk" / required;
 		Tool(jdk / "bin" / ("java" + exe), standIn);
 		Tool(jdk / "bin" / ("keytool" + exe), standIn);
+		Tool(jdk / "bin" / ("jarsigner" + exe), standIn);
 		Touch(jdk / ".fetched", required);
+		Touch(root / "bundletool" / ("bundletool-all-" + required + ".jar"));
+		Touch(root / "bundletool" / ".fetched", required);
 		const std::filesystem::path ndk = root / "ndk" / required;
 		Touch(ndk / "toolchains" / "llvm" / "prebuilt" / HostTag() / "sysroot" / "usr" / "include" / "android" / "api-level.h");
 		Touch(ndk / ".fetched", required);

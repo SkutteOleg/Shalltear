@@ -361,6 +361,10 @@ namespace Shalltear::AndroidToolchain {
 		out.platformAPI = static_cast<i32>(Child(platform, "api").AsNumber());
 		out.platformRevision = static_cast<i32>(Child(platform, "revision").AsNumber());
 		out.jdkLine = static_cast<i32>(Child(versions["jdk"], "line").AsNumber());
+		const JSONValue limits = versions["limits"];
+		out.apkMegabytes = static_cast<u32>(Child(limits, "apkMegabytes").AsNumber());
+		out.baseModuleMegabytes = static_cast<u32>(Child(limits, "baseModuleMegabytes").AsNumber());
+		out.assetPackMegabytes = static_cast<u32>(Child(limits, "assetPackMegabytes").AsNumber());
 		str platformVersion;
 		const bool complete = hosted("ndk", out.ndkVersion, out.ndk) && hosted("buildTools", out.buildToolsVersion, out.buildTools) &&
 							  hosted("platformTools", out.platformToolsVersion, out.platformTools) && ReadArchive(platform, out.platform) &&
@@ -522,6 +526,9 @@ namespace Shalltear::AndroidToolchain {
 	void FillTools(const Versions& versions, const Discovery& discovery, AndroidTools& tools) {
 		tools.minAPI = versions.minAPI;
 		tools.targetAPI = versions.targetAPI;
+		tools.apkMegabytes = versions.apkMegabytes;
+		tools.baseModuleMegabytes = versions.baseModuleMegabytes;
+		tools.assetPackMegabytes = versions.assetPackMegabytes;
 		const str exe = Exe();
 		const str buildTools = discovery.Get(Component::BuildTools).folder;
 		tools.aapt2 = buildTools + "/aapt2" + exe;
@@ -532,6 +539,7 @@ namespace Shalltear::AndroidToolchain {
 		const str jdk = discovery.Get(Component::JDK).folder;
 		tools.java = jdk + "/bin/java" + exe;
 		tools.keytool = jdk + "/bin/keytool" + exe;
+		tools.jarsigner = jdk + "/bin/jarsigner" + exe;
 		tools.bundletool = discovery.Get(Component::Bundletool).folder + "/bundletool-all-" + versions.bundletoolVersion + ".jar";
 		tools.adb = discovery.Get(Component::PlatformTools).folder + "/adb" + exe;
 		tools.validationLayer = discovery.Get(Component::ValidationLayer).folder;

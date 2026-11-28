@@ -22,6 +22,7 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/CookOps.h"
 #include "Shalltear/Editor/CppToolchain.h"
@@ -32,6 +33,8 @@
 
 #include "ScopedSettingsStore.h"
 #include "StaleSDK.h"
+#include "Android/AndroidKeystore.h"
+#include "Android/AndroidSigning.h"
 #include "Android/AndroidSteps.h"
 #include "Targets/AndroidTarget.h"
 #include "ZipWriter.h"
@@ -54,6 +57,7 @@ namespace {
 
 	constexpr f64 COMPILE_TIMEOUT_SECONDS = 300.0;
 	constexpr f64 BUILD_TIMEOUT_SECONDS = 600.0;
+	constexpr const char* ANDROID_UPLOAD_PASSWORD = "pw-upload-5Rz";
 
 	constexpr const char* PLAYER_MARKER = "SHALLTEAR_PLAYER_PROBE";
 
@@ -578,6 +582,62 @@ void PotionDrinker::OnEnable() {
 			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Phone"), profile));
 			build.log = RunCommand("\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Phone", build.exitCode);
 			build.package = build.project / "Builds" / "Phone" / "PocketProbe.apk";
+			return build;
+		}
+
+		const AndroidPlayerBuild& BuildAndroidBundle() const {
+			static AndroidPlayerBuild build;
+			if (build.attempted) {
+				return build;
+			}
+			build.attempted = true;
+			const AndroidPlayerBuild& apk = BuildAndroidPlayer();
+			if (!apk.skip.empty()) {
+				build.skip = apk.skip;
+				return build;
+			}
+			const AndroidTools tools = AndroidTools::Locate();
+			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			build.project = std::filesystem::temp_directory_path() / ("shalltear_android_bundle_" + std::to_string(stamp)) / "PocketBundle";
+			std::filesystem::create_directories(build.project / "Assets");
+			Config projectFile;
+			projectFile.SetString("Project", "name", "PocketBundle");
+			EXPECT_TRUE(projectFile.Save(Path(build.project.generic_string() + "/Project.ini")));
+
+			AndroidKeystore::CreateDesc key;
+			key.keystore = (build.project / "upload.p12").generic_string();
+			key.alias = "upload";
+			key.password = ANDROID_UPLOAD_PASSWORD;
+			key.ownerName = "Pocket Bundle";
+			const AndroidSigning::Command create = AndroidKeystore::MakeCreateCommand(tools, key);
+			ChildProcess child;
+			EXPECT_TRUE(child.Start(create.commandLine, build.project.generic_string(), create.variables));
+			i32 created = -1;
+			const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+			while (!child.TryFinish(created) && std::chrono::steady_clock::now() < deadline) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			EXPECT_EQ(created, 0);
+
+			BuildProfile profile;
+			profile.name = "Store";
+			profile.target = str(AndroidTarget::Id);
+			profile.SetList("scenes", Vector<str>{});
+			profile.SetString("configuration", "Release");
+			profile.SetString("architecture", "x86_64");
+			profile.SetString("packageName", "com.shalltear.pocketbundle");
+			profile.SetString("packageFormat", "AAB");
+			profile.SetString("buildNumber", "7");
+			profile.SetString("copyDebugSymbols", "true");
+			profile.SetString("keystore", "upload.p12");
+			profile.SetString("keyAlias", "upload");
+			profile.SetString("keystorePassword", "${ENV:SLT_TEST_UPLOAD_PASSWORD}");
+			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Store"), profile));
+			const str previous = TestPlatform::GetEnvironment("SLT_TEST_UPLOAD_PASSWORD");
+			TestPlatform::SetEnvironment("SLT_TEST_UPLOAD_PASSWORD", ANDROID_UPLOAD_PASSWORD);
+			build.log = RunCommand("\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Store", build.exitCode);
+			TestPlatform::SetEnvironment("SLT_TEST_UPLOAD_PASSWORD", previous);
+			build.package = build.project / "Builds" / "Store" / "PocketBundle.aab";
 			return build;
 		}
 	private:
@@ -2066,4 +2126,35 @@ TEST_F(PlayerBuildIntegrationTest, AndroidManifestPrintsTheMinimumAPI) {
 	EXPECT_NE(badging.find(std::format("targetSdkVersion:'{}'", tools.targetAPI)), str::npos) << badging;
 	EXPECT_NE(badging.find("uses-feature: name='android.hardware.vulkan.version' version='4206592'"), str::npos) << badging;
 	EXPECT_NE(badging.find("launchable-activity: name='dev.shalltear.player.PlayerActivity'"), str::npos) << badging;
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidBundleHasItsModules) {
+	const auto& build = BuildAndroidBundle();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	ASSERT_TRUE(std::filesystem::is_regular_file(build.package)) << build.log;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	auto has = [&entries](std::string_view name) {
+		return std::any_of(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
+	};
+	for (const char* name : {"BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/resources.pb", "base/dex/classes.dex",
+							 "base/lib/x86_64/libShalltearPlayer.so", "base/assets/Data/Content.slpak",
+							 "BUNDLE-METADATA/com.android.tools.build.debugsymbols/x86_64/libShalltearPlayer.so.dbg"}) {
+		EXPECT_TRUE(has(name)) << name;
+	}
+	EXPECT_TRUE(std::any_of(entries.begin(), entries.end(), [](const ZipEntryInfo& entry) {
+		return entry.name.starts_with("META-INF/") && entry.name.ends_with(".RSA");
+	}));
+	EXPECT_NE(build.log.find("bundletool validate"), str::npos) << build.log;
+	EXPECT_NE(build.log.find("verified (version code 7 of com.shalltear.pocketbundle)"), str::npos) << build.log;
+	EXPECT_EQ(build.log.find(ANDROID_UPLOAD_PASSWORD), str::npos) << build.log;
+
+	Vector<ZipEntryInfo> symbols{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(ReadZipDirectory((build.project / "Builds" / "Store" / "PocketBundle-symbols.zip").generic_string(), symbols, error)) << error;
+	ASSERT_EQ(symbols.size(), 1u);
+	EXPECT_EQ(symbols[0].name, "x86_64/libShalltearPlayer.so.dbg");
 }

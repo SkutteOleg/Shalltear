@@ -29,6 +29,7 @@
 #include "Shalltear/Editor/ChildProcess.h"
 #include "EditorApplication.h"
 #include "EditorGrid.h"
+#include "Android/AndroidKeyFlow.h"
 #include "Android/AndroidToolsFlow.h"
 
 #include <cstring>
@@ -130,6 +131,7 @@ namespace Shalltear {
 		Shalltear::Settings::Terminate();
 		Shalltear::EditorIcons::Shutdown();
 		Shalltear::AndroidToolsFlow::Shutdown();
+		Shalltear::AndroidKeyFlow::Shutdown();
 		Shalltear::ComponentMenu::Shutdown();
 		Shalltear::AuthoringDefaults::Shutdown();
 		Shalltear::EditorFonts::Shutdown();

@@ -11,7 +11,10 @@
 #include "BuildIcon.h"
 #include "BuildIssueActions.h"
 #include "Platform/EditorPlatform.h"
+#include "Android/AndroidKeyFlow.h"
+#include "Android/AndroidKeystore.h"
 #include "Android/AndroidManifest.h"
+#include "Android/AndroidSigning.h"
 #include "Android/AndroidSteps.h"
 #include "Android/AndroidToolchain.h"
 #include "Android/AndroidToolsFlow.h"
@@ -339,9 +342,35 @@ namespace Shalltear {
 		}
 
 		const str keystore = Setting(profile, "keystore");
+		const bool bundle = Setting(profile, "packageFormat", "APK") == "AAB";
+		const bool batch = AndroidToolchain::IsBatchMode();
+		const str keystorePath = AndroidSigning::GetKeystorePath(projectPath, profile);
 		std::error_code ec;
-		if (!keystore.empty() && !fs::is_regular_file(fs::path(ProjectRelative(projectPath, keystore)), ec)) {
+		if (!keystore.empty() && !fs::is_regular_file(fs::path(keystorePath), ec)) {
 			AddIssue(out, BuildIssueSeverity::Error, profile.name, "keystore", std::format("keystore '{}' was not found.", keystore));
+		} else if (!keystore.empty()) {
+			const str alias = Setting(profile, "keyAlias");
+			AndroidKeystore::Contents contents;
+			str error;
+			if (alias.empty()) {
+				AddIssue(out, BuildIssueSeverity::Error, profile.name, "keyAlias", std::format("keystore '{}' needs keyAlias.", keystore));
+			} else if (AndroidKeystore::ReadAliasesFromFile(keystorePath, contents, error) && contents.complete && !AndroidKeystore::HasAlias(contents, alias)) {
+				str names;
+				for (const str& name : contents.aliases) {
+					names += (names.empty() ? "" : ", ") + name;
+				}
+				AddIssue(out, BuildIssueSeverity::Error, profile.name, "keyAlias",
+						 std::format("keystore '{}' has no key '{}' ({}).", keystore, alias, names.empty() ? str("it has no key") : "it has " + names));
+			}
+			if (RawSetting(profile, "keystorePassword").empty()) {
+				if (batch) {
+					AddIssue(out, BuildIssueSeverity::Error, profile.name, "keystorePassword",
+							 std::format("keystore '{}' needs keystorePassword set to ${{ENV:NAME}} in a batch build.", keystore));
+				} else if (AndroidSigning::GetPasswordSource(projectPath, profile) == AndroidSigning::PasswordSource::Missing) {
+					AddIssue(out, BuildIssueSeverity::Error, profile.name, "keystorePassword", std::format("keystore '{}' needs its password.", keystore));
+					out.back().action = str(AndroidKeyFlow::EnterPasswordAction);
+				}
+			}
 		}
 		for (const char* key : {"keystorePassword", "keyPassword"}) {
 			const str raw = RawSetting(profile, key);
@@ -350,8 +379,20 @@ namespace Shalltear {
 						 std::format("'{}' must be ${{ENV:NAME}} (or empty to be asked at build).", key));
 			}
 		}
-		if (release && keystore.empty() && Setting(profile, "packageFormat", "APK") == "AAB") {
-			AddIssue(out, BuildIssueSeverity::Error, profile.name, "keystore", "a Release bundle can't use the debug key. Set keystore + keyAlias.");
+		if (release && keystore.empty()) {
+			if (bundle) {
+				AddIssue(out, BuildIssueSeverity::Error, profile.name, "keystore", "a Release bundle can't use the debug key. Set keystore + keyAlias.");
+			} else {
+				AddIssue(out, BuildIssueSeverity::Warning, profile.name, "keystore",
+						 "a Release APK signed with this machine's debug key can't go to a store. Set keystore + keyAlias.");
+			}
+			if (!batch) {
+				out.back().action = str(AndroidKeyFlow::CreateKeystoreAction);
+			}
+		}
+		if (release && !bundle) {
+			AddIssue(out, BuildIssueSeverity::Warning, profile.name, "packageFormat",
+					 "Google Play needs a bundle for a new game. Set packageFormat to AAB to publish there.");
 		}
 
 		const str level = Setting(profile, "minimumAPILevel");
@@ -419,7 +460,16 @@ namespace Shalltear {
 	}
 
 	void AndroidTarget::RegisterIssueActions() {
-		BuildIssueActions::Register(AndroidToolchain::FetchToolsAction, "Fetch Android Tools", [](UI::Context& context) { AndroidToolsFlow::Begin(context); }, nullptr);
+		BuildIssueActions::Register(
+			AndroidToolchain::FetchToolsAction, "Fetch Android Tools",
+			[](const BuildIssueActions::Request& request) {
+				if (request.context) {
+					AndroidToolsFlow::Begin(*request.context);
+				}
+			},
+			nullptr);
+		BuildIssueActions::Register(AndroidKeyFlow::EnterPasswordAction, "Enter Password", &AndroidKeyFlow::AskPassword, nullptr);
+		BuildIssueActions::Register(AndroidKeyFlow::CreateKeystoreAction, "Create Keystore", &AndroidKeyFlow::AskNewKeystore, nullptr);
 	}
 
 } // namespace Shalltear

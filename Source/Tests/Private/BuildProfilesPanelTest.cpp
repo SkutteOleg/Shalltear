@@ -435,8 +435,11 @@ TEST_F(BuildProfilesPanelFixture, IssueActionRunsFromItsButton) {
 	} registrations{&owner};
 	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
 	u32 runs = 0;
-	ASSERT_TRUE(BuildIssueActions::Register("probe-fetch", "Fetch Probe Tools", [&runs](UI::Context&) { ++runs; }, &owner));
-	EXPECT_FALSE(BuildIssueActions::Register("probe-fetch", "Taken", [](UI::Context&) {}, &target));
+	BuildIssueActions::Request seen;
+	ASSERT_TRUE(BuildIssueActions::Register("probe-fetch", "Fetch Probe Tools", [&runs, &seen](const BuildIssueActions::Request& request) {
+												++runs;
+												seen = request; }, &owner));
+	EXPECT_FALSE(BuildIssueActions::Register("probe-fetch", "Taken", [](const BuildIssueActions::Request&) {}, &target));
 	BuildProfile profile;
 	profile.target = "ActionProbe";
 	SaveProfile("Default", profile);
@@ -450,6 +453,9 @@ TEST_F(BuildProfilesPanelFixture, IssueActionRunsFromItsButton) {
 		ASSERT_TRUE(fetch.IsValid());
 		ClickAndTick(harness.context, harness.Panel(), CenterOf(harness.context, fetch));
 		EXPECT_EQ(runs, 1u);
+		EXPECT_EQ(seen.context, &harness.context);
+		EXPECT_EQ(seen.profile, "Default");
+		EXPECT_EQ(seen.projectPath, Root());
 
 		const u32 before = target.validations;
 		harness.Panel().OnTick(0.016f);

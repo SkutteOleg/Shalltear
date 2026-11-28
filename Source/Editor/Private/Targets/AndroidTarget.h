@@ -16,12 +16,17 @@ namespace Shalltear {
 		str androidJar;
 		str java;
 		str keytool;
+		str jarsigner;
 		str bundletool;
 		str adb;
 		str validationLayer;
 		str ndk;
 		i32 minAPI = 0;
 		i32 targetAPI = 0;
+		// Google Play's size limits (from AndroidVersions.json)
+		u32 apkMegabytes = 0;
+		u32 baseModuleMegabytes = 0;
+		u32 assetPackMegabytes = 0;
 		Vector<str> missing;
 
 		static AndroidTools Locate();

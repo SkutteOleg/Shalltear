@@ -8,6 +8,8 @@
 #include "AndroidFakeTools.h"
 #include "BuildIssueActions.h"
 #include "ScopedSettingsStore.h"
+#include "Android/AndroidKeyFlow.h"
+#include "Android/AndroidSigning.h"
 #include "Targets/AndroidTarget.h"
 #include "Android/AndroidToolchain.h"
 
@@ -180,6 +182,82 @@ TEST_F(AndroidTargetTest, TripleIsTheAndroidTreesTarget) {
 	AndroidTools::SetCheckout(checkout.generic_string());
 	EXPECT_EQ(AndroidTarget::TripleFor("arm64-v8a"), "aarch64-unknown-linux-android33");
 	EXPECT_EQ(AndroidTarget::TripleFor("x86_64"), "x86_64-unknown-linux-android33");
+}
+
+TEST_F(AndroidTargetTest, ReleaseApkWarnsAndOffersAKey) {
+	const ResolvedProfile apk = Resolve({{"configuration", "Release"}, {"packageName", "dev.pocket.game"}});
+	const Vector<BuildIssue> apkIssues = Validate(Root(), apk);
+	const BuildIssue* debugKey = IssueFor(apkIssues, "keystore", "can't go to a store");
+	ASSERT_NE(debugKey, nullptr);
+	EXPECT_EQ(debugKey->severity, BuildIssueSeverity::Warning);
+	EXPECT_EQ(debugKey->action, AndroidKeyFlow::CreateKeystoreAction);
+	const BuildIssue* format = IssueFor(apkIssues, "packageFormat", "a bundle for a new game");
+	ASSERT_NE(format, nullptr);
+	EXPECT_EQ(format->severity, BuildIssueSeverity::Warning);
+
+	const ResolvedProfile bundle = Resolve({{"configuration", "Release"}, {"packageFormat", "AAB"}, {"packageName", "dev.pocket.game"}});
+	const Vector<BuildIssue> bundleIssues = Validate(Root(), bundle);
+	const BuildIssue* refused = IssueFor(bundleIssues, "keystore", "can't use the debug key");
+	ASSERT_NE(refused, nullptr);
+	EXPECT_EQ(refused->severity, BuildIssueSeverity::Error);
+	EXPECT_EQ(refused->action, AndroidKeyFlow::CreateKeystoreAction);
+	EXPECT_EQ(IssueFor(bundleIssues, "packageFormat", "a bundle for a new game"), nullptr);
+	const BuildIssueActions::Action* create = BuildIssueActions::Find(AndroidKeyFlow::CreateKeystoreAction);
+	ASSERT_NE(create, nullptr);
+	EXPECT_EQ(create->label, "Create Keystore");
+}
+
+TEST_F(AndroidTargetTest, MissingPasswordIsAskedInTheEditor) {
+	std::ofstream(_root / "release.p12") << "unreadable store";
+	const ResolvedProfile profile = Resolve({{"keystore", "release.p12"}, {"keyAlias", "upload"}});
+	const Vector<BuildIssue> asked = Validate(Root(), profile);
+	const BuildIssue* missing = IssueFor(asked, "keystorePassword", "needs its password");
+	ASSERT_NE(missing, nullptr);
+	EXPECT_EQ(missing->action, AndroidKeyFlow::EnterPasswordAction);
+	const BuildIssueActions::Action* enter = BuildIssueActions::Find(AndroidKeyFlow::EnterPasswordAction);
+	ASSERT_NE(enter, nullptr);
+	EXPECT_EQ(enter->label, "Enter Password");
+	EXPECT_EQ(IssueFor(asked, "keyAlias", ""), nullptr);
+
+	AndroidSigning::RememberPasswords((_root / "release.p12").generic_string(), "upload", "pw-held-2Qx", {});
+	const Vector<BuildIssue> remembered = Validate(Root(), profile);
+	AndroidToolchain::SetBatchMode(true, false);
+	const Vector<BuildIssue> batch = Validate(Root(), profile);
+	AndroidToolchain::SetBatchMode(false, false);
+	AndroidSigning::ForgetAllPasswords();
+	EXPECT_EQ(IssueFor(remembered, "keystorePassword", ""), nullptr);
+	const BuildIssue* refused = IssueFor(batch, "keystorePassword", "set to ${ENV:NAME} in a batch build");
+	ASSERT_NE(refused, nullptr);
+	EXPECT_TRUE(refused->action.empty());
+}
+
+TEST_F(AndroidTargetTest, MissingAliasIsReported) {
+	std::string store;
+	auto put = [&store](u64 value, u32 width) {
+		for (u32 index = width; index > 0; --index) {
+			store.push_back(static_cast<char>(value >> (8 * (index - 1))));
+		}
+	};
+	put(0xFEEDFEED, 4);
+	put(2, 4);
+	put(1, 4);
+	put(1, 4);
+	put(6, 2);
+	store += "legacy";
+	put(0, 8);
+	put(1, 4);
+	store += "k";
+	put(0, 4);
+	store.append(20, '\0');
+	std::ofstream(_root / "old.jks", std::ios::binary) << store;
+
+	const ResolvedProfile wrong = Resolve({{"keystore", "old.jks"}, {"keyAlias", "upload"}, {"keystorePassword", "${ENV:SLT_TEST_STORE}"}});
+	const Vector<BuildIssue> issues = Validate(Root(), wrong);
+	EXPECT_NE(IssueFor(issues, "keyAlias", "keystore 'old.jks' has no key 'upload' (it has legacy)."), nullptr);
+	const ResolvedProfile right = Resolve({{"keystore", "old.jks"}, {"keyAlias", "LEGACY"}, {"keystorePassword", "${ENV:SLT_TEST_STORE}"}});
+	EXPECT_EQ(IssueFor(Validate(Root(), right), "keyAlias", ""), nullptr);
+	const ResolvedProfile none = Resolve({{"keystore", "old.jks"}, {"keystorePassword", "${ENV:SLT_TEST_STORE}"}});
+	EXPECT_NE(IssueFor(Validate(Root(), none), "keyAlias", "needs keyAlias"), nullptr);
 }
 
 TEST_F(AndroidTargetTest, MissingToolIsIssueNotFailure) {

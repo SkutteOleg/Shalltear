@@ -48,6 +48,9 @@ namespace Shalltear::AndroidToolchain {
 		Archive bundletool;
 		str validationLayerVersion;
 		Archive validationLayer;
+		u32 apkMegabytes = 0;
+		u32 baseModuleMegabytes = 0;
+		u32 assetPackMegabytes = 0;
 	};
 
 	SHALLTEAR_EDITOR_API bool ParseVersions(std::string_view json, std::string_view host, Versions& out, str& error);

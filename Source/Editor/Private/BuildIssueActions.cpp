@@ -33,7 +33,7 @@ namespace Shalltear::BuildIssueActions {
 
 	} // anonymous namespace
 
-	bool Register(std::string_view id, str label, std::function<void(UI::Context& context)> run, const void* owner) {
+	bool Register(std::string_view id, str label, RunFn run, const void* owner) {
 		if (id.empty() || !run) {
 			return false;
 		}

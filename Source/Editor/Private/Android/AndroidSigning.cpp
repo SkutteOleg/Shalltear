@@ -37,7 +37,86 @@ namespace Shalltear::AndroidSigning {
 			return true;
 		}
 
+		struct Remembered {
+			str keystore;
+			str alias;
+			str storePassword;
+			str keyPassword;
+		};
+
+		Vector<Remembered>& GetRemembered() {
+			static Vector<Remembered> remembered{GetMemoryResource(MemTag::Editor)};
+			return remembered;
+		}
+
+		str Normalized(const str& path) {
+			std::error_code ec;
+			fs::path absolute = fs::absolute(fs::path{path}, ec);
+			return (ec ? fs::path{path} : absolute).lexically_normal().generic_string();
+		}
+
+		const Remembered* FindRemembered(const str& keystore, const str& alias) {
+			const str normalized = Normalized(keystore);
+			for (const Remembered& entry : GetRemembered()) {
+				if (entry.keystore == normalized && entry.alias == alias) {
+					return &entry;
+				}
+			}
+			return nullptr;
+		}
+
+		void Wipe(str& text) {
+			std::fill(text.begin(), text.end(), '\0');
+			text.clear();
+		}
+
 	} // anonymous namespace
+
+	str GetKeystorePath(const str& projectPath, const ResolvedProfile& profile) {
+		const str keystore = Setting(profile, "keystore");
+		if (keystore.empty()) {
+			return {};
+		}
+		return fs::path(keystore).is_absolute() ? keystore : (fs::path(projectPath) / keystore).generic_string();
+	}
+
+	PasswordSource GetPasswordSource(const str& projectPath, const ResolvedProfile& profile) {
+		const str keystore = GetKeystorePath(projectPath, profile);
+		if (keystore.empty()) {
+			return PasswordSource::DebugKey;
+		}
+		if (!RawSetting(profile, "keystorePassword").empty()) {
+			return PasswordSource::Environment;
+		}
+		return FindRemembered(keystore, Setting(profile, "keyAlias")) ? PasswordSource::Remembered : PasswordSource::Missing;
+	}
+
+	void RememberPasswords(const str& keystore, const str& alias, str storePassword, str keyPassword) {
+		ForgetPasswords(keystore);
+		GetRemembered().push_back(Remembered{Normalized(keystore), alias, std::move(storePassword), std::move(keyPassword)});
+	}
+
+	bool ForgetPasswords(const str& keystore) {
+		const str normalized = Normalized(keystore);
+		Vector<Remembered>& remembered = GetRemembered();
+		const size_t before = remembered.size();
+		for (Remembered& entry : remembered) {
+			if (entry.keystore == normalized) {
+				Wipe(entry.storePassword);
+				Wipe(entry.keyPassword);
+			}
+		}
+		std::erase_if(remembered, [&normalized](const Remembered& entry) { return entry.keystore == normalized; });
+		return remembered.size() != before;
+	}
+
+	void ForgetAllPasswords() {
+		for (Remembered& entry : GetRemembered()) {
+			Wipe(entry.storePassword);
+			Wipe(entry.keyPassword);
+		}
+		GetRemembered().clear();
+	}
 
 	str GetDebugKeystorePath() {
 		const Path userData = FileSystem::GetUserDataDirectory();
@@ -68,14 +147,19 @@ namespace Shalltear::AndroidSigning {
 			return true;
 		}
 		out = Key{};
-		out.keystore = fs::path(keystore).is_absolute() ? keystore : (fs::path(projectPath) / keystore).generic_string();
+		out.keystore = GetKeystorePath(projectPath, profile);
 		out.alias = Setting(profile, "keyAlias");
 		if (out.alias.empty()) {
 			error = std::format("keystore '{}' needs keyAlias.", keystore);
 			return false;
 		}
 		if (RawSetting(profile, "keystorePassword").empty()) {
-			error = std::format("keystore '{}' needs keystorePassword (${{ENV:NAME}}).", keystore);
+			if (const Remembered* remembered = FindRemembered(out.keystore, out.alias)) {
+				out.storePassword = remembered->storePassword;
+				out.keyPassword = remembered->keyPassword.empty() ? remembered->storePassword : remembered->keyPassword;
+				return true;
+			}
+			error = std::format("keystore '{}' needs its password. Enter it in the Build Profiles panel (or set keystorePassword to ${{ENV:NAME}}).", keystore);
 			return false;
 		}
 		if (!ReadPassword(profile, "keystorePassword", out.storePassword, error)) {
@@ -116,6 +200,18 @@ namespace Shalltear::AndroidSigning {
 		command.commandLine = std::format("{} -jar {} sign --v1-signing-enabled false --ks {} --ks-key-alias {} --ks-pass env:{} --key-pass env:{} --out {} {}",
 										  QuoteCommandArgument(tools.java), QuoteCommandArgument(tools.apksigner), QuoteCommandArgument(key.keystore),
 										  QuoteCommandArgument(key.alias), storeName, keyName, QuoteCommandArgument(output), QuoteCommandArgument(input));
+		command.variables.push_back(ChildVariable{storeName, key.storePassword});
+		command.variables.push_back(ChildVariable{keyName, key.keyPassword});
+		return command;
+	}
+
+	Command MakeBundleSignCommand(const AndroidTools& tools, const Key& key, const str& input, const str& output) {
+		Command command;
+		const str storeName = MakeVariableName();
+		const str keyName = MakeVariableName();
+		command.commandLine = std::format("{} -keystore {} -storepass:env {} -keypass:env {} -signedjar {} {} {}", QuoteCommandArgument(tools.jarsigner),
+										  QuoteCommandArgument(key.keystore), storeName, keyName, QuoteCommandArgument(output), QuoteCommandArgument(input),
+										  QuoteCommandArgument(key.alias));
 		command.variables.push_back(ChildVariable{storeName, key.storePassword});
 		command.variables.push_back(ChildVariable{keyName, key.keyPassword});
 		return command;
