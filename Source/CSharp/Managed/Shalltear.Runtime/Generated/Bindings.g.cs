@@ -1776,6 +1776,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetAdapters;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetSelectedAdapter;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetSupportedSampleCounts;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceSupportsFormat;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceBuildReport;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceCreateBufferResource;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceCreateTextureResource;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceCreateSamplerResource;
@@ -2018,6 +2020,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> renderPassProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> renderPassProxyRegister;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsInitialized;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemBuildDeviceReport;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetPipelineCacheFile;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsRenderingAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetDevice;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetWindowOverlay;
@@ -4369,7 +4373,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x058524386aaf4423;
+	internal const ulong LAYOUT_HASH = 0x5160dea5a3ed08fc;
 
 	internal static SltBindings table;
 

@@ -5,7 +5,9 @@
 #include "Shalltear/Core/Memory.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <format>
 #include <span>
 #include <thread>
 
@@ -256,6 +258,39 @@ namespace Shalltear::RHI {
 			return false;
 		}
 
+		struct AdapterFeatures {
+			VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+			VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+			VkPhysicalDeviceFeatures2 core{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+
+			AdapterFeatures(const VulkanInstanceFunctions& fi, VkPhysicalDevice physical) {
+				v12.pNext = &v13;
+				core.pNext = &v12;
+				fi.vkGetPhysicalDeviceFeatures2(physical, &core);
+			}
+
+			AdapterFeatures(const AdapterFeatures&) = delete;
+			AdapterFeatures& operator=(const AdapterFeatures&) = delete;
+		};
+
+		struct RequiredFeature {
+			const char* name = nullptr;
+			bool present = false;
+		};
+
+		std::array<RequiredFeature, 8> RequiredFeatures(const AdapterFeatures& features) {
+			return {{
+				{"dynamicRendering", features.v13.dynamicRendering == VK_TRUE},
+				{"synchronization2", features.v13.synchronization2 == VK_TRUE},
+				{"shaderDemoteToHelperInvocation", features.v13.shaderDemoteToHelperInvocation == VK_TRUE},
+				{"bufferDeviceAddress", features.v12.bufferDeviceAddress == VK_TRUE},
+				{"timelineSemaphore", features.v12.timelineSemaphore == VK_TRUE},
+				{"descriptorIndexing", features.v12.descriptorIndexing == VK_TRUE},
+				{"shaderInt64", features.core.features.shaderInt64 == VK_TRUE},
+				{"samplerAnisotropy", features.core.features.samplerAnisotropy == VK_TRUE},
+			}};
+		}
+
 		CandidateInfo EvaluateAdapter(const VulkanInstanceFunctions& fi, VkInstance instance, VkPhysicalDevice physical, bool headless) {
 			CandidateInfo candidate;
 			candidate.physical = physical;
@@ -281,28 +316,12 @@ namespace Shalltear::RHI {
 				return candidate;
 			}
 
-			VkPhysicalDeviceVulkan13Features features13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-			VkPhysicalDeviceVulkan12Features features12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-			features12.pNext = &features13;
-			VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-			features.pNext = &features12;
-			fi.vkGetPhysicalDeviceFeatures2(physical, &features);
-
-			if (!features13.dynamicRendering || !features13.synchronization2) {
-				candidate.rejection = "dynamicRendering/synchronization2 missing";
-				return candidate;
-			}
-			if (!features13.shaderDemoteToHelperInvocation) {
-				candidate.rejection = "shaderDemoteToHelperInvocation missing";
-				return candidate;
-			}
-			if (!features12.bufferDeviceAddress || !features12.timelineSemaphore || !features12.descriptorIndexing) {
-				candidate.rejection = "bufferDeviceAddress/timelineSemaphore/descriptorIndexing missing";
-				return candidate;
-			}
-			if (!features.features.shaderInt64) {
-				candidate.rejection = "shaderInt64 missing";
-				return candidate;
+			const AdapterFeatures features(fi, physical);
+			for (const RequiredFeature& required : RequiredFeatures(features)) {
+				if (!required.present) {
+					candidate.rejection = str(required.name) + " missing";
+					return candidate;
+				}
 			}
 
 			u32 extensionCount = 0;
@@ -1377,6 +1396,66 @@ namespace Shalltear::RHI {
 		return impl->fi.vkGetPhysicalDeviceImageFormatProperties2(impl->physicalDevice, &info, &properties) == VK_SUCCESS;
 	}
 
+	str Device::BuildReport() const {
+		const DeviceImpl& impl = *_impl;
+		str out;
+		if (!impl.physicalDevice) {
+			return out;
+		}
+		VkPhysicalDeviceVulkan12Properties properties12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
+		VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+		properties.pNext = &properties12;
+		impl.fi.vkGetPhysicalDeviceProperties2(impl.physicalDevice, &properties);
+		const VkPhysicalDeviceLimits& limits = properties.properties.limits;
+		const AdapterFeatures features(impl.fi, impl.physicalDevice);
+		Vector<VkExtensionProperties> extensions{GetMemoryResource(MemTag::Graphics)};
+		u32 extensionCount = 0;
+		impl.fi.vkEnumerateDeviceExtensionProperties(impl.physicalDevice, nullptr, &extensionCount, nullptr);
+		extensions.resize(extensionCount);
+		impl.fi.vkEnumerateDeviceExtensionProperties(impl.physicalDevice, nullptr, &extensionCount, extensions.data());
+
+		const u32 api = properties.properties.apiVersion;
+		out += std::format("device '{}': Vulkan {}.{}.{}, driver {:#x}, vendor {:#06x}, device {:#06x}\n", properties.properties.deviceName,
+						   VK_API_VERSION_MAJOR(api), VK_API_VERSION_MINOR(api), VK_API_VERSION_PATCH(api), properties.properties.driverVersion,
+						   properties.properties.vendorID, properties.properties.deviceID);
+		auto row = [&out](std::string_view kind, std::string_view name, bool present) {
+			out += std::format("{} {}: {}\n", kind, name, present ? "yes" : "no");
+		};
+		auto limit = [&out](std::string_view name, u64 value) { out += std::format("limit {}: {}\n", name, value); };
+		row("required", "Vulkan 1.3", api >= VK_API_VERSION_1_3);
+		for (const RequiredFeature& required : RequiredFeatures(features)) {
+			row("required", required.name, required.present);
+		}
+		row(impl.headless ? "optional" : "required", VK_KHR_SWAPCHAIN_EXTENSION_NAME, HasExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME));
+		row("optional", "textureCompressionBC", features.core.features.textureCompressionBC == VK_TRUE);
+		row("optional", "textureCompressionASTC_LDR", features.core.features.textureCompressionASTC_LDR == VK_TRUE);
+		row("optional", "fillModeNonSolid", features.core.features.fillModeNonSolid == VK_TRUE);
+		row("optional", "imageCubeArray", features.core.features.imageCubeArray == VK_TRUE);
+		row("optional", "texture table (runtime arrays updated after bind)", impl.tableFeatures);
+		row("optional", VK_EXT_DEVICE_FAULT_EXTENSION_NAME, impl.faultInfo);
+		row("optional", VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME, impl.checkpoints);
+		row("optional", "present wait", impl.presentWait != PresentWait::None);
+		row("optional", "timestamps on the frame queue", limits.timestampComputeAndGraphics == VK_TRUE);
+		limit("maxImageDimension2D", limits.maxImageDimension2D);
+		limit("maxImageDimensionCube", limits.maxImageDimensionCube);
+		limit("maxPushConstantsSize", limits.maxPushConstantsSize);
+		limit("maxColorAttachments", limits.maxColorAttachments);
+		limit("framebufferColorSampleCounts", limits.framebufferColorSampleCounts);
+		limit("framebufferDepthSampleCounts", limits.framebufferDepthSampleCounts);
+		limit("maxSamplerAnisotropy", static_cast<u64>(limits.maxSamplerAnisotropy));
+		limit("maxComputeWorkGroupInvocations", limits.maxComputeWorkGroupInvocations);
+		limit("maxStorageBufferRange", limits.maxStorageBufferRange);
+		limit("maxPerStageDescriptorUpdateAfterBindSamplers", properties12.maxPerStageDescriptorUpdateAfterBindSamplers);
+		limit("maxPerStageDescriptorUpdateAfterBindSampledImages", properties12.maxPerStageDescriptorUpdateAfterBindSampledImages);
+		limit("maxDescriptorSetUpdateAfterBindSampledImages", properties12.maxDescriptorSetUpdateAfterBindSampledImages);
+		limit("maxPerStageUpdateAfterBindResources", properties12.maxPerStageUpdateAfterBindResources);
+		limit("texture table samplers", impl.table.capacity[TABLE_SAMPLERS_BINDING]);
+		limit("texture table 2D textures", impl.table.capacity[TABLE_TEXTURES_2D_BINDING]);
+		limit("texture table cube textures", impl.table.capacity[TABLE_TEXTURES_CUBE_BINDING]);
+		limit("texture table 3D textures", impl.table.capacity[TABLE_TEXTURES_3D_BINDING]);
+		return out;
+	}
+
 	VideoMemoryInfo Device::GetVideoMemoryInfo() const {
 		if (!_impl->allocator) {
 			return {};
@@ -1413,6 +1492,20 @@ namespace Shalltear::RHI {
 	void Device::LoadPipelineCache(std::span<const u8> blob) {
 		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
 		if (blob.empty() || _impl->lost) {
+			return;
+		}
+		// some phone drivers crash on another driver's blob
+		VkPipelineCacheHeaderVersionOne header{};
+		VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+		_impl->fi.vkGetPhysicalDeviceProperties2(_impl->physicalDevice, &properties);
+		if (blob.size() >= sizeof(header)) {
+			std::memcpy(&header, blob.data(), sizeof(header));
+		}
+		if (blob.size() < sizeof(header) || header.headerSize < sizeof(header) || header.headerSize > blob.size() ||
+			header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || header.vendorID != properties.properties.vendorID ||
+			header.deviceID != properties.properties.deviceID ||
+			std::memcmp(header.pipelineCacheUUID, properties.properties.pipelineCacheUUID, VK_UUID_SIZE) != 0) {
+			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is another device's or driver's. Starting with an empty one", blob.size());
 			return;
 		}
 		VkPipelineCache replacement = VK_NULL_HANDLE;

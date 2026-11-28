@@ -28,6 +28,35 @@ public static unsafe partial class RenderSystem {
 		}
 	}
 
+	/// <summary>Device's report, then 1 line per format created by the renderer and its use.</summary>
+	public static string BuildDeviceReport() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RenderSystem.BuildDeviceReport");
+		}
+		ulong* slots = stackalloc ulong[2];
+		int status = Bindings.table.renderSystemBuildDeviceReport(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RenderSystem.BuildDeviceReport");
+		}
+		return SlotValues.Text(slots);
+	}
+
+	/// <summary>Pipeline cache file (read at Initialize, written at Terminate + on suspend, empty for none).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static void SetPipelineCacheFile(string file) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RenderSystem.SetPipelineCacheFile");
+		}
+		using UTF8Scratch fileText = new(file, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = (ulong)fileText.Text.ptr;
+		slots[1] = (ulong)fileText.Text.length;
+		int status = Bindings.table.renderSystemSetPipelineCacheFile(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RenderSystem.SetPipelineCacheFile");
+		}
+	}
+
 	public static bool IsRenderingAvailable {
 		get {
 			if (Bridge.OffMainThread) {

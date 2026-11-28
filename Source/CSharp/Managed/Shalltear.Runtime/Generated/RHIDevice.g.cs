@@ -81,6 +81,36 @@ public unsafe partial class RHIDevice {
 		return (uint)slots[3];
 	}
 
+	/// <summary>Whether a 2D texture of format can be created with usage.</summary>
+	public bool SupportsFormat(RHIFormat format, RHITextureUsage usage) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.SupportsFormat");
+		}
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		slots[1] = (ulong)(byte)format;
+		slots[2] = (ulong)(byte)usage;
+		int status = Bindings.table.rhiDeviceSupportsFormat(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.SupportsFormat");
+		}
+		return slots[3] != 0;
+	}
+
+	/// <summary>1 line per required/optional feature and per limit used to size tables.</summary>
+	public string BuildReport() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.BuildReport");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		int status = Bindings.table.rhiDeviceBuildReport(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.BuildReport");
+		}
+		return SlotValues.Text(slots + 1);
+	}
+
 	public RHIBufferHandle CreateBufferResource(RHIBufferDesc desc) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("RHIDevice.CreateBufferResource");

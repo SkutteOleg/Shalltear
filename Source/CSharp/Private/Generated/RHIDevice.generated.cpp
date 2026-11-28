@@ -60,6 +60,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHIDeviceSupportsFormat(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::Format format = static_cast<::Shalltear::RHI::Format>(static_cast<uint8_t>(arguments[1]));
+				const ::Shalltear::RHI::TextureUsage usage = static_cast<::Shalltear::RHI::TextureUsage>(static_cast<uint8_t>(arguments[2]));
+				results[0] = (self->SupportsFormat(format, usage)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RHIDeviceBuildReport(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->BuildReport());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHIDeviceCreateBufferResource(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
@@ -501,6 +521,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiDeviceGetAdapters = &RHIDeviceGetAdapters;
 		table.rhiDeviceGetSelectedAdapter = &RHIDeviceGetSelectedAdapter;
 		table.rhiDeviceGetSupportedSampleCounts = &RHIDeviceGetSupportedSampleCounts;
+		table.rhiDeviceSupportsFormat = &RHIDeviceSupportsFormat;
+		table.rhiDeviceBuildReport = &RHIDeviceBuildReport;
 		table.rhiDeviceCreateBufferResource = &RHIDeviceCreateBufferResource;
 		table.rhiDeviceCreateTextureResource = &RHIDeviceCreateTextureResource;
 		table.rhiDeviceCreateSamplerResource = &RHIDeviceCreateSamplerResource;

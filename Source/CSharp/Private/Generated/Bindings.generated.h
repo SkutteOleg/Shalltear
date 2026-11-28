@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x058524386aaf4423ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x39b8134e01b9683eull
+#define SLT_BRIDGE_LAYOUT_HASH 0x5160dea5a3ed08fcull
+#define SLT_BINDINGS_INPUT_DIGEST 0x03388eeb8769aa45ull
 
 typedef struct SltString SltString;
 
@@ -1828,6 +1828,8 @@ typedef struct SltBindings {
 	int32_t (*rhiDeviceGetAdapters)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetSelectedAdapter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetSupportedSampleCounts)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceSupportsFormat)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceBuildReport)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceCreateBufferResource)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceCreateTextureResource)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceCreateSamplerResource)(const uint64_t* arguments, uint64_t* results);
@@ -2070,6 +2072,8 @@ typedef struct SltBindings {
 	int32_t (*renderPassProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderPassProxyRegister)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemIsInitialized)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemBuildDeviceReport)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemSetPipelineCacheFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemIsRenderingAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetDevice)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemSetWindowOverlay)(const uint64_t* arguments, uint64_t* results);

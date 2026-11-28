@@ -4,6 +4,7 @@
 #include "SlotSupport.h"
 
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/ColorSpace.h"
 #include "Shalltear/Core/Graphics/Decal.h"
@@ -33,6 +34,23 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t RenderSystemIsInitialized([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = (::Shalltear::RenderSystem::IsInitialized()) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RenderSystemBuildDeviceReport([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Text(results, ::Shalltear::RenderSystem::BuildDeviceReport());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RenderSystemSetPipelineCacheFile(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view file = Slots::View(arguments);
+				::Shalltear::RenderSystem::SetPipelineCacheFile(::Shalltear::Path(str(file)));
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -437,6 +455,8 @@ namespace Shalltear::CSharpImpl::Generated {
 
 	void FillRenderSystemBindings(SltBindings& table) {
 		table.renderSystemIsInitialized = &RenderSystemIsInitialized;
+		table.renderSystemBuildDeviceReport = &RenderSystemBuildDeviceReport;
+		table.renderSystemSetPipelineCacheFile = &RenderSystemSetPipelineCacheFile;
 		table.renderSystemIsRenderingAvailable = &RenderSystemIsRenderingAvailable;
 		table.renderSystemGetDevice = &RenderSystemGetDevice;
 		table.renderSystemSetWindowOverlay = &RenderSystemSetWindowOverlay;

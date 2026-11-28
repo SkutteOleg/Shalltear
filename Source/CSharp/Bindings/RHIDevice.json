@@ -54,6 +54,25 @@
 			"csharp": { "member": "GetSupportedSampleCounts", "kind": "method" }
 		},
 		{
+			"id": "SupportsFormat",
+			"cpp": "self->SupportsFormat(format, usage)",
+			"returns": "bool",
+			"params": [
+				{ "name": "format", "type": "RHIFormat" },
+				{ "name": "usage", "type": "RHITextureUsage" }
+			],
+			"csharp": { "member": "SupportsFormat", "kind": "method" },
+			"doc": "Whether a 2D texture of format can be created with usage."
+		},
+		{
+			"id": "BuildReport",
+			"cpp": "self->BuildReport()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "BuildReport", "kind": "method" },
+			"doc": "1 line per required/optional feature and per limit used to size tables."
+		},
+		{
 			"id": "CreateBufferResource",
 			"cpp": "self->CreateBufferResource(*desc)",
 			"returns": "RHIBufferHandle",

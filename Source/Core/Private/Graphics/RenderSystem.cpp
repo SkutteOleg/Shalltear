@@ -1,9 +1,12 @@
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Graphics/ShaderGlobals.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
+#include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Serialization/JSON.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
@@ -76,6 +79,8 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <format>
 #include <mutex>
 
 namespace Shalltear {
@@ -456,6 +461,97 @@ namespace Shalltear {
 		constexpr f32 SHADOW_CASTER_DISTANCE = 200.0f;
 
 		struct ExtractionLane;
+
+		struct PipelineCacheFileHeader {
+			u64 magic = 0;
+			u32 version = 0;
+			u32 reserved = 0;
+			u64 engineHash = 0;
+			u64 payloadBytes = 0;
+			u64 payloadHash = 0;
+		};
+		static_assert(sizeof(PipelineCacheFileHeader) == 40);
+
+		constexpr u64 PIPELINE_CACHE_MAGIC = 0x4548434143504c53ull;
+		constexpr u32 PIPELINE_CACHE_VERSION = 1;
+
+		Path _pipelineCacheFile;
+		size_t _pipelineCacheBytes = 0;
+
+		u64 HashBytes(const u8* bytes, size_t count) {
+			u64 hash = 0xcbf29ce484222325ull;
+			for (size_t i = 0; i < count; ++i) {
+				hash ^= bytes[i];
+				hash *= 0x00000100000001b3ull;
+			}
+			return hash;
+		}
+
+		void ReadPipelineCacheFile(RHI::Device& device) {
+			_pipelineCacheBytes = 0;
+			if (_pipelineCacheFile.ToString().empty() || !FileSystem::Exists(_pipelineCacheFile)) {
+				return;
+			}
+			const Buffer file = FileSystem::ReadFile(_pipelineCacheFile, MemTag::Graphics);
+			PipelineCacheFileHeader header;
+			if (file.size >= sizeof(header)) {
+				std::memcpy(&header, file.data, sizeof(header));
+			}
+			const u8* payload = file.size >= sizeof(header) ? file.data + sizeof(header) : nullptr;
+			const bool intact = payload && header.magic == PIPELINE_CACHE_MAGIC && header.version == PIPELINE_CACHE_VERSION &&
+								header.payloadBytes == file.size - sizeof(header) && header.payloadHash == HashBytes(payload, header.payloadBytes);
+			if (!intact) {
+				SLT_LOG_WARN("Graphics", "pipeline cache '{}' is damaged. Starting with an empty one", _pipelineCacheFile.ToString());
+				return;
+			}
+			if (header.engineHash != BuildInfo::GetEngineHash()) {
+				SLT_LOG_INFO("Graphics", "pipeline cache '{}' was written by another engine build. Starting with an empty one",
+							 _pipelineCacheFile.ToString());
+				return;
+			}
+			device.LoadPipelineCache({payload, static_cast<size_t>(header.payloadBytes)});
+			_pipelineCacheBytes = static_cast<size_t>(header.payloadBytes);
+			SLT_LOG_INFO("Graphics", "pipeline cache: {} B read from '{}'", header.payloadBytes, _pipelineCacheFile.ToString());
+		}
+
+		void WritePipelineCacheFile(RHI::Device& device) {
+			if (_pipelineCacheFile.ToString().empty() || device.IsLost()) {
+				return;
+			}
+			const size_t bytes = device.SavePipelineCache({});
+			if (bytes == 0 || bytes == _pipelineCacheBytes) {
+				return;
+			}
+			Buffer file(sizeof(PipelineCacheFileHeader) + bytes, MemTag::Graphics);
+			u8* payload = file.data + sizeof(PipelineCacheFileHeader);
+			if (device.SavePipelineCache({payload, bytes}) != bytes) {
+				return;
+			}
+			PipelineCacheFileHeader header;
+			header.magic = PIPELINE_CACHE_MAGIC;
+			header.version = PIPELINE_CACHE_VERSION;
+			header.engineHash = BuildInfo::GetEngineHash();
+			header.payloadBytes = bytes;
+			header.payloadHash = HashBytes(payload, bytes);
+			std::memcpy(file.data, &header, sizeof(header));
+
+			const Path directory(_pipelineCacheFile.GetDirectory());
+			FileSystem::CreateDirectory(directory);
+			const Path temporary(_pipelineCacheFile.ToString() + ".tmp");
+			std::error_code ec;
+			if (!FileSystem::WriteFile(temporary, file)) {
+				SLT_LOG_WARN("Graphics", "pipeline cache write to '{}' failed", temporary.ToString());
+				return;
+			}
+			std::filesystem::rename(temporary.ToString(), _pipelineCacheFile.ToString(), ec);
+			if (ec) {
+				SLT_LOG_WARN("Graphics", "pipeline cache '{}' not replaced ({})", _pipelineCacheFile.ToString(), ec.message());
+				std::filesystem::remove(temporary.ToString(), ec);
+				return;
+			}
+			_pipelineCacheBytes = bytes;
+			SLT_LOG_INFO("Graphics", "pipeline cache: {} B written to '{}'", bytes, _pipelineCacheFile.ToString());
+		}
 
 		class RenderState : public Object {
 		public:
@@ -1142,6 +1238,12 @@ namespace Shalltear {
 			void OnSettingChanged(const SettingChangedEvent& event) {
 				if (event.categoryPath == "Graphics") {
 					profileSelectionDirty = true;
+				}
+			}
+
+			void OnApplicationSuspending(const ApplicationSuspendingEvent&) {
+				if (device) {
+					WritePipelineCacheFile(*device);
 				}
 			}
 
@@ -9613,6 +9715,51 @@ namespace Shalltear {
 
 	} // anonymous namespace
 
+	str RenderSystem::BuildDeviceReport() {
+		if (!_state || !_state->device) {
+			return "no rendering device\n";
+		}
+		RHI::Device& device = *_state->device;
+		struct FormatUse {
+			const char* role;
+			const char* name;
+			RHI::Format format;
+			RHI::TextureUsage usage;
+		};
+		using RHI::TextureUsage;
+		const TextureUsage target = TextureUsage::RenderTarget | TextureUsage::Sampled;
+		const TextureUsage texture = TextureUsage::Sampled | TextureUsage::TransferDst;
+		const FormatUse uses[] = {
+			{"scene color", "RGBA16Float", SCENE_COLOR_FORMAT, target | TextureUsage::TransferDst},
+			{"scene color samples", "RGBA16Float", SCENE_COLOR_FORMAT, TextureUsage::RenderTarget | TextureUsage::TransferSrc},
+			{"scene depth", "D32Float", SCENE_DEPTH_FORMAT, TextureUsage::DepthStencil | TextureUsage::Sampled},
+			{"scene normals", "RGBA8Unorm", SCENE_NORMALS_FORMAT, target},
+			{"object ids", "R32Uint", VALUE_FORMAT, target | TextureUsage::TransferSrc},
+			{"shadow atlas", "D32Float", SHADOW_ATLAS_FORMAT, TextureUsage::DepthStencil | TextureUsage::Sampled},
+			{"shadow moments", "RGBA32Float", RHI::Format::RGBA32Float, target},
+			{"view target", "RGBA8Unorm", RHI::Format::RGBA8Unorm, target | TextureUsage::TransferSrc},
+			{"sky capture", "RGBA16Float", RHI::Format::RGBA16Float, target},
+			{"color texture", "RGBA8SRGB", RHI::Format::RGBA8SRGB, texture},
+			{"desktop color texture", "BC7SRGB", RHI::Format::BC7SRGB, texture},
+			{"desktop normal map", "BC5Unorm", RHI::Format::BC5Unorm, texture},
+			{"desktop HDR texture", "BC6HUFloat", RHI::Format::BC6HUFloat, texture},
+			{"mobile color texture", "ASTC4x4SRGB", RHI::Format::ASTC4x4SRGB, texture},
+			{"mobile data texture", "ASTC4x4Unorm", RHI::Format::ASTC4x4Unorm, texture},
+			{"mobile HDR texture", "E5B9G9R9UFloat", RHI::Format::E5B9G9R9UFloat, texture},
+		};
+		str report = device.BuildReport();
+		for (const FormatUse& use : uses) {
+			report += std::format("format {} ({}): {}\n", use.role, use.name, device.SupportsFormat(use.format, use.usage) ? "yes" : "no");
+		}
+		report += std::format("format scene color samples per pixel: {:#x}\n",
+							  device.GetSupportedSampleCounts(SCENE_COLOR_FORMAT, TextureUsage::RenderTarget | TextureUsage::TransferSrc));
+		return report;
+	}
+
+	void RenderSystem::SetPipelineCacheFile(const Path& file) {
+		_pipelineCacheFile = file;
+	}
+
 	void RenderSystem::Initialize() {
 		if (_state) {
 			return;
@@ -9669,6 +9816,10 @@ namespace Shalltear {
 		WindowEvents::Resized.Subscribe(bus, self, &RenderState::OnWindowResized);
 		WindowEvents::Destroying.Subscribe(bus, self, &RenderState::OnWindowDestroying);
 		WindowEvents::SurfaceChanged.Subscribe(bus, self, &RenderState::OnWindowSurfaceChanged);
+		ApplicationEvents::Suspending.Subscribe(bus, self, &RenderState::OnApplicationSuspending);
+		if (state.device) {
+			ReadPipelineCacheFile(*state.device);
+		}
 
 		if (state.renderingAvailable) {
 			state.extractionArena = New<LinearAllocator>(MemTag::Graphics, EXTRACTION_ARENA_BYTES, MemTag::Graphics);
@@ -9795,6 +9946,7 @@ namespace Shalltear {
 
 		if (state.device) {
 			state.device->WaitIdle();
+			WritePipelineCacheFile(*state.device);
 
 			ReleaseEngineShader(state.presentShader);
 			ReleaseEngineShader(state.standardShader);

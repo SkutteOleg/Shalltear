@@ -3,6 +3,7 @@
 	"slots": true,
 	"include": [
 		"Shalltear/Core/Graphics/RenderSystem.h",
+		"Shalltear/Core/FileSystem.h",
 		"Shalltear/Core/Graphics/Camera.h",
 		"Shalltear/Core/Graphics/ColorSpace.h",
 		"Shalltear/Core/Graphics/Decal.h",
@@ -31,6 +32,22 @@
 			"returns": "bool",
 			"params": [],
 			"csharp": { "member": "IsInitialized", "kind": "getter" }
+		},
+		{
+			"id": "BuildDeviceReport",
+			"cpp": "::Shalltear::RenderSystem::BuildDeviceReport()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "BuildDeviceReport", "kind": "method" },
+			"doc": "Device's report, then 1 line per format created by the renderer and its use."
+		},
+		{
+			"id": "SetPipelineCacheFile",
+			"cpp": "::Shalltear::RenderSystem::SetPipelineCacheFile(::Shalltear::Path(str(file)))",
+			"returns": "void",
+			"params": [{ "name": "file", "type": "string" }],
+			"csharp": { "member": "SetPipelineCacheFile", "kind": "method" },
+			"doc": "Pipeline cache file (read at Initialize, written at Terminate + on suspend, empty for none)."
 		},
 		{
 			"id": "IsRenderingAvailable",

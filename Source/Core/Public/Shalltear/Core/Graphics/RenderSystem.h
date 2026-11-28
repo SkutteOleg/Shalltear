@@ -16,6 +16,7 @@ namespace Shalltear {
 
 	class Camera;
 	class Decal;
+	class Path;
 	class Environment;
 	class GraphicsProfile;
 	class Light;
@@ -161,11 +162,15 @@ namespace Shalltear {
 		static void Terminate();
 		static bool IsInitialized();
 
+		// set before Initialize, written at Terminate and on Suspending
+		static void SetPipelineCacheFile(const Path& file);
+
 		static bool IsRenderingAvailable();
 
 		static void RenderAll();
 
 		static RHI::Device* GetDevice();
+		static str BuildDeviceReport();
 
 		static void SetWindowOverlay(IWindowOverlay* overlay);
 

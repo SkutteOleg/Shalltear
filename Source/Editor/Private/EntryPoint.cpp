@@ -96,6 +96,10 @@ namespace Shalltear {
 			Shalltear::EditorApplication::MigrateLegacySettingsFiles(settingsPaths);
 			Shalltear::Settings::Initialize(settingsPaths);
 
+			const Shalltear::Path userData = Shalltear::FileSystem::GetUserDataDirectory();
+			if (!userData.ToString().empty()) {
+				Shalltear::RenderSystem::SetPipelineCacheFile(userData / "Shalltear" / "PipelineCache.bin");
+			}
 			Shalltear::RenderSystem::Initialize();
 			Shalltear::UISystem::Initialize();
 			Shalltear::UISystem::SetContextInitializer(

@@ -27,11 +27,13 @@
 #include "Shalltear/Core/Window/WindowEvents.h"
 #include "Shalltear/Core/Window/WindowSystem.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace Shalltear {
 
@@ -42,6 +44,7 @@ namespace Shalltear {
 			i32 loseDeviceFrame = -1;
 			u32 failedRebuilds = 0;
 			bool console = false;
+			bool deviceReport = false;
 			ScreenLaunch screen;
 		};
 
@@ -54,6 +57,8 @@ namespace Shalltear {
 					options.frames = parsed > 0 ? static_cast<i32>(parsed) : 0;
 				} else if (std::strcmp(argv[i], "--console") == 0) {
 					options.console = true;
+				} else if (std::strcmp(argv[i], "--device-report") == 0) {
+					options.deviceReport = true;
 				} else if (std::strcmp(argv[i], "--lose-device") == 0 && i + 1 < argc) {
 					options.loseDeviceFrame = number(argv[++i]);
 				} else if (std::strcmp(argv[i], "--fail-rebuilds") == 0 && i + 1 < argc) {
@@ -138,6 +143,7 @@ namespace Shalltear {
 		const Path userData = FileSystem::GetUserDataDirectory();
 		if (!manifest.productName.empty() && !userData.ToString().empty()) {
 			paths.userProject = userData / manifest.productName / "Settings.ini";
+			RenderSystem::SetPipelineCacheFile(userData / manifest.productName / "PipelineCache.bin");
 		} else {
 			SLT_LOG_WARN("Player", "this build has no product name (player preferences can't be saved)");
 		}
@@ -147,6 +153,14 @@ namespace Shalltear {
 		RenderSystem::Initialize();
 		UISystem::Initialize();
 		SceneSystem::Initialize();
+		if (options.deviceReport) {
+			const str report = RenderSystem::BuildDeviceReport();
+			for (size_t start = 0; start < report.size();) {
+				const size_t end = std::min(report.find('\n', start), report.size());
+				SLT_LOG_INFO("Player", "{}", std::string_view(report).substr(start, end - start));
+				start = end + 1;
+			}
+		}
 
 		InitializeLinkedPackages();
 		RegisterGameCoreExtensions();
