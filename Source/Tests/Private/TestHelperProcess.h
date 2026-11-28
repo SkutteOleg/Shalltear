@@ -2,6 +2,8 @@
 
 namespace Shalltear::TestHelpers {
 
+	int RunTestBinary(int argc, char** argv);
+
 	inline constexpr const char* WINDOW_HOST_FLAG = "--shalltear-window-host";
 	inline constexpr const char* WINDOW_HOST_TITLE = "ShalltearForeignWindowProbe";
 

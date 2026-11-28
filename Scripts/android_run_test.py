@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -49,6 +50,24 @@ if arguments[:2] == ["shell", "getprop"]:
 	print("x86_64")
 	sys.exit(0)
 if arguments and arguments[0] == "push":
+	sys.exit(0)
+if arguments[:1] == ["install"]:
+	print(state.get("install", "Success"))
+	sys.exit(0)
+if arguments[:1] == ["uninstall"]:
+	print("Success")
+	sys.exit(0)
+if arguments[:2] == ["logcat", "-c"]:
+	sys.exit(0)
+if arguments[:1] == ["logcat"]:
+	for line in state.get("logcat", []):
+		print(line, flush=True)
+	sys.exit(0)
+if arguments[:1] == ["shell"] and arguments[-1].startswith("pidof "):
+	print(state.get("pid", ""))
+	sys.exit(0)
+if arguments[:1] == ["shell"] and arguments[-1].startswith("am start "):
+	print("Starting: Intent { cmp=dev.shalltear.tests/dev.shalltear.player.PlayerActivity }")
 	sys.exit(0)
 if arguments and arguments[0] == "shell" and "ShalltearTests" in arguments[-1] and "pkill" not in arguments[-1]:
 	print("[==========] 1 test from 1 test suite ran.")
@@ -107,8 +126,9 @@ class AndroidRunTest(unittest.TestCase):
 			patch.start()
 			self.addCleanup(patch.stop)
 
-	def write_state(self, devices=None, boot=None, exit_code=0):
+	def write_state(self, devices=None, boot=None, exit_code=0, **extra):
 		state = {"devices": devices or {}, "boot": boot or ["1"], "exit": exit_code}
+		state.update(extra)
 		(self.tools_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
 	def calls(self):
@@ -116,8 +136,8 @@ class AndroidRunTest(unittest.TestCase):
 		return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
 	def args(self, **overrides):
-		values = {"tree": str(self.tree), "serial": None, "emulator": False, "page_size": 4, "memory": 2048, "gpu": "swiftshader_indirect",
-				  "filter": None, "log": None,
+		values = {"tree": str(self.tree), "serial": None, "emulator": False, "package": False, "page_size": 4, "memory": 2048,
+				  "gpu": "swiftshader_indirect", "filter": None, "log": None,
 				  "timeout": 120, "boot_timeout": 60, "versions": str(self.versions), "rest": []}
 		values.update(overrides)
 		return argparse.Namespace(**values)
@@ -202,6 +222,100 @@ class AndroidRunTest(unittest.TestCase):
 		self.assertTrue(command.endswith(" ./ShalltearTests '--gtest_filter=A.*:B.*-C.D'"), command)
 		self.assertIn(f"TMPDIR={android_run.DEVICE_ROOT}/tmp", command)
 		self.assertTrue(command.startswith(f"cd {android_run.DEVICE_ROOT}/bin && "))
+
+	def package_tree(self):
+		(self.tree / "bin" / "libShalltearTests.so").write_bytes(b"\x7fELF library")
+		(self.tree / "bin" / "Android").mkdir()
+		(self.tree / "bin" / "Android" / "classes.dex").write_bytes(b"dex\n035\0")
+		(self.tree / "CMakeCache.txt").write_text("CMAKE_BUILD_TYPE:STRING=Release\nSHALLTEAR_ANDROID_ABI:STRING=x86_64\n", encoding="utf-8")
+
+	def run_package_quietly(self, **overrides):
+		apk = self.root / "tests.apk"
+		apk.write_bytes(b"PK")
+		with mock.patch.object(android_run, "build_package", lambda tree, tools, work, say: apk), \
+				mock.patch.object(android_run, "PACKAGE_POLL_SECONDS", 0.01):
+			return self.run_quietly(self.args(package=True, **overrides))
+
+	def test_package_exit_code_is_the_tests(self):
+		self.package_tree()
+		self.write_state(devices={"0123456789": "device"}, logcat=[
+			"I/ShalltearTests: [==========] 6 tests from 1 test suite ran.",
+			"I/Shalltear: [Application] game exited with code 1",
+		])
+		self.assertEqual(self.run_package_quietly(serial="0123456789"), 1)
+		calls = self.calls()
+		self.assertTrue([call for call in calls if call.startswith("-s 0123456789 install ")])
+		self.assertEqual(calls[-1], "-s 0123456789 uninstall dev.shalltear.tests")
+		self.assertFalse([call for call in calls if " push " in call])
+
+	def test_package_starts_the_library_with_the_filter(self):
+		self.package_tree()
+		self.write_state(devices={"0123456789": "device"}, logcat=["I/Shalltear: [Application] game exited with code 0"])
+		self.assertEqual(self.run_package_quietly(serial="0123456789", filter="AndroidContentTest.*"), 0)
+		starts = [call for call in self.calls() if " am start " in call]
+		self.assertEqual(len(starts), 1)
+		self.assertIn("-n dev.shalltear.tests/dev.shalltear.player.PlayerActivity", starts[0])
+		self.assertIn("--es lib ShalltearTests --es args '--gtest_filter=AndroidContentTest.*'", starts[0])
+
+	def test_package_default_filter_is_the_package_suites(self):
+		self.assertEqual(android_run.start_command([f"--gtest_filter={android_run.PACKAGE_FILTER}"]),
+						 "am start -n dev.shalltear.tests/dev.shalltear.player.PlayerActivity --es lib ShalltearTests "
+						 "--es args '--gtest_filter=AndroidContentTest.*:AndroidProcessTest.*'")
+
+	def test_package_without_exit_line_is_a_crash(self):
+		self.package_tree()
+		self.write_state(devices={"0123456789": "device"}, logcat=[
+			"I/ShalltearTests: [ RUN      ] AndroidContentTest.ReadsAtOffsets",
+			"F/libc: Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR)",
+		])
+		with self.assertRaisesRegex(android_run.RunError, "without an exit code(.|\\n)*Fatal signal 11"):
+			self.run_package_quietly(serial="0123456789")
+		self.assertEqual(self.calls()[-1], "-s 0123456789 uninstall dev.shalltear.tests")
+
+	def test_package_install_failure_is_named(self):
+		self.package_tree()
+		self.write_state(devices={"0123456789": "device"}, install="Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]")
+		with self.assertRaisesRegex(android_run.RunError, "couldn't install tests.apk(.|\\n)*INSUFFICIENT_STORAGE"):
+			self.run_package_quietly(serial="0123456789")
+
+	def test_package_needs_the_library(self):
+		with self.assertRaisesRegex(android_run.RunError, "libShalltearTests.so was not found. Run cmake --build"):
+			self.run_quietly(self.args(serial="0123456789", package=True))
+
+	def test_package_stores_the_library_and_one_fixture(self):
+		self.package_tree()
+		work = self.root / "work"
+		work.mkdir()
+
+		def stand_in_tool(command, what):
+			parts = [str(part) for part in command]
+			if what == "aapt2 link":
+				with zipfile.ZipFile(parts[parts.index("-o") + 1], "w") as archive:
+					archive.writestr("AndroidManifest.xml", b"binary manifest")
+			elif what == "zipalign":
+				shutil.copyfile(parts[-2], parts[-1])
+			elif what == "apksigner sign":
+				shutil.copyfile(parts[-1], parts[parts.index("--out") + 1])
+
+		versions = {"buildTools": {"version": "37.0.0"}, "jdk": {"version": "21"}, "platform": {"api": 36}, "minAPI": 33, "targetAPI": 36}
+		with mock.patch.object(android_run, "run_tool", stand_in_tool):
+			apk = android_run.build_package(self.tree, android_run.PackageTools(self.root / "android", versions), work, say=lambda text: None)
+		with zipfile.ZipFile(apk) as archive:
+			entries = {info.filename: info for info in archive.infolist()}
+			self.assertEqual(entries["lib/x86_64/libShalltearTests.so"].compress_type, zipfile.ZIP_STORED)
+			self.assertEqual(entries["classes.dex"].compress_type, zipfile.ZIP_STORED)
+			stored = entries["assets/AndroidContentTest/Stored.bin"]
+			self.assertEqual(stored.compress_type, zipfile.ZIP_STORED)
+			self.assertEqual(stored.file_size, android_run.FIXTURE_STORED_SIZE)
+			self.assertEqual(archive.read(stored)[:4], bytes([0, 158, 60, 218]))
+			self.assertEqual(entries["assets/AndroidContentTest/Compressed.bin"].compress_type, zipfile.ZIP_DEFLATED)
+		manifest = (work / "AndroidManifest.xml").read_text(encoding="utf-8")
+		self.assertIn('package="dev.shalltear.tests"', manifest)
+		self.assertIn('android:extractNativeLibs="false"', manifest)
+
+	def test_tag_lines_split_at_the_first_colon(self):
+		self.assertEqual(android_run.parse_tag_line("I/ShalltearTests: [  PASSED  ] 6 tests."), ("ShalltearTests", "[  PASSED  ] 6 tests."))
+		self.assertEqual(android_run.parse_tag_line("read: unexpected EOF"), ("", "read: unexpected EOF"))
 
 
 if __name__ == "__main__":

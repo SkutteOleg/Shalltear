@@ -41,7 +41,7 @@ void Shalltear::TestHelpers::RestoreNodeShader() {
 	Shalltear::RegisterNodeShader(&_NODE_SHADER_TOKEN);
 }
 
-int main(int argc, char** argv) {
+int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 	for (int arg = 1; arg < argc; ++arg) {
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::PRINT_ENVIRONMENT_FLAG) == 0) {
 			for (int name = arg + 1; name < argc; ++name) {
@@ -85,4 +85,8 @@ int main(int argc, char** argv) {
 	::testing::AddGlobalTestEnvironment(new PendingTypeRegistrationEnvironment());
 	::testing::AddGlobalTestEnvironment(new ImportPipelineEnvironment());
 	return RUN_ALL_TESTS();
+}
+
+int main(int argc, char** argv) {
+	return Shalltear::TestHelpers::RunTestBinary(argc, argv);
 }

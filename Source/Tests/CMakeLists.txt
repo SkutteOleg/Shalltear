@@ -181,6 +181,18 @@ if(TARGET ShalltearVisualEffectsScriptModule)
     add_dependencies(ShalltearTests ShalltearVisualEffectsScriptModule)
 endif()
 
+if(ANDROID)
+    # -fPIE objects can't link into a library (local-exec TLS, PC32 relocations)
+    target_compile_options(ShalltearTests PRIVATE -fPIC)
+    add_library(ShalltearTestsPackage SHARED $<TARGET_OBJECTS:ShalltearTests>)
+    get_target_property(sltTestLibraries ShalltearTests LINK_LIBRARIES)
+    target_link_libraries(ShalltearTestsPackage PRIVATE ${sltTestLibraries})
+    target_link_options(ShalltearTestsPackage PRIVATE "-Wl,-u,JNI_OnLoad")
+    set_target_properties(ShalltearTestsPackage PROPERTIES OUTPUT_NAME "ShalltearTests" PREFIX "lib"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    add_dependencies(ShalltearTestsPackage ShalltearPlayerDex)
+endif()
+
 gtest_discover_tests(ShalltearTests
     DISCOVERY_MODE PRE_TEST
     WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs an Android tree's test binary on a device or on an emulator it starts, over adb
+"""Runs an Android tree's test binary on a device or on an emulator it starts, over adb (--package: as an app)
 """
 
 import argparse
@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -34,6 +35,33 @@ BOOT_POLL_SECONDS = 2
 STOP_TIMEOUT = 60
 AVD_NAME = "ShalltearTests"
 FETCH_HINT = "python Scripts/fetch_prebuilt.py --android --android-test --accept-android-sdk-license"
+
+PACKAGE_NAME = "dev.shalltear.tests"
+PACKAGE_LIBRARY = "ShalltearTests"
+PACKAGE_ACTIVITY = "dev.shalltear.player.PlayerActivity"
+PACKAGE_TAG = "ShalltearTests"
+PACKAGE_FILTER = "AndroidContentTest.*:AndroidProcessTest.*"
+PACKAGE_POLL_SECONDS = 2
+PACKAGE_EXIT_GRACE = 5
+CRASH_TAGS = ("AndroidRuntime", "DEBUG", "libc")
+EXIT_MARK = "game exited with code "
+# must match AndroidContentTest.cpp (names/sizes/bytes)
+FIXTURE_FOLDER = "AndroidContentTest"
+FIXTURE_STORED_SIZE = 70001
+FIXTURE_COMPRESSED_SIZE = 65536
+MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.shalltear.tests">
+	<application android:label="Shalltear Tests" android:hasCode="true" android:extractNativeLibs="false">
+		<activity android:name="dev.shalltear.player.PlayerActivity" android:exported="true"
+			android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+		</activity>
+	</application>
+</manifest>
+"""
 
 
 class RunError(Exception):
@@ -237,8 +265,166 @@ def run_tests(tools, serial, arguments, timeout, out, say=print):
 	return code
 
 
-def run(args, tools, say=print):
-	binary = Path(args.tree) / "bin" / TEST_BINARY
+def fixture_bytes(size):
+	return bytes(((index * 2654435761) & 0xFFFFFFFF) >> 24 for index in range(size))
+
+
+class PackageTools:
+
+	def __init__(self, android_dir, versions):
+		build_tools = Path(android_dir) / "build-tools" / versions["buildTools"]["version"]
+		jdk = Path(android_dir) / "jdk" / versions["jdk"]["version"] / "bin"
+		self.aapt2 = build_tools / ("aapt2" + EXE)
+		self.zipalign = build_tools / ("zipalign" + EXE)
+		self.apksigner = build_tools / "lib" / "apksigner.jar"
+		self.android_jar = Path(android_dir) / "platforms" / f"android-{versions['platform']['api']}" / "android.jar"
+		self.java = jdk / ("java" + EXE)
+		self.keytool = jdk / ("keytool" + EXE)
+		self.min_api = versions["minAPI"]
+		self.target_api = versions["targetAPI"]
+
+	def missing(self):
+		return [path for path in (self.aapt2, self.zipalign, self.apksigner, self.android_jar, self.java, self.keytool) if not path.is_file()]
+
+
+def tree_abi(tree):
+	cache = Path(tree) / "CMakeCache.txt"
+	try:
+		lines = cache.read_text(encoding="utf-8", errors="replace").splitlines()
+	except OSError:
+		lines = []
+	for line in lines:
+		if line.startswith("SHALLTEAR_ANDROID_ABI:"):
+			return line.split("=", 1)[1].strip()
+	raise RunError(f"{cache} has no SHALLTEAR_ANDROID_ABI. Configure the tree with an Android preset")
+
+
+def run_tool(command, what):
+	result = subprocess.run([str(part) for part in command], capture_output=True, text=True)
+	if result.returncode != 0:
+		raise RunError(f"{what} failed ({result.returncode}):\n{(result.stdout + result.stderr).strip()}")
+
+
+def build_package(tree, tools, work, say=print):
+	library = Path(tree) / "bin" / f"lib{PACKAGE_LIBRARY}.so"
+	dex = Path(tree) / "bin" / "Android" / "classes.dex"
+	for path in (library, dex):
+		if not path.is_file():
+			raise RunError(f"{path} was not found. Run cmake --build {tree}")
+	abi = tree_abi(tree)
+	work = Path(work)
+	manifest = work / "AndroidManifest.xml"
+	manifest.write_text(MANIFEST, encoding="utf-8")
+	linked = work / "linked.apk"
+	run_tool([tools.aapt2, "link", "-o", linked, "-I", tools.android_jar, "--manifest", manifest, "--debug-mode",
+			  "--min-sdk-version", tools.min_api, "--target-sdk-version", tools.target_api], "aapt2 link")
+	with zipfile.ZipFile(linked, "a") as archive:
+		archive.write(dex, "classes.dex", zipfile.ZIP_STORED)
+		archive.write(library, f"lib/{abi}/lib{PACKAGE_LIBRARY}.so", zipfile.ZIP_STORED)
+		archive.writestr(f"assets/{FIXTURE_FOLDER}/Stored.bin", fixture_bytes(FIXTURE_STORED_SIZE), zipfile.ZIP_STORED)
+		archive.writestr(f"assets/{FIXTURE_FOLDER}/Compressed.bin", bytes(FIXTURE_COMPRESSED_SIZE), zipfile.ZIP_DEFLATED)
+	aligned = work / "aligned.apk"
+	run_tool([tools.zipalign, "-f", "-P", "16", "4", linked, aligned], "zipalign")
+	keystore = work / "debug.keystore"
+	run_tool([tools.keytool, "-genkeypair", "-keystore", keystore, "-storepass", "android", "-keypass", "android",
+			  "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+			  "-dname", "CN=Android Debug,O=Android,C=US"], "keytool")
+	signed = work / "tests.apk"
+	run_tool([tools.java, "-jar", tools.apksigner, "sign", "--ks", keystore, "--ks-pass", "pass:android", "--key-pass", "pass:android",
+			  "--ks-key-alias", "androiddebugkey", "--out", signed, aligned], "apksigner sign")
+	say(f"  packaged {signed.name} ({signed.stat().st_size} B, {abi})")
+	return signed
+
+
+def start_command(arguments):
+	extras = ["--es", "lib", PACKAGE_LIBRARY] + (["--es", "args", " ".join(arguments)] if arguments else [])
+	return " ".join(["am", "start", "-n", f"{PACKAGE_NAME}/{PACKAGE_ACTIVITY}"] + [shlex.quote(extra) for extra in extras])
+
+
+def parse_tag_line(line):
+	head, separator, message = line.partition(": ")
+	if not separator or "/" not in head:
+		return "", line
+	return head.split("/", 1)[1].strip(), message
+
+
+def read_package_log(tools, serial, timeout, out, say=print, poll=PACKAGE_POLL_SECONDS, grace=PACKAGE_EXIT_GRACE):
+	command = tools.adb + ["-s", serial, "logcat", "-v", "tag", "-s", f"{PACKAGE_TAG}:V", "Shalltear:V"] + [f"{tag}:E" for tag in CRASH_TAGS]
+	process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+							   errors="replace", bufsize=1)
+	ended = {}
+	finished = threading.Event()
+
+	def watch():
+		deadline = time.monotonic() + timeout
+		seen = False
+		gone = None
+		while not finished.wait(poll):
+			code, output = tools.run_adb(["shell", f"pidof {PACKAGE_NAME}"], serial, timeout=30)
+			if code == 0 and output.strip():
+				seen = True
+				gone = None
+			elif seen and gone is None:
+				gone = time.monotonic()
+			if gone is not None and time.monotonic() - gone > grace:
+				ended["gone"] = True
+				break
+			if time.monotonic() > deadline:
+				ended["expired"] = True
+				tools.run_adb(["shell", f"am force-stop {PACKAGE_NAME}"], serial, timeout=30)
+				break
+		process.kill()
+
+	watcher = threading.Thread(target=watch, daemon=True)
+	watcher.start()
+	crash = []
+	code = None
+	with process.stdout:
+		for line in process.stdout:
+			line = line.rstrip("\n")
+			if out:
+				out.write(line + "\n")
+			tag, message = parse_tag_line(line)
+			if tag == PACKAGE_TAG:
+				say(message)
+			elif tag in CRASH_TAGS:
+				crash.append(line)
+				say(line)
+			elif tag == "Shalltear" and EXIT_MARK in message:
+				code = int(message.split(EXIT_MARK, 1)[1].split()[0])
+				break
+	finished.set()
+	process.kill()
+	process.wait()
+	watcher.join()
+	if code is not None:
+		return code
+	if ended.get("expired"):
+		raise RunError(f"the test package ran past {timeout} s on {serial} (stopped)")
+	last = "\n".join(crash[-20:]) or "(none)"
+	raise RunError(f"the test package ended on {serial} without an exit code (crashed?). Last crash lines:\n{last}")
+
+
+def run_package(tools, package_tools, serial, tree, arguments, timeout, out, say=print):
+	work = Path(tempfile.mkdtemp(prefix="shalltear-package-"))
+	try:
+		apk = build_package(tree, package_tools, work, say)
+		tools.run_adb(["uninstall", PACKAGE_NAME], serial)
+		code, output = tools.run_adb(["install", str(apk)], serial, timeout=900)
+		if code != 0 or "Success" not in output:
+			raise RunError(f"couldn't install {apk.name} on {serial}:\n{output.strip()}")
+		tools.run_adb(["logcat", "-c"], serial)
+		code, output = tools.run_adb(["shell", start_command(arguments)], serial)
+		if code != 0 or "Error" in output:
+			raise RunError(f"couldn't start {PACKAGE_NAME} on {serial}:\n{output.strip()}")
+		return read_package_log(tools, serial, timeout, out, say)
+	finally:
+		tools.run_adb(["uninstall", PACKAGE_NAME], serial)
+		shutil.rmtree(work, ignore_errors=True)
+
+
+def run(args, tools, say=print, package_tools=None):
+	binary = Path(args.tree) / "bin" / (f"lib{PACKAGE_LIBRARY}.so" if args.package else TEST_BINARY)
 	if not binary.is_file():
 		raise RunError(f"{binary} was not found. Run cmake --build {args.tree}")
 	if not args.serial and not args.emulator:
@@ -274,11 +460,13 @@ def run(args, tools, say=print):
 		_, page = tools.run_adb(["shell", "getconf", "PAGE_SIZE"], serial)
 		_, abi = tools.run_adb(["shell", "getprop", "ro.product.cpu.abi"], serial)
 		say(f"{serial}: {abi.strip()}, {page.strip()} B pages")
-		push_files(tools, serial, args.tree, say=say)
-
-		arguments = ([f"--gtest_filter={args.filter}"] if args.filter else []) + list(args.rest)
+		test_filter = args.filter or (PACKAGE_FILTER if args.package else None)
+		arguments = ([f"--gtest_filter={test_filter}"] if test_filter else []) + list(args.rest)
 		out = open(args.log, "w", encoding="utf-8") if args.log else None
 		try:
+			if args.package:
+				return run_package(tools, package_tools, serial, args.tree, arguments, args.timeout, out, say)
+			push_files(tools, serial, args.tree, say=say)
 			return run_tests(tools, serial, arguments, args.timeout, out, say)
 		finally:
 			if out:
@@ -299,6 +487,8 @@ def main():
 	parser.add_argument("tree", help="Android build tree with bin/ShalltearTests")
 	parser.add_argument("--serial", help="device to use (adb devices lists them)")
 	parser.add_argument("--emulator", action="store_true", help="start the test emulator under a scratch AVD folder (stopped at the end)")
+	parser.add_argument("--package", action="store_true",
+						help=f"run bin/lib{PACKAGE_LIBRARY}.so as an app with fixture assets (default filter {PACKAGE_FILTER})")
 	parser.add_argument("--page-size", type=int, choices=(4, 16), default=4, help="KB pages of the emulator image")
 	parser.add_argument("--memory", type=int, default=2048, help="MB of emulator RAM")
 	parser.add_argument("--gpu", default="swiftshader_indirect", help="emulator GPU mode (off when nothing draws)")
@@ -314,11 +504,15 @@ def main():
 
 	tools = checkout_tools()
 	missing = [path for path in (tools.adb[0], tools.emulator[0] if args.emulator else None) if path and not Path(path).is_file()]
+	package_tools = None
+	if args.package:
+		package_tools = PackageTools(ANDROID_DIR, json.loads(Path(args.versions).read_text(encoding="utf-8")))
+		missing += package_tools.missing()
 	if missing:
 		print(f"Error: {missing[0]} was not found. Run {FETCH_HINT}")
 		return 1
 	try:
-		return run(args, tools)
+		return run(args, tools, package_tools=package_tools)
 	except RunError as error:
 		print(f"Error: {error}")
 		return 1
