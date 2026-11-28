@@ -14,10 +14,12 @@
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
 #include "Android/AndroidBundle.h"
+#include "Android/AndroidGradle.h"
 #include "Android/AndroidLibraryReader.h"
 #include "Android/AndroidManifest.h"
 #include "Android/AndroidSigning.h"
 #include "Targets/AndroidTarget.h"
+#include "Android/AndroidToolchain.h"
 #include "ZipWriter.h"
 
 #include <algorithm>
@@ -25,6 +27,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <system_error>
 
 namespace Shalltear::AndroidSteps {
@@ -53,6 +56,8 @@ namespace Shalltear::AndroidSteps {
 			str what;
 			u64 startTicks = 0;
 			str rememberedKeystore;
+			str task;
+			bool building = false;
 		};
 
 		enum class PackagePhase : u32 {
@@ -67,10 +72,20 @@ namespace Shalltear::AndroidSteps {
 			Done
 		};
 
+		enum class GradlePhase : u32 {
+			Fetch,
+			Write,
+			Keystore,
+			Build,
+			Copy
+		};
+
 		struct Runs {
 			Run stage;
 			Run package;
 			Run verify;
+			AndroidGradle::Build gradle;
+			std::unique_ptr<AndroidToolchain::Acquire> fetch;
 		};
 
 		Runs& GetRuns() {
@@ -134,6 +149,14 @@ namespace Shalltear::AndroidSteps {
 
 		bool IsBundle(const ResolvedProfile& profile) {
 			return Setting(profile, "packageFormat", "APK") == "AAB";
+		}
+
+		bool IsGradle(const ResolvedProfile& profile) {
+			return Setting(profile, "buildSystem", "Direct") == "Gradle";
+		}
+
+		bool Exports(const ResolvedProfile& profile) {
+			return IsGradle(profile) && BoolSetting(profile, "exportProject", false);
 		}
 
 		bool SplitsContent(const ResolvedProfile& profile) {
@@ -390,6 +413,7 @@ namespace Shalltear::AndroidSteps {
 			input.debuggable = context.configuration == "Debug";
 			input.logFile = BoolSetting(profile, "logFile", false);
 			input.icon = BuildIcon::HasIcon(context);
+			input.gradle = IsGradle(profile);
 
 			Vector<PackageOps::PackageManifest> catalogue;
 			Vector<PackageOps::ResolvedPackage> resolution;
@@ -528,7 +552,261 @@ namespace Shalltear::AndroidSteps {
 			return BuildStepStatus::Succeeded;
 		}
 
+		void GradleJars(const BuildContext& context, Vector<str>& out) {
+			out.clear();
+			Vector<PackageOps::PackageManifest> catalogue;
+			Vector<PackageOps::ResolvedPackage> resolution;
+			ResolvePackages(catalogue, resolution);
+			Vector<str> games;
+			PackageOps::SelectGamePackages(catalogue, resolution, games);
+			const str folder = context.sdkRoot + "/bin/Android";
+			out.push_back(folder + "/shalltear-player.jar");
+			std::error_code ec;
+			for (const str& name : games) {
+				const PackageOps::PackageManifest* manifest = PackageOps::FindPackage(catalogue, name);
+				const str jar = manifest ? folder + "/" + PackageOps::GetPackageBinaryName(*manifest) + ".jar" : str();
+				if (!jar.empty() && fs::is_regular_file(fs::path{jar}, ec)) {
+					out.push_back(jar);
+				}
+			}
+		}
+
+		AndroidGradle::Input MakeGradleInput(const BuildContext& context, const AndroidTools& tools) {
+			const ResolvedProfile& profile = *context.profile;
+			const str tree = TreeFolder(context);
+			AndroidGradle::Input input;
+			input.projectName = context.executableName;
+			input.packageName = AndroidTarget::ResolvePackageName(context.projectRoot, profile);
+			input.abi = Architecture(context);
+			input.versionCode = VersionCode(context);
+			input.versionName = context.version;
+			input.minAPI = std::atoi(Setting(profile, "minimumAPILevel", std::format("{}", tools.minAPI)).c_str());
+			input.targetAPI = tools.targetAPI;
+			input.buildToolsVersion = tools.buildToolsVersion;
+			input.pluginVersion = tools.gradlePluginVersion;
+			input.gradleURL = tools.gradleURL;
+			input.gradleSHA256 = tools.gradleSHA256;
+			input.manifest = tree + "/AndroidManifest.xml";
+			input.libraries = tree + "/lib";
+			input.assets = tree + "/assets";
+			input.resources = tree + "/res";
+			input.userFolder = context.projectRoot + "/" + str(AndroidGradle::UserFolder);
+			GradleJars(context, input.jars);
+			return input;
+		}
+
+		BuildStepStatus ExportGradle(BuildContext& context, Run& run, AndroidGradle::Input input, std::span<const AndroidGradle::File> templates) {
+			const fs::path root = fs::path{context.artifactPath}.parent_path() / "GradleProject";
+			const fs::path app = root / "app";
+			std::error_code ec;
+			for (const auto& [source, target] : {std::pair{input.libraries, str("shalltear/jniLibs")}, std::pair{input.assets, str("shalltear/assets")},
+												 std::pair{input.resources, str("shalltear/res")}}) {
+				fs::remove_all(app / fs::path(target), ec);
+				fs::create_directories(app / fs::path(target), ec);
+				fs::copy(fs::path{source}, app / fs::path(target), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+				if (ec) {
+					return Fail(context, run, "exportProject", std::format("couldn't copy '{}' into the export ({})", source, ec.message()));
+				}
+			}
+			if (!CopyInto(context, input.manifest, (app / "shalltear" / "AndroidManifest.xml").generic_string())) {
+				run = Run{};
+				return BuildStepStatus::Failed;
+			}
+			Vector<str> jars{GetMemoryResource(MemTag::Editor)};
+			for (const str& jar : input.jars) {
+				const str name = fs::path(jar).filename().generic_string();
+				if (!CopyInto(context, jar, (app / "libs" / name).generic_string())) {
+					run = Run{};
+					return BuildStepStatus::Failed;
+				}
+				jars.push_back("libs/" + name);
+			}
+			input.manifest = "shalltear/AndroidManifest.xml";
+			input.libraries = "shalltear/jniLibs";
+			input.assets = "shalltear/assets";
+			input.resources = "shalltear/res";
+			input.jars = std::move(jars);
+			const fs::path relative = fs::path{input.userFolder}.lexically_relative(app);
+			if (!relative.empty() && fs::path{input.userFolder}.root_name() == app.root_name()) {
+				input.userFolder = relative.generic_string();
+			}
+			Vector<AndroidGradle::File> files{GetMemoryResource(MemTag::Editor)};
+			str error;
+			if (!AndroidGradle::Render(input, templates, files, error) || !AndroidGradle::WriteFiles(root.generic_string(), files, error)) {
+				return Fail(context, run, "exportProject", error);
+			}
+			context.Log(std::format("exported the Gradle project to {} (no build). Open it in Android Studio (set SHALLTEAR_KEYSTORE, "
+									"SHALLTEAR_KEY_ALIAS, SHALLTEAR_STORE_PASSWORD + SHALLTEAR_KEY_PASSWORD for signing).",
+									root.generic_string()));
+			run = Run{};
+			return BuildStepStatus::Succeeded;
+		}
+
+		BuildStepStatus GradleStep(BuildContext& context) {
+			Runs& runs = GetRuns();
+			Run& run = runs.package;
+			if (!Begin(context, run)) {
+				runs.gradle.Kill();
+				runs.fetch.reset();
+				return BuildStepStatus::Failed;
+			}
+			const BuildStepStatus polled = Poll(context, run);
+			if (polled != BuildStepStatus::Succeeded) {
+				return polled;
+			}
+			const ResolvedProfile& profile = *context.profile;
+			const bool bundle = IsBundle(profile);
+			const str folder = context.intermediateDir + "/gradle";
+			std::error_code ec;
+			while (true) {
+				switch (static_cast<GradlePhase>(run.phase)) {
+				case GradlePhase::Fetch: {
+					const AndroidTools tools = AndroidTools::Locate();
+					if (!tools.missing.empty()) {
+						str names;
+						for (const str& name : tools.missing) {
+							names += names.empty() ? name : ", " + name;
+						}
+						return Fail(context, run, "", std::format("Android tools are missing: {}. {}", names, FetchFix));
+					}
+					if (!tools.gradle.empty() || Exports(profile)) {
+						run.phase = static_cast<u32>(GradlePhase::Write);
+						continue;
+					}
+					if (!runs.fetch) {
+						AndroidToolchain::Versions versions;
+						AndroidToolchain::DiscoveryOptions discovery;
+						str error;
+						if (!AndroidToolchain::LoadVersions(versions, discovery, error)) {
+							return Fail(context, run, "buildSystem", error);
+						}
+						if (versions.gradleVersion.empty()) {
+							return Fail(context, run, "buildSystem", "this engine's AndroidVersions.json has no Gradle. Use Direct.");
+						}
+						AndroidToolchain::AcquireOptions options;
+						options.versions = versions;
+						options.cacheRoot = discovery.cacheRoot;
+						options.components.push_back(AndroidToolchain::Component::Gradle);
+						context.Log(std::format("fetching Gradle {} ({} MB) into {} (this machine's 1st Gradle build)", versions.gradleVersion,
+												versions.gradle.size / BYTES_PER_MB, discovery.cacheRoot));
+						runs.fetch = std::make_unique<AndroidToolchain::Acquire>(std::move(options));
+						runs.fetch->Start();
+						return BuildStepStatus::Running;
+					}
+					runs.fetch->Pump();
+					if (!runs.fetch->IsFinished()) {
+						return BuildStepStatus::Running;
+					}
+					const AndroidToolchain::AcquireStatus status = runs.fetch->GetStatus();
+					runs.fetch.reset();
+					if (status.step != AndroidToolchain::Step::Done) {
+						return Fail(context, run, "buildSystem", std::format("Gradle couldn't be fetched: {}", status.error));
+					}
+					run.phase = static_cast<u32>(GradlePhase::Write);
+					continue;
+				}
+				case GradlePhase::Write: {
+					if (AndroidGradle::WriteStarter(context.projectRoot)) {
+						context.Log(std::format("wrote {} for the project's libraries (yours from now on)", AndroidGradle::StarterFile));
+					}
+					Vector<AndroidGradle::File> templates{GetMemoryResource(MemTag::Editor)};
+					str error;
+					if (!AndroidGradle::ReadTemplates(templates, error)) {
+						return Fail(context, run, "buildSystem", error);
+					}
+					const AndroidGradle::Input input = MakeGradleInput(context, AndroidTools::Locate());
+					if (Exports(profile)) {
+						return ExportGradle(context, run, input, templates);
+					}
+					Vector<AndroidGradle::File> files{GetMemoryResource(MemTag::Editor)};
+					if (!AndroidGradle::Render(input, templates, files, error) || !AndroidGradle::WriteFiles(folder, files, error)) {
+						return Fail(context, run, "buildSystem", error);
+					}
+					run.phase = static_cast<u32>(GradlePhase::Keystore);
+					continue;
+				}
+				case GradlePhase::Keystore: {
+					AndroidSigning::Key key;
+					str error;
+					if (!AndroidSigning::ResolveKey(context.projectRoot, profile, key, error)) {
+						return Fail(context, run, "keystore", error);
+					}
+					if (bundle && key.debug && context.configuration == "Release") {
+						return Fail(context, run, "keystore", "a Release bundle can't use the debug key. Set keystore + keyAlias.");
+					}
+					const AndroidSigning::Command command = key.debug ? AndroidSigning::MakeDebugKeystoreCommand(AndroidTools::Locate(), key) : AndroidSigning::Command{};
+					if (command.commandLine.empty()) {
+						run.phase = static_cast<u32>(GradlePhase::Build);
+						continue;
+					}
+					fs::create_directories(fs::path{key.keystore}.parent_path(), ec);
+					context.Log("making this machine's debug key at " + key.keystore);
+					return Launch(context, run, "keytool", command.commandLine, command.variables);
+				}
+				case GradlePhase::Build: {
+					if (!run.building) {
+						AndroidSigning::Key key;
+						str error;
+						if (!AndroidSigning::ResolveKey(context.projectRoot, profile, key, error)) {
+							return Fail(context, run, "keystore", error);
+						}
+						run.task = AndroidGradle::GetTask(bundle, context.configuration);
+						const AndroidSigning::Command command = AndroidGradle::MakeCommand(AndroidTools::Locate(), folder, run.task, key);
+						context.Log(std::format("Gradle {}: {} (Android Gradle plugin + libraries downloaded at a machine's 1st Gradle build)", run.task,
+												command.commandLine));
+						fs::remove(fs::path{context.artifactPath}, ec);
+						if (!runs.gradle.Start(command, folder)) {
+							return Fail(context, run, "buildSystem", "Gradle couldn't be started");
+						}
+						run.building = true;
+						return BuildStepStatus::Running;
+					}
+					i32 exitCode = 0;
+					if (!runs.gradle.Pump(exitCode)) {
+						return BuildStepStatus::Running;
+					}
+					run.building = false;
+					Vector<AndroidGradle::Issue> issues{GetMemoryResource(MemTag::Editor)};
+					AndroidGradle::ParseOutput(runs.gradle.GetLines(), issues);
+					for (const AndroidGradle::Issue& issue : issues) {
+						context.AddIssue(issue.severity, "", issue.file.empty() ? issue.message : std::format("{}:{}: {}", issue.file, issue.line, issue.message));
+					}
+					if (exitCode != 0) {
+						return Fail(context, run, "buildSystem", std::format("Gradle {} failed with exit code {}", run.task, exitCode));
+					}
+					run.phase = static_cast<u32>(GradlePhase::Copy);
+					continue;
+				}
+				case GradlePhase::Copy: {
+					const str output = AndroidGradle::GetOutputPath(folder, bundle, context.configuration);
+					if (!fs::is_regular_file(fs::path{output}, ec)) {
+						return Fail(context, run, "buildSystem", std::format("Gradle {} wrote no '{}'", run.task, output));
+					}
+					if (!CopyInto(context, output, context.artifactPath)) {
+						run = Run{};
+						return BuildStepStatus::Failed;
+					}
+					if (BoolSetting(profile, "copyDebugSymbols", false)) {
+						Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Editor)};
+						AndroidBundle::CollectSymbols(SymbolsFolder(context), Architecture(context), files);
+						str error;
+						if (!AndroidBundle::WriteSymbolsZip(files, SymbolsZipPath(context), error)) {
+							return Fail(context, run, "copyDebugSymbols", std::format("couldn't write the symbols zip ({})", error));
+						}
+						context.Log(std::format("symbols in {} (none in a Gradle bundle). Upload this zip to Google Play", SymbolsZipPath(context)));
+					}
+					context.Log(std::format("Gradle built {} ({} B) in {:.1f} s", context.artifactPath, FileSize(context.artifactPath), SecondsSince(run.startTicks)));
+					run = Run{};
+					return BuildStepStatus::Succeeded;
+				}
+				}
+			}
+		}
+
 		BuildStepStatus PackageStep(BuildContext& context) {
+			if (IsGradle(*context.profile)) {
+				return GradleStep(context);
+			}
 			Run& run = GetRuns().package;
 			if (!Begin(context, run)) {
 				return BuildStepStatus::Failed;
@@ -710,6 +988,11 @@ namespace Shalltear::AndroidSteps {
 			Run& run = GetRuns().verify;
 			if (!Begin(context, run)) {
 				return BuildStepStatus::Failed;
+			}
+			if (Exports(*context.profile)) {
+				context.Log("exported, not built: nothing to verify");
+				run = Run{};
+				return BuildStepStatus::Succeeded;
 			}
 			const BuildStepStatus polled = Poll(context, run);
 			if (polled != BuildStepStatus::Succeeded) {

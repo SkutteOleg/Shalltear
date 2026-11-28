@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Writes CMake/Toolchains/AndroidVersions.json from Google's repository manifest + the JDK, bundletool, validation layer and LLVM releases
+"""Writes CMake/Toolchains/AndroidVersions.json from Google's repository manifest + the JDK, bundletool, validation layer, Gradle, Android Gradle plugin and LLVM releases
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import re
@@ -27,6 +28,8 @@ IMAGES_MANIFEST_NAME = "sys-img2-3.xml"
 ADOPTIUM_URL = "https://api.adoptium.net/v3/assets/latest/{line}/hotspot?architecture=x64&image_type=jdk&os={host}&vendor=eclipse"
 RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
 LLVM_SOURCE_URL = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/llvm-project-{version}.src.tar.xz"
+GRADLE_VERSIONS_URL = "https://services.gradle.org/versions/all"
+PLUGIN_MAVEN_URL = "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/"
 
 BUNDLETOOL_REPOSITORY = "google/bundletool"
 VALIDATION_LAYER_REPOSITORY = "KhronosGroup/Vulkan-ValidationLayers"
@@ -44,6 +47,8 @@ TEST_IMAGES = (
 	("google_apis", f"system-images;android-{TARGET_API};google_apis_ps16k;x86_64", 16384),
 )
 LIMITS ={"read": "2026-11-21", "apkMegabytes": 100, "baseModuleMegabytes": 500, "assetPackMegabytes": 1500}
+# a Gradle or plugin release newer than this many days isn't picked
+SETTLE_DAYS = 14
 
 
 def version_tuple(version):
@@ -179,6 +184,42 @@ def emulator_entry(repository, images, hash_archive):
 	return entry
 
 
+def gradle_day(build_time):
+	return datetime.datetime.strptime(build_time[:8], "%Y%m%d").date()
+
+
+def select_gradle(versions, today, wanted=None):
+	releases = [entry for entry in versions if not any(entry.get(flag) for flag in ("snapshot", "nightly", "releaseNightly", "rcFor", "milestoneFor", "broken"))]
+	if wanted:
+		for entry in releases:
+			if entry["version"] == wanted:
+				return entry
+		raise RuntimeError(f"Gradle {wanted} isn't a final release")
+	settled = [entry for entry in releases if (today - gradle_day(entry["buildTime"])).days >= SETTLE_DAYS]
+	if not settled:
+		raise RuntimeError(f"no final Gradle release is {SETTLE_DAYS} days old")
+	return max(settled, key=lambda entry: version_tuple(entry["version"]))
+
+
+def plugin_versions(metadata):
+	root = ElementTree.fromstring(metadata)
+	stable = {element.text for element in root.iter("version") if element.text and re.fullmatch(r"\d+\.\d+\.\d+", element.text)}
+	return sorted(stable, key=version_tuple, reverse=True)
+
+
+# released(version) -> date the plugin's POM was published
+def select_plugin(metadata, released, today, wanted=None):
+	versions = plugin_versions(metadata)
+	if wanted:
+		if wanted not in versions:
+			raise RuntimeError(f"Android Gradle plugin {wanted} isn't a stable release")
+		return wanted
+	for version in versions:
+		if (today - released(version)).days >= SETTLE_DAYS:
+			return version
+	raise RuntimeError(f"no stable Android Gradle plugin is {SETTLE_DAYS} days old")
+
+
 def plain_entry(url, size, hash_archive, sha256=None):
 	digest, size = hash_archive(url, size, None)
 	if sha256 and digest != sha256:
@@ -187,7 +228,7 @@ def plain_entry(url, size, hash_archive, sha256=None):
 
 
 # hash_archive(url, size, sha1) -> (sha256, size) of verified download
-def build_versions(repository, images, jdk_assets, bundletool, validation_layer, llvm_version, hash_archive, options=None):
+def build_versions(repository, images, jdk_assets, bundletool, validation_layer, gradle, plugin, llvm_version, hash_archive, options=None):
 	options = options or {}
 	license_text = repository["licenses"].get(LICENSE_ID)
 	if not license_text:
@@ -232,6 +273,8 @@ def build_versions(repository, images, jdk_assets, bundletool, validation_layer,
 	layer = select_asset(validation_layer, r"android-binaries-[\d.]+\.zip", "validation layer")
 	layer_version = re.search(r"[\d.]+\d", layer["name"]).group(0)
 	versions["validationLayer"] = dict({"version": layer_version}, **plain_entry(layer["browser_download_url"], layer["size"], hash_archive))
+	versions["gradle"] = dict({"version": gradle["version"]}, **plain_entry(gradle["downloadUrl"], None, hash_archive, gradle["checksum"]))
+	versions["androidGradlePlugin"] = {"version": plugin}
 
 	llvm_url = LLVM_SOURCE_URL.format(version=llvm_version)
 	versions["llvm"] = dict({"version": llvm_version}, **plain_entry(llvm_url, None, hash_archive))
@@ -270,6 +313,12 @@ def make_archive_hasher(folder):
 	return hash_archive
 
 
+def published_day(url):
+	request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0 (Shalltear update_android_versions)"})
+	with urllib.request.urlopen(request) as response:
+		return datetime.datetime.strptime(response.headers["Last-Modified"], "%a, %d %b %Y %H:%M:%S %Z").date()
+
+
 def fetch_text(url):
 	print(f"  downloading {url}")
 	request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Shalltear update_android_versions)"})
@@ -288,6 +337,8 @@ def main():
 	parser.add_argument("--ndk", help="NDK revision (newest stable if omitted)")
 	parser.add_argument("--build-tools", help="build-tools revision (newest stable if omitted)")
 	parser.add_argument("--jdk", type=int, help=f"Temurin LTS line ({JDK_LINE} if omitted)")
+	parser.add_argument("--gradle", help=f"Gradle version (newest final release {SETTLE_DAYS}+ days old if omitted)")
+	parser.add_argument("--gradle-plugin", help=f"Android Gradle plugin version (newest stable {SETTLE_DAYS}+ days old if omitted)")
 	parser.add_argument("--from-xml", type=Path, help="read Google's repository manifest from this file")
 	parser.add_argument("--images-from", type=Path, help="read Google's system image manifests from <folder>.xml files in this directory")
 	parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
@@ -308,11 +359,15 @@ def main():
 		jdk_assets = {host: json.loads(fetch_text(ADOPTIUM_URL.format(line=jdk_line, host=host))) for host in HOSTS}
 		bundletool = json.loads(fetch_text(RELEASE_URL.format(repository=BUNDLETOOL_REPOSITORY)))
 		validation_layer = json.loads(fetch_text(RELEASE_URL.format(repository=VALIDATION_LAYER_REPOSITORY)))
+		today = datetime.date.today()
+		gradle = select_gradle(json.loads(fetch_text(GRADLE_VERSIONS_URL)), today, args.gradle)
+		plugin = select_plugin(fetch_text(PLUGIN_MAVEN_URL + "maven-metadata.xml"),
+							   lambda version: published_day(f"{PLUGIN_MAVEN_URL}{version}/gradle-{version}.pom"), today, args.gradle_plugin)
 		options = {"ndk": args.ndk, "build_tools": args.build_tools, "jdk": args.jdk}
 		with tempfile.TemporaryDirectory() as tmp:
 			folder = args.archives.resolve() if args.archives else Path(tmp)
 			folder.mkdir(parents=True, exist_ok=True)
-			versions = build_versions(repository, images, jdk_assets, bundletool, validation_layer, compiler_version(clang),
+			versions = build_versions(repository, images, jdk_assets, bundletool, validation_layer, gradle, plugin, compiler_version(clang),
 							make_archive_hasher(folder), options)
 	except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
 		print(f"Error: {error}")
@@ -320,7 +375,8 @@ def main():
 
 	write_versions(VERSIONS_PATH, versions)
 	print(f"{VERSIONS_PATH} -> NDK {versions['ndk']['version']}, build-tools {versions['buildTools']['version']}, "
-		  f"platform {versions['platform']['api']}, JDK {versions['jdk']['version']}, LLVM runtimes {versions['llvm']['version']}")
+		  f"platform {versions['platform']['api']}, JDK {versions['jdk']['version']}, Gradle {versions['gradle']['version']} with plugin "
+		  f"{versions['androidGradlePlugin']['version']}, LLVM runtimes {versions['llvm']['version']}")
 	print(f"  emulator {versions['test']['emulator']['version']}, test images "
 		  + ", ".join(f"{image['path']} r{image['revision']}" for image in versions["test"]["systemImages"]))
 	print("  Next: python Scripts/fetch_prebuilt.py --toolchain --android --android-test --accept-android-sdk-license")

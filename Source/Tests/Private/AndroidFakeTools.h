@@ -27,7 +27,8 @@ namespace Shalltear::AndroidFakeTools {
 		return std::string("{\"minAPI\": 33, \"targetAPI\": 36, \"abis\": [\"arm64-v8a\", \"x86_64\"], ") +
 			   "\"license\": {\"id\": \"android-sdk-license\", \"acceptedHash\": \"24333f8a63b6825ea9c5514f83c2829b004d1fee\", \"textSHA256\": \"00\"}, " +
 			   "\"ndk\": " + hosted + ", \"buildTools\": " + hosted + ", \"platformTools\": " + hosted + ", \"jdk\": " + hosted + ", " +
-			   "\"platform\": {\"api\": 36, \"revision\": 1, " + Archive("p.zip").substr(1) + "}, \"bundletool\": " + plain + "}, \"validationLayer\": " + plain + "}}";
+			   "\"platform\": {\"api\": 36, \"revision\": 1, " + Archive("p.zip").substr(1) + "}, \"bundletool\": " + plain + "}, \"validationLayer\": " + plain +
+			   "}, \"gradle\": " + plain + "}, \"androidGradlePlugin\": {\"version\": \"9.5.1\"}}";
 	}
 
 	inline void Touch(const std::filesystem::path& path, const std::string& text = "x") {

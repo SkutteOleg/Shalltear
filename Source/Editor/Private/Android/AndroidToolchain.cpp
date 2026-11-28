@@ -146,6 +146,8 @@ namespace Shalltear::AndroidToolchain {
 				return IsFile(folder + "/bundletool-all-" + versions.bundletoolVersion + ".jar");
 			case Component::ValidationLayer:
 				return !versions.abis.empty() && IsFile(folder + "/" + versions.abis[0] + "/" + str(LayerLibrary));
+			case Component::Gradle:
+				return IsFile(folder + "/lib/gradle-gradle-cli-main-" + versions.gradleVersion + ".jar");
 			default:
 				return false;
 			}
@@ -167,6 +169,8 @@ namespace Shalltear::AndroidToolchain {
 				return root + "/bundletool";
 			case Component::ValidationLayer:
 				return root + "/validation-layer/" + versions.validationLayerVersion;
+			case Component::Gradle:
+				return root + "/gradle/" + versions.gradleVersion;
 			default:
 				return {};
 			}
@@ -283,6 +287,8 @@ namespace Shalltear::AndroidToolchain {
 			return "bundletool";
 		case Component::ValidationLayer:
 			return "validation layer";
+		case Component::Gradle:
+			return "Gradle";
 		default:
 			return "?";
 		}
@@ -302,6 +308,8 @@ namespace Shalltear::AndroidToolchain {
 			return versions.platformTools;
 		case Component::Bundletool:
 			return versions.bundletool;
+		case Component::Gradle:
+			return versions.gradle;
 		default:
 			return versions.validationLayer;
 		}
@@ -323,6 +331,8 @@ namespace Shalltear::AndroidToolchain {
 			return versions.bundletoolVersion;
 		case Component::ValidationLayer:
 			return versions.validationLayerVersion;
+		case Component::Gradle:
+			return versions.gradleVersion;
 		default:
 			return {};
 		}
@@ -365,6 +375,11 @@ namespace Shalltear::AndroidToolchain {
 		out.apkMegabytes = static_cast<u32>(Child(limits, "apkMegabytes").AsNumber());
 		out.baseModuleMegabytes = static_cast<u32>(Child(limits, "baseModuleMegabytes").AsNumber());
 		out.assetPackMegabytes = static_cast<u32>(Child(limits, "assetPackMegabytes").AsNumber());
+		// no Gradle entry -> direct builds only
+		if (!plain("gradle", out.gradleVersion, out.gradle)) {
+			out.gradleVersion.clear();
+		}
+		out.gradlePluginVersion = str(Child(versions["androidGradlePlugin"], "version").AsString());
 		str platformVersion;
 		const bool complete = hosted("ndk", out.ndkVersion, out.ndk) && hosted("buildTools", out.buildToolsVersion, out.buildTools) &&
 							  hosted("platformTools", out.platformToolsVersion, out.platformTools) && ReadArchive(platform, out.platform) &&
@@ -502,7 +517,8 @@ namespace Shalltear::AndroidToolchain {
 				out += std::format("  {:<17} FOUND {} (required {}) at {}\n", name, found.version, found.required, found.folder);
 				break;
 			default:
-				out += std::format("  {:<17} NOT FOUND (required {})\n", name, found.required);
+				out += std::format("  {:<17} NOT FOUND (required {}){}\n", name, found.required,
+								   found.component == Component::Gradle ? ", fetched by the 1st Gradle build" : "");
 				break;
 			}
 		}
@@ -544,6 +560,15 @@ namespace Shalltear::AndroidToolchain {
 		tools.adb = discovery.Get(Component::PlatformTools).folder + "/adb" + exe;
 		tools.validationLayer = discovery.Get(Component::ValidationLayer).folder;
 		tools.ndk = discovery.Get(Component::NDK).folder;
+		tools.sdkRoot = buildTools.empty() ? str() : fs::path{buildTools}.parent_path().parent_path().generic_string();
+		tools.jdkHome = jdk;
+		tools.buildToolsVersion = versions.buildToolsVersion;
+		const Found& gradle = discovery.Get(Component::Gradle);
+		tools.gradle = gradle.status == Status::Found ? gradle.folder : str();
+		tools.gradleVersion = versions.gradleVersion;
+		tools.gradleURL = versions.gradle.url;
+		tools.gradleSHA256 = versions.gradle.sha256;
+		tools.gradlePluginVersion = versions.gradlePluginVersion;
 		tools.missing.clear();
 		for (Component component : {Component::JDK, Component::NDK, Component::BuildTools, Component::Platform}) {
 			const Found& found = discovery.Get(component);
@@ -756,7 +781,7 @@ namespace Shalltear::AndroidToolchain {
 	Vector<Component> GetMissingComponents(const Discovery& discovery) {
 		Vector<Component> out{GetMemoryResource(MemTag::Editor)};
 		for (const Found& found : discovery.components) {
-			if (found.status != Status::Found) {
+			if (found.status != Status::Found && found.component != Component::Gradle) {
 				out.push_back(found.component);
 			}
 		}

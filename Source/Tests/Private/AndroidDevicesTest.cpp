@@ -216,11 +216,13 @@ TEST(AndroidDevicesTest, OriginBecomesAClickableRow) {
 TEST(AndroidDevicesTest, CommandsQuoteForTheDevice) {
 	AndroidTools tools;
 	tools.adb = "adb";
-	const str start = AndroidDevices::MakeStartCommand(tools, "emulator-5554", "com.pocket.game", "--name it's");
+	const str start = AndroidDevices::MakeStartCommand(tools, "emulator-5554", "com.pocket.game", "", "--name it's");
 	EXPECT_NE(start.find(" -s \"emulator-5554\" shell am start -W -n"), str::npos) << start;
 	EXPECT_NE(start.find("dev.shalltear.player.PlayerActivity"), str::npos) << start;
 	EXPECT_NE(start.find("--es args \"'--name it'\\''s'\""), str::npos) << start;
-	EXPECT_EQ(AndroidDevices::MakeStartCommand(tools, "", "com.pocket.game", "").find("--es args"), str::npos);
+	EXPECT_EQ(AndroidDevices::MakeStartCommand(tools, "", "com.pocket.game", "", "").find("--es args"), str::npos);
+	EXPECT_NE(AndroidDevices::MakeStartCommand(tools, "", "com.pocket.game", "com.pocket.game.GameActivity", "").find("-n \"com.pocket.game\"/com.pocket.game.GameActivity"),
+			  str::npos);
 	const str log = AndroidDevices::MakeLogCommand(tools, "emulator-5554", "1700000000.000");
 	EXPECT_NE(log.find(" logcat -v threadtime -T \"1700000000.000\" Shalltear:V AndroidRuntime:V DEBUG:V libc:V ActivityManager:E *:S"), str::npos) << log;
 	EXPECT_NE(AndroidDevices::MakeStopCommand(tools, "emulator-5554", "com.pocket.game").find(" shell am force-stop \"com.pocket.game\""), str::npos);

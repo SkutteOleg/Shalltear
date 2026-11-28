@@ -413,8 +413,12 @@ namespace Shalltear {
 			}
 		}
 
-		if (Setting(profile, "buildSystem", "Direct") == "Gradle") {
-			AddIssue(out, BuildIssueSeverity::Error, profile.name, "buildSystem", "the Gradle build system isn't in this build yet. Use Direct.");
+		const bool gradle = Setting(profile, "buildSystem", "Direct") == "Gradle";
+		if (gradle && tools.gradleVersion.empty() && tools.minAPI > 0) {
+			AddIssue(out, BuildIssueSeverity::Error, profile.name, "buildSystem", "this engine's AndroidVersions.json has no Gradle. Use Direct.");
+		}
+		if (!gradle && Setting(profile, "exportProject", "false") == "true") {
+			AddIssue(out, BuildIssueSeverity::Error, profile.name, "exportProject", "Export Project is for Gradle builds. Set buildSystem to Gradle.");
 		}
 
 		if (UsesCSharp()) {
@@ -463,7 +467,9 @@ namespace Shalltear {
 			return {};
 		}
 		const str packageName = ResolvePackageName(context.projectRoot, *context.profile);
-		return AndroidDevices::MakeStartCommand(AndroidTools::Locate(), EditorConfig::ReadAndroidPreferences().device, packageName,
+		const str activity =
+			AndroidManifest::FindLauncherActivity(FileSystem::ReadTextFile(Path(context.intermediateDir + "/apk/AndroidManifest.xml"), MemTag::Editor));
+		return AndroidDevices::MakeStartCommand(AndroidTools::Locate(), EditorConfig::ReadAndroidPreferences().device, packageName, activity,
 												Setting(*context.profile, "launchArguments"));
 	}
 

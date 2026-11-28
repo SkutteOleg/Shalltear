@@ -22,6 +22,7 @@ namespace Shalltear::AndroidManifest {
 
 		const str* Find(std::string_view name) const;
 		void Set(std::string_view name, std::string_view value);
+		void Remove(std::string_view name);
 		Element* FindChild(std::string_view tag, std::string_view androidName = {});
 	};
 
@@ -37,6 +38,8 @@ namespace Shalltear::AndroidManifest {
 		Vector<str> features;
 		str additions;
 		str additionsName;
+		// package/debuggable/extractNativeLibs not allowed here by the Gradle plugin
+		bool gradle = false;
 	};
 
 	// elements, attributes and comments, no text content
@@ -45,6 +48,8 @@ namespace Shalltear::AndroidManifest {
 	SHALLTEAR_EDITOR_API str Write(const Element& root);
 
 	SHALLTEAR_EDITOR_API bool Render(std::string_view fixedParts, const Input& input, str& out, str& error);
+
+	SHALLTEAR_EDITOR_API str FindLauncherActivity(std::string_view manifest);
 
 	SHALLTEAR_EDITOR_API str ScreenOrientationValue(std::string_view orientation, std::span<const str> allowed);
 

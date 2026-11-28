@@ -48,6 +48,9 @@ namespace Shalltear::AndroidToolchain {
 		Archive bundletool;
 		str validationLayerVersion;
 		Archive validationLayer;
+		str gradleVersion;
+		Archive gradle;
+		str gradlePluginVersion;
 		u32 apkMegabytes = 0;
 		u32 baseModuleMegabytes = 0;
 		u32 assetPackMegabytes = 0;
@@ -65,6 +68,8 @@ namespace Shalltear::AndroidToolchain {
 		PlatformTools,
 		Bundletool,
 		ValidationLayer,
+		// fetched by the 1st Gradle build, never by the tools dialog
+		Gradle,
 		Count
 	};
 

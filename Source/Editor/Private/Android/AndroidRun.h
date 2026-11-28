@@ -19,6 +19,7 @@ namespace Shalltear::AndroidRun {
 		// .apk, or .aab installed through an APK set
 		str artifact;
 		str packageName;
+		str activity;
 		str serial;
 		str arguments;
 		str workFolder;

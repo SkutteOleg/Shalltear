@@ -344,6 +344,21 @@ namespace Shalltear::AndroidManifest {
 			parent.children.push_back(added);
 		}
 
+		bool IsLauncher(const Element& activity) {
+			for (const Element& filter : activity.children) {
+				if (filter.tag != "intent-filter") {
+					continue;
+				}
+				for (const Element& category : filter.children) {
+					const str* name = category.Find(AndroidName);
+					if (category.tag == "category" && name && *name == "android.intent.category.LAUNCHER") {
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+
 		Element Named(std::string_view tag, std::string_view name) {
 			Element element;
 			element.tag = str(tag);
@@ -370,6 +385,10 @@ namespace Shalltear::AndroidManifest {
 			}
 		}
 		attributes.emplace_back(str(name), str(value));
+	}
+
+	void Element::Remove(std::string_view name) {
+		std::erase_if(attributes, [name](const std::pair<str, str>& attribute) { return attribute.first == name; });
 	}
 
 	Element* Element::FindChild(std::string_view childTag, std::string_view androidName) {
@@ -445,7 +464,9 @@ namespace Shalltear::AndroidManifest {
 			return false;
 		}
 
-		root.Set("package", input.packageName);
+		if (!input.gradle) {
+			root.Set("package", input.packageName);
+		}
 		Vector<Element> declared{GetMemoryResource(MemTag::Editor)};
 		for (const str& permission : input.permissions) {
 			declared.push_back(Named("uses-permission", permission));
@@ -461,8 +482,11 @@ namespace Shalltear::AndroidManifest {
 		if (input.icon) {
 			application->Set("android:icon", "@mipmap/ic_launcher");
 		}
-		if (input.debuggable) {
+		if (input.debuggable && !input.gradle) {
 			application->Set("android:debuggable", "true");
+		}
+		if (input.gradle) {
+			application->Remove("android:extractNativeLibs");
 		}
 		application->Set("android:resizeableActivity", input.resizable ? "true" : "false");
 		activity = application->FindChild("activity", PlayerActivity);
@@ -500,13 +524,42 @@ namespace Shalltear::AndroidManifest {
 					generated->Set(name, value);
 				}
 				for (const Element& added : child.children) {
-					ReplaceOrAppend(*generated, added);
+					const str* name = added.Find(AndroidName);
+					if (added.tag != "activity" || !name || *name == PlayerActivity || !IsLauncher(added)) {
+						ReplaceOrAppend(*generated, added);
+						continue;
+					}
+					if (!input.gradle) {
+						error = std::format("the activity '{}' in '{}' needs buildSystem Gradle (no Java of the project compiled by Direct).", *name,
+											input.additionsName);
+						return false;
+					}
+					Element* engine = generated->FindChild("activity", PlayerActivity);
+					for (const auto& [attribute, value] : added.attributes) {
+						engine->Set(attribute, value);
+					}
 				}
 			}
 		}
 
 		out = Write(root);
 		return true;
+	}
+
+	str FindLauncherActivity(std::string_view manifest) {
+		Element root;
+		str error;
+		Element* application = Parse(manifest, root, error) ? root.FindChild("application") : nullptr;
+		if (!application) {
+			return {};
+		}
+		for (const Element& child : application->children) {
+			const str* name = child.Find(AndroidName);
+			if (child.tag == "activity" && name && IsLauncher(child)) {
+				return *name;
+			}
+		}
+		return {};
 	}
 
 	void CollectPackageDeclarations(std::span<const PackageOps::PackageManifest> catalogue, std::span<const PackageOps::ResolvedPackage> resolution,

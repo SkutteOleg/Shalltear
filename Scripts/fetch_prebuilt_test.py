@@ -254,6 +254,8 @@ class AndroidFetchTest(unittest.TestCase):
 			("android-binaries-1.4.363.1/armeabi-v7a/libVkLayer_khronos_validation.so", b"layer arm", 0),
 		])
 		emulator = self.make_zip("emulator.zip", [("emulator/emulator" + self.EXE, b"emulator", self.TOOL_MODE), ("emulator/lib/hw.ini", b"hw", 0)])
+		gradle = self.make_zip("gradle-9.9.1-bin.zip", [("gradle-9.9.1/bin/gradle", b"launcher", self.TOOL_MODE), ("gradle-9.9.1/bin/gradle.bat", b"batch", 0),
+														("gradle-9.9.1/lib/gradle-launcher-9.9.1.jar", b"jar", 0)])
 		images = []
 		for api, tag, page_size, kind in ((33, "aosp_atd", 4096, "aosp_atd"), (36, "google_apis_ps16k", 16384, "google_apis")):
 			folder = self.archives / "sys-img" / kind
@@ -275,6 +277,8 @@ class AndroidFetchTest(unittest.TestCase):
 			"jdk": {"version": "21.0.9+10", "line": 21, "hosts": {self.HOST: self.entry(self.make_jdk())}},
 			"bundletool": dict({"version": "1.18.3"}, **self.entry(bundletool)),
 			"validationLayer": dict({"version": "1.4.363.1"}, **self.entry(layer)),
+			"gradle": dict({"version": "9.9.1"}, **self.entry(gradle)),
+			"androidGradlePlugin": {"version": "9.5.1"},
 			"llvm": {"version": "23.1.1", "url": "https://example.invalid/llvm.tar.xz", "sha256": "00"},
 			"test": {"emulator": {"version": "37.3.10", "hosts": {self.HOST: self.entry(emulator)}}, "systemImages": images},
 		}
@@ -402,6 +406,24 @@ class AndroidFetchTest(unittest.TestCase):
 		self.assertTrue((kept / "aosp_atd-x86_64-33_r02.zip").is_file())
 		self.assertTrue((kept / "google_apis-x86_64-36_r02.zip").is_file())
 		self.assertTrue((kept / "emulator.zip").is_file())
+
+	def test_gradle_lands_under_its_version_with_no_license(self):
+		output = io.StringIO()
+		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--android-gradle"]), contextlib.redirect_stdout(output):
+			self.assertEqual(fetch_prebuilt.main(), 0)
+		gradle = self.android / "gradle" / "9.9.1"
+		self.assertEqual((gradle / "bin" / "gradle").read_bytes(), b"launcher")
+		self.assertEqual((gradle / "lib" / "gradle-launcher-9.9.1.jar").read_bytes(), b"jar")
+		self.assertTrue(fetch_prebuilt.is_current(gradle, "9.9.1"))
+		self.assertFalse((self.android / "ndk").exists())
+		self.assertFalse((self.android / "licenses").exists())
+
+	def test_versions_without_gradle_are_named(self):
+		versions = json.loads(fetch_prebuilt.ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+		del versions["gradle"]
+		fetch_prebuilt.ANDROID_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
+		with self.assertRaisesRegex(RuntimeError, "AndroidVersions.json has no gradle entry"), contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_android_gradle()
 
 	def test_symbolic_link_follows_the_host(self):
 		self.ndk_entries.append((f"android-ndk-r30/{self.SYSROOT}/usr/lib/link.so", b"aarch64-linux-android/33/libc.so", self.LINK_MODE))

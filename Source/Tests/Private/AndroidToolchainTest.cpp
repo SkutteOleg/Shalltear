@@ -520,7 +520,9 @@ TEST_F(AndroidToolchainTest, FetchLineNamesToolsSizeAndHosts) {
 	ASSERT_EQ(flow.GetState(), AndroidToolsFlow::State::ReadingLicense);
 	u64 bytes = 0;
 	for (u32 index = 0; index < static_cast<u32>(Tools::Component::Count); ++index) {
-		bytes += Tools::GetArchive(versions, static_cast<Tools::Component>(index)).size;
+		if (static_cast<Tools::Component>(index) != Tools::Component::Gradle) {
+			bytes += Tools::GetArchive(versions, static_cast<Tools::Component>(index)).size;
+		}
 	}
 	const str line = flow.DescribeFetch();
 	EXPECT_TRUE(line.starts_with(std::format("Download JDK {}, NDK {}, build-tools {}, platform {}r{}, ", versions.jdkVersion, versions.ndkVersion, versions.buildToolsVersion,
@@ -532,6 +534,33 @@ TEST_F(AndroidToolchainTest, FetchLineNamesToolsSizeAndHosts) {
 	flow.Cancel();
 	EXPECT_EQ(flow.GetState(), AndroidToolsFlow::State::Cancelled);
 	EXPECT_FALSE(fs::exists(_root / "Work"));
+}
+
+TEST_F(AndroidToolchainTest, GradleIsFetchedByItsBuild) {
+	const Tools::Versions versions = FakeVersions("1.0");
+	EXPECT_EQ(versions.gradleVersion, "1.0");
+	EXPECT_EQ(versions.gradlePluginVersion, "9.5.1");
+	Tools::DiscoveryOptions options;
+	options.cacheRoot = (_root / "Cache").generic_string();
+	AndroidFakeTools::WriteLayout(_root / "Cache", "1.0");
+	Tools::Discovery discovery = Tools::Discover(versions, options);
+	EXPECT_TRUE(discovery.IsComplete()) << Tools::Describe(discovery);
+	EXPECT_EQ(discovery.Get(Tools::Component::Gradle).status, Tools::Status::Missing);
+	const Vector<Tools::Component> missing = Tools::GetMissingComponents(discovery);
+	EXPECT_EQ(std::find(missing.begin(), missing.end(), Tools::Component::Gradle), missing.end());
+	EXPECT_NE(Tools::Describe(discovery).find("fetched by the 1st Gradle build"), str::npos) << Tools::Describe(discovery);
+	AndroidTools tools;
+	Tools::FillTools(versions, discovery, tools);
+	EXPECT_TRUE(tools.gradle.empty());
+
+	AndroidFakeTools::Touch(_root / "Cache" / "gradle" / "1.0" / "lib" / "gradle-gradle-cli-main-1.0.jar");
+	AndroidFakeTools::Touch(_root / "Cache" / "gradle" / "1.0" / ".fetched", "1.0");
+	discovery = Tools::Discover(versions, options);
+	EXPECT_EQ(discovery.Get(Tools::Component::Gradle).status, Tools::Status::Found);
+	Tools::FillTools(versions, discovery, tools);
+	EXPECT_EQ(tools.gradle, (_root / "Cache" / "gradle" / "1.0").generic_string());
+	EXPECT_EQ(tools.sdkRoot, (_root / "Cache").generic_string());
+	EXPECT_EQ(tools.gradlePluginVersion, "9.5.1");
 }
 
 TEST_F(AndroidToolchainTest, NDKSubsetOnly) {

@@ -233,6 +233,69 @@ TEST(AndroidManifestTest, AdditionsReplaceByName) {
 	EXPECT_EQ(activity->FindChild("intent-filter"), nullptr);
 }
 
+TEST(AndroidManifestTest, GradleFormLeavesThePluginsAttributesOut) {
+	AndroidManifest::Input input = BaseInput();
+	input.debuggable = true;
+	input.gradle = true;
+	AndroidManifest::Element root = RenderTree(input);
+	EXPECT_EQ(Attribute(&root, "package"), "<none>");
+	AndroidManifest::Element* application = root.FindChild("application");
+	EXPECT_EQ(Attribute(application, "android:debuggable"), "<none>");
+	EXPECT_EQ(Attribute(application, "android:extractNativeLibs"), "<none>");
+	EXPECT_EQ(Attribute(application, "android:hasCode"), "true");
+	EXPECT_NE(application->FindChild("activity", AndroidManifest::PlayerActivity), nullptr);
+}
+
+TEST(AndroidManifestTest, AdditionsLauncherReplacesPlayerActivity) {
+	AndroidManifest::Input input = BaseInput();
+	input.gradle = true;
+	input.additionsName = "Android/Additions.xml";
+	input.additions = R"(<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<application>
+		<activity android:name="com.acme.pocket.GameActivity" android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+		</activity>
+		<activity android:name="com.acme.pocket.Settings" android:exported="false" />
+	</application>
+</manifest>)";
+	AndroidManifest::Element root = RenderTree(input);
+	AndroidManifest::Element* application = root.FindChild("application");
+	EXPECT_EQ(application->FindChild("activity", AndroidManifest::PlayerActivity), nullptr);
+	AndroidManifest::Element* game = application->FindChild("activity", "com.acme.pocket.GameActivity");
+	ASSERT_NE(game, nullptr);
+	EXPECT_EQ(Attribute(game, "android:launchMode"), "singleTask");
+	EXPECT_NE(Attribute(game, "android:configChanges"), "<none>");
+	EXPECT_EQ(CountChildren(*application, "activity", "com.acme.pocket.GameActivity"), 1u);
+	EXPECT_NE(application->FindChild("activity", "com.acme.pocket.Settings"), nullptr);
+
+	input.gradle = false;
+	str out;
+	str error;
+	EXPECT_FALSE(AndroidManifest::Render(FixedParts(), input, out, error));
+	EXPECT_NE(error.find("com.acme.pocket.GameActivity"), str::npos) << error;
+	EXPECT_NE(error.find("Gradle"), str::npos) << error;
+}
+
+TEST(AndroidManifestTest, LauncherActivityIsFound) {
+	AndroidManifest::Input input = BaseInput();
+	str text;
+	str error;
+	ASSERT_TRUE(AndroidManifest::Render(FixedParts(), input, text, error)) << error;
+	EXPECT_EQ(AndroidManifest::FindLauncherActivity(text), AndroidManifest::PlayerActivity);
+	input.gradle = true;
+	input.additionsName = "Additions.xml";
+	input.additions = R"(<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>
+		<activity android:name="com.acme.pocket.GameActivity"><intent-filter><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+	</application></manifest>)";
+	ASSERT_TRUE(AndroidManifest::Render(FixedParts(), input, text, error)) << error;
+	EXPECT_EQ(AndroidManifest::FindLauncherActivity(text), "com.acme.pocket.GameActivity");
+	EXPECT_EQ(AndroidManifest::FindLauncherActivity("<manifest><application /></manifest>"), "");
+	EXPECT_EQ(AndroidManifest::FindLauncherActivity("not xml"), "");
+}
+
 TEST(AndroidManifestTest, ConfigChangesListIsComplete) {
 	AndroidManifest::Element root = RenderTree(BaseInput());
 	const str changes = Attribute(root.FindChild("application")->FindChild("activity", AndroidManifest::PlayerActivity), "android:configChanges");

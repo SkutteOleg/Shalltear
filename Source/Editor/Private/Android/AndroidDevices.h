@@ -62,7 +62,8 @@ namespace Shalltear::AndroidDevices {
 	SHALLTEAR_EDITOR_API str DescribeFailure(std::string_view output, std::string_view serial);
 
 	SHALLTEAR_EDITOR_API str MakeAdb(const AndroidTools& tools, std::string_view serial);
-	SHALLTEAR_EDITOR_API str MakeStartCommand(const AndroidTools& tools, std::string_view serial, std::string_view package, std::string_view arguments);
+	SHALLTEAR_EDITOR_API str MakeStartCommand(const AndroidTools& tools, std::string_view serial, std::string_view package, std::string_view activity,
+											  std::string_view arguments);
 	SHALLTEAR_EDITOR_API str MakeStopCommand(const AndroidTools& tools, std::string_view serial, std::string_view package);
 	SHALLTEAR_EDITOR_API str MakeLogCommand(const AndroidTools& tools, std::string_view serial, std::string_view since);
 

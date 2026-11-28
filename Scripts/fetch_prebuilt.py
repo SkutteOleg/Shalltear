@@ -680,6 +680,15 @@ def fetch_android_test() -> None:
     write_android_license(versions, target)
 
 
+def fetch_android_gradle() -> None:
+    versions = json.loads(ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+    gradle = versions.get("gradle")
+    if not gradle:
+        raise RuntimeError(f"{ANDROID_VERSIONS_PATH.name} has no gradle entry. Run python Scripts/update_android_versions.py")
+    fetch_android_component("Gradle", gradle["version"], PREBUILT_DIR / "android" / "gradle" / gradle["version"], gradle,
+                            lambda archive, folder: extract_zip(archive, folder, below_top_folder), "bin/gradle")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lavapipe", action="store_true", help="also fetch the CI software Vulkan driver + loader")
@@ -693,6 +702,8 @@ def main() -> int:
                         help="also fetch the Android tools + build the Android target pack. Needs --toolchain once")
     parser.add_argument("--android-test", action="store_true",
                         help="also fetch the Android emulator + its system images (for suite runs in a checkout/CI)")
+    parser.add_argument("--android-gradle", action="store_true",
+                        help="also fetch Gradle for the Gradle build's artifact test (fetched by an editor at its 1st Gradle build)")
     parser.add_argument("--accept-android-sdk-license", action="store_true",
                         help=f"you read + accept the Android SDK license ({ANDROID_LICENSE_URL})")
     parser.add_argument("--jobs", type=int, help="compile jobs for the Android target pack (1/2 of the cores if omitted)")
@@ -736,6 +747,8 @@ def main() -> int:
         fetch_android(args.jobs)
     if args.android_test:
         fetch_android_test()
+    if args.android_gradle:
+        fetch_android_gradle()
     return 0
 
 

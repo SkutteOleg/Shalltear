@@ -1,5 +1,6 @@
 import contextlib
 import copy
+import datetime
 import hashlib
 import io
 import json
@@ -156,6 +157,27 @@ VALIDATION_LAYER = {"tag_name": "vulkan-sdk-1.4.363.1", "assets": [
 ]}
 
 
+GRADLE = {"version": "9.9.1", "downloadUrl": "https://example.invalid/gradle-9.9.1-bin.zip",
+		  "checksum": hashlib.sha256(b"https://example.invalid/gradle-9.9.1-bin.zip").hexdigest()}
+GRADLE_VERSIONS = [
+	{"version": "9.10.0-rc-1", "buildTime": "20261126000000+0000", "rcFor": "9.10.0"},
+	{"version": "9.9.3", "buildTime": "20261127140414+0000"},
+	{"version": "8.14.8", "buildTime": "20261119000000+0000"},
+	{"version": "8.14.7", "buildTime": "20261111000000+0000"},
+	{"version": "9.9.1", "buildTime": "20261110000000+0000"},
+	{"version": "9.9.0", "buildTime": "20261106000000+0000"},
+	{"version": "9.8.9", "buildTime": "20261001000000+0000", "broken": True},
+]
+PLUGIN_METADATA = """<?xml version="1.0" encoding="UTF-8"?>
+<metadata><groupId>com.android.tools.build</groupId><artifactId>gradle</artifactId><versioning><versions>
+<version>9.4.1</version><version>9.5.0</version><version>9.5.1</version><version>9.5.2</version><version>9.5.3</version>
+<version>9.6.0-alpha01</version><version>9.10.0</version>
+</versions></versioning></metadata>"""
+PLUGIN_DAYS = {"9.4.1": datetime.date(2026, 9, 18), "9.5.0": datetime.date(2026, 10, 28), "9.5.1": datetime.date(2026, 11, 5),
+			   "9.5.2": datetime.date(2026, 11, 20), "9.5.3": datetime.date(2026, 11, 25), "9.10.0": datetime.date(2026, 11, 26)}
+TODAY = datetime.date(2026, 11, 27)
+
+
 class Hasher:
 
 	def __init__(self):
@@ -170,7 +192,7 @@ def build(repository=None, jdk=None, options=None, hasher=None, images=None):
 	repository = repository or update_android_versions.parse_repository(MANIFEST)
 	jdk = jdk or {host: jdk_assets(host) for host in update_android_versions.HOSTS}
 	images = images if images is not None else images_manifests()
-	return update_android_versions.build_versions(repository, images, jdk, BUNDLETOOL, VALIDATION_LAYER, "23.1.1", hasher or Hasher(), options)
+	return update_android_versions.build_versions(repository, images, jdk, BUNDLETOOL, VALIDATION_LAYER, GRADLE, "9.5.1", "23.1.1", hasher or Hasher(), options)
 
 
 class RepositoryTest(unittest.TestCase):
@@ -320,6 +342,33 @@ class ReleasesTest(unittest.TestCase):
 		self.assertEqual(llvm["version"], "23.1.1")
 		self.assertEqual(llvm["url"], "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.1/llvm-project-23.1.1.src.tar.xz")
 		self.assertEqual(llvm["size"], 179)
+
+	def test_gradle_and_its_plugin_are_listed(self):
+		versions = build()
+		self.assertEqual((versions["gradle"]["version"], versions["gradle"]["url"]), ("9.9.1", "https://example.invalid/gradle-9.9.1-bin.zip"))
+		self.assertEqual(versions["gradle"]["sha256"], GRADLE["checksum"])
+		self.assertEqual(versions["androidGradlePlugin"], {"version": "9.5.1"})
+
+	def test_gradle_hash_must_equal_the_published_one(self):
+		gradle = dict(GRADLE, checksum="0" * 64)
+		with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch for https://example.invalid/gradle-9.9.1-bin.zip"):
+			update_android_versions.build_versions(update_android_versions.parse_repository(MANIFEST), images_manifests(),
+										 {host: jdk_assets(host) for host in update_android_versions.HOSTS}, BUNDLETOOL, VALIDATION_LAYER, gradle, "9.5.1",
+										 "23.1.1", Hasher())
+
+	def test_newest_settled_gradle_is_taken(self):
+		self.assertEqual(update_android_versions.select_gradle(GRADLE_VERSIONS, TODAY)["version"], "9.9.1")
+
+	def test_named_gradle_must_be_a_final_release(self):
+		self.assertEqual(update_android_versions.select_gradle(GRADLE_VERSIONS, TODAY, "9.9.3")["version"], "9.9.3")
+		with self.assertRaisesRegex(RuntimeError, "Gradle 9.10.0-rc-1 isn't a final release"):
+			update_android_versions.select_gradle(GRADLE_VERSIONS, TODAY, "9.10.0-rc-1")
+
+	def test_newest_settled_stable_plugin_is_taken(self):
+		self.assertEqual(update_android_versions.select_plugin(PLUGIN_METADATA, PLUGIN_DAYS.get, TODAY), "9.5.1")
+		self.assertEqual(update_android_versions.select_plugin(PLUGIN_METADATA, PLUGIN_DAYS.get, TODAY, "9.5.3"), "9.5.3")
+		with self.assertRaisesRegex(RuntimeError, "Android Gradle plugin 9.6.0-alpha01 isn't a stable release"):
+			update_android_versions.select_plugin(PLUGIN_METADATA, PLUGIN_DAYS.get, TODAY, "9.6.0-alpha01")
 
 	def test_levels_and_abis_are_the_scripts(self):
 		versions = build()

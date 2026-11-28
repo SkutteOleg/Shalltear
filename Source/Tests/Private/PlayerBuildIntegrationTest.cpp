@@ -641,6 +641,46 @@ void PotionDrinker::OnEnable() {
 			build.package = build.project / "Builds" / "Store" / "PocketBundle.aab";
 			return build;
 		}
+		const AndroidPlayerBuild& BuildAndroidGradle() const {
+			static AndroidPlayerBuild build;
+			if (build.attempted) {
+				return build;
+			}
+			build.attempted = true;
+			const AndroidPlayerBuild& apk = BuildAndroidPlayer();
+			if (!apk.skip.empty()) {
+				build.skip = apk.skip;
+				return build;
+			}
+			int reached = -1;
+			RunCommand("curl -sSI --max-time 30 https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml", reached);
+			if (reached != 0) {
+				build.skip = "no network: a Gradle build downloads the Android Gradle plugin";
+				return build;
+			}
+			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			build.project = std::filesystem::temp_directory_path() / ("shalltear_android_gradle_" + std::to_string(stamp)) / "PocketGradle";
+			std::filesystem::create_directories(build.project / "Assets");
+			std::filesystem::create_directories(build.project / "Android" / "src" / "com" / "shalltear" / "pocketgradle");
+			Config projectFile;
+			projectFile.SetString("Project", "name", "PocketGradle");
+			EXPECT_TRUE(projectFile.Save(Path(build.project.generic_string() + "/Project.ini")));
+			EXPECT_TRUE(FileSystem::WriteTextFile(Path((build.project / "Android" / "src" / "com" / "shalltear" / "pocketgradle" / "Probe.java").generic_string()),
+												  "package com.shalltear.pocketgradle;\n\npublic final class Probe {\n\tpublic static int answer() {\n\t\treturn 42;\n\t}\n}\n"));
+			BuildProfile profile;
+			profile.name = "Phone";
+			profile.target = str(AndroidTarget::Id);
+			profile.SetList("scenes", Vector<str>{});
+			profile.SetString("configuration", _config);
+			profile.SetString("architecture", "x86_64");
+			profile.SetString("packageName", "com.shalltear.pocketgradle");
+			profile.SetString("buildNumber", "5");
+			profile.SetString("buildSystem", "Gradle");
+			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Phone"), profile));
+			build.log = RunCommand("\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Phone", build.exitCode);
+			build.package = build.project / "Builds" / "Phone" / "PocketGradle.apk";
+			return build;
+		}
 	private:
 		static str ReadPackageLinkMode(const str& sdkRoot) {
 			for (const char* relative : {"ShalltearConfig.cmake", "Lib/cmake/Shalltear/ShalltearConfig.cmake"}) {
@@ -2197,6 +2237,35 @@ TEST_F(PlayerBuildIntegrationTest, AndroidBundleHasItsModules) {
 	ASSERT_TRUE(ReadZipDirectory((build.project / "Builds" / "Store" / "PocketBundle-symbols.zip").generic_string(), symbols, error)) << error;
 	ASSERT_EQ(symbols.size(), 1u);
 	EXPECT_EQ(symbols[0].name, "x86_64/libShalltearPlayer.so.dbg");
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidGradleBuildHasTheProjectsClass) {
+	const auto& build = BuildAndroidGradle();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	ASSERT_TRUE(std::filesystem::is_regular_file(build.package)) << build.log;
+	ZipReader reader;
+	str error;
+	ASSERT_TRUE(reader.Open(build.package.generic_string(), error)) << error;
+	bool probe = false;
+	bool activity = false;
+	Vector<u8> bytes{GetMemoryResource(MemTag::Debug)};
+	for (const ZipEntryInfo& entry : reader.GetEntries()) {
+		if (!entry.name.starts_with("classes") || !entry.name.ends_with(".dex")) {
+			continue;
+		}
+		ASSERT_TRUE(reader.Read(entry, bytes, error)) << error;
+		const std::string_view dex(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		probe = probe || dex.find("Lcom/shalltear/pocketgradle/Probe;") != std::string_view::npos;
+		activity = activity || dex.find("Ldev/shalltear/player/PlayerActivity;") != std::string_view::npos;
+	}
+	EXPECT_TRUE(probe) << build.log;
+	EXPECT_TRUE(activity) << build.log;
+	EXPECT_NE(build.log.find("Gradle assemble"), str::npos) << build.log;
+	EXPECT_NE(build.log.find("verified (version code 5 of com.shalltear.pocketgradle)"), str::npos) << build.log;
+	EXPECT_TRUE(std::filesystem::is_regular_file(build.project / "Android" / "dependencies.gradle.kts"));
 }
 
 TEST_F(PlayerBuildIntegrationTest, AndroidCrashFrameIsSymbolized) {

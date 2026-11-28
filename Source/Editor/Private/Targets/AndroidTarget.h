@@ -21,6 +21,16 @@ namespace Shalltear {
 		str adb;
 		str validationLayer;
 		str ndk;
+		// ANDROID_HOME and JAVA_HOME for Gradle
+		str sdkRoot;
+		str jdkHome;
+		str buildToolsVersion;
+		// Gradle's home folder
+		str gradle;
+		str gradleVersion;
+		str gradleURL;
+		str gradleSHA256;
+		str gradlePluginVersion;
 		i32 minAPI = 0;
 		i32 targetAPI = 0;
 		// Google Play's size limits (from AndroidVersions.json)

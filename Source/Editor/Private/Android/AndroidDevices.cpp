@@ -314,9 +314,9 @@ namespace Shalltear::AndroidDevices {
 		return command;
 	}
 
-	str MakeStartCommand(const AndroidTools& tools, std::string_view serial, std::string_view package, std::string_view arguments) {
+	str MakeStartCommand(const AndroidTools& tools, std::string_view serial, std::string_view package, std::string_view activity, std::string_view arguments) {
 		str command = std::format("{} shell am start -W -n {}/{} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER", MakeAdb(tools, serial),
-								  QuoteCommandArgument(str(package)), Activity);
+								  QuoteCommandArgument(str(package)), activity.empty() ? Activity : activity);
 		if (!arguments.empty()) {
 			command += " --es args " + QuoteCommandArgument(DeviceQuote(arguments));
 		}

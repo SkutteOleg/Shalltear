@@ -97,6 +97,15 @@
 		"size": 32750599,
 		"sha256": "2c17b00a95b18fd63244b27332ef86f45c9269769f798a6261ce80b869c41af4"
 	},
+	"gradle": {
+		"version": "9.9.1",
+		"url": "https://services.gradle.org/distributions/gradle-9.9.1-bin.zip",
+		"size": 134921139,
+		"sha256": "d8a18a7a841dd5df825d35a685fad6f2d7f12ac0c280e57b67c27b4a520ba228"
+	},
+	"androidGradlePlugin": {
+		"version": "9.5.1"
+	},
 	"llvm": {
 		"version": "23.1.1",
 		"url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.1/llvm-project-23.1.1.src.tar.xz",

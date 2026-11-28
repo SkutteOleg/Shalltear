@@ -1,5 +1,6 @@
 #include "Android/AndroidRun.h"
 
+#include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
@@ -12,6 +13,7 @@
 #include "EditorConfig.h"
 #include "Android/AndroidBundle.h"
 #include "Android/AndroidDebug.h"
+#include "Android/AndroidManifest.h"
 #include "Android/AndroidSigning.h"
 
 #include <charconv>
@@ -320,7 +322,7 @@ namespace Shalltear::AndroidRun {
 					Fail("adb logcat couldn't be started");
 					return;
 				}
-				Launch(Stage::Start, AndroidDevices::MakeStartCommand(_tools, _serial, _options.packageName, _options.arguments));
+				Launch(Stage::Start, AndroidDevices::MakeStartCommand(_tools, _serial, _options.packageName, _options.activity, _options.arguments));
 				return;
 			}
 			_stage = Stage::Running;
@@ -514,6 +516,8 @@ namespace Shalltear::AndroidRun {
 		options.localTesting = split && split->value == "true";
 		options.serial = EditorConfig::ReadAndroidPreferences().device;
 		options.workFolder = projectPath + "/Library/Player/" + profile + "/run";
+		options.activity = AndroidManifest::FindLauncherActivity(
+			FileSystem::ReadTextFile(Path(projectPath + "/Library/Player/" + profile + "/apk/AndroidManifest.xml"), MemTag::Editor));
 		return options;
 	}
 
