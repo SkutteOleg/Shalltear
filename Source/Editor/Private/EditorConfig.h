@@ -89,6 +89,22 @@ namespace Shalltear {
 		static BuildPreferences ReadBuildPreferences();
 		static void WriteBuildPreferences(const BuildPreferences& preferences);
 
+		struct AndroidPreferences {
+			SLT_REFLECT_VALUE(AndroidPreferences)
+			SLT_REFLECT_CONSTRUCTIBLE()
+			SLT_REFLECT_FIELD(sdkFolder)
+			SLT_REFLECT_FIELD(ndkFolder)
+			SLT_REFLECT_FIELD(jdkFolder)
+			SLT_END_REFLECT()
+
+			str sdkFolder;
+			str ndkFolder;
+			str jdkFolder;
+		};
+
+		static AndroidPreferences ReadAndroidPreferences();
+		static void WriteAndroidPreferences(const AndroidPreferences& preferences);
+
 		struct PlayPreferences {
 			SLT_REFLECT_VALUE(PlayPreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
@@ -146,6 +162,7 @@ namespace Shalltear {
 	private:
 		static ScriptPreferences* ScriptCategory();
 		static BuildPreferences* BuildCategory();
+		static AndroidPreferences* AndroidCategory();
 		static ModulePreferences* ModuleCategory();
 		static PlayPreferences* PlayCategory();
 		static GeneralPreferences* GeneralCategory();

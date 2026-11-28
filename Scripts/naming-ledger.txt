@@ -2,43 +2,43 @@
 # 1 line per declaration the codemod would rewrite
 
 [run]
-translation_units = 1939
+translation_units = 1967
 parse_failures = 0
-named_declarations_seen = 218949
-dictionary_sha256 = acddb991160ddfe581dba2276e937fc15be4cb7ebaccaec5598880392282c7ba
+named_declarations_seen = 222804
+dictionary_sha256 = f733ed7153bc046e9bc86be41fb8c7523bce4cbf11e576b864ed39682553193f
 
 [dispositions]
 finding = 0
-conforming = 96661
+conforming = 98775
 unresolved = 0
-nonIdentifier = 48709
-noBindingRow = 56689
+nonIdentifier = 49460
+noBindingRow = 57423
 styleNotBound = 0
 vendor = 25
-generated = 13730
+generated = 13930
 reserved = 43
 kept = 19
 foreignNamespace = 42
-foreignOverride = 3031
-TOTAL = 218949
+foreignOverride = 3087
+TOTAL = 222804
 balances = True
 
 [unmapped_cursor_kinds]
 # reached no binding row. A kind here that OUGHT to be renamed is
 # an unhandled case (not a skip). Check this list before each phase
-DECL_REF_EXPR = 19294
-CALL_EXPR = 12557
-CONSTRUCTOR = 7493
-CXX_BASE_SPECIFIER = 4842
-NAMESPACE_REF = 3500
-UNEXPOSED_EXPR = 3361
-TEMPLATE_REF = 2336
+DECL_REF_EXPR = 19452
+CALL_EXPR = 12716
+CONSTRUCTOR = 7618
+CXX_BASE_SPECIFIER = 4913
+NAMESPACE_REF = 3595
+UNEXPOSED_EXPR = 3385
+TEMPLATE_REF = 2404
 MEMBER_REF_EXPR = 1194
-TYPE_REF = 895
-OVERLOADED_DECL_REF = 506
-USING_DECLARATION = 393
+TYPE_REF = 911
+OVERLOADED_DECL_REF = 509
+USING_DECLARATION = 396
 MEMBER_REF = 216
-NAMESPACE_ALIAS = 97
+NAMESPACE_ALIAS = 109
 SIZE_OF_PACK_EXPR = 3
 CONCEPT_DECL = 1
 UNEXPOSED_DECL = 1

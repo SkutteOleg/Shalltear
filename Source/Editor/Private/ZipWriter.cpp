@@ -1,5 +1,7 @@
 #include "ZipWriter.h"
 
+#include "Inflate.h"
+
 #include <array>
 #include <cstring>
 #include <filesystem>
@@ -20,7 +22,9 @@ namespace Shalltear {
 		constexpr u64 CENTRAL_SIZE = 46;
 		constexpr u64 END_SIZE = 22;
 		constexpr u16 STORED = 0;
+		constexpr u16 DEFLATED = 8;
 		constexpr u16 VERSION = 10;
+		constexpr u32 UNIX_HOST = 3;
 		constexpr u16 DOS_DATE = (1 << 9) | (1 << 5) | 1;
 		constexpr u64 MAX_ENTRIES = 0xFFFF;
 		constexpr size_t CHUNK = 1 << 20;
@@ -102,9 +106,9 @@ namespace Shalltear {
 			}
 		}
 
-		void WriteCentralHeader(Vector<u8>& out, std::string_view name, const Placed& placed) {
+		void WriteCentralHeader(Vector<u8>& out, std::string_view name, const Placed& placed, u32 unixMode) {
 			Put32(out, CENTRAL_HEADER);
-			Put16(out, VERSION);
+			Put16(out, unixMode != 0 ? (UNIX_HOST << 8) | VERSION : VERSION);
 			Put16(out, VERSION);
 			Put16(out, 0);
 			Put16(out, STORED);
@@ -118,7 +122,7 @@ namespace Shalltear {
 			Put16(out, 0);
 			Put16(out, 0);
 			Put16(out, 0);
-			Put32(out, 0);
+			Put32(out, unixMode << 16);
 			Put32(out, static_cast<u32>(placed.headerOffset));
 			out.insert(out.end(), name.begin(), name.end());
 		}
@@ -139,19 +143,21 @@ namespace Shalltear {
 		return ~crc;
 	}
 
-	void ZipWriter::AddFile(std::string_view name, const str& sourceFile, u32 alignment) {
+	void ZipWriter::AddFile(std::string_view name, const str& sourceFile, u32 alignment, u32 unixMode) {
 		Entry entry;
 		entry.name = str(name);
 		entry.sourceFile = sourceFile;
 		entry.alignment = alignment;
+		entry.unixMode = unixMode;
 		_entries.push_back(std::move(entry));
 	}
 
-	void ZipWriter::AddBytes(std::string_view name, std::span<const u8> bytes, u32 alignment) {
+	void ZipWriter::AddBytes(std::string_view name, std::span<const u8> bytes, u32 alignment, u32 unixMode) {
 		Entry entry;
 		entry.name = str(name);
 		entry.bytes.assign(bytes.begin(), bytes.end());
 		entry.alignment = alignment;
+		entry.unixMode = unixMode;
 		_entries.push_back(std::move(entry));
 	}
 
@@ -261,7 +267,7 @@ namespace Shalltear {
 
 		Vector<u8> directory{GetMemoryResource(MemTag::Editor)};
 		for (size_t index = 0; index < _entries.size(); ++index) {
-			WriteCentralHeader(directory, _entries[index].name, placed[index]);
+			WriteCentralHeader(directory, _entries[index].name, placed[index], _entries[index].unixMode);
 		}
 		const u32 count = static_cast<u32>(_entries.size());
 		const u32 directorySize = static_cast<u32>(directory.size());
@@ -343,7 +349,9 @@ namespace Shalltear {
 				return false;
 			}
 			ZipEntryInfo info;
+			info.versionMadeBy = Get16(entry + 4);
 			info.method = Get16(entry + 10);
+			info.externalAttributes = Get32(entry + 38);
 			info.crc = Get32(entry + 16);
 			info.compressedSize = Get32(entry + 20);
 			info.size = Get32(entry + 24);
@@ -362,6 +370,46 @@ namespace Shalltear {
 			at += CENTRAL_SIZE + nameLength + extraLength + commentLength;
 		}
 		return true;
+	}
+
+	bool ZipReader::Open(const str& path, str& error) {
+		_path = path;
+		_stream = std::ifstream(fs::path{path}, std::ios::binary);
+		return ReadZipDirectory(path, _entries, error);
+	}
+
+	bool ZipReader::Read(const ZipEntryInfo& entry, Vector<u8>& out, str& error) {
+		if (entry.method != STORED && entry.method != DEFLATED) {
+			error = std::format("'{}' in '{}' uses compression method {} (stored or deflate needed)", entry.name, _path, entry.method);
+			return false;
+		}
+		Vector<u8> packed{GetMemoryResource(MemTag::Editor)};
+		Vector<u8>& source = entry.method == STORED ? out : packed;
+		source.resize(static_cast<size_t>(entry.compressedSize));
+		_stream.clear();
+		_stream.seekg(static_cast<std::streamoff>(entry.dataOffset));
+		_stream.read(reinterpret_cast<char*>(source.data()), static_cast<std::streamsize>(source.size()));
+		if (!_stream) {
+			error = std::format("couldn't read '{}' from '{}'", entry.name, _path);
+			return false;
+		}
+		if (entry.method == DEFLATED) {
+			out.resize(static_cast<size_t>(entry.size));
+			str detail;
+			if (!Inflate::Raw(packed, out, detail)) {
+				error = std::format("'{}' in '{}' couldn't be inflated ({})", entry.name, _path, detail);
+				return false;
+			}
+		}
+		if (out.size() != entry.size || ZipWriter::CRC32(out) != entry.crc) {
+			error = std::format("'{}' in '{}' failed its CRC check", entry.name, _path);
+			return false;
+		}
+		return true;
+	}
+
+	u32 ZipReader::GetUnixMode(const ZipEntryInfo& entry) {
+		return (entry.versionMadeBy >> 8) == UNIX_HOST ? entry.externalAttributes >> 16 : 0;
 	}
 
 } // namespace Shalltear

@@ -25,9 +25,11 @@
 #include "Shalltear/Editor/SettingsOps.h"
 
 #include "BatchBuild.h"
+#include "BuildIssueActions.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "EditorApplication.h"
 #include "EditorGrid.h"
+#include "Android/AndroidToolsFlow.h"
 
 #include <cstring>
 #include <exception>
@@ -127,6 +129,7 @@ namespace Shalltear {
 		// after the modules (registry must outlive their declarations)
 		Shalltear::Settings::Terminate();
 		Shalltear::EditorIcons::Shutdown();
+		Shalltear::AndroidToolsFlow::Shutdown();
 		Shalltear::ComponentMenu::Shutdown();
 		Shalltear::AuthoringDefaults::Shutdown();
 		Shalltear::EditorFonts::Shutdown();
@@ -142,6 +145,7 @@ namespace Shalltear {
 
 		Shalltear::BuildStepRegistry::Shutdown();
 		Shalltear::BuildTargetRegistry::Shutdown();
+		Shalltear::BuildIssueActions::Shutdown();
 
 		Shalltear::MemoryManager::LogReport();
 

@@ -1,6 +1,10 @@
 #include "BatchBuild.h"
 
+#include "BuildIssueActions.h"
 #include "PackageHost.h"
+#include "Targets/AndroidTarget.h"
+#include "Android/AndroidToolchain.h"
+#include "Android/AndroidToolsFlow.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -94,6 +98,19 @@ namespace Shalltear {
 			return true;
 		}
 
+		bool TargetsAndroid(const str& projectPath, const Vector<str>& profiles) {
+			Vector<BuildSettingDesc> schema{GetMemoryResource(MemTag::Editor)};
+			BuildProfileOps::GetCoreSettings(schema);
+			for (const str& name : profiles) {
+				ResolvedProfile resolved;
+				BuildProfileOps::ResolveProfile(projectPath, name, schema, resolved);
+				if (resolved.target == AndroidTarget::Id) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 	} // anonymous namespace
 
 	const void* GetBatchModuleBase() {
@@ -116,6 +133,8 @@ namespace Shalltear {
 				options.outputOverride = argv[++i];
 			} else if (std::strcmp(argv[i], "--project") == 0 && i + 1 < argc) {
 				options.projectPath = argv[++i];
+			} else if (std::strcmp(argv[i], "--accept-android-sdk-license") == 0) {
+				options.acceptAndroidLicense = true;
 			}
 		}
 		return options;
@@ -133,6 +152,7 @@ namespace Shalltear {
 
 		BuildStepRegistry::Shutdown();
 		BuildTargetRegistry::Shutdown();
+		BuildIssueActions::Shutdown();
 
 		SceneSystem::Terminate();
 		ModuleSystem::Terminate();
@@ -218,6 +238,15 @@ namespace Shalltear {
 
 			if (!LoadGameModule(projectPath)) {
 				return 2;
+			}
+
+			AndroidToolchain::SetBatchMode(true, options.acceptAndroidLicense);
+			if (options.acceptAndroidLicense && TargetsAndroid(projectPath, request.profiles)) {
+				str error;
+				if (!AndroidToolsFlow::AcquireMissing(error)) {
+					SLT_LOG_FATAL("Build", "{}", error);
+					return 1;
+				}
 			}
 
 			BuildPipeline pipeline;

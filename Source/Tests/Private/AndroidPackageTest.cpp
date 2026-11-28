@@ -8,6 +8,8 @@
 #include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/ChildProcess.h"
 
+#include "AndroidFakeTools.h"
+#include "ScopedSettingsStore.h"
 #include "Android/AndroidLibraryReader.h"
 #include "Android/AndroidManifest.h"
 #include "Android/AndroidSigning.h"
@@ -494,20 +496,11 @@ TEST_F(AndroidSigningTest, DebugKeyIsMadeOnce) {
 
 TEST_F(AndroidSigningTest, LogHasNoPassword) {
 	const str store = "pw-logged-Q4m";
+	const AndroidFakeTools::ScopedToolEnvironment environment;
+	const ScopedUserDataDirectory userData(_root / "UserData");
 	const fs::path checkout = _root / "checkout";
-	WriteFile(checkout / "CMake" / "Toolchains" / "AndroidVersions.json",
-			  R"({"minAPI": 33, "targetAPI": 36, "buildTools": {"version": "1.0"}, "jdk": {"version": "1.0"}, "bundletool": {"version": "1.0"},
-"validationLayer": {"version": "1.0"}, "platform": {"api": 36}})");
-	const fs::path android = checkout / "External" / "Prebuilt" / "android";
-	std::error_code ec;
-	for (const fs::path& tool : {android / "build-tools" / "1.0" / ("aapt2" SLT_TEST_EXE_SUFFIX), android / "build-tools" / "1.0" / ("zipalign" SLT_TEST_EXE_SUFFIX),
-								 android / "jdk" / "1.0" / "bin" / ("java" SLT_TEST_EXE_SUFFIX), android / "jdk" / "1.0" / "bin" / ("keytool" SLT_TEST_EXE_SUFFIX)}) {
-		fs::create_directories(tool.parent_path(), ec);
-		fs::copy_file(StandIn(), tool, ec);
-		ASSERT_FALSE(ec) << ec.message();
-	}
-	WriteFile(android / "build-tools" / "1.0" / "lib" / "apksigner.jar", "jar");
-	WriteFile(android / "platforms" / "android-36" / "android.jar", "jar");
+	WriteFile(checkout / "CMake" / "Toolchains" / "AndroidVersions.json", AndroidFakeTools::VersionsJSON("1.0"));
+	AndroidFakeTools::WriteLayout(checkout / "External" / "Prebuilt" / "android", "1.0", StandIn());
 	AndroidTools::SetCheckout(checkout.generic_string());
 
 	const fs::path project = _root / "Game";

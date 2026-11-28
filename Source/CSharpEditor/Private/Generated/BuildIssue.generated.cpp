@@ -70,6 +70,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildIssueGetAction(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildIssue* const self = reinterpret_cast<::Shalltear::BuildIssue*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->action);
+			});
+		}
+
+		int32_t BuildIssueSetAction(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildIssue* const self = reinterpret_cast<::Shalltear::BuildIssue*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->action = str(value);
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillBuildIssueBindings(SltEditorBindings& table) {
@@ -81,6 +96,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildIssueSetKey = &BuildIssueSetKey;
 		table.buildIssueGetMessage = &BuildIssueGetMessage;
 		table.buildIssueSetMessage = &BuildIssueSetMessage;
+		table.buildIssueGetAction = &BuildIssueGetAction;
+		table.buildIssueSetAction = &BuildIssueSetAction;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

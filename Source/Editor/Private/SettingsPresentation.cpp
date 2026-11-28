@@ -378,6 +378,34 @@ namespace Shalltear {
 
 		{
 			SettingsCategoryPresentation category;
+			category.label = "Android";
+			category.tooltip = "Android tools this computer builds with (required versions only).";
+			category.audience = SettingsAudience::EditorOnly;
+			category.keywords = "android sdk ndk jdk java phone tools";
+			category.order = 35;
+			RegisterCategory("Editor/Android", std::move(category));
+
+			SettingsFieldPresentation sdkFolder;
+			sdkFolder.label = "SDK Folder";
+			sdkFolder.tooltip = "Android SDK with the required build-tools, platform + platform-tools. Empty uses downloaded tools/ANDROID_HOME.";
+			sdkFolder.keywords = "android sdk build-tools platform adb";
+			RegisterField("Editor/Android", "sdkFolder", std::move(sdkFolder));
+
+			SettingsFieldPresentation ndkFolder;
+			ndkFolder.label = "NDK Folder";
+			ndkFolder.tooltip = "Android NDK at the required version. Empty uses downloaded tools/ANDROID_HOME.";
+			ndkFolder.keywords = "android ndk sysroot native";
+			RegisterField("Editor/Android", "ndkFolder", std::move(ndkFolder));
+
+			SettingsFieldPresentation jdkFolder;
+			jdkFolder.label = "JDK Folder";
+			jdkFolder.tooltip = "JDK of the required version line. Empty uses downloaded tools/JAVA_HOME.";
+			jdkFolder.keywords = "java jdk keytool";
+			RegisterField("Editor/Android", "jdkFolder", std::move(jdkFolder));
+		}
+
+		{
+			SettingsCategoryPresentation category;
 			category.label = "Module";
 			category.tooltip = "Game module binary this project loads on this computer.";
 			category.audience = SettingsAudience::EditorOnly;

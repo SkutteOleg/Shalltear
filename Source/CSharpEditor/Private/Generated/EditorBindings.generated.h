@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xc5cc9a7cccf59809ull
+#define SLT_EDITOR_LAYOUT_HASH 0xf1bc7cf37bc678bbull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -250,6 +250,8 @@ typedef struct SltEditorBindings {
 	int32_t (*buildIssueSetKey)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueGetMessage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueSetMessage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildIssueGetAction)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildIssueSetAction)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueListGetCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueListGet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueListAdd)(const uint64_t* arguments, uint64_t* results);

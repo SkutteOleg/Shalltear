@@ -101,6 +101,7 @@ namespace Shalltear {
 		Vector<ProfileView> _views{GetMemoryResource(MemTag::Editor)};
 		bool _dirty = true;
 		bool _paneDirty = false;
+		u64 _actionsFinished = 0;
 
 		EditorListView _list;
 

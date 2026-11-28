@@ -19,11 +19,13 @@ namespace Shalltear {
 		str bundletool;
 		str adb;
 		str validationLayer;
+		str ndk;
 		i32 minAPI = 0;
 		i32 targetAPI = 0;
 		Vector<str> missing;
 
 		static AndroidTools Locate();
+		static str FindVersions(str& outCheckout);
 		static void SetCheckout(const str& checkout);
 	};
 
@@ -48,6 +50,7 @@ namespace Shalltear {
 		static str TripleFor(std::string_view architecture);
 		static str ResolvePackageName(const str& projectPath, const ResolvedProfile& profile);
 		static void RegisterSteps();
+		static void RegisterIssueActions();
 	};
 
 } // namespace Shalltear

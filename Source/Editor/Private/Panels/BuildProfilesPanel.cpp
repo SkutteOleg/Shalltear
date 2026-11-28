@@ -16,6 +16,7 @@
 #include "Shalltear/Editor/ProjectOps.h"
 
 #include "BuildFlows.h"
+#include "BuildIssueActions.h"
 #include "SceneFileFlows.h"
 
 #include <format>
@@ -420,6 +421,10 @@ namespace Shalltear {
 		UI::Context* context = GetPanelContext();
 		if (!context || !context->IsAlive(_paneViewport)) {
 			return;
+		}
+		if (const u64 finished = BuildIssueActions::GetFinishedCount(); finished != _actionsFinished) {
+			_actionsFinished = finished;
+			_dirty = true;
 		}
 		if (_dirty) {
 			_dirty = false;
@@ -1193,6 +1198,14 @@ namespace Shalltear {
 			textStyle.flexGrow = 1.0f;
 			textStyle.margin = {6.0f, 0.0f, 0.0f, 0.0f};
 			context.SetStyle(text, textStyle);
+			if (const BuildIssueActions::Action* action = BuildIssueActions::Find(issue.action)) {
+				UI::Context* contextPtr = &context;
+				Button(context, row, action->label, [contextPtr, id = issue.action]() {
+					if (const BuildIssueActions::Action* found = BuildIssueActions::Find(id)) {
+						found->run(*contextPtr);
+					}
+				});
+			}
 		}
 	}
 

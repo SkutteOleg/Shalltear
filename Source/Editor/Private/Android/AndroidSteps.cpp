@@ -32,7 +32,7 @@ namespace Shalltear::AndroidSteps {
 
 		namespace fs = std::filesystem;
 
-		constexpr std::string_view FetchFix = "Fetch them from this panel (or run python Scripts/fetch_prebuilt.py --android).";
+		constexpr std::string_view FetchFix = "Fetch them from this panel.";
 		constexpr u32 ICON_CANVAS_DP = 108;
 		constexpr u32 ICON_SAFE_DP = 66;
 

@@ -56,6 +56,8 @@ namespace Shalltear::EditorPlatform {
 
 	std::string_view GetHostPlatformName();
 	std::string_view GetExecutableSuffix();
+	// system directory's copy (a shell's PATH may have another)
+	str FindSystemTool(std::string_view name);
 	std::string_view GetSharedLibrarySuffix();
 	char GetSearchPathSeparator();
 	bool FileNamesFoldCase();

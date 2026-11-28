@@ -62,6 +62,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "string" }],
 			"csharp": { "member": "Message", "kind": "setter" }
+		},
+		{
+			"id": "GetAction",
+			"cpp": "self->action",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Action", "kind": "getter" }
+		},
+		{
+			"id": "SetAction",
+			"cpp": "self->action = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Action", "kind": "setter" }
 		}
 	]
 }

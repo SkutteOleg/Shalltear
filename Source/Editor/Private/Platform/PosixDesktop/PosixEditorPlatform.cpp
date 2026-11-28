@@ -287,6 +287,10 @@ namespace Shalltear::EditorPlatform {
 		return {};
 	}
 
+	str FindSystemTool(std::string_view name) {
+		return str(name);
+	}
+
 	char GetSearchPathSeparator() {
 		return ':';
 	}

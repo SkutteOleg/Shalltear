@@ -20,6 +20,7 @@ namespace Shalltear {
 		str profile;
 		str key;
 		str message;
+		str action;
 	};
 
 	enum class BuildSettingType : u8 {

@@ -215,6 +215,20 @@ namespace Shalltear::EditorPlatform {
 		return ".exe";
 	}
 
+	str FindSystemTool(std::string_view name) {
+		wchar_t directory[MAX_PATH] = {};
+		const UINT length = ::GetSystemDirectoryW(directory, MAX_PATH);
+		if (length == 0 || length >= MAX_PATH) {
+			return str(name);
+		}
+		const std::wstring path = std::wstring(directory, length) + L"\\" + StringUtil::UTF8ToWide(str(name)) + L".exe";
+		const DWORD attributes = ::GetFileAttributesW(path.c_str());
+		if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+			return str(name);
+		}
+		return StringUtil::WideToUTF8(path);
+	}
+
 	std::string_view GetSharedLibrarySuffix() {
 		return ".dll";
 	}

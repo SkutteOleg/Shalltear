@@ -31,6 +31,7 @@
 		"IDE",
 		"IEEE",
 		"IP",
+		"JDK",
 		"JPEG",
 		"JSON",
 		"LF",
@@ -38,6 +39,7 @@
 		"LOD",
 		"LZ",
 		"MSAA",
+		"NDK",
 		"NESW",
 		"NS",
 		"NWSE",
@@ -92,7 +94,9 @@
 		"CSharp",
 		"SHA512",
 		"ARM64",
-		"ASTC4x4"
+		"ASTC4x4",
+		"SHA256",
+		"SHA1"
 	],
 	"generatedNames": [
 		"*_Test",

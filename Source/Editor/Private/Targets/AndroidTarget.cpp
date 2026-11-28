@@ -3,16 +3,18 @@
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
-#include "Shalltear/Core/Serialization/JSON.h"
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "BuildIcon.h"
+#include "BuildIssueActions.h"
 #include "Platform/EditorPlatform.h"
 #include "Android/AndroidManifest.h"
 #include "Android/AndroidSteps.h"
+#include "Android/AndroidToolchain.h"
+#include "Android/AndroidToolsFlow.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -25,9 +27,11 @@ namespace Shalltear {
 
 	namespace {
 
-		constexpr std::string_view FetchFix = "Fetch them from this panel (or run python Scripts/fetch_prebuilt.py --android).";
+		constexpr std::string_view FetchFix = "Fetch them from this panel.";
 		constexpr std::string_view AbiARM64 = "arm64-v8a";
 		constexpr std::string_view AbiX64 = "x86_64";
+		constexpr std::string_view VersionsInCheckout = "CMake/Toolchains/AndroidVersions.json";
+		constexpr std::string_view VersionsInSDK = "Lib/cmake/Shalltear/Toolchains/AndroidVersions.json";
 
 		str _checkoutOverride;
 
@@ -114,50 +118,35 @@ namespace Shalltear {
 		_checkoutOverride = checkout;
 	}
 
+	str AndroidTools::FindVersions(str& outCheckout) {
+		outCheckout = _checkoutOverride.empty() ? FindCheckoutWith(VersionsInCheckout) : _checkoutOverride;
+		if (!outCheckout.empty()) {
+			return outCheckout + "/" + str(VersionsInCheckout);
+		}
+		const str installed = FindCheckoutWith(VersionsInSDK);
+		return installed.empty() ? str() : installed + "/" + str(VersionsInSDK);
+	}
+
 	AndroidTools AndroidTools::Locate() {
 		AndroidTools tools;
-		const str checkout = _checkoutOverride.empty() ? FindCheckoutWith("CMake/Toolchains/AndroidVersions.json") : _checkoutOverride;
-		if (checkout.empty()) {
-			tools.missing.push_back("CMake/Toolchains/AndroidVersions.json");
+		str checkout;
+		if (FindVersions(checkout).empty()) {
+			tools.missing.push_back(str(VersionsInCheckout));
 			return tools;
 		}
-		const str versionsText = FileSystem::ReadTextFile(Path(checkout + "/CMake/Toolchains/AndroidVersions.json"), MemTag::Editor);
-		LinearAllocator arena(versionsText.size() + 64, MemTag::Editor);
-		const JSONValue versions = JSONParse(versionsText, arena);
-		if (!versions.IsObject()) {
-			tools.missing.push_back("a readable AndroidVersions.json");
+		AndroidToolchain::Versions versions;
+		AndroidToolchain::DiscoveryOptions options;
+		str error;
+		if (!AndroidToolchain::LoadVersions(versions, options, error)) {
+			tools.missing.push_back("a readable AndroidVersions.json (" + error + ")");
 			return tools;
 		}
-		auto version = [&versions](const char* tool) { return str(versions[tool]["version"].AsString()); };
-		tools.minAPI = static_cast<i32>(versions["minAPI"].AsNumber());
-		tools.targetAPI = static_cast<i32>(versions["targetAPI"].AsNumber());
-		tools.root = checkout + "/External/Prebuilt/android";
-		const str exe(EditorPlatform::GetExecutableSuffix());
-		const str buildTools = tools.root + "/build-tools/" + version("buildTools");
-		tools.aapt2 = buildTools + "/aapt2" + exe;
-		tools.zipalign = buildTools + "/zipalign" + exe;
-		tools.apksigner = buildTools + "/lib/apksigner.jar";
-		tools.d8 = buildTools + "/lib/d8.jar";
-		tools.androidJar = std::format("{}/platforms/android-{}/android.jar", tools.root, static_cast<i32>(versions["platform"]["api"].AsNumber()));
-		const str jdk = tools.root + "/jdk/" + version("jdk") + "/bin";
-		tools.java = jdk + "/java" + exe;
-		tools.keytool = jdk + "/keytool" + exe;
-		tools.bundletool = tools.root + "/bundletool/bundletool-all-" + version("bundletool") + ".jar";
-		tools.adb = tools.root + "/platform-tools/adb" + exe;
-		tools.validationLayer = tools.root + "/validation-layer/" + version("validationLayer");
-
+		AndroidToolchain::FillTools(versions, AndroidToolchain::Discover(versions, options), tools);
 		std::error_code ec;
-		const std::pair<const char*, const str*> required[] = {
-			{"aapt2", &tools.aapt2},
-			{"zipalign", &tools.zipalign},
-			{"apksigner", &tools.apksigner},
-			{"android.jar", &tools.androidJar},
-			{"java", &tools.java},
-			{"keytool", &tools.keytool},
-		};
-		for (const auto& [name, path] : required) {
-			if (!fs::is_regular_file(fs::path(*path), ec)) {
-				tools.missing.push_back(name);
+		for (const str& root : {options.checkoutRoot, options.cacheRoot}) {
+			if (!root.empty() && fs::is_directory(fs::path(root + "/pack"), ec)) {
+				tools.root = root;
+				break;
 			}
 		}
 		return tools;
@@ -308,7 +297,14 @@ namespace Shalltear {
 			for (const str& name : tools.missing) {
 				names += names.empty() ? name : ", " + name;
 			}
-			AddIssue(out, BuildIssueSeverity::Error, profile.name, "", std::format("Android tools are missing: {}. {}", names, FetchFix));
+			if (AndroidToolchain::IsBatchMode()) {
+				AddIssue(out, BuildIssueSeverity::Error, profile.name, "",
+						 std::format("Android tools are missing: {}. Run again with --accept-android-sdk-license after reading {}.", names,
+									 AndroidToolchain::LicenseURL));
+			} else {
+				AddIssue(out, BuildIssueSeverity::Error, profile.name, "", std::format("Android tools are missing: {}. {}", names, FetchFix));
+				out.back().action = str(AndroidToolchain::FetchToolsAction);
+			}
 		}
 
 		const str architecture = Setting(profile, "architecture", AbiARM64);
@@ -406,6 +402,9 @@ namespace Shalltear {
 		if (!tools.root.empty()) {
 			context.configureDefinitions.push_back("SHALLTEAR_ANDROID_TOOLS=" + tools.root);
 		}
+		if (!tools.ndk.empty()) {
+			context.configureDefinitions.push_back("SHALLTEAR_ANDROID_NDK=" + tools.ndk);
+		}
 		const bool bundle = context.profile && Setting(*context.profile, "packageFormat", "APK") == "AAB";
 		context.artifactPath = context.stagingDir + "/" + context.executableName + (bundle ? ".aab" : ".apk");
 		context.stagingDir = context.intermediateDir + "/stage";
@@ -417,6 +416,10 @@ namespace Shalltear {
 
 	void AndroidTarget::RegisterSteps() {
 		AndroidSteps::Register();
+	}
+
+	void AndroidTarget::RegisterIssueActions() {
+		BuildIssueActions::Register(AndroidToolchain::FetchToolsAction, "Fetch Android Tools", [](UI::Context& context) { AndroidToolsFlow::Begin(context); }, nullptr);
 	}
 
 } // namespace Shalltear

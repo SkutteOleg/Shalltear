@@ -5,7 +5,11 @@
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
 
+#include "AndroidFakeTools.h"
+#include "BuildIssueActions.h"
+#include "ScopedSettingsStore.h"
 #include "Targets/AndroidTarget.h"
+#include "Android/AndroidToolchain.h"
 
 #include <atomic>
 #include <chrono>
@@ -170,32 +174,36 @@ TEST_F(AndroidTargetTest, ExampleNameIsRefusedInRelease) {
 }
 
 TEST_F(AndroidTargetTest, TripleIsTheAndroidTreesTarget) {
+	const AndroidFakeTools::ScopedToolEnvironment environment;
 	const fs::path checkout = _root.parent_path() / "Checkout";
-	fs::create_directories(checkout / "CMake" / "Toolchains");
-	std::ofstream(checkout / "CMake" / "Toolchains" / "AndroidVersions.json") << "{\"minAPI\": 33, \"targetAPI\": 36}";
+	AndroidFakeTools::Touch(checkout / "CMake" / "Toolchains" / "AndroidVersions.json", AndroidFakeTools::VersionsJSON("1.0"));
 	AndroidTools::SetCheckout(checkout.generic_string());
 	EXPECT_EQ(AndroidTarget::TripleFor("arm64-v8a"), "aarch64-unknown-linux-android33");
 	EXPECT_EQ(AndroidTarget::TripleFor("x86_64"), "x86_64-unknown-linux-android33");
 }
 
 TEST_F(AndroidTargetTest, MissingToolIsIssueNotFailure) {
+	const AndroidFakeTools::ScopedToolEnvironment environment;
+	const ScopedUserDataDirectory userData(_root.parent_path() / "UserData");
 	const fs::path checkout = _root.parent_path() / "Checkout";
-	fs::create_directories(checkout / "CMake" / "Toolchains");
-	std::ofstream(checkout / "CMake" / "Toolchains" / "AndroidVersions.json")
-		<< "{\"minAPI\": 33, \"targetAPI\": 36, \"buildTools\": {\"version\": \"37.0.0\"}, \"platform\": {\"api\": 36},"
-		   " \"jdk\": {\"version\": \"21\"}, \"bundletool\": {\"version\": \"1\"}, \"validationLayer\": {\"version\": \"1\"}}";
+	AndroidFakeTools::Touch(checkout / "CMake" / "Toolchains" / "AndroidVersions.json", AndroidFakeTools::VersionsJSON("1.0"));
 	AndroidTools::SetCheckout(checkout.generic_string());
 	const AndroidTools tools = AndroidTools::Locate();
 	EXPECT_EQ(tools.minAPI, 33);
 	EXPECT_EQ(tools.targetAPI, 36);
-	ASSERT_EQ(tools.missing.size(), 6u);
-	EXPECT_EQ(tools.missing[0], "aapt2");
+	ASSERT_EQ(tools.missing.size(), 4u);
+	EXPECT_EQ(tools.missing[0], "JDK 1.0");
 
 	const ResolvedProfile profile = Resolve({{"packageName", "dev.pocket.game"}, {"minimumAPILevel", "29"}});
 	const Vector<BuildIssue> issues = Validate(Root(), profile);
-	const BuildIssue* missing = IssueFor(issues, "", "Android tools are missing: aapt2, zipalign, apksigner, android.jar, java, keytool.");
+	const BuildIssue* missing = IssueFor(issues, "", "Android tools are missing: JDK 1.0, NDK 1.0, build-tools 1.0, platform 36r1.");
 	ASSERT_NE(missing, nullptr);
-	EXPECT_NE(missing->message.find("python Scripts/fetch_prebuilt.py --android"), str::npos);
+	EXPECT_NE(missing->message.find("Fetch them from this panel."), str::npos);
+	EXPECT_EQ(missing->action, AndroidToolchain::FetchToolsAction);
+	const BuildIssueActions::Action* action = BuildIssueActions::Find(missing->action);
+	ASSERT_NE(action, nullptr);
+	EXPECT_EQ(action->label, "Fetch Android Tools");
+	EXPECT_TRUE(static_cast<bool>(action->run));
 	EXPECT_NE(IssueFor(issues, "minimumAPILevel", "outside 33 to 36"), nullptr);
 }
 

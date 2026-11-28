@@ -20,6 +20,8 @@
 #include "Shalltear/Editor/SceneAnnotations.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
+#include "BuildIssueActions.h"
+
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -397,6 +399,68 @@ TEST_F(BuildProfilesPanelFixture, ValidationShownBeforeBuild) {
 	UI::ElementHandle row = RowNamed(harness.context, harness.root, "Default");
 	ASSERT_TRUE(row.IsValid());
 	EXPECT_TRUE(SaysSomethingContaining(harness.context, row, "err"));
+}
+
+namespace {
+
+	class ActionTarget : public IBuildTarget {
+	public:
+		mutable u32 validations = 0;
+
+		std::string_view GetId() const override { return "ActionProbe"; }
+		std::string_view GetDisplayName() const override { return "Action Probe"; }
+		bool IsAvailable(str&) const override { return true; }
+		void DescribeSettings(Vector<BuildSettingDesc>&) const override {}
+		void Validate(const str&, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override {
+			++validations;
+			BuildIssue issue{BuildIssueSeverity::Error, profile.name, {}, "probe tools are missing"};
+			issue.action = "probe-fetch";
+			out.push_back(std::move(issue));
+		}
+		void ConfigurePipeline(BuildContext&) const override {}
+		str GetLaunchCommand(const BuildContext&) const override { return {}; }
+	};
+
+} // anonymous namespace
+
+TEST_F(BuildProfilesPanelFixture, IssueActionRunsFromItsButton) {
+	ActionTarget target;
+	const char owner = 0;
+	struct Registrations {
+		const void* owner;
+		~Registrations() {
+			BuildIssueActions::UnregisterOwnedBy(owner);
+			BuildTargetRegistry::UnregisterOwnedBy(owner);
+		}
+	} registrations{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+	u32 runs = 0;
+	ASSERT_TRUE(BuildIssueActions::Register("probe-fetch", "Fetch Probe Tools", [&runs](UI::Context&) { ++runs; }, &owner));
+	EXPECT_FALSE(BuildIssueActions::Register("probe-fetch", "Taken", [](UI::Context&) {}, &target));
+	BuildProfile profile;
+	profile.target = "ActionProbe";
+	SaveProfile("Default", profile);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	{
+		Harness harness(panel);
+		EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "probe tools are missing"));
+		UI::ElementHandle fetch = ButtonSaying(harness.context, harness.root, "Fetch Probe Tools");
+		ASSERT_TRUE(fetch.IsValid());
+		ClickAndTick(harness.context, harness.Panel(), CenterOf(harness.context, fetch));
+		EXPECT_EQ(runs, 1u);
+
+		const u32 before = target.validations;
+		harness.Panel().OnTick(0.016f);
+		EXPECT_EQ(target.validations, before);
+		BuildIssueActions::NotifyFinished();
+		harness.Panel().OnTick(0.016f);
+		EXPECT_GT(target.validations, before);
+	}
+
+	EXPECT_EQ(BuildIssueActions::UnregisterOwnedBy(&owner), 1u);
+	EXPECT_EQ(BuildIssueActions::Find("probe-fetch"), nullptr);
 }
 
 TEST_F(BuildProfilesPanelFixture, LastResultReadFromLibrary) {

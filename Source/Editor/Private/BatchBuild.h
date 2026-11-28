@@ -9,6 +9,7 @@ namespace Shalltear {
 		bool requested = false;
 		bool listProfiles = false;
 		bool buildAll = false;
+		bool acceptAndroidLicense = false;
 		str projectPath;
 		str outputOverride;
 		Vector<str> profiles;

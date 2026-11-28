@@ -36,13 +36,14 @@ namespace Shalltear::SceneFileFlows {
 			return card;
 		}
 
-		void AddPopupTitle(UI::Context& context, UI::ElementHandle card, std::string_view text) {
+		UI::ElementHandle AddPopupTitle(UI::Context& context, UI::ElementHandle card, std::string_view text) {
 			UI::ElementHandle title = context.CreateElement();
 			context.AppendChild(card, title);
 			UI::Style style;
 			style.margin = {0.0f, 0.0f, 0.0f, 10.0f};
 			context.SetStyle(title, style);
 			context.SetText(title, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontHeading), TextNormal(), text);
+			return title;
 		}
 
 		UI::ElementHandle AddButtonRow(UI::Context& context, UI::ElementHandle card) {
@@ -232,6 +233,70 @@ namespace Shalltear::SceneFileFlows {
 		TextPopup popup = BeginTextPopup(context, title, initialText);
 		EndTextPopup(context, popup, std::move(onAccept), acceptLabel);
 		return popup.card;
+	}
+
+	UI::ElementHandle OpenDocumentPopup(UI::Context& context, str title, str body, str acceptLabel, std::function<void()> onAccept,
+										str declineLabel, std::function<void()> onDecline) {
+		UI::ElementHandle card = BeginPopupCard(context);
+		const UI::Length width = UI::Length::Pixel(560.0f);
+		UI::ElementHandle heading = AddPopupTitle(context, card, title);
+		UI::Style headingStyle = context.GetStyle(heading);
+		headingStyle.maxWidth = width;
+		context.SetStyle(heading, headingStyle);
+
+		UI::Widgets::ScrollViewParts scroll = UI::Widgets::ScrollView(context, card);
+		UI::Style scrollStyle = context.GetStyle(scroll.root);
+		scrollStyle.width = width;
+		scrollStyle.height = UI::Length::Pixel(360.0f);
+		context.SetStyle(scroll.root, scrollStyle);
+		UI::ElementHandle text = context.CreateElement();
+		context.AppendChild(scroll.viewport, text);
+		UI::Style textStyle;
+		textStyle.padding = {4.0f, 4.0f, 8.0f, 4.0f};
+		context.SetStyle(text, textStyle);
+		context.SetText(text, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody), TextDim(), body);
+
+		auto answered = std::make_shared<bool>(false);
+		UI::Context* contextPtr = &context;
+		auto decline = std::make_shared<std::function<void()>>(std::move(onDecline));
+		context.Events(card).onPopupClosed = [contextPtr, card, answered, decline]() {
+			contextPtr->DestroyElementNextUpdate(card);
+			if (!*answered) {
+				*answered = true;
+				if (*decline) {
+					(*decline)();
+				}
+			}
+		};
+		UI::ElementHandle buttons = AddButtonRow(context, card);
+		auto addAnswer = [&context, contextPtr, buttons, card, answered](std::string_view label, std::function<void()> action) {
+			UI::Widgets::ButtonDesc desc;
+			desc.label = label;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontRow);
+			desc.onClick = [contextPtr, card, answered, action = std::move(action)]() {
+				if (*answered) {
+					return;
+				}
+				*answered = true;
+				contextPtr->ClosePopup(card);
+				if (action) {
+					action();
+				}
+			};
+			UI::ElementHandle button = UI::Widgets::Button(context, buttons, desc);
+			UI::Style style = context.GetStyle(button);
+			style.margin = {6.0f, 0.0f, 0.0f, 0.0f};
+			context.SetStyle(button, style);
+		};
+		addAnswer(declineLabel, [decline]() {
+			if (*decline) {
+				(*decline)();
+			}
+		});
+		addAnswer(acceptLabel, std::move(onAccept));
+		context.OpenPopup(card, {}, DIALOG_FLAGS);
+		return card;
 	}
 
 	void ConfirmUnsavedThen(UI::Context& context, std::function<void()> proceed) {

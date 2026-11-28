@@ -27,6 +27,10 @@ namespace Shalltear {
 		UI::ElementHandle OpenTextInputPopup(UI::Context& context, str title, str initialText,
 											 std::function<void(const str&)> onAccept, str acceptLabel = "OK");
 
+		// a scrolled body, closing it without a button is a decline
+		UI::ElementHandle OpenDocumentPopup(UI::Context& context, str title, str body, str acceptLabel, std::function<void()> onAccept,
+											str declineLabel, std::function<void()> onDecline);
+
 		void ConfirmUnsavedThen(UI::Context& context, std::function<void()> proceed);
 
 		void NewScene(UI::Context& context);
