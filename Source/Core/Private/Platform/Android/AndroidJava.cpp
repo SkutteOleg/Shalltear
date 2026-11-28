@@ -27,6 +27,7 @@ namespace Shalltear::Android {
 		jclass _playerBridge = nullptr;
 		jmethodID _finish = nullptr;
 		jmethodID _gameExited = nullptr;
+		jmethodID _refreshRate = nullptr;
 		jobject _assets = nullptr;
 
 		JNIEnv* CurrentEnv() {
@@ -54,7 +55,8 @@ namespace Shalltear::Android {
 			return Platform::WideToUTF8(points);
 		}
 
-		void CallWithActivity(jmethodID method, jint value, bool withValue) {
+		template <typename TCall>
+		void WithActivity(TCall&& call) {
 			void* activity = GetBridge().GetActivity();
 			if (!_vm || !activity) {
 				return;
@@ -64,11 +66,7 @@ namespace Shalltear::Android {
 			if (!env) {
 				return;
 			}
-			if (withValue) {
-				env->CallStaticVoidMethod(_playerBridge, method, static_cast<jobject>(activity), value);
-			} else {
-				env->CallStaticVoidMethod(_playerBridge, method, static_cast<jobject>(activity));
-			}
+			call(env, static_cast<jobject>(activity));
 			if (env->ExceptionCheck()) {
 				env->ExceptionDescribe();
 				env->ExceptionClear();
@@ -76,6 +74,24 @@ namespace Shalltear::Android {
 			if (attached) {
 				_vm->DetachCurrentThread();
 			}
+		}
+
+		void CallWithActivity(jmethodID method, jint value, bool withValue) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				if (withValue) {
+					env->CallStaticVoidMethod(_playerBridge, method, activity, value);
+				} else {
+					env->CallStaticVoidMethod(_playerBridge, method, activity);
+				}
+			});
+		}
+
+		f32 RefreshRate() {
+			f32 rate = 0.0f;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				rate = static_cast<f32>(env->CallStaticFloatMethod(_playerBridge, _refreshRate, activity));
+			});
+			return rate;
 		}
 
 		void AttachThread() {
@@ -185,7 +201,8 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	}
 	_finish = env->GetStaticMethodID(_playerBridge, "finish", "(Landroid/app/Activity;)V");
 	_gameExited = env->GetStaticMethodID(_playerBridge, "onGameExited", "(Landroid/app/Activity;I)V");
-	if (!_finish || !_gameExited) {
+	_refreshRate = env->GetStaticMethodID(_playerBridge, "refreshRate", "(Landroid/app/Activity;)F");
+	if (!_finish || !_gameExited || !_refreshRate) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
 	}
 	_vm = vm;
@@ -195,6 +212,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	hooks.gameExited = &GameExited;
 	hooks.finishActivity = &FinishActivity;
 	hooks.releaseReference = &ReleaseReference;
+	hooks.refreshRate = &RefreshRate;
 	GetBridge().SetHooks(hooks);
 	return JNI_VERSION_1_6;
 }

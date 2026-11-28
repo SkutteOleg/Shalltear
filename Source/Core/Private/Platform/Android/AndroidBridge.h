@@ -66,6 +66,7 @@ namespace Shalltear::Android {
 		void (*gameExited)(int code) = nullptr;
 		void (*finishActivity)() = nullptr;
 		void (*releaseReference)(void* globalReference) = nullptr;
+		f32 (*refreshRate)() = nullptr;
 	};
 
 	struct StartInfo {

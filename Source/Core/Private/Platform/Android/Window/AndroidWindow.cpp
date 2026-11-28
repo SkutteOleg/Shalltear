@@ -7,10 +7,13 @@
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/NativeWindow.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
 #include <vector>
 
+#include <android/asset_manager.h>
+#include <android/configuration.h>
 #include <android/native_window.h>
 
 namespace Shalltear {
@@ -20,6 +23,7 @@ namespace Shalltear {
 		str title;
 		ANativeWindow* surface = nullptr;
 		Vec2I sizePx{};
+		Vec2I renderSize{};
 		bool focused = false;
 		bool vsyncHint = true;
 		SystemCursor cursor = SystemCursor::Arrow;
@@ -31,28 +35,100 @@ namespace Shalltear {
 		// TRIM_MEMORY_RUNNING_CRITICAL and TRIM_MEMORY_COMPLETE of ComponentCallbacks2
 		constexpr i32 TRIM_RUNNING_CRITICAL = 15;
 		constexpr i32 TRIM_COMPLETE = 80;
+		constexpr u64 DISPLAY_ID = 1;
 
 		Window::Impl* _window = nullptr;
+		bool _stopped = false;
+		// surface for the next window (given early or left by the last)
+		ANativeWindow* _pendingSurface = nullptr;
+		Vec2I _pendingSizePx{};
+		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
+
+		void RefreshSuspended() {
+			WindowInternal::GetState().suspended = _stopped || (_window && !_window->surface);
+		}
+
+		void ReadDisplay(i32 densityDPI = 0) {
+			const Vec2I sizePx = _window ? _window->sizePx : Vec2I{};
+			_display.bounds = RectI{0, 0, sizePx.x, sizePx.y};
+			_display.workArea = _display.bounds;
+			i32 density = densityDPI;
+			if (AAssetManager* assets = static_cast<AAssetManager*>(Android::GetAssetManager())) {
+				AConfiguration* configuration = ::AConfiguration_new();
+				::AConfiguration_fromAssetManager(configuration, assets);
+				if (density <= 0) {
+					density = ::AConfiguration_getDensity(configuration);
+				}
+				::AConfiguration_delete(configuration);
+			}
+			if (density > 0 && density != ACONFIGURATION_DENSITY_ANY && density != ACONFIGURATION_DENSITY_NONE) {
+				_display.scale = static_cast<f32>(density) / static_cast<f32>(ACONFIGURATION_DENSITY_MEDIUM);
+			}
+			if (const auto refreshRate = Android::GetBridge().GetHooks().refreshRate) {
+				_display.refreshRate = refreshRate();
+			}
+		}
+
+		void ReadConfiguration(EventBus& bus, i32 densityDPI) {
+			const f32 scale = _display.scale;
+			ReadDisplay(densityDPI);
+			if (_window && _display.scale != scale) {
+				WindowEvents::DPIChanged.Publish(bus, WindowDPIChangedEvent{_window->self, _display.scale, _display.bounds});
+			}
+		}
+
+		void PublishSurface(bool available) {
+			EventBus& bus = EventBus::GetGlobal();
+			WindowEvents::SurfaceChanged.Publish(bus, WindowSurfaceEvent{_window->self, available});
+			WindowEvents::StateChanged.Publish(bus, WindowStateEvent{_window->self, available ? WindowState::Fullscreen : WindowState::Minimized});
+		}
+
+		void ReleaseSurface() {
+			if (_pendingSurface) {
+				::ANativeWindow_release(_pendingSurface);
+				_pendingSurface = nullptr;
+			}
+			if (!_window || !_window->surface) {
+				return;
+			}
+			// handlers should drop their swapchain before native window release
+			PublishSurface(false);
+			::ANativeWindow_release(_window->surface);
+			_window->surface = nullptr;
+			RefreshSuspended();
+		}
 
 		void TakeSurface(void* pointer, Vec2I sizePx) {
 			ANativeWindow* surface = static_cast<ANativeWindow*>(pointer);
 			if (!_window) {
+				if (_pendingSurface) {
+					::ANativeWindow_release(_pendingSurface);
+				}
+				_pendingSurface = surface;
+				_pendingSizePx = sizePx;
+				return;
+			}
+			if (_window->surface == surface) {
 				if (surface) {
 					::ANativeWindow_release(surface);
 				}
+			} else {
+				ReleaseSurface();
+			}
+			if (!surface) {
 				return;
 			}
-			if (_window->surface) {
-				::ANativeWindow_release(_window->surface);
-			}
+			const bool given = !_window->surface;
+			const bool resized = _window->sizePx != sizePx;
 			_window->surface = surface;
 			_window->sizePx = sizePx;
-		}
-
-		void ReleaseSurface() {
-			if (_window && _window->surface) {
-				::ANativeWindow_release(_window->surface);
-				_window->surface = nullptr;
+			ReadDisplay();
+			RefreshSuspended();
+			if (given) {
+				PublishSurface(true);
+			}
+			if (resized) {
+				WindowEvents::Resized.Publish(EventBus::GetGlobal(), WindowResizedEvent{_window->self, sizePx, false});
 			}
 		}
 
@@ -75,6 +151,8 @@ namespace Shalltear {
 			switch (record.kind) {
 			case Android::RecordKind::Start:
 				SLT_LOG_INFO("Application", "activity started");
+				_stopped = false;
+				RefreshSuspended();
 				break;
 			case Android::RecordKind::Resume:
 				SLT_LOG_INFO("Application", "activity resumed");
@@ -86,6 +164,8 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::Stop:
 				SLT_LOG_INFO("Application", "activity stopped");
+				_stopped = true;
+				RefreshSuspended();
 				break;
 			case Android::RecordKind::Destroy:
 				SLT_LOG_INFO("Application", "activity destroyed{}", record.value ? " (finishing)" : "");
@@ -105,6 +185,7 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::Configuration:
 				SLT_LOG_INFO("Application", "configuration changed");
+				ReadConfiguration(bus, record.value);
 				break;
 			case Android::RecordKind::Back:
 				SLT_LOG_INFO("Application", "back");
@@ -154,6 +235,13 @@ namespace Shalltear::WindowBackend {
 		impl->title = desc.title;
 		WindowInternalAccess::GetImpl(window) = impl;
 		_window = impl;
+		if (_pendingSurface) {
+			impl->surface = _pendingSurface;
+			impl->sizePx = _pendingSizePx;
+			_pendingSurface = nullptr;
+		}
+		ReadDisplay();
+		RefreshSuspended();
 		return true;
 	}
 
@@ -163,10 +251,15 @@ namespace Shalltear::WindowBackend {
 			return;
 		}
 		if (impl->surface) {
-			::ANativeWindow_release(impl->surface);
+			if (_pendingSurface) {
+				::ANativeWindow_release(_pendingSurface);
+			}
+			_pendingSurface = impl->surface;
+			_pendingSizePx = impl->sizePx;
 		}
 		if (_window == impl) {
 			_window = nullptr;
+			RefreshSuspended();
 		}
 		WindowInternalAccess::GetImpl(window) = nullptr;
 		Delete(impl);
@@ -197,6 +290,7 @@ namespace Shalltear::WindowBackend {
 
 	void EnumerateMonitors(Vector<MonitorInfo>& outMonitors) {
 		outMonitors.clear();
+		outMonitors.push_back(_display);
 	}
 
 	void EnumerateDisplayModes(u64, Vector<WindowInternal::DisplayMode>&) {
@@ -244,7 +338,7 @@ namespace Shalltear {
 	}
 
 	f32 Window::GetContentScale() const {
-		return 1.0f;
+		return _display.scale;
 	}
 
 	Vec2I Window::ClientToScreen(Vec2I clientPx) const {
@@ -256,8 +350,7 @@ namespace Shalltear {
 	}
 
 	const MonitorInfo& Window::GetMonitor() const {
-		static const MonitorInfo fallback{};
-		return fallback;
+		return _display;
 	}
 
 	WindowPlacement Window::GetPlacement() const {
@@ -341,15 +434,22 @@ namespace Shalltear {
 	void Window::SetHitTestCallback(HitTestFn, void*) {
 	}
 
-	void WindowInternal::SetRenderSize(Window&, Vec2I) {
+	void WindowInternal::SetRenderSize(Window& window, Vec2I sizePx) {
+		if (Window::Impl* impl = WindowInternalAccess::GetImpl(window)) {
+			impl->renderSize = sizePx.x > 0 && sizePx.y > 0 ? sizePx : Vec2I{};
+		}
 	}
 
-	Vec2I WindowInternal::GetRenderSizeOverride(const Window&) {
-		return {};
+	Vec2I WindowInternal::GetRenderSizeOverride(const Window& window) {
+		const Window::Impl* impl = WindowInternalAccess::GetImpl(window);
+		return impl ? impl->renderSize : Vec2I{};
 	}
 
 	NativeWindowHandle Window::GetNativeHandle() const {
-		return {};
+		NativeWindowHandle handle;
+		handle.system = NativeWindowSystem::Android;
+		handle.window = _impl ? _impl->surface : nullptr;
+		return handle;
 	}
 
 	void Window::SetVSyncHint(bool hint) {

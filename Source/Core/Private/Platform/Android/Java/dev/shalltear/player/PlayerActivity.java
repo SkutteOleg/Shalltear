@@ -68,7 +68,7 @@ public class PlayerActivity extends Activity {
 	@Override
 	public void onConfigurationChanged(Configuration configuration) {
 		super.onConfigurationChanged(configuration);
-		PlayerBridge.nativeLifecycle(PlayerBridge.CONFIGURATION, 0);
+		PlayerBridge.nativeLifecycle(PlayerBridge.CONFIGURATION, configuration.densityDpi);
 	}
 
 	// another lib only when debuggable (intents may come from other apps)

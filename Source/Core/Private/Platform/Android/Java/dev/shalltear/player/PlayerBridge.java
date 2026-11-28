@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.util.Log;
+import android.view.Display;
 import android.view.Surface;
 
 final class PlayerBridge {
@@ -32,6 +33,11 @@ final class PlayerBridge {
 	static native void nativeSurfaceChanged(Surface surface, int format, int width, int height);
 
 	static native void nativeSurfaceDestroyed();
+
+	static float refreshRate(Activity activity) {
+		Display display = activity.getDisplay();
+		return display != null ? display.getRefreshRate() : 0.0f;
+	}
 
 	static void finish(Activity activity) {
 		activity.runOnUiThread(activity::finish);
