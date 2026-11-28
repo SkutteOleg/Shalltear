@@ -103,6 +103,51 @@
 		"size": 179168672,
 		"sha256": "ebe9be46fe8756d58c5b198ffad0fa2a766257add81a4dc52179bfacc7888ee6"
 	},
+	"test": {
+		"emulator": {
+			"version": "37.3.10",
+			"hosts": {
+				"linux": {
+					"url": "https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip",
+					"size": 350068887,
+					"sha1": "5f7314368fc6c05c937f6991bb4106214dc389e7",
+					"sha256": "a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26"
+				},
+				"windows": {
+					"url": "https://dl.google.com/android/repository/emulator-windows_x64-16970787.zip",
+					"size": 456613348,
+					"sha1": "7599293267e61ce67423f87848ff8219da09258b",
+					"sha256": "d069eab462ea1da4a18e21b0887c4f95ea240ffba26a1760db056a6f1b0c0338"
+				}
+			}
+		},
+		"systemImages": [
+			{
+				"path": "system-images;android-33;aosp_atd;x86_64",
+				"api": 33,
+				"tag": "aosp_atd",
+				"abi": "x86_64",
+				"pageSize": 4096,
+				"revision": 2,
+				"url": "https://dl.google.com/android/repository/sys-img/aosp_atd/x86_64-33_r02.zip",
+				"size": 582115034,
+				"sha1": "6f0b094b55617719294a080bc08816b4e8cb270a",
+				"sha256": "d17967001f453c4b82d09dd3d6931b938c16c9f2bf0e054b521293ca24e3b95e"
+			},
+			{
+				"path": "system-images;android-36;google_apis_ps16k;x86_64",
+				"api": 36,
+				"tag": "google_apis_ps16k",
+				"abi": "x86_64",
+				"pageSize": 16384,
+				"revision": 7,
+				"url": "https://dl.google.com/android/repository/sys-img/google_apis/x86_64-ps16k-36_r07.zip",
+				"size": 1849428145,
+				"sha1": "dd783282e84bf475a02eba6777c79fc5695e1583",
+				"sha256": "56005e428f0d30105789bde96f60bbd32c5c62e710321abd7c10f9e591889ff7"
+			}
+		]
+	},
 	"limits": {
 		"read": "2026-11-21",
 		"apkMegabytes": 100,

@@ -253,6 +253,17 @@ class AndroidFetchTest(unittest.TestCase):
 			("android-binaries-1.4.363.1/x86_64/libVkLayer_khronos_validation.so", b"layer x64", 0),
 			("android-binaries-1.4.363.1/armeabi-v7a/libVkLayer_khronos_validation.so", b"layer arm", 0),
 		])
+		emulator = self.make_zip("emulator.zip", [("emulator/emulator" + self.EXE, b"emulator", self.TOOL_MODE), ("emulator/lib/hw.ini", b"hw", 0)])
+		images = []
+		for api, tag, page_size, kind in ((33, "aosp_atd", 4096, "aosp_atd"), (36, "google_apis_ps16k", 16384, "google_apis")):
+			folder = self.archives / "sys-img" / kind
+			folder.mkdir(parents=True, exist_ok=True)
+			image = folder / f"x86_64-{api}_r02.zip"
+			with zipfile.ZipFile(image, "w") as zf:
+				zf.writestr("x86_64/system.img", f"system {api}")
+				zf.writestr("x86_64/source.properties", f"AndroidVersion.ApiLevel={api}")
+			images.append(dict({"path": f"system-images;android-{api};{tag};x86_64", "api": api, "tag": tag, "abi": "x86_64",
+								"pageSize": page_size, "revision": 2}, **self.entry(image)))
 		versions = {
 			"minAPI": 33,
 			"abis": ["arm64-v8a", "x86_64"],
@@ -265,6 +276,7 @@ class AndroidFetchTest(unittest.TestCase):
 			"bundletool": dict({"version": "1.18.3"}, **self.entry(bundletool)),
 			"validationLayer": dict({"version": "1.4.363.1"}, **self.entry(layer)),
 			"llvm": {"version": "23.1.1", "url": "https://example.invalid/llvm.tar.xz", "sha256": "00"},
+			"test": {"emulator": {"version": "37.3.10", "hosts": {self.HOST: self.entry(emulator)}}, "systemImages": images},
 		}
 		fetch_prebuilt.ANDROID_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
 
@@ -353,6 +365,43 @@ class AndroidFetchTest(unittest.TestCase):
 		self.assertTrue(os.access(self.android / "build-tools" / "37.0.0" / "aapt2", os.X_OK))
 		self.assertTrue(os.access(self.android / "platform-tools" / "adb", os.X_OK))
 		self.assertFalse(os.access(self.android / "build-tools" / "37.0.0" / "lib" / "d8.jar", os.X_OK))
+
+	def fetch_test(self):
+		with contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_android_test()
+
+	def test_emulator_and_images_land_in_googles_layout(self):
+		self.fetch_test()
+		self.assertEqual((self.android / "emulator" / ("emulator" + self.EXE)).read_bytes(), b"emulator")
+		self.assertEqual((self.android / "emulator" / "lib" / "hw.ini").read_bytes(), b"hw")
+		atd = self.android / "system-images" / "android-33" / "aosp_atd" / "x86_64"
+		self.assertEqual((atd / "system.img").read_bytes(), b"system 33")
+		self.assertEqual((self.android / "system-images" / "android-36" / "google_apis_ps16k" / "x86_64" / "system.img").read_bytes(), b"system 36")
+		self.assertEqual((self.android / "licenses" / "android-sdk-license").read_text(encoding="ascii").split(), ["1234abcd"])
+		self.assertFalse((self.android / "ndk").exists())
+
+	def test_test_flag_without_the_license_fetches_nothing(self):
+		output = io.StringIO()
+		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--android-test"]), contextlib.redirect_stdout(output):
+			self.assertEqual(fetch_prebuilt.main(), 1)
+		self.assertIn("Android SDK license was not accepted", output.getvalue())
+		self.assertFalse(self.android.exists())
+
+	def test_versions_without_a_test_entry_are_named(self):
+		versions = json.loads(fetch_prebuilt.ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+		del versions["test"]
+		fetch_prebuilt.ANDROID_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
+		with self.assertRaisesRegex(RuntimeError, "AndroidVersions.json has no test entry. Run python Scripts/update_android_versions.py"):
+			self.fetch_test()
+
+	def test_image_archives_are_kept_under_their_kind(self):
+		kept = self.root / "kept"
+		kept.mkdir()
+		fetch_prebuilt.ARCHIVES_DIR = kept
+		self.fetch_test()
+		self.assertTrue((kept / "aosp_atd-x86_64-33_r02.zip").is_file())
+		self.assertTrue((kept / "google_apis-x86_64-36_r02.zip").is_file())
+		self.assertTrue((kept / "emulator.zip").is_file())
 
 	def test_symbolic_link_follows_the_host(self):
 		self.ndk_entries.append((f"android-ndk-r30/{self.SYSROOT}/usr/lib/link.so", b"aarch64-linux-android/33/libc.so", self.LINK_MODE))

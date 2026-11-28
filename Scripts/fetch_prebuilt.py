@@ -519,7 +519,10 @@ def fetch_dotnet_packs() -> None:
 
 
 def archive_name(url: str) -> str:
-    return url.rsplit("/", 1)[-1].replace("%2B", "+")
+    parts = url.split("/")
+    name = parts[-1].replace("%2B", "+")
+    # system image kinds share file names (x86_64-33_r02.zip)
+    return f"{parts[-2]}-{name}" if len(parts) > 2 and parts[-3] == "sys-img" else name
 
 
 # wanted(name) -> path under target (None to skip)
@@ -641,9 +644,7 @@ def fetch_android(jobs=None) -> None:
                             lambda archive, folder: extract_zip(archive, folder, android_layer_wanted(versions["abis"])),
                             f"{versions['abis'][0]}/libVkLayer_khronos_validation.so")
 
-    licenses = target / "licenses"
-    licenses.mkdir(parents=True, exist_ok=True)
-    (licenses / versions["license"]["id"]).write_bytes(f"\n{versions['license']['acceptedHash']}\n".encode("ascii"))
+    write_android_license(versions, target)
 
     with tempfile.TemporaryDirectory() as tmp:
         def fetch_archive(url, sha256, name):
@@ -651,6 +652,32 @@ def fetch_android(jobs=None) -> None:
             download_verified(url, sha256, archive)
             return archive
         android_pack.build(PREBUILT_DIR, versions, fetch_archive, clang, jobs)
+
+
+def write_android_license(versions: dict, target: Path) -> None:
+    licenses = target / "licenses"
+    licenses.mkdir(parents=True, exist_ok=True)
+    (licenses / versions["license"]["id"]).write_bytes(f"\n{versions['license']['acceptedHash']}\n".encode("ascii"))
+
+
+def fetch_android_test() -> None:
+    versions = json.loads(ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+    test = versions.get("test")
+    if not test:
+        raise RuntimeError(f"{ANDROID_VERSIONS_PATH.name} has no test entry. Run python Scripts/update_android_versions.py")
+    target = PREBUILT_DIR / "android"
+    exe = ".exe" if HOST_IS_WINDOWS else ""
+
+    def all_below_top(archive, folder):
+        extract_zip(archive, folder, below_top_folder)
+
+    emulator = test["emulator"]
+    fetch_android_component("Android emulator", emulator["version"], target / "emulator", emulator["hosts"][ANDROID_HOST],
+                            all_below_top, "emulator" + exe)
+    for image in test["systemImages"]:
+        fetch_android_component(f"Android system image {image['path']}", f"r{image['revision']}",
+                                target.joinpath(*image["path"].split(";")), image, all_below_top, "system.img")
+    write_android_license(versions, target)
 
 
 def main() -> int:
@@ -664,13 +691,15 @@ def main() -> int:
                         help="also restore the pinned NativeAOT packages (C# players then build offline). Implies --dotnet")
     parser.add_argument("--android", action="store_true",
                         help="also fetch the Android tools + build the Android target pack. Needs --toolchain once")
+    parser.add_argument("--android-test", action="store_true",
+                        help="also fetch the Android emulator + its system images (for suite runs in a checkout/CI)")
     parser.add_argument("--accept-android-sdk-license", action="store_true",
                         help=f"you read + accept the Android SDK license ({ANDROID_LICENSE_URL})")
     parser.add_argument("--jobs", type=int, help="compile jobs for the Android target pack (1/2 of the cores if omitted)")
     parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
     args = parser.parse_args()
 
-    if args.android and not args.accept_android_sdk_license:
+    if (args.android or args.android_test) and not args.accept_android_sdk_license:
         print(f"Android SDK license was not accepted. Read {ANDROID_LICENSE_URL}, then pass --accept-android-sdk-license.")
         return 1
 
@@ -705,6 +734,8 @@ def main() -> int:
         fetch_dotnet_packs()
     if args.android:
         fetch_android(args.jobs)
+    if args.android_test:
+        fetch_android_test()
     return 0
 
 

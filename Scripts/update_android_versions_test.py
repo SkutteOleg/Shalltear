@@ -83,8 +83,57 @@ MANIFEST = """<?xml version='1.0' encoding='utf-8'?>
 			<archive><complete><size>65</size><checksum type="sha1">09</checksum><url>platform-36_r02.zip</url></complete></archive>
 		</archives>
 	</remotePackage>
+	<remotePackage path="emulator">
+		<revision><major>37</major><minor>3</minor><micro>10</micro></revision>
+		<uses-license ref="android-sdk-license"/>
+		<channelRef ref="channel-0"/>
+		<archives>
+			<archive><complete><size>350</size><checksum type="sha1">71</checksum><url>emulator-linux_x64-1.zip</url></complete><host-os>linux</host-os></archive>
+			<archive><complete><size>456</size><checksum type="sha1">73</checksum><url>emulator-windows_x64-1.zip</url></complete><host-os>windows</host-os></archive>
+		</archives>
+	</remotePackage>
+	<remotePackage path="emulator">
+		<revision><major>37</major><minor>4</minor><micro>2</micro></revision>
+		<uses-license ref="android-sdk-preview-license"/>
+		<channelRef ref="channel-1"/>
+		<archives>
+			<archive><complete><size>353</size><checksum type="sha1">81</checksum><url>emulator-linux_x64-2.zip</url></complete><host-os>linux</host-os></archive>
+			<archive><complete><size>451</size><checksum type="sha1">83</checksum><url>emulator-windows_x64-2.zip</url></complete><host-os>windows</host-os></archive>
+		</archives>
+	</remotePackage>
 </sdk:sdk-repository>
 """.format(license=LICENSE_TEXT)
+
+IMAGES = """<?xml version='1.0' encoding='utf-8'?>
+<sys-img:sdk-sys-img xmlns:sys-img="http://schemas.android.com/sdk/android/repo/sys-img2/03">
+	<license id="android-sdk-license" type="text">{license}</license>
+	<channel id="channel-0">stable</channel>
+	{packages}
+</sys-img:sdk-sys-img>
+"""
+
+IMAGE = """<remotePackage path="system-images;android-{api};{tag};x86_64">
+		<revision><major>{revision}</major></revision>
+		<uses-license ref="android-sdk-license"/>
+		<channelRef ref="channel-0"/>
+		<archives>
+			<archive><complete><size>{size}</size><checksum type="sha1">{sha1}</checksum><url>{name}</url></complete></archive>
+		</archives>
+	</remotePackage>"""
+
+
+def images_manifests(omit=()):
+	kinds = {
+		"aosp_atd": [(33, "aosp_atd", 2, 582, "a33", "x86_64-33_r02.zip"), (34, "aosp_atd", 2, 614, "a34", "x86_64-34_r02.zip")],
+		"google_apis": [(36, "google_apis", 7, 900, "g36", "x86_64-36_r07.zip"),
+						(36, "google_apis_ps16k", 7, 1849, "p36", "x86_64-ps16k-36_r07.zip")],
+	}
+	manifests = {}
+	for kind, rows in kinds.items():
+		packages = "\n\t".join(IMAGE.format(api=api, tag=tag, revision=revision, size=size, sha1=sha1, name=name)
+							   for api, tag, revision, size, sha1, name in rows if (api, tag) not in omit)
+		manifests[kind] = update_android_versions.parse_repository(IMAGES.format(license=LICENSE_TEXT, packages=packages))
+	return manifests
 
 
 def jdk_assets(host, optional="LTS", checksum=None):
@@ -117,10 +166,11 @@ class Hasher:
 		return hashlib.sha256(url.encode()).hexdigest(), size if size is not None else 179
 
 
-def build(repository=None, jdk=None, options=None, hasher=None):
+def build(repository=None, jdk=None, options=None, hasher=None, images=None):
 	repository = repository or update_android_versions.parse_repository(MANIFEST)
 	jdk = jdk or {host: jdk_assets(host) for host in update_android_versions.HOSTS}
-	return update_android_versions.build_versions(repository, jdk, BUNDLETOOL, VALIDATION_LAYER, "23.1.1", hasher or Hasher(), options)
+	images = images if images is not None else images_manifests()
+	return update_android_versions.build_versions(repository, images, jdk, BUNDLETOOL, VALIDATION_LAYER, "23.1.1", hasher or Hasher(), options)
 
 
 class RepositoryTest(unittest.TestCase):
@@ -185,6 +235,36 @@ class RepositoryTest(unittest.TestCase):
 		del repository["licenses"]["android-sdk-license"]
 		with self.assertRaisesRegex(RuntimeError, "license 'android-sdk-license' was not found"):
 			build(repository)
+
+
+class EmulatorTest(unittest.TestCase):
+
+	def test_stable_emulator_is_taken_for_each_host(self):
+		emulator = build()["test"]["emulator"]
+		self.assertEqual(emulator["version"], "37.3.10")
+		self.assertEqual(emulator["hosts"]["windows"]["url"], GOOGLE + "emulator-windows_x64-1.zip")
+		self.assertEqual(emulator["hosts"]["linux"]["sha1"], "71")
+
+	def test_images_are_at_the_minimum_and_the_target(self):
+		images = build()["test"]["systemImages"]
+		self.assertEqual([(image["api"], image["tag"], image["abi"], image["pageSize"], image["revision"]) for image in images],
+						 [(33, "aosp_atd", "x86_64", 4096, 2), (36, "google_apis_ps16k", "x86_64", 16384, 7)])
+		self.assertEqual(images[0]["path"], "system-images;android-33;aosp_atd;x86_64")
+
+	def test_image_addresses_are_under_their_manifests_folder(self):
+		hasher = Hasher()
+		images = build(hasher=hasher)["test"]["systemImages"]
+		self.assertEqual(images[0]["url"], GOOGLE + "sys-img/aosp_atd/x86_64-33_r02.zip")
+		self.assertEqual(images[1]["url"], GOOGLE + "sys-img/google_apis/x86_64-ps16k-36_r07.zip")
+		self.assertIn((GOOGLE + "sys-img/google_apis/x86_64-ps16k-36_r07.zip", 1849, "p36"), hasher.calls)
+
+	def test_missing_image_is_named(self):
+		with self.assertRaisesRegex(RuntimeError, "system image 'system-images;android-36;google_apis_ps16k;x86_64' was not found"):
+			build(images=images_manifests(omit={(36, "google_apis_ps16k")}))
+
+	def test_unread_image_manifest_is_named(self):
+		with self.assertRaisesRegex(RuntimeError, "google_apis system image manifest wasn't read"):
+			build(images={"aosp_atd": images_manifests()["aosp_atd"]})
 
 
 class LicenseTest(unittest.TestCase):
@@ -275,6 +355,13 @@ class ArchiveHasherTest(unittest.TestCase):
 		self.hash_archive(self.archive.as_uri(), 13, None)
 		self.archive.unlink()
 		self.assertEqual(self.hash_archive(self.archive.as_uri(), 13, None)[1], 13)
+
+	def test_image_archive_is_kept_under_its_kind(self):
+		image = self.source / "sys-img" / "aosp_atd" / "x86_64-33_r02.zip"
+		image.parent.mkdir(parents=True)
+		image.write_bytes(b"image bytes")
+		self.hash_archive(image.as_uri(), 11, None)
+		self.assertEqual((self.kept / "aosp_atd-x86_64-33_r02.zip").read_bytes(), b"image bytes")
 
 	def test_wrong_sha1_fails(self):
 		with self.assertRaisesRegex(RuntimeError, "SHA-1 mismatch"):

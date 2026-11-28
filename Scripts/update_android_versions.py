@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
 
+import fetch_prebuilt
 import toolchain
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -21,6 +22,8 @@ VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "AndroidVersions.json"
 
 REPOSITORY_URL = "https://dl.google.com/android/repository/"
 MANIFEST_NAME = "repository2-3.xml"
+IMAGES_FOLDER = "sys-img/{kind}/"
+IMAGES_MANIFEST_NAME = "sys-img2-3.xml"
 ADOPTIUM_URL = "https://api.adoptium.net/v3/assets/latest/{line}/hotspot?architecture=x64&image_type=jdk&os={host}&vendor=eclipse"
 RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
 LLVM_SOURCE_URL = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/llvm-project-{version}.src.tar.xz"
@@ -36,7 +39,11 @@ LICENSE_ID = "android-sdk-license"
 STABLE_CHANNEL = "stable"
 JDK_LINE = 21
 JDK_ARCHIVE_SUFFIX = {"linux": ".tar.gz", "windows": ".zip"}
-LIMITS = {"read": "2026-11-21", "apkMegabytes": 100, "baseModuleMegabytes": 500, "assetPackMegabytes": 1500}
+TEST_IMAGES = (
+	("aosp_atd", f"system-images;android-{MIN_API};aosp_atd;x86_64", 4096),
+	("google_apis", f"system-images;android-{TARGET_API};google_apis_ps16k;x86_64", 16384),
+)
+LIMITS ={"read": "2026-11-21", "apkMegabytes": 100, "baseModuleMegabytes": 500, "assetPackMegabytes": 1500}
 
 
 def version_tuple(version):
@@ -142,11 +149,34 @@ def compiler_version(clang):
 	return match.group(1)
 
 
-def google_entry(package, host, hash_archive):
+def google_entry(package, host, hash_archive, base_url=REPOSITORY_URL):
 	archive = host_archive(package, host)
-	url = REPOSITORY_URL + archive["name"]
+	url = base_url + archive["name"]
 	digest, size = hash_archive(url, archive["size"], archive["sha1"])
 	return {"url": url, "size": size, "sha1": archive["sha1"], "sha256": digest}
+
+
+def emulator_entry(repository, images, hash_archive):
+	emulator = select_package(repository, "emulator", "emulator")
+	entry = {"emulator": {
+		"version": emulator["revision"],
+		"hosts": {host: google_entry(emulator, host, hash_archive) for host in HOSTS},
+	}, "systemImages": []}
+	for kind, path, page_size in TEST_IMAGES:
+		if kind not in images:
+			raise RuntimeError(f"Google's {kind} system image manifest wasn't read")
+		image = select_package(images[kind], path, "system image")
+		_, api, tag, abi = path.split(";")
+		base_url = REPOSITORY_URL + IMAGES_FOLDER.format(kind=kind)
+		entry["systemImages"].append(dict({
+			"path": path,
+			"api": int(api.removeprefix("android-")),
+			"tag": tag,
+			"abi": abi,
+			"pageSize": page_size,
+			"revision": int(image["revision"]),
+		}, **google_entry(image, HOSTS[0], hash_archive, base_url)))
+	return entry
 
 
 def plain_entry(url, size, hash_archive, sha256=None):
@@ -157,7 +187,7 @@ def plain_entry(url, size, hash_archive, sha256=None):
 
 
 # hash_archive(url, size, sha1) -> (sha256, size) of verified download
-def build_versions(repository, jdk_assets, bundletool, validation_layer, llvm_version, hash_archive, options=None):
+def build_versions(repository, images, jdk_assets, bundletool, validation_layer, llvm_version, hash_archive, options=None):
 	options = options or {}
 	license_text = repository["licenses"].get(LICENSE_ID)
 	if not license_text:
@@ -205,6 +235,7 @@ def build_versions(repository, jdk_assets, bundletool, validation_layer, llvm_ve
 
 	llvm_url = LLVM_SOURCE_URL.format(version=llvm_version)
 	versions["llvm"] = dict({"version": llvm_version}, **plain_entry(llvm_url, None, hash_archive))
+	versions["test"] = emulator_entry(repository, images, hash_archive)
 	versions["limits"] = dict(LIMITS)
 	return versions
 
@@ -226,7 +257,7 @@ def download(url, dest):
 
 def make_archive_hasher(folder):
 	def hash_archive(url, size, sha1):
-		path = Path(folder) / url.rsplit("/", 1)[-1].replace("%2B", "+")
+		path = Path(folder) / fetch_prebuilt.archive_name(url)
 		if not path.is_file() or (size and path.stat().st_size != size):
 			download(url, path)
 		found = path.stat().st_size
@@ -258,6 +289,7 @@ def main():
 	parser.add_argument("--build-tools", help="build-tools revision (newest stable if omitted)")
 	parser.add_argument("--jdk", type=int, help=f"Temurin LTS line ({JDK_LINE} if omitted)")
 	parser.add_argument("--from-xml", type=Path, help="read Google's repository manifest from this file")
+	parser.add_argument("--images-from", type=Path, help="read Google's system image manifests from <folder>.xml files in this directory")
 	parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
 	args = parser.parse_args()
 
@@ -267,6 +299,11 @@ def main():
 			raise RuntimeError(f"{clang} is absent. Run python Scripts/fetch_prebuilt.py --toolchain")
 		manifest = args.from_xml.read_text(encoding="utf-8") if args.from_xml else fetch_text(REPOSITORY_URL + MANIFEST_NAME)
 		repository = parse_repository(manifest)
+		images = {}
+		for kind in sorted({kind for kind, _, _ in TEST_IMAGES}):
+			text = ((args.images_from / f"{kind}.xml").read_text(encoding="utf-8") if args.images_from
+					else fetch_text(REPOSITORY_URL + IMAGES_FOLDER.format(kind=kind) + IMAGES_MANIFEST_NAME))
+			images[kind] = parse_repository(text)
 		jdk_line = args.jdk or JDK_LINE
 		jdk_assets = {host: json.loads(fetch_text(ADOPTIUM_URL.format(line=jdk_line, host=host))) for host in HOSTS}
 		bundletool = json.loads(fetch_text(RELEASE_URL.format(repository=BUNDLETOOL_REPOSITORY)))
@@ -275,7 +312,7 @@ def main():
 		with tempfile.TemporaryDirectory() as tmp:
 			folder = args.archives.resolve() if args.archives else Path(tmp)
 			folder.mkdir(parents=True, exist_ok=True)
-			versions = build_versions(repository, jdk_assets, bundletool, validation_layer, compiler_version(clang),
+			versions = build_versions(repository, images, jdk_assets, bundletool, validation_layer, compiler_version(clang),
 							make_archive_hasher(folder), options)
 	except (RuntimeError, subprocess.CalledProcessError, OSError) as error:
 		print(f"Error: {error}")
@@ -284,7 +321,9 @@ def main():
 	write_versions(VERSIONS_PATH, versions)
 	print(f"{VERSIONS_PATH} -> NDK {versions['ndk']['version']}, build-tools {versions['buildTools']['version']}, "
 		  f"platform {versions['platform']['api']}, JDK {versions['jdk']['version']}, LLVM runtimes {versions['llvm']['version']}")
-	print("  Next: python Scripts/fetch_prebuilt.py --toolchain --android --accept-android-sdk-license")
+	print(f"  emulator {versions['test']['emulator']['version']}, test images "
+		  + ", ".join(f"{image['path']} r{image['revision']}" for image in versions["test"]["systemImages"]))
+	print("  Next: python Scripts/fetch_prebuilt.py --toolchain --android --android-test --accept-android-sdk-license")
 	return 0
 
 
