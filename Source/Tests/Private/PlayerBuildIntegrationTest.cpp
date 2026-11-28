@@ -1883,6 +1883,45 @@ TEST_F(PlayerBuildIntegrationTest, BuildRefusesSDKFromDifferentEngineBuild) {
 	EXPECT_FALSE(std::filesystem::exists(_root / "Builds" / "Windows" / "StaleSDKPlayer" SLT_TEST_PLAYER_SUFFIX));
 }
 
+TEST_F(PlayerBuildIntegrationTest, SwitchedSDKReachesTheNextBuild) {
+	Config projectFile;
+	projectFile.SetString("Project", "name", "SwitchedSDKPlayer");
+
+	std::filesystem::path stalePackage = _root / "StaleSDK";
+	if (!StaleSDK::Fabricate(SDKRoot(), stalePackage, "0bad0bad0bad")) {
+		GTEST_SKIP();
+	}
+	ASSERT_TRUE(projectFile.Save(Path(Root() + "/Project.ini")));
+
+	std::error_code ec;
+	std::filesystem::create_directories(_root / "Assets" / "Scenes", ec);
+	Handle<Scene> scene = SceneSystem::CreateScene("Switched");
+	SceneSystem::CreateObject("Camera", scene).Get()->AddComponent<Camera>();
+	ASSERT_TRUE(SceneSystem::SaveScene(scene, Path("project://Assets/Scenes/Switched.scene")));
+	SceneSystem::UnloadScene(scene);
+	SceneSystem::EndFrame();
+	AssetDatabase::ScanProjectDirectory();
+
+	WriteProfile("Windows", SLT_TEST_HOST_TARGET, {"Assets/Scenes/Switched.scene"});
+
+	{
+		ScopedSettingsStore settings(_root / "FirstSettings", "[Editor/Build]\nstaticSDKRoot = " + SDKRoot() + "\n");
+		BuildResult first = Build({"Windows"});
+		ASSERT_EQ(first.profiles.size(), 1u);
+		ASSERT_EQ(first.profiles[0].outcome, BuildOutcome::Succeeded) << DescribeFailure(first);
+	}
+
+	ScopedSettingsStore settings(_root / "SecondSettings", "[Editor/Build]\nstaticSDKRoot = " + stalePackage.generic_string() + "\n");
+	BuildResult second = Build({"Windows"});
+	ASSERT_EQ(second.profiles.size(), 1u);
+	EXPECT_EQ(second.profiles[0].outcome, BuildOutcome::Failed) << DescribeFailure(second);
+	bool refusedAtConfigure = false;
+	for (const BuildIssue& issue : second.profiles[0].issues) {
+		refusedAtConfigure = refusedAtConfigure || issue.message.find("configure failed") != str::npos;
+	}
+	EXPECT_TRUE(refusedAtConfigure) << DescribeFailure(second);
+}
+
 TEST_F(PlayerBuildIntegrationTest, PlayerCarriesLoadableCoreTypes) {
 	constexpr const char* ALWAYS_PRESENT_CONTROL = "Object";
 

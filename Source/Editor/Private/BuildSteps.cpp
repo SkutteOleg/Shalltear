@@ -305,7 +305,8 @@ namespace Shalltear {
 										  context.configuration);
 			commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
 			commandLine += " -DCMAKE_MAKE_PROGRAM=" + Quote(toolchain.ninja.path);
-			commandLine += " -DShalltear_ROOT=" + Quote(context.sdkRoot);
+			// stupid find_package prefers a cached Shalltear_DIR over Shalltear_ROOT
+			commandLine += " -UShalltear_DIR -DShalltear_ROOT=" + Quote(context.sdkRoot);
 			if (!toolchain.sdkToolchainFile.empty()) {
 				commandLine += " -DCMAKE_TOOLCHAIN_FILE=" + Quote(toolchain.sdkToolchainFile);
 			}
