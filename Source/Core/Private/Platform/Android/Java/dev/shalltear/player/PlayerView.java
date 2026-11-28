@@ -1,10 +1,15 @@
 package dev.shalltear.player;
 
 import android.content.Context;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
 final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
+	private boolean pointerCaptured;
+
 	PlayerView(Context context) {
 		super(context);
 		getHolder().addCallback(this);
@@ -29,5 +34,149 @@ final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
 
 	@Override
 	public void surfaceRedrawNeeded(SurfaceHolder holder) {
+	}
+
+	@Override
+	public boolean onTouchEvent(MotionEvent event) {
+		switch (event.getActionMasked()) {
+		case MotionEvent.ACTION_DOWN:
+		case MotionEvent.ACTION_POINTER_DOWN:
+			touch(event, event.getActionIndex(), PlayerBridge.TOUCH_DOWN);
+			return true;
+		case MotionEvent.ACTION_MOVE:
+			for (int index = 0; index < event.getPointerCount(); ++index) {
+				touch(event, index, PlayerBridge.TOUCH_MOVE);
+			}
+			return true;
+		case MotionEvent.ACTION_UP:
+		case MotionEvent.ACTION_POINTER_UP:
+			touch(event, event.getActionIndex(), PlayerBridge.TOUCH_UP);
+			return true;
+		case MotionEvent.ACTION_CANCEL:
+			for (int index = 0; index < event.getPointerCount(); ++index) {
+				touch(event, index, PlayerBridge.TOUCH_CANCEL);
+			}
+			return true;
+		default:
+			return super.onTouchEvent(event);
+		}
+	}
+
+	@Override
+	public boolean onGenericMotionEvent(MotionEvent event) {
+		if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+			PlayerBridge.nativeGamepadAxes(event.getDeviceId(), event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y),
+				event.getAxisValue(MotionEvent.AXIS_Z), event.getAxisValue(MotionEvent.AXIS_RZ),
+				Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+				Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)),
+				event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y));
+			return true;
+		}
+		if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+			switch (event.getActionMasked()) {
+			case MotionEvent.ACTION_HOVER_MOVE:
+				PlayerBridge.nativeMouse(PlayerBridge.MOUSE_MOVE, 0, event.getX(), event.getY(), 0.0f, 0.0f);
+				return true;
+			case MotionEvent.ACTION_SCROLL:
+				PlayerBridge.nativeMouse(PlayerBridge.MOUSE_SCROLL, 0, event.getX(), event.getY(),
+					event.getAxisValue(MotionEvent.AXIS_HSCROLL), event.getAxisValue(MotionEvent.AXIS_VSCROLL));
+				return true;
+			case MotionEvent.ACTION_BUTTON_PRESS:
+				PlayerBridge.nativeMouse(PlayerBridge.MOUSE_PRESS, event.getActionButton(), event.getX(), event.getY(), 0.0f, 0.0f);
+				return true;
+			case MotionEvent.ACTION_BUTTON_RELEASE:
+				PlayerBridge.nativeMouse(PlayerBridge.MOUSE_RELEASE, event.getActionButton(), event.getX(), event.getY(), 0.0f, 0.0f);
+				return true;
+			default:
+				break;
+			}
+		}
+		return super.onGenericMotionEvent(event);
+	}
+
+	@Override
+	public boolean onCapturedPointerEvent(MotionEvent event) {
+		switch (event.getActionMasked()) {
+		case MotionEvent.ACTION_MOVE:
+		case MotionEvent.ACTION_HOVER_MOVE:
+			float x = event.getX();
+			float y = event.getY();
+			for (int index = 0; index < event.getHistorySize(); ++index) {
+				x += event.getHistoricalX(index);
+				y += event.getHistoricalY(index);
+			}
+			PlayerBridge.nativeMouse(PlayerBridge.MOUSE_RELATIVE, 0, x, y, 0.0f, 0.0f);
+			return true;
+		case MotionEvent.ACTION_BUTTON_PRESS:
+			PlayerBridge.nativeMouse(PlayerBridge.MOUSE_PRESS, event.getActionButton(), 0.0f, 0.0f, 0.0f, 0.0f);
+			return true;
+		case MotionEvent.ACTION_BUTTON_RELEASE:
+			PlayerBridge.nativeMouse(PlayerBridge.MOUSE_RELEASE, event.getActionButton(), 0.0f, 0.0f, 0.0f, 0.0f);
+			return true;
+		case MotionEvent.ACTION_SCROLL:
+			PlayerBridge.nativeMouse(PlayerBridge.MOUSE_SCROLL, 0, 0.0f, 0.0f, event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+				event.getAxisValue(MotionEvent.AXIS_VSCROLL));
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	@Override
+	public void onWindowFocusChanged(boolean focused) {
+		super.onWindowFocusChanged(focused);
+		if (focused && pointerCaptured) {
+			requestPointerCapture();
+		}
+	}
+
+	void capturePointer(boolean captured) {
+		pointerCaptured = captured;
+		if (!captured) {
+			releasePointerCapture();
+		} else if (hasWindowFocus()) {
+			requestPointerCapture();
+		}
+	}
+
+	@Override
+	public boolean dispatchKeyEvent(KeyEvent event) {
+		int action = event.getAction();
+		int code = event.getKeyCode();
+		if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) {
+			return super.dispatchKeyEvent(event);
+		}
+		boolean down = action == KeyEvent.ACTION_DOWN;
+		// back key dispatched only while predictive back is off
+		if (code == KeyEvent.KEYCODE_BACK) {
+			if (!down && !event.isCanceled()) {
+				PlayerBridge.nativeLifecycle(PlayerBridge.BACK, 0);
+			}
+			return true;
+		}
+		if (event.isSystem()) {
+			return super.dispatchKeyEvent(event);
+		}
+		boolean dpad = code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
+		if ((KeyEvent.isGamepadButton(code) || dpad) && PlayerBridge.isGamepad(event.getDevice())) {
+			if (event.getRepeatCount() == 0) {
+				PlayerBridge.nativeGamepadKey(event.getDeviceId(), code, down);
+			}
+			return true;
+		}
+		PlayerBridge.nativeKey(down, code, event.getScanCode(), event.getMetaState(), event.getRepeatCount(), down ? event.getUnicodeChar() : 0);
+		return true;
+	}
+
+	private static void touch(MotionEvent event, int index, int action) {
+		float x = event.getX(index);
+		float y = event.getY(index);
+		if (event.getToolType(index) == MotionEvent.TOOL_TYPE_MOUSE) {
+			if (action == PlayerBridge.TOUCH_MOVE) {
+				PlayerBridge.nativeMouse(PlayerBridge.MOUSE_MOVE, 0, x, y, 0.0f, 0.0f);
+			}
+			return;
+		}
+		PlayerBridge.nativeTouch(action, event.getPointerId(index), x, y, event.getPressure(index));
 	}
 }

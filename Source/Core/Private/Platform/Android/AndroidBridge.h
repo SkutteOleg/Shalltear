@@ -28,6 +28,46 @@ namespace Shalltear::Android {
 		SurfaceChanged = 11,
 		SurfaceDestroyed = 12,
 		ActivityReplaced = 13,
+		Touch = 14,
+		Key = 15,
+		Mouse = 16,
+		GamepadAdded = 17,
+		GamepadRemoved = 18,
+		GamepadKey = 19,
+		GamepadAxes = 20,
+	};
+
+	// must match PlayerBridge.java's constants
+	enum class TouchAction : i32 {
+		Down = 0,
+		Move = 1,
+		Up = 2,
+		Cancel = 3,
+	};
+
+	// must match PlayerBridge.java's constants
+	enum class MouseAction : i32 {
+		Move = 0,
+		Press = 1,
+		Release = 2,
+		Scroll = 3,
+		Relative = 4,
+	};
+
+	inline constexpr size_t RECORD_AXES = 8;
+
+	struct InputRecord {
+		i32 action = 0;
+		// pointer id, key code or MotionEvent button bit
+		i32 code = 0;
+		i32 device = 0;
+		i32 scanCode = 0;
+		i32 metaState = 0;
+		i32 repeat = 0;
+		i32 character = 0;
+		bool down = false;
+		// x/y 1st, then pressure or scroll x/y
+		f32 axes[RECORD_AXES] = {};
 	};
 
 	struct Record {
@@ -39,6 +79,7 @@ namespace Shalltear::Android {
 		void* pointer = nullptr;
 		u64 sequence = 0;
 		bool awaited = false;
+		InputRecord input;
 	};
 
 	class EventQueue {
@@ -67,6 +108,7 @@ namespace Shalltear::Android {
 		void (*finishActivity)() = nullptr;
 		void (*releaseReference)(void* globalReference) = nullptr;
 		f32 (*refreshRate)() = nullptr;
+		void (*capturePointer)(bool captured) = nullptr;
 	};
 
 	struct StartInfo {

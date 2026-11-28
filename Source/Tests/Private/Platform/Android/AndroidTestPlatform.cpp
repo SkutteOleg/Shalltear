@@ -4,9 +4,11 @@
 
 #include "Platform/LinuxKernel/KernelTestPlatform.h"
 
+#include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidProcess.h"
 #include "Platform/LinuxKernel/LinuxImages.h"
 #include "Platform/Process.h"
+#include "Window/WindowInternal.h"
 
 #include <dlfcn.h>
 #include <signal.h>
@@ -70,12 +72,36 @@ namespace TestPlatform {
 		NoPostedInput();
 	}
 
-	void PostTouch(Handle<Window>, u32, TouchPhase, Vec2I) {
-		NoPostedInput();
+	void PostTouch(Handle<Window>, u32 id, TouchPhase phase, Vec2I clientPx) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Touch;
+		switch (phase) {
+		case TouchPhase::Began:
+			record.input.action = static_cast<i32>(Android::TouchAction::Down);
+			break;
+		case TouchPhase::Ended:
+			record.input.action = static_cast<i32>(Android::TouchAction::Up);
+			break;
+		case TouchPhase::Canceled:
+			record.input.action = static_cast<i32>(Android::TouchAction::Cancel);
+			break;
+		default:
+			record.input.action = static_cast<i32>(Android::TouchAction::Move);
+			break;
+		}
+		record.input.code = static_cast<i32>(id);
+		record.input.axes[0] = static_cast<f32>(clientPx.x);
+		record.input.axes[1] = static_cast<f32>(clientPx.y);
+		record.input.axes[2] = 1.0f;
+		Android::GetBridge().GetQueue().Post(record);
+		WindowBackend::Pump();
 	}
 
-	void PostFocus(Handle<Window>, bool) {
-		NoPostedInput();
+	void PostFocus(Handle<Window>, bool focused) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Focus;
+		record.value = focused ? 1 : 0;
+		Android::GetBridge().GetQueue().Post(record);
 	}
 
 	void PostFocusMove(Handle<Window>, Handle<Window>) {

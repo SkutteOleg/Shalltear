@@ -1,6 +1,8 @@
 #include "Window/WindowInternal.h"
 
+#include "Input/InputInternal.h"
 #include "Platform/Android/AndroidBridge.h"
+#include "Platform/Android/AndroidInput.h"
 #include "Platform/LinuxKernel/LinuxSleep.h"
 
 #include "Shalltear/Core/Application.h"
@@ -10,6 +12,7 @@
 #include "Shalltear/Core/NativeWindow.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
+#include <cmath>
 #include <vector>
 
 #include <android/asset_manager.h>
@@ -36,9 +39,12 @@ namespace Shalltear {
 		constexpr i32 TRIM_RUNNING_CRITICAL = 15;
 		constexpr i32 TRIM_COMPLETE = 80;
 		constexpr u64 DISPLAY_ID = 1;
+		// KeyCharacterMap.COMBINING_ACCENT, set on dead keys
+		constexpr u32 COMBINING_ACCENT = 0x80000000u;
 
 		Window::Impl* _window = nullptr;
 		bool _stopped = false;
+		bool _activityFocused = false;
 		// surface for the next window (given early or left by the last)
 		ANativeWindow* _pendingSurface = nullptr;
 		Vec2I _pendingSizePx{};
@@ -59,7 +65,11 @@ namespace Shalltear {
 				if (density <= 0) {
 					density = ::AConfiguration_getDensity(configuration);
 				}
+				const i32 touchscreen = ::AConfiguration_getTouchscreen(configuration);
 				::AConfiguration_delete(configuration);
+				if (touchscreen != ACONFIGURATION_TOUCHSCREEN_ANY) {
+					InputInternal::SetTouchScreen(touchscreen != ACONFIGURATION_TOUCHSCREEN_NOTOUCH);
+				}
 			}
 			if (density > 0 && density != ACONFIGURATION_DENSITY_ANY && density != ACONFIGURATION_DENSITY_NONE) {
 				_display.scale = static_cast<f32>(density) / static_cast<f32>(ACONFIGURATION_DENSITY_MEDIUM);
@@ -140,10 +150,165 @@ namespace Shalltear {
 			WindowInternal::SystemState& state = WindowInternal::GetState();
 			if (focused) {
 				state.focused = _window->self;
-			} else if (state.focused == _window->self) {
-				state.focused = nullptr;
+			} else {
+				if (state.focused == _window->self) {
+					state.focused = nullptr;
+				}
+				InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
 			}
 			WindowEvents::Focus.Publish(EventBus::GetGlobal(), WindowFocusEvent{_window->self, focused});
+		}
+
+		Vec2I PixelOf(f32 x, f32 y) {
+			return Vec2I{static_cast<i32>(std::floor(x)), static_cast<i32>(std::floor(y))};
+		}
+
+		bool TouchMoved(const InputEvent& event) {
+			const InputInternal::State& state = InputInternal::GetState();
+			for (u32 i = 0; i < state.touchCount; ++i) {
+				const Touch& touch = state.touches[i];
+				if (touch.id == event.touchId && touch.phase != TouchPhase::Ended && touch.phase != TouchPhase::Canceled) {
+					return touch.positionPx != event.mousePosPx || touch.pressure != event.pressure;
+				}
+			}
+			return false;
+		}
+
+		void PostTouch(const Android::InputRecord& input) {
+			if (!_window) {
+				return;
+			}
+			InputEvent event;
+			switch (static_cast<Android::TouchAction>(input.action)) {
+			case Android::TouchAction::Down:
+				event.type = InputEventType::TouchDown;
+				break;
+			case Android::TouchAction::Move:
+				event.type = InputEventType::TouchMove;
+				break;
+			case Android::TouchAction::Up:
+				event.type = InputEventType::TouchUp;
+				break;
+			case Android::TouchAction::Cancel:
+				event.type = InputEventType::TouchCancel;
+				break;
+			default:
+				return;
+			}
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = PixelOf(input.axes[0], input.axes[1]);
+			event.touchId = static_cast<u32>(input.code);
+			event.pressure = input.axes[2];
+			// unmoved fingers included in Android move events
+			if (event.type != InputEventType::TouchMove || TouchMoved(event)) {
+				InputInternal::PushEvent(event);
+			}
+		}
+
+		void PostKey(const Android::InputRecord& input) {
+			if (!_window) {
+				return;
+			}
+			InputEvent event;
+			event.type = input.down ? InputEventType::KeyDown : InputEventType::KeyUp;
+			event.window = _window->self;
+			event.mods = Android::ModsFromMetaState(input.metaState);
+			event.mousePosPx = InputInternal::GetState().mouseScreenPos;
+			event.key = Android::KeyFromKeyCode(input.code);
+			event.scancode = static_cast<u16>(input.scanCode);
+			event.repeat = input.down && input.repeat > 0;
+			InputInternal::PushEvent(event);
+
+			const bool typed = input.down && (static_cast<u32>(input.character) & COMBINING_ACCENT) == 0 && input.character >= 0x20 &&
+							   input.character != 0x7F;
+			if (!typed || (HasFlag(event.mods, KeyMod::Ctrl) && !HasFlag(event.mods, KeyMod::Alt))) {
+				return;
+			}
+			InputEvent text;
+			text.type = InputEventType::Text;
+			text.window = _window->self;
+			text.mods = event.mods;
+			text.codepoint = static_cast<char32_t>(input.character);
+			InputInternal::PushEvent(text);
+		}
+
+		void PostBack() {
+			if (!_window) {
+				return;
+			}
+			for (const InputEventType type : {InputEventType::KeyDown, InputEventType::KeyUp}) {
+				InputEvent event;
+				event.type = type;
+				event.window = _window->self;
+				event.mods = InputInternal::CurrentMods();
+				event.mousePosPx = InputInternal::GetState().mouseScreenPos;
+				event.key = Key::Escape;
+				InputInternal::PushEvent(event);
+			}
+		}
+
+		bool ButtonOf(i32 bit, MouseButton& outButton) {
+			switch (bit) {
+			case Android::BUTTON_PRIMARY:
+				outButton = MouseButton::Left;
+				return true;
+			case Android::BUTTON_SECONDARY:
+				outButton = MouseButton::Right;
+				return true;
+			case Android::BUTTON_TERTIARY:
+				outButton = MouseButton::Middle;
+				return true;
+			case Android::BUTTON_BACK:
+				outButton = MouseButton::X1;
+				return true;
+			case Android::BUTTON_FORWARD:
+				outButton = MouseButton::X2;
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		void PostMouse(const Android::InputRecord& input) {
+			if (!_window) {
+				return;
+			}
+			const bool locked = _window->cursorMode == CursorMode::Locked;
+			if (static_cast<Android::MouseAction>(input.action) == Android::MouseAction::Relative) {
+				if (locked) {
+					InputInternal::AddRawMouseDelta(Vec2(input.axes[0], input.axes[1]));
+				}
+				return;
+			}
+			InputEvent event;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = locked ? _window->self->ScreenToClient(InputInternal::GetState().mouseScreenPos) : PixelOf(input.axes[0], input.axes[1]);
+			switch (static_cast<Android::MouseAction>(input.action)) {
+			case Android::MouseAction::Move:
+				if (locked) {
+					return;
+				}
+				event.type = InputEventType::MouseMove;
+				break;
+			case Android::MouseAction::Press:
+			case Android::MouseAction::Release:
+				if (!ButtonOf(input.code, event.button)) {
+					return;
+				}
+				event.type = static_cast<Android::MouseAction>(input.action) == Android::MouseAction::Press ? InputEventType::MouseDown
+																											: InputEventType::MouseUp;
+				break;
+			case Android::MouseAction::Scroll:
+				event.type = InputEventType::MouseWheel;
+				event.wheel = Vec2(input.axes[2], input.axes[3]);
+				break;
+			default:
+				return;
+			}
+			InputInternal::SetMouseScreenPosition(_window->self->ClientToScreen(event.mousePosPx));
+			InputInternal::PushEvent(event);
 		}
 
 		void HandleRecord(const Android::Record& record) {
@@ -175,7 +340,8 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::Focus:
 				SLT_LOG_INFO("Application", "focus {}", record.value ? "gained" : "lost");
-				SetFocus(record.value != 0);
+				_activityFocused = record.value != 0;
+				SetFocus(_activityFocused);
 				break;
 			case Android::RecordKind::TrimMemory:
 				SLT_LOG_INFO("Application", "memory trim level {}", record.value);
@@ -189,6 +355,28 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::Back:
 				SLT_LOG_INFO("Application", "back");
+				PostBack();
+				break;
+			case Android::RecordKind::Touch:
+				PostTouch(record.input);
+				break;
+			case Android::RecordKind::Key:
+				PostKey(record.input);
+				break;
+			case Android::RecordKind::Mouse:
+				PostMouse(record.input);
+				break;
+			case Android::RecordKind::GamepadAdded:
+				Android::ConnectGamepad(record.input.device);
+				break;
+			case Android::RecordKind::GamepadRemoved:
+				Android::DisconnectGamepad(record.input.device);
+				break;
+			case Android::RecordKind::GamepadKey:
+				Android::SetGamepadKey(record.input.device, record.input.code, record.input.down);
+				break;
+			case Android::RecordKind::GamepadAxes:
+				Android::SetGamepadAxes(record.input.device, record.input.axes);
 				break;
 			case Android::RecordKind::SurfaceCreated:
 			case Android::RecordKind::SurfaceChanged: {
@@ -224,6 +412,7 @@ namespace Shalltear::WindowBackend {
 	}
 
 	void Terminate() {
+		Android::ForgetGamepads();
 	}
 
 	bool CreateNative(Window& window, const WindowDesc& desc) {
@@ -275,6 +464,10 @@ namespace Shalltear::WindowBackend {
 			if (record.awaited) {
 				queue.Acknowledge(record.sequence);
 			}
+		}
+		// focus may arrive before window creation
+		if (_window && _window->focused != _activityFocused) {
+			SetFocus(_activityFocused);
 		}
 	}
 
@@ -422,8 +615,18 @@ namespace Shalltear {
 	}
 
 	void Window::SetCursorMode(CursorMode mode) {
-		if (_impl) {
-			_impl->cursorMode = mode;
+		if (!_impl || _impl->cursorMode == mode) {
+			return;
+		}
+		const bool locked = mode == CursorMode::Locked;
+		const bool wasLocked = _impl->cursorMode == CursorMode::Locked;
+		_impl->cursorMode = mode;
+		if (locked == wasLocked) {
+			return;
+		}
+		InputInternal::SetRawDeltaActive(locked);
+		if (const auto capture = Android::GetBridge().GetHooks().capturePointer) {
+			capture(locked);
 		}
 	}
 

@@ -6,6 +6,7 @@
 
 #include "Shalltear/Core/Log.h"
 
+#include <algorithm>
 #include <format>
 #include <iterator>
 #include <string>
@@ -28,6 +29,7 @@ namespace Shalltear::Android {
 		jmethodID _finish = nullptr;
 		jmethodID _gameExited = nullptr;
 		jmethodID _refreshRate = nullptr;
+		jmethodID _capturePointer = nullptr;
 		jobject _assets = nullptr;
 
 		JNIEnv* CurrentEnv() {
@@ -92,6 +94,12 @@ namespace Shalltear::Android {
 				rate = static_cast<f32>(env->CallStaticFloatMethod(_playerBridge, _refreshRate, activity));
 			});
 			return rate;
+		}
+
+		void CapturePointer(bool captured) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				env->CallStaticVoidMethod(_playerBridge, _capturePointer, activity, captured ? JNI_TRUE : JNI_FALSE);
+			});
 		}
 
 		void AttachThread() {
@@ -163,6 +171,67 @@ namespace Shalltear::Android {
 			GetBridge().GetQueue().PostAndWait(record);
 		}
 
+		void JNICALL NativeTouch(JNIEnv*, jclass, jint action, jint pointer, jfloat x, jfloat y, jfloat pressure) {
+			Record record;
+			record.kind = RecordKind::Touch;
+			record.input.action = action;
+			record.input.code = pointer;
+			record.input.axes[0] = x;
+			record.input.axes[1] = y;
+			record.input.axes[2] = pressure;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeKey(JNIEnv*, jclass, jboolean down, jint keyCode, jint scanCode, jint metaState, jint repeat, jint character) {
+			Record record;
+			record.kind = RecordKind::Key;
+			record.input.down = down != JNI_FALSE;
+			record.input.code = keyCode;
+			record.input.scanCode = scanCode;
+			record.input.metaState = metaState;
+			record.input.repeat = repeat;
+			record.input.character = character;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeMouse(JNIEnv*, jclass, jint action, jint button, jfloat x, jfloat y, jfloat horizontal, jfloat vertical) {
+			Record record;
+			record.kind = RecordKind::Mouse;
+			record.input.action = action;
+			record.input.code = button;
+			record.input.axes[0] = x;
+			record.input.axes[1] = y;
+			record.input.axes[2] = horizontal;
+			record.input.axes[3] = vertical;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeGamepadDevice(JNIEnv*, jclass, jint device, jboolean connected) {
+			Record record;
+			record.kind = connected != JNI_FALSE ? RecordKind::GamepadAdded : RecordKind::GamepadRemoved;
+			record.input.device = device;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeGamepadKey(JNIEnv*, jclass, jint device, jint keyCode, jboolean down) {
+			Record record;
+			record.kind = RecordKind::GamepadKey;
+			record.input.device = device;
+			record.input.code = keyCode;
+			record.input.down = down != JNI_FALSE;
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativeGamepadAxes(JNIEnv*, jclass, jint device, jfloat leftX, jfloat leftY, jfloat rightX, jfloat rightY, jfloat leftTrigger,
+									   jfloat rightTrigger, jfloat hatX, jfloat hatY) {
+			Record record;
+			record.kind = RecordKind::GamepadAxes;
+			record.input.device = device;
+			const jfloat axes[] = {leftX, leftY, rightX, rightY, leftTrigger, rightTrigger, hatX, hatY};
+			std::copy(std::begin(axes), std::end(axes), record.input.axes);
+			GetBridge().GetQueue().Post(record);
+		}
+
 		jint Refuse(JNIEnv* env, const str& message) {
 			if (env->ExceptionCheck()) {
 				env->ExceptionDescribe();
@@ -195,6 +264,12 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 		{"nativeSurfaceCreated", "(Landroid/view/Surface;)V", reinterpret_cast<void*>(&NativeSurfaceCreated)},
 		{"nativeSurfaceChanged", "(Landroid/view/Surface;III)V", reinterpret_cast<void*>(&NativeSurfaceChanged)},
 		{"nativeSurfaceDestroyed", "()V", reinterpret_cast<void*>(&NativeSurfaceDestroyed)},
+		{"nativeTouch", "(IIFFF)V", reinterpret_cast<void*>(&NativeTouch)},
+		{"nativeKey", "(ZIIIII)V", reinterpret_cast<void*>(&NativeKey)},
+		{"nativeMouse", "(IIFFFF)V", reinterpret_cast<void*>(&NativeMouse)},
+		{"nativeGamepadDevice", "(IZ)V", reinterpret_cast<void*>(&NativeGamepadDevice)},
+		{"nativeGamepadKey", "(IIZ)V", reinterpret_cast<void*>(&NativeGamepadKey)},
+		{"nativeGamepadAxes", "(IFFFFFFFF)V", reinterpret_cast<void*>(&NativeGamepadAxes)},
 	};
 	if (env->RegisterNatives(_playerBridge, natives, static_cast<jint>(std::size(natives))) != JNI_OK) {
 		return Refuse(env, std::format("{} lacks a native method of this engine. Package this engine's classes.dex", BRIDGE_CLASS));
@@ -202,7 +277,9 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	_finish = env->GetStaticMethodID(_playerBridge, "finish", "(Landroid/app/Activity;)V");
 	_gameExited = env->GetStaticMethodID(_playerBridge, "onGameExited", "(Landroid/app/Activity;I)V");
 	_refreshRate = env->GetStaticMethodID(_playerBridge, "refreshRate", "(Landroid/app/Activity;)F");
-	if (!_finish || !_gameExited || !_refreshRate) {
+	_capturePointer = env->GetStaticMethodID(_playerBridge, "capturePointer", "(Landroid/app/Activity;Z)V");
+	if (!_finish || !_gameExited || !_refreshRate ||
+		!_capturePointer) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
 	}
 	_vm = vm;
@@ -213,6 +290,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	hooks.finishActivity = &FinishActivity;
 	hooks.releaseReference = &ReleaseReference;
 	hooks.refreshRate = &RefreshRate;
+	hooks.capturePointer = &CapturePointer;
 	GetBridge().SetHooks(hooks);
 	return JNI_VERSION_1_6;
 }

@@ -51,7 +51,8 @@ FIXTURE_STORED_SIZE = 70001
 FIXTURE_COMPRESSED_SIZE = 65536
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.shalltear.tests">
-	<application android:label="Shalltear Tests" android:hasCode="true" android:extractNativeLibs="false">
+	<application android:label="Shalltear Tests" android:hasCode="true" android:extractNativeLibs="false"
+		android:enableOnBackInvokedCallback="true">
 		<activity android:name="dev.shalltear.player.PlayerActivity" android:exported="true"
 			android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode">
 			<intent-filter>
