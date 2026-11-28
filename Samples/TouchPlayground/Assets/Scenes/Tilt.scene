@@ -1,0 +1,242 @@
+{
+	"_type": "Scene",
+	"formatVersion": 1,
+	"engineHash": "4b2c9a42e807a091",
+	"name": "Tilt",
+	"nextLocalId": 11,
+	"objects": [
+		{
+			"id": 1,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Main Camera",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					14,
+					0
+				],
+				"_localRotation": [
+					0.7071067811865476,
+					0,
+					0,
+					0.7071067811865476
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 2,
+					"type": "54d1b2a64667e32e",
+					"fields": {
+						"_type": "Camera",
+						"_enabledSelf": true,
+						"_fieldOfViewDeg": 60,
+						"_nearPlane": 0.1,
+						"_farPlane": 1000,
+						"_priority": 0,
+						"_clearColor": [
+							0.05,
+							0.06,
+							0.08,
+							1
+						],
+						"_passes": []
+					}
+				},
+				{
+					"id": 3,
+					"type": "d87bfdd87292c2dd",
+					"fields": {
+						"_type": "AudioListener",
+						"_enabledSelf": true,
+						"_output": {
+							"_handle": true,
+							"pointeeType": "0000000000000000",
+							"assetId": "0000000000000000-0000000000000000"
+						}
+					}
+				}
+			]
+		},
+		{
+			"id": 4,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Directional Light",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					3,
+					0
+				],
+				"_localRotation": [
+					0.4082179069519043,
+					-0.23456971347332,
+					0.10938165336847305,
+					0.8754260540008545
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 5,
+					"type": "3b0ab4b52326316f",
+					"fields": {
+						"_type": "Light",
+						"_enabledSelf": true,
+						"_lightType": "Directional",
+						"_color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"_intensity": 1,
+						"_range": 10,
+						"_spotAngleDeg": 45,
+						"_innerSpotAngleDeg": 0,
+						"_castShadows": true,
+						"_shadowStrength": 1,
+						"_shadowBias": 1,
+						"_shadowNormalBias": 1
+					}
+				}
+			]
+		},
+		{
+			"id": 6,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Table",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 7,
+					"type": "94bf591b65f5507a",
+					"fields": {
+						"_type": "TiltTable",
+						"_enabledSelf": true,
+						"ballMesh": {
+							"_handle": true,
+							"pointeeType": "MeshAsset",
+							"assetId": "976a41c4371ec622-85c1f3f33afb5558"
+						},
+						"boxMesh": {
+							"_handle": true,
+							"pointeeType": "MeshAsset",
+							"assetId": "b6887e891b4e3196-2e25592762785c5c"
+						},
+						"ballMaterial": {
+							"_handle": true,
+							"pointeeType": "MaterialAsset",
+							"assetId": "c6006456fb53717a-b552ad5963acf082"
+						},
+						"tableMaterial": {
+							"_handle": true,
+							"pointeeType": "MaterialAsset",
+							"assetId": "b0304e3ba8646527-9d5f7da4ffb08300"
+						},
+						"bumpSound": {
+							"_handle": true,
+							"pointeeType": "AudioClip",
+							"assetId": "f40eeef8e02154fb-807a00cd96607b87"
+						},
+						"acceleration": 12
+					}
+				}
+			]
+		},
+		{
+			"id": 8,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Hud",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 9,
+					"type": "3e6782c9f68a616c",
+					"fields": {
+						"_type": "UIPanelRenderer",
+						"_enabledSelf": true,
+						"_document": {
+							"_handle": true,
+							"pointeeType": "UIDocumentAsset",
+							"assetId": "b6c0d3af0de90fee-d9e7234e8006ae7f"
+						},
+						"_panelSettings": {
+							"_handle": true,
+							"pointeeType": "UIPanelSettings",
+							"assetId": "ace4cafb2721b5b0-73f2bd0232adfba5"
+						},
+						"_sortOrder": 0
+					}
+				},
+				{
+					"id": 10,
+					"type": "e5f94a464c2dd9e8",
+					"fields": {
+						"_type": "BackToMenu",
+						"_enabledSelf": true,
+						"menuScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "20212bdaa0137ee3-f22835bde5314bfb"
+						}
+					}
+				}
+			]
+		}
+	]
+}

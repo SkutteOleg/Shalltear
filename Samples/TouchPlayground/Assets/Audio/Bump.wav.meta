@@ -1,0 +1,16 @@
+{
+	"assetId": "f40eeef8e02154fb-807a00cd96607b87",
+	"type": "7a64fabec53640f7",
+	"importer": {
+		"type": "7a64fabec53640f7",
+		"settings": {
+			"forceToMono": false,
+			"normalize": true,
+			"loadType": "DecompressOnLoad",
+			"compressionFormat": "Opus",
+			"sampleRateSetting": "PreserveSampleRate",
+			"sampleRateOverride": 44100,
+			"quality": 0.699999988079071
+		}
+	}
+}

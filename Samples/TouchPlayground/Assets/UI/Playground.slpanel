@@ -1,0 +1,27 @@
+{
+	"_type": "UIPanelSettings",
+	"assetId": "ace4cafb2721b5b0-73f2bd0232adfba5",
+	"virtualPath": "project://Assets/UI/Playground.slpanel",
+	"scaleMode": "ConstantPhysicalSize",
+	"scale": 1,
+	"referenceDPI": 96,
+	"referenceResolution": [
+		1080,
+		1920
+	],
+	"screenMatchMode": "MatchWidthOrHeight",
+	"match": 0,
+	"sortOrder": 0,
+	"font": {
+		"_handle": true,
+		"pointeeType": "0000000000000000",
+		"assetId": "0000000000000000-0000000000000000"
+	},
+	"fontSizePx": 30,
+	"textColor": [
+		1,
+		1,
+		1,
+		1
+	]
+}

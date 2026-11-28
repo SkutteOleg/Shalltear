@@ -1,0 +1,16 @@
+{
+	"formatVersion": 1,
+	"target": "Android",
+	"settings": {
+		"scenes": [
+			"Assets/Scenes/Menu.scene",
+			"Assets/Scenes/Paint.scene",
+			"Assets/Scenes/Tilt.scene",
+			"Assets/Scenes/Name.scene",
+			"Assets/Scenes/Status.scene"
+		],
+		"packageName": "dev.shalltear.touchplayground",
+		"buildNumber": "${AUTO}",
+		"orientation": "Portrait"
+	}
+}
