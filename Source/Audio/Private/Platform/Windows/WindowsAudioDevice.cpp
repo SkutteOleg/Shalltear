@@ -14,6 +14,9 @@ namespace Shalltear::AudioImpl::DevicePlatform {
 		config.wasapi.usage = ma_wasapi_usage_pro_audio;
 	}
 
+	void ReadPeriod(const ma_device&, u32&, u32&) {
+	}
+
 	// WASAPI notification thread writes these under this lock. crap API
 	void LockFormat(ma_device& device) {
 		ma_mutex_lock(&device.wasapi.rerouteLock);

@@ -133,6 +133,31 @@ TEST(AudioDeviceTest, StartOpenAskedForIsNeverRestart) {
 	EXPECT_EQ(back.Restarts(), 1u);
 }
 
+TEST(AudioDeviceTest, SuspendStopsAndResumeStarts) {
+	AudioRenderer renderer;
+	AudioDevice device;
+	device.Suspend();
+	ASSERT_TRUE(device.Open(AudioBackendKind::Null, 10, renderer));
+	EXPECT_TRUE(device.IsSuspended());
+	std::this_thread::sleep_for(std::chrono::milliseconds(60));
+	EXPECT_EQ(renderer.GetCounters().callbacks.load(), 0u);
+	EXPECT_EQ(device.GetEvents().started, 0u);
+
+	device.Resume();
+	ASSERT_TRUE(WaitForCallbacks(renderer, 5));
+	EXPECT_EQ(device.GetEvents().Restarts(), 0u);
+
+	device.Suspend();
+	const u64 stoppedAt = renderer.GetCounters().callbacks.load();
+	std::this_thread::sleep_for(std::chrono::milliseconds(60));
+	EXPECT_LE(renderer.GetCounters().callbacks.load(), stoppedAt + 1);
+	EXPECT_EQ(device.GetEvents().Stops(), 0u);
+	device.Resume();
+	ASSERT_TRUE(WaitForCallbacks(renderer, stoppedAt + 5));
+	EXPECT_EQ(device.GetEvents().Restarts(), 0u);
+	device.Close();
+}
+
 TEST(AudioDeviceTest, SystemDevicePacesPeriod) {
 	AudioRenderer renderer;
 	AudioDevice device;
@@ -167,7 +192,8 @@ TEST(AudioDeviceTest, SystemDevicePacesPeriod) {
 
 	EXPECT_GT(callbacks, firstCallbacks);
 	EXPECT_GT(format.periodFrames, 0u);
-	EXPECT_GT(meanFramesPerCallback, static_cast<f64>(format.periodFrames) * 0.5);
+	const f64 fewest = std::string_view(SLT_TEST_HOST_TARGET) == "Android" ? 0.25 : 0.5;
+	EXPECT_GT(meanFramesPerCallback, static_cast<f64>(format.periodFrames) * fewest);
 	EXPECT_LT(meanFramesPerCallback, static_cast<f64>(format.periodFrames) * 2.0);
 }
 

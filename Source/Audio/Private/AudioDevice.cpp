@@ -38,6 +38,7 @@ namespace Shalltear {
 			std::atomic<u32> rerouted{0};
 			std::atomic<u32> interrupted{0};
 			u32 requested = 0;
+			u32 suspends = 0;
 		};
 
 		namespace {
@@ -114,6 +115,7 @@ namespace Shalltear {
 				}
 				out.periodFrames = device.playback.internalPeriodSizeInFrames;
 				out.periods = device.playback.internalPeriods;
+				DevicePlatform::ReadPeriod(device, out.periodFrames, out.periods);
 				out.deviceSampleRate = device.playback.internalSampleRate;
 				out.name = device.playback.name;
 			}
@@ -204,6 +206,9 @@ namespace Shalltear {
 			if (prepared) {
 				prepared(user);
 			}
+			if (_suspended) {
+				return true;
+			}
 			result = ma_device_start(&backend->device);
 			++backend->requested;
 			if (result != MA_SUCCESS) {
@@ -246,8 +251,35 @@ namespace Shalltear {
 				events.rerouted = _backend->rerouted.load(std::memory_order_acquire);
 				events.interrupted = _backend->interrupted.load(std::memory_order_acquire);
 				events.requested = _backend->requested;
+				events.suspends = _backend->suspends;
 			}
 			return events;
+		}
+
+		void AudioDevice::Suspend() {
+			if (_suspended) {
+				return;
+			}
+			_suspended = true;
+			if (_backend && _backend->deviceReady) {
+				++_backend->suspends;
+				ma_device_stop(&_backend->device);
+			}
+		}
+
+		void AudioDevice::Resume() {
+			if (!_suspended) {
+				return;
+			}
+			_suspended = false;
+			if (!_backend || !_backend->deviceReady) {
+				return;
+			}
+			++_backend->requested;
+			const ma_result result = ma_device_start(&_backend->device);
+			if (result != MA_SUCCESS) {
+				SLT_LOG_WARN("Audio", "the output device wouldn't start after a resume: {}", ma_result_description(result));
+			}
 		}
 
 		void AudioDevice::RefreshFormat() {

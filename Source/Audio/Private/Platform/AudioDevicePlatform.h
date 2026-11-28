@@ -11,6 +11,9 @@ namespace Shalltear::AudioImpl::DevicePlatform {
 
 	void ConfigureDevice(ma_device_config& config);
 
+	// callback's size where a backend's buffer is not its period
+	void ReadPeriod(const ma_device& device, u32& periodFrames, u32& periods);
+
 	// held while reading device's format
 	void LockFormat(ma_device& device);
 	void UnlockFormat(ma_device& device);

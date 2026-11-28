@@ -789,7 +789,7 @@ TEST_F(ContainerFixture, InteractiveSeekMovesClock) {
 	AudioInteractiveContainer* container = MakeInteractive(960.0f, {{"A", a}});
 	const AudioVoice voice = Audio::Play(Of(container));
 	const AudioVoice first = NewestTagged(voice, 0)->voice;
-	RunFrame();
+	ASSERT_TRUE(RunUntil([]() { return Audio::GetTime().frames > OutputFramesOf48k(1500); }));
 	Audio::SetTimeSamples(voice, 1500);
 	const AudioContainerChild sought = *NewestTagged(voice, 0);
 	ASSERT_NE(sought.voice, first);

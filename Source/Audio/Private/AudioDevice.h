@@ -36,8 +36,10 @@ namespace Shalltear {
 			u32 rerouted = 0;
 			u32 interrupted = 0;
 			u32 requested = 0;
+			u32 suspends = 0;
 
 			u32 Restarts() const { return started > requested ? started - requested : 0u; }
+			u32 Stops() const { return stopped > suspends ? stopped - suspends : 0u; }
 		};
 
 		using AudioDevicePreparedFn = void (*)(void* user);
@@ -61,9 +63,15 @@ namespace Shalltear {
 			AudioDeviceEvents GetEvents() const;
 
 			void RefreshFormat();
+
+			// stopped until Resume, Open included (app suspended)
+			void Suspend();
+			void Resume();
+			bool IsSuspended() const { return _suspended; }
 		private:
 			AudioDeviceBackend* _backend = nullptr;
 			AudioDeviceFormat _format;
+			bool _suspended = false;
 		};
 
 	} // namespace AudioImpl

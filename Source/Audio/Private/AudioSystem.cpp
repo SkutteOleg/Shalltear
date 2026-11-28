@@ -13,6 +13,7 @@
 #include "AudioStream.h"
 #include "AudioVoiceEffects.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
@@ -37,6 +38,10 @@ namespace Shalltear {
 		class AudioEventWatcher : public Object {
 		public:
 			void OnImageUnloading(const ImageUnloadingEvent& event) { GetAudioSystem().OnImageUnloading(event.image); }
+
+			void OnSuspending(const ApplicationSuspendingEvent&) { GetAudioSystem().SetSuspended(true); }
+
+			void OnResumed(const ApplicationResumedEvent&) { GetAudioSystem().SetSuspended(false); }
 
 			void OnSettingChanged(const SettingChangedEvent& event) {
 				if (event.categoryPath != SETTINGS_CATEGORY_PATH) {
@@ -150,6 +155,8 @@ namespace Shalltear {
 			_watcher = New<AudioEventWatcher>(MemTag::Audio);
 			SettingsEvents::Changed.Subscribe(EventBus::GetGlobal(), Handle<AudioEventWatcher>(_watcher), &AudioEventWatcher::OnSettingChanged);
 			ModuleEvents::ImageUnloading.Subscribe(EventBus::GetGlobal(), Handle<AudioEventWatcher>(_watcher), &AudioEventWatcher::OnImageUnloading);
+			ApplicationEvents::Suspending.Subscribe(EventBus::GetGlobal(), Handle<AudioEventWatcher>(_watcher), &AudioEventWatcher::OnSuspending);
+			ApplicationEvents::Resumed.Subscribe(EventBus::GetGlobal(), Handle<AudioEventWatcher>(_watcher), &AudioEventWatcher::OnResumed);
 
 			Open(GetSettings());
 
@@ -250,6 +257,14 @@ namespace Shalltear {
 			}
 		}
 
+		void AudioSystem::SetSuspended(bool suspended) {
+			if (suspended) {
+				_device.Suspend();
+			} else {
+				_device.Resume();
+			}
+		}
+
 		void AudioSystem::Reapply() {
 			if (!_up) {
 				return;
@@ -305,7 +320,7 @@ namespace Shalltear {
 			}
 			const AudioDeviceEvents now = _device.GetEvents();
 
-			if (now.stopped != _seen.stopped) {
+			if (now.Stops() != _seen.Stops()) {
 				SLT_LOG_WARN("Audio", "the output device stopped (unplugged, disabled or taken), restarts when the system has one");
 			}
 			if (now.rerouted != _seen.rerouted) {

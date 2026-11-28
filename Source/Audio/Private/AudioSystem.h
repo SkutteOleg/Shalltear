@@ -97,6 +97,7 @@ namespace Shalltear {
 			void Down();
 
 			void Reapply();
+			void SetSuspended(bool suspended);
 
 			void Pump();
 

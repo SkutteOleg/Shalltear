@@ -13,6 +13,9 @@ namespace Shalltear::AudioImpl::DevicePlatform {
 	void ConfigureDevice(ma_device_config&) {
 	}
 
+	void ReadPeriod(const ma_device&, u32&, u32&) {
+	}
+
 	void LockFormat(ma_device&) {
 	}
 
