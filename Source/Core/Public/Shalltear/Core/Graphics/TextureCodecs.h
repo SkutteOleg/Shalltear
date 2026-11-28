@@ -56,10 +56,13 @@ namespace Shalltear {
 			switch (format) {
 			case RHI::Format::BC5Unorm:
 			case RHI::Format::BC7Unorm:
+			case RHI::Format::ASTC4x4Unorm:
 				return RHI::Format::RGBA8Unorm;
 			case RHI::Format::BC7SRGB:
+			case RHI::Format::ASTC4x4SRGB:
 				return RHI::Format::RGBA8SRGB;
 			case RHI::Format::BC6HUFloat:
+			case RHI::Format::E5B9G9R9UFloat:
 				return RHI::Format::RGBA16Float;
 			default:
 				return RHI::Format::Unknown;

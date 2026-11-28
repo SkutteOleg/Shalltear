@@ -48,6 +48,7 @@ namespace Shalltear::RHI {
 		const AdapterInfo& GetSelectedAdapter() const;
 
 		u32 GetSupportedSampleCounts(Format format, TextureUsage usage) const;
+		bool SupportsFormat(Format format, TextureUsage usage) const;
 
 		// not CreateBuffer (Win32 macros collide, ugh)
 		BufferHandle CreateBufferResource(const BufferDesc& desc);

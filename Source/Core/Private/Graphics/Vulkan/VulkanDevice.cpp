@@ -45,6 +45,12 @@ namespace Shalltear::RHI {
 			return VK_FORMAT_BC6H_UFLOAT_BLOCK;
 		case Format::RGBA32Float:
 			return VK_FORMAT_R32G32B32A32_SFLOAT;
+		case Format::ASTC4x4Unorm:
+			return VK_FORMAT_ASTC_4x4_UNORM_BLOCK;
+		case Format::ASTC4x4SRGB:
+			return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+		case Format::E5B9G9R9UFloat:
+			return VK_FORMAT_E5B9G9R9_UFLOAT_PACK32;
 		default:
 			return VK_FORMAT_UNDEFINED;
 		}
@@ -707,13 +713,16 @@ namespace Shalltear::RHI {
 			const bool fillModeNonSolid = supported.features.fillModeNonSolid == VK_TRUE;
 			const bool imageCubeArray = supported.features.imageCubeArray == VK_TRUE;
 			const bool textureCompressionBC = supported.features.textureCompressionBC == VK_TRUE;
+			const bool textureCompressionASTC = supported.features.textureCompressionASTC_LDR == VK_TRUE;
 			if (rebuild && ((impl->tableSupported && !tableFeatures) || (impl->fillModeNonSolid && !fillModeNonSolid) ||
-							(impl->imageCubeArray && !imageCubeArray) || (impl->textureCompressionBC && !textureCompressionBC))) {
+							(impl->imageCubeArray && !imageCubeArray) || (impl->textureCompressionBC && !textureCompressionBC) ||
+							(impl->textureCompressionASTC && !textureCompressionASTC))) {
 				return fail("adapter lost feature in use");
 			}
 			impl->fillModeNonSolid = fillModeNonSolid;
 			impl->imageCubeArray = imageCubeArray;
 			impl->textureCompressionBC = textureCompressionBC;
+			impl->textureCompressionASTC = textureCompressionASTC;
 		}
 		impl->tableFeatures = tableFeatures;
 		impl->faultInfo = haveFaultExtension && faultFeatures.deviceFault == VK_TRUE;
@@ -724,6 +733,7 @@ namespace Shalltear::RHI {
 		features.features.fillModeNonSolid = impl->fillModeNonSolid ? VK_TRUE : VK_FALSE;
 		features.features.imageCubeArray = impl->imageCubeArray ? VK_TRUE : VK_FALSE;
 		features.features.textureCompressionBC = impl->textureCompressionBC ? VK_TRUE : VK_FALSE;
+		features.features.textureCompressionASTC_LDR = impl->textureCompressionASTC ? VK_TRUE : VK_FALSE;
 		features12.runtimeDescriptorArray = tableFeatures ? VK_TRUE : VK_FALSE;
 		features12.shaderSampledImageArrayNonUniformIndexing = tableFeatures ? VK_TRUE : VK_FALSE;
 		features12.descriptorBindingPartiallyBound = tableFeatures ? VK_TRUE : VK_FALSE;
@@ -1351,6 +1361,20 @@ namespace Shalltear::RHI {
 			counts &= impl->framebufferDepthSamples;
 		}
 		return counts | 1u;
+	}
+
+	bool Device::SupportsFormat(Format format, TextureUsage usage) const {
+		const DeviceImpl* impl = _impl;
+		if (format == Format::Unknown || !impl->physicalDevice) {
+			return false;
+		}
+		VkPhysicalDeviceImageFormatInfo2 info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
+		info.format = ToVkFormat(format);
+		info.type = VK_IMAGE_TYPE_2D;
+		info.tiling = VK_IMAGE_TILING_OPTIMAL;
+		info.usage = ToVkImageUsage(usage);
+		VkImageFormatProperties2 properties{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+		return impl->fi.vkGetPhysicalDeviceImageFormatProperties2(impl->physicalDevice, &info, &properties) == VK_SUCCESS;
 	}
 
 	VideoMemoryInfo Device::GetVideoMemoryInfo() const {

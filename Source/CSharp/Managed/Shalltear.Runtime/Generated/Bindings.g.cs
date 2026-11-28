@@ -1883,6 +1883,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSamplerHandleIsValid;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsIsBlockCompressed;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsIsSRGB;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsIsASTC;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsWithoutSRGB;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsFormatLevelBytes;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSlotsHasFlag;
@@ -4366,7 +4367,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xaa33c5c1e98c70e6;
+	internal const ulong LAYOUT_HASH = 0xe96aa7cfd6e5fce2;
 
 	internal static SltBindings table;
 

@@ -122,7 +122,10 @@
 				{ "name": "BC7SRGB", "value": 12 },
 				{ "name": "BC6HUFloat", "value": 13 },
 				{ "name": "RGBA32Float", "value": 14 },
-				{ "name": "Count", "value": 15 }
+				{ "name": "ASTC4x4Unorm", "value": 15 },
+				{ "name": "ASTC4x4SRGB", "value": 16 },
+				{ "name": "E5B9G9R9UFloat", "value": 17 },
+				{ "name": "Count", "value": 18 }
 			]
 		},
 		{

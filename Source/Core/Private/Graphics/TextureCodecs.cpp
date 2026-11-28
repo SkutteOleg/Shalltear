@@ -3,7 +3,7 @@
 namespace Shalltear {
 
 	bool TextureCodecRegistry::Register(RHI::Format format, const TextureCodec& codec, const void* owner) {
-		if (!RHI::IsBlockCompressed(format) || !codec.encode || !codec.decode) {
+		if (TextureCodecs::DecodedFormat(format) == RHI::Format::Unknown || !codec.encode || !codec.decode) {
 			return false;
 		}
 		Entry& entry = _entries[static_cast<size_t>(format)];

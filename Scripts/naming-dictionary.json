@@ -4,6 +4,7 @@
 		"ACES",
 		"AOT",
 		"API",
+		"ASTC",
 		"BC",
 		"BGR",
 		"BGRA",
@@ -90,7 +91,8 @@
 		"I3DL2",
 		"CSharp",
 		"SHA512",
-		"ARM64"
+		"ARM64",
+		"ASTC4x4"
 	],
 	"generatedNames": [
 		"*_Test",

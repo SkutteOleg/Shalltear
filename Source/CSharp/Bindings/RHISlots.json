@@ -35,6 +35,13 @@
 			"csharp": { "member": "IsSRGB", "kind": "method" }
 		},
 		{
+			"id": "IsASTC",
+			"cpp": "::Shalltear::RHI::IsASTC(format)",
+			"returns": "bool",
+			"params": [{ "name": "format", "type": "RHIFormat" }],
+			"csharp": { "member": "IsASTC", "kind": "method" }
+		},
+		{
 			"id": "WithoutSRGB",
 			"cpp": "::Shalltear::RHI::WithoutSRGB(format)",
 			"returns": "RHIFormat",

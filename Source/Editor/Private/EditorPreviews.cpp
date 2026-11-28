@@ -410,6 +410,15 @@ namespace Shalltear {
 		case RHI::Format::BC6HUFloat:
 			formatName = "BC6HUFloat";
 			break;
+		case RHI::Format::ASTC4x4Unorm:
+			formatName = "ASTC4x4Unorm";
+			break;
+		case RHI::Format::ASTC4x4SRGB:
+			formatName = "ASTC4x4SRGB";
+			break;
+		case RHI::Format::E5B9G9R9UFloat:
+			formatName = "E5B9G9R9UFloat";
+			break;
 		default:
 			formatName = "Unknown";
 			break;

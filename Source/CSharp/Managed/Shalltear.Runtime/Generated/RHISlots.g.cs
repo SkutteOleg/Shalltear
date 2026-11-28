@@ -49,6 +49,19 @@ public static unsafe partial class RHI {
 		return slots[1] != 0;
 	}
 
+	public static bool IsASTC(RHIFormat format) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHI.IsASTC");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = (ulong)(byte)format;
+		int status = Bindings.table.rhiSlotsIsASTC(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHI.IsASTC");
+		}
+		return slots[1] != 0;
+	}
+
 	public static RHIFormat WithoutSRGB(RHIFormat format) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("RHI.WithoutSRGB");

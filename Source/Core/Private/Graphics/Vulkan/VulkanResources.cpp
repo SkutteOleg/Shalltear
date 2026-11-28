@@ -251,8 +251,10 @@ namespace Shalltear::RHI {
 
 		if (IsBlockCompressed(desc.format)) {
 			const char* refusal = nullptr;
-			if (!impl->textureCompressionBC) {
+			if (!IsASTC(desc.format) && !impl->textureCompressionBC) {
 				refusal = "an adapter without textureCompressionBC";
+			} else if (IsASTC(desc.format) && !impl->textureCompressionASTC) {
+				refusal = "an adapter without textureCompressionASTC_LDR";
 			} else if (HasFlag(desc.usage, TextureUsage::RenderTarget) || HasFlag(desc.usage, TextureUsage::DepthStencil)) {
 				refusal = "being an attachment";
 			} else if (desc.samples > 1) {

@@ -6,6 +6,7 @@
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RHISwapChain.h"
 #include "Shalltear/Core/Graphics/RHITypes.h"
+#include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Window.h"
@@ -500,6 +501,16 @@ TEST(RHIFormatTest, LevelCountedInBlocksOrTexels) {
 	EXPECT_FALSE(RHI::IsSRGB(RHI::Format::BC7Unorm));
 	EXPECT_FALSE(RHI::IsSRGB(RHI::Format::BC5Unorm));
 	EXPECT_FALSE(RHI::IsSRGB(RHI::Format::BC6HUFloat));
+	EXPECT_EQ(RHI::FormatLevelBytes(RHI::Format::ASTC4x4Unorm, {8, 8}), 64u);
+	EXPECT_EQ(RHI::FormatLevelBytes(RHI::Format::ASTC4x4SRGB, {5, 3}), 32u);
+	EXPECT_EQ(RHI::FormatLevelBytes(RHI::Format::E5B9G9R9UFloat, {5, 3}), 60u);
+	EXPECT_TRUE(RHI::IsBlockCompressed(RHI::Format::ASTC4x4Unorm));
+	EXPECT_TRUE(RHI::IsASTC(RHI::Format::ASTC4x4SRGB));
+	EXPECT_FALSE(RHI::IsASTC(RHI::Format::BC7Unorm));
+	EXPECT_FALSE(RHI::IsBlockCompressed(RHI::Format::E5B9G9R9UFloat));
+	EXPECT_TRUE(RHI::IsSRGB(RHI::Format::ASTC4x4SRGB));
+	EXPECT_EQ(RHI::WithoutSRGB(RHI::Format::ASTC4x4SRGB), RHI::Format::ASTC4x4Unorm);
+	EXPECT_EQ(TextureCodecs::DecodedFormat(RHI::Format::E5B9G9R9UFloat), RHI::Format::RGBA16Float);
 }
 
 TEST_F(RHIFixture, BlockChainRoundTrips) {

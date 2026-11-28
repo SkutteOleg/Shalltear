@@ -78,7 +78,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::BC7SRGB) == 12);
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::BC6HUFloat) == 13);
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::RGBA32Float) == 14);
-	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::Count) == 15);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::ASTC4x4Unorm) == 15);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::ASTC4x4SRGB) == 16);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::E5B9G9R9UFloat) == 17);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::Format::Count) == 18);
 
 	static_assert(sizeof(::Shalltear::RHI::TextureUsage) == sizeof(uint8_t));
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::TextureUsage::None) == 0);

@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xaa33c5c1e98c70e6ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x628380d5fd213ab0ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xe96aa7cfd6e5fce2ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x1677cac0f1cbe6e4ull
 
 typedef struct SltString SltString;
 
@@ -1935,6 +1935,7 @@ typedef struct SltBindings {
 	int32_t (*rhiSamplerHandleIsValid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSlotsIsBlockCompressed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSlotsIsSRGB)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiSlotsIsASTC)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSlotsWithoutSRGB)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSlotsFormatLevelBytes)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSlotsHasFlag)(const uint64_t* arguments, uint64_t* results);

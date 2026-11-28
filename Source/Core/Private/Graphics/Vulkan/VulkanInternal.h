@@ -348,6 +348,7 @@ namespace Shalltear::RHI {
 		bool warnedNoFillModeNonSolid = false;
 		bool imageCubeArray = false;
 		bool textureCompressionBC = false;
+		bool textureCompressionASTC = false;
 		u32 framebufferColorSamples = 1;
 		u32 framebufferDepthSamples = 1;
 

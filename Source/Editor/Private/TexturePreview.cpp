@@ -44,9 +44,9 @@ namespace Shalltear {
 				}
 				out.pixels = {texture.pixels.data(), texture.pixels.size()};
 				out.pixelsFormat = texture.format;
-				if (RHI::IsBlockCompressed(texture.format)) {
+				const RHI::Format decoded = TextureCodecs::DecodedFormat(texture.format);
+				if (decoded != RHI::Format::Unknown) {
 					const TextureCodec* codec = TextureCodecs::Find(texture.format);
-					const RHI::Format decoded = TextureCodecs::DecodedFormat(texture.format);
 					const size_t levelBytes = static_cast<size_t>(RHI::FormatLevelBytes(texture.format, texture.size));
 					out.decodedPixels.resize(static_cast<size_t>(RHI::FormatLevelBytes(decoded, texture.size)));
 					if (!codec || texture.pixels.size() < levelBytes ||

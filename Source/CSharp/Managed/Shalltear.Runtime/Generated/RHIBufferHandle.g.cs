@@ -88,7 +88,10 @@ public enum RHIFormat : byte {
 	BC7SRGB = 12,
 	BC6HUFloat = 13,
 	RGBA32Float = 14,
-	Count = 15,
+	ASTC4x4Unorm = 15,
+	ASTC4x4SRGB = 16,
+	E5B9G9R9UFloat = 17,
+	Count = 18,
 }
 
 public enum RHITextureUsage : byte {

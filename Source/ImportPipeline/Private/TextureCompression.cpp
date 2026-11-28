@@ -11,9 +11,11 @@
 #include "ThirdParty/bc7e/basisu_bc7e_scalar.h"
 #include "ThirdParty/bc7enc_rdo/bc7decomp.h"
 #include "ThirdParty/bc7enc_rdo/rgbcx.h"
+#include "ThirdParty/astcenc/astcenc.h"
 #include "ThirdParty/cmp_core/cmp_core.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
@@ -30,7 +32,7 @@ namespace Shalltear {
 		}
 
 		RHI::Format InputFormat(RHI::Format format) {
-			return format == RHI::Format::BC6HUFloat ? RHI::Format::RGBA16Float : RHI::Format::RGBA8Unorm;
+			return format == RHI::Format::BC6HUFloat || format == RHI::Format::E5B9G9R9UFloat ? RHI::Format::RGBA16Float : RHI::Format::RGBA8Unorm;
 		}
 
 		constexpr f32 BC6H_QUALITY = 0.05f;
@@ -239,7 +241,93 @@ namespace Shalltear {
 
 		bool IsOurs(RHI::Format format) {
 			return format == RHI::Format::BC5Unorm || format == RHI::Format::BC7Unorm || format == RHI::Format::BC7SRGB ||
-				   format == RHI::Format::BC6HUFloat;
+				   format == RHI::Format::BC6HUFloat || RHI::IsASTC(format) || format == RHI::Format::E5B9G9R9UFloat;
+		}
+
+		const f32 ASTC_QUALITY = ASTCENC_PRE_MEDIUM;
+		// x in color endpoints, y in alpha
+		constexpr astcenc_swizzle NormalSwizzle{ASTCENC_SWZ_R, ASTCENC_SWZ_R, ASTCENC_SWZ_R, ASTCENC_SWZ_G};
+		constexpr astcenc_swizzle IdentitySwizzle{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+
+		class ASTCContext {
+		public:
+			ASTCContext() = default;
+			~ASTCContext() {
+				if (_context) {
+					astcenc_context_free(_context);
+				}
+			}
+			ASTCContext(const ASTCContext&) = delete;
+			ASTCContext& operator=(const ASTCContext&) = delete;
+
+			bool Create(RHI::Format format, TexelMeaning meaning, u32 threads, bool decodeOnly) {
+				const astcenc_profile profile = format == RHI::Format::ASTC4x4SRGB ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR;
+				unsigned int flags = decodeOnly ? ASTCENC_FLG_DECOMPRESS_ONLY : 0u;
+				if (meaning == TexelMeaning::Normal) {
+					flags |= ASTCENC_FLG_MAP_NORMAL;
+				}
+				astcenc_config config{};
+				return astcenc_config_init(profile, 4, 4, 1, ASTC_QUALITY, flags, &config) == ASTCENC_SUCCESS &&
+					   astcenc_context_alloc(&config, threads, &_context, nullptr) == ASTCENC_SUCCESS;
+			}
+
+			astcenc_context* Get() const { return _context; }
+		private:
+			astcenc_context* _context = nullptr;
+		};
+
+		bool EncodeASTCLevel(const ASTCContext& context, u32 threads, const u8* texels, Vec2I size, TexelMeaning meaning, u8* blocks,
+							 size_t blockBytes) {
+			void* slice = const_cast<u8*>(texels);
+			astcenc_image image{static_cast<unsigned int>(size.x), static_cast<unsigned int>(size.y), 1, ASTCENC_TYPE_U8, &slice};
+			const astcenc_swizzle& swizzle = meaning == TexelMeaning::Normal ? NormalSwizzle : IdentitySwizzle;
+			std::atomic<bool> failed{false};
+			if (threads <= 1) {
+				failed = astcenc_compress_image(context.Get(), &image, &swizzle, blocks, blockBytes, 0) != ASTCENC_SUCCESS;
+			} else {
+				Vector<JobHandle> handles{GetMemoryResource(MemTag::Asset)};
+				handles.reserve(threads);
+				for (u32 thread = 0; thread < threads; ++thread) {
+					handles.push_back(JobSystem::Submit([&context, &image, &swizzle, &failed, blocks, blockBytes, thread]() {
+						if (astcenc_compress_image(context.Get(), &image, &swizzle, blocks, blockBytes, thread) != ASTCENC_SUCCESS) {
+							failed = true;
+						}
+					}));
+				}
+				JobSystem::WaitForAll({handles.data(), handles.size()});
+			}
+			astcenc_compress_reset(context.Get());
+			return !failed;
+		}
+
+		// shared exponent, bias 15, 9-bit mantissas
+		u32 PackE5B9G9R9(f32 red, f32 green, f32 blue) {
+			constexpr f32 MAX_VALUE = 511.0f / 512.0f * 65536.0f;
+			auto limit = [](f32 value) {
+				return value > 0.0f ? (value < MAX_VALUE ? value : MAX_VALUE) : 0.0f;
+			};
+			red = limit(red);
+			green = limit(green);
+			blue = limit(blue);
+			const f32 largest = std::max(red, std::max(green, blue));
+			i32 exponent = largest > 0.0f ? std::max(-16, static_cast<i32>(std::floor(std::log2(largest)))) + 16 : 0;
+			f32 scale = std::exp2(static_cast<f32>(exponent - 24));
+			if (static_cast<i32>(std::floor(largest / scale + 0.5f)) == 512) {
+				++exponent;
+				scale *= 2.0f;
+			}
+			auto mantissa = [scale](f32 value) {
+				return std::min(511u, static_cast<u32>(std::floor(value / scale + 0.5f)));
+			};
+			return mantissa(red) | (mantissa(green) << 9) | (mantissa(blue) << 18) | (static_cast<u32>(exponent) << 27);
+		}
+
+		void EncodeSharedExponentLevel(const u8* halves, Vec2I size, u8* out) {
+			const size_t texels = static_cast<size_t>(size.x) * static_cast<size_t>(size.y);
+			for (size_t texel = 0; texel < texels; ++texel) {
+				const u32 packed = PackE5B9G9R9(HalfAt(halves, texel * 4), HalfAt(halves, texel * 4 + 1), HalfAt(halves, texel * 4 + 2));
+				std::memcpy(out + texel * 4, &packed, 4);
+			}
 		}
 
 		bool Encode(RHI::Format format, const TextureEncodeInput& input, Vector<u8>& out) {
@@ -270,6 +358,11 @@ namespace Shalltear {
 
 			bc7e_scalar::bc7e_compress_block_params bc7;
 			bc7e_scalar::bc7e_compress_block_params_init_slow(&bc7, false);
+			const u32 astcThreads = std::max(1u, JobSystem::GetWorkerCount());
+			ASTCContext astc;
+			if (RHI::IsASTC(format) && !astc.Create(format, input.meaning, astcThreads, false)) {
+				return false;
+			}
 
 			const bool chainSupplied = input.suppliedLevels == input.mipLevels && input.mipLevels > 1;
 			const size_t sliceBytes = TexelBytes(input.size) * texelScale;
@@ -296,7 +389,15 @@ namespace Shalltear {
 					job.format = format;
 					job.blocks = out.data() + levelOffset + slice * levelBytes;
 					job.bc7 = &bc7;
-					EncodeLevel(job);
+					if (RHI::IsASTC(format)) {
+						if (!EncodeASTCLevel(astc, astcThreads, job.texels, levelSize, input.meaning, job.blocks, static_cast<size_t>(levelBytes))) {
+							return false;
+						}
+					} else if (format == RHI::Format::E5B9G9R9UFloat) {
+						EncodeSharedExponentLevel(job.texels, levelSize, job.blocks);
+					} else {
+						EncodeLevel(job);
+					}
 					chainOffset += levelTexelBytes;
 					suppliedOffset += levelTexelBytes * input.slices;
 					levelOffset += levelBytes * input.slices;
@@ -312,6 +413,28 @@ namespace Shalltear {
 				return false;
 			}
 			const size_t texelBytes = decoded == RHI::Format::RGBA16Float ? 4 * sizeof(u16) : 4;
+			if (RHI::IsASTC(format)) {
+				ASTCContext context;
+				if (!context.Create(format, TexelMeaning::Linear, 1, true)) {
+					return false;
+				}
+				void* slice = texels.data();
+				astcenc_image image{static_cast<unsigned int>(size.x), static_cast<unsigned int>(size.y), 1, ASTCENC_TYPE_U8, &slice};
+				return astcenc_decompress_image(context.Get(), blocks.data(), blocks.size(), &image, &IdentitySwizzle, 0) == ASTCENC_SUCCESS;
+			}
+			if (format == RHI::Format::E5B9G9R9UFloat) {
+				const size_t count = static_cast<size_t>(size.x) * static_cast<size_t>(size.y);
+				for (size_t texel = 0; texel < count; ++texel) {
+					u32 packed = 0;
+					std::memcpy(&packed, blocks.data() + texel * 4, 4);
+					const f32 scale = std::exp2(static_cast<f32>(static_cast<i32>(packed >> 27) - 24));
+					const u16 channels[4] = {Math::FloatToHalf(static_cast<f32>(packed & 0x1FF) * scale),
+											 Math::FloatToHalf(static_cast<f32>((packed >> 9) & 0x1FF) * scale),
+											 Math::FloatToHalf(static_cast<f32>((packed >> 18) & 0x1FF) * scale), Math::FloatToHalf(1.0f)};
+					std::memcpy(texels.data() + texel * texelBytes, channels, sizeof(channels));
+				}
+				return true;
+			}
 			const u32 blocksX = (static_cast<u32>(size.x) + 3) / 4;
 			const u32 blocksY = (static_cast<u32>(size.y) + 3) / 4;
 			u16 decodedBlock[16 * 4];
@@ -348,6 +471,12 @@ namespace Shalltear {
 				return "BC7 sRGB";
 			case RHI::Format::BC6HUFloat:
 				return "BC6H";
+			case RHI::Format::ASTC4x4Unorm:
+				return "ASTC 4x4";
+			case RHI::Format::ASTC4x4SRGB:
+				return "ASTC 4x4 sRGB";
+			case RHI::Format::E5B9G9R9UFloat:
+				return "E5B9G9R9";
 			default:
 				return "BC7";
 			}
@@ -392,7 +521,8 @@ namespace Shalltear {
 		}
 
 		const TextureCodec codec{&Encode, &Decode};
-		for (RHI::Format format : {RHI::Format::BC7SRGB, RHI::Format::BC7Unorm, RHI::Format::BC5Unorm, RHI::Format::BC6HUFloat}) {
+		for (RHI::Format format : {RHI::Format::BC7SRGB, RHI::Format::BC7Unorm, RHI::Format::BC5Unorm, RHI::Format::BC6HUFloat,
+								   RHI::Format::ASTC4x4Unorm, RHI::Format::ASTC4x4SRGB, RHI::Format::E5B9G9R9UFloat}) {
 			if (!TextureCodecs::Register(format, codec, owner)) {
 				SLT_LOG_WARN("Asset", "couldn't register the import pipeline's {} codec (another one has the format)", FormatLabel(format));
 			}

@@ -436,6 +436,16 @@ COMPONENTS: tuple[Component, ...] = (
 		text=lambda: read("Source/ImportPipeline/Private/ThirdParty/cmp_core/cmp_core-LICENSE"),
 	),
 	Component(
+		name="ARM ASTC Encoder (astcenc)",
+		scope="editor",
+		license="Apache License 2.0",
+		where="encodes and decodes ASTC 4x4 at texture import for mobile "
+			  "targets. Lives in ImportPipeline, a tool package",
+		version=lambda: "astc-encoder 5.7.1, upstream blob "
+						+ git_blob("Source/ImportPipeline/Private/ThirdParty/astcenc/astcenc_entry.cpp"),
+		text=lambda: read("Source/ImportPipeline/Private/ThirdParty/astcenc/astcenc-LICENSE"),
+	),
+	Component(
 		name="DirectX Shader Compiler (dxcompiler.dll)",
 		scope="editor",
 		license="University of Illinois/NCSA Open Source License",

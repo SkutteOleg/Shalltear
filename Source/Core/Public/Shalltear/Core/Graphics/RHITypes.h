@@ -56,15 +56,23 @@ namespace Shalltear::RHI {
 		BC7SRGB,
 		BC6HUFloat,
 		RGBA32Float,
+		ASTC4x4Unorm,
+		ASTC4x4SRGB,
+		E5B9G9R9UFloat,
 		Count
 	};
 
+	inline bool IsASTC(Format format) {
+		return format == Format::ASTC4x4Unorm || format == Format::ASTC4x4SRGB;
+	}
+
 	inline bool IsBlockCompressed(Format format) {
-		return format == Format::BC5Unorm || format == Format::BC7Unorm || format == Format::BC7SRGB || format == Format::BC6HUFloat;
+		return format == Format::BC5Unorm || format == Format::BC7Unorm || format == Format::BC7SRGB || format == Format::BC6HUFloat ||
+			   IsASTC(format);
 	}
 
 	inline bool IsSRGB(Format format) {
-		return format == Format::RGBA8SRGB || format == Format::BGRA8SRGB || format == Format::BC7SRGB;
+		return format == Format::RGBA8SRGB || format == Format::BGRA8SRGB || format == Format::BC7SRGB || format == Format::ASTC4x4SRGB;
 	}
 
 	inline Format WithoutSRGB(Format format) {
@@ -75,6 +83,8 @@ namespace Shalltear::RHI {
 			return Format::BGRA8Unorm;
 		case Format::BC7SRGB:
 			return Format::BC7Unorm;
+		case Format::ASTC4x4SRGB:
+			return Format::ASTC4x4Unorm;
 		default:
 			return format;
 		}
@@ -88,6 +98,8 @@ namespace Shalltear::RHI {
 		case Format::BC7Unorm:
 		case Format::BC7SRGB:
 		case Format::BC6HUFloat:
+		case Format::ASTC4x4Unorm:
+		case Format::ASTC4x4SRGB:
 			return ((width + 3) / 4) * ((height + 3) / 4) * 16;
 		case Format::R8Unorm:
 			return width * height;
@@ -98,6 +110,7 @@ namespace Shalltear::RHI {
 		case Format::RG16Float:
 		case Format::R32Uint:
 		case Format::D32Float:
+		case Format::E5B9G9R9UFloat:
 			return width * height * 4;
 		case Format::RGBA16Float:
 			return width * height * 8;

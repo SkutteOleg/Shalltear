@@ -43,6 +43,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHISlotsIsASTC(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::RHI::Format format = static_cast<::Shalltear::RHI::Format>(static_cast<uint8_t>(arguments[0]));
+				results[0] = (::Shalltear::RHI::IsASTC(format)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHISlotsWithoutSRGB(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const ::Shalltear::RHI::Format format = static_cast<::Shalltear::RHI::Format>(static_cast<uint8_t>(arguments[0]));
@@ -225,6 +234,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillRHISlotsBindings(SltBindings& table) {
 		table.rhiSlotsIsBlockCompressed = &RHISlotsIsBlockCompressed;
 		table.rhiSlotsIsSRGB = &RHISlotsIsSRGB;
+		table.rhiSlotsIsASTC = &RHISlotsIsASTC;
 		table.rhiSlotsWithoutSRGB = &RHISlotsWithoutSRGB;
 		table.rhiSlotsFormatLevelBytes = &RHISlotsFormatLevelBytes;
 		table.rhiSlotsHasFlag = &RHISlotsHasFlag;

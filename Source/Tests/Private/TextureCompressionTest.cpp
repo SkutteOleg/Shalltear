@@ -185,6 +185,9 @@ TEST(TextureCompressionTest, CodecPerTargetFormat) {
 	EXPECT_NE(TextureCodecs::Find(RHI::Format::BC7Unorm), nullptr);
 	EXPECT_NE(TextureCodecs::Find(RHI::Format::BC5Unorm), nullptr);
 	EXPECT_NE(TextureCodecs::Find(RHI::Format::BC6HUFloat), nullptr);
+	EXPECT_NE(TextureCodecs::Find(RHI::Format::ASTC4x4Unorm), nullptr);
+	EXPECT_NE(TextureCodecs::Find(RHI::Format::ASTC4x4SRGB), nullptr);
+	EXPECT_NE(TextureCodecs::Find(RHI::Format::E5B9G9R9UFloat), nullptr);
 	EXPECT_EQ(TextureCodecs::Find(RHI::Format::RGBA8SRGB), nullptr);
 	EXPECT_EQ(TextureCodecs::Find(RHI::Format::RGBA16Float), nullptr);
 }
@@ -215,6 +218,74 @@ TEST(TextureCompressionTest, BC7ChainWithinError) {
 	ASSERT_TRUE(CodecFor(RHI::Format::BC7Unorm).decode(RHI::Format::BC7Unorm, std::span<const u8>(blocks).last(16), {1, 1}, tail));
 	for (u32 c = 0; c < 4; ++c) {
 		EXPECT_NEAR(tail[c], chain[chain.size() - 4 + c], 2) << "channel " << c;
+	}
+}
+
+TEST(TextureCodecsTest, ASTCRoundTripIsWithinTolerance) {
+	const Vec2I size{64, 64};
+	const u32 mips = 7;
+	Vector<u8> image = Busy(size);
+	TextureEncodeInput input;
+	input.texels = image;
+	input.size = size;
+	input.mipLevels = mips;
+	input.meaning = TexelMeaning::Linear;
+	Vector<u8> blocks{GetMemoryResource(MemTag::Asset)};
+	ASSERT_TRUE(CodecFor(RHI::Format::ASTC4x4Unorm).encode(RHI::Format::ASTC4x4Unorm, input, blocks));
+	EXPECT_EQ(blocks.size(), static_cast<size_t>((256 + 64 + 16 + 4 + 1 + 1 + 1) * 16));
+	const Vector<u8> decoded = DecodeLevel(RHI::Format::ASTC4x4Unorm, blocks, size);
+	ASSERT_EQ(decoded.size(), image.size());
+	const f64 psnr = Psnr(image, decoded, 4);
+	EXPECT_GT(psnr, 34.0);
+	EXPECT_LT(psnr, 99.0);
+
+	input.meaning = TexelMeaning::sRGBColor;
+	ASSERT_TRUE(CodecFor(RHI::Format::ASTC4x4SRGB).encode(RHI::Format::ASTC4x4SRGB, input, blocks));
+	EXPECT_GT(Psnr(image, DecodeLevel(RHI::Format::ASTC4x4SRGB, blocks, size), 3), 34.0);
+}
+
+TEST(TextureCodecsTest, ASTCNormalMapPutsYInAlpha) {
+	const Vec2I size{16, 16};
+	Vector<u8> image = Solid(size, 1, {204, 89, 222, 255});
+	TextureEncodeInput input;
+	input.texels = image;
+	input.size = size;
+	input.mipLevels = 1;
+	input.meaning = TexelMeaning::Normal;
+	Vector<u8> blocks{GetMemoryResource(MemTag::Asset)};
+	ASSERT_TRUE(CodecFor(RHI::Format::ASTC4x4Unorm).encode(RHI::Format::ASTC4x4Unorm, input, blocks));
+	const Vector<u8> decoded = DecodeLevel(RHI::Format::ASTC4x4Unorm, blocks, size);
+	ASSERT_EQ(decoded.size(), image.size());
+	for (size_t i = 0; i < decoded.size(); i += 4) {
+		ASSERT_NEAR(decoded[i], 204, 2) << "texel " << i / 4;
+		ASSERT_NEAR(decoded[i + 1], 204, 2) << "texel " << i / 4;
+		ASSERT_NEAR(decoded[i + 3], 89, 2) << "texel " << i / 4;
+	}
+}
+
+TEST(TextureCodecsTest, SharedExponentKeepsLightAbove1) {
+	const Vec2I size{8, 8};
+	Vector<u8> image = Halves(size, 1, [](i32 x, i32 y, u32) {
+		return Vec3(0.001f + static_cast<f32>(x) * 3.5f, static_cast<f32>(y) * 0.125f, 900.0f);
+	});
+	TextureEncodeInput input;
+	input.texels = image;
+	input.texelFormat = RHI::Format::RGBA16Float;
+	input.size = size;
+	input.mipLevels = 1;
+	input.meaning = TexelMeaning::Linear;
+	Vector<u8> packed{GetMemoryResource(MemTag::Asset)};
+	ASSERT_TRUE(CodecFor(RHI::Format::E5B9G9R9UFloat).encode(RHI::Format::E5B9G9R9UFloat, input, packed));
+	ASSERT_EQ(packed.size(), static_cast<size_t>(8 * 8 * 4));
+	const Vector<u8> decoded = DecodeLevel(RHI::Format::E5B9G9R9UFloat, packed, size);
+	ASSERT_EQ(decoded.size(), image.size());
+	for (size_t texel = 0; texel < 64; ++texel) {
+		const Vec3 expected = HalfTexel(image, texel);
+		const Vec3 got = HalfTexel(decoded, texel);
+		const f32 largest = std::max(expected.x, std::max(expected.y, expected.z));
+		for (u32 c = 0; c < 3; ++c) {
+			ASSERT_NEAR(got[c], expected[c], largest / 256.0f) << "texel " << texel << " channel " << c;
+		}
 	}
 }
 
