@@ -22,6 +22,11 @@ endforeach()
 
 if(WIN32)
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_WASAPI)
+elseif(ANDROID)
+	# damn binder threads outlive a dlclose of libaaudio
+	target_compile_definitions(Audio PRIVATE MA_ENABLE_AAUDIO MA_NO_RUNTIME_LINKING)
+	target_include_directories(Audio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android)
+	target_link_libraries(Audio PRIVATE aaudio)
 else()
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
 endif()

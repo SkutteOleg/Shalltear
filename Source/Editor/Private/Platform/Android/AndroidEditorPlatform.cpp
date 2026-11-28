@@ -1,0 +1,88 @@
+#include "Platform/EditorPlatform.h"
+
+#include <time.h>
+
+namespace Shalltear::EditorPlatform {
+
+	bool SpawnProcess(const str&, const SpawnOptions&, SpawnedProcess&, str& outError) {
+		outError = "tools can't be started on this system";
+		return false;
+	}
+
+	size_t ReadProcessOutput(void*, char*, size_t) {
+		return 0;
+	}
+
+	void CancelProcessOutput(void*) {
+	}
+
+	void CloseProcessOutput(void*) {
+	}
+
+	bool TryWaitProcess(void*, i32& outExitCode) {
+		outExitCode = -1;
+		return true;
+	}
+
+	void KillProcess(void*) {
+	}
+
+	void ReleaseProcess(void*) {
+	}
+
+	bool RunOpenFileDialog(const EditorDialogs::FileDialogDesc&, Vector<str>&, str& outError) {
+		outError = "this system has no file dialog";
+		return false;
+	}
+
+	bool OpenWithDefaultApplication(const str&) {
+		return false;
+	}
+
+	bool RevealInFileManager(const str&, bool) {
+		return false;
+	}
+
+	bool ToLocalTime(std::time_t time, std::tm& out) {
+		return ::localtime_r(&time, &out) != nullptr;
+	}
+
+	std::string_view GetHostPlatformName() {
+		return "Android";
+	}
+
+	std::string_view GetExecutableSuffix() {
+		return {};
+	}
+
+	std::string_view GetSharedLibrarySuffix() {
+		return ".so";
+	}
+
+	char GetSearchPathSeparator() {
+		return ':';
+	}
+
+	bool FileNamesFoldCase() {
+		return false;
+	}
+
+	std::string_view GetDebuggerType() {
+		return {};
+	}
+
+	std::string_view GetDebuggerConsoleEntry() {
+		return {};
+	}
+
+	void AppendDefaultToolDirectories(Vector<str>&) {
+	}
+
+	void AppendExternalEditorCandidates(Vector<ExternalEditorCandidate>&) {
+	}
+
+	bool ReadImportedLibraries(const Path&, Vector<str>&) {
+		return false;
+	}
+
+} // namespace Shalltear::EditorPlatform

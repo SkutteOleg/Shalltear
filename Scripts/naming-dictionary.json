@@ -88,7 +88,8 @@
 		"BC6H",
 		"I3DL2",
 		"CSharp",
-		"SHA512"
+		"SHA512",
+		"ARM64"
 	],
 	"generatedNames": [
 		"*_Test",

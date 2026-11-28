@@ -110,6 +110,27 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endif()
         list(APPEND SHALLTEAR_CXX_RUNTIME_FILES "${slt_runtimeFile}")
     endforeach()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    if(NOT SHALLTEAR_ANDROID_PACK)
+        message(FATAL_ERROR
+            "Shalltear: an Android build needs the Android toolchain file. "
+            "Configure with -DCMAKE_TOOLCHAIN_FILE=CMake/Toolchains/Android.cmake.")
+    endif()
+    if(SHALLTEAR_BUILD_SHARED)
+        message(FATAL_ERROR "Shalltear: Android trees are static. Set SHALLTEAR_BUILD_SHARED=OFF.")
+    endif()
+
+    set(CMAKE_SHARED_LIBRARY_PREFIX "")
+    set(CMAKE_SHARED_MODULE_PREFIX "")
+    set(CMAKE_STATIC_LIBRARY_PREFIX "")
+
+    set(CMAKE_C_VISIBILITY_PRESET hidden)
+    set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
+    add_link_options($<$<CONFIG:Release>:-Wl,-s>)
+
+    set(SHALLTEAR_CXX_RUNTIME_FILES "")
 endif()
 
 if(SHALLTEAR_BUILD_SHARED)
@@ -455,6 +476,12 @@ set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "")
 if(SHALLTEAR_LINUX_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Linux-x64.cmake")
     install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Linux-x64.cmake DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
+elseif(SHALLTEAR_ANDROID_PACK)
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Android.cmake")
+    install(FILES
+        ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Android.cmake
+        ${CMAKE_SOURCE_DIR}/CMake/Toolchains/AndroidVersions.json
+        DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
 endif()
 configure_file(
     ${CMAKE_SOURCE_DIR}/CMake/ShalltearConfig.cmake.in
@@ -505,6 +532,8 @@ set(SHALLTEAR_CONFIG_ENGINE_SOURCE_DIR "${CMAKE_SOURCE_DIR}")
 set(SHALLTEAR_CONFIG_COMPILER_PATH "${CMAKE_CXX_COMPILER}")
 if(SHALLTEAR_LINUX_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Linux-x64.cmake")
+elseif(SHALLTEAR_ANDROID_PACK)
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Android.cmake")
 endif()
 configure_file(
     ${CMAKE_SOURCE_DIR}/CMake/ShalltearConfig.cmake.in

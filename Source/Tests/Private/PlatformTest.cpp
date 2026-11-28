@@ -3,9 +3,11 @@
 TEST(PlatformTest, CorrectPlatformMacroIsDefined) {
 #if defined(_WIN32) != defined(SLT_PLATFORM_WINDOWS)
 	FAIL() << "SLT_PLATFORM_WINDOWS disagrees with the compiler";
-#elif defined(__linux__) != defined(SLT_PLATFORM_LINUX)
+#elif defined(__ANDROID__) != defined(SLT_PLATFORM_ANDROID)
+	FAIL() << "SLT_PLATFORM_ANDROID disagrees with the compiler";
+#elif (defined(__linux__) && !defined(__ANDROID__)) != defined(SLT_PLATFORM_LINUX)
 	FAIL() << "SLT_PLATFORM_LINUX disagrees with the compiler";
-#elif defined(SLT_PLATFORM_WINDOWS) == defined(SLT_PLATFORM_LINUX)
+#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) != 1
 	FAIL() << "1 platform macro should be defined";
 #else
 	SUCCEED();

@@ -4,7 +4,6 @@
 #define SLT_PLATFORM_WINDOWS
 #elif defined(__ANDROID__)
 #define SLT_PLATFORM_ANDROID
-#error "Shalltear: Android support isn't yet implemented"
 #elif defined(__linux__)
 #define SLT_PLATFORM_LINUX
 #elif defined(__APPLE__)
