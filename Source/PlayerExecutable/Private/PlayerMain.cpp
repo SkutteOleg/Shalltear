@@ -261,6 +261,9 @@ namespace Shalltear {
 		JobSystem::Initialize();
 		LogInitConfig logConfig;
 		logConfig.createConsole = options.console;
+#ifndef NDEBUG
+		logConfig.systemLogOrigins = true;
+#endif
 		LogManager::Initialize(logConfig);
 		TypeRegistry::InitializePrimitives();
 

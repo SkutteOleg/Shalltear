@@ -10,10 +10,13 @@
 
 #include "BuildIcon.h"
 #include "BuildIssueActions.h"
+#include "EditorConfig.h"
 #include "Platform/EditorPlatform.h"
+#include "Android/AndroidDevices.h"
 #include "Android/AndroidKeyFlow.h"
 #include "Android/AndroidKeystore.h"
 #include "Android/AndroidManifest.h"
+#include "Android/AndroidRun.h"
 #include "Android/AndroidSigning.h"
 #include "Android/AndroidSteps.h"
 #include "Android/AndroidToolchain.h"
@@ -289,6 +292,7 @@ namespace Shalltear {
 		out.push_back(Desc("copyDebugSymbols", BuildSettingType::Bool, "Copy Debug Symbols",
 						   "write a symbols zip with the package (inside a bundle too)", "false"));
 		out.push_back(Desc("logFile", BuildSettingType::Bool, "Log File", "write Engine.log into the game's user data folder", "false"));
+		out.push_back(Desc("launchArguments", BuildSettingType::String, "Launch Arguments", "what Build And Run passes to the game (as on a command line)"));
 		BuildIcon::DescribeSetting(out);
 		out.push_back(Desc("iconBackground", BuildSettingType::String, "Icon Background", "color behind the icon on a launcher (#RRGGBB, white when empty)"));
 	}
@@ -451,8 +455,17 @@ namespace Shalltear {
 		context.stagingDir = context.intermediateDir + "/stage";
 	}
 
-	str AndroidTarget::GetLaunchCommand(const BuildContext&) const {
-		return {};
+	str AndroidTarget::GetLaunchCommand(const BuildContext& context) const {
+		if (!context.profile) {
+			return {};
+		}
+		const str packageName = ResolvePackageName(context.projectRoot, *context.profile);
+		return AndroidDevices::MakeStartCommand(AndroidTools::Locate(), EditorConfig::ReadAndroidPreferences().device, packageName,
+												Setting(*context.profile, "launchArguments"));
+	}
+
+	const IBuildDeviceRunner* AndroidTarget::GetDeviceRunner() const {
+		return &AndroidRun::GetDeviceRunner();
 	}
 
 	void AndroidTarget::RegisterSteps() {

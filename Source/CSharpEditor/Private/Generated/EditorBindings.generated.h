@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xf1bc7cf37bc678bbull
+#define SLT_EDITOR_LAYOUT_HASH 0x78006794483b488bull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -242,6 +242,27 @@ typedef struct SltEditorBindings {
 	int32_t (*buildContextSetExecutableIconFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetWindowIconDocument)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetWindowIconDocument)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceGetSerial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceSetSerial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceGetLabel)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceSetLabel)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceGetReady)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceSetReady)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceListGetCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceListGet)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceListAdd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceListClear)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceListToArray)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetListDevices)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetGetChosenDevice)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetChooseDevice)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetBegin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetIsRunning)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetStop)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetRunToEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxyGetBase)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxyBuildDeviceRunnerProxyDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxyBuildDeviceRunnerProxyNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueGetSeverity)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueSetSeverity)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildIssueGetProfile)(const uint64_t* arguments, uint64_t* results);
@@ -425,6 +446,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildTargetProxySetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetGetLaunchCommand)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildTargetProxySetGetDeviceRunner)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxyBuildTargetProxyDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxyBuildTargetProxyNew)(const uint64_t* arguments, uint64_t* results);
@@ -2295,6 +2317,15 @@ typedef struct SltEditorBindings {
 	int32_t (*graphWireDescListAdd)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*graphWireDescListClear)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*graphWireDescListToArray)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerListDevices)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerGetChosenDevice)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerChooseDevice)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerBegin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerIsRunning)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerStop)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerRunToEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerBuildDeviceDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerBuildDeviceNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetId)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetDisplayName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetIsAvailable)(const uint64_t* arguments, uint64_t* results);
@@ -2304,6 +2335,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iBuildTargetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetLaunchCommand)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildTargetGetDeviceRunner)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandApply)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandRevert)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandGetLabel)(const uint64_t* arguments, uint64_t* results);

@@ -95,11 +95,13 @@ namespace Shalltear {
 			SLT_REFLECT_FIELD(sdkFolder)
 			SLT_REFLECT_FIELD(ndkFolder)
 			SLT_REFLECT_FIELD(jdkFolder)
+			SLT_REFLECT_FIELD(device)
 			SLT_END_REFLECT()
 
 			str sdkFolder;
 			str ndkFolder;
 			str jdkFolder;
+			str device;
 		};
 
 		static AndroidPreferences ReadAndroidPreferences();

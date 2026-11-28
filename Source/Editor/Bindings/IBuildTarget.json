@@ -83,6 +83,14 @@
 			"returns": "string",
 			"params": [{ "name": "context", "type": "BuildContext" }],
 			"csharp": { "member": "GetLaunchCommand", "kind": "method" }
+		},
+		{
+			"id": "GetDeviceRunner",
+			"cpp": "self->GetDeviceRunner()",
+			"returns": "IBuildDeviceRunner",
+			"params": [],
+			"csharp": { "member": "GetDeviceRunner", "kind": "method" },
+			"doc": "Runner of this target's builds on a connected device (null for a target running on this machine)."
 		}
 	]
 }

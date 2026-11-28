@@ -28,6 +28,9 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillAssetPreviewRequestBindings(SltEditorBindings& table);
 	void FillAuthoringDefaultsBindings(SltEditorBindings& table);
 	void FillBuildContextBindings(SltEditorBindings& table);
+	void FillBuildDeviceBindings(SltEditorBindings& table);
+	void FillBuildDeviceListBindings(SltEditorBindings& table);
+	void FillBuildDeviceRunnerProxyBindings(SltEditorBindings& table);
 	void FillBuildIssueBindings(SltEditorBindings& table);
 	void FillBuildIssueListBindings(SltEditorBindings& table);
 	void FillBuildPipelineBindings(SltEditorBindings& table);
@@ -197,6 +200,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillGraphViewModelBindings(SltEditorBindings& table);
 	void FillGraphViewModelProxyBindings(SltEditorBindings& table);
 	void FillGraphWireDescListBindings(SltEditorBindings& table);
+	void FillIBuildDeviceRunnerBindings(SltEditorBindings& table);
 	void FillIBuildTargetBindings(SltEditorBindings& table);
 	void FillIEditorCommandBindings(SltEditorBindings& table);
 	void FillInstantiatePrefabCommandBindings(SltEditorBindings& table);
@@ -327,6 +331,9 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillAssetPreviewRequestBindings(table);
 		FillAuthoringDefaultsBindings(table);
 		FillBuildContextBindings(table);
+		FillBuildDeviceBindings(table);
+		FillBuildDeviceListBindings(table);
+		FillBuildDeviceRunnerProxyBindings(table);
 		FillBuildIssueBindings(table);
 		FillBuildIssueListBindings(table);
 		FillBuildPipelineBindings(table);
@@ -496,6 +503,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillGraphViewModelBindings(table);
 		FillGraphViewModelProxyBindings(table);
 		FillGraphWireDescListBindings(table);
+		FillIBuildDeviceRunnerBindings(table);
 		FillIBuildTargetBindings(table);
 		FillIEditorCommandBindings(table);
 		FillInstantiatePrefabCommandBindings(table);

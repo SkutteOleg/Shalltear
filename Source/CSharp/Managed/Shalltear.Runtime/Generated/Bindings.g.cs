@@ -989,6 +989,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> logInitConfigSetFileSinkPath;
 	public delegate* unmanaged<ulong*, ulong*, int> logInitConfigGetCreateConsole;
 	public delegate* unmanaged<ulong*, ulong*, int> logInitConfigSetCreateConsole;
+	public delegate* unmanaged<ulong*, ulong*, int> logInitConfigGetSystemLogOrigins;
+	public delegate* unmanaged<ulong*, ulong*, int> logInitConfigSetSystemLogOrigins;
 	public delegate* unmanaged<ulong*, ulong*, int> logManagerAddSink;
 	public delegate* unmanaged<ulong*, ulong*, int> logManagerRemoveSink;
 	public delegate* unmanaged<ulong*, ulong*, int> logManagerRemoveAllSinks;
@@ -4400,7 +4402,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xb6ed7c4c53cc2bc6;
+	internal const ulong LAYOUT_HASH = 0x68a22151f0a0d118;
 
 	internal static SltBindings table;
 

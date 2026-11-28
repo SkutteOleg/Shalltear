@@ -69,6 +69,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t LogInitConfigGetSystemLogOrigins(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::LogInitConfig* const self = reinterpret_cast<::Shalltear::LogInitConfig*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->systemLogOrigins) ? 1 : 0;
+			});
+		}
+
+		int32_t LogInitConfigSetSystemLogOrigins(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::LogInitConfig* const self = reinterpret_cast<::Shalltear::LogInitConfig*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->systemLogOrigins = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillLogInitConfigBindings(SltBindings& table) {
@@ -80,6 +95,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.logInitConfigSetFileSinkPath = &LogInitConfigSetFileSinkPath;
 		table.logInitConfigGetCreateConsole = &LogInitConfigGetCreateConsole;
 		table.logInitConfigSetCreateConsole = &LogInitConfigSetCreateConsole;
+		table.logInitConfigGetSystemLogOrigins = &LogInitConfigGetSystemLogOrigins;
+		table.logInitConfigSetSystemLogOrigins = &LogInitConfigSetSystemLogOrigins;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

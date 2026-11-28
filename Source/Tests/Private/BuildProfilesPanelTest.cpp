@@ -421,6 +421,47 @@ namespace {
 		str GetLaunchCommand(const BuildContext&) const override { return {}; }
 	};
 
+	class DeviceRunnerProbe : public IBuildDeviceRunner {
+	public:
+		mutable str chosen;
+		mutable bool running = false;
+		mutable u32 stops = 0;
+
+		bool ListDevices(Vector<BuildDevice>& out, str& outMessage) const override {
+			out.clear();
+			outMessage.clear();
+			out.push_back(BuildDevice{"probe-1", "Probe Phone (probe-1)", true});
+			out.push_back(BuildDevice{"probe-2", "probe-2 (unauthorized)", false});
+			return true;
+		}
+		str GetChosenDevice() const override { return chosen; }
+		void ChooseDevice(std::string_view serial) const override { chosen = str(serial); }
+		bool Begin(const str&, const str&, const str&, str&) const override {
+			running = true;
+			return true;
+		}
+		bool IsRunning() const override { return running; }
+		void Stop() const override {
+			++stops;
+			running = false;
+		}
+		int RunToEnd(const str&, const str&, const str&, const str&, u32) const override { return 0; }
+	};
+
+	class DeviceTarget : public IBuildTarget {
+	public:
+		DeviceRunnerProbe runner;
+
+		std::string_view GetId() const override { return "DeviceProbe"; }
+		std::string_view GetDisplayName() const override { return "Device Probe"; }
+		bool IsAvailable(str&) const override { return true; }
+		void DescribeSettings(Vector<BuildSettingDesc>&) const override {}
+		void Validate(const str&, const ResolvedProfile&, Vector<BuildIssue>&) const override {}
+		void ConfigurePipeline(BuildContext&) const override {}
+		str GetLaunchCommand(const BuildContext&) const override { return {}; }
+		const IBuildDeviceRunner* GetDeviceRunner() const override { return &runner; }
+	};
+
 } // anonymous namespace
 
 TEST_F(BuildProfilesPanelFixture, IssueActionRunsFromItsButton) {
@@ -467,6 +508,51 @@ TEST_F(BuildProfilesPanelFixture, IssueActionRunsFromItsButton) {
 
 	EXPECT_EQ(BuildIssueActions::UnregisterOwnedBy(&owner), 1u);
 	EXPECT_EQ(BuildIssueActions::Find("probe-fetch"), nullptr);
+}
+
+TEST_F(BuildProfilesPanelFixture, DeviceTargetListsItsDevices) {
+	DeviceTarget target;
+	const char owner = 0;
+	struct Registrations {
+		const void* owner;
+		~Registrations() { BuildTargetRegistry::UnregisterOwnedBy(owner); }
+	} registrations{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+	BuildProfile profile;
+	profile.target = "DeviceProbe";
+	SaveProfile("Phone", profile);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "Build And Run uses the only device connected"));
+	UI::ElementHandle refresh = ButtonSaying(harness.context, harness.root, "Refresh");
+	ASSERT_TRUE(refresh.IsValid());
+	ClickAndTick(harness.context, harness.Panel(), CenterOf(harness.context, refresh));
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "Probe Phone (probe-1)"));
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "probe-2 (unauthorized)"));
+	UI::ElementHandle use = ButtonSaying(harness.context, harness.root, "Use");
+	ASSERT_TRUE(use.IsValid());
+	ClickAndTick(harness.context, harness.Panel(), CenterOf(harness.context, use));
+	EXPECT_EQ(target.runner.chosen, "probe-1");
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "Build And Run uses probe-1"));
+	EXPECT_FALSE(ButtonSaying(harness.context, harness.root, "Stop").IsValid());
+
+	target.runner.running = true;
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+	UI::ElementHandle stop = ButtonSaying(harness.context, harness.root, "Stop");
+	ASSERT_TRUE(stop.IsValid());
+	ClickAndTick(harness.context, harness.Panel(), CenterOf(harness.context, stop));
+	EXPECT_EQ(target.runner.stops, 1u);
+}
+
+TEST_F(BuildProfilesPanelFixture, DesktopTargetHasNoDeviceSection) {
+	SaveProfile("Default", BuildProfile{});
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+	EXPECT_FALSE(ButtonSaying(harness.context, harness.root, "Refresh").IsValid());
 }
 
 TEST_F(BuildProfilesPanelFixture, LastResultReadFromLibrary) {

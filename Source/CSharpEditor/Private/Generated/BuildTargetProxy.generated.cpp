@@ -56,6 +56,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			std::basic_string<char> GetLaunchCommand(const Shalltear::BuildContext & a0) const override {
 				return getLaunchCommand ? getLaunchCommand(a0) : Slots::ResultOf<decltype(getLaunchCommand)>();
 			}
+			std::function<const Shalltear::IBuildDeviceRunner *()> getDeviceRunner;
+			const Shalltear::IBuildDeviceRunner * GetDeviceRunner() const override {
+				return getDeviceRunner ? getDeviceRunner() : ::Shalltear::IBuildTarget::GetDeviceRunner();
+			}
 		};
 
 	} // anonymous namespace
@@ -246,6 +250,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t BuildTargetProxySetGetDeviceRunner(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				BuildTargetProxy* const self = reinterpret_cast<BuildTargetProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<const Shalltear::IBuildDeviceRunner *()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<const Shalltear::IBuildDeviceRunner *()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<const Shalltear::IBuildDeviceRunner *()>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<const Shalltear::IBuildDeviceRunner *()>>>(reinterpret_cast<::Shalltear::IBuildDeviceRunner*>(static_cast<uintptr_t>(callResults[0])));
+					};
+				}
+				self->getDeviceRunner = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t BuildTargetProxyGetBase(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				BuildTargetProxy* const self = reinterpret_cast<BuildTargetProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -284,6 +308,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildTargetProxySetValidate = &BuildTargetProxySetValidate;
 		table.buildTargetProxySetConfigurePipeline = &BuildTargetProxySetConfigurePipeline;
 		table.buildTargetProxySetGetLaunchCommand = &BuildTargetProxySetGetLaunchCommand;
+		table.buildTargetProxySetGetDeviceRunner = &BuildTargetProxySetGetDeviceRunner;
 		table.buildTargetProxyGetBase = &BuildTargetProxyGetBase;
 		table.buildTargetProxyBuildTargetProxyDelete = &BuildTargetProxyBuildTargetProxyDelete;
 		table.buildTargetProxyBuildTargetProxyNew = &BuildTargetProxyBuildTargetProxyNew;

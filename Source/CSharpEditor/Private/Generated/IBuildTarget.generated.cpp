@@ -103,6 +103,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t IBuildTargetGetDeviceRunner(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::IBuildTarget* const self = reinterpret_cast<::Shalltear::IBuildTarget*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = Slots::Pointer<::Shalltear::IBuildDeviceRunner>(self->GetDeviceRunner());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillIBuildTargetBindings(SltEditorBindings& table) {
@@ -115,6 +124,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.iBuildTargetValidate = &IBuildTargetValidate;
 		table.iBuildTargetConfigurePipeline = &IBuildTargetConfigurePipeline;
 		table.iBuildTargetGetLaunchCommand = &IBuildTargetGetLaunchCommand;
+		table.iBuildTargetGetDeviceRunner = &IBuildTargetGetDeviceRunner;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

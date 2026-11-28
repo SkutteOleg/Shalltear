@@ -1,5 +1,6 @@
 #include "BatchBuild.h"
 
+#include "BuildFlows.h"
 #include "BuildIssueActions.h"
 #include "PackageHost.h"
 #include "Targets/AndroidTarget.h"
@@ -21,6 +22,7 @@
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
+#include <charconv>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -135,12 +137,32 @@ namespace Shalltear {
 				options.projectPath = argv[++i];
 			} else if (std::strcmp(argv[i], "--accept-android-sdk-license") == 0) {
 				options.acceptAndroidLicense = true;
+			} else if (std::strcmp(argv[i], "--run") == 0) {
+				options.run = true;
+				if (i + 1 < argc && argv[i + 1][0] != '-') {
+					options.runSerial = argv[++i];
+				}
+			} else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
+				const std::string_view count = argv[++i];
+				std::from_chars(count.data(), count.data() + count.size(), options.frames);
 			}
 		}
 		return options;
 	}
 
 	static int RunBatchBuildInner(const BatchBuildOptions& options);
+
+	static int RunBuilt(const str& projectPath, const BuildResult& result, const BatchBuildOptions& options) {
+		for (auto it = result.profiles.rbegin(); it != result.profiles.rend(); ++it) {
+			const IBuildTarget* target =
+				it->outcome == BuildOutcome::Succeeded ? BuildTargetRegistry::Find(BuildFlows::TargetOf(projectPath, it->profile)) : nullptr;
+			if (const IBuildDeviceRunner* runner = target ? target->GetDeviceRunner() : nullptr) {
+				return runner->RunToEnd(projectPath, it->profile, it->outputPath, options.runSerial, options.frames);
+			}
+		}
+		SLT_LOG_FATAL("Build", "--run is for device targets (Android). Start a desktop build's player from its output folder.");
+		return 2;
+	}
 
 	int RunBatchBuild(const BatchBuildOptions& options) {
 		JobSystem::Initialize();
@@ -268,6 +290,9 @@ namespace Shalltear {
 								 OutcomeWord(entry.outcome), entry.durationSeconds, entry.outputPath, suffix);
 				}
 				exitCode = result.FailureCount() == 0 ? 0 : 1;
+				if (exitCode == 0 && options.run) {
+					exitCode = RunBuilt(projectPath, result, options);
+				}
 			}
 		} else if (!options.listProfiles) {
 			SLT_LOG_FATAL("Build", "nothing to build: no --build profile and --build-all found none in {}",

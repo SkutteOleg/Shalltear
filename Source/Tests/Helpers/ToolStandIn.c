@@ -29,10 +29,38 @@ int main(int argc, char** argv) {
 	fputs("END\n", file);
 	fclose(file);
 	const char* say = getenv("SLT_TEST_STAND_IN_SAY");
+	const char* code = getenv("SLT_TEST_STAND_IN_EXIT");
+	for (int index = argc - 1; index > 0; --index) {
+		const char* word = argv[index];
+		char name[160];
+		size_t length = strlen(word);
+		int plain = length > 0 && length < 64 && ((word[0] >= 'a' && word[0] <= 'z') || (word[0] >= 'A' && word[0] <= 'Z'));
+		for (size_t at = 0; plain && at < length; ++at) {
+			const char c = word[at];
+			plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+		}
+		if (!plain) {
+			continue;
+		}
+		snprintf(name, sizeof(name), "SLT_TEST_STAND_IN_SAY_%s", word);
+		for (char* at = name; *at; ++at) {
+			*at = *at == '-' ? '_' : *at;
+		}
+		const char* said = getenv(name);
+		if (!said) {
+			continue;
+		}
+		say = said;
+		snprintf(name, sizeof(name), "SLT_TEST_STAND_IN_EXIT_%s", word);
+		for (char* at = name; *at; ++at) {
+			*at = *at == '-' ? '_' : *at;
+		}
+		code = getenv(name);
+		break;
+	}
 	if (say) {
 		puts(say);
 		fflush(stdout);
 	}
-	const char* code = getenv("SLT_TEST_STAND_IN_EXIT");
 	return code ? atoi(code) : 0;
 }

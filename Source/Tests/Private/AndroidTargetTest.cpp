@@ -184,6 +184,19 @@ TEST_F(AndroidTargetTest, TripleIsTheAndroidTreesTarget) {
 	EXPECT_EQ(AndroidTarget::TripleFor("x86_64"), "x86_64-unknown-linux-android33");
 }
 
+TEST_F(AndroidTargetTest, BuildsRunOnADevice) {
+	const IBuildTarget* android = BuildTargetRegistry::Find(AndroidTarget::Id);
+	ASSERT_NE(android, nullptr);
+	const IBuildDeviceRunner* runner = android->GetDeviceRunner();
+	ASSERT_NE(runner, nullptr);
+	EXPECT_FALSE(runner->IsRunning());
+	for (const std::string_view id : {"Windows", "Linux"}) {
+		const IBuildTarget* desktop = BuildTargetRegistry::Find(id);
+		ASSERT_NE(desktop, nullptr);
+		EXPECT_EQ(desktop->GetDeviceRunner(), nullptr);
+	}
+}
+
 TEST_F(AndroidTargetTest, ReleaseApkWarnsAndOffersAKey) {
 	const ResolvedProfile apk = Resolve({{"configuration", "Release"}, {"packageName", "dev.pocket.game"}});
 	const Vector<BuildIssue> apkIssues = Validate(Root(), apk);

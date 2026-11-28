@@ -246,6 +246,27 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetExecutableIconFile;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetWindowIconDocument;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetWindowIconDocument;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceGetSerial;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceSetSerial;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceGetLabel;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceSetLabel;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceGetReady;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceSetReady;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceListGetCount;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceListGet;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceListAdd;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceListClear;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceListToArray;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetListDevices;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetGetChosenDevice;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetChooseDevice;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetBegin;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetIsRunning;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetStop;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetRunToEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxyGetBase;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxyBuildDeviceRunnerProxyDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxyBuildDeviceRunnerProxyNew;
 	public delegate* unmanaged<ulong*, ulong*, int> buildIssueGetSeverity;
 	public delegate* unmanaged<ulong*, ulong*, int> buildIssueSetSeverity;
 	public delegate* unmanaged<ulong*, ulong*, int> buildIssueGetProfile;
@@ -429,6 +450,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetConfigurePipeline;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetLaunchCommand;
+	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetDeviceRunner;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxyBuildTargetProxyDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxyBuildTargetProxyNew;
@@ -2299,6 +2321,15 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> graphWireDescListAdd;
 	public delegate* unmanaged<ulong*, ulong*, int> graphWireDescListClear;
 	public delegate* unmanaged<ulong*, ulong*, int> graphWireDescListToArray;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerListDevices;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerGetChosenDevice;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerChooseDevice;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBegin;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerIsRunning;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerStop;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerRunToEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBuildDeviceDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBuildDeviceNew;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetId;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetDisplayName;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetIsAvailable;
@@ -2308,6 +2339,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetConfigurePipeline;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetLaunchCommand;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetDeviceRunner;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandApply;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandRevert;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandGetLabel;
@@ -3362,7 +3394,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xf1bc7cf37bc678bb;
+	internal const ulong LAYOUT_HASH = 0x78006794483b488b;
 
 	internal static SltEditorBindings table;
 

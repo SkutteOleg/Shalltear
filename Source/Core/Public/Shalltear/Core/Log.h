@@ -62,6 +62,8 @@ namespace Shalltear {
 		bool enableFileSink = true;
 		str fileSinkPath = "Logs/Engine.log";
 		bool createConsole = false;
+		// system log's lines ended by " @<file>:<line>"
+		bool systemLogOrigins = false;
 	};
 
 	class SHALLTEAR_CORE_API LogManager {

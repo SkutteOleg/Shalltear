@@ -62,6 +62,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "CreateConsole", "kind": "setter" }
+		},
+		{
+			"id": "GetSystemLogOrigins",
+			"cpp": "self->systemLogOrigins",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "SystemLogOrigins", "kind": "getter" }
+		},
+		{
+			"id": "SetSystemLogOrigins",
+			"cpp": "self->systemLogOrigins = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "SystemLogOrigins", "kind": "setter" }
 		}
 	]
 }

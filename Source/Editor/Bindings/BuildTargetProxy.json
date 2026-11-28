@@ -53,6 +53,10 @@
 		"\tstd::basic_string<char> GetLaunchCommand(const Shalltear::BuildContext & a0) const override {",
 		"\t\treturn getLaunchCommand ? getLaunchCommand(a0) : Slots::ResultOf<decltype(getLaunchCommand)>();",
 		"\t}",
+		"\tstd::function<const Shalltear::IBuildDeviceRunner *()> getDeviceRunner;",
+		"\tconst Shalltear::IBuildDeviceRunner * GetDeviceRunner() const override {",
+		"\t\treturn getDeviceRunner ? getDeviceRunner() : ::Shalltear::IBuildTarget::GetDeviceRunner();",
+		"\t}",
 		"};"
 	],
 	"natives": [{ "name": "BuildTargetProxy", "cpp": "BuildTargetProxy", "owned": true, "create": true }],
@@ -150,6 +154,15 @@
 				}
 			],
 			"csharp": { "member": "SetGetLaunchCommand", "kind": "method" }
+		},
+		{
+			"id": "SetGetDeviceRunner",
+			"cpp": "self->getDeviceRunner = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<IBuildDeviceRunner>", "optional": true, "cpp": "std::function<const Shalltear::IBuildDeviceRunner *()>" }
+			],
+			"csharp": { "member": "SetGetDeviceRunner", "kind": "method" }
 		},
 		{
 			"id": "GetBase",

@@ -169,4 +169,18 @@ public unsafe partial class IBuildTarget {
 		}
 		return SlotValues.Text(slots + 2);
 	}
+
+	/// <summary>Runner of this target's builds on a connected device (null for a target running on this machine).</summary>
+	public IBuildDeviceRunner? GetDeviceRunner() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("IBuildTarget.GetDeviceRunner");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		int status = EditorBindings.table.iBuildTargetGetDeviceRunner(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "IBuildTarget.GetDeviceRunner");
+		}
+		return NativeObject.Wrap(slots[1], false, static (pointer, owned) => new IBuildDeviceRunner(pointer, owned), this);
+	}
 }

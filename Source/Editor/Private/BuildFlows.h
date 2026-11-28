@@ -14,4 +14,6 @@ namespace Shalltear::BuildFlows {
 
 	bool IsRunPending();
 
+	str TargetOf(const str& projectPath, const str& profile);
+
 } // namespace Shalltear::BuildFlows

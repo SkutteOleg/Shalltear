@@ -210,6 +210,27 @@ public unsafe partial class BuildTargetProxy {
 		};
 	}
 
+	public void SetGetDeviceRunner(Func<IBuildDeviceRunner?>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildTargetProxy.SetGetDeviceRunner");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetGetDeviceRunnerHandlerCallback(handler));
+		int status = EditorBindings.table.buildTargetProxySetGetDeviceRunner(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "BuildTargetProxy.SetGetDeviceRunner");
+		}
+	}
+
+	static SlotCallback SetGetDeviceRunnerHandlerCallback(Func<IBuildDeviceRunner?> handler) {
+		return (slots, results) => {
+			IBuildDeviceRunner? made = handler();
+			results[0] = made is null ? 0UL : made.Pointer;
+		};
+	}
+
 	public IBuildTarget Base {
 		get {
 			if (Bridge.OffMainThread) {

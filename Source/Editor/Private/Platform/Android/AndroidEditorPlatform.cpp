@@ -59,6 +59,11 @@ namespace Shalltear::EditorPlatform {
 		return str(name);
 	}
 
+	bool ProbeLocalPort(u16, std::string_view, str& reply, u32) {
+		reply.clear();
+		return false;
+	}
+
 	std::string_view GetSharedLibrarySuffix() {
 		return ".so";
 	}

@@ -1,0 +1,53 @@
+{
+	"area": "BuildDevice",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/BuildTarget.h"
+	],
+	"class": "Shalltear.Editor.BuildDevice",
+	"instance": "BuildDevice",
+	"functions": [
+		{
+			"id": "GetSerial",
+			"cpp": "self->serial",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Serial", "kind": "getter" }
+		},
+		{
+			"id": "SetSerial",
+			"cpp": "self->serial = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Serial", "kind": "setter" }
+		},
+		{
+			"id": "GetLabel",
+			"cpp": "self->label",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Label", "kind": "getter" }
+		},
+		{
+			"id": "SetLabel",
+			"cpp": "self->label = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Label", "kind": "setter" }
+		},
+		{
+			"id": "GetReady",
+			"cpp": "self->ready",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Ready", "kind": "getter" }
+		},
+		{
+			"id": "SetReady",
+			"cpp": "self->ready = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Ready", "kind": "setter" }
+		}
+	]
+}

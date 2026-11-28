@@ -1,0 +1,120 @@
+{
+	"area": "BuildDeviceRunnerProxy",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/BuildTarget.h"
+	],
+	"class": "Shalltear.Editor.BuildDeviceRunnerProxy",
+	"instance": "BuildDeviceRunnerProxy",
+	"prelude": [
+		"class BuildDeviceRunnerProxy final : public ::Shalltear::IBuildDeviceRunner {",
+		"public:",
+		"\tstd::function<bool(std::vector<Shalltear::BuildDevice, std::pmr::polymorphic_allocator<Shalltear::BuildDevice>> &, std::basic_string<char> &)> listDevices;",
+		"\tbool ListDevices(std::vector<Shalltear::BuildDevice, std::pmr::polymorphic_allocator<Shalltear::BuildDevice>> & a0, std::basic_string<char> & a1) const override {",
+		"\t\treturn listDevices ? listDevices(a0, a1) : Slots::ResultOf<decltype(listDevices)>();",
+		"\t}",
+		"\tstd::function<std::basic_string<char>()> getChosenDevice;",
+		"\tstd::basic_string<char> GetChosenDevice() const override {",
+		"\t\treturn getChosenDevice ? getChosenDevice() : Slots::ResultOf<decltype(getChosenDevice)>();",
+		"\t}",
+		"\tstd::function<void(std::basic_string_view<char>)> chooseDevice;",
+		"\tvoid ChooseDevice(std::basic_string_view<char> a0) const override {",
+		"\t\tif (chooseDevice) {",
+		"\t\t\tchooseDevice(a0);",
+		"\t\t}",
+		"\t}",
+		"\tstd::function<bool(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, std::basic_string<char> &)> begin;",
+		"\tbool Begin(const std::basic_string<char> & a0, const std::basic_string<char> & a1, const std::basic_string<char> & a2, std::basic_string<char> & a3) const override {",
+		"\t\treturn begin ? begin(a0, a1, a2, a3) : Slots::ResultOf<decltype(begin)>();",
+		"\t}",
+		"\tstd::function<bool()> isRunning;",
+		"\tbool IsRunning() const override {",
+		"\t\treturn isRunning ? isRunning() : Slots::ResultOf<decltype(isRunning)>();",
+		"\t}",
+		"\tstd::function<void()> stop;",
+		"\tvoid Stop() const override {",
+		"\t\tif (stop) {",
+		"\t\t\tstop();",
+		"\t\t}",
+		"\t}",
+		"\tstd::function<int(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, unsigned int)> runToEnd;",
+		"\tint RunToEnd(const std::basic_string<char> & a0, const std::basic_string<char> & a1, const std::basic_string<char> & a2, const std::basic_string<char> & a3, unsigned int a4) const override {",
+		"\t\treturn runToEnd ? runToEnd(a0, a1, a2, a3, a4) : Slots::ResultOf<decltype(runToEnd)>();",
+		"\t}",
+		"};"
+	],
+	"natives": [{ "name": "BuildDeviceRunnerProxy", "cpp": "BuildDeviceRunnerProxy", "owned": true, "create": true }],
+	"functions": [
+		{
+			"id": "SetListDevices",
+			"cpp": "self->listDevices = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool;BuildDeviceList;TextRef>", "optional": true, "cpp": "std::function<bool(std::vector<Shalltear::BuildDevice, std::pmr::polymorphic_allocator<Shalltear::BuildDevice>> &, std::basic_string<char> &)>" }
+			],
+			"csharp": { "member": "SetListDevices", "kind": "method" }
+		},
+		{
+			"id": "SetGetChosenDevice",
+			"cpp": "self->getChosenDevice = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<string>", "optional": true, "cpp": "std::function<std::basic_string<char>()>" }
+			],
+			"csharp": { "member": "SetGetChosenDevice", "kind": "method" }
+		},
+		{
+			"id": "SetChooseDevice",
+			"cpp": "self->chooseDevice = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<void;string>", "optional": true, "cpp": "std::function<void(std::basic_string_view<char>)>" }
+			],
+			"csharp": { "member": "SetChooseDevice", "kind": "method" }
+		},
+		{
+			"id": "SetBegin",
+			"cpp": "self->begin = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool;string;string;string;TextRef>", "optional": true, "cpp": "std::function<bool(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, std::basic_string<char> &)>" }
+			],
+			"csharp": { "member": "SetBegin", "kind": "method" }
+		},
+		{
+			"id": "SetIsRunning",
+			"cpp": "self->isRunning = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool>", "optional": true, "cpp": "std::function<bool()>" }
+			],
+			"csharp": { "member": "SetIsRunning", "kind": "method" }
+		},
+		{
+			"id": "SetStop",
+			"cpp": "self->stop = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<void>", "optional": true, "cpp": "std::function<void()>" }
+			],
+			"csharp": { "member": "SetStop", "kind": "method" }
+		},
+		{
+			"id": "SetRunToEnd",
+			"cpp": "self->runToEnd = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<i32;string;string;string;string;u32>", "optional": true, "cpp": "std::function<int(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, unsigned int)>" }
+			],
+			"csharp": { "member": "SetRunToEnd", "kind": "method" }
+		},
+		{
+			"id": "GetBase",
+			"cpp": "static_cast<::Shalltear::IBuildDeviceRunner*>(self)",
+			"returns": "IBuildDeviceRunner",
+			"params": [],
+			"nullable": false,
+			"csharp": { "member": "Base", "kind": "getter" }
+		}
+	]
+}

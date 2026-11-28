@@ -43,10 +43,18 @@ namespace Shalltear {
 
 		class SystemLogSink final : public ILogSink {
 		public:
+			explicit SystemLogSink(bool origins) : _origins(origins) {}
+
 			void ReceiveLog(const LogEvent& event) override {
-				Platform::WriteSystemLog(event.level, "[" + event.category + "] " + event.message);
+				str line = "[" + event.category + "] " + event.message;
+				if (_origins && event.file && *event.file) {
+					line += std::format(" @{}:{}", event.file, event.line);
+				}
+				Platform::WriteSystemLog(event.level, line);
 			}
 			void Flush() override {}
+		private:
+			bool _origins = false;
 		};
 
 	} // anonymous namespace
@@ -246,7 +254,7 @@ namespace Shalltear {
 		if (config.enableFileSink && (!Platform::HasSystemLog() || std::filesystem::path(config.fileSinkPath).is_absolute()))
 			AddSink(std::make_shared<FileSink>(config.fileSinkPath));
 		if (Platform::HasSystemLog())
-			AddSink(std::make_shared<SystemLogSink>());
+			AddSink(std::make_shared<SystemLogSink>(config.systemLogOrigins));
 
 		data.workerJob = JobSystem::Submit([]() { AsyncLogWorker(); }, JobType::LongRunning);
 

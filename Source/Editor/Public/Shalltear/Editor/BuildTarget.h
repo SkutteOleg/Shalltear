@@ -13,6 +13,33 @@ namespace Shalltear {
 
 	class BuildContext;
 
+	struct BuildDevice {
+		str serial;
+		str label;
+		bool ready = false;
+	};
+
+	class SHALLTEAR_EDITOR_API IBuildDeviceRunner {
+	public:
+		virtual ~IBuildDeviceRunner() = default;
+
+		// outMessage: failure, or how to connect a device when out is empty
+		virtual bool ListDevices(Vector<BuildDevice>& out, str& outMessage) const = 0;
+
+		virtual str GetChosenDevice() const = 0;
+
+		virtual void ChooseDevice(std::string_view serial) const = 0;
+
+		// 1 run at a time, its log in Console
+		virtual bool Begin(const str& projectPath, const str& profile, const str& artifact, str& outError) const = 0;
+
+		virtual bool IsRunning() const = 0;
+
+		virtual void Stop() const = 0;
+
+		virtual int RunToEnd(const str& projectPath, const str& profile, const str& artifact, const str& serial, u32 frames) const = 0;
+	};
+
 	class SHALLTEAR_EDITOR_API IBuildTarget {
 	public:
 		virtual ~IBuildTarget() = default;
@@ -35,6 +62,8 @@ namespace Shalltear {
 		virtual void ConfigurePipeline(BuildContext& context) const = 0;
 
 		virtual str GetLaunchCommand(const BuildContext& context) const = 0;
+
+		virtual const IBuildDeviceRunner* GetDeviceRunner() const { return nullptr; }
 	};
 
 	class SHALLTEAR_EDITOR_API BuildTargetRegistry {

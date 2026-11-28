@@ -7,6 +7,7 @@
 
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
+#include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/EditorListView.h"
 #include "Shalltear/Editor/EditorPanel.h"
 
@@ -74,6 +75,9 @@ namespace Shalltear {
 		void BuildScenesSection(UI::Context& context, UI::ElementHandle parent, const ProfileView& view);
 		void BuildStepsSection(UI::Context& context, UI::ElementHandle parent);
 		void BuildValidationSection(UI::Context& context, UI::ElementHandle parent, const ProfileView& view);
+		void BuildDeviceSection(UI::Context& context, UI::ElementHandle parent, const IBuildDeviceRunner& runner);
+		void RefreshDevices(const IBuildDeviceRunner& runner);
+		const IBuildDeviceRunner* SelectedRunner() const;
 		void BuildLastResultSection(UI::Context& context, UI::ElementHandle parent, const ProfileView& view);
 
 		UI::ElementHandle BuildFieldRow(UI::Context& context, UI::ElementHandle parent, const ProfileView& view,
@@ -102,6 +106,12 @@ namespace Shalltear {
 		bool _dirty = true;
 		bool _paneDirty = false;
 		u64 _actionsFinished = 0;
+
+		Vector<BuildDevice> _devices{GetMemoryResource(MemTag::Editor)};
+		str _devicesMessage;
+		bool _devicesFailed = false;
+		bool _devicesListed = false;
+		bool _runShown = false;
 
 		EditorListView _list;
 

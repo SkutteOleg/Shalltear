@@ -3,6 +3,8 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Shalltear/Editor/EditorAPI.h"
+
 namespace Shalltear {
 
 	struct BatchBuildOptions {
@@ -10,12 +12,15 @@ namespace Shalltear {
 		bool listProfiles = false;
 		bool buildAll = false;
 		bool acceptAndroidLicense = false;
+		bool run = false;
+		str runSerial;
+		u32 frames = 0;
 		str projectPath;
 		str outputOverride;
 		Vector<str> profiles;
 	};
 
-	BatchBuildOptions ParseBatchBuildOptions(int argc, char* argv[]);
+	SHALLTEAR_EDITOR_API BatchBuildOptions ParseBatchBuildOptions(int argc, char* argv[]);
 
 	int RunBatchBuild(const BatchBuildOptions& options);
 

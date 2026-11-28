@@ -426,6 +426,11 @@ namespace Shalltear {
 			_actionsFinished = finished;
 			_dirty = true;
 		}
+		const IBuildDeviceRunner* runner = SelectedRunner();
+		if ((runner && runner->IsRunning()) != _runShown) {
+			_runShown = !_runShown;
+			_paneDirty = true;
+		}
 		if (_dirty) {
 			_dirty = false;
 			_paneDirty = false;
@@ -642,6 +647,9 @@ namespace Shalltear {
 		BuildOptionsSection(context, _paneViewport, *view);
 		BuildScenesSection(context, _paneViewport, *view);
 		BuildValidationSection(context, _paneViewport, *view);
+		if (const IBuildDeviceRunner* runner = SelectedRunner()) {
+			BuildDeviceSection(context, _paneViewport, *runner);
+		}
 		BuildStepsSection(context, _paneViewport);
 		BuildLastResultSection(context, _paneViewport, *view);
 	}
@@ -1169,6 +1177,69 @@ namespace Shalltear {
 			if (steps[i].owner != nullptr) {
 				UI::Widgets::Spacer(context, row);
 				Label(context, row, "from a module", SmallFont(), TextFaint());
+			}
+		}
+	}
+
+	const IBuildDeviceRunner* BuildProfilesPanel::SelectedRunner() const {
+		const ProfileView* view = Selected();
+		const IBuildTarget* target = view ? BuildTargetRegistry::Find(view->targetId) : nullptr;
+		return target ? target->GetDeviceRunner() : nullptr;
+	}
+
+	void BuildProfilesPanel::RefreshDevices(const IBuildDeviceRunner& runner) {
+		_devicesListed = true;
+		_devicesFailed = !runner.ListDevices(_devices, _devicesMessage);
+	}
+
+	void BuildProfilesPanel::BuildDeviceSection(UI::Context& context, UI::ElementHandle parent, const IBuildDeviceRunner& runner) {
+		UI::ElementHandle card = Section(context, parent, "Device");
+		UI::Context* contextPtr = &context;
+		const str chosen = runner.GetChosenDevice();
+		UI::ElementHandle header = Row(context, card);
+		UI::Style headerStyle = context.GetStyle(header);
+		headerStyle.padding = {8.0f, 2.0f, 8.0f, 2.0f};
+		context.SetStyle(header, headerStyle);
+		Label(context, header, chosen.empty() ? str("Build And Run uses the only device connected") : "Build And Run uses " + chosen, SmallFont(),
+			  TextDim());
+		UI::Widgets::Spacer(context, header);
+		Button(context, header, "Refresh", [this, contextPtr]() {
+			if (const IBuildDeviceRunner* found = SelectedRunner()) {
+				RefreshDevices(*found);
+			}
+			RebuildPane(*contextPtr);
+		});
+		if (runner.IsRunning()) {
+			Button(context, header, "Stop", [this, contextPtr]() {
+				if (const IBuildDeviceRunner* found = SelectedRunner()) {
+					found->Stop();
+				}
+				_runShown = false;
+				RebuildPane(*contextPtr);
+			});
+		}
+		if (_devicesFailed || (_devicesListed && _devices.empty())) {
+			UI::ElementHandle row = Row(context, card, UI::Align::Start);
+			UI::Style rowStyle = context.GetStyle(row);
+			rowStyle.padding = {8.0f, 1.0f, 8.0f, 4.0f};
+			context.SetStyle(row, rowStyle);
+			Label(context, row, _devicesMessage, SmallFont(), _devicesFailed ? StatusError() : TextFaint());
+			return;
+		}
+		for (const BuildDevice& device : _devices) {
+			UI::ElementHandle row = Row(context, card);
+			UI::Style rowStyle = context.GetStyle(row);
+			rowStyle.padding = {8.0f, 1.0f, 8.0f, 1.0f};
+			context.SetStyle(row, rowStyle);
+			Label(context, row, device.label, SmallFont(), device.ready ? (device.serial == chosen ? TextStrong() : TextDim()) : TextFaint());
+			UI::Widgets::Spacer(context, row);
+			if (device.ready && device.serial != chosen) {
+				Button(context, row, "Use", [this, contextPtr, serial = device.serial]() {
+					if (const IBuildDeviceRunner* found = SelectedRunner()) {
+						found->ChooseDevice(serial);
+					}
+					RebuildPane(*contextPtr);
+				});
 			}
 		}
 	}

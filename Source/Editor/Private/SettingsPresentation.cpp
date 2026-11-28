@@ -402,6 +402,12 @@ namespace Shalltear {
 			jdkFolder.tooltip = "JDK of the required version line. Empty uses downloaded tools/JAVA_HOME.";
 			jdkFolder.keywords = "java jdk keytool";
 			RegisterField("Editor/Android", "jdkFolder", std::move(jdkFolder));
+
+			SettingsFieldPresentation device;
+			device.label = "Device";
+			device.tooltip = "Serial of the device Build And Run installs on (adb devices lists them). Empty uses the only one connected.";
+			device.keywords = "android device phone emulator adb serial run";
+			RegisterField("Editor/Android", "device", std::move(device));
 		}
 
 		{

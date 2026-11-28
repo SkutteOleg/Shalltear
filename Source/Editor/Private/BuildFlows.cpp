@@ -8,6 +8,7 @@
 
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
+#include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
 
@@ -214,6 +215,14 @@ namespace Shalltear::BuildFlows {
 			"Build Anyway", [queued, runAfterBuild]() { Submit(queued, runAfterBuild); });
 	}
 
+	str TargetOf(const str& projectPath, const str& profile) {
+		Vector<BuildSettingDesc> schema{GetMemoryResource(MemTag::Editor)};
+		BuildProfileOps::GetCoreSettings(schema);
+		ResolvedProfile resolved;
+		BuildProfileOps::ResolveProfile(projectPath, profile, schema, resolved);
+		return resolved.target;
+	}
+
 	bool IsRunPending() {
 		return _pending.active && _pending.run;
 	}
@@ -242,7 +251,13 @@ namespace Shalltear::BuildFlows {
 			return;
 		}
 
-		if (run) {
+		const IBuildTarget* target = run ? BuildTargetRegistry::Find(TargetOf(projectPath, lastSuccess->profile)) : nullptr;
+		if (const IBuildDeviceRunner* runner = target ? target->GetDeviceRunner() : nullptr) {
+			str error;
+			if (!runner->Begin(projectPath, lastSuccess->profile, lastSuccess->outputPath, error)) {
+				SLT_LOG_ERROR("Build", "{}", error);
+			}
+		} else if (run) {
 			if (lastSuccess->launchCommand.empty()) {
 				SLT_LOG_WARN("Build", "'{}' built, but its target produces nothing runnable on this machine",
 							 lastSuccess->profile);

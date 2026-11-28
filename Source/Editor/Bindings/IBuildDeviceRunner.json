@@ -1,0 +1,82 @@
+{
+	"area": "IBuildDeviceRunner",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/BuildTarget.h"
+	],
+	"class": "Shalltear.Editor.IBuildDeviceRunner",
+	"instance": "IBuildDeviceRunner",
+	"natives": [
+		{ "name": "IBuildDeviceRunner", "cpp": "::Shalltear::IBuildDeviceRunner" },
+		{ "name": "BuildDevice", "cpp": "::Shalltear::BuildDevice", "owned": true, "create": true },
+		{ "name": "BuildDeviceList", "cpp": "::Shalltear::Vector<::Shalltear::BuildDevice>" }
+	],
+	"functions": [
+		{
+			"id": "ListDevices",
+			"cpp": "self->ListDevices(outValue, outMessage)",
+			"returns": "bool",
+			"params": [
+				{ "name": "outValue", "type": "list<BuildDevice>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::BuildDevice>" },
+				{ "name": "outMessage", "type": "string", "out": true }
+			],
+			"csharp": { "member": "ListDevices", "kind": "method" },
+			"doc": "Connected devices (outMessage: the failure, or how to connect one when the list is empty)."
+		},
+		{
+			"id": "GetChosenDevice",
+			"cpp": "self->GetChosenDevice()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "GetChosenDevice", "kind": "method" }
+		},
+		{
+			"id": "ChooseDevice",
+			"cpp": "self->ChooseDevice(serial)",
+			"returns": "void",
+			"params": [{ "name": "serial", "type": "string" }],
+			"csharp": { "member": "ChooseDevice", "kind": "method" }
+		},
+		{
+			"id": "Begin",
+			"cpp": "self->Begin(str(projectPath), str(profile), str(artifact), outError)",
+			"returns": "bool",
+			"params": [
+				{ "name": "projectPath", "type": "string" },
+				{ "name": "profile", "type": "string" },
+				{ "name": "artifact", "type": "string" },
+				{ "name": "outError", "type": "string", "out": true }
+			],
+			"csharp": { "member": "Begin", "kind": "method" },
+			"doc": "Installs + starts a build on the chosen device (1 run at a time, its log in Console)."
+		},
+		{
+			"id": "IsRunning",
+			"cpp": "self->IsRunning()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsRunning", "kind": "method" }
+		},
+		{
+			"id": "Stop",
+			"cpp": "self->Stop()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "Stop", "kind": "method" }
+		},
+		{
+			"id": "RunToEnd",
+			"cpp": "self->RunToEnd(str(projectPath), str(profile), str(artifact), str(serial), frames)",
+			"returns": "i32",
+			"params": [
+				{ "name": "projectPath", "type": "string" },
+				{ "name": "profile", "type": "string" },
+				{ "name": "artifact", "type": "string" },
+				{ "name": "serial", "type": "string" },
+				{ "name": "frames", "type": "u32" }
+			],
+			"csharp": { "member": "RunToEnd", "kind": "method" },
+			"doc": "Batch run of a build (log printed, game's exit code returned, 1 without one)."
+		}
+	]
+}

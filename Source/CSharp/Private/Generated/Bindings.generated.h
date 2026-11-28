@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xb6ed7c4c53cc2bc6ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xf7e441c6e4f97902ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x68a22151f0a0d118ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xd8e6af77af30e8feull
 
 typedef struct SltString SltString;
 
@@ -1041,6 +1041,8 @@ typedef struct SltBindings {
 	int32_t (*logInitConfigSetFileSinkPath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*logInitConfigGetCreateConsole)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*logInitConfigSetCreateConsole)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*logInitConfigGetSystemLogOrigins)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*logInitConfigSetSystemLogOrigins)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*logManagerAddSink)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*logManagerRemoveSink)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*logManagerRemoveAllSinks)(const uint64_t* arguments, uint64_t* results);
