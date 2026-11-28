@@ -13,7 +13,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::PreBuild) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::Compile) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::Stage) == 3);
-	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::PostBuild) == 4);
+	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::Package) == 4);
+	static_assert(static_cast<int64_t>(::Shalltear::BuildPhase::PostBuild) == 5);
 
 	static_assert(sizeof(::Shalltear::BuildStepStatus) == sizeof(uint8_t));
 	static_assert(static_cast<int64_t>(::Shalltear::BuildStepStatus::Running) == 0);
@@ -65,6 +66,29 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t BuildStepRegistryRegisterForTarget(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view name = Slots::View(arguments);
+				const ::Shalltear::BuildPhase phase = static_cast<::Shalltear::BuildPhase>(static_cast<uint8_t>(arguments[2]));
+				std::function<Shalltear::BuildStepStatus (Shalltear::BuildContext &)> fn;
+				if (const auto fnHold = Slots::HoldCallback(arguments[3])) {
+					fn = [fnHold](const auto& a0) -> Slots::ResultOf<std::function<Shalltear::BuildStepStatus (Shalltear::BuildContext &)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::BuildContext>(a0);
+						if (Slots::InvokeCallback(*fnHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<Shalltear::BuildStepStatus (Shalltear::BuildContext &)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<Shalltear::BuildStepStatus (Shalltear::BuildContext &)>>>(static_cast<::Shalltear::BuildStepStatus>(static_cast<uint8_t>(callResults[0])));
+					};
+				}
+				const std::string_view targetId = Slots::View(arguments + 4);
+				results[0] = (::Shalltear::BuildStepRegistry::Register(name, phase, fn, ScriptRuntime::GetScriptsOwner(), targetId)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t BuildStepRegistryUnregister(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::string_view name = Slots::View(arguments);
@@ -86,6 +110,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::Vector<::Shalltear::BuildStepDesc> outValue{};
 				::Shalltear::BuildStepRegistry::GetSteps(outValue);
+				Slots::KeepBoxes<::Shalltear::BuildStepDesc>(results, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t BuildStepRegistryGetStepsForTarget(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::Vector<::Shalltear::BuildStepDesc> outValue{};
+				const std::string_view targetId = Slots::View(arguments);
+				::Shalltear::BuildStepRegistry::GetSteps(outValue, targetId);
 				Slots::KeepBoxes<::Shalltear::BuildStepDesc>(results, outValue);
 			});
 			ManagedTypes::FlushDirty();
@@ -199,9 +234,11 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillBuildStepRegistryBindings(SltEditorBindings& table) {
 		table.buildStepRegistryRegisterBuiltIns = &BuildStepRegistryRegisterBuiltIns;
 		table.buildStepRegistryRegister = &BuildStepRegistryRegister;
+		table.buildStepRegistryRegisterForTarget = &BuildStepRegistryRegisterForTarget;
 		table.buildStepRegistryUnregister = &BuildStepRegistryUnregister;
 		table.buildStepRegistryUnregisterOwnedBy = &BuildStepRegistryUnregisterOwnedBy;
 		table.buildStepRegistryGetSteps = &BuildStepRegistryGetSteps;
+		table.buildStepRegistryGetStepsForTarget = &BuildStepRegistryGetStepsForTarget;
 		table.buildStepRegistryBuildContextDelete = &BuildStepRegistryBuildContextDelete;
 		table.buildStepRegistryBuildContextNew = &BuildStepRegistryBuildContextNew;
 		table.buildStepRegistryBuildStepDescDelete = &BuildStepRegistryBuildStepDescDelete;

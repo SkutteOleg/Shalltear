@@ -302,6 +302,36 @@ namespace Shalltear {
 				return false;
 			}
 
+			if (root.HasKey("android")) {
+				const JSONValue& android = root["android"];
+				if (!android.IsObject()) {
+					error = "'android' must be an object with 'permissions' and 'features'";
+					return false;
+				}
+				for (size_t index = 0; index < android.MemberCount(); ++index) {
+					const std::string_view key = android.KeyAt(index);
+					Vector<str>* list = key == "permissions" ? &parsed.androidPermissions : key == "features" ? &parsed.androidFeatures
+																											  : nullptr;
+					if (!list) {
+						error = "'android' has an unknown key '" + str(key) + "' (expected permissions or features)";
+						return false;
+					}
+					const JSONValue& items = android.ChildAt(index);
+					if (!items.IsArray()) {
+						error = "'android." + str(key) + "' must be a list of names";
+						return false;
+					}
+					for (size_t at = 0; at < items.Size(); ++at) {
+						const JSONValue& item = items[at];
+						if (!item.IsString() || item.AsString().empty()) {
+							error = "'android." + str(key) + "' must have names only (android.permission.INTERNET)";
+							return false;
+						}
+						list->push_back(str(item.AsString()));
+					}
+				}
+			}
+
 			out = std::move(parsed);
 			return true;
 		}

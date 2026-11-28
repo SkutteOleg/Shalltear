@@ -36,6 +36,21 @@
 			"csharp": { "member": "Phase", "kind": "setter" }
 		},
 		{
+			"id": "GetTargetId",
+			"cpp": "self->targetId",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "TargetId", "kind": "getter" },
+			"doc": "Step's target (empty for all targets)."
+		},
+		{
+			"id": "SetTargetId",
+			"cpp": "self->targetId = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "TargetId", "kind": "setter" }
+		},
+		{
 			"id": "GetOwnerField",
 			"cpp": "static_cast<uint64_t>(reinterpret_cast<uintptr_t>(self->owner))",
 			"returns": "u64",

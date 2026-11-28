@@ -165,6 +165,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t BuildProfileOpsGetLastVersionCode(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view projectPath = Slots::View(arguments);
+				const std::string_view packageName = Slots::View(arguments + 2);
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::BuildProfileOps::GetLastVersionCode(str(projectPath), packageName))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t BuildProfileOpsRecordVersionCode(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view projectPath = Slots::View(arguments);
+				const std::string_view packageName = Slots::View(arguments + 2);
+				const uint32_t versionCode = static_cast<uint32_t>(arguments[4]);
+				results[0] = (::Shalltear::BuildProfileOps::RecordVersionCode(str(projectPath), packageName, versionCode)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t BuildProfileOpsCreateProfile(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::string_view projectPath = Slots::View(arguments);
@@ -265,6 +286,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildProfileOpsFindStaticSDKRoot = &BuildProfileOpsFindStaticSDKRoot;
 		table.buildProfileOpsMigrateStaticSDKRootToUserScope = &BuildProfileOpsMigrateStaticSDKRootToUserScope;
 		table.buildProfileOpsNextBuildNumber = &BuildProfileOpsNextBuildNumber;
+		table.buildProfileOpsGetLastVersionCode = &BuildProfileOpsGetLastVersionCode;
+		table.buildProfileOpsRecordVersionCode = &BuildProfileOpsRecordVersionCode;
 		table.buildProfileOpsCreateProfile = &BuildProfileOpsCreateProfile;
 		table.buildProfileOpsDuplicateProfile = &BuildProfileOpsDuplicateProfile;
 		table.buildProfileOpsDeleteProfile = &BuildProfileOpsDeleteProfile;

@@ -65,6 +65,7 @@ namespace Shalltear {
 			bool hasShadow = false;
 			BuildPhase shadowPhase = BuildPhase::Compile;
 			BuildStepFn shadowFn;
+			str shadowTargetId;
 		};
 
 		struct StepState {
@@ -90,7 +91,7 @@ namespace Shalltear {
 		}
 	}
 
-	bool BuildStepRegistry::Register(std::string_view name, BuildPhase phase, BuildStepFn fn, const void* owner) {
+	bool BuildStepRegistry::Register(std::string_view name, BuildPhase phase, BuildStepFn fn, const void* owner, std::string_view targetId) {
 		if (name.empty() || !fn) {
 			SLT_LOG_WARN("Build", "BuildStepRegistry::Register: ignoring a step with no name or no function");
 			return false;
@@ -103,6 +104,7 @@ namespace Shalltear {
 					entry.hasShadow = true;
 					entry.shadowPhase = entry.desc.phase;
 					entry.shadowFn = entry.desc.fn;
+					entry.shadowTargetId = entry.desc.targetId;
 				} else if (!owner) {
 					entry.hasShadow = false;
 					entry.shadowFn = nullptr;
@@ -110,10 +112,13 @@ namespace Shalltear {
 				entry.desc.phase = phase;
 				entry.desc.owner = owner;
 				entry.desc.fn = std::move(fn);
+				if (!targetId.empty()) {
+					entry.desc.targetId = str(targetId);
+				}
 				return true;
 			}
 		}
-		state.steps.push_back(StepEntry{BuildStepDesc{str(name), phase, owner, std::move(fn)}});
+		state.steps.push_back(StepEntry{BuildStepDesc{str(name), phase, owner, std::move(fn), str(targetId)}});
 		return true;
 	}
 
@@ -145,6 +150,7 @@ namespace Shalltear {
 				entry.desc.phase = entry.shadowPhase;
 				entry.desc.owner = nullptr;
 				entry.desc.fn = std::move(entry.shadowFn);
+				entry.desc.targetId = std::move(entry.shadowTargetId);
 				entry.hasShadow = false;
 				entry.shadowFn = nullptr;
 				continue;
@@ -154,14 +160,16 @@ namespace Shalltear {
 		return removed;
 	}
 
-	void BuildStepRegistry::GetSteps(Vector<BuildStepDesc>& out) {
+	void BuildStepRegistry::GetSteps(Vector<BuildStepDesc>& out, std::string_view targetId) {
 		out.clear();
 		StepState& state = Steps();
 
 		std::vector<const BuildStepDesc*> ordered;
 		ordered.reserve(state.steps.size());
 		for (const StepEntry& entry : state.steps) {
-			ordered.push_back(&entry.desc);
+			if (entry.desc.targetId.empty() || (!targetId.empty() && entry.desc.targetId == targetId)) {
+				ordered.push_back(&entry.desc);
+			}
 		}
 		std::stable_sort(ordered.begin(), ordered.end(), [](const BuildStepDesc* a, const BuildStepDesc* b) {
 			return static_cast<u8>(a->phase) < static_cast<u8>(b->phase);
@@ -509,7 +517,7 @@ namespace Shalltear {
 
 		target->ConfigurePipeline(context);
 
-		BuildStepRegistry::GetSteps(runner.steps);
+		BuildStepRegistry::GetSteps(runner.steps, target->GetId());
 		if (runner.steps.empty()) {
 			FinishSkipped(name, targetId, "no build steps are registered");
 			return;

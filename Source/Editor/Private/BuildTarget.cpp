@@ -4,6 +4,7 @@
 #include "Shalltear/Core/Memory.h"
 
 #include "Platform/EditorPlatform.h"
+#include "Targets/AndroidTarget.h"
 #include "Targets/LinuxTarget.h"
 #include "Targets/WindowsTarget.h"
 
@@ -30,6 +31,7 @@ namespace Shalltear {
 		const WindowsServerTarget _WindowsServer;
 		const LinuxTarget _Linux;
 		const LinuxServerTarget _LinuxServer;
+		const AndroidTarget _Android;
 
 		TargetState& State() {
 			if (!_state) {
@@ -61,6 +63,7 @@ namespace Shalltear {
 		Register(&_WindowsServer, nullptr);
 		Register(&_Linux, nullptr);
 		Register(&_LinuxServer, nullptr);
+		Register(&_Android, nullptr);
 	}
 
 	void BuildTargetRegistry::Shutdown() {

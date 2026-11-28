@@ -110,6 +110,26 @@ public unsafe partial class BuildTargetProxy {
 		};
 	}
 
+	public void SetGetTextureFamily(Func<TextureFamily>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildTargetProxy.SetGetTextureFamily");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetGetTextureFamilyHandlerCallback(handler));
+		int status = EditorBindings.table.buildTargetProxySetGetTextureFamily(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "BuildTargetProxy.SetGetTextureFamily");
+		}
+	}
+
+	static SlotCallback SetGetTextureFamilyHandlerCallback(Func<TextureFamily> handler) {
+		return (slots, results) => {
+			results[0] = (ulong)(byte)handler();
+		};
+	}
+
 	public void SetDescribeSettings(Action<BuildSettingDescList>? handler) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("BuildTargetProxy.SetDescribeSettings");

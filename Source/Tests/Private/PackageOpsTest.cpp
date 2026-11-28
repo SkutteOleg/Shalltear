@@ -146,6 +146,34 @@ TEST(PackageManifestTest, OptionalFieldsAndDefaultKind) {
 	EXPECT_EQ(manifest.kind, PackageOps::PackageKind::Engine);
 }
 
+TEST(PackageManifestTest, AndroidObjectParses) {
+	PackageOps::PackageManifest manifest;
+	str error;
+	ASSERT_TRUE(PackageOps::ParseManifest(
+		R"({"name":"com.acme.net","version":"1.0.0","android":{"permissions":["android.permission.INTERNET"],"features":["android.hardware.wifi"]}})",
+		manifest, error))
+		<< error;
+	ASSERT_EQ(manifest.androidPermissions.size(), 1u);
+	EXPECT_EQ(manifest.androidPermissions[0], "android.permission.INTERNET");
+	ASSERT_EQ(manifest.androidFeatures.size(), 1u);
+	EXPECT_EQ(manifest.androidFeatures[0], "android.hardware.wifi");
+
+	PackageOps::PackageManifest none;
+	ASSERT_TRUE(PackageOps::ParseManifest(R"({"name":"com.acme.p","version":"1.0.0"})", none, error)) << error;
+	EXPECT_TRUE(none.androidPermissions.empty());
+}
+
+TEST(PackageManifestTest, UnknownAndroidKeyIsRefused) {
+	PackageOps::PackageManifest manifest;
+	str error;
+	EXPECT_FALSE(PackageOps::ParseManifest(R"({"name":"com.acme.p","version":"1.0.0","android":{"activities":["Main"]}})", manifest, error));
+	EXPECT_NE(error.find("'activities'"), str::npos) << error;
+	EXPECT_FALSE(PackageOps::ParseManifest(R"({"name":"com.acme.p","version":"1.0.0","android":{"permissions":"android.permission.INTERNET"}})",
+										   manifest, error));
+	EXPECT_NE(error.find("must be a list"), str::npos) << error;
+	EXPECT_FALSE(PackageOps::ParseManifest(R"({"name":"com.acme.p","version":"1.0.0","android":["INTERNET"]})", manifest, error));
+}
+
 TEST(PackageManifestTest, StageMustBeCoreStage) {
 	PackageOps::PackageManifest manifest;
 	str error;

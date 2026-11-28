@@ -40,6 +40,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildStepDescGetTargetId(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildStepDesc* const self = reinterpret_cast<::Shalltear::BuildStepDesc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->targetId);
+			});
+		}
+
+		int32_t BuildStepDescSetTargetId(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildStepDesc* const self = reinterpret_cast<::Shalltear::BuildStepDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->targetId = str(value);
+			});
+		}
+
 		int32_t BuildStepDescGetOwnerField(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::BuildStepDesc* const self = reinterpret_cast<::Shalltear::BuildStepDesc*>(static_cast<uintptr_t>(arguments[0]));
@@ -83,6 +98,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildStepDescSetName = &BuildStepDescSetName;
 		table.buildStepDescGetPhase = &BuildStepDescGetPhase;
 		table.buildStepDescSetPhase = &BuildStepDescSetPhase;
+		table.buildStepDescGetTargetId = &BuildStepDescGetTargetId;
+		table.buildStepDescSetTargetId = &BuildStepDescSetTargetId;
 		table.buildStepDescGetOwnerField = &BuildStepDescGetOwnerField;
 		table.buildStepDescSetOwnerField = &BuildStepDescSetOwnerField;
 		table.buildStepDescSetFn = &BuildStepDescSetFn;

@@ -95,6 +95,20 @@ public unsafe partial class IBuildTarget {
 		return slots[1] != 0;
 	}
 
+	/// <summary>Texture formats imported by the cook for this target (Desktop unless overridden).</summary>
+	public TextureFamily GetTextureFamily() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("IBuildTarget.GetTextureFamily");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		int status = EditorBindings.table.iBuildTargetGetTextureFamily(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "IBuildTarget.GetTextureFamily");
+		}
+		return (TextureFamily)(byte)slots[1];
+	}
+
 	public void DescribeSettings(out BuildSettingDesc[] outValue) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("IBuildTarget.DescribeSettings");

@@ -39,6 +39,8 @@ namespace Shalltear {
 			std::optional<FrameStage> stage;
 			Vector<PackageDependency> dependencies;
 			Path directory;
+			Vector<str> androidPermissions;
+			Vector<str> androidFeatures;
 		};
 
 		inline constexpr std::string_view ManifestFileName = "package.json";

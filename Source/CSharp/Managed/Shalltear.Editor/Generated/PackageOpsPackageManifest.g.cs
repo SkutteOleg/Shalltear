@@ -248,6 +248,54 @@ public unsafe partial class PackageOpsPackageManifest {
 		}
 	}
 
+	/// <summary>Permissions asked for by the Android package of a game using this package.</summary>
+	public string[] AndroidPermissions {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.packageOpsPackageManifestGetAndroidPermissions(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PackageOpsPackageManifest.AndroidPermissions");
+			}
+			return SlotValues.Texts(slots + 1);
+		}
+		set {
+			using SlotList valueList = SlotList.OfTexts(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = EditorBindings.table.packageOpsPackageManifestSetAndroidPermissions(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PackageOpsPackageManifest.AndroidPermissions");
+			}
+		}
+	}
+
+	/// <summary>Hardware features needed by the Android package of a game using this package.</summary>
+	public string[] AndroidFeatures {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.packageOpsPackageManifestGetAndroidFeatures(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PackageOpsPackageManifest.AndroidFeatures");
+			}
+			return SlotValues.Texts(slots + 1);
+		}
+		set {
+			using SlotList valueList = SlotList.OfTexts(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = EditorBindings.table.packageOpsPackageManifestSetAndroidFeatures(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PackageOpsPackageManifest.AndroidFeatures");
+			}
+		}
+	}
+
 	public string Directory {
 		get {
 			ulong* slots = stackalloc ulong[3];

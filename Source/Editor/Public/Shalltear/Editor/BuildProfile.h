@@ -162,6 +162,9 @@ namespace Shalltear {
 
 		SHALLTEAR_EDITOR_API u32 NextBuildNumber(const str& projectPath, std::string_view targetId);
 
+		SHALLTEAR_EDITOR_API u32 GetLastVersionCode(const str& projectPath, std::string_view packageName);
+		SHALLTEAR_EDITOR_API bool RecordVersionCode(const str& projectPath, std::string_view packageName, u32 versionCode);
+
 		SHALLTEAR_EDITOR_API bool CreateProfile(const str& projectPath, const str& name, std::string_view inherits = {});
 
 		SHALLTEAR_EDITOR_API bool DuplicateProfile(const str& projectPath, const str& source, const str& newName);

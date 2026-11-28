@@ -54,6 +54,30 @@ public unsafe partial class BuildStepDesc {
 		}
 	}
 
+	/// <summary>Step's target (empty for all targets).</summary>
+	public string TargetId {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildStepDescGetTargetId(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildStepDesc.TargetId");
+			}
+			return SlotValues.Text(slots + 1);
+		}
+		set {
+			using UTF8Scratch valueText = new(value, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueText.Text.ptr;
+			slots[2] = (ulong)valueText.Text.length;
+			int status = EditorBindings.table.buildStepDescSetTargetId(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildStepDesc.TargetId");
+			}
+		}
+	}
+
 	public ulong OwnerField {
 		get {
 			ulong* slots = stackalloc ulong[2];

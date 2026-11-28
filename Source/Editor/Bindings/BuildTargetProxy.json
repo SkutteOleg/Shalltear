@@ -27,6 +27,10 @@
 		"\tbool RequiresMonotonicBuildNumber() const override {",
 		"\t\treturn requiresMonotonicBuildNumber ? requiresMonotonicBuildNumber() : ::Shalltear::IBuildTarget::RequiresMonotonicBuildNumber();",
 		"\t}",
+		"\tstd::function<::Shalltear::TextureFamily()> getTextureFamily;",
+		"\t::Shalltear::TextureFamily GetTextureFamily() const override {",
+		"\t\treturn getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();",
+		"\t}",
 		"\tstd::function<void(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> &)> describeSettings;",
 		"\tvoid DescribeSettings(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> & a0) const override {",
 		"\t\tif (describeSettings) {",
@@ -86,6 +90,15 @@
 			"returns": "void",
 			"params": [{ "name": "handler", "type": "fn<bool>", "optional": true, "cpp": "std::function<bool()>" }],
 			"csharp": { "member": "SetRequiresMonotonicBuildNumber", "kind": "method" }
+		},
+		{
+			"id": "SetGetTextureFamily",
+			"cpp": "self->getTextureFamily = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<TextureFamily>", "optional": true, "cpp": "std::function<::Shalltear::TextureFamily()>" }
+			],
+			"csharp": { "member": "SetGetTextureFamily", "kind": "method" }
 		},
 		{
 			"id": "SetDescribeSettings",

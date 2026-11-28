@@ -15,7 +15,8 @@
 				{ "name": "PreBuild", "value": 1 },
 				{ "name": "Compile", "value": 2 },
 				{ "name": "Stage", "value": 3 },
-				{ "name": "PostBuild", "value": 4 }
+				{ "name": "Package", "value": 4, "doc": "Turns the staged tree into the shipped file." },
+				{ "name": "PostBuild", "value": 5 }
 			]
 		},
 		{
@@ -85,6 +86,24 @@
 			"csharp": { "member": "Register", "kind": "method" }
 		},
 		{
+			"id": "RegisterForTarget",
+			"cpp": "::Shalltear::BuildStepRegistry::Register(name, phase, fn, ScriptRuntime::GetScriptsOwner(), targetId)",
+			"returns": "bool",
+			"params": [
+				{ "name": "name", "type": "string" },
+				{ "name": "phase", "type": "BuildPhase" },
+				{
+					"name": "fn",
+					"type": "fn<BuildStepStatus;BuildContext>",
+					"optional": true,
+					"cpp": "std::function<Shalltear::BuildStepStatus (Shalltear::BuildContext &)>"
+				},
+				{ "name": "targetId", "type": "string" }
+			],
+			"csharp": { "member": "RegisterForTarget", "kind": "method" },
+			"doc": "Registers a step run only for the target with targetId."
+		},
+		{
 			"id": "Unregister",
 			"cpp": "::Shalltear::BuildStepRegistry::Unregister(name)",
 			"returns": "bool",
@@ -106,6 +125,17 @@
 				{ "name": "outValue", "type": "list<BuildStepDesc>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::BuildStepDesc>" }
 			],
 			"csharp": { "member": "GetSteps", "kind": "method" }
+		},
+		{
+			"id": "GetStepsForTarget",
+			"cpp": "::Shalltear::BuildStepRegistry::GetSteps(outValue, targetId)",
+			"returns": "void",
+			"params": [
+				{ "name": "outValue", "type": "list<BuildStepDesc>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::BuildStepDesc>" },
+				{ "name": "targetId", "type": "string" }
+			],
+			"csharp": { "member": "GetStepsForTarget", "kind": "method" },
+			"doc": "Steps run by a build for targetId, in order (each target's steps listed by GetSteps)."
 		}
 	]
 }

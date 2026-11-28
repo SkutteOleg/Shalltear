@@ -272,6 +272,46 @@ public static unsafe partial class BuildProfileOps {
 		return (uint)slots[4];
 	}
 
+	/// <summary>Version code of the last Android package built for packageName (0 before the 1st).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static uint GetLastVersionCode(string projectPath, string packageName) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildProfileOps.GetLastVersionCode");
+		}
+		using UTF8Scratch projectPathText = new(projectPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch packageNameText = new(packageName, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[5];
+		slots[0] = (ulong)projectPathText.Text.ptr;
+		slots[1] = (ulong)projectPathText.Text.length;
+		slots[2] = (ulong)packageNameText.Text.ptr;
+		slots[3] = (ulong)packageNameText.Text.length;
+		int status = EditorBindings.table.buildProfileOpsGetLastVersionCode(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "BuildProfileOps.GetLastVersionCode");
+		}
+		return (uint)slots[4];
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool RecordVersionCode(string projectPath, string packageName, uint versionCode) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildProfileOps.RecordVersionCode");
+		}
+		using UTF8Scratch projectPathText = new(projectPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch packageNameText = new(packageName, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = (ulong)projectPathText.Text.ptr;
+		slots[1] = (ulong)projectPathText.Text.length;
+		slots[2] = (ulong)packageNameText.Text.ptr;
+		slots[3] = (ulong)packageNameText.Text.length;
+		slots[4] = (ulong)versionCode;
+		int status = EditorBindings.table.buildProfileOpsRecordVersionCode(slots, slots + 5);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "BuildProfileOps.RecordVersionCode");
+		}
+		return slots[5] != 0;
+	}
+
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	public static bool CreateProfile(string projectPath, string name, string inherits) {
 		if (Bridge.OffMainThread) {

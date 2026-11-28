@@ -176,6 +176,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t PackageOpsPackageManifestGetAndroidPermissions(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepTexts(results, self->androidPermissions);
+			});
+		}
+
+		int32_t PackageOpsPackageManifestSetAndroidPermissions(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				const auto value = Slots::Views(arguments + 1);
+				self->androidPermissions = Slots::ToVector<str>(value);
+			});
+		}
+
+		int32_t PackageOpsPackageManifestGetAndroidFeatures(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepTexts(results, self->androidFeatures);
+			});
+		}
+
+		int32_t PackageOpsPackageManifestSetAndroidFeatures(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				const auto value = Slots::Views(arguments + 1);
+				self->androidFeatures = Slots::ToVector<str>(value);
+			});
+		}
+
 		int32_t PackageOpsPackageManifestGetDirectory(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
@@ -215,6 +245,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.packageOpsPackageManifestSetStage = &PackageOpsPackageManifestSetStage;
 		table.packageOpsPackageManifestGetDependencies = &PackageOpsPackageManifestGetDependencies;
 		table.packageOpsPackageManifestSetDependencies = &PackageOpsPackageManifestSetDependencies;
+		table.packageOpsPackageManifestGetAndroidPermissions = &PackageOpsPackageManifestGetAndroidPermissions;
+		table.packageOpsPackageManifestSetAndroidPermissions = &PackageOpsPackageManifestSetAndroidPermissions;
+		table.packageOpsPackageManifestGetAndroidFeatures = &PackageOpsPackageManifestGetAndroidFeatures;
+		table.packageOpsPackageManifestSetAndroidFeatures = &PackageOpsPackageManifestSetAndroidFeatures;
 		table.packageOpsPackageManifestGetDirectory = &PackageOpsPackageManifestGetDirectory;
 		table.packageOpsPackageManifestSetDirectory = &PackageOpsPackageManifestSetDirectory;
 	}

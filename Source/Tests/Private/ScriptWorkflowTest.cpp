@@ -21,7 +21,10 @@
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
+#include "BuildProfileInternal.h"
+
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -1315,6 +1318,25 @@ TEST_F(ScriptWorkflowFixture, StaticSDKProbeMatchesTargetTriple) {
 	BuildProfileOps::FindStaticSDKRoot(probe, "probe-unknown-none");
 	EXPECT_TRUE(probe.root.empty());
 	EXPECT_NE(probe.fix.find("not a STATIC Shalltear package"), str::npos) << probe.fix;
+}
+
+TEST_F(ScriptWorkflowFixture, StaticSiblingPrefersThisCommitThenRelease) {
+	auto tree = [this](const char* name, const char* commit, const char* buildType) {
+		WriteSource(str("project://") + name + "/ShalltearConfig.cmake", str("set(SHALLTEAR_GIT_COMMIT \"") + commit +
+																			 "\")\nset(SHALLTEAR_COMPILER_TARGET \"probe-unknown-none\")\nset(SHALLTEAR_LINK_MODE \"STATIC\")\n");
+		WriteSource(str("project://") + name + "/CMakeCache.txt", str("CMAKE_BUILD_TYPE:STRING=") + buildType + "\n");
+		return Root() + "/" + name;
+	};
+	const str debug = tree("a-debug", "c0ffee", "Debug");
+	const str old = tree("b-old", "badbad", "Release");
+	const str release = tree("c-release", "c0ffee", "Release");
+	const std::array<str, 3> all{release, old, debug};
+	EXPECT_EQ(BuildProfileInternal::ChooseStaticSibling(all, "probe-unknown-none", "c0ffee"), release);
+	const std::array<str, 2> noRelease{old, debug};
+	EXPECT_EQ(BuildProfileInternal::ChooseStaticSibling(noRelease, "probe-unknown-none", "c0ffee"), debug);
+	const std::array<str, 1> onlyOld{old};
+	EXPECT_EQ(BuildProfileInternal::ChooseStaticSibling(onlyOld, "probe-unknown-none", "c0ffee"), old);
+	EXPECT_EQ(BuildProfileInternal::ChooseStaticSibling(all, "other-unknown-none", "c0ffee"), "");
 }
 
 TEST_F(ScriptWorkflowFixture, ToolchainIgnoresMissingCompiler) {

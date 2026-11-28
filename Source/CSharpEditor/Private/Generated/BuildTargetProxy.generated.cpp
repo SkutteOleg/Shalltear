@@ -30,6 +30,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			bool RequiresMonotonicBuildNumber() const override {
 				return requiresMonotonicBuildNumber ? requiresMonotonicBuildNumber() : ::Shalltear::IBuildTarget::RequiresMonotonicBuildNumber();
 			}
+			std::function<::Shalltear::TextureFamily()> getTextureFamily;
+			::Shalltear::TextureFamily GetTextureFamily() const override {
+				return getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();
+			}
 			std::function<void(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> &)> describeSettings;
 			void DescribeSettings(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> & a0) const override {
 				if (describeSettings) {
@@ -134,6 +138,26 @@ namespace Shalltear::CSharpImpl::Generated {
 					};
 				}
 				self->requiresMonotonicBuildNumber = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t BuildTargetProxySetGetTextureFamily(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				BuildTargetProxy* const self = reinterpret_cast<BuildTargetProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<::Shalltear::TextureFamily()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<::Shalltear::TextureFamily()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<::Shalltear::TextureFamily()>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<::Shalltear::TextureFamily()>>>(static_cast<::Shalltear::TextureFamily>(static_cast<uint8_t>(callResults[0])));
+					};
+				}
+				self->getTextureFamily = handler;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -255,6 +279,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildTargetProxySetGetDisplayName = &BuildTargetProxySetGetDisplayName;
 		table.buildTargetProxySetIsAvailable = &BuildTargetProxySetIsAvailable;
 		table.buildTargetProxySetRequiresMonotonicBuildNumber = &BuildTargetProxySetRequiresMonotonicBuildNumber;
+		table.buildTargetProxySetGetTextureFamily = &BuildTargetProxySetGetTextureFamily;
 		table.buildTargetProxySetDescribeSettings = &BuildTargetProxySetDescribeSettings;
 		table.buildTargetProxySetValidate = &BuildTargetProxySetValidate;
 		table.buildTargetProxySetConfigurePipeline = &BuildTargetProxySetConfigurePipeline;

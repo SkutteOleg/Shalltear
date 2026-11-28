@@ -315,6 +315,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsFindStaticSDKRoot;
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsMigrateStaticSDKRootToUserScope;
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsNextBuildNumber;
+	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsGetLastVersionCode;
+	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsRecordVersionCode;
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsCreateProfile;
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsDuplicateProfile;
 	public delegate* unmanaged<ulong*, ulong*, int> buildProfileOpsDeleteProfile;
@@ -387,14 +389,18 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescSetName;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescGetPhase;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescSetPhase;
+	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescGetTargetId;
+	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescSetTargetId;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescGetOwnerField;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescSetOwnerField;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepDescSetFn;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryRegisterBuiltIns;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryRegister;
+	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryRegisterForTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryUnregister;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryUnregisterOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryGetSteps;
+	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryGetStepsForTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryBuildContextDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryBuildContextNew;
 	public delegate* unmanaged<ulong*, ulong*, int> buildStepRegistryBuildStepDescDelete;
@@ -411,6 +417,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetDisplayName;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetRequiresMonotonicBuildNumber;
+	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetConfigurePipeline;
@@ -2289,6 +2296,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetDisplayName;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetRequiresMonotonicBuildNumber;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetConfigurePipeline;
@@ -2478,6 +2486,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetStage;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetDependencies;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetDependencies;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetAndroidPermissions;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetAndroidPermissions;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetAndroidFeatures;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetAndroidFeatures;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetDirectory;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetDirectory;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageRowGetName;
@@ -3343,7 +3355,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x7d914d13453c557b;
+	internal const ulong LAYOUT_HASH = 0x108e696291b5a165;
 
 	internal static SltEditorBindings table;
 

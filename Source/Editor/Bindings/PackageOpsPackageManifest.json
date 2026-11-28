@@ -156,6 +156,36 @@
 			"csharp": { "member": "Dependencies", "kind": "setter" }
 		},
 		{
+			"id": "GetAndroidPermissions",
+			"cpp": "self->androidPermissions",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "AndroidPermissions", "kind": "getter" },
+			"doc": "Permissions asked for by the Android package of a game using this package."
+		},
+		{
+			"id": "SetAndroidPermissions",
+			"cpp": "self->androidPermissions = Slots::ToVector<str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "AndroidPermissions", "kind": "setter" }
+		},
+		{
+			"id": "GetAndroidFeatures",
+			"cpp": "self->androidFeatures",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "AndroidFeatures", "kind": "getter" },
+			"doc": "Hardware features needed by the Android package of a game using this package."
+		},
+		{
+			"id": "SetAndroidFeatures",
+			"cpp": "self->androidFeatures = Slots::ToVector<str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "AndroidFeatures", "kind": "setter" }
+		},
+		{
 			"id": "GetDirectory",
 			"cpp": "(self->directory).ToString()",
 			"returns": "string",

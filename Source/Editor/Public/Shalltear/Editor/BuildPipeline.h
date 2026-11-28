@@ -18,6 +18,7 @@ namespace Shalltear {
 		PreBuild,
 		Compile,
 		Stage,
+		Package,
 		PostBuild
 	};
 
@@ -36,6 +37,7 @@ namespace Shalltear {
 		BuildPhase phase = BuildPhase::Compile;
 		const void* owner = nullptr;
 		BuildStepFn fn;
+		str targetId;
 	};
 
 	class SHALLTEAR_EDITOR_API BuildStepRegistry {
@@ -43,13 +45,14 @@ namespace Shalltear {
 		static void RegisterBuiltIns();
 		static void Shutdown();
 
-		static bool Register(std::string_view name, BuildPhase phase, BuildStepFn fn, const void* owner = nullptr);
+		static bool Register(std::string_view name, BuildPhase phase, BuildStepFn fn, const void* owner = nullptr,
+							 std::string_view targetId = {});
 
 		static bool Unregister(std::string_view name);
 
 		static u32 UnregisterOwnedBy(const void* owner);
 
-		static void GetSteps(Vector<BuildStepDesc>& out);
+		static void GetSteps(Vector<BuildStepDesc>& out, std::string_view targetId = {});
 	};
 
 	class SHALLTEAR_EDITOR_API BuildContext {

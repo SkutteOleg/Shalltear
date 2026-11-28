@@ -43,6 +43,14 @@
 			"csharp": { "member": "RequiresMonotonicBuildNumber", "kind": "method" }
 		},
 		{
+			"id": "GetTextureFamily",
+			"cpp": "self->GetTextureFamily()",
+			"returns": "TextureFamily",
+			"params": [],
+			"csharp": { "member": "GetTextureFamily", "kind": "method" },
+			"doc": "Texture formats imported by the cook for this target (Desktop unless overridden)."
+		},
+		{
 			"id": "DescribeSettings",
 			"cpp": "self->DescribeSettings(outValue)",
 			"returns": "void",

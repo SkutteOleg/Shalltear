@@ -1,5 +1,6 @@
 #include "Shalltear/Editor/BuildProfile.h"
 
+#include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
@@ -9,6 +10,7 @@
 
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
+#include "BuildProfileInternal.h"
 #include "EditorConfig.h"
 
 #include <algorithm>
@@ -28,6 +30,7 @@ namespace Shalltear {
 		constexpr const char* BUILD_SECTION = "Build";
 
 		constexpr const char* COUNTER_SECTION = "Counters";
+		constexpr const char* VERSION_CODE_SECTION = "AndroidVersionCodes";
 
 		char ToLowerAscii(char c) {
 			return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
@@ -803,6 +806,17 @@ namespace Shalltear {
 					   fs::exists(fs::path{sdkRoot} / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake", ec);
 			}
 
+			str ReadBuildType(const str& tree) {
+				const str cache = FileSystem::ReadTextFile(Path(tree + "/CMakeCache.txt"), MemTag::Editor);
+				constexpr std::string_view Marker = "CMAKE_BUILD_TYPE:STRING=";
+				const size_t at = cache.find(Marker);
+				if (at == str::npos) {
+					return {};
+				}
+				const size_t begin = at + Marker.size();
+				return cache.substr(begin, std::min(cache.find_first_of("\r\n", begin), cache.size()) - begin);
+			}
+
 			bool FindSiblingStaticTree(std::string_view targetTriple, str& out) {
 				str executable = ScriptProjectOps::GetEditorExecutablePath();
 				if (executable.empty()) {
@@ -815,18 +829,15 @@ namespace Shalltear {
 				if (siblings.empty()) {
 					return false;
 				}
+				Vector<str> candidates{GetMemoryResource(MemTag::Editor)};
 				for (fs::directory_iterator it(siblings, ec), end; !ec && it != end; it.increment(ec)) {
 					std::error_code typeEc;
-					if (!it->is_directory(typeEc) || typeEc) {
-						continue;
-					}
-					str candidate = it->path().generic_string();
-					if (IsStaticPackage(candidate) && IsBuiltFor(candidate, targetTriple)) {
-						out = std::move(candidate);
-						return true;
+					if (it->is_directory(typeEc) && !typeEc) {
+						candidates.push_back(it->path().generic_string());
 					}
 				}
-				return false;
+				out = BuildProfileInternal::ChooseStaticSibling(candidates, targetTriple, BuildInfo::GetGitCommit());
+				return !out.empty();
 			}
 
 			bool ReadStaticSDKEnvironment(str& out) {
@@ -958,6 +969,29 @@ namespace Shalltear {
 							 countersPath.ToString(), next);
 			}
 			return static_cast<u32>(next);
+		}
+
+		u32 GetLastVersionCode(const str& projectPath, std::string_view packageName) {
+			if (projectPath.empty() || packageName.empty()) {
+				return 0;
+			}
+			Config counters;
+			counters.Load(Path(projectPath + "/Library/BuildCounters.ini"));
+			const i64 last = counters.GetI64(VERSION_CODE_SECTION, packageName, 0);
+			return last > 0 ? static_cast<u32>(last) : 0;
+		}
+
+		bool RecordVersionCode(const str& projectPath, std::string_view packageName, u32 versionCode) {
+			if (projectPath.empty() || packageName.empty()) {
+				return false;
+			}
+			const Path countersPath(projectPath + "/Library/BuildCounters.ini");
+			Config counters;
+			counters.Load(countersPath);
+			counters.SetI64(VERSION_CODE_SECTION, packageName, static_cast<i64>(versionCode));
+			std::error_code ec;
+			fs::create_directories(fs::path{projectPath} / "Library", ec);
+			return counters.Save(countersPath);
 		}
 
 		bool CreateProfile(const str& projectPath, const str& name, std::string_view inherits) {
@@ -1201,5 +1235,24 @@ namespace Shalltear {
 		}
 
 	} // namespace BuildProfileOps
+
+	str BuildProfileInternal::ChooseStaticSibling(std::span<const str> candidates, std::string_view targetTriple, std::string_view commit) {
+		Vector<str> sorted(candidates.begin(), candidates.end(), GetMemoryResource(MemTag::Editor));
+		std::sort(sorted.begin(), sorted.end());
+		str best;
+		i32 bestRank = 4;
+		for (const str& candidate : sorted) {
+			if (!BuildProfileOps::IsStaticPackage(candidate) || !BuildProfileOps::IsBuiltFor(candidate, targetTriple)) {
+				continue;
+			}
+			const bool current = !commit.empty() && BuildProfileOps::ReadPackageVariable(candidate, "SHALLTEAR_GIT_COMMIT") == commit;
+			const i32 rank = (current ? 0 : 2) + (BuildProfileOps::ReadBuildType(candidate) == "Debug" ? 1 : 0);
+			if (rank < bestRank) {
+				best = candidate;
+				bestRank = rank;
+			}
+		}
+		return best;
+	}
 
 } // namespace Shalltear

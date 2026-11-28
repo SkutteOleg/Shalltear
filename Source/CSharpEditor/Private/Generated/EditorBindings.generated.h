@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x7d914d13453c557bull
+#define SLT_EDITOR_LAYOUT_HASH 0x108e696291b5a165ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -311,6 +311,8 @@ typedef struct SltEditorBindings {
 	int32_t (*buildProfileOpsFindStaticSDKRoot)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildProfileOpsMigrateStaticSDKRootToUserScope)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildProfileOpsNextBuildNumber)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildProfileOpsGetLastVersionCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildProfileOpsRecordVersionCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildProfileOpsCreateProfile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildProfileOpsDuplicateProfile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildProfileOpsDeleteProfile)(const uint64_t* arguments, uint64_t* results);
@@ -383,14 +385,18 @@ typedef struct SltEditorBindings {
 	int32_t (*buildStepDescSetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepDescGetPhase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepDescSetPhase)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildStepDescGetTargetId)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildStepDescSetTargetId)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepDescGetOwnerField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepDescSetOwnerField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepDescSetFn)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryRegisterBuiltIns)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryRegister)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildStepRegistryRegisterForTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryUnregister)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryUnregisterOwnedBy)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryGetSteps)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildStepRegistryGetStepsForTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryBuildContextDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryBuildContextNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildStepRegistryBuildStepDescDelete)(const uint64_t* arguments, uint64_t* results);
@@ -407,6 +413,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildTargetProxySetGetDisplayName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildTargetProxySetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);
@@ -2285,6 +2292,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iBuildTargetGetDisplayName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildTargetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);
@@ -2474,6 +2482,10 @@ typedef struct SltEditorBindings {
 	int32_t (*packageOpsPackageManifestSetStage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*packageOpsPackageManifestGetDependencies)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*packageOpsPackageManifestSetDependencies)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*packageOpsPackageManifestGetAndroidPermissions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*packageOpsPackageManifestSetAndroidPermissions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*packageOpsPackageManifestGetAndroidFeatures)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*packageOpsPackageManifestSetAndroidFeatures)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*packageOpsPackageManifestGetDirectory)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*packageOpsPackageManifestSetDirectory)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*packageOpsPackageRowGetName)(const uint64_t* arguments, uint64_t* results);

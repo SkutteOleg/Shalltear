@@ -14,7 +14,9 @@ public enum BuildPhase : byte {
 	PreBuild = 1,
 	Compile = 2,
 	Stage = 3,
-	PostBuild = 4,
+	/// <summary>Turns the staged tree into the shipped file.</summary>
+	Package = 4,
+	PostBuild = 5,
 }
 
 public enum BuildStepStatus : byte {
@@ -195,6 +197,35 @@ public static unsafe partial class BuildStepRegistry {
 		};
 	}
 
+	/// <summary>Registers a step run only for the target with targetId.</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool RegisterForTarget(string name, BuildPhase phase, Func<BuildContext, BuildStepStatus>? fn, string targetId) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildStepRegistry.RegisterForTarget");
+		}
+		using UTF8Scratch nameText = new(name, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch targetIdText = new(targetId, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[7];
+		slots[0] = (ulong)nameText.Text.ptr;
+		slots[1] = (ulong)nameText.Text.length;
+		slots[2] = (ulong)(byte)phase;
+		slots[3] = SlotCallbacks.Keep(fn is null ? null : RegisterForTargetFnCallback(fn));
+		slots[4] = (ulong)targetIdText.Text.ptr;
+		slots[5] = (ulong)targetIdText.Text.length;
+		int status = EditorBindings.table.buildStepRegistryRegisterForTarget(slots, slots + 6);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[3]);
+			throw Bridge.Failure(status, "BuildStepRegistry.RegisterForTarget");
+		}
+		return slots[6] != 0;
+	}
+
+	static SlotCallback RegisterForTargetFnCallback(Func<BuildContext, BuildStepStatus> handler) {
+		return (slots, results) => {
+			results[0] = (ulong)(byte)handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new BuildContext(pointer, owned), null)!);
+		};
+	}
+
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	public static bool Unregister(string name) {
 		if (Bridge.OffMainThread) {
@@ -233,5 +264,22 @@ public static unsafe partial class BuildStepRegistry {
 			throw Bridge.Failure(status, "BuildStepRegistry.GetSteps");
 		}
 		outValue = SlotValues.Natives(slots, static (pointer, owned) => new BuildStepDesc(pointer, owned), true, null);
+	}
+
+	/// <summary>Steps run by a build for targetId, in order (each target's steps listed by GetSteps).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static void GetStepsForTarget(out BuildStepDesc[] outValue, string targetId) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildStepRegistry.GetStepsForTarget");
+		}
+		using UTF8Scratch targetIdText = new(targetId, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = (ulong)targetIdText.Text.ptr;
+		slots[1] = (ulong)targetIdText.Text.length;
+		int status = EditorBindings.table.buildStepRegistryGetStepsForTarget(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "BuildStepRegistry.GetStepsForTarget");
+		}
+		outValue = SlotValues.Natives(slots + 2, static (pointer, owned) => new BuildStepDesc(pointer, owned), true, null);
 	}
 }

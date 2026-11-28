@@ -151,6 +151,28 @@
 			"csharp": { "member": "NextBuildNumber", "kind": "method" }
 		},
 		{
+			"id": "GetLastVersionCode",
+			"cpp": "::Shalltear::BuildProfileOps::GetLastVersionCode(str(projectPath), packageName)",
+			"returns": "u32",
+			"params": [
+				{ "name": "projectPath", "type": "string" },
+				{ "name": "packageName", "type": "string" }
+			],
+			"csharp": { "member": "GetLastVersionCode", "kind": "method" },
+			"doc": "Version code of the last Android package built for packageName (0 before the 1st)."
+		},
+		{
+			"id": "RecordVersionCode",
+			"cpp": "::Shalltear::BuildProfileOps::RecordVersionCode(str(projectPath), packageName, versionCode)",
+			"returns": "bool",
+			"params": [
+				{ "name": "projectPath", "type": "string" },
+				{ "name": "packageName", "type": "string" },
+				{ "name": "versionCode", "type": "u32" }
+			],
+			"csharp": { "member": "RecordVersionCode", "kind": "method" }
+		},
+		{
 			"id": "CreateProfile",
 			"cpp": "::Shalltear::BuildProfileOps::CreateProfile(str(projectPath), str(name), inherits)",
 			"returns": "bool",

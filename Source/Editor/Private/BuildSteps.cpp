@@ -18,6 +18,7 @@
 
 #include "BuildIcon.h"
 #include "Shalltear/Editor/ChildProcess.h"
+#include "Targets/AndroidTarget.h"
 
 #include <chrono>
 #include <ctime>
@@ -644,6 +645,7 @@ namespace Shalltear {
 		Register("cook-content", BuildPhase::Stage, &CookContentStep, nullptr);
 		Register("stage-runtime", BuildPhase::Stage, &StageRuntimeStep, nullptr);
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
+		AndroidTarget::RegisterSteps();
 	}
 
 } // namespace Shalltear
