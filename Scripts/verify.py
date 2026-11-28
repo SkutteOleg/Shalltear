@@ -4,6 +4,7 @@
 
 import argparse
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -35,8 +36,9 @@ def configure_hint(name, config, shared):
 
 
 def test_trees():
+	host = platform.system()
 	return [cache.parent for cache in sorted(REPO.glob("build*/CMakeCache.txt"))
-			if (cache.parent / "bin" / TEST_BINARY).is_file()]
+			if (cache.parent / "bin" / TEST_BINARY).is_file() and rebuild_all.system_name(cache.parent) in (None, host)]
 
 
 def flavor(tree):

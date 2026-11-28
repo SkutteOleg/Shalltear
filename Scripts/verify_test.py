@@ -1,7 +1,9 @@
 import fnmatch
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import verify
 
@@ -120,6 +122,37 @@ class FlavorTest(unittest.TestCase):
 	def test_a_shared_release_tree_reads_as_one(self):
 		self.assertEqual(verify.flavor(self.tree({"SHALLTEAR_BUILD_SHARED": "ON", "CMAKE_BUILD_TYPE": "Release"})),
 						 (True, True))
+
+
+class TreeChoiceTest(unittest.TestCase):
+
+	def make_tree(self, root, name, system):
+		tree = root / name
+		(tree / "bin").mkdir(parents=True)
+		(tree / "bin" / verify.TEST_BINARY).write_bytes(b"binary")
+		(tree / "CMakeCache.txt").write_text("SHALLTEAR_BUILD_SHARED:BOOL=OFF\nCMAKE_BUILD_TYPE:STRING=Release\n", encoding="utf-8")
+		(tree / "CMakeFiles" / "4.2.0").mkdir(parents=True)
+		(tree / "CMakeFiles" / "4.2.0" / "CMakeSystem.cmake").write_text(f'set(CMAKE_SYSTEM_NAME "{system}")\n', encoding="utf-8")
+		return tree
+
+	def scratch(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		return root
+
+	def test_tree_for_another_system_is_never_picked(self):
+		root = self.scratch()
+		self.make_tree(root, "build-android-x64-static-release", "Android")
+		linux = self.make_tree(root, "build-linux-static-release", "Linux")
+		with mock.patch.object(verify, "REPO", root), mock.patch.object(verify.platform, "system", lambda: "Linux"):
+			trees = verify.test_trees()
+		self.assertEqual(trees, [linux])
+		self.assertEqual(verify.pick(trees, False, True), linux)
+
+	def test_system_name_is_read_from_the_tree(self):
+		root = self.scratch()
+		self.assertEqual(verify.rebuild_all.system_name(self.make_tree(root, "build", "Android")), "Android")
+		self.assertIsNone(verify.rebuild_all.system_name(root))
 
 
 class CSharpGateTest(unittest.TestCase):

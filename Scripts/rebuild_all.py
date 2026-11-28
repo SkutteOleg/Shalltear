@@ -54,6 +54,14 @@ def stamped_commit(tree):
 	return config_value(tree / "CMakePackage" / "ShalltearConfig.cmake", "SHALLTEAR_GIT_COMMIT")
 
 
+def system_name(tree):
+	for system in sorted((tree / "CMakeFiles").glob("*/CMakeSystem.cmake")):
+		name = config_value(system, "CMAKE_SYSTEM_NAME")
+		if name:
+			return name
+	return None
+
+
 def cache_value(tree, name):
 	prefix = f"{name}:"
 	for line in (tree / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace").splitlines():
