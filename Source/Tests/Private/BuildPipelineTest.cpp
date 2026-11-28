@@ -9,6 +9,7 @@
 
 #include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
+#include "Shalltear/Core/Log.h"
 
 #include "ScopedSettingsStore.h"
 
@@ -17,6 +18,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
+#include <mutex>
 #include <thread>
 
 using namespace Shalltear;
@@ -70,6 +73,24 @@ namespace {
 		const char* _id;
 		bool _available;
 		bool _monotonic;
+	};
+
+	class LineCapture : public ILogSink {
+	public:
+		void ReceiveLog(const LogEvent& event) override {
+			std::lock_guard lock(_mutex);
+			_text += event.message;
+			_text += '\n';
+		}
+		void Flush() override {}
+
+		str Text() const {
+			std::lock_guard lock(_mutex);
+			return _text;
+		}
+	private:
+		mutable std::mutex _mutex;
+		str _text;
 	};
 
 	class BuildPipelineFixture : public ::testing::Test {
@@ -321,6 +342,69 @@ TEST_F(BuildPipelineFixture, StepRunsCommandsInTurn) {
 	EXPECT_EQ(pipeline.GetState(), BuildState::Succeeded);
 	EXPECT_EQ(finished, 2u);
 	EXPECT_EQ(ReadFileText(receipt), "RUN call1\nEND\nRUN call2\nEND\n");
+}
+
+TEST_F(BuildPipelineFixture, FailedCommandLogsItsLastLines) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no child processes on this platform";
+	}
+	FakeTarget target("Fake");
+	target.sdkRoot = _sdk.generic_string();
+	BuildTargetRegistry::Register(&target);
+	WriteScene("Assets/Scenes/Main.scene");
+	WriteProfile("Default", "Fake", {"Assets/Scenes/Main.scene"});
+
+	Vector<str> ran;
+	Vector<BuildStepDesc> steps = NeuterEveryStep(ran);
+	ASSERT_GE(steps.size(), 2u);
+	const str tool = QuoteCommandArgument((fs::path(FileSystem::GetExecutablePath().ToString()).parent_path() / ("ShalltearToolStandIn" SLT_TEST_EXE_SUFFIX)).generic_string());
+	const fs::path receipt = _root / "receipt.txt";
+	BuildStepRegistry::Register(steps[1].name, steps[1].phase, [tool, receipt](BuildContext& context) {
+		if (context.HasCommand()) {
+			i32 exitCode = -1;
+			if (!context.TryFinishCommand(exitCode)) {
+				return BuildStepStatus::Running;
+			}
+			return exitCode == 0 ? BuildStepStatus::Succeeded : BuildStepStatus::Failed;
+		}
+		const ChildVariable variables[] = {{"SLT_TEST_STAND_IN_RECEIPT", receipt.generic_string()},
+										   {"SLT_TEST_STAND_IN_SAY", "probe: input.dat is missing"},
+										   {"SLT_TEST_STAND_IN_EXIT", "3"}};
+		return context.StartCommand(tool + " probe", context.projectRoot, variables) ? BuildStepStatus::Running : BuildStepStatus::Failed;
+	});
+
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Trace);
+	auto sink = std::make_shared<LineCapture>();
+	LogManager::AddSink(sink);
+	BuildState state = BuildState::Idle;
+	{
+		BuildPipeline pipeline;
+		BuildRequest request;
+		request.projectPath = Root();
+		request.profiles.push_back("Default");
+		str refusal;
+		EXPECT_TRUE(pipeline.Request(request, refusal)) << refusal;
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+		while (pipeline.IsBusy() && std::chrono::steady_clock::now() < deadline) {
+			pipeline.PumpMainThread();
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
+		state = pipeline.GetState();
+	}
+	SLT_LOG_INFO("BuildPipelineTest", "barrier");
+	for (int spin = 0; spin < 2000 && sink->Text().find("barrier") == str::npos; ++spin) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	const str logged = sink->Text();
+	LogManager::Terminate();
+	JobSystem::Terminate();
+
+	EXPECT_EQ(state, BuildState::Failed);
+	const size_t header = logged.find("its output ended with:");
+	ASSERT_NE(header, str::npos) << logged;
+	EXPECT_NE(logged.find("  probe: input.dat is missing", header), str::npos) << logged;
 }
 
 TEST_F(BuildPipelineFixture, FailingStepAbortsProfileAndNotSiblings) {

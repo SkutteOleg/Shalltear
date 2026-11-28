@@ -13,6 +13,8 @@ namespace Shalltear {
 
 	namespace {
 
+		constexpr size_t MAX_TAIL_LINES = 40;
+
 		LogLevel ToLogLevel(CompilerDiagnosticSeverity severity) {
 			switch (severity) {
 			case CompilerDiagnosticSeverity::Error:
@@ -29,7 +31,7 @@ namespace Shalltear {
 	CompilerOutputSink::CompilerOutputSink(const char* consoleCategory, Vector<CompilerDiagnostic>& diagnostics,
 										   u32& errorCount, u32& warningCount)
 		: _category(consoleCategory), _diagnostics(diagnostics), _errorCount(errorCount), _warningCount(warningCount),
-		  _pending(GetMemoryResource(MemTag::Editor)) {}
+		  _pending(GetMemoryResource(MemTag::Editor)), _tail(GetMemoryResource(MemTag::Editor)) {}
 
 	void CompilerOutputSink::Consume(ChildProcess& process) {
 		_pending.clear();
@@ -44,6 +46,7 @@ namespace Shalltear {
 			CompilerDiagnostic diagnostic;
 			if (!CompilerDiagnosticParser::ParseDiagnosticLine(line, diagnostic)) {
 				SLT_LOG_TRACE(_category, "{}", line);
+				Remember(line);
 				continue;
 			}
 			if (diagnostic.hasBody) {
@@ -65,7 +68,34 @@ namespace Shalltear {
 		}
 	}
 
+	void CompilerOutputSink::Remember(const str& line) {
+		if (line.empty()) {
+			return;
+		}
+		if (_tail.size() >= MAX_TAIL_LINES) {
+			_tail.erase(_tail.begin());
+		}
+		_tail.push_back(line);
+	}
+
+	void CompilerOutputSink::BeginCommand() {
+		_tail.clear();
+		_parsed = 0;
+	}
+
+	void CompilerOutputSink::PublishTail() {
+		if (_parsed != 0 || _tail.empty()) {
+			return;
+		}
+		SLT_LOG_INFO(_category, "its output ended with:");
+		for (const str& line : _tail) {
+			SLT_LOG_INFO(_category, "  {}", line);
+		}
+		_tail.clear();
+	}
+
 	void CompilerOutputSink::Publish(const CompilerDiagnostic& diagnostic) {
+		++_parsed;
 		if (diagnostic.severity == CompilerDiagnosticSeverity::Error) {
 			++_errorCount;
 		} else if (diagnostic.severity == CompilerDiagnosticSeverity::Warning) {
@@ -92,6 +122,7 @@ namespace Shalltear {
 		if (_errorCount != 0) {
 			return;
 		}
+		PublishTail();
 		ConsoleOrigin origin;
 		EditorConsole::Push(LogLevel::Error, _category,
 							std::format("{} failed with exit code {} without parsed diagnostics. See the output above",

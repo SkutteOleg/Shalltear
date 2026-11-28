@@ -21,16 +21,24 @@ namespace Shalltear {
 
 		void CountError();
 
+		void BeginCommand();
+
+		// a failed command's last unparsed lines, logged when it had no diagnostic
+		void PublishTail();
+
 		void ReportUnparsedFailure(std::string_view what, i32 exitCode);
 	private:
 		void Publish(const CompilerDiagnostic& diagnostic);
 		void PublishOpen();
+		void Remember(const str& line);
 
 		const char* _category;
 		Vector<CompilerDiagnostic>& _diagnostics;
 		u32& _errorCount;
 		u32& _warningCount;
 		Vector<str> _pending;
+		Vector<str> _tail;
+		u32 _parsed = 0;
 		std::optional<CompilerDiagnostic> _open;
 	};
 

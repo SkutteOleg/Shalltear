@@ -374,6 +374,7 @@ namespace Shalltear {
 				PublishState(CompileState::Failed);
 				return false;
 			}
+			_impl->sink.BeginCommand();
 			PublishState(CompileState::Compiling);
 			return true;
 		}
@@ -455,6 +456,7 @@ namespace Shalltear {
 			PublishState(CompileState::Failed);
 			return;
 		}
+		_impl->sink.BeginCommand();
 		PublishState(CompileState::Configuring);
 	}
 
@@ -466,6 +468,7 @@ namespace Shalltear {
 			PublishState(CompileState::Failed);
 			return;
 		}
+		_impl->sink.BeginCommand();
 		PublishState(CompileState::Compiling);
 	}
 

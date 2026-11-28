@@ -253,6 +253,7 @@ namespace Shalltear {
 			SLT_LOG_ERROR(CONSOLE_CATEGORY, "couldn't start: {}", commandLine);
 			return false;
 		}
+		_runner->sink.BeginCommand();
 		_runner->commandStarted = true;
 		return true;
 	}
@@ -271,6 +272,9 @@ namespace Shalltear {
 		}
 		_runner->ConsumeOutput();
 		_runner->commandStarted = false;
+		if (outExitCode != 0) {
+			_runner->sink.PublishTail();
+		}
 		return true;
 	}
 

@@ -28,5 +28,11 @@ int main(int argc, char** argv) {
 	}
 	fputs("END\n", file);
 	fclose(file);
-	return 0;
+	const char* say = getenv("SLT_TEST_STAND_IN_SAY");
+	if (say) {
+		puts(say);
+		fflush(stdout);
+	}
+	const char* code = getenv("SLT_TEST_STAND_IN_EXIT");
+	return code ? atoi(code) : 0;
 }
