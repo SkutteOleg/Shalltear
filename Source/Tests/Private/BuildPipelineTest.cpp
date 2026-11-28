@@ -3,6 +3,7 @@
 #include "TestPlatform.h"
 
 #include "Shalltear/Editor/BuildPipeline.h"
+#include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
@@ -405,6 +406,68 @@ TEST_F(BuildPipelineFixture, FailedCommandLogsItsLastLines) {
 	const size_t header = logged.find("its output ended with:");
 	ASSERT_NE(header, str::npos) << logged;
 	EXPECT_NE(logged.find("  probe: input.dat is missing", header), str::npos) << logged;
+}
+
+TEST_F(BuildPipelineFixture, ParsedDiagnosticReachesLogWithoutConsole) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no child processes on this platform";
+	}
+	EditorConsole::Terminate();
+	FakeTarget target("Fake");
+	target.sdkRoot = _sdk.generic_string();
+	BuildTargetRegistry::Register(&target);
+	WriteScene("Assets/Scenes/Main.scene");
+	WriteProfile("Default", "Fake", {"Assets/Scenes/Main.scene"});
+
+	Vector<str> ran;
+	Vector<BuildStepDesc> steps = NeuterEveryStep(ran);
+	ASSERT_GE(steps.size(), 2u);
+	const str tool = QuoteCommandArgument((fs::path(FileSystem::GetExecutablePath().ToString()).parent_path() / ("ShalltearToolStandIn" SLT_TEST_EXE_SUFFIX)).generic_string());
+	const fs::path receipt = _root / "receipt.txt";
+	BuildStepRegistry::Register(steps[1].name, steps[1].phase, [tool, receipt](BuildContext& context) {
+		if (context.HasCommand()) {
+			i32 exitCode = -1;
+			if (!context.TryFinishCommand(exitCode)) {
+				return BuildStepStatus::Running;
+			}
+			return exitCode == 0 ? BuildStepStatus::Succeeded : BuildStepStatus::Failed;
+		}
+		const ChildVariable variables[] = {{"SLT_TEST_STAND_IN_RECEIPT", receipt.generic_string()},
+										   {"SLT_TEST_STAND_IN_SAY", "probe.cpp:12:3: error: the package is another engine build's"},
+										   {"SLT_TEST_STAND_IN_EXIT", "1"}};
+		return context.StartCommand(tool + " probe", context.projectRoot, variables) ? BuildStepStatus::Running : BuildStepStatus::Failed;
+	});
+
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Trace);
+	auto sink = std::make_shared<LineCapture>();
+	LogManager::AddSink(sink);
+	BuildState state = BuildState::Idle;
+	{
+		BuildPipeline pipeline;
+		BuildRequest request;
+		request.projectPath = Root();
+		request.profiles.push_back("Default");
+		str refusal;
+		EXPECT_TRUE(pipeline.Request(request, refusal)) << refusal;
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+		while (pipeline.IsBusy() && std::chrono::steady_clock::now() < deadline) {
+			pipeline.PumpMainThread();
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
+		state = pipeline.GetState();
+	}
+	SLT_LOG_INFO("BuildPipelineTest", "barrier");
+	for (int spin = 0; spin < 2000 && sink->Text().find("barrier") == str::npos; ++spin) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	const str logged = sink->Text();
+	LogManager::Terminate();
+	JobSystem::Terminate();
+
+	EXPECT_EQ(state, BuildState::Failed);
+	EXPECT_NE(logged.find("probe.cpp:12:3: the package is another engine build's"), str::npos) << logged;
 }
 
 TEST_F(BuildPipelineFixture, FailingStepAbortsProfileAndNotSiblings) {

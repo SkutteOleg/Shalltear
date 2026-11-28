@@ -111,7 +111,26 @@ namespace Shalltear {
 		str where = diagnostic.column != 0 ? std::format("{}:{}:{}", diagnostic.file, diagnostic.line, diagnostic.column)
 										   : std::format("{}:{}", diagnostic.file, diagnostic.line);
 		str message = diagnostic.file.empty() ? diagnostic.message : std::format("{}: {}", where, diagnostic.message);
-		EditorConsole::Push(ToLogLevel(diagnostic.severity), _category, message, origin);
+		Report(ToLogLevel(diagnostic.severity), message, origin);
+	}
+
+	void CompilerOutputSink::Report(LogLevel level, const str& message, const ConsoleOrigin& origin) {
+		if (EditorConsole::IsInitialized()) {
+			EditorConsole::Push(level, _category, message, origin);
+			return;
+		}
+		// no console in a batch build (its log is the output)
+		switch (level) {
+		case LogLevel::Error:
+			SLT_LOG_ERROR(_category, "{}", message);
+			break;
+		case LogLevel::Warn:
+			SLT_LOG_WARN(_category, "{}", message);
+			break;
+		default:
+			SLT_LOG_INFO(_category, "{}", message);
+			break;
+		}
 	}
 
 	void CompilerOutputSink::CountError() {
@@ -123,11 +142,7 @@ namespace Shalltear {
 			return;
 		}
 		PublishTail();
-		ConsoleOrigin origin;
-		EditorConsole::Push(LogLevel::Error, _category,
-							std::format("{} failed with exit code {} without parsed diagnostics. See the output above",
-										what, exitCode),
-							origin);
+		Report(LogLevel::Error, std::format("{} failed with exit code {} without parsed diagnostics. See the output above", what, exitCode), {});
 		++_errorCount;
 	}
 

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Editor/CompileService.h"
+#include "Shalltear/Editor/EditorConsole.h"
 
 #include <optional>
 #include <string_view>
@@ -29,6 +31,7 @@ namespace Shalltear {
 		void ReportUnparsedFailure(std::string_view what, i32 exitCode);
 	private:
 		void Publish(const CompilerDiagnostic& diagnostic);
+		void Report(LogLevel level, const str& message, const ConsoleOrigin& origin);
 		void PublishOpen();
 		void Remember(const str& line);
 

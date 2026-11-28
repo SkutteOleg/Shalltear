@@ -300,7 +300,7 @@ namespace Shalltear {
 				defines += define;
 			}
 
-			str commandLine = std::format("{} -S {} -B {} -G Ninja -DCMAKE_BUILD_TYPE={}", Quote(toolchain.cmake.path),
+			str commandLine = std::format("{} -S {} -B {} -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE={}", Quote(toolchain.cmake.path),
 										  Quote(sourceDirectory), Quote(context.intermediateDir),
 										  context.configuration);
 			commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
