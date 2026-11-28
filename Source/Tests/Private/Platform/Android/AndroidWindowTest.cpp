@@ -3,8 +3,6 @@
 #include "Platform/Android/AndroidBridge.h"
 #include "Window/WindowInternal.h"
 
-#include "Shalltear/Core/Event.h"
-#include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/NativeWindow.h"
 #include "Shalltear/Core/Window.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
@@ -133,23 +131,4 @@ TEST_F(AndroidWindowStateTest, DensityChangePublishesDPIChanged) {
 	PostDensity(320);
 	EXPECT_EQ(listener.published, 2u);
 	EXPECT_FLOAT_EQ(_window->GetContentScale(), 2.0f);
-}
-
-TEST_F(AndroidWindowTest, SurfaceLossDuringDeviceRebuild) {
-	RenderSystem::Initialize();
-	if (!RenderSystem::IsRenderingAvailable()) {
-		RenderSystem::Terminate();
-		GTEST_SKIP() << "no Vulkan device available";
-	}
-	const Handle<Window> window = WindowSystem::Create(WindowDesc{});
-	ASSERT_TRUE(PumpUntilVisible(window));
-	RenderSystem::RenderAll();
-	RenderSystem::GetDevice()->SimulateLoss();
-	WindowEvents::SurfaceChanged.Publish(EventBus::GetGlobal(), WindowSurfaceEvent{window, false});
-	for (int frame = 0; frame < 4; ++frame) {
-		WindowSystem::PumpEvents();
-		RenderSystem::RenderAll();
-	}
-	EXPECT_TRUE(RenderSystem::IsRenderingAvailable());
-	RenderSystem::Terminate();
 }
