@@ -1,0 +1,35 @@
+{
+	"area": "ApplicationEvents",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Application.h"
+	],
+	"class": "Shalltear.ApplicationEvents",
+	"doc": "Lifecycle events of the game's process.",
+	"functions": [
+		{
+			"id": "SubscribeSuspending",
+			"cpp": "EventBridge::Subscribe(::Shalltear::ApplicationEvents::Suspending, handler)",
+			"returns": "u64",
+			"params": [{ "name": "handler", "type": "fn<void>", "cpp": "std::function<void()>" }],
+			"csharp": { "member": "SubscribeSuspending", "kind": "method" },
+			"doc": "Calls handler before suspension (activity paused on Android)."
+		},
+		{
+			"id": "SubscribeResumed",
+			"cpp": "EventBridge::Subscribe(::Shalltear::ApplicationEvents::Resumed, handler)",
+			"returns": "u64",
+			"params": [{ "name": "handler", "type": "fn<void>", "cpp": "std::function<void()>" }],
+			"csharp": { "member": "SubscribeResumed", "kind": "method" },
+			"doc": "Calls handler after resume (activity resumed on Android)."
+		},
+		{
+			"id": "SubscribeMemoryLow",
+			"cpp": "EventBridge::Subscribe(::Shalltear::ApplicationEvents::MemoryLow, handler)",
+			"returns": "u64",
+			"params": [{ "name": "handler", "type": "fn<void>", "cpp": "std::function<void()>" }],
+			"csharp": { "member": "SubscribeMemoryLow", "kind": "method" },
+			"doc": "Calls handler on low system memory."
+		}
+	]
+}

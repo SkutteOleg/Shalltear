@@ -1,0 +1,30 @@
+#pragma once
+
+#include "Shalltear/Core/CoreAPI.h"
+#include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/StringHash.h"
+
+namespace Shalltear {
+
+	struct ApplicationSuspendingEvent {};
+	struct ApplicationResumedEvent {};
+	struct ApplicationMemoryLowEvent {};
+
+	namespace ApplicationEvents {
+		inline constexpr Event<ApplicationSuspendingEvent> Suspending{"Application.Suspending"_hash};
+		inline constexpr Event<ApplicationResumedEvent> Resumed{"Application.Resumed"_hash};
+		inline constexpr Event<ApplicationMemoryLowEvent> MemoryLow{"Application.MemoryLow"_hash};
+	} // namespace ApplicationEvents
+
+	struct NativeApplicationHandle {
+		// JavaVM*, activity's jobject (global reference, valid until next PumpEvents)
+		void* javaVM = nullptr;
+		void* activity = nullptr;
+	};
+
+	namespace Application {
+		SHALLTEAR_CORE_API void Quit();
+		SHALLTEAR_CORE_API NativeApplicationHandle GetNativeHandle();
+	} // namespace Application
+
+} // namespace Shalltear

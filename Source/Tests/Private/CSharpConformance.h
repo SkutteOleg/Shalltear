@@ -34,9 +34,9 @@ namespace Shalltear::CSharpConformance {
 	}
 
 #ifdef SHALLTEAR_PHYSICS_BACKEND_STUB
-	inline constexpr int32_t PASS_SET_SIZE = 130;
+	inline constexpr int32_t PASS_SET_SIZE = 133;
 #else
-	inline constexpr int32_t PASS_SET_SIZE = 143;
+	inline constexpr int32_t PASS_SET_SIZE = 146;
 #endif
 
 	inline bool IsInPassSet(std::string_view caseName) {

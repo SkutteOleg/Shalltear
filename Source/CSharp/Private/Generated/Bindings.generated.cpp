@@ -68,6 +68,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillAddedObjectOpBindings(SltBindings& table);
 	void FillAddressesBindings(SltBindings& table);
 	void FillAnimationCurveBindings(SltBindings& table);
+	void FillApplicationBindings(SltBindings& table);
+	void FillApplicationEventsBindings(SltBindings& table);
 	void FillAssetBindings(SltBindings& table);
 	void FillAssetCueBindings(SltBindings& table);
 	void FillAssetCuesBindings(SltBindings& table);
@@ -457,6 +459,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillAddedObjectOpBindings(table);
 		FillAddressesBindings(table);
 		FillAnimationCurveBindings(table);
+		FillApplicationBindings(table);
+		FillApplicationEventsBindings(table);
 		FillAssetBindings(table);
 		FillAssetCueBindings(table);
 		FillAssetCuesBindings(table);

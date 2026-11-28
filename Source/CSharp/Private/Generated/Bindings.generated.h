@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xbc93e4d3a9b7ea9dull
-#define SLT_BINDINGS_INPUT_DIGEST 0x640a6000a93f54bfull
+#define SLT_BRIDGE_LAYOUT_HASH 0x25bf3b16a3e8da6bull
+#define SLT_BINDINGS_INPUT_DIGEST 0x45aebe2423f8c598ull
 
 typedef struct SltString SltString;
 
@@ -95,6 +95,11 @@ typedef struct SltBindings {
 	int32_t (*animationCurveCreate2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*animationCurveAnimationCurveDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*animationCurveAnimationCurveNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationQuit)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationGetNativeHandle)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationEventsSubscribeSuspending)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationEventsSubscribeResumed)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationEventsSubscribeMemoryLow)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetAddRef)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetReleaseRef)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetSetLoadState)(const uint64_t* arguments, uint64_t* results);

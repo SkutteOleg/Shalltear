@@ -1,0 +1,39 @@
+{
+	"area": "Application",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Application.h"
+	],
+	"class": "Shalltear.Application",
+	"doc": "Process of the running game.",
+	"structs": [
+		{
+			"name": "NativeApplicationHandle",
+			"cpp": "::Shalltear::NativeApplicationHandle",
+			"size": 16,
+			"align": 8,
+			"fields": [
+				{ "name": "javaVM", "type": "u64", "offset": 0 },
+				{ "name": "activity", "type": "u64", "offset": 8 }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "Quit",
+			"cpp": "::Shalltear::Application::Quit()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "Quit", "kind": "method" },
+			"doc": "Requests primary window's close (activity's finish on Android)."
+		},
+		{
+			"id": "GetNativeHandle",
+			"cpp": "::Shalltear::Application::GetNativeHandle()",
+			"returns": "NativeApplicationHandle",
+			"params": [],
+			"csharp": { "member": "NativeHandle", "kind": "getter" },
+			"doc": "Handles for JNI calls (0 off Android)."
+		}
+	]
+}

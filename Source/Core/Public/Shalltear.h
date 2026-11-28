@@ -26,6 +26,7 @@
 #include "Shalltear/Core/Math/Gradient.h"
 #include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/Window.h"
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Screen.h"
 #include "Shalltear/Core/Input.h"
 #include "Shalltear/Core/Localization.h"
