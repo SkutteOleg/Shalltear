@@ -12,6 +12,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::NativeWindowSystem::Win32) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::NativeWindowSystem::Xlib) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::NativeWindowSystem::Wayland) == 3);
+	static_assert(static_cast<int64_t>(::Shalltear::NativeWindowSystem::Android) == 4);
 
 	namespace {
 

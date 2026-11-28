@@ -23,6 +23,8 @@ namespace Shalltear::GraphicsInternal {
 
 	// frame as shown, screen UI included
 	void RequestWindowCapture(Handle<Window> window, CaptureDelivery deliver);
+	// swapchain image as presented (turned on a rotated surface)
+	void RequestNativeWindowCapture(Handle<Window> window, CaptureDelivery deliver);
 	void RequestCamerasCapture(std::span<const Handle<Camera>> cameras, Vec2I size, CaptureDelivery deliver);
 	void RequestSceneCapture(Vec2I size, CaptureDelivery deliver);
 	void DeliverFinishedCaptures();

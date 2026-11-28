@@ -1,4 +1,5 @@
 #include "Graphics/PresentPolicy.h"
+#include "Graphics/SurfaceTurn.h"
 
 #include "Graphics/Vulkan/VulkanInternal.h"
 #include "Graphics/Vulkan/VulkanPlatform.h"
@@ -50,6 +51,19 @@ namespace Shalltear::RHI {
 			impl.renderFinished.clear();
 		}
 
+		SurfaceRotation RotationOf(VkSurfaceTransformFlagBitsKHR transform) {
+			switch (transform) {
+			case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR:
+				return SurfaceRotation::Rotate90;
+			case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR:
+				return SurfaceRotation::Rotate180;
+			case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR:
+				return SurfaceRotation::Rotate270;
+			default:
+				return SurfaceRotation::None;
+			}
+		}
+
 		// callers guarantee the GPU is idle
 		void DestroySwapChainObjects(SwapChainImpl& impl) {
 			DeviceImpl& d = *impl.device;
@@ -82,6 +96,12 @@ namespace Shalltear::RHI {
 			if (extent.width == 0 || extent.height == 0) {
 				return false;
 			}
+			// currentExtent upright on a turned surface (images native)
+			const SurfaceRotation surfaceRotation = RotationOf(caps.currentTransform);
+			if (GraphicsInternal::IsQuarterTurn(surfaceRotation)) {
+				std::swap(extent.width, extent.height);
+			}
+			const SurfaceRotation rotation = impl.simulatedRotation != SurfaceRotation::None ? impl.simulatedRotation : surfaceRotation;
 
 			// UNORM (not SRGB), blending happens in display space
 			u32 formatCount = 0;
@@ -158,7 +178,9 @@ namespace Shalltear::RHI {
 			impl.copyable = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
 			createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 			createInfo.preTransform = caps.currentTransform;
-			createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+			createInfo.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) || !(caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR)
+											? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+											: VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
 			createInfo.presentMode = presentMode;
 			createInfo.clipped = VK_TRUE;
 			createInfo.oldSwapchain = oldChain;
@@ -209,7 +231,8 @@ namespace Shalltear::RHI {
 				impl.renderFinished.push_back(semaphore);
 			}
 
-			impl.size = Vec2I{static_cast<i32>(extent.width), static_cast<i32>(extent.height)};
+			impl.rotation = rotation;
+			impl.size = GraphicsInternal::TurnSize(Vec2I{static_cast<i32>(extent.width), static_cast<i32>(extent.height)}, rotation);
 			impl.vsync = vsync;
 			impl.needsRecreate = false;
 			return true;
@@ -351,8 +374,8 @@ namespace Shalltear::RHI {
 	SwapChain* Device::CreateSwapChainForWindow(const NativeSwapChainDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
-		if (!desc.window.window || !desc.window.display) {
-			SLT_LOG_ERROR("Graphics", "CreateSwapChainForWindow: null native handles");
+		if (!desc.window.window) {
+			SLT_LOG_ERROR("Graphics", "CreateSwapChainForWindow: null native window");
 			return nullptr;
 		}
 
@@ -518,6 +541,15 @@ namespace Shalltear::RHI {
 
 	bool SwapChain::GetVSync() const {
 		return _impl->vsync;
+	}
+
+	SurfaceRotation SwapChain::GetRotation() const {
+		return _impl->rotation;
+	}
+
+	void SwapChain::SimulateRotation(SurfaceRotation rotation) {
+		_impl->simulatedRotation = rotation;
+		_impl->needsRecreate = true;
 	}
 
 } // namespace Shalltear::RHI

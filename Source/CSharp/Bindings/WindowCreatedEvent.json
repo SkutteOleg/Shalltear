@@ -25,6 +25,7 @@
 		{ "name": "WindowDPIChangedEvent", "cpp": "::Shalltear::WindowDPIChangedEvent", "owned": true, "create": true },
 		{ "name": "WindowFocusEvent", "cpp": "::Shalltear::WindowFocusEvent", "owned": true, "create": true },
 		{ "name": "WindowStateEvent", "cpp": "::Shalltear::WindowStateEvent", "owned": true, "create": true },
+		{ "name": "WindowSurfaceEvent", "cpp": "::Shalltear::WindowSurfaceEvent", "owned": true, "create": true },
 		{ "name": "WindowDragBeganEvent", "cpp": "::Shalltear::WindowDragBeganEvent", "owned": true, "create": true },
 		{ "name": "WindowDragMovedEvent", "cpp": "::Shalltear::WindowDragMovedEvent", "owned": true, "create": true },
 		{ "name": "WindowDragEndedEvent", "cpp": "::Shalltear::WindowDragEndedEvent", "owned": true, "create": true },

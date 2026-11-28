@@ -9,6 +9,13 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+public enum RHISurfaceRotation : byte {
+	None = 0,
+	Rotate90 = 1,
+	Rotate180 = 2,
+	Rotate270 = 3,
+}
+
 public sealed unsafe partial class RHISwapChain : NativeObject {
 	internal RHISwapChain(nint pointer, bool owned) : base(pointer, null) {}
 
@@ -102,6 +109,36 @@ public unsafe partial class RHISwapChain {
 				throw Bridge.Failure(status, "RHISwapChain.VSync");
 			}
 			return slots[1] != 0;
+		}
+	}
+
+	/// <summary>Clockwise turn of the chain's images from the upright frame.</summary>
+	public RHISurfaceRotation Rotation {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("RHISwapChain.Rotation");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.rhiSwapChainGetRotation(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "RHISwapChain.Rotation");
+			}
+			return (RHISurfaceRotation)(byte)slots[1];
+		}
+	}
+
+	/// <summary>Test hook (a desktop chain turned from its next rebuild).</summary>
+	public void SimulateRotation(RHISurfaceRotation rotation) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHISwapChain.SimulateRotation");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = (ulong)(byte)rotation;
+		int status = Bindings.table.rhiSwapChainSimulateRotation(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHISwapChain.SimulateRotation");
 		}
 	}
 }

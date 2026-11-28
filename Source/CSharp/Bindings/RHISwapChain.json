@@ -7,6 +7,19 @@
 	],
 	"class": "Shalltear.RHISwapChain",
 	"instance": "RHISwapChain",
+	"enums": [
+		{
+			"name": "RHISurfaceRotation",
+			"cpp": "::Shalltear::RHI::SurfaceRotation",
+			"underlying": "u8",
+			"values": [
+				{ "name": "None", "value": 0 },
+				{ "name": "Rotate90", "value": 1 },
+				{ "name": "Rotate180", "value": 2 },
+				{ "name": "Rotate270", "value": 3 }
+			]
+		}
+	],
 	"natives": [{ "name": "RHISwapChain", "cpp": "::Shalltear::RHI::SwapChain" }],
 	"functions": [
 		{
@@ -53,6 +66,22 @@
 			"returns": "bool",
 			"params": [],
 			"csharp": { "member": "VSync", "kind": "getter" }
+		},
+		{
+			"id": "GetRotation",
+			"cpp": "self->GetRotation()",
+			"returns": "RHISurfaceRotation",
+			"params": [],
+			"csharp": { "member": "Rotation", "kind": "getter" },
+			"doc": "Clockwise turn of the chain's images from the upright frame."
+		},
+		{
+			"id": "SimulateRotation",
+			"cpp": "self->SimulateRotation(rotation)",
+			"returns": "void",
+			"params": [{ "name": "rotation", "type": "RHISurfaceRotation" }],
+			"csharp": { "member": "SimulateRotation", "kind": "method" },
+			"doc": "Test hook (a desktop chain turned from its next rebuild)."
 		}
 	]
 }

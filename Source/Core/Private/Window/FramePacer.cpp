@@ -17,7 +17,7 @@ namespace Shalltear {
 
 		Pacing ResolvePacing(const PacingInputs& inputs) {
 			Pacing pacing;
-			if (!inputs.focused && !inputs.runInBackground) {
+			if (inputs.suspended || (!inputs.focused && !inputs.runInBackground)) {
 				pacing.paused = true;
 				return pacing;
 			}
@@ -48,6 +48,7 @@ namespace Shalltear {
 		inputs.focused = focused.IsValid();
 		inputs.runInBackground = _unattended || ScreenInternal::RunsInBackground();
 		inputs.backgroundFrameRate = _unattended ? 0 : ScreenInternal::BackgroundFrameRate();
+		inputs.suspended = WindowInternal::GetState().suspended;
 		if (const Window* window = (inputs.focused ? focused : WindowSystem::GetPrimaryWindow()).Get()) {
 			inputs.refreshRate = window->GetMonitor().refreshRate;
 		}
@@ -56,7 +57,11 @@ namespace Shalltear {
 		if (pacing.paused) {
 			if (!_paused) {
 				_paused = true;
-				SLT_LOG_INFO("Screen", "paused: game window doesn't have focus (Run In Background is off)");
+				if (inputs.suspended) {
+					SLT_LOG_INFO("Screen", "paused: app is stopped or its window has no surface");
+				} else {
+					SLT_LOG_INFO("Screen", "paused: game window doesn't have focus (Run In Background is off)");
+				}
 			}
 			WindowSystem::WaitEvents(FramePacingInternal::PAUSED_WAIT_SECONDS);
 			return false;

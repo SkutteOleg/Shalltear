@@ -164,6 +164,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t WindowCreatedEventWindowSurfaceEventDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::WindowSurfaceEvent* const target = reinterpret_cast<::Shalltear::WindowSurfaceEvent*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::ForgetFields(target), delete target;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t WindowCreatedEventWindowSurfaceEventNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Pointer<::Shalltear::WindowSurfaceEvent>(new ::Shalltear::WindowSurfaceEvent());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t WindowCreatedEventWindowDragBeganEventDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::WindowDragBeganEvent* const target = reinterpret_cast<::Shalltear::WindowDragBeganEvent*>(static_cast<uintptr_t>(arguments[0]));
@@ -253,6 +270,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.windowCreatedEventWindowFocusEventNew = &WindowCreatedEventWindowFocusEventNew;
 		table.windowCreatedEventWindowStateEventDelete = &WindowCreatedEventWindowStateEventDelete;
 		table.windowCreatedEventWindowStateEventNew = &WindowCreatedEventWindowStateEventNew;
+		table.windowCreatedEventWindowSurfaceEventDelete = &WindowCreatedEventWindowSurfaceEventDelete;
+		table.windowCreatedEventWindowSurfaceEventNew = &WindowCreatedEventWindowSurfaceEventNew;
 		table.windowCreatedEventWindowDragBeganEventDelete = &WindowCreatedEventWindowDragBeganEventDelete;
 		table.windowCreatedEventWindowDragBeganEventNew = &WindowCreatedEventWindowDragBeganEventNew;
 		table.windowCreatedEventWindowDragMovedEventDelete = &WindowCreatedEventWindowDragMovedEventDelete;

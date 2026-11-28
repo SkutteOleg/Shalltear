@@ -63,6 +63,7 @@
 #include "Graphics/ShadowCascades.h"
 #include "Graphics/ShadowCasterCulling.h"
 #include "Graphics/Skinning.h"
+#include "Graphics/SurfaceTurn.h"
 #include "Graphics/TextureSampling.h"
 #include "Graphics/UniformPacking.h"
 #include "Module/EngineStateTable.h"
@@ -408,6 +409,11 @@ namespace Shalltear {
 		};
 		static_assert(sizeof(GPUPresentPush) == 4);
 
+		struct GPUBlitPush {
+			u32 turns = 0;
+		};
+		static_assert(sizeof(GPUBlitPush) == 4);
+
 		struct GPUDebugVertex {
 			Vec3 position;
 			u32 color = 0;
@@ -663,6 +669,7 @@ namespace Shalltear {
 				u64 copiedFrame = 0;
 				bool copied = false;
 				bool failed = false;
+				bool native = false;
 				GraphicsInternal::CaptureDelivery deliver;
 				GraphicsInternal::CaptureFollowUp followUp;
 			};
@@ -1123,6 +1130,12 @@ namespace Shalltear {
 
 			void OnWindowDestroying(const WindowDestroyingEvent& event) {
 				DestroyWindowContext(event.window.GetInstanceId());
+			}
+
+			void OnWindowSurfaceChanged(const WindowSurfaceEvent& event) {
+				if (!event.available) {
+					DestroyWindowContext(event.window.GetInstanceId());
+				}
 			}
 
 			void OnSettingChanged(const SettingChangedEvent& event) {
@@ -5355,6 +5368,8 @@ namespace Shalltear {
 			cmd.SetPipeline(pipeline);
 			RHI::TransientSet set = device.CreateTransientSet(pipeline, 1).WriteTexture(0, source).WriteSampler(1, _state->clampSampler).Commit();
 			cmd.BindTransientSet(1, set);
+			const GPUBlitPush push;
+			cmd.PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
 			cmd.Draw(3);
 			cmd.EndRenderPass();
 			return 1;
@@ -6955,6 +6970,8 @@ namespace Shalltear {
 											.WriteSampler(1, state.clampSampler)
 											.Commit();
 				exec.cmd->BindTransientSet(1, set);
+				const GPUBlitPush push;
+				exec.cmd->PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
 				exec.cmd->Draw(3);
 				++exec.drawCalls;
 			}
@@ -7077,13 +7094,18 @@ namespace Shalltear {
 			RHI::PipelineHandle pipeline = blit ? GetOrCreatePipeline(blit, context.swapChain->GetFormat(), RHI::Format::Unknown)
 												: RHI::PipelineHandle{};
 			if (pipeline.IsValid()) {
-				exec.cmd->SetViewportScissor(WindowInternal::LetterboxRect(context.swapChain->GetSize(), context.frameSize));
+				const Vec2I upright = context.swapChain->GetSize();
+				const RHI::SurfaceRotation rotation = context.swapChain->GetRotation();
+				exec.cmd->SetViewportScissor(GraphicsInternal::TurnRect(WindowInternal::LetterboxRect(upright, context.frameSize), upright, rotation));
 				exec.cmd->SetPipeline(pipeline);
 				RHI::TransientSet set = exec.device->CreateTransientSet(pipeline, 1)
 											.WriteTexture(0, pass.textures[Frame])
 											.WriteSampler(1, state.clampSampler)
 											.Commit();
 				exec.cmd->BindTransientSet(1, set);
+				GPUBlitPush push;
+				push.turns = static_cast<u32>(rotation);
+				exec.cmd->PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
 				exec.cmd->Draw(3);
 				++exec.drawCalls;
 			}
@@ -7127,12 +7149,12 @@ namespace Shalltear {
 #endif
 
 		void DeclareFrameCaptures(RenderState& state, GraphicsInternal::RenderGraph& graph, Handle<Window> window,
-								  ViewTargetId target, GraphResourceId source, const PassWork& work) {
+								  ViewTargetId target, GraphResourceId source, const PassWork& work, bool native = false) {
 			for (u32 index = 0; index < state.frameCaptures.size(); ++index) {
 				const RenderState::FrameCapture& capture = state.frameCaptures[index];
 				const bool mine = target != INVALID_VIEW_TARGET ? capture.target == target
 																: capture.target == INVALID_VIEW_TARGET && capture.window == window;
-				if (!mine || capture.copied || capture.failed || capture.followUp) {
+				if (!mine || capture.native != native || capture.copied || capture.failed || capture.followUp) {
 					continue;
 				}
 				PassWork captureWork = work;
@@ -8587,6 +8609,9 @@ namespace Shalltear {
 				if (contextIt == state.windowContexts.end()) {
 					RHI::NativeSwapChainDesc swapDesc;
 					swapDesc.window = window->GetNativeHandle();
+					if (!swapDesc.window.window) {
+						continue;
+					}
 					swapDesc.sizePx = window->GetClientSize();
 					swapDesc.vsync = state.ResolveVSync(windowWork.window);
 					RHI::SwapChain* swapChain = device.CreateSwapChainForWindow(swapDesc);
@@ -8607,8 +8632,12 @@ namespace Shalltear {
 				}
 
 				const Vec2I swapSize = context.swapChain->GetSize();
+				const bool turned = context.swapChain->GetRotation() != RHI::SurfaceRotation::None;
 				Vec2I frameSize = WindowInternal::GetRenderSizeOverride(*window);
-				bool letterboxed = frameSize.x > 0 && frameSize.y > 0 && frameSize != swapSize;
+				if (frameSize.x <= 0 || frameSize.y <= 0) {
+					frameSize = turned ? swapSize : Vec2I{};
+				}
+				bool letterboxed = frameSize.x > 0 && frameSize.y > 0 && (frameSize != swapSize || turned);
 				if (letterboxed && (!context.frameColor.IsValid() || context.frameColorSize != frameSize)) {
 					if (context.frameColor.IsValid()) {
 						device.DestroyResource(context.frameColor);
@@ -8705,6 +8734,10 @@ namespace Shalltear {
 					graph.AddPass("Render.Window.Letterbox", windowLetterboxSite, &PassRecordWindowLetterbox, work);
 					graph.Read(frameId, RHI::ResourceState::ShaderResource);
 					graph.Write(backbufferId, RHI::ResourceState::RenderTarget);
+				}
+
+				if (backbufferReady) {
+					DeclareFrameCaptures(state, graph, windowWork.window, INVALID_VIEW_TARGET, backbufferId, work, true);
 				}
 			}
 		}
@@ -9554,6 +9587,7 @@ namespace Shalltear {
 		EventBus& bus = EventBus::GetGlobal();
 		WindowEvents::Resized.Subscribe(bus, self, &RenderState::OnWindowResized);
 		WindowEvents::Destroying.Subscribe(bus, self, &RenderState::OnWindowDestroying);
+		WindowEvents::SurfaceChanged.Subscribe(bus, self, &RenderState::OnWindowSurfaceChanged);
 
 		if (state.renderingAvailable) {
 			state.extractionArena = New<LinearAllocator>(MemTag::Graphics, EXTRACTION_ARENA_BYTES, MemTag::Graphics);
@@ -9846,6 +9880,24 @@ namespace Shalltear {
 
 	GraphicsInternal::PresentCounts GraphicsInternal::GetLastFramePresents() {
 		return RenderSystem::IsRenderingAvailable() ? _state->lastPresents : PresentCounts{};
+	}
+
+	bool GraphicsInternal::HasWindowSwapChain(Handle<Window> window) {
+		if (!_state) {
+			return false;
+		}
+		auto it = _state->windowContexts.find(window.GetInstanceId());
+		return it != _state->windowContexts.end() && it->second.swapChain;
+	}
+
+	void GraphicsInternal::SimulateWindowRotation(Handle<Window> window, RHI::SurfaceRotation rotation) {
+		if (!_state) {
+			return;
+		}
+		auto it = _state->windowContexts.find(window.GetInstanceId());
+		if (it != _state->windowContexts.end() && it->second.swapChain) {
+			it->second.swapChain->SimulateRotation(rotation);
+		}
 	}
 
 	RHI::Device* RenderSystem::GetDevice() {
@@ -11046,6 +11098,20 @@ namespace Shalltear {
 			}
 			RenderState::FrameCapture& capture = _state->frameCaptures.emplace_back();
 			capture.window = window;
+			capture.requestedFrame = _state->renderedFrames;
+			capture.deliver = std::move(deliver);
+		}
+
+		void RequestNativeWindowCapture(Handle<Window> window, CaptureDelivery deliver) {
+			if (!RenderSystem::IsRenderingAvailable() || !window.IsValid()) {
+				if (deliver) {
+					deliver(false, Vector<u8>{GetMemoryResource(MemTag::Graphics)}, {});
+				}
+				return;
+			}
+			RenderState::FrameCapture& capture = _state->frameCaptures.emplace_back();
+			capture.window = window;
+			capture.native = true;
 			capture.requestedFrame = _state->renderedFrames;
 			capture.deliver = std::move(deliver);
 		}

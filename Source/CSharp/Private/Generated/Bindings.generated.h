@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x4b58383db69ae065ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x17c3c861a550c556ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x9c515ed6459a9c99ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xe3a717cc299bbd46ull
 
 typedef struct SltString SltString;
 
@@ -1945,6 +1945,8 @@ typedef struct SltBindings {
 	int32_t (*rhiSwapChainGetFormat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSwapChainGetSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiSwapChainGetVSync)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiSwapChainGetRotation)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiSwapChainSimulateRotation)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureDescGetSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureDescSetSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureDescGetFormat)(const uint64_t* arguments, uint64_t* results);
@@ -4242,6 +4244,8 @@ typedef struct SltBindings {
 	int32_t (*windowCreatedEventWindowFocusEventNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowCreatedEventWindowStateEventDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowCreatedEventWindowStateEventNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowCreatedEventWindowSurfaceEventDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowCreatedEventWindowSurfaceEventNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowCreatedEventWindowDragBeganEventDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowCreatedEventWindowDragBeganEventNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowCreatedEventWindowDragMovedEventDelete)(const uint64_t* arguments, uint64_t* results);
@@ -4305,6 +4309,8 @@ typedef struct SltBindings {
 	int32_t (*windowEventsPublishFocus)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowEventsSubscribeStateChanged)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowEventsPublishStateChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowEventsSubscribeSurfaceChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowEventsPublishSurfaceChanged)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowEventsSubscribeDragBegan)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowEventsPublishDragBegan)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowEventsSubscribeDragMoved)(const uint64_t* arguments, uint64_t* results);
@@ -4348,6 +4354,10 @@ typedef struct SltBindings {
 	int32_t (*windowStateEventSetWindow)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowStateEventGetState)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowStateEventSetState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowSurfaceEventGetWindow)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowSurfaceEventSetWindow)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowSurfaceEventGetAvailable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*windowSurfaceEventSetAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowSystemIsInitialized)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowSystemCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*windowSystemRequestDestroy)(const uint64_t* arguments, uint64_t* results);

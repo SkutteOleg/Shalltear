@@ -1903,6 +1903,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSwapChainGetFormat;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSwapChainGetSize;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiSwapChainGetVSync;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiSwapChainGetRotation;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiSwapChainSimulateRotation;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescGetSize;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescSetSize;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescGetFormat;
@@ -4200,6 +4202,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowFocusEventNew;
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowStateEventDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowStateEventNew;
+	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowSurfaceEventDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowSurfaceEventNew;
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowDragBeganEventDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowDragBeganEventNew;
 	public delegate* unmanaged<ulong*, ulong*, int> windowCreatedEventWindowDragMovedEventDelete;
@@ -4263,6 +4267,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsPublishFocus;
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsSubscribeStateChanged;
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsPublishStateChanged;
+	public delegate* unmanaged<ulong*, ulong*, int> windowEventsSubscribeSurfaceChanged;
+	public delegate* unmanaged<ulong*, ulong*, int> windowEventsPublishSurfaceChanged;
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsSubscribeDragBegan;
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsPublishDragBegan;
 	public delegate* unmanaged<ulong*, ulong*, int> windowEventsSubscribeDragMoved;
@@ -4306,6 +4312,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> windowStateEventSetWindow;
 	public delegate* unmanaged<ulong*, ulong*, int> windowStateEventGetState;
 	public delegate* unmanaged<ulong*, ulong*, int> windowStateEventSetState;
+	public delegate* unmanaged<ulong*, ulong*, int> windowSurfaceEventGetWindow;
+	public delegate* unmanaged<ulong*, ulong*, int> windowSurfaceEventSetWindow;
+	public delegate* unmanaged<ulong*, ulong*, int> windowSurfaceEventGetAvailable;
+	public delegate* unmanaged<ulong*, ulong*, int> windowSurfaceEventSetAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> windowSystemIsInitialized;
 	public delegate* unmanaged<ulong*, ulong*, int> windowSystemCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> windowSystemRequestDestroy;
@@ -4321,7 +4331,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x4b58383db69ae065;
+	internal const ulong LAYOUT_HASH = 0x9c515ed6459a9c99;
 
 	internal static SltBindings table;
 

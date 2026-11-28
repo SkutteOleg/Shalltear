@@ -175,6 +175,26 @@ public sealed unsafe partial class WindowStateEvent : NativeObject {
 	}
 }
 
+public sealed unsafe partial class WindowSurfaceEvent : NativeObject {
+	internal WindowSurfaceEvent(nint pointer, bool owned) : base(pointer, owned ? Bindings.table.windowCreatedEventWindowSurfaceEventDelete : null) {}
+
+	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
+	public static WindowSurfaceEvent? FromAddress(ulong address) {
+		return address == 0 ? null : new WindowSurfaceEvent((nint)address, false);
+	}
+
+	public WindowSurfaceEvent() : this(Create(), true) {}
+
+	static nint Create() {
+		ulong* slots = stackalloc ulong[1];
+		int status = Bindings.table.windowCreatedEventWindowSurfaceEventNew(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "WindowSurfaceEvent");
+		}
+		return (nint)slots[0];
+	}
+}
+
 public sealed unsafe partial class WindowDragBeganEvent : NativeObject {
 	internal WindowDragBeganEvent(nint pointer, bool owned) : base(pointer, owned ? Bindings.table.windowCreatedEventWindowDragBeganEventDelete : null) {}
 

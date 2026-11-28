@@ -16,6 +16,7 @@ namespace Shalltear::FramePacingInternal {
 		f32 refreshRate = 0.0f;
 		bool focused = true;
 		bool runInBackground = true;
+		bool suspended = false;
 	};
 
 	struct Pacing {

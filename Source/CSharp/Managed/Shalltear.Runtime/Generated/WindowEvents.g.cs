@@ -316,6 +316,40 @@ public static unsafe partial class WindowEvents {
 		}
 	}
 
+	public static ulong SubscribeSurfaceChanged(Action<WindowSurfaceEvent> handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("WindowEvents.SubscribeSurfaceChanged");
+		}
+		ArgumentNullException.ThrowIfNull(handler);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(SubscribeSurfaceChangedHandlerCallback(handler));
+		int status = Bindings.table.windowEventsSubscribeSurfaceChanged(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "WindowEvents.SubscribeSurfaceChanged");
+		}
+		return (ulong)slots[1];
+	}
+
+	static SlotCallback SubscribeSurfaceChangedHandlerCallback(Action<WindowSurfaceEvent> handler) {
+		return (slots, results) => {
+			handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new WindowSurfaceEvent(pointer, owned), null)!);
+		};
+	}
+
+	public static void PublishSurfaceChanged(WindowSurfaceEvent payload) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("WindowEvents.PublishSurfaceChanged");
+		}
+		ArgumentNullException.ThrowIfNull(payload);
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = payload.Pointer;
+		int status = Bindings.table.windowEventsPublishSurfaceChanged(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "WindowEvents.PublishSurfaceChanged");
+		}
+	}
+
 	public static ulong SubscribeDragBegan(Action<WindowDragBeganEvent> handler) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("WindowEvents.SubscribeDragBegan");

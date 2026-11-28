@@ -151,6 +151,22 @@
 			"csharp": { "member": "PublishStateChanged", "kind": "method" }
 		},
 		{
+			"id": "SubscribeSurfaceChanged",
+			"cpp": "EventBridge::Subscribe(::Shalltear::WindowEvents::SurfaceChanged, handler)",
+			"returns": "u64",
+			"params": [
+				{ "name": "handler", "type": "fn<void;WindowSurfaceEvent>", "cpp": "std::function<void(const ::Shalltear::WindowSurfaceEvent&)>" }
+			],
+			"csharp": { "member": "SubscribeSurfaceChanged", "kind": "method" }
+		},
+		{
+			"id": "PublishSurfaceChanged",
+			"cpp": "::Shalltear::WindowEvents::SurfaceChanged.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "WindowSurfaceEvent" }],
+			"csharp": { "member": "PublishSurfaceChanged", "kind": "method" }
+		},
+		{
 			"id": "SubscribeDragBegan",
 			"cpp": "EventBridge::Subscribe(::Shalltear::WindowEvents::DragBegan, handler)",
 			"returns": "u64",

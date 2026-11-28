@@ -15,7 +15,8 @@
 				{ "name": "None", "value": 0 },
 				{ "name": "Win32", "value": 1 },
 				{ "name": "Xlib", "value": 2 },
-				{ "name": "Wayland", "value": 3 }
+				{ "name": "Wayland", "value": 3 },
+				{ "name": "Android", "value": 4 }
 			]
 		}
 	],

@@ -8,6 +8,12 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::RHI::SurfaceRotation) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::SurfaceRotation::None) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::SurfaceRotation::Rotate90) == 1);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::SurfaceRotation::Rotate180) == 2);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::SurfaceRotation::Rotate270) == 3);
+
 	namespace {
 
 		int32_t RHISwapChainAcquireNextImage(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -66,6 +72,25 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHISwapChainGetRotation(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::SwapChain* const self = reinterpret_cast<::Shalltear::RHI::SwapChain*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->GetRotation())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RHISwapChainSimulateRotation(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::SwapChain* const self = reinterpret_cast<::Shalltear::RHI::SwapChain*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::SurfaceRotation rotation = static_cast<::Shalltear::RHI::SurfaceRotation>(static_cast<uint8_t>(arguments[1]));
+				self->SimulateRotation(rotation);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillRHISwapChainBindings(SltBindings& table) {
@@ -75,6 +100,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiSwapChainGetFormat = &RHISwapChainGetFormat;
 		table.rhiSwapChainGetSize = &RHISwapChainGetSize;
 		table.rhiSwapChainGetVSync = &RHISwapChainGetVSync;
+		table.rhiSwapChainGetRotation = &RHISwapChainGetRotation;
+		table.rhiSwapChainSimulateRotation = &RHISwapChainSimulateRotation;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

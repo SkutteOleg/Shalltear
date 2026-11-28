@@ -282,6 +282,8 @@ namespace Shalltear::RHI {
 		VkFormat vkFormat = VK_FORMAT_UNDEFINED;
 		Vec2I size{};
 		bool vsync = true;
+		SurfaceRotation rotation = SurfaceRotation::None;
+		SurfaceRotation simulatedRotation = SurfaceRotation::None;
 
 		Vector<TextureHandle> imageHandles{GetMemoryResource(MemTag::Graphics)};
 		Vector<VkSemaphore> renderFinished{GetMemoryResource(MemTag::Graphics)};

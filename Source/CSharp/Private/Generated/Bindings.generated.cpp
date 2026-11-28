@@ -451,6 +451,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillWindowOverlayProxyBindings(SltBindings& table);
 	void FillWindowResizedEventBindings(SltBindings& table);
 	void FillWindowStateEventBindings(SltBindings& table);
+	void FillWindowSurfaceEventBindings(SltBindings& table);
 	void FillWindowSystemBindings(SltBindings& table);
 
 	void FillBindings(SltBindings& table) {
@@ -842,6 +843,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillWindowOverlayProxyBindings(table);
 		FillWindowResizedEventBindings(table);
 		FillWindowStateEventBindings(table);
+		FillWindowSurfaceEventBindings(table);
 		FillWindowSystemBindings(table);
 	}
 

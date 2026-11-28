@@ -14,6 +14,7 @@ public enum NativeWindowSystem : byte {
 	Win32 = 1,
 	Xlib = 2,
 	Wayland = 3,
+	Android = 4,
 }
 
 public sealed unsafe partial class NativeWindowHandle : NativeObject {

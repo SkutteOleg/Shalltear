@@ -261,6 +261,34 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t WindowEventsSubscribeSurfaceChanged(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				std::function<void(const ::Shalltear::WindowSurfaceEvent&)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[0])) {
+					handler = [handlerHold](const auto& a0) -> Slots::ResultOf<std::function<void(const ::Shalltear::WindowSurfaceEvent&)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::WindowSurfaceEvent>(a0);
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return;
+						}
+					};
+				}
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(EventBridge::Subscribe(::Shalltear::WindowEvents::SurfaceChanged, handler))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t WindowEventsPublishSurfaceChanged(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::WindowSurfaceEvent* const payload = reinterpret_cast<::Shalltear::WindowSurfaceEvent*>(static_cast<uintptr_t>(arguments[0]));
+				::Shalltear::WindowEvents::SurfaceChanged.Publish(::Shalltear::EventBus::GetGlobal(), *payload);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t WindowEventsSubscribeDragBegan(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				std::function<void(const ::Shalltear::WindowDragBeganEvent&)> handler;
@@ -412,6 +440,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.windowEventsPublishFocus = &WindowEventsPublishFocus;
 		table.windowEventsSubscribeStateChanged = &WindowEventsSubscribeStateChanged;
 		table.windowEventsPublishStateChanged = &WindowEventsPublishStateChanged;
+		table.windowEventsSubscribeSurfaceChanged = &WindowEventsSubscribeSurfaceChanged;
+		table.windowEventsPublishSurfaceChanged = &WindowEventsPublishSurfaceChanged;
 		table.windowEventsSubscribeDragBegan = &WindowEventsSubscribeDragBegan;
 		table.windowEventsPublishDragBegan = &WindowEventsPublishDragBegan;
 		table.windowEventsSubscribeDragMoved = &WindowEventsSubscribeDragMoved;

@@ -55,6 +55,11 @@ namespace Shalltear {
 		WindowState state = WindowState::Normal;
 	};
 
+	struct WindowSurfaceEvent {
+		Handle<Window> window;
+		bool available = false;
+	};
+
 	struct WindowDragBeganEvent {
 		Handle<Window> window;
 		Vec2I screenCursorPx;
@@ -89,6 +94,8 @@ namespace Shalltear {
 		inline constexpr Event<WindowDPIChangedEvent> DPIChanged{"Window.DpiChanged"_hash};
 		inline constexpr Event<WindowFocusEvent> Focus{"Window.Focus"_hash};
 		inline constexpr Event<WindowStateEvent> StateChanged{"Window.StateChanged"_hash};
+		// handlers should drop what draws to the native surface before returning
+		inline constexpr Event<WindowSurfaceEvent> SurfaceChanged{"Window.SurfaceChanged"_hash};
 		inline constexpr Event<WindowDragBeganEvent> DragBegan{"Window.DragBegan"_hash};
 		inline constexpr Event<WindowDragMovedEvent> DragMoved{"Window.DragMoved"_hash};
 		inline constexpr Event<WindowDragEndedEvent> DragEnded{"Window.DragEnded"_hash};

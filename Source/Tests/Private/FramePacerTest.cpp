@@ -74,6 +74,18 @@ TEST(FramePacingTest, UnfocusedPausesUnlessRunInBackground) {
 	EXPECT_FALSE(ResolvePacing(inputs).paused);
 }
 
+TEST(FramePacingTest, SuspendedPausesInBackgroundMode) {
+	PacingInputs inputs;
+	inputs.windowsPresented = 1;
+	inputs.runInBackground = true;
+	inputs.suspended = true;
+	EXPECT_TRUE(ResolvePacing(inputs).paused);
+	inputs.focused = false;
+	EXPECT_TRUE(ResolvePacing(inputs).paused);
+	inputs.suspended = false;
+	EXPECT_FALSE(ResolvePacing(inputs).paused);
+}
+
 TEST(FramePacingTest, BackgroundRateCapsUnfocused) {
 	PacingInputs inputs;
 	inputs.windowsPresented = 1;
