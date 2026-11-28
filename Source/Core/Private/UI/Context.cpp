@@ -901,6 +901,9 @@ namespace Shalltear::UI {
 	std::string_view ContextImpl::ShownText(u32 elementIndex, const TextComponent& text) const {
 		const Element& element = elements[elementIndex];
 		const std::string_view source(text.utf8.data(), text.utf8.size());
+		if (element.textInputIndex != INVALID_UI_INDEX && textInputs[element.textInputIndex].kind == TextInputKind::Password) {
+			return {text.masked.data(), text.masked.size()};
+		}
 		if (!HasFlag(element.flags, ElementFlags::RichText) || element.textInputIndex != INVALID_UI_INDEX ||
 			source.find('<') == std::string_view::npos || text.richSlot == INVALID_UI_INDEX) {
 			return source;
@@ -912,6 +915,10 @@ namespace Shalltear::UI {
 	RichView ContextImpl::TextFor(u32 elementIndex, TextComponent& text, const TextMetrics& metrics) {
 		const Element& element = elements[elementIndex];
 		const std::string_view source(text.utf8.data(), text.utf8.size());
+		if (element.textInputIndex != INVALID_UI_INDEX && textInputs[element.textInputIndex].kind == TextInputKind::Password) {
+			text.masked.assign(source.size(), '*');
+			return {std::string_view(text.masked.data(), text.masked.size()), {}};
+		}
 		if (!HasFlag(element.flags, ElementFlags::RichText) || element.textInputIndex != INVALID_UI_INDEX ||
 			source.find('<') == std::string_view::npos) {
 			return {source, {}};
@@ -2029,7 +2036,16 @@ namespace Shalltear::UI {
 		if (index == INVALID_UI_INDEX || _impl->E(index).textInputIndex == INVALID_UI_INDEX) {
 			return;
 		}
-		_impl->textInputs[_impl->E(index).textInputIndex].kind = kind;
+		TextInputState& input = _impl->textInputs[_impl->E(index).textInputIndex];
+		const bool masked = input.kind == TextInputKind::Password;
+		input.kind = kind;
+		if (masked == (kind == TextInputKind::Password)) {
+			return;
+		}
+		if (TextComponent* text = _impl->GetText(index)) {
+			text->ResetCaches();
+		}
+		_impl->MarkLayoutDirtyUpwards(index);
 	}
 
 	void Context::SetTextInputCompletion(ElementHandle handle, std::string_view suffix, Color color) {

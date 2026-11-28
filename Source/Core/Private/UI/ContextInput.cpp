@@ -1147,12 +1147,12 @@ namespace Shalltear::UI {
 						moveCaret(static_cast<i32>(text->utf8.size()));
 						break;
 					case Key::C:
-						if (input->cursor != input->anchor && WindowSystem::IsInitialized()) {
+						if (input->cursor != input->anchor && input->kind != TextInputKind::Password && WindowSystem::IsInitialized()) {
 							WindowSystem::SetClipboardText(selectedText());
 						}
 						break;
 					case Key::X:
-						if (input->cursor != input->anchor && WindowSystem::IsInitialized()) {
+						if (input->cursor != input->anchor && input->kind != TextInputKind::Password && WindowSystem::IsInitialized()) {
 							WindowSystem::SetClipboardText(selectedText());
 							changed = deleteSelection();
 						}

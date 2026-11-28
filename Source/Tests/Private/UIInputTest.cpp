@@ -372,6 +372,62 @@ TEST(UIInputTest, ClipboardCutCopyPasteSelectAll) {
 	WindowSystem::Terminate();
 }
 
+TEST(UIInputTest, PasswordFieldShowsMasks) {
+	MockFontSystem fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::ElementHandle input = MakeFocusedInput(ctx, "p\xC3\xA4ss");
+	ASSERT_EQ(ctx.GetFocused(), input);
+	ctx.SetTextInputKind(input, TextInputKind::Password);
+	ctx.Update();
+	UI::RenderList list;
+	ctx.BuildRenderList(list);
+	EXPECT_EQ(ctx.GetShapedText(input).text, "*****");
+	EXPECT_EQ(ctx.GetTextString(input), "p\xC3\xA4ss");
+
+	ctx.InjectInput(KeyPress(Key::End));
+	ctx.InjectInput(TextChar(U'w'));
+	ctx.Update();
+	ctx.BuildRenderList(list);
+	EXPECT_EQ(ctx.GetShapedText(input).text, "******");
+	EXPECT_EQ(ctx.GetTextString(input), "p\xC3\xA4ssw");
+
+	ctx.SetTextInputKind(input, TextInputKind::Text);
+	ctx.Update();
+	ctx.BuildRenderList(list);
+	EXPECT_EQ(ctx.GetShapedText(input).text, "p\xC3\xA4ssw");
+}
+
+TEST(UIInputTest, PasswordFieldCopiesNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	if (!WindowSystem::IsInitialized()) {
+		WindowSystem::Initialize();
+	}
+	const str kept = WindowSystem::GetClipboardText();
+	{
+		MockFontSystem fonts;
+		UI::Context ctx(Desc(), &fonts);
+		UI::ElementHandle input = MakeFocusedInput(ctx, "secret");
+		ASSERT_EQ(ctx.GetFocused(), input);
+		ctx.SetTextInputKind(input, TextInputKind::Password);
+		WindowSystem::SetClipboardText("before");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+		ctx.InjectInput(KeyPress(Key::C, KeyMod::Ctrl));
+		ctx.InjectInput(KeyPress(Key::X, KeyMod::Ctrl));
+		ctx.Update();
+		EXPECT_EQ(WindowSystem::GetClipboardText(), "before");
+		EXPECT_EQ(ctx.GetTextString(input), "secret");
+
+		ctx.InjectInput(KeyPress(Key::V, KeyMod::Ctrl));
+		ctx.Update();
+		EXPECT_EQ(ctx.GetTextString(input), "before");
+	}
+	WindowSystem::SetClipboardText(kept);
+	WindowSystem::Terminate();
+}
+
 TEST(UIInputTest, DesiredCursorFollowsHover) {
 	UI::Context ctx(Desc(), nullptr);
 	UI::Style handStyle = FixedBox(100.0f, 100.0f);

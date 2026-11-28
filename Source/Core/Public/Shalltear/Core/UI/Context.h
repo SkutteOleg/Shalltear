@@ -223,7 +223,7 @@ namespace Shalltear::UI {
 		void SetTextInput(ElementHandle handle, bool enabled);
 		bool HasTextInput(ElementHandle handle) const;
 		void SetTextInputMultiline(ElementHandle handle, bool multiline);
-		// keyboard layout of an input method (no masking)
+		// keyboard layout of an input method (text masked for Password)
 		void SetTextInputKind(ElementHandle handle, TextInputKind kind);
 		void SetTextInputCompletion(ElementHandle handle, std::string_view suffix, Color color);
 

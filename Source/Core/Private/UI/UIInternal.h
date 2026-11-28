@@ -135,6 +135,8 @@ namespace Shalltear::UI {
 		Color color = Color::White();
 		bool hinted = false;
 		String utf8{GetMemoryResource(MemTag::UI)};
+		// password's shown text, 1 mask per byte (caret offsets index utf8)
+		String masked{GetMemoryResource(MemTag::UI)};
 
 		ShapedRun shaped;
 		f32 wrapWidth = 0.0f;
