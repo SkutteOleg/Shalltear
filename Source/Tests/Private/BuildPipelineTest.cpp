@@ -2,6 +2,8 @@
 
 #include "TestPlatform.h"
 
+#include "BatchBuild.h"
+
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/BuildProfile.h"
@@ -1215,4 +1217,19 @@ TEST_F(BuildPipelineFixture, ValidationNeedsStaticSdk) {
 	}
 	ASSERT_NE(warning, nullptr);
 	EXPECT_NE(warning->message.find("monotonic"), str::npos) << warning->message;
+}
+
+TEST(BatchBuildOptionsTest, CompileAloneIsABatchRun) {
+	const char* compileOnly[] = {"Shalltear", "--project", "Game", "--compile"};
+	const BatchBuildOptions options = ParseBatchBuildOptions(static_cast<int>(std::size(compileOnly)), const_cast<char**>(compileOnly));
+	EXPECT_TRUE(options.requested);
+	EXPECT_TRUE(options.compile);
+	EXPECT_TRUE(options.profiles.empty());
+	EXPECT_EQ(options.projectPath, "Game");
+	const char* indexed[] = {"Shalltear", "--project", "Game", "--index", "--build", "Phone"};
+	const BatchBuildOptions both = ParseBatchBuildOptions(static_cast<int>(std::size(indexed)), const_cast<char**>(indexed));
+	EXPECT_TRUE(both.index);
+	EXPECT_FALSE(both.compile);
+	ASSERT_EQ(both.profiles.size(), 1u);
+	EXPECT_EQ(both.profiles[0], "Phone");
 }

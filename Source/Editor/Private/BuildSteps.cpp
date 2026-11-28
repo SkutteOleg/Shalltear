@@ -236,8 +236,8 @@ namespace Shalltear {
 				if (!guid.IsValid()) {
 					context.AddIssue(BuildIssueSeverity::Error, "scenes",
 									 "'" + scenes[i] +
-										 "' has no Guid. Open the project in the "
-										 "editor once to index it");
+										 "' has no Guid. Open the project in the editor once to index it "
+										 "(or add --index to a batch build)");
 					return BuildStepStatus::Failed;
 				}
 				json += "\n\t\t{ \"path\": " + JSONSerialize(JSONValue::MakeString(scenes[i]), false);
@@ -528,8 +528,8 @@ namespace Shalltear {
 				if (!guid.IsValid()) {
 					context.AddIssue(BuildIssueSeverity::Error, "scenes",
 									 "'" + relative +
-										 "' has no Guid (can't be cooked). Open the project in the editor once "
-										 "to index it");
+										 "' has no Guid (can't be cooked). Open the project in the editor once to index it "
+										 "(or add --index to a batch build)");
 					return BuildStepStatus::Failed;
 				}
 				roots.push_back(guid);

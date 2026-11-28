@@ -11,6 +11,8 @@ namespace Shalltear {
 		bool requested = false;
 		bool listProfiles = false;
 		bool buildAll = false;
+		bool compile = false;
+		bool index = false;
 		bool acceptAndroidLicense = false;
 		bool run = false;
 		str runSerial;

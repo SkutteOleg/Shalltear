@@ -19,6 +19,7 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
@@ -83,7 +84,7 @@ namespace Shalltear {
 				bool exists = fs::is_regular_file(fs::path{modulePath}, ec);
 				SLT_LOG_FATAL("Build",
 							  "this project's C++ {} for {} ({}). "
-							  "Compile it (open the project in the editor, or run a compile) and build again",
+							  "Compile it (open the project in the editor, or add --compile) -> build again",
 							  exists ? "is out of date" : "hasn't been compiled", configName, reason);
 				return false;
 			}
@@ -97,6 +98,33 @@ namespace Shalltear {
 
 			_gameModule = module;
 			SLT_LOG_INFO("Build", "loaded this project's C++ from '{}'", modulePath);
+			return true;
+		}
+
+		bool CompileGameModule(const str& projectPath, const PackageHost& packages) {
+			if (!ScriptProjectOps::HasScriptProject(projectPath)) {
+				SLT_LOG_INFO("Build", "--compile: this project has no C++ to compile");
+				return true;
+			}
+			SLT_LOG_INFO("Build", "--compile: compiling this project's C++ for {}", ScriptProjectOps::GetActiveConfigName());
+			CompileService service;
+			service.RefreshToolchain();
+			CompileRequest request;
+			request.projectPath = projectPath;
+			request.enabledPackages.assign(packages.GetGamePackageNames().begin(), packages.GetGamePackageNames().end());
+			if (!service.RequestCompile(request)) {
+				SLT_LOG_FATAL("Build", "this project's C++ compile couldn't start (see the lines above)");
+				return false;
+			}
+			while (service.IsBusy()) {
+				service.PumpMainThread();
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			service.PumpMainThread();
+			if (service.GetState() != CompileState::Succeeded) {
+				SLT_LOG_FATAL("Build", "this project's C++ didn't compile ({} error(s))", service.GetErrorCount());
+				return false;
+			}
 			return true;
 		}
 
@@ -127,6 +155,12 @@ namespace Shalltear {
 				options.requested = true;
 			} else if (std::strcmp(argv[i], "--build-all") == 0) {
 				options.buildAll = true;
+				options.requested = true;
+			} else if (std::strcmp(argv[i], "--compile") == 0) {
+				options.compile = true;
+				options.requested = true;
+			} else if (std::strcmp(argv[i], "--index") == 0) {
+				options.index = true;
 				options.requested = true;
 			} else if (std::strcmp(argv[i], "--list-profiles") == 0) {
 				options.listProfiles = true;
@@ -213,6 +247,14 @@ namespace Shalltear {
 		PackageHost packages;
 		packages.Initialize();
 
+		if (options.index) {
+			SLT_LOG_INFO("Build", "--index: indexing this project's assets (.meta made for files without one)");
+			AssetDatabase::ScanProjectDirectory();
+		}
+		if (options.compile && !CompileGameModule(projectPath, packages)) {
+			return 1;
+		}
+
 		Vector<str> roster{GetMemoryResource(MemTag::Editor)};
 		BuildProfileOps::ListProfiles(projectPath, roster);
 
@@ -294,7 +336,7 @@ namespace Shalltear {
 					exitCode = RunBuilt(projectPath, result, options);
 				}
 			}
-		} else if (!options.listProfiles) {
+		} else if (!options.listProfiles && !options.compile && !options.index) {
 			SLT_LOG_FATAL("Build", "nothing to build: no --build profile and --build-all found none in {}",
 						  projectPath);
 			exitCode = 2;

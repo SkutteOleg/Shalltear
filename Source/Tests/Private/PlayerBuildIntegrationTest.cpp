@@ -1962,6 +1962,72 @@ TEST_F(PlayerBuildIntegrationTest, SwitchedSDKReachesTheNextBuild) {
 	EXPECT_TRUE(refusedAtConfigure) << DescribeFailure(second);
 }
 
+TEST_F(PlayerBuildIntegrationTest, BatchCompileLetsAFreshProjectBuild) {
+	{
+		Config projectFile;
+		projectFile.SetString("Project", "name", "BatchCompiled");
+		ASSERT_TRUE(projectFile.Save(Path(Root() + "/Project.ini")));
+	}
+	ScriptProjectOps::ScaffoldOptions scaffoldOptions;
+	scaffoldOptions.moduleName = "BatchCompiled";
+	scaffoldOptions.sdkRoot = SDKRoot();
+	scaffoldOptions.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
+	ScriptProjectOps::ScaffoldResult scaffolded;
+	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(Root(), scaffoldOptions, scaffolded));
+	WriteProfile("Windows", SLT_TEST_HOST_TARGET, {});
+	const str editor = "\"" + EditorExecutable() + "\" --project \"" + Root() + "\"";
+
+	int exitCode = 0;
+	const str refused = RunCommand(editor + " --build Windows", exitCode);
+	EXPECT_EQ(exitCode, 2) << refused;
+	EXPECT_NE(refused.find("add --compile"), str::npos) << refused;
+
+	const str compiled = RunCommand(editor + " --compile", exitCode);
+	ASSERT_EQ(exitCode, 0) << compiled;
+	EXPECT_EQ(compiled.find("nothing to build"), str::npos) << compiled;
+	EXPECT_TRUE(std::filesystem::exists(ScriptProjectOps::GetModuleBinaryPath(Root(), _config))) << compiled;
+
+	{
+		std::ofstream source(_root / "Source" / "ExampleComponent.cpp", std::ios::binary | std::ios::app);
+		source << "\nstatic_assert(sizeof(int) >= 2);\n";
+	}
+	const str stale = RunCommand(editor + " --build Windows", exitCode);
+	EXPECT_EQ(exitCode, 2) << stale;
+	EXPECT_NE(stale.find("is out of date"), str::npos) << stale;
+
+	const str built = RunCommand(editor + " --compile --build Windows", exitCode);
+	ASSERT_EQ(exitCode, 0) << built;
+	EXPECT_TRUE(std::filesystem::exists(_root / "Builds" / "Windows" / "BatchCompiled" SLT_TEST_PLAYER_SUFFIX)) << built;
+}
+
+TEST_F(PlayerBuildIntegrationTest, BatchIndexLetsAnUnopenedProjectBuild) {
+	{
+		Config projectFile;
+		projectFile.SetString("Project", "name", "Unopened");
+		ASSERT_TRUE(projectFile.Save(Path(Root() + "/Project.ini")));
+	}
+	std::error_code ec;
+	std::filesystem::create_directories(_root / "Assets" / "Scenes", ec);
+	Handle<Scene> scene = SceneSystem::CreateScene("Unopened");
+	SceneSystem::CreateObject("Camera", scene).Get()->AddComponent<Camera>();
+	ASSERT_TRUE(SceneSystem::SaveScene(scene, Path("project://Assets/Scenes/Unopened.scene")));
+	SceneSystem::UnloadScene(scene);
+	SceneSystem::EndFrame();
+	std::filesystem::remove(_root / ".assets.db", ec);
+	WriteProfile("Windows", SLT_TEST_HOST_TARGET, {"Assets/Scenes/Unopened.scene"});
+	const str editor = "\"" + EditorExecutable() + "\" --project \"" + Root() + "\"";
+
+	int exitCode = 0;
+	const str refused = RunCommand(editor + " --build Windows", exitCode);
+	EXPECT_NE(exitCode, 0) << refused;
+	EXPECT_NE(refused.find("add --index"), str::npos) << refused;
+
+	const str built = RunCommand(editor + " --index --build Windows", exitCode);
+	ASSERT_EQ(exitCode, 0) << built;
+	EXPECT_TRUE(std::filesystem::exists(_root / ".assets.db"));
+	EXPECT_TRUE(std::filesystem::exists(_root / "Builds" / "Windows" / "Unopened" SLT_TEST_PLAYER_SUFFIX)) << built;
+}
+
 TEST_F(PlayerBuildIntegrationTest, PlayerCarriesLoadableCoreTypes) {
 	constexpr const char* ALWAYS_PRESENT_CONTROL = "Object";
 
