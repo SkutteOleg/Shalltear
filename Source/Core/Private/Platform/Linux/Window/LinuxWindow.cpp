@@ -1,15 +1,13 @@
 #include "Platform/Linux/Window/LinuxWindow.h"
 
 #include "Platform/Linux/Window/LinuxDisplayServers.h"
+#include "Platform/LinuxKernel/LinuxSleep.h"
 
 #include "Shalltear/Core/Assert.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 
-#include <cerrno>
 #include <cstdlib>
-
-#include <time.h>
 
 namespace Shalltear::Linux {
 
@@ -42,20 +40,6 @@ namespace Shalltear::Linux {
 				SLT_LOG_INFO("Platform", "no display server (windows can't be created)");
 			}
 			return nullptr;
-		}
-
-		void SleepUntil(f64 seconds) {
-			timespec due{};
-			::clock_gettime(CLOCK_MONOTONIC, &due);
-			const f64 whole = static_cast<f64>(static_cast<i64>(seconds));
-			due.tv_sec += static_cast<time_t>(whole);
-			due.tv_nsec += static_cast<long>((seconds - whole) * 1.0e9);
-			if (due.tv_nsec >= 1000000000l) {
-				due.tv_nsec -= 1000000000l;
-				++due.tv_sec;
-			}
-			while (::clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, nullptr) == EINTR) {
-			}
 		}
 
 	} // anonymous namespace
@@ -145,13 +129,13 @@ namespace Shalltear::WindowBackend {
 		if (_server) {
 			_server->Wait(timeoutSeconds);
 		} else if (timeoutSeconds > 0.0) {
-			SleepUntil(timeoutSeconds);
+			Platform::SleepFor(timeoutSeconds);
 		}
 	}
 
 	void Sleep(f64 seconds) {
 		if (seconds > 0.0) {
-			SleepUntil(seconds);
+			Platform::SleepFor(seconds);
 		}
 	}
 
