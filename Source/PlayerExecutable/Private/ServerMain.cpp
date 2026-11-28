@@ -1,5 +1,6 @@
 #include "BootManifest.h"
 #include "LinkedPackages.h"
+#include "PlayerEntry.h"
 
 #include "Game/BuildStamp.h"
 
@@ -127,7 +128,7 @@ namespace Shalltear {
 		return 0;
 	}
 
-	static int RunServer(int argc, char* argv[]) {
+	int RunEntry(int argc, char* argv[]) {
 		ServerOptions options = ParseOptions(argc, argv);
 
 		JobSystem::Initialize();
@@ -178,7 +179,3 @@ namespace Shalltear {
 	}
 
 } //namespace Shalltear
-
-int main(int argc, char* argv[]) {
-	return Shalltear::RunServer(argc, argv);
-}

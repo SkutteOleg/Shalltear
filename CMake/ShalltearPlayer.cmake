@@ -14,8 +14,16 @@ function(_shalltear_player_entry_sources OUT_VAR)
 			"  Looked in: ${SHALLTEAR_PLAYER_SOURCE_DIR}")
 	endif()
 
+	set(platformEntry "Platform/Desktop/DesktopEntry.cpp")
+	if(NOT EXISTS "${SHALLTEAR_PLAYER_SOURCE_DIR}/${platformEntry}")
+		message(FATAL_ERROR
+			"this SDK does not have '${platformEntry}'.\n"
+			"  Looked in: ${SHALLTEAR_PLAYER_SOURCE_DIR}")
+	endif()
+
 	set(${OUT_VAR}
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${entrySource}"
+		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${platformEntry}"
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/BootManifest.cpp"
 		PARENT_SCOPE)
 endfunction()

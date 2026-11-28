@@ -1,7 +1,9 @@
 file(GLOB_RECURSE PLAYER_SOURCES "Private/*.cpp" "Private/*.h")
+shalltear_select_platform_sources(PLAYER_SOURCES)
 
 add_library(ShalltearPlayerEntry STATIC ${PLAYER_SOURCES})
 
+target_include_directories(ShalltearPlayerEntry PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)
 target_link_libraries(ShalltearPlayerEntry PRIVATE ShalltearCore)
 
 set_target_properties(ShalltearPlayerEntry PROPERTIES
