@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/CoreAPI.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Core/Types.h"
 
@@ -39,6 +40,8 @@ namespace Shalltear {
 		static Asset* LoadAsset(const Path& virtualPath);
 
 		static Asset* LoadAssetByGuid(const Guid& assetId);
+		// caller owns result (Delete), null for an importer without families
+		static Asset* ImportForTextureFamily(const Guid& assetId, TextureFamily family);
 
 		// weak lookup, no import, no AddRef
 		static Asset* FindLoadedByGuid(const Guid& assetId);

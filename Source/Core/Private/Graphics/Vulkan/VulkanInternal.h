@@ -101,6 +101,7 @@ namespace Shalltear::RHI {
 		u32 arrayLayers = 1;
 		u32 depth = 1;
 		TextureDimension dimension = TextureDimension::Texture2D;
+		TextureSwizzle swizzle = TextureSwizzle::Identity;
 		u32 tableIndex = TABLE_NONE;
 		bool external = false;
 		ResourceState state = ResourceState::Undefined;

@@ -16,6 +16,7 @@
 #include "LZ4Encode.h"
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <format>
 #include <map>
@@ -773,8 +774,21 @@ namespace Shalltear {
 					}
 				}
 
+				Asset* variant = nullptr;
+				if (desc.textureFamily != TextureFamily::Desktop) {
+					const auto began = std::chrono::steady_clock::now();
+					variant = AssetDatabase::ImportForTextureFamily(guid, desc.textureFamily);
+					if (variant && outReport) {
+						++outReport->familyAssets;
+						outReport->familyMicros += static_cast<u64>(
+							std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count());
+					}
+				}
 				PakAssetSource source;
-				bool cooked = CookAsset(*loaded, strings, source, outError);
+				bool cooked = CookAsset(variant ? *variant : *loaded, strings, source, outError);
+				if (variant) {
+					Delete(variant);
+				}
 				AssetDatabase::UnloadAsset(loaded);
 				if (!cooked) {
 					return false;

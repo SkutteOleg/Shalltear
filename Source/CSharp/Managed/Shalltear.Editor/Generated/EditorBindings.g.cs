@@ -661,6 +661,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetProfileName;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetPackagePath;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetPackagePath;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetFamilyAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetFamilyAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetFamilyMicros;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetFamilyMicros;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetGetGuid;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetSetGuid;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetGetName;
@@ -727,6 +731,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetStrings;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescGetDocuments;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetDocuments;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDiscover;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDiscover2;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDescribe;
@@ -3337,7 +3343,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x1c324e1c067e86d9;
+	internal const ulong LAYOUT_HASH = 0x7d914d13453c557b;
 
 	internal static SltEditorBindings table;
 

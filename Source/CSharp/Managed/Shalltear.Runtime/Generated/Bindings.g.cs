@@ -1933,6 +1933,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescTryGetDimension;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescClearDimension;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescSetDimension;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescGetSwizzle;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureDescSetSwizzle;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTextureHandleIsValid;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationIsValid;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationGetBuffer;
@@ -4367,7 +4369,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xe96aa7cfd6e5fce2;
+	internal const ulong LAYOUT_HASH = 0xe42aa09ad0faff06;
 
 	internal static SltBindings table;
 

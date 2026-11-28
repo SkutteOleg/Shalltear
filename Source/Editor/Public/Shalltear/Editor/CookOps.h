@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Editor/EditorAPI.h"
@@ -45,6 +46,8 @@ namespace Shalltear {
 			bool shipDebugNames = true;
 			u32 pageSize = PAK_DEFAULT_PAGE_SIZE;
 			CookCompression compression = CookCompression::None;
+			// textures imported again for this family through the import cache
+			TextureFamily textureFamily = TextureFamily::Desktop;
 			Vector<str> strings{GetMemoryResource(MemTag::Editor)};
 
 			Vector<PakDocumentSource> documents{GetMemoryResource(MemTag::Editor)};
@@ -79,6 +82,8 @@ namespace Shalltear {
 			u32 pageCount = 0;
 
 			u32 candidateCount = 0;
+			u32 familyAssets = 0;
+			u64 familyMicros = 0;
 
 			u8 compression = 0;
 			bool debugNamesShipped = true;

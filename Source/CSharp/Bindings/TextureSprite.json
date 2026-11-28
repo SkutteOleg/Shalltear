@@ -3,11 +3,22 @@
 	"slots": true,
 	"include": [
 		"Shalltear/Core/Graphics/TextureAsset.h",
+		"Shalltear/Core/Graphics/TextureFamily.h",
 		"Shalltear/Core/Math/Geometry.h"
 	],
 	"class": "Shalltear.TextureSprite",
 	"instance": "TextureSprite",
 	"enums": [
+		{
+			"name": "TextureFamily",
+			"cpp": "::Shalltear::TextureFamily",
+			"underlying": "u8",
+			"doc": "Formats stored by an import (BC on desktop, ASTC/E5B9G9R9 on mobile).",
+			"values": [
+				{ "name": "Desktop", "value": 0, "doc": "BC formats." },
+				{ "name": "Mobile", "value": 1, "doc": "ASTC 4x4 + E5B9G9R9." }
+			]
+		},
 		{
 			"name": "TextureFilter",
 			"cpp": "::Shalltear::TextureFilter",

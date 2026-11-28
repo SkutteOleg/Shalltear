@@ -104,6 +104,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<CookOpsPakDocumentSource>" }],
 			"csharp": { "member": "Documents", "kind": "setter" }
+		},
+		{
+			"id": "GetTextureFamily",
+			"cpp": "self->textureFamily",
+			"returns": "TextureFamily",
+			"params": [],
+			"csharp": { "member": "TextureFamily", "kind": "getter" }
+		},
+		{
+			"id": "SetTextureFamily",
+			"cpp": "self->textureFamily = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TextureFamily" }],
+			"csharp": { "member": "TextureFamily", "kind": "setter" }
 		}
 	]
 }

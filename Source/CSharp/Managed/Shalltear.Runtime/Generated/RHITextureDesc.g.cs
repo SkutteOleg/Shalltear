@@ -260,4 +260,26 @@ public unsafe partial class RHITextureDesc {
 			throw Bridge.Failure(status, "RHITextureDesc.SetDimension");
 		}
 	}
+
+	/// <summary>Channel mapping of the view.</summary>
+	public RHITextureSwizzle Swizzle {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.rhiTextureDescGetSwizzle(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "RHITextureDesc.Swizzle");
+			}
+			return (RHITextureSwizzle)(byte)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.rhiTextureDescSetSwizzle(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "RHITextureDesc.Swizzle");
+			}
+		}
+	}
 }

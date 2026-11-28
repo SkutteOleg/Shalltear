@@ -285,6 +285,7 @@ namespace Shalltear::RHI {
 		created.arrayLayers = arrayLayers;
 		created.depth = depth;
 		created.dimension = dimension;
+		created.swizzle = desc.swizzle;
 		if (!impl->lost && !impl->CreateTextureObjects(created, desc.debugName) && !impl->lost) {
 			return {};
 		}
@@ -349,6 +350,9 @@ namespace Shalltear::RHI {
 			break;
 		}
 		viewInfo.format = imageInfo.format;
+		if (resource.swizzle == TextureSwizzle::GreenFromAlpha) {
+			viewInfo.components = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_ZERO, VK_COMPONENT_SWIZZLE_ONE};
+		}
 		viewInfo.subresourceRange.aspectMask = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 		viewInfo.subresourceRange.levelCount = resource.mipLevels;
 		viewInfo.subresourceRange.layerCount = arrayLayers;

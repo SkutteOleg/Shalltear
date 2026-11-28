@@ -175,6 +175,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t CookOpsCookReportGetFamilyAssets(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::CookReport* const self = reinterpret_cast<::Shalltear::CookOps::CookReport*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->familyAssets)));
+			});
+		}
+
+		int32_t CookOpsCookReportSetFamilyAssets(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::CookReport* const self = reinterpret_cast<::Shalltear::CookOps::CookReport*>(static_cast<uintptr_t>(arguments[0]));
+				const uint32_t value = static_cast<uint32_t>(arguments[1]);
+				self->familyAssets = value;
+			});
+		}
+
+		int32_t CookOpsCookReportGetFamilyMicros(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::CookReport* const self = reinterpret_cast<::Shalltear::CookOps::CookReport*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(self->familyMicros)));
+			});
+		}
+
+		int32_t CookOpsCookReportSetFamilyMicros(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::CookReport* const self = reinterpret_cast<::Shalltear::CookOps::CookReport*>(static_cast<uintptr_t>(arguments[0]));
+				const uint64_t value = static_cast<uint64_t>(arguments[1]);
+				self->familyMicros = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillCookOpsCookReportBindings(SltEditorBindings& table) {
@@ -200,6 +230,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.cookOpsCookReportSetProfileName = &CookOpsCookReportSetProfileName;
 		table.cookOpsCookReportGetPackagePath = &CookOpsCookReportGetPackagePath;
 		table.cookOpsCookReportSetPackagePath = &CookOpsCookReportSetPackagePath;
+		table.cookOpsCookReportGetFamilyAssets = &CookOpsCookReportGetFamilyAssets;
+		table.cookOpsCookReportSetFamilyAssets = &CookOpsCookReportSetFamilyAssets;
+		table.cookOpsCookReportGetFamilyMicros = &CookOpsCookReportGetFamilyMicros;
+		table.cookOpsCookReportSetFamilyMicros = &CookOpsCookReportSetFamilyMicros;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

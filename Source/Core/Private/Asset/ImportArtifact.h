@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Serialization/JSON.h"
 #include "Shalltear/Core/Types.h"
 
@@ -124,6 +125,15 @@ namespace Shalltear {
 	inline u64 ImportArtifactHashSettings(const JSONValue& settings) {
 		str compact = JSONSerialize(settings, false);
 		return PakContentHash(compact.data(), compact.size());
+	}
+
+	// desktop key = key without family (existing artifacts still hit)
+	inline u64 ImportArtifactHashFamily(u64 settingsHash, TextureFamily family) {
+		if (family == TextureFamily::Desktop) {
+			return settingsHash;
+		}
+		const u64 tag = 0x6d6f62696c650000ull + static_cast<u64>(family);
+		return PakContentHash(&tag, sizeof(tag), settingsHash);
 	}
 
 	inline u64 ImportArtifactComputeKey(u64 sourceHash, u64 settingsHash, u32 importerVersion) {

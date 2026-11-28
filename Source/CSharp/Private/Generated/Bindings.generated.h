@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xe96aa7cfd6e5fce2ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x1677cac0f1cbe6e4ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xe42aa09ad0faff06ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x9371d775019e30c6ull
 
 typedef struct SltString SltString;
 
@@ -1985,6 +1985,8 @@ typedef struct SltBindings {
 	int32_t (*rhiTextureDescTryGetDimension)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureDescClearDimension)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureDescSetDimension)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiTextureDescGetSwizzle)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiTextureDescSetSwizzle)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTextureHandleIsValid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientAllocationIsValid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientAllocationGetBuffer)(const uint64_t* arguments, uint64_t* results);

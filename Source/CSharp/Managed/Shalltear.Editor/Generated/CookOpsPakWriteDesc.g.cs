@@ -160,4 +160,25 @@ public unsafe partial class CookOpsPakWriteDesc {
 			}
 		}
 	}
+
+	public TextureFamily TextureFamily {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.cookOpsPakWriteDescGetTextureFamily(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakWriteDesc.TextureFamily");
+			}
+			return (TextureFamily)(byte)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = EditorBindings.table.cookOpsPakWriteDescSetTextureFamily(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakWriteDesc.TextureFamily");
+			}
+		}
+	}
 }

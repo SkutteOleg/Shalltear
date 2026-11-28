@@ -9,7 +9,11 @@
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Core/Math/HalfFloat.h"
 #include "Shalltear/Core/Serialization/JSON.h"
+#include "Shalltear/Editor/CookOps.h"
 
+#include "Asset/ImportArtifact.h"
+
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -151,6 +155,96 @@ TEST_F(TextureCompressionImportFixture, NormalMapIsLinearBC5) {
 	ASSERT_NE(raw, nullptr);
 	EXPECT_EQ(raw->format, RHI::Format::RGBA8Unorm);
 	AssetDatabase::UnloadAsset(raw);
+}
+
+namespace {
+
+	class TextureFamilyTest : public TextureCompressionImportFixture {};
+
+	class CookTextureFamilyTest : public TextureCompressionImportFixture {};
+
+	bool Contains(const Vector<u8>& haystack, std::span<const u8> needle) {
+		return std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end()) != haystack.end();
+	}
+
+} // anonymous namespace
+
+TEST_F(TextureFamilyTest, KeyDiffersPerFamily) {
+	constexpr u64 SETTINGS = 0x5eed5eed12345678ull;
+	EXPECT_NE(ImportArtifactHashFamily(SETTINGS, TextureFamily::Mobile), SETTINGS);
+	EXPECT_NE(ImportArtifactComputeKey(7, ImportArtifactHashFamily(SETTINGS, TextureFamily::Mobile), 3), ImportArtifactComputeKey(7, SETTINGS, 3));
+
+	Stage("Grid.tga", {8, 8}, [](i32 x, i32 y, u8* out) { Fill(static_cast<u8>(x * 30), static_cast<u8>(y * 30), 90, out); });
+	TextureAsset* desktop = Load("Grid.tga");
+	ASSERT_NE(desktop, nullptr);
+	EXPECT_EQ(desktop->format, RHI::Format::BC7SRGB);
+	const Guid guid = desktop->assetId;
+	AssetDatabase::UnloadAsset(desktop);
+
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	ASSERT_EQ(mobile->GetAssetTypeId(), StringHash("TextureAsset"));
+	EXPECT_EQ(static_cast<TextureAsset*>(mobile)->format, RHI::Format::ASTC4x4SRGB);
+	EXPECT_EQ(static_cast<TextureAsset*>(mobile)->storedMipLevels, 4u);
+	EXPECT_EQ(mobile->assetId, guid);
+	Delete(mobile);
+
+	TextureAsset* again = Load("Grid.tga");
+	ASSERT_NE(again, nullptr);
+	EXPECT_EQ(again->format, RHI::Format::BC7SRGB);
+	AssetDatabase::UnloadAsset(again);
+}
+
+TEST_F(TextureFamilyTest, DesktopKeyIsUnchanged) {
+	constexpr u64 SETTINGS = 0x5eed5eed12345678ull;
+	EXPECT_EQ(ImportArtifactHashFamily(SETTINGS, TextureFamily::Desktop), SETTINGS);
+	Stage("Plain.tga", {8, 8}, [](i32, i32, u8* out) { Fill(10, 20, 30, out); });
+	const Guid guid = AssetDatabase::LookupGuid(Path("project://Plain.tga"));
+	ASSERT_TRUE(guid.IsValid());
+	EXPECT_EQ(AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Desktop), nullptr);
+}
+
+TEST_F(TextureFamilyTest, MobileNormalMapUsesTwoChannels) {
+	auto tilted = [](i32, i32, u8* out) { Fill(204, 89, 222, out); };
+	Stage("Bumps.tga", {8, 8}, tilted, {{"textureType", "normalMap"}});
+	const Guid guid = AssetDatabase::LookupGuid(Path("project://Bumps.tga"));
+	ASSERT_TRUE(guid.IsValid());
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	auto* texture = static_cast<TextureAsset*>(mobile);
+	EXPECT_EQ(texture->format, RHI::Format::ASTC4x4Unorm);
+	Vector<u8> top = Decode(*texture, 0, 0);
+	ASSERT_FALSE(top.empty());
+	EXPECT_NEAR(top[0], 204, 2);
+	EXPECT_NEAR(top[1], 204, 2);
+	EXPECT_NEAR(top[3], 89, 2);
+	Delete(mobile);
+}
+
+TEST_F(CookTextureFamilyTest, CookForMobileHasNoDesktopBlocks) {
+	Stage("Cooked.tga", {8, 8}, [](i32 x, i32 y, u8* out) { Fill(static_cast<u8>(x * 30), static_cast<u8>(y * 30), 90, out); });
+	TextureAsset* desktop = Load("Cooked.tga");
+	ASSERT_NE(desktop, nullptr);
+	const Guid guid = desktop->assetId;
+	const Vector<u8> desktopBlocks = desktop->pixels;
+	AssetDatabase::UnloadAsset(desktop);
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	const Vector<u8> mobileBlocks = static_cast<TextureAsset*>(mobile)->pixels;
+	Delete(mobile);
+
+	Vector<Guid> assets{GetMemoryResource(MemTag::Editor)};
+	assets.push_back(guid);
+	const CookOps::CookClosure closure = CookOps::CookClosure::Of(assets);
+	CookOps::PakWriteDesc desc;
+	desc.textureFamily = TextureFamily::Mobile;
+	Vector<u8> package{GetMemoryResource(MemTag::Editor)};
+	str error;
+	CookOps::CookReport report;
+	ASSERT_TRUE(CookOps::CookPackage(closure, desc, package, error, &report)) << error;
+	EXPECT_EQ(report.familyAssets, 1u);
+	EXPECT_TRUE(Contains(package, std::span<const u8>(mobileBlocks.data(), 16)));
+	EXPECT_FALSE(Contains(package, std::span<const u8>(desktopBlocks.data(), 16)));
 }
 
 TEST_F(TextureCompressionImportFixture, PartialBlocksImportUncompressed) {
@@ -381,6 +475,123 @@ TEST_F(TextureCompressionImportFixture, CubeIsBC6HWithIrradiance) {
 
 namespace {
 
+	bool CookRoundTrip(const TextureAsset& texture, TextureAsset& restored) {
+		PakStringPool strings;
+		Vector<u8> descriptor{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> payload{GetMemoryResource(MemTag::Asset)};
+		CookWriter descriptorWriter(descriptor, strings);
+		CookWriter payloadWriter(payload, strings);
+		if (!texture.Cook(descriptorWriter, payloadWriter)) {
+			return false;
+		}
+		CookReader descriptorReader(descriptor.data(), descriptor.size());
+		CookReader payloadReader(payload.data(), payload.size());
+		return restored.LoadCooked(descriptorReader, payloadReader);
+	}
+
+} // anonymous namespace
+
+TEST_F(TextureFamilyTest, MobileHDRTextureIsSharedExponentChain) {
+	WriteRadianceHDR(_root / "Light.hdr", 16, 16, Ramp);
+	WriteRadianceHDR(_root / "LightRaw.hdr", 16, 16, Ramp);
+	NoCompression(Path("project://LightRaw.hdr"));
+	const Guid guid = AssetDatabase::EnsureAssetIdentity(Path("project://Light.hdr"));
+	ASSERT_TRUE(guid.IsValid());
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	auto* texture = static_cast<TextureAsset*>(mobile);
+	EXPECT_FALSE(texture->isCube);
+	EXPECT_EQ(texture->format, RHI::Format::E5B9G9R9UFloat);
+	EXPECT_EQ(texture->storedMipLevels, 5u);
+	EXPECT_EQ(texture->pixels.size(), static_cast<size_t>((256 + 64 + 16 + 4 + 1) * 4));
+
+	TextureAsset* raw = Load("LightRaw.hdr");
+	ASSERT_NE(raw, nullptr);
+	const Vector<u8> top = Decode(*texture, 0, 0);
+	ASSERT_EQ(top.size(), raw->pixels.size());
+	f32 worst = 0.0f;
+	for (size_t texel = 0; texel < 16 * 16; ++texel) {
+		const Vec3 a = HalfTexel(top, texel);
+		const Vec3 b = HalfTexel(raw->pixels, texel);
+		for (u32 c = 0; c < 3; ++c) {
+			worst = std::max(worst, std::fabs(a[c] - b[c]) / b[c]);
+		}
+	}
+	EXPECT_LT(worst, 0.01f);
+	EXPECT_GT(HalfTexel(top, 15 * 16 + 15).x, 7.0f);
+
+	TextureAsset restored;
+	ASSERT_TRUE(CookRoundTrip(*texture, restored));
+	EXPECT_EQ(restored.format, RHI::Format::E5B9G9R9UFloat);
+	EXPECT_EQ(restored.storedMipLevels, 5u);
+	EXPECT_EQ(restored.settings.compression, TextureCompression::HighQuality);
+	EXPECT_TRUE(restored.pixels == texture->pixels);
+	Delete(mobile);
+	AssetDatabase::UnloadAsset(raw);
+}
+
+TEST_F(TextureFamilyTest, CookedMobileNormalMapKeepsItsType) {
+	Stage("Bumps.tga", {8, 8}, [](i32, i32, u8* out) { Fill(204, 89, 222, out); }, {{"textureType", "normalMap"}});
+	Stage("Color.tga", {8, 8}, [](i32, i32, u8* out) { Fill(204, 89, 222, out); });
+	for (const char* name : {"Bumps.tga", "Color.tga"}) {
+		const Guid guid = AssetDatabase::LookupGuid(Path(str("project://") + name));
+		ASSERT_TRUE(guid.IsValid());
+		Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+		ASSERT_NE(mobile, nullptr);
+		auto* texture = static_cast<TextureAsset*>(mobile);
+		EXPECT_TRUE(RHI::IsASTC(texture->format)) << name;
+		TextureAsset restored;
+		ASSERT_TRUE(CookRoundTrip(*texture, restored));
+		EXPECT_EQ(restored.format, texture->format) << name;
+		EXPECT_EQ(restored.settings.type, texture->settings.type) << name;
+		EXPECT_EQ(restored.settings.type == TextureType::NormalMap, std::string_view(name) == "Bumps.tga") << name;
+		Delete(mobile);
+	}
+}
+
+namespace {
+
+	class SharedExponentUploadFixture : public MaterialShadingFixture {};
+
+	class UploadedTexture : public TextureAsset {
+	public:
+		using TextureAsset::OnLoad;
+		using TextureAsset::OnUnload;
+	};
+
+} // anonymous namespace
+
+TEST_F(SharedExponentUploadFixture, StoredChainReachesTheDevice) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	WriteRadianceHDR(_root / "Light.hdr", 16, 16, Ramp);
+	const Guid guid = AssetDatabase::EnsureAssetIdentity(Path("project://Light.hdr"));
+	ASSERT_TRUE(guid.IsValid());
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	auto* texture = static_cast<TextureAsset*>(mobile);
+	ASSERT_EQ(texture->format, RHI::Format::E5B9G9R9UFloat);
+	ASSERT_EQ(texture->storedMipLevels, 5u);
+	UploadedTexture cooked;
+	ASSERT_TRUE(CookRoundTrip(*texture, cooked));
+	cooked.OnLoad();
+	ASSERT_TRUE(cooked.texture.IsValid());
+	size_t offset = 0;
+	for (u32 mip = 0; mip < cooked.storedMipLevels; ++mip) {
+		const Vec2I level(std::max(1, 16 >> mip), std::max(1, 16 >> mip));
+		Vector<u8> read(static_cast<size_t>(RHI::FormatLevelBytes(cooked.format, level)));
+		RenderSystem::GetDevice()->ReadbackTexture(cooked.texture, {read.data(), read.size()}, mip);
+		ASSERT_LE(offset + read.size(), cooked.pixels.size());
+		EXPECT_TRUE(std::equal(read.begin(), read.end(), cooked.pixels.begin() + static_cast<std::ptrdiff_t>(offset))) << "mip " << mip;
+		offset += read.size();
+	}
+	cooked.OnUnload();
+	Delete(mobile);
+}
+
+namespace {
+
 	class NormalMapReadbackFixture : public MaterialReadbackFixture {
 	protected:
 		static void Bumps(i32 x, i32 y, u8* out) {
@@ -483,4 +694,72 @@ TEST_F(NormalMapReadbackFixture, BC5NormalMatchesUncompressed) {
 	AssetDatabase::UnloadAsset(compressedMaterial);
 	AssetDatabase::UnloadAsset(rawMaterial);
 	AssetDatabase::UnloadAsset(flatMaterial);
+}
+
+TEST_F(NormalMapReadbackFixture, MobileNormalMapLightsLikeBC5) {
+	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
+		GTEST_SKIP() << "no device or no dxcompiler";
+	}
+	if (!RenderSystem::GetDevice()->SupportsFormat(RHI::Format::ASTC4x4Unorm, RHI::TextureUsage::Sampled)) {
+		GTEST_SKIP() << "this device samples no ASTC (a phone's GPU does)";
+	}
+	const Guid lit = AssetDatabase::EnsureAssetIdentity(Path("engine://Shaders/Lit.hlsl"));
+	ASSERT_TRUE(lit.IsValid());
+	const Guid bc5 = StageNormalMap("Bumps.tga", true);
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(bc5, TextureFamily::Mobile);
+	ASSERT_NE(mobile, nullptr);
+	ASSERT_EQ(static_cast<TextureAsset*>(mobile)->format, RHI::Format::ASTC4x4Unorm);
+	UploadedTexture astc;
+	ASSERT_TRUE(CookRoundTrip(*static_cast<TextureAsset*>(mobile), astc));
+	astc.OnLoad();
+	ASSERT_TRUE(astc.texture.IsValid());
+
+	const str surface = "\t\"floats\": { \"metallic\": 0, \"roughness\": 0.6 },\n\t\"colors\": { \"baseColor\": [0.8, 0.8, 0.8, 1] }";
+	const str normal = ",\n\t\"textures\": { \"normalTexture\": \"" + bc5.ToString() + "\" }";
+	MaterialAsset* desktopMaterial = LoadMaterial("Desktop.mat", lit, surface + normal);
+	MaterialAsset* mobileMaterial = LoadMaterial("Mobile.mat", lit, surface + normal);
+	MaterialAsset* flatMaterial = LoadMaterial("Flat.mat", lit, surface);
+	ASSERT_NE(desktopMaterial, nullptr);
+	ASSERT_NE(mobileMaterial, nullptr);
+	ASSERT_NE(flatMaterial, nullptr);
+	MaterialAsset::TextureParam* slot = nullptr;
+	for (MaterialAsset::TextureParam& param : mobileMaterial->textures) {
+		slot = param.name == "normalTexture" ? &param : slot;
+	}
+	ASSERT_NE(slot, nullptr);
+	const Handle<TextureAsset> loaded = slot->resolved;
+	slot->resolved = Handle<TextureAsset>(&astc);
+
+	Vector<u8> desktop{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> handheld{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> flat{GetMemoryResource(MemTag::Graphics)};
+	const bool rendered = Render(desktopMaterial, desktop) && Render(mobileMaterial, handheld) && Render(flatMaterial, flat);
+	slot->resolved = loaded;
+	ASSERT_TRUE(rendered);
+
+	i32 worst = 0;
+	u64 total = 0;
+	u32 covered = 0;
+	i32 bumped = 0;
+	for (size_t i = 0; i < handheld.size(); i += 4) {
+		const bool quad = flat[i] != 0 || flat[i + 1] != 0 || flat[i + 2] != 0;
+		covered += quad ? 1u : 0u;
+		for (u32 c = 0; c < 3; ++c) {
+			const i32 difference = std::abs(static_cast<i32>(handheld[i + c]) - static_cast<i32>(desktop[i + c]));
+			worst = std::max(worst, difference);
+			total += quad ? static_cast<u64>(difference) : 0u;
+			bumped = std::max(bumped, std::abs(static_cast<i32>(handheld[i + c]) - static_cast<i32>(flat[i + c])));
+		}
+	}
+	ASSERT_GE(covered, 200u);
+	const f64 mean = static_cast<f64>(total) / static_cast<f64>(covered * 3);
+	EXPECT_LE(worst, 12) << worst << " of 255";
+	EXPECT_LT(mean, 2.0) << mean;
+	EXPECT_GE(bumped, 20);
+
+	AssetDatabase::UnloadAsset(desktopMaterial);
+	AssetDatabase::UnloadAsset(mobileMaterial);
+	AssetDatabase::UnloadAsset(flatMaterial);
+	astc.OnUnload();
+	Delete(mobile);
 }

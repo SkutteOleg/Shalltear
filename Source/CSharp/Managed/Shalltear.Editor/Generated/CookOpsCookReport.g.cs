@@ -246,4 +246,46 @@ public unsafe partial class CookOpsCookReport {
 			}
 		}
 	}
+
+	public uint FamilyAssets {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.cookOpsCookReportGetFamilyAssets(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsCookReport.FamilyAssets");
+			}
+			return (uint)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)value;
+			int status = EditorBindings.table.cookOpsCookReportSetFamilyAssets(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsCookReport.FamilyAssets");
+			}
+		}
+	}
+
+	public ulong FamilyMicros {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.cookOpsCookReportGetFamilyMicros(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsCookReport.FamilyMicros");
+			}
+			return (ulong)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)value;
+			int status = EditorBindings.table.cookOpsCookReportSetFamilyMicros(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsCookReport.FamilyMicros");
+			}
+		}
+	}
 }

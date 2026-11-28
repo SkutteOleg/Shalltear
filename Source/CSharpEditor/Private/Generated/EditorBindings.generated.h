@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x1c324e1c067e86d9ull
+#define SLT_EDITOR_LAYOUT_HASH 0x7d914d13453c557bull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -657,6 +657,10 @@ typedef struct SltEditorBindings {
 	int32_t (*cookOpsCookReportSetProfileName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportGetPackagePath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportSetPackagePath)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportGetFamilyAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportSetFamilyAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportGetFamilyMicros)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportSetFamilyMicros)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetGetGuid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetSetGuid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetGetName)(const uint64_t* arguments, uint64_t* results);
@@ -723,6 +727,8 @@ typedef struct SltEditorBindings {
 	int32_t (*cookOpsPakWriteDescSetStrings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakWriteDescGetDocuments)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakWriteDescSetDocuments)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakWriteDescGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakWriteDescSetTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDiscover)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDiscover2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDescribe)(const uint64_t* arguments, uint64_t* results);

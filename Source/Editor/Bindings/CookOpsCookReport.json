@@ -160,6 +160,34 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "string" }],
 			"csharp": { "member": "PackagePath", "kind": "setter" }
+		},
+		{
+			"id": "GetFamilyAssets",
+			"cpp": "self->familyAssets",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "FamilyAssets", "kind": "getter" }
+		},
+		{
+			"id": "SetFamilyAssets",
+			"cpp": "self->familyAssets = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u32" }],
+			"csharp": { "member": "FamilyAssets", "kind": "setter" }
+		},
+		{
+			"id": "GetFamilyMicros",
+			"cpp": "self->familyMicros",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "FamilyMicros", "kind": "getter" }
+		},
+		{
+			"id": "SetFamilyMicros",
+			"cpp": "self->familyMicros = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u64" }],
+			"csharp": { "member": "FamilyMicros", "kind": "setter" }
 		}
 	]
 }

@@ -139,6 +139,14 @@ public enum RHIShaderStage : byte {
 	Compute = 4,
 }
 
+/// <summary>Channel mapping of a texture view.</summary>
+public enum RHITextureSwizzle : byte {
+	/// <summary>As stored.</summary>
+	Identity = 0,
+	/// <summary>Mobile normal map (x in RGB, y in alpha) read as x/y.</summary>
+	GreenFromAlpha = 1,
+}
+
 public enum RHITextureDimension : byte {
 	Texture2D = 0,
 	Texture2DArray = 1,

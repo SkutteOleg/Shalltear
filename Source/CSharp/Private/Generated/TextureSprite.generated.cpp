@@ -4,9 +4,14 @@
 #include "SlotSupport.h"
 
 #include "Shalltear/Core/Graphics/TextureAsset.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Math/Geometry.h"
 
 namespace Shalltear::CSharpImpl::Generated {
+
+	static_assert(sizeof(::Shalltear::TextureFamily) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::TextureFamily::Desktop) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::TextureFamily::Mobile) == 1);
 
 	static_assert(sizeof(::Shalltear::TextureFilter) == sizeof(uint8_t));
 	static_assert(static_cast<int64_t>(::Shalltear::TextureFilter::Point) == 0);

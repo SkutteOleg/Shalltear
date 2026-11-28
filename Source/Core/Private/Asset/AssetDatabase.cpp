@@ -29,6 +29,7 @@
 
 #include "Asset/AssetBinder.h"
 #include "Asset/AssetDatabaseData.h"
+#include "Asset/ImportFamily.h"
 #include "Asset/AssetSource.h"
 #include "Asset/EngineBuiltins.h"
 #include "Asset/ImportArtifact.h"
@@ -1222,6 +1223,73 @@ namespace Shalltear {
 		auto& data = GetData();
 		std::lock_guard lock(data.mutex);
 		return LoadByPathLocked(data, virtualPath.ToString());
+	}
+
+	namespace AssetInternal {
+
+		namespace {
+			thread_local TextureFamily _importFamily = TextureFamily::Desktop;
+		}
+
+		TextureFamily GetImportTextureFamily() {
+			return _importFamily;
+		}
+
+		TextureFamilyScope::TextureFamilyScope(TextureFamily family) : _previous(_importFamily) {
+			_importFamily = family;
+		}
+
+		TextureFamilyScope::~TextureFamilyScope() {
+			_importFamily = _previous;
+		}
+
+	} // namespace AssetInternal
+
+	Asset* AssetDatabase::ImportForTextureFamily(const Guid& assetId, TextureFamily family) {
+		if (!assetId.IsValid() || family == TextureFamily::Desktop) {
+			return nullptr;
+		}
+		auto& data = GetData();
+		std::lock_guard lock(data.mutex);
+		auto pathIt = data.guidToPath.find(assetId);
+		if (pathIt == data.guidToPath.end()) {
+			return nullptr;
+		}
+		const str virtualKey = pathIt->second;
+		IdentityScratch scratch;
+		Identity identity = ResolveIdentityLocked(data, virtualKey, scratch);
+		if (!identity.ok || !identity.importer->DependsOnTextureFamily()) {
+			return nullptr;
+		}
+		ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey);
+		artifact.settingsHash = ImportArtifactHashFamily(artifact.settingsHash, family);
+		if (Asset* cached = ImportArtifactStore::TryLoad(artifact)) {
+			return cached;
+		}
+		if (ImportIsInFlight(data, virtualKey)) {
+			SLT_LOG_ERROR("Asset", "AssetDatabase: '{}' is already being imported (an importer can't ask for its source)", virtualKey);
+			return nullptr;
+		}
+		ImportInFlightScope inFlight{data, virtualKey};
+		FileAccessRecording accesses;
+		Asset* asset = nullptr;
+		const auto importBegan = std::chrono::steady_clock::now();
+		{
+			AssetInternal::TextureFamilyScope familyScope{family};
+			ScopedFileAccessRecorder record{accesses};
+			asset = identity.importer->ImportWithSettings(identity.physSource, Path(virtualKey), identity.metaRoot["importer"]["settings"]);
+		}
+		const u64 importMicros =
+			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - importBegan).count());
+		if (!asset) {
+			SLT_LOG_ERROR("Asset", "AssetDatabase: importer failed for '{}' (for {} textures)", virtualKey,
+						  family == TextureFamily::Mobile ? "mobile" : "desktop");
+			return nullptr;
+		}
+		asset->assetId = assetId;
+		asset->virtualPath = virtualKey;
+		ImportArtifactStore::Fill(artifact, *asset, {}, accesses, importMicros);
+		return asset;
 	}
 
 	Asset* AssetDatabase::LoadAssetByGuid(const Guid& assetId) {

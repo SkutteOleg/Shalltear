@@ -208,7 +208,7 @@
 		{ "name": "PAK_HEADER_SIZE", "cpp": "::Shalltear::PAK_HEADER_SIZE", "type": "u32", "value": 4096 },
 		{ "name": "PAK_SECTOR_SIZE", "cpp": "::Shalltear::PAK_SECTOR_SIZE", "type": "u32", "value": 4096 },
 		{ "name": "PAK_DEFAULT_PAGE_SIZE", "cpp": "::Shalltear::PAK_DEFAULT_PAGE_SIZE", "type": "u32", "value": 131072 },
-		{ "name": "PAK_RECORD_VERSION", "cpp": "::Shalltear::PAK_RECORD_VERSION", "type": "u16", "value": 11 },
+		{ "name": "PAK_RECORD_VERSION", "cpp": "::Shalltear::PAK_RECORD_VERSION", "type": "u16", "value": 12 },
 		{ "name": "PAK_NO_REGION", "cpp": "::Shalltear::PAK_NO_REGION", "type": "u32", "value": 4294967295 },
 		{ "name": "PAK_INVALID_INDEX", "cpp": "::Shalltear::PAK_INVALID_INDEX", "type": "u32", "value": 4294967294 },
 		{ "name": "PAK_SECT", "cpp": "::Shalltear::PAK_SECT", "type": "u32", "value": 1413694803 },

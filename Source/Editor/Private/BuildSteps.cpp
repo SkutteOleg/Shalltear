@@ -555,6 +555,7 @@ namespace Shalltear {
 			CookOps::PakWriteDesc desc;
 			desc.shipDebugNames = !ResolvedBool(context, "stripDebugNames");
 			desc.compression = ResolveCompression(ResolvedString(context, "compressionMethod"));
+			desc.textureFamily = context.target ? context.target->GetTextureFamily() : TextureFamily::Desktop;
 
 			if (context.bootManifest.empty()) {
 				context.AddIssue(BuildIssueSeverity::Error, "",
@@ -620,6 +621,10 @@ namespace Shalltear {
 								 "the package was written but its build report was not: '" + reportPath + "'");
 			}
 
+			if (desc.textureFamily != TextureFamily::Desktop) {
+				context.Log(std::format("imported {} texture(s) for mobile in {:.1f} s (cache hits included)", report.familyAssets,
+										static_cast<f64>(report.familyMicros) / 1.0e6));
+			}
 			context.Log(std::format("cooked {} asset(s) of {} into Data/Content.slpak ({} byte(s), {} not reached)",
 									closure.assets.size(), candidates, package.size(),
 									candidates > closure.assets.size() ? candidates - closure.assets.size() : 0));

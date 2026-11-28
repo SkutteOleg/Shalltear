@@ -9,6 +9,14 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+/// <summary>Formats stored by an import (BC on desktop, ASTC/E5B9G9R9 on mobile).</summary>
+public enum TextureFamily : byte {
+	/// <summary>BC formats.</summary>
+	Desktop = 0,
+	/// <summary>ASTC 4x4 + E5B9G9R9.</summary>
+	Mobile = 1,
+}
+
 public enum TextureFilter : byte {
 	Point = 0,
 	Bilinear = 1,

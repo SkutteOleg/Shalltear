@@ -167,6 +167,21 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "RHITextureDimension" }],
 			"csharp": { "member": "SetDimension", "kind": "method" }
+		},
+		{
+			"id": "GetSwizzle",
+			"cpp": "self->swizzle",
+			"returns": "RHITextureSwizzle",
+			"params": [],
+			"csharp": { "member": "Swizzle", "kind": "getter" },
+			"doc": "Channel mapping of the view."
+		},
+		{
+			"id": "SetSwizzle",
+			"cpp": "self->swizzle = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "RHITextureSwizzle" }],
+			"csharp": { "member": "Swizzle", "kind": "setter" }
 		}
 	]
 }

@@ -1,6 +1,9 @@
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 
+#include "Asset/ImportFamily.h"
+
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Math/HalfFloat.h"
 #include "Shalltear/Core/Math/MathUtil.h"
@@ -25,6 +28,50 @@ namespace Shalltear {
 		constexpr i32 MAX_DERIVED_CUBE_FACE_SIZE = 256;
 		constexpr i32 MIN_CUBE_FACE_SIZE = 16;
 		constexpr i32 MAX_CUBE_FACE_SIZE = 2048;
+
+		struct CompressedFormatRow {
+			TextureFamily family;
+			bool hdr;
+			bool normal;
+			bool sRGB;
+			RHI::Format format;
+		};
+
+		constexpr CompressedFormatRow CompressedFormats[] = {
+			{TextureFamily::Desktop, true, false, false, RHI::Format::BC6HUFloat},
+			{TextureFamily::Desktop, false, true, false, RHI::Format::BC5Unorm},
+			{TextureFamily::Desktop, false, false, true, RHI::Format::BC7SRGB},
+			{TextureFamily::Desktop, false, false, false, RHI::Format::BC7Unorm},
+			{TextureFamily::Mobile, true, false, false, RHI::Format::E5B9G9R9UFloat},
+			{TextureFamily::Mobile, false, true, false, RHI::Format::ASTC4x4Unorm},
+			{TextureFamily::Mobile, false, false, true, RHI::Format::ASTC4x4SRGB},
+			{TextureFamily::Mobile, false, false, false, RHI::Format::ASTC4x4Unorm},
+		};
+
+		RHI::Format CompressedFormat(TextureFamily family, bool hdr, bool normal, bool sRGB) {
+			for (const CompressedFormatRow& row : CompressedFormats) {
+				if (row.family == family && row.hdr == hdr && row.normal == (normal && !hdr) && row.sRGB == (sRGB && !normal && !hdr)) {
+					return row.format;
+				}
+			}
+			return RHI::Format::Unknown;
+		}
+
+		const char* FormatLabel(RHI::Format format) {
+			switch (format) {
+			case RHI::Format::BC6HUFloat:
+				return "BC6H";
+			case RHI::Format::BC5Unorm:
+				return "BC5";
+			case RHI::Format::E5B9G9R9UFloat:
+				return "E5B9G9R9";
+			case RHI::Format::ASTC4x4Unorm:
+			case RHI::Format::ASTC4x4SRGB:
+				return "ASTC 4x4";
+			default:
+				return "BC7";
+			}
+		}
 
 		i32 PowerOfTwoFloor(i32 value) {
 			i32 result = 1;
@@ -182,7 +229,8 @@ namespace Shalltear {
 		if ((!hdr && !ldr) || GetDimension() == RHI::TextureDimension::Texture3D) {
 			return true;
 		}
-		if (size.x % 4 != 0 || size.y % 4 != 0) {
+		const bool packed = hdr && AssetInternal::GetImportTextureFamily() == TextureFamily::Mobile;
+		if (!packed && (size.x % 4 != 0 || size.y % 4 != 0)) {
 			SLT_LOG_WARN("Graphics", "TextureAsset: '{}' is {}x{} (not a whole number of 4x4 blocks). Imported uncompressed",
 						 sourcePath.ToString(), size.x, size.y);
 			return true;
@@ -190,12 +238,11 @@ namespace Shalltear {
 
 		const bool normal = !hdr && settings.type == TextureType::NormalMap;
 		const bool sRGB = format == RHI::Format::RGBA8SRGB;
-		const RHI::Format target =
-			hdr ? RHI::Format::BC6HUFloat : (normal ? RHI::Format::BC5Unorm : (sRGB ? RHI::Format::BC7SRGB : RHI::Format::BC7Unorm));
+		const RHI::Format target = CompressedFormat(AssetInternal::GetImportTextureFamily(), hdr, normal, sRGB);
 		const TextureCodec* codec = TextureCodecs::Find(target);
 		if (!codec) {
 			SLT_LOG_ERROR("Graphics", "TextureAsset: '{}' compresses to {} and no encoders for it registered", sourcePath.ToString(),
-						  hdr ? "BC6H" : (normal ? "BC5" : "BC7"));
+						  FormatLabel(target));
 			return false;
 		}
 

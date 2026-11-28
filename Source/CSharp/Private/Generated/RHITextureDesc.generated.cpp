@@ -189,6 +189,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHITextureDescGetSwizzle(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::TextureDesc* const self = reinterpret_cast<::Shalltear::RHI::TextureDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->swizzle)));
+			});
+		}
+
+		int32_t RHITextureDescSetSwizzle(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::TextureDesc* const self = reinterpret_cast<::Shalltear::RHI::TextureDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::TextureSwizzle value = static_cast<::Shalltear::RHI::TextureSwizzle>(static_cast<uint8_t>(arguments[1]));
+				self->swizzle = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillRHITextureDescBindings(SltBindings& table) {
@@ -215,6 +230,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiTextureDescTryGetDimension = &RHITextureDescTryGetDimension;
 		table.rhiTextureDescClearDimension = &RHITextureDescClearDimension;
 		table.rhiTextureDescSetDimension = &RHITextureDescSetDimension;
+		table.rhiTextureDescGetSwizzle = &RHITextureDescGetSwizzle;
+		table.rhiTextureDescSetSwizzle = &RHITextureDescSetSwizzle;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

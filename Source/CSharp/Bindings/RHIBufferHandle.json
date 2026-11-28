@@ -198,6 +198,16 @@
 			]
 		},
 		{
+			"name": "RHITextureSwizzle",
+			"cpp": "::Shalltear::RHI::TextureSwizzle",
+			"underlying": "u8",
+			"doc": "Channel mapping of a texture view.",
+			"values": [
+				{ "name": "Identity", "value": 0, "doc": "As stored." },
+				{ "name": "GreenFromAlpha", "value": 1, "doc": "Mobile normal map (x in RGB, y in alpha) read as x/y." }
+			]
+		},
+		{
 			"name": "RHITextureDimension",
 			"cpp": "::Shalltear::RHI::TextureDimension",
 			"underlying": "u8",

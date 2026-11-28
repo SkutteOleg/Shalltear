@@ -373,6 +373,12 @@ namespace Shalltear::RHI {
 		return "2D";
 	}
 
+	enum class TextureSwizzle : u8 {
+		Identity = 0,
+		// mobile normal map (x in RGB, y in alpha) read as x/y
+		GreenFromAlpha,
+	};
+
 	struct TextureDesc {
 		Vec2I size{};
 		Format format = Format::Unknown;
@@ -385,6 +391,7 @@ namespace Shalltear::RHI {
 		bool cubeArray = false;
 		u32 depth = 1;
 		std::optional<TextureDimension> dimension;
+		TextureSwizzle swizzle = TextureSwizzle::Identity;
 	};
 
 	inline TextureDimension ResolveTextureDimension(const TextureDesc& desc) {

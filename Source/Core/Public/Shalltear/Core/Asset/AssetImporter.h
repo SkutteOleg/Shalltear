@@ -40,6 +40,8 @@ namespace Shalltear {
 
 		virtual StringHash GetAssetType() const = 0;
 
+		virtual bool DependsOnTextureFamily() const { return false; }
+
 		// AssetDatabase owns the returned pointer
 		virtual Asset* Import(const Path& sourcePath) = 0;
 

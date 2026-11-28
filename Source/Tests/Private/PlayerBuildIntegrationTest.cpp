@@ -1443,6 +1443,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoImportPipeline) {
 	constexpr const char* PREFAB_MARKER = "has shear (importing its closest TRS)";
 	constexpr const char* PRIMITIVE_MARKER = "PrimitiveMeshImporter: '{}' has unknown shape '{}'";
 	constexpr const char* UFBX_MARKER = "Kaydara FBX Binary";
+	constexpr const char* ASTC_MARKER = "ASTC 4x4 sRGB";
 	constexpr const char* PIPELINE_ID = "dev.shalltear.importpipeline";
 
 	std::filesystem::path project = _root / "ToolStripProject";
@@ -1483,6 +1484,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoImportPipeline) {
 	EXPECT_EQ(bytes.find(PREFAB_MARKER), str::npos);
 	EXPECT_EQ(bytes.find(PRIMITIVE_MARKER), str::npos);
 	EXPECT_EQ(bytes.find(UFBX_MARKER), str::npos);
+	EXPECT_EQ(bytes.find(ASTC_MARKER), str::npos);
 
 	for (const char* typeName : {"TextureAsset", "UIDocumentAsset", "StyleSheetAsset", "MeshAsset", "PrefabAsset"}) {
 		EXPECT_NE(bytes.find(typeName), str::npos) << typeName;

@@ -305,7 +305,7 @@ public static unsafe partial class PakFormat {
 	public const uint PAK_HEADER_SIZE = 4096;
 	public const uint PAK_SECTOR_SIZE = 4096;
 	public const uint PAK_DEFAULT_PAGE_SIZE = 131072;
-	public const ushort PAK_RECORD_VERSION = 11;
+	public const ushort PAK_RECORD_VERSION = 12;
 	public const uint PAK_NO_REGION = 4294967295;
 	public const uint PAK_INVALID_INDEX = 4294967294;
 	public const uint PAK_SECT = 1413694803;

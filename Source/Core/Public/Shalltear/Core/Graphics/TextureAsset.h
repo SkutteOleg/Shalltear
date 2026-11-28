@@ -134,6 +134,7 @@ namespace Shalltear {
 	class SHALLTEAR_CORE_API TextureAssetImporter : public IAssetImporter {
 	public:
 		StringHash GetAssetType() const override { return StringHash("TextureAsset"); }
+		bool DependsOnTextureFamily() const override { return true; }
 		Asset* Import(const Path& sourcePath) override;
 		Asset* ImportWithSettings(const Path& sourcePath, const Path& virtualPath, const JSONValue& settings) override;
 		Asset* ImportWithSettings(const Path& sourcePath, const Path& virtualPath, const JSONValue& settings, AssetImportContext& context) override;

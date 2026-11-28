@@ -74,7 +74,7 @@ namespace Shalltear {
 	namespace {
 
 		bool CarriesMipChain(const TextureAsset& asset) {
-			return asset.isCube || RHI::IsBlockCompressed(asset.format);
+			return asset.isCube || TextureCodecs::DecodedFormat(asset.format) != RHI::Format::Unknown;
 		}
 
 		u32 DeviceMipLevels(const TextureAsset& asset) {
@@ -141,6 +141,9 @@ namespace Shalltear {
 		desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
 		desc.mipLevels = mipLevels;
 		desc.debugName = virtualPath.c_str();
+		if (settings.type == TextureType::NormalMap && RHI::IsASTC(format)) {
+			desc.swizzle = RHI::TextureSwizzle::GreenFromAlpha;
+		}
 		if (isCube) {
 			desc.arrayLayers = GraphicsInternal::CUBE_FACE_COUNT;
 			desc.cube = true;
@@ -208,6 +211,7 @@ namespace Shalltear {
 		descriptor.Write(settings.pixelsPerUnit);
 		descriptor.Write(static_cast<u8>(isCube ? 1 : 0));
 		descriptor.Write(static_cast<u8>(settings.convolveIBL ? 1 : 0));
+		descriptor.Write(static_cast<u8>(settings.type));
 		descriptor.Write(storedMipLevels);
 		descriptor.Write(static_cast<u32>(irradianceSH.size()));
 		for (const Vec3& coefficient : irradianceSH) {
@@ -252,10 +256,12 @@ namespace Shalltear {
 		descriptor.Read(pixelsPerUnit);
 		u8 cube = 0;
 		u8 convolve = 0;
+		u8 type = 0;
 		u32 storedMips = 1;
 		u32 shCount = 0;
 		descriptor.Read(cube);
 		descriptor.Read(convolve);
+		descriptor.Read(type);
 		descriptor.Read(storedMips);
 		descriptor.Read(shCount);
 		irradianceSH.clear();
@@ -294,6 +300,10 @@ namespace Shalltear {
 			SLT_LOG_ERROR("Graphics", "TextureAsset: cooked record has invalid format {} at {}x{}", readFormat, width, height);
 			return false;
 		}
+		if (type > static_cast<u8>(TextureType::NormalMap)) {
+			SLT_LOG_ERROR("Graphics", "TextureAsset: cooked record has invalid texture type {}", type);
+			return false;
+		}
 		size = Vec2I(width, height);
 		format = static_cast<RHI::Format>(readFormat);
 		settings.sRGB = sRGB != 0;
@@ -317,8 +327,8 @@ namespace Shalltear {
 		}
 		slices = readSlices;
 		storedMipLevels = Math::Max(storedMips, 1u);
-		settings.compression = RHI::IsBlockCompressed(format) ? TextureCompression::HighQuality : TextureCompression::None;
-		settings.type = format == RHI::Format::BC5Unorm ? TextureType::NormalMap : TextureType::Default;
+		settings.compression = TextureCodecs::DecodedFormat(format) != RHI::Format::Unknown ? TextureCompression::HighQuality : TextureCompression::None;
+		settings.type = static_cast<TextureType>(type);
 		if (pixels.size() != ExpectedPayloadBytes()) {
 			SLT_LOG_ERROR("Graphics", "TextureAsset: cooked record holds {} bytes where {}x{}, {} slices and {} levels need {}", pixels.size(), size.x,
 						  size.y, slices, storedMipLevels, ExpectedPayloadBytes());

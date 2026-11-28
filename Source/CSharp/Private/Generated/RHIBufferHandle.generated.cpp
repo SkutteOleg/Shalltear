@@ -122,6 +122,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::ShaderStage::Pixel) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::ShaderStage::Compute) == 4);
 
+	static_assert(sizeof(::Shalltear::RHI::TextureSwizzle) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::TextureSwizzle::Identity) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::RHI::TextureSwizzle::GreenFromAlpha) == 1);
+
 	static_assert(sizeof(::Shalltear::RHI::TextureDimension) == sizeof(uint8_t));
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::TextureDimension::Texture2D) == 0);
 	static_assert(static_cast<int64_t>(::Shalltear::RHI::TextureDimension::Texture2DArray) == 1);
