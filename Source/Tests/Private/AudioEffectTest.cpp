@@ -30,8 +30,6 @@ namespace {
 
 	std::vector<f32> Constant(u32 frames, f32 value) { return std::vector<f32>(frames, value); }
 
-	constexpr u32 DENORMAL_BITS = 0x8000u | 0x0040u;
-
 	class ChainProbe final : public IAudioEffect {
 	public:
 		enum class Kind : u8 { Clip,
@@ -44,7 +42,7 @@ namespace {
 
 		void Process(AudioBlock& block, const AudioBlock* sidechain) [[clang::nonblocking]] override {
 			++processed;
-			mxcsr = __builtin_ia32_stmxcsr();
+			denormalsKept = KeepsDenormals();
 			sidechainHanded = sidechain != nullptr;
 			sidechainLoudest = 0.0f;
 			for (u32 channel = 0; sidechain && channel < sidechain->channels; ++channel) {
@@ -106,7 +104,7 @@ namespace {
 
 		u32 processed = 0;
 		f32 loudest = 0.0f;
-		u32 mxcsr = 0;
+		bool denormalsKept = true;
 		bool released = false;
 		bool sidechainHanded = false;
 		f32 sidechainLoudest = 0.0f;
@@ -315,9 +313,7 @@ TEST(AudioEffectChainTest, CommandsQueuedMidBlockWaitForNext) {
 }
 
 TEST(AudioEffectChainTest, EffectsFlushDenormalsRestoreMode) {
-	const u32 saved = __builtin_ia32_stmxcsr();
-	__builtin_ia32_ldmxcsr(saved & ~DENORMAL_BITS);
-	const u32 before = __builtin_ia32_stmxcsr();
+	ASSERT_TRUE(KeepsDenormals());
 	{
 		ChainProbe gain(ChainProbe::Kind::Gain, 1.0f);
 		OfflineMixer mixer(1);
@@ -327,10 +323,9 @@ TEST(AudioEffectChainTest, EffectsFlushDenormalsRestoreMode) {
 		ASSERT_TRUE(mixer.Push(OfflineMixer::Into(mixer.Play(0, source.Get()), bus)));
 		mixer.Render(BLOCK);
 		ASSERT_GT(gain.processed, 0u);
-		EXPECT_EQ(gain.mxcsr & DENORMAL_BITS, DENORMAL_BITS);
-		EXPECT_EQ(__builtin_ia32_stmxcsr(), before);
+		EXPECT_FALSE(gain.denormalsKept);
+		EXPECT_TRUE(KeepsDenormals());
 	}
-	__builtin_ia32_ldmxcsr(saved);
 }
 
 namespace {

@@ -8,6 +8,7 @@
 #include "AudioRenderer.h"
 
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <new>
 #include <vector>
@@ -16,6 +17,12 @@ namespace AudioTesting {
 
 	using namespace Shalltear;
 	using namespace Shalltear::AudioImpl;
+
+	inline bool KeepsDenormals() [[clang::nonblocking]] {
+		volatile f32 smallest = std::numeric_limits<f32>::min();
+		volatile f32 half = 0.5f;
+		return smallest * half != 0.0f;
+	}
 
 	class BusBlock {
 	public:

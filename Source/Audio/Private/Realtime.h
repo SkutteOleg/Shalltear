@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioVoiceInternals.h"
+#include "Platform/FloatEnvironment.h"
 
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Time.h"
@@ -32,15 +33,10 @@ namespace Shalltear {
 			}
 
 			struct DenormalsFlushed {
-				DenormalsFlushed() [[clang::nonblocking]] : _saved(__builtin_ia32_stmxcsr()) {
-					__builtin_ia32_ldmxcsr(_saved | FLUSH_TO_ZERO | DENORMALS_ARE_ZERO);
-				}
-				~DenormalsFlushed() [[clang::nonblocking]] { __builtin_ia32_ldmxcsr(_saved); }
+				DenormalsFlushed() [[clang::nonblocking]] : _saved(FloatEnvironment::FlushDenormals()) {}
+				~DenormalsFlushed() [[clang::nonblocking]] { FloatEnvironment::Restore(_saved); }
 				DenormalsFlushed(const DenormalsFlushed&) = delete;
 				DenormalsFlushed& operator=(const DenormalsFlushed&) = delete;
-
-				static constexpr u32 FLUSH_TO_ZERO = 0x8000u;
-				static constexpr u32 DENORMALS_ARE_ZERO = 0x0040u;
 			private:
 				u32 _saved;
 			};

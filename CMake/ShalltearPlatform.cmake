@@ -17,6 +17,14 @@ else()
 	message(FATAL_ERROR "Shalltear: no platform sources for ${CMAKE_SYSTEM_NAME}.")
 endif()
 
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+	list(APPEND SHALLTEAR_PLATFORM_FAMILIES X64)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+	list(APPEND SHALLTEAR_PLATFORM_FAMILIES ARM64)
+else()
+	message(FATAL_ERROR "Shalltear: no platform sources for the ${CMAKE_SYSTEM_PROCESSOR} processor.")
+endif()
+
 # sources under Private/Platform/<family>/ built only for that family
 function(shalltear_select_platform_sources LIST_VAR)
 	set(kept "")

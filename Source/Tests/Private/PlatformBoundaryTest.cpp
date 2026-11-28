@@ -20,6 +20,8 @@ namespace {
 		"__ANDROID__",
 		"__MINGW32__",
 		"SLT_PLATFORM_",
+		"__builtin_ia32_",
+		"__builtin_arm_",
 	};
 
 	constexpr std::string_view SystemHeaders[] = {
@@ -39,6 +41,8 @@ namespace {
 		"<X11/",
 		"<wayland-",
 		"<xkbcommon/",
+		"<immintrin.h>",
+		"<arm_neon.h>",
 	};
 
 	constexpr std::string_view DeclaringFiles[] = {
@@ -186,6 +190,7 @@ TEST(PlatformBoundaryTest, MatcherFindsMacrosAndHeaders) {
 	EXPECT_TRUE(NamesPlatform("#if defined(_WIN32)"));
 	EXPECT_TRUE(NamesPlatform("#ifdef SLT_PLATFORM_LINUX"));
 	EXPECT_TRUE(NamesPlatform("#include <sys/stat.h>"));
+	EXPECT_TRUE(NamesPlatform("_saved(__builtin_ia32_stmxcsr())"));
 	EXPECT_FALSE(NamesPlatform("MemTag::Platform + SHALLTEAR_WIN32X"));
 	EXPECT_FALSE(NamesPlatform("#include <filesystem>"));
 
@@ -198,6 +203,7 @@ TEST(PlatformBoundaryTest, FamilyDirectoryIsRecognized) {
 	EXPECT_TRUE(IsPlatformFamilyFile("Core/Private/Platform/Windows/WindowsClock.cpp"));
 	EXPECT_TRUE(IsPlatformFamilyFile("Editor/Private/Platform/Linux/Window/X11/X11Window.cpp"));
 	EXPECT_TRUE(IsPlatformFamilyFile("Tests/Private/Platform/Windows/WindowsTestPlatform.cpp"));
+	EXPECT_TRUE(IsPlatformFamilyFile("Audio/Private/Platform/X64/X64FloatEnvironment.cpp"));
 	EXPECT_FALSE(IsPlatformFamilyFile("Core/Private/Platform/Clock.h"));
 	EXPECT_FALSE(IsPlatformFamilyFile("Core/Private/Time.cpp"));
 }
