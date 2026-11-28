@@ -35,30 +35,19 @@
 
 #include <cstring>
 #include <exception>
-#include <filesystem>
 
 namespace Shalltear {
 
 	namespace {
 
 		void MountEngineAssets() {
-			namespace fs = std::filesystem;
-			std::error_code ec;
-			fs::path probe = fs::current_path(ec);
-			for (int depth = 0; depth < 6 && !probe.empty(); ++depth) {
-				fs::path candidate = probe / "EngineAssets";
-				if (fs::is_directory(candidate, ec)) {
-					FileSystem::Mount("engine", Path(candidate.generic_string()));
-					SLT_LOG_INFO("Editor", "engine:// -> {}", candidate.generic_string());
-					return;
-				}
-				fs::path parent = probe.parent_path();
-				if (parent == probe) {
-					break;
-				}
-				probe = parent;
+			const str folder = FindEngineAssets();
+			if (folder.empty()) {
+				SLT_LOG_WARN("Editor", "EngineAssets directory not found. Engine:// is unmounted (built-in shaders unavailable)");
+				return;
 			}
-			SLT_LOG_WARN("Editor", "EngineAssets directory not found. Engine:// is unmounted (built-in shaders unavailable)");
+			FileSystem::Mount("engine", Path(folder));
+			SLT_LOG_INFO("Editor", "engine:// -> {}", folder);
 		}
 
 		bool WantsConsole(int argc, char* argv[]) {

@@ -1243,3 +1243,19 @@ TEST(BatchBuildOptionsTest, CompileAloneIsABatchRun) {
 	ASSERT_EQ(both.profiles.size(), 1u);
 	EXPECT_EQ(both.profiles[0], "Phone");
 }
+
+TEST(EngineAssetsProbeTest, WorkingFolderFirstThenExecutableFolder) {
+	const fs::path root =
+		fs::temp_directory_path() / ("shalltear_engineassets_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path working = root / "Elsewhere" / "a" / "b" / "c" / "d" / "e" / "Project";
+	fs::create_directories(working);
+	fs::create_directories(root / "Install" / "bin");
+	fs::create_directories(root / "Install" / "EngineAssets");
+	const str fallback = FindEngineAssets(working.generic_string(), (root / "Install" / "bin").generic_string());
+	fs::create_directories(root / "Elsewhere" / "a" / "b" / "EngineAssets");
+	const str first = FindEngineAssets(working.generic_string(), (root / "Install" / "bin").generic_string());
+	std::error_code ec;
+	fs::remove_all(root, ec);
+	EXPECT_EQ(fallback, (root / "Install" / "EngineAssets").generic_string());
+	EXPECT_EQ(first, (root / "Elsewhere" / "a" / "b" / "EngineAssets").generic_string());
+}

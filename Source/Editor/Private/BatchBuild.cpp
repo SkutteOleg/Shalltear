@@ -38,15 +38,12 @@ namespace Shalltear {
 
 		ModuleHandle _gameModule;
 
-		// must match EntryPoint's probe
-		bool MountEngineAssets() {
+		fs::path FindAbove(fs::path probe) {
 			std::error_code ec;
-			fs::path probe = fs::current_path(ec);
 			for (int depth = 0; depth < 6 && !probe.empty(); ++depth) {
 				fs::path candidate = probe / "EngineAssets";
 				if (fs::is_directory(candidate, ec)) {
-					FileSystem::Mount("engine", Path(candidate.generic_string()));
-					return true;
+					return candidate;
 				}
 				fs::path parent = probe.parent_path();
 				if (parent == probe) {
@@ -54,7 +51,16 @@ namespace Shalltear {
 				}
 				probe = parent;
 			}
-			return false;
+			return {};
+		}
+
+		bool MountEngineAssets() {
+			const str folder = FindEngineAssets();
+			if (folder.empty()) {
+				return false;
+			}
+			FileSystem::Mount("engine", Path(folder));
+			return true;
 		}
 
 		const char* OutcomeWord(BuildOutcome outcome) {
@@ -142,6 +148,22 @@ namespace Shalltear {
 		}
 
 	} // anonymous namespace
+
+	str FindEngineAssets(const str& workingFolder, const str& executableFolder) {
+		for (const str& start : {workingFolder, executableFolder}) {
+			const fs::path found = start.empty() ? fs::path() : FindAbove(fs::path(start));
+			if (!found.empty()) {
+				return found.generic_string();
+			}
+		}
+		return {};
+	}
+
+	str FindEngineAssets() {
+		std::error_code ec;
+		const fs::path working = fs::current_path(ec);
+		return FindEngineAssets(working.generic_string(), fs::path(FileSystem::GetExecutablePath().ToString()).parent_path().generic_string());
+	}
 
 	const void* GetBatchModuleBase() {
 		return ModuleSystem::IsLoaded(_gameModule) ? ModuleSystem::GetNativeHandle(_gameModule) : nullptr;

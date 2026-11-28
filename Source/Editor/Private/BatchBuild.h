@@ -24,6 +24,9 @@ namespace Shalltear {
 
 	SHALLTEAR_EDITOR_API BatchBuildOptions ParseBatchBuildOptions(int argc, char* argv[]);
 
+	SHALLTEAR_EDITOR_API str FindEngineAssets(const str& workingFolder, const str& executableFolder);
+	str FindEngineAssets();
+
 	int RunBatchBuild(const BatchBuildOptions& options);
 
 	const void* GetBatchModuleBase();
