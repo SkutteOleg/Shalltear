@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <thread>
 
 using namespace Shalltear;
 
@@ -268,6 +269,58 @@ TEST_F(BuildPipelineFixture, StateReportsStepNOfM) {
 	EXPECT_EQ(label, std::format("step 2 of {}: {}", steps.size(), held));
 	EXPECT_EQ(pipeline.GetState(), BuildState::Succeeded);
 	EXPECT_EQ(ran.size() + 1, steps.size());
+}
+
+TEST_F(BuildPipelineFixture, StepRunsCommandsInTurn) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no child processes on this platform";
+	}
+	FakeTarget target("Fake");
+	target.sdkRoot = _sdk.generic_string();
+	BuildTargetRegistry::Register(&target);
+	WriteScene("Assets/Scenes/Main.scene");
+	WriteProfile("Default", "Fake", {"Assets/Scenes/Main.scene"});
+
+	Vector<str> ran;
+	Vector<BuildStepDesc> steps = NeuterEveryStep(ran);
+	ASSERT_GE(steps.size(), 2u);
+	const str tool = QuoteCommandArgument((fs::path(FileSystem::GetExecutablePath().ToString()).parent_path() / ("ShalltearToolStandIn" SLT_TEST_EXE_SUFFIX)).generic_string());
+	const fs::path receipt = _root / "receipt.txt";
+	u32 finished = 0;
+	BuildStepRegistry::Register(steps[1].name, steps[1].phase, [&finished, tool, receipt](BuildContext& context) {
+		if (context.HasCommand()) {
+			i32 exitCode = -1;
+			if (!context.TryFinishCommand(exitCode)) {
+				return BuildStepStatus::Running;
+			}
+			if (exitCode != 0) {
+				return BuildStepStatus::Failed;
+			}
+			++finished;
+		}
+		if (finished == 2) {
+			return BuildStepStatus::Succeeded;
+		}
+		const ChildVariable variables[] = {{"SLT_TEST_STAND_IN_RECEIPT", receipt.generic_string()}};
+		return context.StartCommand(tool + std::format(" call{}", finished + 1), context.projectRoot, variables) ? BuildStepStatus::Running
+																												 : BuildStepStatus::Failed;
+	});
+
+	BuildPipeline pipeline;
+	BuildRequest request;
+	request.projectPath = Root();
+	request.profiles.push_back("Default");
+	str refusal;
+	ASSERT_TRUE(pipeline.Request(request, refusal)) << refusal;
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+	while (pipeline.IsBusy() && std::chrono::steady_clock::now() < deadline) {
+		pipeline.PumpMainThread();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+
+	EXPECT_EQ(pipeline.GetState(), BuildState::Succeeded);
+	EXPECT_EQ(finished, 2u);
+	EXPECT_EQ(ReadFileText(receipt), "RUN call1\nEND\nRUN call2\nEND\n");
 }
 
 TEST_F(BuildPipelineFixture, FailingStepAbortsProfileAndNotSiblings) {

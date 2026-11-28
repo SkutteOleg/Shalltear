@@ -45,6 +45,7 @@ namespace Shalltear {
 			u32 failedRebuilds = 0;
 			bool console = false;
 			bool deviceReport = false;
+			bool logFile = false;
 			ScreenLaunch screen;
 		};
 
@@ -59,6 +60,8 @@ namespace Shalltear {
 					options.console = true;
 				} else if (std::strcmp(argv[i], "--device-report") == 0) {
 					options.deviceReport = true;
+				} else if (std::strcmp(argv[i], "--log-file") == 0) {
+					options.logFile = true;
 				} else if (std::strcmp(argv[i], "--lose-device") == 0 && i + 1 < argc) {
 					options.loseDeviceFrame = number(argv[++i]);
 				} else if (std::strcmp(argv[i], "--fail-rebuilds") == 0 && i + 1 < argc) {
@@ -144,6 +147,9 @@ namespace Shalltear {
 		if (!manifest.productName.empty() && !userData.ToString().empty()) {
 			paths.userProject = userData / manifest.productName / "Settings.ini";
 			RenderSystem::SetPipelineCacheFile(userData / manifest.productName / "PipelineCache.bin");
+			if (options.logFile) {
+				LogManager::AddSink(std::make_shared<FileSink>((userData / manifest.productName / "Logs" / "Engine.log").ToString()));
+			}
 		} else {
 			SLT_LOG_WARN("Player", "this build has no product name (player preferences can't be saved)");
 		}

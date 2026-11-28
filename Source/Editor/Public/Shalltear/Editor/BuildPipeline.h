@@ -5,10 +5,12 @@
 
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/EditorAPI.h"
 
 #include <functional>
+#include <span>
 #include <string_view>
 
 namespace Shalltear {
@@ -74,6 +76,9 @@ namespace Shalltear {
 
 		Vector<str> defines;
 
+		// NAME=VALUE, passed to configure as -D
+		Vector<str> configureDefinitions;
+
 		str configuration;
 
 		u32 buildNumber = 0;
@@ -82,6 +87,8 @@ namespace Shalltear {
 		str version;
 
 		str bootManifest;
+
+		str artifactPath;
 
 		// staged beside executable, found beside SDK/editor
 		Vector<str> runtimeFiles;
@@ -99,6 +106,7 @@ namespace Shalltear {
 		bool IsCancelRequested() const;
 
 		bool StartCommand(const str& commandLine, const str& workingDirectory);
+		bool StartCommand(const str& commandLine, const str& workingDirectory, std::span<const ChildVariable> variables);
 		bool HasCommand() const;
 
 		bool TryFinishCommand(i32& outExitCode);

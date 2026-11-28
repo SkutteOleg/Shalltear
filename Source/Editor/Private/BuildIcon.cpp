@@ -275,29 +275,52 @@ namespace Shalltear::BuildIcon {
 		}
 	}
 
-	BuildStepStatus Step(BuildContext& context) {
-		context.executableIconFile.clear();
-		context.windowIconDocument.clear();
+	bool HasIcon(const BuildContext& context) {
 		const ResolvedSetting* setting = context.profile ? context.profile->Find(Key) : nullptr;
-		if (!setting || setting->value.empty() ||
-			(context.executableIconSizes.empty() && context.windowIconSizes.empty())) {
-			return BuildStepStatus::Succeeded;
-		}
-		const str& value = setting->value;
-		const str path = Path(value).IsAbsolute() ? value : context.projectRoot + "/" + value;
+		return setting && !setting->value.empty();
+	}
 
-		TextureAsset source;
+	bool LoadSource(BuildContext& context, u32 largest, TextureAsset& source) {
+		const str value = context.profile->Find(Key)->value;
+		const str path = Path(value).IsAbsolute() ? value : context.projectRoot + "/" + value;
 		source.settings.generateMips = false;
 		source.settings.shape = TextureShape::Texture2D;
 		source.settings.compression = TextureCompression::None;
 		if (!source.Import(Path(path)) || source.size.x <= 0 || source.size.y <= 0) {
 			context.AddIssue(BuildIssueSeverity::Error, Key, "couldn't read '" + value + "' as an image. Use a PNG/JPG/TGA/BMP file");
-			return BuildStepStatus::Failed;
+			return false;
 		}
 		if (source.format != RHI::Format::RGBA8SRGB && source.format != RHI::Format::RGBA8Unorm) {
 			context.AddIssue(BuildIssueSeverity::Error, Key, "'" + value + "' is an HDR image. Use an 8 bit PNG");
-			return BuildStepStatus::Failed;
+			return false;
 		}
+		const u32 edge = static_cast<u32>(std::max(source.size.x, source.size.y));
+		if (edge < largest) {
+			context.AddIssue(BuildIssueSeverity::Warning, Key,
+							 std::format("'{}' is {}x{} (scaled up to {}x{}). Use {}x{} or larger", value, source.size.x,
+										 source.size.y, largest, largest, largest, largest));
+		}
+		return true;
+	}
+
+	void Fit(const TextureAsset& source, u32 canvas, u32 content, Vector<u8>& outRGBA) {
+		SquareImage fitted;
+		Resample({source.pixels.data(), source.pixels.size()}, source.size, content, fitted);
+		outRGBA.assign(static_cast<size_t>(canvas) * canvas * 4, 0);
+		const u32 offset = (canvas - content) / 2;
+		for (u32 y = 0; y < content; ++y) {
+			std::memcpy(outRGBA.data() + ((static_cast<size_t>(offset) + y) * canvas + offset) * 4,
+						fitted.rgba.data() + static_cast<size_t>(y) * content * 4, static_cast<size_t>(content) * 4);
+		}
+	}
+
+	BuildStepStatus Step(BuildContext& context) {
+		context.executableIconFile.clear();
+		context.windowIconDocument.clear();
+		if (!HasIcon(context) || (context.executableIconSizes.empty() && context.windowIconSizes.empty())) {
+			return BuildStepStatus::Succeeded;
+		}
+		const str value = context.profile->Find(Key)->value;
 
 		u32 largest = 0;
 		for (const Vector<u32>* sizes : {&context.executableIconSizes, &context.windowIconSizes}) {
@@ -305,11 +328,9 @@ namespace Shalltear::BuildIcon {
 				largest = std::max(largest, size);
 			}
 		}
-		const u32 edge = static_cast<u32>(std::max(source.size.x, source.size.y));
-		if (edge < largest) {
-			context.AddIssue(BuildIssueSeverity::Warning, Key,
-							 std::format("'{}' is {}x{} (scaled up to {}x{}). Use {}x{} or larger", value, source.size.x,
-										 source.size.y, largest, largest, largest, largest));
+		TextureAsset source;
+		if (!LoadSource(context, largest, source)) {
+			return BuildStepStatus::Failed;
 		}
 
 		Vector<SquareImage> images{GetMemoryResource(MemTag::Editor)};

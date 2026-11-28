@@ -11,6 +11,8 @@
 
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
+#include "Android/AndroidManifest.h"
+#include "Android/AndroidSteps.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -70,23 +72,6 @@ namespace Shalltear {
 		str RawSetting(const ResolvedProfile& profile, std::string_view key) {
 			const ResolvedSetting* setting = profile.Find(key);
 			return setting ? setting->rawValue : str();
-		}
-
-		bool IsEnvironmentReference(std::string_view value) {
-			constexpr std::string_view PREFIX = "${ENV:";
-			if (value.size() <= PREFIX.size() + 1 || !value.starts_with(PREFIX) || value.back() != '}') {
-				return false;
-			}
-			const std::string_view name = value.substr(PREFIX.size(), value.size() - PREFIX.size() - 1);
-			if (!std::isalpha(static_cast<unsigned char>(name[0])) && name[0] != '_') {
-				return false;
-			}
-			for (char c : name) {
-				if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') {
-					return false;
-				}
-			}
-			return true;
 		}
 
 		str ProjectRelative(const str& projectPath, const str& path) {
@@ -207,6 +192,32 @@ namespace Shalltear {
 		return parts >= 2;
 	}
 
+	bool AndroidTarget::IsEnvironmentReference(std::string_view value) {
+		constexpr std::string_view PREFIX = "${ENV:";
+		if (value.size() <= PREFIX.size() + 1 || !value.starts_with(PREFIX) || value.back() != '}') {
+			return false;
+		}
+		const std::string_view name = value.substr(PREFIX.size(), value.size() - PREFIX.size() - 1);
+		if (!std::isalpha(static_cast<unsigned char>(name[0])) && name[0] != '_') {
+			return false;
+		}
+		for (char c : name) {
+			if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	str AndroidTarget::ExpandEnvironment(const str& raw) {
+		if (!IsEnvironmentReference(raw)) {
+			return raw;
+		}
+		const str name = raw.substr(6, raw.size() - 7);
+		const char* value = std::getenv(name.c_str());
+		return value ? str(value) : str();
+	}
+
 	str AndroidTarget::TripleFor(std::string_view architecture) {
 		const i32 api = AndroidTools::Locate().minAPI;
 		return std::format("{}-unknown-linux-android{}", architecture == AbiX64 ? "x86_64" : "aarch64", api > 0 ? std::format("{}", api) : str());
@@ -287,6 +298,7 @@ namespace Shalltear {
 						   "write a symbols zip with the package (inside a bundle too)", "false"));
 		out.push_back(Desc("logFile", BuildSettingType::Bool, "Log File", "write Engine.log into the game's user data folder", "false"));
 		BuildIcon::DescribeSetting(out);
+		out.push_back(Desc("iconBackground", BuildSettingType::String, "Icon Background", "color behind the icon on a launcher (#RRGGBB, white when empty)"));
 	}
 
 	void AndroidTarget::Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const {
@@ -365,6 +377,15 @@ namespace Shalltear {
 			AddIssue(out, BuildIssueSeverity::Error, profile.name, "", "C# projects can't be built for Android yet.");
 		}
 
+		const str additions = Setting(profile, "manifestAdditions");
+		if (!additions.empty() && !fs::is_regular_file(fs::path(ProjectRelative(projectPath, additions)), ec)) {
+			AddIssue(out, BuildIssueSeverity::Error, profile.name, "manifestAdditions", std::format("manifest additions '{}' were not found.", additions));
+		}
+		const str background = Setting(profile, "iconBackground");
+		if (!background.empty() && !AndroidManifest::IsColor(background)) {
+			AddIssue(out, BuildIssueSeverity::Error, profile.name, "iconBackground", std::format("'{}' isn't a color. Write #RRGGBB.", background));
+		}
+
 		BuildIcon::Validate(projectPath, profile, out);
 	}
 
@@ -380,63 +401,22 @@ namespace Shalltear {
 		context.windowedSubsystem = true;
 		context.defines.push_back("SLT_PLAYER");
 		context.windowIconSizes.clear();
+		context.configureDefinitions.push_back("SHALLTEAR_ANDROID_ABI=" + architecture);
+		const AndroidTools tools = AndroidTools::Locate();
+		if (!tools.root.empty()) {
+			context.configureDefinitions.push_back("SHALLTEAR_ANDROID_TOOLS=" + tools.root);
+		}
+		const bool bundle = context.profile && Setting(*context.profile, "packageFormat", "APK") == "AAB";
+		context.artifactPath = context.stagingDir + "/" + context.executableName + (bundle ? ".aab" : ".apk");
+		context.stagingDir = context.intermediateDir + "/stage";
 	}
 
 	str AndroidTarget::GetLaunchCommand(const BuildContext&) const {
 		return {};
 	}
 
-	namespace {
-
-		str ExpandEnvironment(const str& raw) {
-			if (!IsEnvironmentReference(raw)) {
-				return raw;
-			}
-			const str name = raw.substr(6, raw.size() - 7);
-			const char* value = std::getenv(name.c_str());
-			return value ? str(value) : str();
-		}
-
-		BuildStepStatus AndroidValidateStep(BuildContext& context) {
-			const ResolvedProfile& profile = *context.profile;
-			const str raw = RawSetting(profile, "buildNumber");
-			const str expanded = ExpandEnvironment(raw);
-			if (raw != expanded && !expanded.empty()) {
-				const bool numeric = expanded.find_first_not_of("0123456789") == str::npos && expanded.size() <= 9;
-				const str packageName = AndroidTarget::ResolvePackageName(context.projectRoot, profile);
-				const u32 last = BuildProfileOps::GetLastVersionCode(context.projectRoot, packageName);
-				if (!numeric) {
-					context.AddIssue(BuildIssueSeverity::Error, "buildNumber", std::format("'{}' isn't a whole number for a version code.", expanded));
-					return BuildStepStatus::Failed;
-				}
-				const u32 code = static_cast<u32>(std::stoul(expanded));
-				if (last > 0 && code <= last) {
-					context.AddIssue(BuildIssueSeverity::Error, "buildNumber",
-									 std::format("version code {} isn't above {} (last build of {}). Raise buildNumber.", code, last, packageName));
-					return BuildStepStatus::Failed;
-				}
-			}
-			if (Setting(profile, "packageFormat", "APK") == "AAB") {
-				std::error_code ec;
-				const AndroidTools tools = AndroidTools::Locate();
-				if (!fs::is_regular_file(fs::path(tools.bundletool), ec)) {
-					context.AddIssue(BuildIssueSeverity::Error, "packageFormat", std::format("Android tools are missing: bundletool. {}", FetchFix));
-					return BuildStepStatus::Failed;
-				}
-			}
-			return BuildStepStatus::Succeeded;
-		}
-
-		BuildStepStatus AndroidPackageStep(BuildContext& context) {
-			context.AddIssue(BuildIssueSeverity::Error, "", "no Android packager in this build yet");
-			return BuildStepStatus::Failed;
-		}
-
-	} // anonymous namespace
-
 	void AndroidTarget::RegisterSteps() {
-		BuildStepRegistry::Register("android-validate", BuildPhase::Validate, &AndroidValidateStep, nullptr, Id);
-		BuildStepRegistry::Register("android-package", BuildPhase::Package, &AndroidPackageStep, nullptr, Id);
+		AndroidSteps::Register();
 	}
 
 } // namespace Shalltear

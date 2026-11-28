@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x108e696291b5a165ull
+#define SLT_EDITOR_LAYOUT_HASH 0xc5cc9a7cccf59809ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -193,6 +193,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildContextGetIssues)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextIsCancelRequested)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextStartCommand)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextStartCommandWithVariables)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextHasCommand)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextTryFinishCommand)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetProfile)(const uint64_t* arguments, uint64_t* results);
@@ -215,6 +216,8 @@ typedef struct SltEditorBindings {
 	int32_t (*buildContextSetExecutableName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetDefines)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetDefines)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextGetConfigureDefinitions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextSetConfigureDefinitions)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetConfiguration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetConfiguration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetBuildNumber)(const uint64_t* arguments, uint64_t* results);
@@ -227,6 +230,8 @@ typedef struct SltEditorBindings {
 	int32_t (*buildContextSetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetBootManifest)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetBootManifest)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextGetArtifactPath)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextSetArtifactPath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetRuntimeFiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetRuntimeFiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetExecutableIconSizes)(const uint64_t* arguments, uint64_t* results);

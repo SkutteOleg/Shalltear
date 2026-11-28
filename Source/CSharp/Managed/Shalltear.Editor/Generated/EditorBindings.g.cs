@@ -197,6 +197,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetIssues;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextIsCancelRequested;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextStartCommand;
+	public delegate* unmanaged<ulong*, ulong*, int> buildContextStartCommandWithVariables;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextHasCommand;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextTryFinishCommand;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetProfile;
@@ -219,6 +220,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetExecutableName;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetDefines;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetDefines;
+	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetConfigureDefinitions;
+	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetConfigureDefinitions;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetConfiguration;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetConfiguration;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetBuildNumber;
@@ -231,6 +234,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetVersion;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetBootManifest;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetBootManifest;
+	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetArtifactPath;
+	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetArtifactPath;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetRuntimeFiles;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextSetRuntimeFiles;
 	public delegate* unmanaged<ulong*, ulong*, int> buildContextGetExecutableIconSizes;
@@ -3355,7 +3360,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x108e696291b5a165;
+	internal const ulong LAYOUT_HASH = 0xc5cc9a7cccf59809;
 
 	internal static SltEditorBindings table;
 

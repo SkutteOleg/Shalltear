@@ -3,6 +3,7 @@ package dev.shalltear.player;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.hardware.input.InputManager;
 import android.os.Build;
@@ -12,6 +13,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.util.Arrays;
 
 public class PlayerActivity extends Activity {
 	private static final String LIBRARY = "ShalltearPlayer";
@@ -51,7 +53,7 @@ public class PlayerActivity extends Activity {
 		for (int id : input.getInputDeviceIds()) {
 			PlayerBridge.announceDevice(id);
 		}
-		PlayerBridge.nativeStart(this, getAssets(), getFilesDir().getAbsolutePath(), arguments(getIntent()));
+		PlayerBridge.nativeStart(this, getAssets(), getFilesDir().getAbsolutePath(), startArguments(getIntent()));
 	}
 
 	@Override
@@ -143,6 +145,27 @@ public class PlayerActivity extends Activity {
 		String requested = intent.getStringExtra("lib");
 		boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
 		return requested != null && debuggable ? requested : LIBRARY;
+	}
+
+	private String[] startArguments(Intent intent) {
+		String[] given = arguments(intent);
+		if (!logFileWanted()) {
+			return given;
+		}
+		String[] all = Arrays.copyOf(given, given.length + 1);
+		all[given.length] = "--log-file";
+		return all;
+	}
+
+	private boolean logFileWanted() {
+		try {
+			Bundle meta = getPackageManager()
+				.getActivityInfo(getComponentName(), PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA))
+				.metaData;
+			return meta != null && meta.getBoolean("dev.shalltear.logFile", false);
+		} catch (PackageManager.NameNotFoundException missing) {
+			return false;
+		}
 	}
 
 	private static String[] arguments(Intent intent) {

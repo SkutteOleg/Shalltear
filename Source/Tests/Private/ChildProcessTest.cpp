@@ -95,6 +95,13 @@ TEST_F(ChildProcessTest, ContributedValueReplacesAnInheritedOne) {
 	EXPECT_EQ(Reported({"SLT_TEST_CHILD_INHERITED"}), "SLT_TEST_CHILD_INHERITED=parent\n");
 }
 
+TEST_F(ChildProcessTest, JavaOptionsDontReachAChild) {
+	DeviceLossTest::ScopedEnvironment options("_JAVA_OPTIONS", "-Xmx8m");
+	DeviceLossTest::ScopedEnvironment tool("JAVA_TOOL_OPTIONS", "-javaagent:probe.jar");
+	DeviceLossTest::ScopedEnvironment launcher("JDK_JAVA_OPTIONS", "--enable-preview");
+	EXPECT_EQ(Reported({"_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS"}), "_JAVA_OPTIONS=\nJAVA_TOOL_OPTIONS=\nJDK_JAVA_OPTIONS=\n");
+}
+
 TEST_F(ChildProcessTest, DetachedChildGetsContributedVariables) {
 	const std::filesystem::path receipt =
 		std::filesystem::temp_directory_path() / ("shalltear_detached_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));

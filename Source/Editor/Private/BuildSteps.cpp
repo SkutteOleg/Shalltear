@@ -310,6 +310,9 @@ namespace Shalltear {
 				commandLine += " -DCMAKE_TOOLCHAIN_FILE=" + Quote(toolchain.sdkToolchainFile);
 			}
 			commandLine += " -DSHALLTEAR_PROJECT_ROOT=" + Quote(context.projectRoot);
+			for (const str& definition : context.configureDefinitions) {
+				commandLine += " " + Quote("-D" + definition);
+			}
 
 			commandLine += " -DSHALLTEAR_EXPECT_ENGINE_IDENTITY=" + Quote(CppToolchain::GetEngineIdentity());
 

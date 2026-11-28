@@ -17,6 +17,9 @@ namespace Shalltear {
 
 		constexpr size_t READ_CHUNK = 4096;
 
+		// user's JVM flags, kept out of the Android tools' JVMs
+		constexpr std::string_view JavaOptions[] = {"_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS"};
+
 		struct Contribution {
 			str name;
 			str value;
@@ -103,6 +106,7 @@ namespace Shalltear {
 		CollectEnvironment(variables, environment);
 		EditorPlatform::SpawnOptions options;
 		options.workingDirectory = workingDirectory;
+		options.hiddenVariables = JavaOptions;
 		options.setVariables = environment;
 		EditorPlatform::SpawnedProcess spawned;
 		str error;
@@ -128,6 +132,7 @@ namespace Shalltear {
 		EditorPlatform::SpawnOptions options;
 		options.workingDirectory = workingDirectory;
 		options.captureOutput = true;
+		options.hiddenVariables = JavaOptions;
 		options.setVariables = environment;
 		EditorPlatform::SpawnedProcess spawned;
 		str error;

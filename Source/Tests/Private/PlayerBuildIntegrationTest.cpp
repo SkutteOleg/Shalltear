@@ -32,7 +32,11 @@
 
 #include "ScopedSettingsStore.h"
 #include "StaleSDK.h"
+#include "Android/AndroidSteps.h"
+#include "Targets/AndroidTarget.h"
+#include "ZipWriter.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -518,6 +522,63 @@ void PotionDrinker::OnEnable() {
 		str EditorExecutable() const {
 			return Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() +
 				   "/Shalltear" SLT_TEST_EXE_SUFFIX;
+		}
+
+		struct AndroidPlayerBuild {
+			bool attempted = false;
+			str skip;
+			str log;
+			int exitCode = -1;
+			std::filesystem::path project;
+			std::filesystem::path package;
+
+			~AndroidPlayerBuild() {
+				std::error_code ec;
+				if (!project.empty()) {
+					std::filesystem::remove_all(project.parent_path(), ec);
+				}
+			}
+		};
+
+		const AndroidPlayerBuild& BuildAndroidPlayer() const {
+			static AndroidPlayerBuild build;
+			if (build.attempted) {
+				return build;
+			}
+			build.attempted = true;
+			const std::string_view host = SLT_TEST_HOST_TARGET;
+			if (host != "Windows" && host != "Linux") {
+				build.skip = "Android builds need a Windows or Linux host";
+				return build;
+			}
+			if (!AndroidTools::Locate().missing.empty()) {
+				build.skip = "Android tools are missing";
+				return build;
+			}
+			BuildProfileOps::StaticSDKProbe probe;
+			BuildProfileOps::FindStaticSDKRoot(probe, AndroidTarget::TripleFor("x86_64"));
+			if (probe.root.empty()) {
+				build.skip = "no static SDK built for Android (x86_64)";
+				return build;
+			}
+			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			build.project = std::filesystem::temp_directory_path() / ("shalltear_android_player_" + std::to_string(stamp)) / "PocketProbe";
+			std::filesystem::create_directories(build.project / "Assets");
+			Config projectFile;
+			projectFile.SetString("Project", "name", "PocketProbe");
+			EXPECT_TRUE(projectFile.Save(Path(build.project.generic_string() + "/Project.ini")));
+			BuildProfile profile;
+			profile.name = "Phone";
+			profile.target = str(AndroidTarget::Id);
+			profile.SetList("scenes", Vector<str>{});
+			profile.SetString("configuration", _config);
+			profile.SetString("architecture", "x86_64");
+			profile.SetString("packageName", "com.shalltear.pocketprobe");
+			profile.SetString("buildNumber", "4");
+			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Phone"), profile));
+			build.log = RunCommand("\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Phone", build.exitCode);
+			build.package = build.project / "Builds" / "Phone" / "PocketProbe.apk";
+			return build;
 		}
 	private:
 		static str ReadPackageLinkMode(const str& sdkRoot) {
@@ -1938,4 +1999,71 @@ TEST_F(PlayerBuildIntegrationTest, ProjectOutsideAsciiBuildsAndRuns) {
 							   exitCode);
 	EXPECT_EQ(exitCode, 0) << run;
 	EXPECT_NE(run.find("NamesProbe"), str::npos) << run;
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidPackageHasItsEntries) {
+	const auto& build = BuildAndroidPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	ASSERT_TRUE(std::filesystem::is_regular_file(build.package)) << build.log;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	auto has = [&entries](std::string_view name) {
+		return std::any_of(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
+	};
+	for (const char* name : {"AndroidManifest.xml", "classes.dex", "resources.arsc", "lib/x86_64/libShalltearPlayer.so", "assets/Data/Content.slpak",
+							 "assets/THIRD-PARTY-NOTICES.txt"}) {
+		EXPECT_TRUE(has(name)) << name;
+	}
+	for (const ZipEntryInfo& entry : entries) {
+		EXPECT_EQ(entry.method, 0) << entry.name;
+		if (entry.name.ends_with(".so")) {
+			EXPECT_EQ(entry.dataOffset % 16384, 0u) << entry.name;
+		}
+	}
+	Vector<str> problems{GetMemoryResource(MemTag::Debug)};
+	AndroidSteps::VerifyPackage(build.package.generic_string(), "x86_64", problems);
+	for (const str& problem : problems) {
+		ADD_FAILURE() << problem;
+	}
+	EXPECT_NE(build.log.find("verified (version code 4 of com.shalltear.pocketprobe)"), str::npos) << build.log;
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidPackageHasNoFetchedFile) {
+	const auto& build = BuildAndroidPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	ASSERT_FALSE(entries.empty());
+	for (const ZipEntryInfo& entry : entries) {
+		const std::string_view name = entry.name;
+		const bool dex = name.starts_with("classes") && name.ends_with(".dex") && name.find('/') == std::string_view::npos;
+		const bool ours = name == "AndroidManifest.xml" || name == "resources.arsc" || name.starts_with("res/") || name == "lib/x86_64/libShalltearPlayer.so" ||
+						  name == "assets/Data/Content.slpak" || name == "assets/THIRD-PARTY-NOTICES.txt";
+		EXPECT_TRUE(dex || ours) << name;
+	}
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidManifestPrintsTheMinimumAPI) {
+	const auto& build = BuildAndroidPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const AndroidTools tools = AndroidTools::Locate();
+	int exitCode = -1;
+	const str badging = RunCommand("\"" + tools.aapt2 + "\" dump badging \"" + build.package.generic_string() + "\"", exitCode);
+	ASSERT_EQ(exitCode, 0) << badging;
+	EXPECT_NE(badging.find("package: name='com.shalltear.pocketprobe' versionCode='4'"), str::npos) << badging;
+	EXPECT_NE(badging.find(std::format("minSdkVersion:'{}'", tools.minAPI)), str::npos) << badging;
+	EXPECT_NE(badging.find(std::format("targetSdkVersion:'{}'", tools.targetAPI)), str::npos) << badging;
+	EXPECT_NE(badging.find("uses-feature: name='android.hardware.vulkan.version' version='4206592'"), str::npos) << badging;
+	EXPECT_NE(badging.find("launchable-activity: name='dev.shalltear.player.PlayerActivity'"), str::npos) << badging;
 }

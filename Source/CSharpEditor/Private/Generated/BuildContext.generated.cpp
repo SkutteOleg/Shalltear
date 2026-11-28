@@ -63,6 +63,18 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t BuildContextStartCommandWithVariables(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view commandLine = Slots::View(arguments + 1);
+				const std::string_view workingDirectory = Slots::View(arguments + 3);
+				const std::span<::Shalltear::ChildVariable* const> variables(reinterpret_cast<::Shalltear::ChildVariable* const*>(static_cast<uintptr_t>(arguments[5])), static_cast<size_t>(arguments[6]));
+				results[0] = (self->StartCommand(str(commandLine), str(workingDirectory), std::span<const ::Shalltear::ChildVariable>(Slots::Copies<::Shalltear::Vector<::Shalltear::ChildVariable>>(variables)))) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t BuildContextHasCommand(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
@@ -233,6 +245,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildContextGetConfigureDefinitions(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepTexts(results, self->configureDefinitions);
+			});
+		}
+
+		int32_t BuildContextSetConfigureDefinitions(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				const auto value = Slots::Views(arguments + 1);
+				self->configureDefinitions = Slots::ToVector<str>(value);
+			});
+		}
+
 		int32_t BuildContextGetConfiguration(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
@@ -323,6 +350,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildContextGetArtifactPath(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->artifactPath);
+			});
+		}
+
+		int32_t BuildContextSetArtifactPath(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->artifactPath = str(value);
+			});
+		}
+
 		int32_t BuildContextGetRuntimeFiles(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
@@ -406,6 +448,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildContextGetIssues = &BuildContextGetIssues;
 		table.buildContextIsCancelRequested = &BuildContextIsCancelRequested;
 		table.buildContextStartCommand = &BuildContextStartCommand;
+		table.buildContextStartCommandWithVariables = &BuildContextStartCommandWithVariables;
 		table.buildContextHasCommand = &BuildContextHasCommand;
 		table.buildContextTryFinishCommand = &BuildContextTryFinishCommand;
 		table.buildContextGetProfile = &BuildContextGetProfile;
@@ -428,6 +471,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildContextSetExecutableName = &BuildContextSetExecutableName;
 		table.buildContextGetDefines = &BuildContextGetDefines;
 		table.buildContextSetDefines = &BuildContextSetDefines;
+		table.buildContextGetConfigureDefinitions = &BuildContextGetConfigureDefinitions;
+		table.buildContextSetConfigureDefinitions = &BuildContextSetConfigureDefinitions;
 		table.buildContextGetConfiguration = &BuildContextGetConfiguration;
 		table.buildContextSetConfiguration = &BuildContextSetConfiguration;
 		table.buildContextGetBuildNumber = &BuildContextGetBuildNumber;
@@ -440,6 +485,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildContextSetVersion = &BuildContextSetVersion;
 		table.buildContextGetBootManifest = &BuildContextGetBootManifest;
 		table.buildContextSetBootManifest = &BuildContextSetBootManifest;
+		table.buildContextGetArtifactPath = &BuildContextGetArtifactPath;
+		table.buildContextSetArtifactPath = &BuildContextSetArtifactPath;
 		table.buildContextGetRuntimeFiles = &BuildContextGetRuntimeFiles;
 		table.buildContextSetRuntimeFiles = &BuildContextSetRuntimeFiles;
 		table.buildContextGetExecutableIconSizes = &BuildContextGetExecutableIconSizes;

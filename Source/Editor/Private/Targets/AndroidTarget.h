@@ -43,6 +43,8 @@ namespace Shalltear {
 		str GetLaunchCommand(const BuildContext& context) const override;
 
 		static bool IsValidPackageName(std::string_view name);
+		static bool IsEnvironmentReference(std::string_view value);
+		static str ExpandEnvironment(const str& raw);
 		static str TripleFor(std::string_view architecture);
 		static str ResolvePackageName(const str& projectPath, const ResolvedProfile& profile);
 		static void RegisterSteps();

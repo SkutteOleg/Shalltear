@@ -237,7 +237,8 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	elseif(MINGW)
 		target_link_options(${playerTarget} PRIVATE -Wl,-s)
-	elseif(NOT WIN32)
+	elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+		# Android's copy stripped at packaging, this one saved for symbols
 		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-s>)
 	endif()
 
@@ -249,12 +250,6 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		# no ShalltearRegisterCoreExtensions in a game without extensions
 		target_link_options(${playerTarget} PRIVATE "-Wl,-u,JNI_OnLoad" "-Wl,--version-script=${playerExports}" "-Wl,--undefined-version")
 		set_property(TARGET ${playerTarget} APPEND PROPERTY LINK_DEPENDS "${playerExports}")
-		if(SHALLTEAR_PLAYER_DEBUG_SYMBOLS)
-			add_custom_command(TARGET ${playerTarget} POST_BUILD
-				COMMAND ${CMAKE_OBJCOPY} --only-keep-debug "$<TARGET_FILE:${playerTarget}>" "$<TARGET_FILE:${playerTarget}>.debug"
-				COMMAND ${CMAKE_OBJCOPY} --strip-all "--add-gnu-debuglink=$<TARGET_FILE:${playerTarget}>.debug" "$<TARGET_FILE:${playerTarget}>"
-				VERBATIM)
-		endif()
 	elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		set_target_properties(${playerTarget} PROPERTIES SUFFIX ".${CMAKE_SYSTEM_PROCESSOR}")
 		# looked up by name at boot (BootManifest.cpp)

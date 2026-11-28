@@ -242,10 +242,14 @@ namespace Shalltear {
 	}
 
 	bool BuildContext::StartCommand(const str& commandLine, const str& workingDirectory) {
+		return StartCommand(commandLine, workingDirectory, {});
+	}
+
+	bool BuildContext::StartCommand(const str& commandLine, const str& workingDirectory, std::span<const ChildVariable> variables) {
 		if (!_runner || _runner->commandStarted) {
 			return false;
 		}
-		if (!_runner->process.Start(commandLine, workingDirectory)) {
+		if (!_runner->process.Start(commandLine, workingDirectory, variables)) {
 			SLT_LOG_ERROR(CONSOLE_CATEGORY, "couldn't start: {}", commandLine);
 			return false;
 		}
@@ -266,6 +270,7 @@ namespace Shalltear {
 			return false;
 		}
 		_runner->ConsumeOutput();
+		_runner->commandStarted = false;
 		return true;
 	}
 
@@ -551,13 +556,20 @@ namespace Shalltear {
 		entry.targetId = runner.context.target ? str(runner.context.target->GetId()) : str{};
 		entry.outcome = outcome;
 		entry.reason = reason;
-		entry.outputPath = runner.context.stagingDir;
+		const str& artifact = runner.context.artifactPath;
+		entry.outputPath = artifact.empty() ? runner.context.stagingDir : artifact;
 		entry.buildNumber = runner.context.buildNumber;
 		entry.errorCount = runner.errorCount;
 		entry.warningCount = runner.warningCount;
 		entry.durationSeconds = static_cast<f64>(Time::GetTicks() - runner.profileStartTicks) /
 								static_cast<f64>(Time::GetTicksPerSecond());
-		entry.artifactBytes = MeasureDirectory(runner.context.stagingDir);
+		if (artifact.empty()) {
+			entry.artifactBytes = MeasureDirectory(runner.context.stagingDir);
+		} else {
+			std::error_code ec;
+			const std::uintmax_t bytes = fs::file_size(fs::path{artifact}, ec);
+			entry.artifactBytes = ec ? 0 : static_cast<u64>(bytes);
+		}
 		if (outcome == BuildOutcome::Succeeded && runner.context.target) {
 			entry.launchCommand = runner.context.target->GetLaunchCommand(runner.context);
 		}

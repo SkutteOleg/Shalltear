@@ -239,10 +239,11 @@ TEST(BuildPipelineTargetTest, TargetStepRunsForItsTargetOnly) {
 	EXPECT_FALSE(has(each, "probe-android"));
 	EXPECT_TRUE(has(android, "probe-android"));
 	EXPECT_FALSE(has(onLinux, "probe-android"));
-	EXPECT_TRUE(has(android, "android-validate"));
-	EXPECT_TRUE(has(android, "android-package"));
-	EXPECT_FALSE(has(onLinux, "android-package"));
-	EXPECT_EQ(android.size(), each.size() + 3);
+	for (const char* name : {"android-validate", "android-manifest", "android-stage", "android-package", "android-verify"}) {
+		EXPECT_TRUE(has(android, name)) << name;
+		EXPECT_FALSE(has(onLinux, name)) << name;
+	}
+	EXPECT_EQ(android.size(), each.size() + 6);
 
 	BuildStepRegistry::Register("probe-android", BuildPhase::Validate, [](BuildContext&) { return BuildStepStatus::Failed; });
 	BuildStepRegistry::GetSteps(onLinux, "Linux");

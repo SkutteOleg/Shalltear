@@ -96,6 +96,29 @@ public unsafe partial class BuildContext {
 		return slots[5] != 0;
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public bool StartCommand(string commandLine, string workingDirectory, ReadOnlySpan<ChildVariable> variables) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildContext.StartCommand");
+		}
+		using UTF8Scratch commandLineText = new(commandLine, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch workingDirectoryText = new(workingDirectory, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using SlotList variablesList = SlotList.OfNatives(variables);
+		ulong* slots = stackalloc ulong[8];
+		slots[0] = Pointer;
+		slots[1] = (ulong)commandLineText.Text.ptr;
+		slots[2] = (ulong)commandLineText.Text.length;
+		slots[3] = (ulong)workingDirectoryText.Text.ptr;
+		slots[4] = (ulong)workingDirectoryText.Text.length;
+		slots[5] = (ulong)variablesList.Data;
+		slots[6] = (ulong)variables.Length;
+		int status = EditorBindings.table.buildContextStartCommandWithVariables(slots, slots + 7);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "BuildContext.StartCommand");
+		}
+		return slots[7] != 0;
+	}
+
 	public bool HasCommand {
 		get {
 			if (Bridge.OffMainThread) {
@@ -349,6 +372,29 @@ public unsafe partial class BuildContext {
 		}
 	}
 
+	public string[] ConfigureDefinitions {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildContextGetConfigureDefinitions(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.ConfigureDefinitions");
+			}
+			return SlotValues.Texts(slots + 1);
+		}
+		set {
+			using SlotList valueList = SlotList.OfTexts(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = EditorBindings.table.buildContextSetConfigureDefinitions(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.ConfigureDefinitions");
+			}
+		}
+	}
+
 	public string Configuration {
 		get {
 			ulong* slots = stackalloc ulong[3];
@@ -479,6 +525,29 @@ public unsafe partial class BuildContext {
 			int status = EditorBindings.table.buildContextSetBootManifest(slots, slots + 3);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "BuildContext.BootManifest");
+			}
+		}
+	}
+
+	public string ArtifactPath {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildContextGetArtifactPath(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.ArtifactPath");
+			}
+			return SlotValues.Text(slots + 1);
+		}
+		set {
+			using UTF8Scratch valueText = new(value, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueText.Text.ptr;
+			slots[2] = (ulong)valueText.Text.length;
+			int status = EditorBindings.table.buildContextSetArtifactPath(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.ArtifactPath");
 			}
 		}
 	}
