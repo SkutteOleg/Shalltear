@@ -43,6 +43,7 @@ env:
     NodeShaderGPUFixture.EveryNodeMatchesReferenceOnGPU
   # skipped device tier/player builds should fail the lane
   DEVICE_SKIPS: "no (Vulkan )?(device|ICD)"
+  ANDROID_SKIPS: "Android tools are missing|no static SDK built for Android|no network|pinned .NET SDK not found|curl isn't on this machine"
 
 jobs:
   checks:
@@ -392,6 +393,239 @@ jobs:
         with:
           name: ${{ matrix.name }}-tests
           path: ${{ matrix.tree }}/Testing/suite.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  android-build:
+    name: android (build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.isolated) && 330 || 150 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # runner's SDK isn't the required one
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android
+
+      - name: Install the display server and software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
+            libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
+
+      # keyed on fetch scripts + version files
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-android-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-linux-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries and the Android tools
+        run: |
+          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-gradle --accept-android-sdk-license \
+            --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-android-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/llvm-mingw/bin"
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Start the display server
+        run: |
+          setsid nohup Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          sleep 2
+          DISPLAY=:99 setsid nohup openbox > "$RUNNER_TEMP/openbox.log" 2>&1 &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+
+      # player builds need the Android trees + the Linux static one
+      - name: Build the Android trees
+        run: |
+          for preset in android-arm64-static-release android-x64-static-release linux-static-release; do
+            echo "==== $preset ===="
+            cmake --preset "$preset" -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+            cmake --build --preset "$preset"
+          done
+
+      - name: Build the shared editor
+        run: |
+          cmake --preset linux-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset linux-release
+
+      - name: Script tests of the version file, the fetch and the pack
+        working-directory: Scripts
+        run: |
+          failed=0
+          for test in update_android_versions_test.py fetch_prebuilt_test.py android_pack_test.py; do
+            echo "==== $test ===="
+            python3 "$test" || failed=1
+          done
+          exit $failed
+
+      # player builds need a static tree, mixed C# cases a shared one
+      - name: Android tests
+        run: |
+          failed=0
+          python3 Scripts/run_suite.py build-linux-static-release --only "*Android*" --exclude "CSharpMixedPlayerTest.*" \
+            --fail-skips "^(${{ env.DEVICE_SKIPS }}|${{ env.ANDROID_SKIPS }})" ${{ env.EACH }} || failed=1
+          python3 Scripts/run_suite.py build-linux-release --only "CSharpMixedPlayerTest.Android*" \
+            --fail-skips "^(${{ env.DEVICE_SKIPS }}|${{ env.ANDROID_SKIPS }}|no sibling static)" ${{ env.EACH }} || failed=1
+          exit $failed
+
+      - name: Package the sample
+        run: |
+          cp -r Samples/TouchPlayground "$RUNNER_TEMP/TouchPlayground"
+          build-linux-release/bin/Shalltear --project "$RUNNER_TEMP/TouchPlayground" --index --compile --build Phone --build Emulator --build Bundle
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: touchplayground-android
+          path: |
+            ${{ runner.temp }}/TouchPlayground/Builds/Phone/TouchPlayground.apk
+            ${{ runner.temp }}/TouchPlayground/Builds/Emulator/TouchPlayground.apk
+            ${{ runner.temp }}/TouchPlayground/Builds/Bundle/TouchPlayground.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Keep the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-build-tests
+          path: |
+            build-linux-static-release/Testing/suite.log
+            build-linux-release/Testing/suite.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  android-emulator:
+    name: android (emulator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android
+
+      - name: Install the display server and software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
+            libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
+
+      # x86_64 images run only under KVM
+      - name: Enable hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      # keyed on fetch scripts + version files
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-android-emulator-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-linux-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries, the Android tools and the emulator
+        run: |
+          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-test --accept-android-sdk-license \
+            --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-android-emulator-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/llvm-mingw/bin"
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Start the display server
+        run: |
+          setsid nohup Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          sleep 2
+          DISPLAY=:99 setsid nohup openbox > "$RUNNER_TEMP/openbox.log" 2>&1 &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+
+      - name: Build the x86_64 Android tree
+        run: |
+          cmake --preset android-x64-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset android-x64-static-release
+
+      # shared (no package linked into a module by a static editor)
+      - name: Build the shared editor
+        run: |
+          cmake --preset linux-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_TESTS=OFF -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+          cmake --build --preset linux-release
+
+      # headless sample (SwiftShader has no Vulkan 1.3)
+      - name: Device suite on the emulator
+        run: |
+          python3 Scripts/android_device_suite.py --emulator --editor build-linux-release/bin/Shalltear --frames 120 --soak-cycles 0 \
+            --timeout 3600 --out "$RUNNER_TEMP/android-suite"
+
+      - name: Report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/android-suite/report.md" ]; then
+            cat "$RUNNER_TEMP/android-suite/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the suite's logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-emulator-logs
+          path: ${{ runner.temp }}/android-suite
           if-no-files-found: ignore
           retention-days: 14
 

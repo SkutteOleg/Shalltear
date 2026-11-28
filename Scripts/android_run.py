@@ -3,6 +3,7 @@
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shlex
@@ -209,6 +210,29 @@ def stop_emulator(tools, serial, process, timeout=STOP_TIMEOUT):
 	except subprocess.TimeoutExpired:
 		kill_tree(process)
 		process.wait(timeout=timeout)
+
+
+@contextlib.contextmanager
+def running_emulator(tools, versions, devices, page_size=4, memory=2048, gpu="swiftshader_indirect", boot_timeout=BOOT_TIMEOUT, say=print):
+	image = pick_image(versions, page_size * 1024)
+	port = pick_port(devices)
+	serial = f"emulator-{port}"
+	home = Path(tempfile.mkdtemp(prefix="shalltear-avd-"))
+	try:
+		write_avd(home, image, memory, gpu)
+		log_path = home / "emulator.log"
+		with open(log_path, "w", encoding="utf-8") as log_file:
+			say(f"starting {serial} with {image['path']}")
+			start = time.monotonic()
+			process = start_emulator(tools, home, port, log_file, gpu)
+			try:
+				wait_for_boot(tools, serial, process, log_path, boot_timeout)
+				say(f"  {serial} booted in {time.monotonic() - start:.0f} s")
+				yield serial
+			finally:
+				stop_emulator(tools, serial, process)
+	finally:
+		shutil.rmtree(home, ignore_errors=True)
 
 
 def require_device(devices, serial):
@@ -468,25 +492,11 @@ def run(args, tools, say=print, package_tools=None):
 		raise RunError(f"adb start-server failed ({code}):\n{output.strip()}")
 	devices = list_devices(tools)
 
-	process = None
-	home = None
 	serial = args.serial
-	log_file = None
-	try:
+	with contextlib.ExitStack() as stack:
 		if args.emulator:
 			versions = json.loads(Path(args.versions).read_text(encoding="utf-8"))
-			image = pick_image(versions, args.page_size * 1024)
-			port = pick_port(devices)
-			serial = f"emulator-{port}"
-			home = Path(tempfile.mkdtemp(prefix="shalltear-avd-"))
-			write_avd(home, image, args.memory, args.gpu)
-			log_path = home / "emulator.log"
-			log_file = open(log_path, "w", encoding="utf-8")
-			say(f"starting {serial} with {image['path']}")
-			start = time.monotonic()
-			process = start_emulator(tools, home, port, log_file, args.gpu)
-			wait_for_boot(tools, serial, process, log_path, args.boot_timeout)
-			say(f"  {serial} booted in {time.monotonic() - start:.0f} s")
+			serial = stack.enter_context(running_emulator(tools, versions, devices, args.page_size, args.memory, args.gpu, args.boot_timeout, say))
 		else:
 			require_device(devices, serial)
 
@@ -504,13 +514,6 @@ def run(args, tools, say=print, package_tools=None):
 		finally:
 			if out:
 				out.close()
-	finally:
-		if process is not None:
-			stop_emulator(tools, serial, process)
-		if log_file is not None:
-			log_file.close()
-		if home is not None:
-			shutil.rmtree(home, ignore_errors=True)
 
 
 def main():
