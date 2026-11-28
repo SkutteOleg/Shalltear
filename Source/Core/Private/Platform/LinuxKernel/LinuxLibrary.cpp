@@ -1,5 +1,6 @@
 #include "Platform/Library.h"
 
+#include "Platform/LinuxKernel/LinuxImages.h"
 #include "Platform/Process.h"
 
 #include <cstdint>
@@ -93,16 +94,6 @@ namespace Shalltear::Platform {
 			return table;
 		}
 
-		void* BaseOfHandle(void* handle) {
-			link_map* map = nullptr;
-			if (::dlinfo(handle, RTLD_DI_LINKMAP, &map) != 0 || !map) {
-				return nullptr;
-			}
-			ImageQuery query;
-			query.address = map->l_ld;
-			return const_cast<u8*>(FindImage(query).begin);
-		}
-
 		// null unless image itself defines name (dependencies searched by dlsym too)
 		void* OwnSymbol(void* handle, const void* imageBase, const char* name) {
 			void* symbol = ::dlsym(handle, name);
@@ -113,14 +104,17 @@ namespace Shalltear::Platform {
 
 	void* OpenLibrary(const str& utf8Path, str* outError) {
 		void* handle = nullptr;
+		str opened = utf8Path;
 		if (utf8Path.find('/') == str::npos) {
 			const str executable = GetExecutablePath();
 			const size_t slash = executable.find_last_of('/');
 			if (slash != str::npos) {
-				handle = ::dlopen((executable.substr(0, slash + 1) + utf8Path).c_str(), RTLD_NOW | RTLD_LOCAL);
+				opened = executable.substr(0, slash + 1) + utf8Path;
+				handle = ::dlopen(opened.c_str(), RTLD_NOW | RTLD_LOCAL);
 			}
 		}
 		if (!handle) {
+			opened = utf8Path;
 			handle = ::dlopen(utf8Path.c_str(), RTLD_NOW | RTLD_LOCAL);
 		}
 		if (!handle) {
@@ -131,7 +125,7 @@ namespace Shalltear::Platform {
 			return nullptr;
 		}
 
-		void* base = BaseOfHandle(handle);
+		void* base = GetImageOfHandle(handle, opened);
 		if (!base) {
 			::dlclose(handle);
 			if (outError) {
@@ -236,7 +230,7 @@ namespace Shalltear::Platform {
 		return symbol;
 	}
 
-	void* GetExecutableImage() {
+	void* GetFirstLoadedImage() {
 		ImageQuery query;
 		query.wantFirst = true;
 		return const_cast<u8*>(FindImage(query).begin);
