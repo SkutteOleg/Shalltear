@@ -10,11 +10,12 @@
 		{
 			"name": "NativeApplicationHandle",
 			"cpp": "::Shalltear::NativeApplicationHandle",
-			"size": 16,
+			"size": 24,
 			"align": 8,
 			"fields": [
 				{ "name": "javaVM", "type": "u64", "offset": 0 },
-				{ "name": "activity", "type": "u64", "offset": 8 }
+				{ "name": "activity", "type": "u64", "offset": 8 },
+				{ "name": "classLoader", "type": "u64", "offset": 16 }
 			]
 		}
 	],

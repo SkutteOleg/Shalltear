@@ -11,7 +11,7 @@ namespace Shalltear {
 	}
 
 	NativeApplicationHandle Application::GetNativeHandle() {
-		return {Android::GetVM(), Android::GetBridge().GetActivity()};
+		return {Android::GetVM(), Android::GetBridge().GetActivity(), Android::GetClassLoader()};
 	}
 
 } // namespace Shalltear

@@ -43,6 +43,9 @@ extern "C" int ShalltearPlayerMain(int argc, char** argv) {
 		std::error_code error;
 		std::filesystem::create_directories(files + "/tmp", error);
 		::setenv("TMPDIR", (files + "/tmp").c_str(), 1);
+		if (std::filesystem::is_directory(files + "/checkout", error)) {
+			std::filesystem::current_path(files + "/checkout", error);
+		}
 	}
 	int ends[2];
 	if (::pipe(ends) != 0) {

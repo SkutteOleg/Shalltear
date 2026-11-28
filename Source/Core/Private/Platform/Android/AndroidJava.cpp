@@ -361,6 +361,15 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 		!_setClipboardText || !_clipboardText) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
 	}
+	jclass classClass = env->FindClass("java/lang/Class");
+	const jmethodID getClassLoader = classClass ? env->GetMethodID(classClass, "getClassLoader", "()Ljava/lang/ClassLoader;") : nullptr;
+	jobject loader = getClassLoader ? env->CallObjectMethod(_playerBridge, getClassLoader) : nullptr;
+	if (!loader) {
+		return Refuse(env, std::format("{} has no class loader", BRIDGE_CLASS));
+	}
+	SetClassLoader(env->NewGlobalRef(loader));
+	env->DeleteLocalRef(loader);
+	env->DeleteLocalRef(classClass);
 	_vm = vm;
 	SetVM(vm);
 	JavaHooks hooks;

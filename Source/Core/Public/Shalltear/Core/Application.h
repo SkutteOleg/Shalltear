@@ -20,6 +20,8 @@ namespace Shalltear {
 		// JavaVM*, activity's jobject (global reference, valid until next PumpEvents)
 		void* javaVM = nullptr;
 		void* activity = nullptr;
+		// app's ClassLoader jobject (global reference, valid for process lifetime)
+		void* classLoader = nullptr;
 	};
 
 	namespace Application {

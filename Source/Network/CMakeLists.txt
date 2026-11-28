@@ -10,3 +10,11 @@ if(WIN32)
 else()
 	target_link_libraries(Network PRIVATE ${CMAKE_DL_LIBS})
 endif()
+
+if(ANDROID)
+	include(${CMAKE_SOURCE_DIR}/CMake/ShalltearAndroidDex.cmake)
+	shalltear_add_android_dex(ShalltearNetworkDex
+		SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android/Java
+		DEX ${CMAKE_BINARY_DIR}/bin/Android/Network.dex
+		JAR ${CMAKE_BINARY_DIR}/bin/Android/Network.jar)
+endif()

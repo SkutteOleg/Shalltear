@@ -9,12 +9,14 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]
 public partial struct NativeApplicationHandle {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public ulong javaVM;
 	[System.Runtime.InteropServices.FieldOffset(8)]
 	public ulong activity;
+	[System.Runtime.InteropServices.FieldOffset(16)]
+	public ulong classLoader;
 }
 
 /// <summary>Process of the running game.</summary>

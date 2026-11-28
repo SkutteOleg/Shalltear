@@ -9,6 +9,7 @@ namespace Shalltear::Android {
 
 		std::atomic<void*> _javaVM{nullptr};
 		std::atomic<void*> _assetManager{nullptr};
+		std::atomic<void*> _classLoader{nullptr};
 
 		// a desktop main thread's size (bionic's default is 1 MB)
 		constexpr size_t GAME_STACK_BYTES = 8u << 20;
@@ -173,6 +174,14 @@ namespace Shalltear::Android {
 
 	void* GetAssetManager() {
 		return _assetManager.load();
+	}
+
+	void SetClassLoader(void* classLoader) {
+		_classLoader.store(classLoader);
+	}
+
+	void* GetClassLoader() {
+		return _classLoader.load();
 	}
 
 } // namespace Shalltear::Android

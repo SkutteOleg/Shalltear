@@ -20,9 +20,11 @@ static class ApplicationTests {
 	}
 
 	[ConformanceTest]
-	internal static void NativeHandleCrossesAsTwoPointers() {
+	internal static void NativeHandleCrossesAsPointers() {
 		NativeApplicationHandle handle = Application.NativeHandle;
 		Check.Equal(handle.javaVM == 0, handle.activity == 0);
+		Check.Equal(handle.javaVM == 0, handle.classLoader == 0);
+		Check.Equal((nint)handle.classLoader, handle.ClassLoader);
 		Check.Equal((nint)handle.javaVM, handle.JavaVM);
 		Check.Equal((nint)handle.activity, handle.Activity);
 	}

@@ -172,5 +172,7 @@ namespace Shalltear::Android {
 	void* GetVM();
 	void SetAssetManager(void* assetManager);
 	void* GetAssetManager();
+	void SetClassLoader(void* classLoader);
+	void* GetClassLoader();
 
 } // namespace Shalltear::Android

@@ -40,7 +40,8 @@ PACKAGE_NAME = "dev.shalltear.tests"
 PACKAGE_LIBRARY = "ShalltearTests"
 PACKAGE_ACTIVITY = "dev.shalltear.player.PlayerActivity"
 PACKAGE_TAG = "ShalltearTests"
-PACKAGE_FILTER = "AndroidContentTest.*:AndroidProcessTest.*:AndroidWindowTest.*"
+PACKAGE_FILTER = ("AndroidContentTest.*:AndroidProcessTest.*:AndroidWindowTest.*:AndroidTLSTest.*:AndroidDexTest.*:"
+				  "NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*")
 PACKAGE_POLL_SECONDS = 2
 PACKAGE_EXIT_GRACE = 5
 CRASH_TAGS = ("AndroidRuntime", "DEBUG", "libc")
@@ -49,10 +50,15 @@ EXIT_MARK = "game exited with code "
 FIXTURE_FOLDER = "AndroidContentTest"
 FIXTURE_STORED_SIZE = 70001
 FIXTURE_COMPRESSED_SIZE = 65536
+# staged into app's files/checkout, found there by Checkout::Root
+CHECKOUT_FILES = ("LICENSE.txt", "CMakePresets.json", "Source/Tests/Fixtures/Network/localhost.p12")
+CHECKOUT_ROOT = Path(__file__).resolve().parent.parent
+CHECKOUT_STAGE = "/data/local/tmp/shalltear-checkout"
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.shalltear.tests">
+	<uses-permission android:name="android.permission.INTERNET" />
 	<application android:label="Shalltear Tests" android:hasCode="true" android:extractNativeLibs="false"
-		android:enableOnBackInvokedCallback="true">
+		android:enableOnBackInvokedCallback="true" android:usesCleartextTraffic="true">
 		<activity android:name="dev.shalltear.player.PlayerActivity" android:exported="true"
 			android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode">
 			<intent-filter>
@@ -306,9 +312,10 @@ def run_tool(command, what):
 		raise RunError(f"{what} failed ({result.returncode}):\n{(result.stdout + result.stderr).strip()}")
 
 
-def build_package(tree, tools, work, say=print):
+def build_package(tree, tools, work, say=print, network_dex=True):
 	library = Path(tree) / "bin" / f"lib{PACKAGE_LIBRARY}.so"
 	dex = Path(tree) / "bin" / "Android" / "classes.dex"
+	network = Path(tree) / "bin" / "Android" / "Network.dex"
 	for path in (library, dex):
 		if not path.is_file():
 			raise RunError(f"{path} was not found. Run cmake --build {tree}")
@@ -321,6 +328,8 @@ def build_package(tree, tools, work, say=print):
 			  "--min-sdk-version", tools.min_api, "--target-sdk-version", tools.target_api], "aapt2 link")
 	with zipfile.ZipFile(linked, "a") as archive:
 		archive.write(dex, "classes.dex", zipfile.ZIP_STORED)
+		if network_dex and network.is_file():
+			archive.write(network, "classes2.dex", zipfile.ZIP_STORED)
 		archive.write(library, f"lib/{abi}/lib{PACKAGE_LIBRARY}.so", zipfile.ZIP_STORED)
 		archive.writestr(f"assets/{FIXTURE_FOLDER}/Stored.bin", fixture_bytes(FIXTURE_STORED_SIZE), zipfile.ZIP_STORED)
 		archive.writestr(f"assets/{FIXTURE_FOLDER}/Compressed.bin", bytes(FIXTURE_COMPRESSED_SIZE), zipfile.ZIP_DEFLATED)
@@ -335,6 +344,26 @@ def build_package(tree, tools, work, say=print):
 			  "--ks-key-alias", "androiddebugkey", "--out", signed, aligned], "apksigner sign")
 	say(f"  packaged {signed.name} ({signed.stat().st_size} B, {abi})")
 	return signed
+
+
+def stage_checkout(tools, serial, root=CHECKOUT_ROOT, files=CHECKOUT_FILES):
+	# exec-in drops input tails -> push, then copy as the app
+	for relative in files:
+		source = Path(root) / relative
+		if not source.is_file():
+			raise RunError(f"{source} was not found")
+		staged = f"{CHECKOUT_STAGE}/{relative}"
+		target = f"files/checkout/{relative}"
+		code, output = tools.run_adb(["push", str(source), staged], serial, timeout=300)
+		if code != 0:
+			raise RunError(f"couldn't push {relative} to {serial}:\n{output.strip()}")
+		tools.run_adb(["exec-out", "run-as", PACKAGE_NAME, "mkdir", "-p", target.rsplit("/", 1)[0]], serial)
+		tools.run_adb(["exec-out", "run-as", PACKAGE_NAME, "cp", staged, target], serial)
+		_, written = tools.run_adb(["exec-out", "run-as", PACKAGE_NAME, "stat", "-c", "%s", target], serial)
+		if written.strip() != str(source.stat().st_size):
+			raise RunError(f"couldn't copy {relative} ({source.stat().st_size} B) into {PACKAGE_NAME} on {serial}:\n"
+						   f"{written.strip() or '(no answer)'}")
+	tools.run_adb(["shell", "rm", "-rf", CHECKOUT_STAGE], serial)
 
 
 def start_command(arguments):
@@ -406,14 +435,15 @@ def read_package_log(tools, serial, timeout, out, say=print, poll=PACKAGE_POLL_S
 	raise RunError(f"the test package ended on {serial} without an exit code (crashed?). Last crash lines:\n{last}")
 
 
-def run_package(tools, package_tools, serial, tree, arguments, timeout, out, say=print):
+def run_package(tools, package_tools, serial, tree, arguments, timeout, out, say=print, network_dex=True):
 	work = Path(tempfile.mkdtemp(prefix="shalltear-package-"))
 	try:
-		apk = build_package(tree, package_tools, work, say)
+		apk = build_package(tree, package_tools, work, say, network_dex)
 		tools.run_adb(["uninstall", PACKAGE_NAME], serial)
 		code, output = tools.run_adb(["install", str(apk)], serial, timeout=900)
 		if code != 0 or "Success" not in output:
 			raise RunError(f"couldn't install {apk.name} on {serial}:\n{output.strip()}")
+		stage_checkout(tools, serial)
 		tools.run_adb(["logcat", "-c"], serial)
 		code, output = tools.run_adb(["shell", start_command(arguments)], serial)
 		if code != 0 or "Error" in output:
@@ -466,7 +496,7 @@ def run(args, tools, say=print, package_tools=None):
 		out = open(args.log, "w", encoding="utf-8") if args.log else None
 		try:
 			if args.package:
-				return run_package(tools, package_tools, serial, args.tree, arguments, args.timeout, out, say)
+				return run_package(tools, package_tools, serial, args.tree, arguments, args.timeout, out, say, not args.no_network_dex)
 			push_files(tools, serial, args.tree, say=say)
 			return run_tests(tools, serial, arguments, args.timeout, out, say)
 		finally:
@@ -494,6 +524,7 @@ def main():
 	parser.add_argument("--memory", type=int, default=2048, help="MB of emulator RAM")
 	parser.add_argument("--gpu", default="swiftshader_indirect", help="emulator GPU mode (off when nothing draws)")
 	parser.add_argument("--filter", help="gtest filter")
+	parser.add_argument("--no-network-dex", action="store_true", help="package without Network.dex (AndroidDexTest's case)")
 	parser.add_argument("--log", help="also write the output to this file")
 	parser.add_argument("--timeout", type=int, default=4 * 3600, help="seconds before the run is stopped")
 	parser.add_argument("--boot-timeout", type=int, default=BOOT_TIMEOUT, help="seconds the emulator may take to boot")
