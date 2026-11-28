@@ -1268,7 +1268,10 @@ namespace Shalltear {
 			rowStyle.padding = {8.0f, 1.0f, 8.0f, 1.0f};
 			context.SetStyle(row, rowStyle);
 			bool error = issue.severity == BuildIssueSeverity::Error;
-			Label(context, row, error ? "error" : "warning", SmallFont(), error ? StatusError() : StatusWarn());
+			UI::ElementHandle severity = Label(context, row, error ? "error" : "warning", SmallFont(), error ? StatusError() : StatusWarn());
+			UI::Style severityStyle = context.GetStyle(severity);
+			severityStyle.flexShrink = 0.0f;
+			context.SetStyle(severity, severityStyle);
 			UI::ElementHandle text = Label(context, row,
 										   issue.key.empty() ? issue.message : issue.key + ": " + issue.message,
 										   SmallFont(), TextDim());

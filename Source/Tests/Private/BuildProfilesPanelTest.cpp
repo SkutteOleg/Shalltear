@@ -660,3 +660,62 @@ TEST_F(BuildProfilesPanelFixture, MovingAProfileRewritesTheRosterOrder) {
 	EXPECT_EQ(roster[0], "Beta");
 	EXPECT_EQ(roster[1], "Alpha");
 }
+
+namespace {
+
+	class LongIssueTarget : public IBuildTarget {
+	public:
+		std::string_view GetId() const override { return "LongIssueProbe"; }
+		std::string_view GetDisplayName() const override { return "Long Issue Probe"; }
+		bool IsAvailable(str&) const override { return true; }
+		void DescribeSettings(Vector<BuildSettingDesc>&) const override {}
+		void Validate(const str&, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override {
+			str message;
+			for (u32 index = 0; index < 40; ++index) {
+				message += "these tools are missing ";
+			}
+			out.push_back(BuildIssue{BuildIssueSeverity::Error, profile.name, {}, "missing"});
+			out.push_back(BuildIssue{BuildIssueSeverity::Error, profile.name, {}, message});
+		}
+		void ConfigurePipeline(BuildContext&) const override {}
+		str GetLaunchCommand(const BuildContext&) const override { return {}; }
+	};
+
+	void CollectSaying(UI::Context& context, UI::ElementHandle from, std::string_view text, Vector<UI::ElementHandle>& out) {
+		if (context.GetTextString(from) == text) {
+			out.push_back(from);
+		}
+		const UI::Element* element = context.GetElement(from);
+		for (u32 child = element ? element->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			UI::ElementHandle handle = context.MakeHandle(child);
+			CollectSaying(context, handle, text, out);
+			child = context.GetElement(handle)->nextSibling;
+		}
+	}
+
+} // anonymous namespace
+
+TEST_F(BuildProfilesPanelFixture, LongMessageLeavesSeverityLabelWhole) {
+	LongIssueTarget target;
+	const char owner = 0;
+	struct Registration {
+		const void* owner;
+		~Registration() { BuildTargetRegistry::UnregisterOwnedBy(owner); }
+	} registration{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+	BuildProfile profile;
+	profile.target = "LongIssueProbe";
+	SaveProfile("Default", profile);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+	Vector<UI::ElementHandle> labels{GetMemoryResource(MemTag::Editor)};
+	CollectSaying(harness.context, harness.root, "error", labels);
+	ASSERT_EQ(labels.size(), 2u);
+	const UI::Rect lone = harness.context.GetLayout(labels[0]).borderBox;
+	const UI::Rect crowded = harness.context.GetLayout(labels[1]).borderBox;
+	EXPECT_GT(lone.w, 0.0f);
+	EXPECT_FLOAT_EQ(crowded.w, lone.w);
+	EXPECT_FLOAT_EQ(crowded.h, lone.h);
+}
