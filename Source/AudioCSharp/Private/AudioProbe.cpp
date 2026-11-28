@@ -29,6 +29,7 @@ namespace Shalltear::CSharpImpl::AudioProbe {
 		struct Loop {
 			std::thread worker;
 			std::atomic<bool> running{false};
+			std::atomic<bool> called{false};
 			IAudioEffect* effect = nullptr;
 			u64 calls = 0;
 			u64 slowest = 0;
@@ -117,6 +118,7 @@ namespace Shalltear::CSharpImpl::AudioProbe {
 			return false;
 		}
 		_loop.calls = _loop.slowest = _loop.total = 0;
+		_loop.called.store(false);
 		_loop.running.store(true);
 		_loop.worker = std::thread([frames] {
 			std::vector<f32> samples(frames);
@@ -129,9 +131,19 @@ namespace Shalltear::CSharpImpl::AudioProbe {
 				++_loop.calls;
 				_loop.total += spent;
 				_loop.slowest = std::max(_loop.slowest, spent);
+				_loop.called.store(true);
 				std::this_thread::yield();
 			}
 		});
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (!_loop.called.load() && std::chrono::steady_clock::now() < deadline) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		if (!_loop.called.load()) {
+			u64 ignored[3];
+			StopEffectLoop(ignored);
+			return false;
+		}
 		return true;
 	}
 
