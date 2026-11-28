@@ -508,7 +508,7 @@ def fetch_dotnet_packs() -> None:
         print(f".NET player packages {pin['runtimeVersion']} already restored. Skipping")
         return
     dotnet = PREBUILT_DIR / "dotnet" / pin["sdkVersion"] / ("dotnet.exe" if HOST_IS_WINDOWS else "dotnet")
-    print(f"restoring .NET player packages {pin['runtimeVersion']} (~165 MB)")
+    print(f"restoring .NET player packages {pin['runtimeVersion']} (~230 MB)")
     with tempfile.TemporaryDirectory() as tmp:
         update_dotnet_pin.restore_player_packs(dotnet, pin, Path(tmp), packages)
     stale = stale_packs(packages, pin["packs"])

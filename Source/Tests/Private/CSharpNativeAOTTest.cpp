@@ -12,6 +12,8 @@
 #include "NativeAOTHost.h"
 #include "ScriptRuntime.h"
 
+#include "Android/AndroidLibraryReader.h"
+
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
@@ -23,6 +25,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 
@@ -376,6 +380,31 @@ TEST(CSharpNativeAOTTest, ComponentsRunTheirHooks) {
 	EXPECT_EQ(line("PARENT "), "1 1") << run.output;
 	EXPECT_EQ(line("INERT "), "1") << run.output;
 	EXPECT_TRUE(run.Has("System.InvalidOperationException: thrown by a constructor")) << run.output;
+}
+
+TEST(CSharpAndroidLinkTest, LinksWithThePack) {
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "Android") {
+		GTEST_SKIP() << "an Android tree links its libraries for bionic";
+	}
+	const std::filesystem::path path = AOTDirectory() / "Shalltear.ConformanceAOT.so";
+	std::ifstream stream(path, std::ios::binary);
+	const std::vector<u8> bytes{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
+	ASSERT_FALSE(bytes.empty()) << path.generic_string();
+	AndroidLibraryReader::Library library;
+	str error;
+	ASSERT_TRUE(AndroidLibraryReader::Read(bytes, library, error)) << error;
+	ASSERT_FALSE(library.needed.empty());
+	for (const str& name : library.needed) {
+		EXPECT_TRUE(name == "libc.so" || name == "libm.so" || name == "libdl.so") << name;
+	}
+	u32 loads = 0;
+	for (const AndroidLibraryReader::Segment& segment : library.segments) {
+		if (segment.type == 1) {
+			++loads;
+			EXPECT_EQ(segment.alignment % AndroidLibraryReader::PAGE_ALIGNMENT, 0u) << segment.alignment;
+		}
+	}
+	EXPECT_GT(loads, 0u);
 }
 
 TEST(CSharpNativeAOTTest, MissingLibraryNamesTheFile) {

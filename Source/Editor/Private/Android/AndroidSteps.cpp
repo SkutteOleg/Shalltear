@@ -84,6 +84,7 @@ namespace Shalltear::AndroidSteps {
 
 		struct Runs {
 			Run stage;
+			Run scripts;
 			Run package;
 			Run verify;
 			AndroidGradle::Build gradle;
@@ -574,6 +575,41 @@ namespace Shalltear::AndroidSteps {
 			}
 			context.Log(std::format("staged {} ({} B stripped from {} B), {} dex file(s), {} B of content in {:.1f} s", PlayerLibrary, FileSize(staged),
 									FileSize(library), dex.size(), FileSize(cooked), SecondsSince(run.startTicks)));
+			run = Run{};
+			return BuildStepStatus::Succeeded;
+		}
+
+		// package phase (scripts staged by csharp-stage after android-stage)
+		BuildStepStatus ScriptsStep(BuildContext& context) {
+			Run& run = GetRuns().scripts;
+			if (!Begin(context, run)) {
+				return BuildStepStatus::Failed;
+			}
+			const BuildStepStatus polled = Poll(context, run);
+			if (polled != BuildStepStatus::Succeeded) {
+				return polled;
+			}
+			const str tree = TreeFolder(context);
+			const str scripts = context.stagingDir + "/" + str(ScriptLibrary);
+			std::error_code ec;
+			if (run.phase == 0 && fs::is_regular_file(fs::path{scripts}, ec)) {
+				const str abi = Architecture(context);
+				if (!CopyInto(context, scripts, std::format("{}/symbols/{}/{}", context.intermediateDir, abi, ScriptLibrary))) {
+					run = Run{};
+					return BuildStepStatus::Failed;
+				}
+				const str strip = FindStripTool(context);
+				if (strip.empty()) {
+					return Fail(context, run, "", "llvm-strip was not found with the C++ compiler");
+				}
+				return Launch(context, run, "strip",
+							  std::format("{} --strip-all -o {} {}", Quote(strip), Quote(std::format("{}/lib/{}/{}", tree, abi, ScriptLibrary)), Quote(scripts)));
+			}
+			const str notices = context.stagingDir + "/" + str(ScriptNotices);
+			if (fs::is_regular_file(fs::path{notices}, ec) && !CopyInto(context, notices, tree + "/assets/" + str(ScriptNotices))) {
+				run = Run{};
+				return BuildStepStatus::Failed;
+			}
 			run = Run{};
 			return BuildStepStatus::Succeeded;
 		}
@@ -1291,6 +1327,7 @@ namespace Shalltear::AndroidSteps {
 		BuildStepRegistry::Register("android-validate", BuildPhase::Validate, &ValidateStep, nullptr, AndroidTarget::Id);
 		BuildStepRegistry::Register("android-manifest", BuildPhase::PreBuild, &ManifestStep, nullptr, AndroidTarget::Id);
 		BuildStepRegistry::Register("android-stage", BuildPhase::Stage, &StageStep, nullptr, AndroidTarget::Id);
+		BuildStepRegistry::Register("android-scripts", BuildPhase::Package, &ScriptsStep, nullptr, AndroidTarget::Id);
 		BuildStepRegistry::Register("android-package", BuildPhase::Package, &PackageStep, nullptr, AndroidTarget::Id);
 		BuildStepRegistry::Register("android-verify", BuildPhase::Package, &VerifyStep, nullptr, AndroidTarget::Id);
 	}

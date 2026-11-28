@@ -12,6 +12,9 @@ namespace Shalltear::AndroidSteps {
 
 	inline constexpr std::string_view PlayerLibrary = "libShalltearPlayer.so";
 	inline constexpr std::string_view ValidationLibrary = "libVkLayer_khronos_validation.so";
+	// must match GetPlayerLibraryName in AndroidPlayerLibrary.cpp
+	inline constexpr std::string_view ScriptLibrary = "libGameScripts.so";
+	inline constexpr std::string_view ScriptNotices = "THIRD-PARTY-NOTICES-DotNet.txt";
 	inline constexpr std::string_view PackageEntry = "assets/Data/Content.slpak";
 	inline constexpr u32 LIBRARY_ALIGNMENT = 16384;
 	inline constexpr u32 ENTRY_ALIGNMENT = 4;

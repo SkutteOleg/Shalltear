@@ -6,11 +6,9 @@
 #include "ManagedTypes.h"
 #include "ScriptRuntime.h"
 
-#include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Time.h"
 
-#include <filesystem>
 #include <format>
 
 namespace Shalltear::CSharpImpl::NativeAOTHost {
@@ -32,9 +30,8 @@ namespace Shalltear::CSharpImpl::NativeAOTHost {
 
 	void StartPlayer() {
 		const str name = GetPlayerLibraryName();
-		const str library = FileSystem::GetExecutablePath().GetDirectory() + "/" + name;
-		std::error_code ec;
-		if (!std::filesystem::is_regular_file(std::filesystem::path(library), ec)) {
+		const str library = FindPlayerLibrary(name);
+		if (library.empty()) {
 			return;
 		}
 		const u64 begin = Time::GetTicks();

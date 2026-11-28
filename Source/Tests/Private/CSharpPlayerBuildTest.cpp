@@ -9,6 +9,11 @@
 #include "ScopedSettingsStore.h"
 #include "TestPlatform.h"
 
+#include "Android/AndroidBundle.h"
+#include "Android/AndroidLibraryReader.h"
+#include "Targets/AndroidTarget.h"
+#include "ZipWriter.h"
+
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/Config.h"
@@ -247,13 +252,17 @@ public sealed partial class Reader : Behavior {
 
 	str FindStaticSibling(std::string_view config) {
 		const fs::path tree = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path().parent_path();
+		const str own = ReadBytes(tree / "ShalltearConfig.cmake");
+		const size_t at = own.find("set(SHALLTEAR_COMPILER_TARGET ");
+		const str target = at == str::npos ? str() : own.substr(at, own.find('\n', at) - at);
 		std::error_code ec;
 		for (const fs::directory_entry& entry : fs::directory_iterator(tree.parent_path(), ec)) {
 			if (!entry.is_directory(ec) || entry.path() == tree) {
 				continue;
 			}
 			const str package = ReadBytes(entry.path() / "ShalltearConfig.cmake");
-			if (package.find("set(SHALLTEAR_LINK_MODE \"STATIC\")") == str::npos || ReadCacheValue(entry.path(), "CMAKE_BUILD_TYPE:") != config) {
+			if (package.find("set(SHALLTEAR_LINK_MODE \"STATIC\")") == str::npos || ReadCacheValue(entry.path(), "CMAKE_BUILD_TYPE:") != config ||
+				package.find(target) == str::npos) {
 				continue;
 			}
 			if (fs::is_regular_file(entry.path() / "lib" / "CSharp.a", ec)) {
@@ -847,6 +856,108 @@ TEST_F(CSharpMixedPlayerTest, ServerRunsBothLanguages) {
 	EXPECT_NE(serverLog.find(str(MIXED_MARKER) + " native reading=2.5 unit=psi ticks=1 twice=42"), str::npos) << serverLog;
 }
 
+namespace {
+
+	struct AndroidScriptBuild {
+		bool attempted = false;
+		str skip;
+		int exitCode = -1;
+		str log;
+		fs::path package;
+	};
+
+	const AndroidScriptBuild& BuildAndroidScripts() {
+		static AndroidScriptBuild build;
+		if (build.attempted) {
+			return build;
+		}
+		build.attempted = true;
+		if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
+			build.skip = "Android builds need a Windows or Linux host";
+			return build;
+		}
+		if (!AndroidTools::Locate().missing.empty()) {
+			build.skip = "Android tools are missing";
+			return build;
+		}
+		BuildProfile profile;
+		profile.name = "Phone";
+		profile.target = str(AndroidTarget::Id);
+		profile.SetList("scenes", Vector<str>{"Assets/Scenes/Main.scene"});
+		profile.SetString("configuration", _mixed->config);
+		profile.SetString("architecture", "x86_64");
+		profile.SetString("packageName", "dev.shalltear.mixed");
+		EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(_mixed->project.generic_string(), "Phone"), profile));
+		build.log = TestPlatform::RunCommand("\"" + _mixed->editor + "\" --project \"" + _mixed->project.generic_string() + "\" --build Phone", build.exitCode);
+		if (build.log.find("no STATIC SDK built for Android") != str::npos) {
+			build.skip = "no static SDK built for Android (x86_64)";
+		}
+		build.package = _mixed->project / "Builds" / "Phone" / "MixedGame.apk";
+		return build;
+	}
+
+} // anonymous namespace
+
+TEST_F(CSharpMixedPlayerTest, AndroidPackageHasTheScriptLibrary) {
+	const AndroidScriptBuild& build = BuildAndroidScripts();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	const auto find = [&entries](std::string_view name) {
+		return std::find_if(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
+	};
+	const auto library = find("lib/x86_64/libGameScripts.so");
+	ASSERT_NE(library, entries.end()) << build.log;
+	EXPECT_EQ(library->method, 0);
+	EXPECT_EQ(library->dataOffset % 16384, 0u);
+	EXPECT_NE(find("assets/THIRD-PARTY-NOTICES-DotNet.txt"), entries.end());
+
+	const str package = ReadBytes(build.package);
+	ASSERT_GE(package.size(), library->dataOffset + library->size);
+	AndroidLibraryReader::Library read;
+	ASSERT_TRUE(AndroidLibraryReader::Read(std::span<const u8>(reinterpret_cast<const u8*>(package.data()) + library->dataOffset, library->size), read, error))
+		<< error;
+	ASSERT_FALSE(read.needed.empty());
+	for (const str& name : read.needed) {
+		EXPECT_TRUE(name == "libc.so" || name == "libm.so" || name == "libdl.so") << name;
+	}
+	for (const AndroidLibraryReader::Segment& segment : read.segments) {
+		if (segment.type == 1) {
+			EXPECT_EQ(segment.alignment % AndroidLibraryReader::PAGE_ALIGNMENT, 0u) << segment.alignment;
+		}
+	}
+	std::error_code ec;
+	const fs::path symbols = _mixed->project / "Library" / "Player" / "Phone" / "symbols" / "x86_64" / "libGameScripts.so";
+	EXPECT_GT(fs::file_size(symbols, ec), library->size) << symbols.generic_string();
+}
+
+TEST_F(CSharpMixedPlayerTest, AndroidPackageShipsNoIL) {
+	const AndroidScriptBuild& build = BuildAndroidScripts();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const size_t compiled = build.log.find("C# scripts compiled in");
+	const size_t gated = build.log.find(" staged file(s) have no managed code");
+	ASSERT_NE(compiled, str::npos) << build.log;
+	ASSERT_NE(gated, str::npos) << build.log;
+	EXPECT_LT(compiled, gated);
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	ASSERT_FALSE(entries.empty());
+	for (const ZipEntryInfo& entry : entries) {
+		EXPECT_FALSE(entry.name.ends_with(".dll") || entry.name.ends_with(".pdb")) << entry.name;
+		Vector<u8> bytes{GetMemoryResource(MemTag::Debug)};
+		ASSERT_TRUE(AndroidBundle::ReadEntry(build.package.generic_string(), entry.name, bytes, error)) << error;
+		EXPECT_FALSE(bytes.size() >= 2 && bytes[0] == 'M' && bytes[1] == 'Z') << entry.name;
+	}
+}
+
 TEST_F(CSharpMixedPlayerTest, LinuxPlayerCrossBuilds) {
 	if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows") {
 		GTEST_SKIP() << "cross build from a Windows editor only";
@@ -947,6 +1058,46 @@ TEST_F(CSharpBuildStepsTest, LinuxTargetNeedsItsPack) {
 	EXPECT_EQ(status, BuildStepStatus::Failed);
 	ASSERT_EQ(server.GetIssues().size(), 1u);
 	EXPECT_NE(server.GetIssues()[0].message.find(".NET SDK"), str::npos) << server.GetIssues()[0].message;
+	std::error_code ec;
+	fs::remove_all(root, ec);
+}
+
+TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {
+	const auto get = reinterpret_cast<CSharpEditor::GetEditorTestHooksFn>(
+		ModuleSystem::FindSymbol(ModuleSystem::GetNativeHandle(_package), CSharpEditor::EDITOR_TEST_HOOKS_SYMBOL));
+	ASSERT_NE(get, nullptr);
+	const CSharpEditor::EditorTestHooks* editor = get();
+	Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Debug)};
+	BuildStepRegistry::GetSteps(steps);
+	const BuildStepDesc* validate = Find(steps, "csharp-validate");
+	ASSERT_NE(validate, nullptr);
+	const fs::path root = fs::temp_directory_path() / ("slt_cs_ndk_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(root / "ndk");
+	ScopedSettingsStore store{root};
+	ResolvedProfile profile;
+	profile.name = "Phone";
+	BuildContext context;
+	context.profile = &profile;
+	context.target = BuildTargetRegistry::Find("Android");
+	ASSERT_NE(context.target, nullptr);
+	context.configureDefinitions.push_back("SHALLTEAR_ANDROID_NDK=" + (root / "ndk").generic_string());
+	EXPECT_EQ(validate->fn(context), BuildStepStatus::Failed);
+	ASSERT_EQ(context.GetIssues().size(), 1u);
+	const str host = std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "windows-x86_64" : "linux-x86_64";
+	const str sysRoot = (root / "ndk").generic_string() + "/toolchains/llvm/prebuilt/" + host + "/sysroot";
+	EXPECT_EQ(context.GetIssues()[0].message, "C# scripts for Android need the NDK's sysroot ('" + sysRoot + "' wasn't found). Fetch the Android tools");
+
+	fs::create_directories(fs::path(sysRoot) / "usr" / "include");
+	BuildContext found;
+	found.profile = &profile;
+	found.target = context.target;
+	found.configureDefinitions = context.configureDefinitions;
+	editor->hideSDK(true);
+	const BuildStepStatus status = validate->fn(found);
+	editor->hideSDK(false);
+	EXPECT_EQ(status, BuildStepStatus::Failed);
+	ASSERT_EQ(found.GetIssues().size(), 1u);
+	EXPECT_NE(found.GetIssues()[0].message.find(".NET SDK"), str::npos) << found.GetIssues()[0].message;
 	std::error_code ec;
 	fs::remove_all(root, ec);
 }

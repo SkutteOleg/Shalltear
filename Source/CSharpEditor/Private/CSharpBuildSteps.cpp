@@ -93,20 +93,48 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return projectRoot + "/Library/CSharp/Player/" + profileName;
 		}
 
-		std::string_view RuntimeIdentifierOf(std::string_view targetId) {
+		bool IsAndroid(const BuildContext& context) {
+			return context.target->GetId() == "Android";
+		}
+
+		std::string_view RuntimeIdentifierOf(const BuildContext& context) {
+			const std::string_view targetId = context.target->GetId();
+			if (IsAndroid(context)) {
+				const ResolvedSetting* architecture = context.profile ? context.profile->Find("architecture") : nullptr;
+				return architecture && architecture->value == "x86_64" ? "linux-bionic-x64" : "linux-bionic-arm64";
+			}
 			if (targetId == "Windows" || targetId == "WindowsServer") {
 				return "win-x64";
 			}
 			return targetId == "Linux" || targetId == "LinuxServer" ? std::string_view("linux-x64") : std::string_view();
 		}
 
-		bool IsLinux(std::string_view targetId) {
-			return RuntimeIdentifierOf(targetId).starts_with("linux");
+		bool IsLinux(const BuildContext& context) {
+			return RuntimeIdentifierOf(context).starts_with("linux") && !IsAndroid(context);
 		}
 
-		// must match GetPlayerLibraryName in NativeAOTHost.h
-		str LibraryNameOf(std::string_view targetId) {
-			return IsLinux(targetId) ? "GameScripts.so" : "GameScripts.dll";
+		// must match GetPlayerLibraryName in HostLibrary.h
+		str LibraryNameOf(const BuildContext& context) {
+			if (IsAndroid(context)) {
+				return "libGameScripts.so";
+			}
+			return IsLinux(context) ? "GameScripts.so" : "GameScripts.dll";
+		}
+
+		str PublishedNameOf(const BuildContext& context) {
+			return RuntimeIdentifierOf(context).starts_with("linux") ? "GameScripts.so" : "GameScripts.dll";
+		}
+
+		// NDK handed to player build by the Android target
+		str FindAndroidSysRoot(const BuildContext& context) {
+			constexpr std::string_view Definition = "SHALLTEAR_ANDROID_NDK=";
+			for (const str& definition : context.configureDefinitions) {
+				if (definition.starts_with(Definition)) {
+					const std::string_view host = DotNetToolchain::GetPin().hostRid.starts_with("win") ? "windows-x86_64" : "linux-x86_64";
+					return std::format("{}/toolchains/llvm/prebuilt/{}/sysroot", definition.substr(Definition.size()), host);
+				}
+			}
+			return {};
 		}
 
 		str FindCompilerDirectory(const BuildContext& context, str* outToolchainFile = nullptr) {
@@ -299,8 +327,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 		BuildStepStatus StartShell(BuildContext& context, State& state) {
 			str arguments = std::format("msbuild {} -restore -t:Publish -p:Configuration={} -p:RuntimeIdentifier={}",
-										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration,
-										RuntimeIdentifierOf(context.target->GetId()));
+										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration, RuntimeIdentifierOf(context));
 			const str native = fs::path(DotNetToolchain::GetRuntimeAssemblyPath()).parent_path().generic_string() + "/native/";
 			arguments += " " + QuoteCommandArgument("-p:ShalltearNativeDir=" + native) + PlayerPackagesArgument();
 			std::error_code ec;
@@ -308,8 +335,9 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (context.configuration == "Release" && CSharpSettings::GetProject().renameScriptNames) {
 				arguments += " -p:ShalltearRenameScripts=true";
 			}
-			if (IsLinux(context.target->GetId())) {
-				arguments += " " + QuoteCommandArgument("-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
+			if (IsLinux(context) || IsAndroid(context)) {
+				arguments += " " + QuoteCommandArgument(IsAndroid(context) ? "-p:ShalltearAndroidSysRoot=" + FindAndroidSysRoot(context)
+																		   : "-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
 				// ILCompiler finds clang/lld/llvm-objcopy on the search path
 				ChildEnvironment::PrependSearchPath(FindCompilerDirectory(context), &state.stage);
 			} else if (CSharpSettings::GetProject().windowsLinker == WindowsLinker::VisualStudio) {
@@ -395,20 +423,29 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			state.stage = Stage::Idle;
 			state.gating = false;
 			EndLoad(state, BuildStepStatus::Succeeded);
-			if (RuntimeIdentifierOf(context.target->GetId()).empty()) {
+			if (RuntimeIdentifierOf(context).empty()) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts don't build for {} yet. Build this profile for Windows (or turn off C# Scripting package)",
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}
 			const bool windowsHost = DotNetToolchain::GetPin().hostRid.starts_with("win");
-			if (!IsLinux(context.target->GetId()) && !windowsHost) {
+			if (!IsLinux(context) && !IsAndroid(context) && !windowsHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# Scripting package)",
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}
-			if (IsLinux(context.target->GetId())) {
+			if (IsAndroid(context)) {
+				const str sysRoot = FindAndroidSysRoot(context);
+				std::error_code found;
+				if (sysRoot.empty() || !fs::is_directory(fs::path(sysRoot) / "usr" / "include", found)) {
+					context.AddIssue(BuildIssueSeverity::Error, "target",
+									 std::format("C# scripts for Android need the NDK's sysroot ('{}' wasn't found). Fetch the Android tools", sysRoot));
+					return BuildStepStatus::Failed;
+				}
+			}
+			if (IsLinux(context)) {
 				const str sysRoot = FindLinuxSysRoot(context);
 				std::error_code found;
 				if (sysRoot.empty() || !fs::is_directory(fs::path(sysRoot) / "usr" / "include", found)) {
@@ -473,8 +510,8 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 		BuildStepStatus StageStep(BuildContext& context) {
 			const fs::path publish = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / PublishFolder;
-			const str libraryName = LibraryNameOf(context.target->GetId());
-			const fs::path library = publish / libraryName;
+			const str libraryName = LibraryNameOf(context);
+			const fs::path library = publish / PublishedNameOf(context);
 			std::error_code ec;
 			fs::create_directories(fs::path(context.stagingDir), ec);
 			ec.clear();

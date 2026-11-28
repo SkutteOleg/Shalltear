@@ -21,6 +21,7 @@
 		<DefineConstants>$(DefineConstants);SHALLTEAR_PLAYER</DefineConstants>
 		<PathMap>$([System.IO.Path]::GetFullPath('$(ShalltearBuildRoot)'))=./Library/,$(MSBuildProjectDirectory)=.</PathMap>
 		<ShalltearScriptNames Condition="'$(Configuration)' == 'Release'">hashed</ShalltearScriptNames>
+		<ShalltearAndroidTarget Condition="'$(ShalltearTargetPlatform)' == 'Android'">true</ShalltearAndroidTarget>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(ShalltearAOTAnalysis)' == 'false'">
 		<EnableTrimAnalyzer>false</EnableTrimAnalyzer>
@@ -30,6 +31,7 @@
 	<ItemGroup>
 		<CompilerVisibleProperty Include="MSBuildProjectDirectory" />
 		<CompilerVisibleProperty Include="ShalltearScriptNames" />
+		<CompilerVisibleProperty Include="ShalltearAndroidTarget" />
 		<Reference Include="Shalltear.Runtime" HintPath="$(ShalltearManagedDir)Shalltear.Runtime.dll" Private="false" />
 		<ShalltearPackageAssembly Include="$(ShalltearPackageAssemblies)" />
 		<Reference Include="@(ShalltearPackageAssembly)" HintPath="$(ShalltearManagedDir)%(Identity).dll" Private="false" />

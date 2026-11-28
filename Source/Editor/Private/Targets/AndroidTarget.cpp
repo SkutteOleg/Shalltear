@@ -4,7 +4,6 @@
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Editor/BuildPipeline.h"
-#include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
@@ -89,17 +88,6 @@ namespace Shalltear {
 				return path;
 			}
 			return (fs::path(projectPath) / path).generic_string();
-		}
-
-		bool UsesCSharp() {
-			Vector<PackageOps::PackageManifest> catalogue;
-			Vector<str> diagnostics;
-			PackageOps::LoadBuiltInCatalogue(catalogue, diagnostics);
-			Vector<str> stored;
-			PackageOps::ReadEnabledSet(stored);
-			Vector<PackageOps::ResolvedPackage> resolution;
-			PackageOps::ResolveEnabledSet(catalogue, stored, resolution);
-			return PackageOps::IsEnabled(resolution, "dev.shalltear.csharp");
 		}
 
 		BuildSettingDesc Desc(const char* key, BuildSettingType type, const char* label, const char* help, const char* defaultValue = "") {
@@ -422,10 +410,6 @@ namespace Shalltear {
 		}
 		if (!gradle && Setting(profile, "exportProject", "false") == "true") {
 			AddIssue(out, BuildIssueSeverity::Error, profile.name, "exportProject", "Export Project is for Gradle builds. Set buildSystem to Gradle.");
-		}
-
-		if (UsesCSharp()) {
-			AddIssue(out, BuildIssueSeverity::Error, profile.name, "", "C# projects can't be built for Android yet.");
 		}
 
 		const str additions = Setting(profile, "manifestAdditions");

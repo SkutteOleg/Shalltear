@@ -12,5 +12,6 @@
 		<ShalltearBuildRoot Condition="'$(ShalltearBuildRoot)' == ''">$(MSBuildProjectDirectory)/Library/CSharp/IDE/</ShalltearBuildRoot>
 		<ShalltearAllowUnsafeBlocks>{{ALLOW_UNSAFE}}</ShalltearAllowUnsafeBlocks>
 		<ShalltearInvariantGlobalization>{{INVARIANT_GLOBALIZATION}}</ShalltearInvariantGlobalization>
+		<ShalltearAndroidTarget>{{ANDROID_TARGET}}</ShalltearAndroidTarget>
 	</PropertyGroup>
 </Project>

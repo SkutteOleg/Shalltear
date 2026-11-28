@@ -13,4 +13,9 @@ namespace Shalltear::CSharpImpl {
 
 	std::string_view GetSharedLibrarySuffix();
 
+	// must match LibraryNameOf in CSharpBuildSteps.cpp
+	str GetPlayerLibraryName();
+
+	str FindPlayerLibrary(const str& name);
+
 } // namespace Shalltear::CSharpImpl

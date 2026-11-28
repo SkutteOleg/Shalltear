@@ -10,6 +10,7 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/StringUtil.h"
 
+#include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
@@ -26,6 +27,21 @@ namespace Shalltear::CSharpEditor::CSharpProjectFiles {
 		namespace fs = std::filesystem;
 
 		constexpr std::string_view IgnoredLines[] = {"/Library/", "/*.Scripts.csproj", "/*.slnx", "/global.json", "/.vscode/launch.json"};
+
+		bool HasAndroidProfile(const str& projectPath) {
+			Vector<str> names{GetMemoryResource(MemTag::Editor)};
+			BuildProfileOps::ListProfiles(projectPath, names);
+			Vector<BuildSettingDesc> schema{GetMemoryResource(MemTag::Editor)};
+			BuildProfileOps::GetCoreSettings(schema);
+			for (const str& name : names) {
+				ResolvedProfile resolved;
+				BuildProfileOps::ResolveProfile(projectPath, name, schema, resolved);
+				if (resolved.target == "Android") {
+					return true;
+				}
+			}
+			return false;
+		}
 
 		str SafeName(std::string_view raw) {
 			str result;
@@ -182,6 +198,7 @@ namespace Shalltear::CSharpEditor::CSharpProjectFiles {
 			tokens.push_back({"TARGET_FRAMEWORK", options.pin.targetFramework});
 			tokens.push_back({"ALLOW_UNSAFE", options.allowUnsafeCode ? "true" : "false"});
 			tokens.push_back({"INVARIANT_GLOBALIZATION", options.invariantGlobalization ? "true" : "false"});
+			tokens.push_back({"ANDROID_TARGET", options.androidTarget ? "true" : "false"});
 			tokens.push_back({"GENERATED_MARK", str(GeneratedMark)});
 			return ScriptProjectOps::RenderTemplate(name, tokens, out);
 		}
@@ -265,6 +282,7 @@ namespace Shalltear::CSharpEditor::CSharpProjectFiles {
 		options.pin = DotNetToolchain::GetPin();
 		options.allowUnsafeCode = CSharpSettings::GetProject().allowUnsafeCode;
 		options.invariantGlobalization = CSharpSettings::GetProject().invariantGlobalization;
+		options.androidTarget = HasAndroidProfile(projectPath);
 		options.assemblies = CSharpAssemblies::Scan(projectPath, SafeName(options.projectName) + ".Scripts");
 		return options;
 	}

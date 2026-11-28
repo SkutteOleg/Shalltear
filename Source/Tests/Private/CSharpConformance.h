@@ -6,7 +6,9 @@
 #include "Shalltear/Core/Time.h"
 #include "Shalltear/Core/Types.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <string_view>
 #include <vector>
@@ -33,10 +35,15 @@ namespace Shalltear::CSharpConformance {
 		return caseName.substr(0, caseName.find('.')).ends_with("Probe");
 	}
 
+	inline constexpr bool ON_ANDROID = std::string_view(SLT_TEST_HOST_TARGET) == "Android";
+	inline constexpr std::string_view AndroidOutOfPassSet[] = {"ApplicationTests.QuitAsksThePrimaryWindowToClose",
+															   "ContentTests.ContentOpensUnderTheExecutableFolder",
+															   "ContentTests.PackageMountTakesTheReader"};
+
 #ifdef SHALLTEAR_PHYSICS_BACKEND_STUB
-	inline constexpr int32_t PASS_SET_SIZE = 145;
+	inline constexpr int32_t PASS_SET_SIZE = 145 - (ON_ANDROID ? 3 : 0);
 #else
-	inline constexpr int32_t PASS_SET_SIZE = 158;
+	inline constexpr int32_t PASS_SET_SIZE = 158 - (ON_ANDROID ? 3 : 0);
 #endif
 
 	inline bool IsInPassSet(std::string_view caseName) {
@@ -45,6 +52,9 @@ namespace Shalltear::CSharpConformance {
 			return false;
 		}
 #endif
+		if (ON_ANDROID && std::find(std::begin(AndroidOutOfPassSet), std::end(AndroidOutOfPassSet), caseName) != std::end(AndroidOutOfPassSet)) {
+			return false;
+		}
 		return !IsProbe(caseName);
 	}
 

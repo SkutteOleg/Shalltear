@@ -24,6 +24,8 @@ namespace Shalltear::CSharpEditor::CSharpProjectFiles {
 		DotNetToolchain::Pin pin;
 		bool allowUnsafeCode = false;
 		bool invariantGlobalization = true;
+		// a build profile targets Android (OpenSSL namespace warnings on)
+		bool androidTarget = false;
 	};
 
 	struct Result {

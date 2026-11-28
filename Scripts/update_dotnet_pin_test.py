@@ -233,8 +233,10 @@ class RestoreTest(unittest.TestCase):
 		self.assertEqual(self.restore(), {"some.package/1.2.3": hashlib.sha512(b"archive").hexdigest()})
 
 		players = [command for command, _ in self.commands if "--packages" in command]
+		bionic = ["-p:PublishAotUsingRuntimePack=true", "-p:DisableUnsupportedError=true", "-p:SelfContained=true", "-p:_IsPublishing=true"]
 		self.assertEqual([[part for part in command if part.startswith("-p:")] for command in players],
-						 [["-p:RuntimeIdentifier=linux-x64"], ["-p:RuntimeIdentifier=win-x64"]])
+						 [["-p:RuntimeIdentifier=linux-x64"], ["-p:RuntimeIdentifier=win-x64"], ["-p:RuntimeIdentifier=linux-bionic-arm64"] + bionic,
+						  ["-p:RuntimeIdentifier=linux-bionic-x64"] + bionic])
 		self.assertTrue(all("-r" not in command for command in players))
 		other = "linux-x64" if toolchain.HOST_IS_WINDOWS else "win-x64"
 		for project in self.projects:

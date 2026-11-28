@@ -44,10 +44,17 @@
 		<CompressSymbols>false</CompressSymbols>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<LinkerArg Include="-rtlib=compiler-rt" />
 		<LinkerArg Include="-unwindlib=libgcc" />
 	</ItemGroup>
+
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
+		<PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+		<_IsPublishing>true</_IsPublishing>
+		<SysRoot>$(ShalltearAndroidSysRoot)</SysRoot>
+		<StripSymbols>false</StripSymbols>
+	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<ShalltearRenamerPath Condition="'$(ShalltearRenamerPath)' == ''">$(ShalltearManagedDir)Renamer/Shalltear.Renamer.dll</ShalltearRenamerPath>
@@ -95,8 +102,12 @@
 		<Copy SourceFiles="$(_ShalltearRuntimePack)LICENSE.TXT;$(_ShalltearRuntimePack)THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
 	</Target>
 
-	<Target Name="ShalltearCheckLinuxPack" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
+	<Target Name="ShalltearCheckLinuxPack" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<Error Condition="!Exists('$(ShalltearLinuxSysRoot)/usr/include')" Text="Linux target pack was not found at '$(ShalltearLinuxSysRoot)'. Run python Scripts/fetch_prebuilt.py --linux" />
+	</Target>
+
+	<Target Name="ShalltearCheckAndroidSysRoot" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
+		<Error Condition="!Exists('$(ShalltearAndroidSysRoot)/usr/include')" Text="the Android NDK's sysroot was not found at '$(ShalltearAndroidSysRoot)'. Fetch the Android tools" />
 	</Target>
 
 	<Target Name="ShalltearUseBundledLinker" BeforeTargets="LinkNative" Condition="'$(ShalltearBundledLinker)' == 'true'">

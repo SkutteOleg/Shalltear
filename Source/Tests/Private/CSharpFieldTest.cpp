@@ -404,6 +404,29 @@ TEST_F(CSharpGeneratorTest, NamesReadAtRunTimeWarn) {
 	EXPECT_EQ(count, 9u) << output;
 }
 
+TEST_F(CSharpGeneratorTest, OpenSSLLibrariesWarnOnAndroid) {
+	const str source = "using System.Net.Http;\nusing System.Security.Cryptography;\nnamespace Scratch;\n"
+					   "public static class Fetcher {\n"
+					   "\tpublic static HttpClient Make() => new HttpClient();\n"
+					   "\tpublic static byte[] Hash(byte[] data) => SHA256.HashData(data);\n"
+					   "\tpublic static int Count(byte[] data) => data.Length;\n"
+					   "}\n";
+	const str android = "\t<PropertyGroup>\n\t\t<ShalltearAndroidTarget>true</ShalltearAndroidTarget>\n\t</PropertyGroup>\n"
+						"\t<ItemGroup>\n\t\t<CompilerVisibleProperty Include=\"ShalltearAndroidTarget\" />\n\t</ItemGroup>\n";
+	int exitCode = 0;
+	const str output = Build(source, exitCode, android);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_NE(output.find("Scripts.cs(5,"), str::npos) << output;
+	EXPECT_NE(output.find("warning SLT2004: 'System.Net.Http.HttpClient' needs OpenSSL, which Android doesn't have (use NetHTTP.Send"), str::npos) << output;
+	EXPECT_NE(output.find("Scripts.cs(6,"), str::npos) << output;
+	EXPECT_NE(output.find("warning SLT2004: 'System.Security.Cryptography.SHA256' needs OpenSSL"), str::npos) << output;
+	EXPECT_EQ(output.find("Scripts.cs(7,"), str::npos) << output;
+
+	const str desktop = Build(source, exitCode);
+	EXPECT_EQ(exitCode, 0) << desktop;
+	EXPECT_EQ(desktop.find("SLT2004"), str::npos) << desktop;
+}
+
 TEST_F(CSharpGeneratorTest, PublicFieldsOfUnsupportedTypesSkipped) {
 	const str source =
 		"using System;\n"

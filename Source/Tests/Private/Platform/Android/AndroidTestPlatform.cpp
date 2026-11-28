@@ -5,6 +5,7 @@
 #include "Platform/LinuxKernel/KernelTestPlatform.h"
 
 #include "Platform/Android/AndroidBridge.h"
+#include "Platform/Android/AndroidInput.h"
 #include "Platform/Android/AndroidProcess.h"
 #include "Platform/LinuxKernel/LinuxImages.h"
 #include "Platform/Process.h"
@@ -52,24 +53,72 @@ namespace TestPlatform {
 		return false;
 	}
 
-	void PostKey(Handle<Window>, Key, bool, bool) {
-		NoPostedInput();
+	void PostKey(Handle<Window>, Key key, bool down, bool repeat) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Key;
+		for (i32 code = 1; code < 400 && record.input.code == 0; ++code) {
+			record.input.code = Android::KeyFromKeyCode(code) == key ? code : 0;
+		}
+		record.input.down = down;
+		record.input.repeat = repeat ? 1 : 0;
+		Android::GetBridge().GetQueue().Post(record);
 	}
 
-	void PostText(Handle<Window>, char32_t) {
-		NoPostedInput();
+	void PostText(Handle<Window>, char32_t codepoint) {
+		Android::Record typed;
+		typed.kind = Android::RecordKind::Key;
+		typed.input.down = true;
+		typed.input.character = static_cast<i32>(codepoint);
+		Android::GetBridge().GetQueue().Post(typed);
+		Android::Record lifted;
+		lifted.kind = Android::RecordKind::Key;
+		Android::GetBridge().GetQueue().Post(lifted);
 	}
 
-	void PostMouseMove(Handle<Window>, Vec2I) {
-		NoPostedInput();
+	void PostMouseMove(Handle<Window>, Vec2I clientPx) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Mouse;
+		record.input.action = static_cast<i32>(Android::MouseAction::Move);
+		record.input.axes[0] = static_cast<f32>(clientPx.x);
+		record.input.axes[1] = static_cast<f32>(clientPx.y);
+		Android::GetBridge().GetQueue().Post(record);
 	}
 
-	void PostMouseButton(Handle<Window>, MouseButton, bool, Vec2I) {
-		NoPostedInput();
+	void PostMouseButton(Handle<Window>, MouseButton button, bool down, Vec2I clientPx) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Mouse;
+		record.input.action = static_cast<i32>(down ? Android::MouseAction::Press : Android::MouseAction::Release);
+		switch (button) {
+		case MouseButton::Right:
+			record.input.code = Android::BUTTON_SECONDARY;
+			break;
+		case MouseButton::Middle:
+			record.input.code = Android::BUTTON_TERTIARY;
+			break;
+		case MouseButton::X1:
+			record.input.code = Android::BUTTON_BACK;
+			break;
+		case MouseButton::X2:
+			record.input.code = Android::BUTTON_FORWARD;
+			break;
+		default:
+			record.input.code = Android::BUTTON_PRIMARY;
+			break;
+		}
+		record.input.axes[0] = static_cast<f32>(clientPx.x);
+		record.input.axes[1] = static_cast<f32>(clientPx.y);
+		Android::GetBridge().GetQueue().Post(record);
 	}
 
-	void PostMouseWheel(Handle<Window>, Vec2, Vec2I) {
-		NoPostedInput();
+	void PostMouseWheel(Handle<Window>, Vec2 delta, Vec2I clientPx) {
+		Android::Record record;
+		record.kind = Android::RecordKind::Mouse;
+		record.input.action = static_cast<i32>(Android::MouseAction::Scroll);
+		record.input.axes[0] = static_cast<f32>(clientPx.x);
+		record.input.axes[1] = static_cast<f32>(clientPx.y);
+		record.input.axes[2] = delta.x;
+		record.input.axes[3] = delta.y;
+		Android::GetBridge().GetQueue().Post(record);
 	}
 
 	void PostTouch(Handle<Window>, u32 id, TouchPhase phase, Vec2I clientPx) {
