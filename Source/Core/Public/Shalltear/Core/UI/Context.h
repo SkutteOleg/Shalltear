@@ -4,6 +4,7 @@
 #include "Shalltear/Core/EnumFlags.h"
 #include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Input/InputEvent.h"
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Core/Types.h"
@@ -222,6 +223,8 @@ namespace Shalltear::UI {
 		void SetTextInput(ElementHandle handle, bool enabled);
 		bool HasTextInput(ElementHandle handle) const;
 		void SetTextInputMultiline(ElementHandle handle, bool multiline);
+		// keyboard layout of an input method (no masking)
+		void SetTextInputKind(ElementHandle handle, TextInputKind kind);
 		void SetTextInputCompletion(ElementHandle handle, std::string_view suffix, Color color);
 
 		struct ShapedTextView {

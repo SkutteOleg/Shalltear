@@ -61,6 +61,9 @@ namespace Shalltear::UI {
 	}
 
 	void ContextImpl::Free(u32 index) {
+		if (index == sharedText) {
+			EndSharedText();
+		}
 		BumpTreeRevision();
 		Element& element = elements[index];
 		ReleaseText(index);
@@ -1311,6 +1314,7 @@ namespace Shalltear::UI {
 	}
 
 	Context::~Context() {
+		_impl->EndSharedText();
 		Delete(_impl);
 		_impl = nullptr;
 	}
@@ -1992,6 +1996,9 @@ namespace Shalltear::UI {
 			if (element.textInputIndex == INVALID_UI_INDEX) {
 				return;
 			}
+			if (index == _impl->sharedText) {
+				_impl->EndSharedText();
+			}
 			_impl->textInputs[element.textInputIndex] = TextInputState{};
 			_impl->textInputFreeList.push_back(element.textInputIndex);
 			element.textInputIndex = INVALID_UI_INDEX;
@@ -2015,6 +2022,14 @@ namespace Shalltear::UI {
 		input.multiline = multiline;
 		_impl->E(index).scrollOffset = {};
 		_impl->MarkLayoutDirtyUpwards(index);
+	}
+
+	void Context::SetTextInputKind(ElementHandle handle, TextInputKind kind) {
+		u32 index = _impl->ResolveIndex(handle);
+		if (index == INVALID_UI_INDEX || _impl->E(index).textInputIndex == INVALID_UI_INDEX) {
+			return;
+		}
+		_impl->textInputs[_impl->E(index).textInputIndex].kind = kind;
 	}
 
 	void Context::SetTextInputCompletion(ElementHandle handle, std::string_view suffix, Color color) {
@@ -2304,6 +2319,7 @@ namespace Shalltear::UI {
 		{
 			SLT_PROFILE_ZONE("UI.Input");
 			_impl->ProcessInput();
+			_impl->PushSharedText();
 		}
 	}
 

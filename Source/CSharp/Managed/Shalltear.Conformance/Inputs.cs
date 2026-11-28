@@ -395,3 +395,43 @@ static class TouchTests {
 		Check.Equal(0L, allocated);
 	}
 }
+
+static class TextInputTests {
+	[ConformanceTest]
+	internal static void SessionFollowsBeginAndEnd() {
+		bool shared = TextInput.UsesSharedState;
+		using TextInputState state = new();
+		state.Text = "h\u00e9llo";
+		state.SelectionStart = 1;
+		state.SelectionEnd = 3;
+		Check.Equal("h\u00e9llo", state.Text);
+		Check.Equal(-1, state.ComposingStart);
+		Check.Equal(-1, state.ComposingEnd);
+		Check.True(!TextInput.IsActive, "session open before Begin");
+		TextInput.Begin(new TextInputDesc { kind = TextInputKind.Email, multiline = false }, state);
+		Check.True(TextInput.IsActive, "Begin opened no session");
+		state.Text = "hello";
+		TextInput.SetState(state);
+		TextInput.End();
+		Check.True(!TextInput.IsActive, "End left the session open");
+		Check.Equal(shared, TextInput.UsesSharedState);
+	}
+
+	[ConformanceTest]
+	internal static void EventsCarryTheState() {
+		string seen = "";
+		int submits = 0;
+		ulong changed = TextInputEvents.SubscribeStateChanged(edited => seen = edited.State.Text + ":" + edited.State.SelectionEnd);
+		ulong submitted = TextInputEvents.SubscribeSubmitted(() => submits++);
+		using TextInputStateEvent payload = new();
+		payload.State.Text = "abc";
+		payload.State.SelectionEnd = 2;
+		TextInputEvents.PublishStateChanged(payload);
+		using TextInputSubmittedEvent submit = new();
+		TextInputEvents.PublishSubmitted(submit);
+		EngineEvents.Unsubscribe(changed);
+		EngineEvents.Unsubscribe(submitted);
+		Check.Equal("abc:2", seen);
+		Check.Equal(1, submits);
+	}
+}

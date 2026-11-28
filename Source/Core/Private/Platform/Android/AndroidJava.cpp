@@ -1,10 +1,12 @@
 #include "Platform/Android/AndroidBridge.h"
 
+#include "Platform/Android/AndroidInput.h"
 #include "Platform/Android/AndroidProcess.h"
 #include "Platform/Process.h"
 #include "Platform/Text.h"
 
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/Memory.h"
 
 #include <algorithm>
 #include <format>
@@ -29,7 +31,12 @@ namespace Shalltear::Android {
 		jmethodID _finish = nullptr;
 		jmethodID _gameExited = nullptr;
 		jmethodID _refreshRate = nullptr;
+		jmethodID _setClipboardText = nullptr;
+		jmethodID _clipboardText = nullptr;
 		jmethodID _capturePointer = nullptr;
+		jmethodID _textBegin = nullptr;
+		jmethodID _textSetState = nullptr;
+		jmethodID _textEnd = nullptr;
 		jobject _assets = nullptr;
 
 		JNIEnv* CurrentEnv() {
@@ -43,18 +50,9 @@ namespace Shalltear::Android {
 			}
 			const jsize length = env->GetStringLength(text);
 			const jchar* units = env->GetStringChars(text, nullptr);
-			std::wstring points;
-			points.reserve(static_cast<size_t>(length));
-			for (jsize at = 0; at < length; ++at) {
-				char32_t unit = units[at];
-				if (unit >= 0xD800 && unit < 0xDC00 && at + 1 < length && units[at + 1] >= 0xDC00 && units[at + 1] < 0xE000) {
-					unit = 0x10000 + ((unit - 0xD800) << 10) + (units[at + 1] - 0xDC00);
-					++at;
-				}
-				points.push_back(static_cast<wchar_t>(unit));
-			}
+			str utf8 = UTF16ToUTF8(std::u16string_view(reinterpret_cast<const char16_t*>(units), static_cast<size_t>(length)));
 			env->ReleaseStringChars(text, units);
-			return Platform::WideToUTF8(points);
+			return utf8;
 		}
 
 		template <typename TCall>
@@ -96,10 +94,59 @@ namespace Shalltear::Android {
 			return rate;
 		}
 
+		jstring ToJavaString(JNIEnv* env, std::string_view utf8) {
+			const std::u16string units = UTF8ToUTF16(utf8);
+			return env->NewString(reinterpret_cast<const jchar*>(units.data()), static_cast<jsize>(units.size()));
+		}
+
+		void TextBegin(i32 kind, bool multiline, std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, text);
+				env->CallStaticVoidMethod(_playerBridge, _textBegin, activity, static_cast<jint>(kind), multiline ? JNI_TRUE : JNI_FALSE, value,
+										  static_cast<jint>(selectionStart), static_cast<jint>(selectionEnd), static_cast<jlong>(count));
+				env->DeleteLocalRef(value);
+			});
+		}
+
+		void TextSetState(std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, text);
+				env->CallStaticVoidMethod(_playerBridge, _textSetState, activity, value, static_cast<jint>(selectionStart),
+										  static_cast<jint>(selectionEnd), static_cast<jlong>(count));
+				env->DeleteLocalRef(value);
+			});
+		}
+
+		void TextEnd() {
+			CallWithActivity(_textEnd, 0, false);
+		}
+
 		void CapturePointer(bool captured) {
 			WithActivity([&](JNIEnv* env, jobject activity) {
 				env->CallStaticVoidMethod(_playerBridge, _capturePointer, activity, captured ? JNI_TRUE : JNI_FALSE);
 			});
+		}
+
+		bool SetClipboardText(std::string_view text) {
+			bool set = false;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, text);
+				set = env->CallStaticBooleanMethod(_playerBridge, _setClipboardText, activity, value) != JNI_FALSE;
+				env->DeleteLocalRef(value);
+			});
+			return set;
+		}
+
+		str ClipboardText() {
+			str text;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				auto* value = static_cast<jstring>(env->CallStaticObjectMethod(_playerBridge, _clipboardText, activity));
+				text = ToUTF8(env, value);
+				if (value) {
+					env->DeleteLocalRef(value);
+				}
+			});
+			return text;
 		}
 
 		void AttachThread() {
@@ -232,6 +279,30 @@ namespace Shalltear::Android {
 			GetBridge().GetQueue().Post(record);
 		}
 
+		void JNICALL NativeTextState(JNIEnv* env, jclass, jstring text, jint selectionStart, jint selectionEnd, jint composingStart,
+									 jint composingEnd, jlong stamp) {
+			const jsize length = text ? env->GetStringLength(text) : 0;
+			const jchar* chars = text ? env->GetStringChars(text, nullptr) : nullptr;
+			const std::u16string_view units(reinterpret_cast<const char16_t*>(chars), static_cast<size_t>(length));
+			auto* payload = New<TextStateRecord>(MemTag::Platform);
+			payload->state.text = UTF16ToUTF8(units);
+			payload->state.selectionStart = CodePointsBeforeUTF16(units, selectionStart);
+			payload->state.selectionEnd = CodePointsBeforeUTF16(units, selectionEnd);
+			if (composingStart >= 0 && composingEnd > composingStart) {
+				payload->state.composingStart = static_cast<i32>(CodePointsBeforeUTF16(units, composingStart));
+				payload->state.composingEnd = static_cast<i32>(CodePointsBeforeUTF16(units, composingEnd));
+			}
+			payload->stamp = static_cast<u64>(stamp);
+			if (chars) {
+				env->ReleaseStringChars(text, chars);
+			}
+			Post(RecordKind::TextState, 0, 0, 0, payload);
+		}
+
+		void JNICALL NativeTextSubmit(JNIEnv*, jclass) {
+			Post(RecordKind::TextSubmit);
+		}
+
 		jint Refuse(JNIEnv* env, const str& message) {
 			if (env->ExceptionCheck()) {
 				env->ExceptionDescribe();
@@ -270,6 +341,8 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 		{"nativeGamepadDevice", "(IZ)V", reinterpret_cast<void*>(&NativeGamepadDevice)},
 		{"nativeGamepadKey", "(IIZ)V", reinterpret_cast<void*>(&NativeGamepadKey)},
 		{"nativeGamepadAxes", "(IFFFFFFFF)V", reinterpret_cast<void*>(&NativeGamepadAxes)},
+		{"nativeTextState", "(Ljava/lang/String;IIIIJ)V", reinterpret_cast<void*>(&NativeTextState)},
+		{"nativeTextSubmit", "()V", reinterpret_cast<void*>(&NativeTextSubmit)},
 	};
 	if (env->RegisterNatives(_playerBridge, natives, static_cast<jint>(std::size(natives))) != JNI_OK) {
 		return Refuse(env, std::format("{} lacks a native method of this engine. Package this engine's classes.dex", BRIDGE_CLASS));
@@ -277,9 +350,15 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	_finish = env->GetStaticMethodID(_playerBridge, "finish", "(Landroid/app/Activity;)V");
 	_gameExited = env->GetStaticMethodID(_playerBridge, "onGameExited", "(Landroid/app/Activity;I)V");
 	_refreshRate = env->GetStaticMethodID(_playerBridge, "refreshRate", "(Landroid/app/Activity;)F");
+	_setClipboardText = env->GetStaticMethodID(_playerBridge, "setClipboardText", "(Landroid/app/Activity;Ljava/lang/String;)Z");
+	_clipboardText = env->GetStaticMethodID(_playerBridge, "clipboardText", "(Landroid/app/Activity;)Ljava/lang/String;");
 	_capturePointer = env->GetStaticMethodID(_playerBridge, "capturePointer", "(Landroid/app/Activity;Z)V");
-	if (!_finish || !_gameExited || !_refreshRate ||
-		!_capturePointer) {
+	_textBegin = env->GetStaticMethodID(_playerBridge, "textBegin", "(Landroid/app/Activity;IZLjava/lang/String;IIJ)V");
+	_textSetState = env->GetStaticMethodID(_playerBridge, "textSetState", "(Landroid/app/Activity;Ljava/lang/String;IIJ)V");
+	_textEnd = env->GetStaticMethodID(_playerBridge, "textEnd", "(Landroid/app/Activity;)V");
+	if (!_finish || !_gameExited || !_refreshRate || !_textBegin || !_textSetState || !_textEnd ||
+		!_capturePointer ||
+		!_setClipboardText || !_clipboardText) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
 	}
 	_vm = vm;
@@ -290,7 +369,12 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	hooks.finishActivity = &FinishActivity;
 	hooks.releaseReference = &ReleaseReference;
 	hooks.refreshRate = &RefreshRate;
+	hooks.setClipboardText = &SetClipboardText;
+	hooks.clipboardText = &ClipboardText;
 	hooks.capturePointer = &CapturePointer;
+	hooks.textBegin = &TextBegin;
+	hooks.textSetState = &TextSetState;
+	hooks.textEnd = &TextEnd;
 	GetBridge().SetHooks(hooks);
 	return JNI_VERSION_1_6;
 }

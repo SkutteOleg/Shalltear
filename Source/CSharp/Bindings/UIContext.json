@@ -437,6 +437,16 @@
 			"csharp": { "member": "SetTextInputMultiline", "kind": "method" }
 		},
 		{
+			"id": "SetTextInputKind",
+			"cpp": "self->SetTextInputKind(handle, kind)",
+			"returns": "void",
+			"params": [
+				{ "name": "handle", "type": "UIElementHandle" },
+				{ "name": "kind", "type": "TextInputKind" }
+			],
+			"csharp": { "member": "SetTextInputKind", "kind": "method" }
+		},
+		{
 			"id": "SetTextInputCompletion",
 			"cpp": "self->SetTextInputCompletion(handle, suffix, color)",
 			"returns": "void",

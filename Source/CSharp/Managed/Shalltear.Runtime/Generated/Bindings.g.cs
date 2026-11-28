@@ -2676,6 +2676,33 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, SltString*, int> textAssetGetText;
 	public delegate* unmanaged<ulong*, ulong*, int> textAssetSlotsGetContent;
 	public delegate* unmanaged<ulong*, ulong*, int> textAssetSlotsSetContent;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputUsesSharedState;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputBegin;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputSetState;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputIsActive;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputStateDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputStateNew;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputStateEventDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputStateEventNew;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputSubmittedEventDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputTextInputSubmittedEventNew;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputEventsSubscribeStateChanged;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputEventsPublishStateChanged;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputEventsSubscribeSubmitted;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputEventsPublishSubmitted;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateGetText;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateSetText;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateGetSelectionStart;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateSetSelectionStart;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateGetSelectionEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateSetSelectionEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateGetComposingStart;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateSetComposingStart;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateGetComposingEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateSetComposingEnd;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateEventGetState;
+	public delegate* unmanaged<ulong*, ulong*, int> textInputStateEventSetState;
 	public delegate* unmanaged<ulong*, ulong*, int> textRefGetValue;
 	public delegate* unmanaged<ulong*, ulong*, int> textRefSetValue;
 	public delegate* unmanaged<ulong*, ulong*, int> textSerializerSerialize;
@@ -2907,6 +2934,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetTextInput;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextHasTextInput;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetTextInputMultiline;
+	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetTextInputKind;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetTextInputCompletion;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetShapedText;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetIcon;
@@ -3151,6 +3179,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, ulong, int> uiElementClearText;
 	public delegate* unmanaged<ulong, ulong, byte*, int> uiElementGetTextInput;
 	public delegate* unmanaged<ulong, ulong, byte, int> uiElementSetTextInput;
+	public delegate* unmanaged<ulong, ulong, byte, int> uiElementSetTextInputKind;
 	public delegate* unmanaged<ulong, ulong, SltString, int> uiElementSetTooltip;
 	public delegate* unmanaged<ulong, ulong, ulong, float, int> uiElementSetImage;
 	public delegate* unmanaged<ulong, ulong, int> uiElementClearImage;
@@ -3939,6 +3968,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTextFieldDescSetFilter;
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTextFieldDescGetMultiline;
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTextFieldDescSetMultiline;
+	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTextFieldDescGetKind;
+	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTextFieldDescSetKind;
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTreeRowDescGetDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTreeRowDescSetDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> uiWidgetsTreeRowDescGetGuideMask;
@@ -4335,7 +4366,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xcd9c3f2bf057fe95;
+	internal const ulong LAYOUT_HASH = 0x5b7547b11c932d2f;
 
 	internal static SltBindings table;
 
@@ -4603,6 +4634,9 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(ProbeWide) != 32) {
 			return "ProbeWide size " + sizeof(ProbeWide) + " (engine 32)";
+		}
+		if (sizeof(TextInputDesc) != 2) {
+			return "TextInputDesc size " + sizeof(TextInputDesc) + " (engine 2)";
 		}
 		if (sizeof(SpriteBorder) != 16) {
 			return "SpriteBorder size " + sizeof(SpriteBorder) + " (engine 16)";

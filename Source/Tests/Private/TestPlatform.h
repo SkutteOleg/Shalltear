@@ -3,11 +3,13 @@
 #include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Input/Input.h"
 #include "Shalltear/Core/Input/InputCodes.h"
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Types.h"
 #include "Shalltear/Core/Window.h"
 
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace TestPlatform {
@@ -22,6 +24,22 @@ namespace TestPlatform {
 	using Shalltear::Vec2;
 	using Shalltear::Vec2I;
 	using Shalltear::Window;
+
+	struct SharedTextInput {
+		u32 begins = 0;
+		u32 setStates = 0;
+		u32 ends = 0;
+		Shalltear::TextInputDesc desc;
+		Shalltear::TextInputState state;
+		Shalltear::u64 applied = 0;
+		bool shown = false;
+		bool holdCalls = false;
+		std::vector<std::pair<Shalltear::TextInputState, Shalltear::u64>> held;
+	};
+
+	SharedTextInput& InstallSharedTextInput();
+	void ApplyHeldTextCalls(size_t count);
+	void RemoveSharedTextInput();
 
 	bool HasDisplay();
 	bool RunsEditor();

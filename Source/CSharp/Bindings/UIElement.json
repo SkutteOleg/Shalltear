@@ -281,6 +281,17 @@
 			"csharp": { "member": "SetTextInput", "kind": "method", "access": "internal", "relay": true }
 		},
 		{
+			"id": "SetTextInputKind",
+			"cpp": "::Shalltear::CSharpImpl::UIBindings::SetTextInputKind(*panel, element, kind)",
+			"returns": "void",
+			"params": [
+				{ "name": "panel", "type": "UIPanelRenderer" },
+				{ "name": "element", "type": "u64" },
+				{ "name": "kind", "type": "TextInputKind" }
+			],
+			"csharp": { "member": "SetTextInputKind", "kind": "method", "access": "internal", "relay": true }
+		},
+		{
 			"id": "SetTooltip",
 			"cpp": "::Shalltear::CSharpImpl::UIBindings::SetTooltip(*panel, element, text)",
 			"returns": "void",

@@ -1,0 +1,43 @@
+{
+	"area": "TextInputEvents",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Input/TextInput.h"
+	],
+	"class": "Shalltear.TextInputEvents",
+	"doc": "Edits and submits from an input method.",
+	"functions": [
+		{
+			"id": "SubscribeStateChanged",
+			"cpp": "EventBridge::Subscribe(::Shalltear::TextInputEvents::StateChanged, handler)",
+			"returns": "u64",
+			"params": [
+				{ "name": "handler", "type": "fn<void;TextInputStateEvent>", "cpp": "std::function<void(const ::Shalltear::TextInputStateEvent&)>" }
+			],
+			"csharp": { "member": "SubscribeStateChanged", "kind": "method" },
+			"doc": "Calls handler with each state edited by an input method."
+		},
+		{
+			"id": "PublishStateChanged",
+			"cpp": "::Shalltear::TextInputEvents::StateChanged.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "TextInputStateEvent" }],
+			"csharp": { "member": "PublishStateChanged", "kind": "method" }
+		},
+		{
+			"id": "SubscribeSubmitted",
+			"cpp": "EventBridge::Subscribe(::Shalltear::TextInputEvents::Submitted, handler)",
+			"returns": "u64",
+			"params": [{ "name": "handler", "type": "fn<void>", "cpp": "std::function<void()>" }],
+			"csharp": { "member": "SubscribeSubmitted", "kind": "method" },
+			"doc": "Calls handler on the keyboard's action key."
+		},
+		{
+			"id": "PublishSubmitted",
+			"cpp": "::Shalltear::TextInputEvents::Submitted.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "TextInputSubmittedEvent" }],
+			"csharp": { "member": "PublishSubmitted", "kind": "method" }
+		}
+	]
+}

@@ -339,6 +339,17 @@ internal static unsafe partial class UIElementBindings {
 		}
 	}
 
+	internal static void SetTextInputKind(UIPanelRenderer panel, ulong element, TextInputKind kind, string member) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread(member);
+		}
+		ArgumentNullException.ThrowIfNull(panel);
+		int status = Bindings.table.uiElementSetTextInputKind(panel._id, element, (byte)kind);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, member);
+		}
+	}
+
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	internal static void SetTooltip(UIPanelRenderer panel, ulong element, string text, string member) {
 		if (Bridge.OffMainThread) {

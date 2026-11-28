@@ -338,6 +338,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillTaggedMemoryResourceBindings(SltBindings& table);
 	void FillTextAssetBindings(SltBindings& table);
 	void FillTextAssetSlotsBindings(SltBindings& table);
+	void FillTextInputBindings(SltBindings& table);
+	void FillTextInputEventsBindings(SltBindings& table);
+	void FillTextInputStateBindings(SltBindings& table);
+	void FillTextInputStateEventBindings(SltBindings& table);
 	void FillTextRefBindings(SltBindings& table);
 	void FillTextSerializerBindings(SltBindings& table);
 	void FillTextureBindings(SltBindings& table);
@@ -730,6 +734,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillTaggedMemoryResourceBindings(table);
 		FillTextAssetBindings(table);
 		FillTextAssetSlotsBindings(table);
+		FillTextInputBindings(table);
+		FillTextInputEventsBindings(table);
+		FillTextInputStateBindings(table);
+		FillTextInputStateEventBindings(table);
 		FillTextRefBindings(table);
 		FillTextSerializerBindings(table);
 		FillTextureBindings(table);

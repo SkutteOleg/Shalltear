@@ -1,0 +1,87 @@
+{
+	"area": "TextInputState",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Input/TextInput.h"
+	],
+	"class": "Shalltear.TextInputState",
+	"instance": "TextInputState",
+	"doc": "Shared text with its selection + composing range (offsets in code points).",
+	"functions": [
+		{
+			"id": "GetText",
+			"cpp": "self->text",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Text", "kind": "getter" },
+			"doc": "Text in UTF-8."
+		},
+		{
+			"id": "SetText",
+			"cpp": "self->text = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Text", "kind": "setter" }
+		},
+		{
+			"id": "GetSelectionStart",
+			"cpp": "self->selectionStart",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "SelectionStart", "kind": "getter" },
+			"doc": "Selection's anchor."
+		},
+		{
+			"id": "SetSelectionStart",
+			"cpp": "self->selectionStart = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u32" }],
+			"csharp": { "member": "SelectionStart", "kind": "setter" }
+		},
+		{
+			"id": "GetSelectionEnd",
+			"cpp": "self->selectionEnd",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "SelectionEnd", "kind": "getter" },
+			"doc": "Selection's caret end."
+		},
+		{
+			"id": "SetSelectionEnd",
+			"cpp": "self->selectionEnd = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u32" }],
+			"csharp": { "member": "SelectionEnd", "kind": "setter" }
+		},
+		{
+			"id": "GetComposingStart",
+			"cpp": "self->composingStart",
+			"returns": "i32",
+			"params": [],
+			"csharp": { "member": "ComposingStart", "kind": "getter" },
+			"doc": "Start of the text being composed (-1 when none)."
+		},
+		{
+			"id": "SetComposingStart",
+			"cpp": "self->composingStart = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "i32" }],
+			"csharp": { "member": "ComposingStart", "kind": "setter" }
+		},
+		{
+			"id": "GetComposingEnd",
+			"cpp": "self->composingEnd",
+			"returns": "i32",
+			"params": [],
+			"csharp": { "member": "ComposingEnd", "kind": "getter" },
+			"doc": "End of the text being composed (-1 when none)."
+		},
+		{
+			"id": "SetComposingEnd",
+			"cpp": "self->composingEnd = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "i32" }],
+			"csharp": { "member": "ComposingEnd", "kind": "setter" }
+		}
+	]
+}

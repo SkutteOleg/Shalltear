@@ -535,6 +535,30 @@ namespace Shalltear::UI {
 							EmitRect(*state.list, state.ink, selection, opacity, z, clipRect, clipRadii);
 						}
 					}
+					if (input->composingStart >= 0 && input->composingEnd > input->composingStart) {
+						const CaretStop a = run.StopForByte(static_cast<u32>(input->composingStart));
+						const CaretStop b = run.StopForByte(static_cast<u32>(input->composingEnd));
+						const f32 thickness = std::max(1.0f, Snap(state.scale));
+						for (u32 line = a.line; line <= b.line; ++line) {
+							f32 lineStart = INFINITY;
+							f32 lineEnd = 0.0f;
+							for (const CaretStop& stop : run.caretStops) {
+								if (stop.line == line) {
+									lineStart = std::min(lineStart, stop.x);
+									lineEnd = std::max(lineEnd, stop.x);
+								}
+							}
+							const f32 x0 = line == a.line ? a.x : lineStart;
+							const f32 x1 = line == b.line ? b.x : lineEnd;
+							if (x1 <= x0) {
+								continue;
+							}
+							EmitParams underline;
+							underline.rect = {dx + x0, dy + static_cast<f32>(line) * lineHeight + band - run.halfLeading - thickness, x1 - x0, thickness};
+							underline.colorSRGB = style.color.value_or(InitialTextColor);
+							EmitRect(*state.list, state.ink, underline, opacity, z, clipRect, clipRadii);
+						}
+					}
 					const f64 sinceMove = Time::GetRealtimeSinceStartup() - ctx.caretBlinkStart;
 					if (input->cursor == input->anchor && std::fmod(sinceMove, 1.0) < 0.5) {
 						EmitParams caret;

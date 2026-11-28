@@ -141,4 +141,25 @@ public unsafe partial class UIWidgetsTextFieldDesc {
 			}
 		}
 	}
+
+	public TextInputKind Kind {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiWidgetsTextFieldDescGetKind(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIWidgetsTextFieldDesc.Kind");
+			}
+			return (TextInputKind)(byte)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.uiWidgetsTextFieldDescSetKind(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIWidgetsTextFieldDesc.Kind");
+			}
+		}
+	}
 }

@@ -59,6 +59,7 @@ namespace Shalltear::UI::Widgets {
 		std::function<void(std::string_view)> onCommit;
 		std::function<bool(char32_t)> filter;
 		bool multiline = false;
+		TextInputKind kind = TextInputKind::Text;
 	};
 	SHALLTEAR_CORE_API ElementHandle TextField(Context& context, ElementHandle parent, const TextFieldDesc& desc);
 

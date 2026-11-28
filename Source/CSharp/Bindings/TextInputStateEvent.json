@@ -1,0 +1,28 @@
+{
+	"area": "TextInputStateEvent",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Input/TextInput.h"
+	],
+	"class": "Shalltear.TextInputStateEvent",
+	"instance": "TextInputStateEvent",
+	"doc": "Text edited by an input method.",
+	"functions": [
+		{
+			"id": "GetState",
+			"cpp": "&self->state",
+			"returns": "TextInputState",
+			"params": [],
+			"csharp": { "member": "State", "kind": "getter" },
+			"nullable": false,
+			"doc": "Whole state after the edit."
+		},
+		{
+			"id": "SetState",
+			"cpp": "self->state = *value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TextInputState" }],
+			"csharp": { "member": "State", "kind": "setter" }
+		}
+	]
+}

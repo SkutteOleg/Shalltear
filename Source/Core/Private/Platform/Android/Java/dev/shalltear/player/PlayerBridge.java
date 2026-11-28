@@ -1,6 +1,8 @@
 package dev.shalltear.player;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -59,6 +61,22 @@ final class PlayerBridge {
 	static native void nativeGamepadAxes(int device, float leftX, float leftY, float rightX, float rightY, float leftTrigger,
 		float rightTrigger, float hatX, float hatY);
 
+	static native void nativeTextState(String text, int selectionStart, int selectionEnd, int composingStart, int composingEnd, long stamp);
+
+	static native void nativeTextSubmit();
+
+	static void textBegin(Activity activity, int kind, boolean multiline, String text, int selectionStart, int selectionEnd, long count) {
+		activity.runOnUiThread(() -> view(activity).beginText(kind, multiline, text, selectionStart, selectionEnd, count));
+	}
+
+	static void textSetState(Activity activity, String text, int selectionStart, int selectionEnd, long count) {
+		activity.runOnUiThread(() -> view(activity).setTextState(text, selectionStart, selectionEnd, count));
+	}
+
+	static void textEnd(Activity activity) {
+		activity.runOnUiThread(() -> view(activity).endText());
+	}
+
 	private static PlayerView view(Activity activity) {
 		return ((PlayerActivity) activity).view();
 	}
@@ -87,6 +105,25 @@ final class PlayerBridge {
 
 	static void finish(Activity activity) {
 		activity.runOnUiThread(activity::finish);
+	}
+
+	static boolean setClipboardText(Activity activity, String text) {
+		ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+		if (clipboard == null) {
+			return false;
+		}
+		clipboard.setPrimaryClip(ClipData.newPlainText("text", text));
+		return true;
+	}
+
+	static String clipboardText(Activity activity) {
+		ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+		ClipData clip = clipboard != null ? clipboard.getPrimaryClip() : null;
+		if (clip == null || clip.getItemCount() == 0) {
+			return "";
+		}
+		CharSequence text = clip.getItemAt(0).coerceToText(activity);
+		return text != null ? text.toString() : "";
 	}
 
 	static void onGameExited(Activity activity, int code) {

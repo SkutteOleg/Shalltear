@@ -5,6 +5,9 @@
 #include "Shalltear/Core/Input/InputCodes.h"
 #include "Shalltear/Core/Types.h"
 
+#include <string>
+#include <string_view>
+
 namespace Shalltear::Android {
 
 	// android.view.KeyEvent codes
@@ -117,5 +120,11 @@ namespace Shalltear::Android {
 	void SetGamepadKey(i32 device, i32 keyCode, bool down);
 	void SetGamepadAxes(i32 device, const f32 (&axes)[RECORD_AXES]);
 	void ForgetGamepads();
+
+	// a split pair counted as 1
+	u32 CodePointsBeforeUTF16(std::u16string_view units, i32 offset);
+	i32 UTF16Before(std::string_view utf8, u32 codePoints);
+	std::u16string UTF8ToUTF16(std::string_view utf8);
+	str UTF16ToUTF8(std::u16string_view units);
 
 } // namespace Shalltear::Android

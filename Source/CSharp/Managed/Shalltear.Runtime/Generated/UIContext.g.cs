@@ -746,6 +746,21 @@ public unsafe partial class UIContext {
 		}
 	}
 
+	public void SetTextInputKind(in UIElementHandle handle, TextInputKind kind) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIContext.SetTextInputKind");
+		}
+		UIElementHandle handleCopy = handle;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&handleCopy;
+		slots[2] = (ulong)(byte)kind;
+		int status = Bindings.table.uiContextSetTextInputKind(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIContext.SetTextInputKind");
+		}
+	}
+
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	public void SetTextInputCompletion(in UIElementHandle handle, string suffix, Color color) {
 		if (Bridge.OffMainThread) {

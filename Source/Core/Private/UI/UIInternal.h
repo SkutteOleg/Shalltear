@@ -209,8 +209,12 @@ namespace Shalltear::UI {
 	struct TextInputState {
 		i32 cursor = 0;
 		i32 anchor = 0;
+		// UTF-8 bytes, set by an input method
+		i32 composingStart = -1;
+		i32 composingEnd = -1;
 		bool inUse = false;
 		bool multiline = false;
+		TextInputKind kind = TextInputKind::Text;
 		f32 preferredX = -1.0f;
 		String preFocus{GetMemoryResource(MemTag::UI)};
 		String completion{GetMemoryResource(MemTag::UI)};
@@ -393,6 +397,15 @@ namespace Shalltear::UI {
 		i32 pressCaret = 0;
 		bool pressSelectedAll = false;
 		f64 caretBlinkStart = 0.0;
+		u32 sharedText = INVALID_UI_INDEX;
+		u32 sharedTextGeneration = 0;
+		u64 sharedTextSession = 0;
+		u64 sharedTextSeen = 0;
+		u64 sharedSubmitSeen = 0;
+		// input method's text and selection, as last sent or received
+		String sharedSentText{GetMemoryResource(MemTag::UI)};
+		u32 sharedSentStart = 0;
+		u32 sharedSentEnd = 0;
 		SystemCursor desiredCursor = SystemCursor::Arrow;
 
 		u32 lastClickIndex = INVALID_UI_INDEX;
@@ -521,6 +534,12 @@ namespace Shalltear::UI {
 		bool PlaceTooltip();
 
 		void ProcessInput();
+		void BeginSharedText(u32 index);
+		void EndSharedText();
+		void PullSharedText();
+		void PushSharedText();
+		void ApplySharedText(const ::Shalltear::TextInputState& state);
+		void CommitFocusedText();
 		void ResolveHoverFromCachedPointer();
 		void ResolveDesiredCursor();
 		u32 CaptureOwner() const;

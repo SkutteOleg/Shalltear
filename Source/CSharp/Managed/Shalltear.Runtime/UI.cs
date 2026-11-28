@@ -166,6 +166,11 @@ public readonly struct UIElement : IEquatable<UIElement> {
 		set => UIElementBindings.SetTextInput(Panel("UIElement.TextInput"), _key, value, "UIElement.TextInput");
 	}
 
+	/// <summary>Keyboard layout of an input method for the element's typed text.</summary>
+	public void SetTextInputKind(TextInputKind kind) {
+		UIElementBindings.SetTextInputKind(Panel("UIElement.SetTextInputKind"), _key, kind, "UIElement.SetTextInputKind");
+	}
+
 	/// <summary>Show text while the pointer is over the element.</summary>
 	public void SetTooltip(string text) {
 		UIElementBindings.SetTooltip(Panel("UIElement.SetTooltip"), _key, text, "UIElement.SetTooltip");

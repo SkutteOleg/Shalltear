@@ -517,6 +517,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIContextSetTextInputKind(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::UI::ElementHandle handle = Slots::Struct<::Shalltear::UI::ElementHandle>(arguments[1]);
+				const ::Shalltear::TextInputKind kind = static_cast<::Shalltear::TextInputKind>(static_cast<uint8_t>(arguments[2]));
+				self->SetTextInputKind(handle, kind);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIContextSetTextInputCompletion(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
@@ -1170,6 +1181,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiContextSetTextInput = &UIContextSetTextInput;
 		table.uiContextHasTextInput = &UIContextHasTextInput;
 		table.uiContextSetTextInputMultiline = &UIContextSetTextInputMultiline;
+		table.uiContextSetTextInputKind = &UIContextSetTextInputKind;
 		table.uiContextSetTextInputCompletion = &UIContextSetTextInputCompletion;
 		table.uiContextGetShapedText = &UIContextGetShapedText;
 		table.uiContextSetIcon = &UIContextSetIcon;

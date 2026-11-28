@@ -104,6 +104,15 @@ TEST_F(AndroidWindowTest, ResizeReportsUprightSize) {
 	EXPECT_GT(window->GetMonitor().refreshRate, 0.0f);
 }
 
+TEST_F(AndroidWindowTest, ClipboardRoundTrips) {
+	const Handle<Window> window = WindowSystem::Create(WindowDesc{});
+	ASSERT_TRUE(PumpUntilVisible(window));
+	const str previous = WindowSystem::GetClipboardText();
+	ASSERT_TRUE(WindowSystem::SetClipboardText("Shalltear clipboard \xc3\xa9"));
+	EXPECT_EQ(WindowSystem::GetClipboardText(), "Shalltear clipboard \xc3\xa9");
+	WindowSystem::SetClipboardText(previous);
+}
+
 TEST_F(AndroidWindowStateTest, RenderSizeIsKept) {
 	WindowInternal::SetRenderSize(*_window.Get(), {320, 200});
 	EXPECT_EQ(WindowInternal::GetRenderSizeOverride(*_window.Get()), Vec2I(320, 200));

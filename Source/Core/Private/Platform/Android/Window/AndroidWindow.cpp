@@ -1,6 +1,7 @@
 #include "Window/WindowInternal.h"
 
 #include "Input/InputInternal.h"
+#include "Input/TextInputInternal.h"
 #include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidInput.h"
 #include "Platform/LinuxKernel/LinuxSleep.h"
@@ -378,6 +379,15 @@ namespace Shalltear {
 			case Android::RecordKind::GamepadAxes:
 				Android::SetGamepadAxes(record.input.device, record.input.axes);
 				break;
+			case Android::RecordKind::TextState:
+				if (auto* text = static_cast<Android::TextStateRecord*>(record.pointer)) {
+					TextInputInternal::Deliver(text->state, text->stamp);
+					Delete(text);
+				}
+				break;
+			case Android::RecordKind::TextSubmit:
+				TextInputInternal::Submit();
+				break;
 			case Android::RecordKind::SurfaceCreated:
 			case Android::RecordKind::SurfaceChanged: {
 				ANativeWindow* surface = static_cast<ANativeWindow*>(record.pointer);
@@ -500,12 +510,14 @@ namespace Shalltear::WindowBackend {
 		return {};
 	}
 
-	bool SetClipboardText(std::string_view) {
-		return false;
+	bool SetClipboardText(std::string_view text) {
+		const auto set = Android::GetBridge().GetHooks().setClipboardText;
+		return set && set(text);
 	}
 
 	str GetClipboardText() {
-		return {};
+		const auto get = Android::GetBridge().GetHooks().clipboardText;
+		return get ? get() : str();
 	}
 
 } // namespace Shalltear::WindowBackend

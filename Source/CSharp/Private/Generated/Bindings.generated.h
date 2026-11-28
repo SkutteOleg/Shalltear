@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xcd9c3f2bf057fe95ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xae0ff7226cbcecffull
+#define SLT_BRIDGE_LAYOUT_HASH 0x5b7547b11c932d2full
+#define SLT_BINDINGS_INPUT_DIGEST 0xdcfa068c6b5c7da6ull
 
 typedef struct SltString SltString;
 
@@ -2728,6 +2728,33 @@ typedef struct SltBindings {
 	int32_t (*textAssetGetText)(uint64_t self, SltString* outResult);
 	int32_t (*textAssetSlotsGetContent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textAssetSlotsSetContent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputUsesSharedState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputBegin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputSetState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputIsActive)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputStateDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputStateNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputStateEventDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputStateEventNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputSubmittedEventDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputTextInputSubmittedEventNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputEventsSubscribeStateChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputEventsPublishStateChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputEventsSubscribeSubmitted)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputEventsPublishSubmitted)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateGetText)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateSetText)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateGetSelectionStart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateSetSelectionStart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateGetSelectionEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateSetSelectionEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateGetComposingStart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateSetComposingStart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateGetComposingEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateSetComposingEnd)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateEventGetState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textInputStateEventSetState)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textRefGetValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textRefSetValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textSerializerSerialize)(const uint64_t* arguments, uint64_t* results);
@@ -2959,6 +2986,7 @@ typedef struct SltBindings {
 	int32_t (*uiContextSetTextInput)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextHasTextInput)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetTextInputMultiline)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiContextSetTextInputKind)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetTextInputCompletion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetShapedText)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetIcon)(const uint64_t* arguments, uint64_t* results);
@@ -3203,6 +3231,7 @@ typedef struct SltBindings {
 	int32_t (*uiElementClearText)(uint64_t panel, uint64_t element);
 	int32_t (*uiElementGetTextInput)(uint64_t panel, uint64_t element, uint8_t* outResult);
 	int32_t (*uiElementSetTextInput)(uint64_t panel, uint64_t element, uint8_t enabled);
+	int32_t (*uiElementSetTextInputKind)(uint64_t panel, uint64_t element, uint8_t kind);
 	int32_t (*uiElementSetTooltip)(uint64_t panel, uint64_t element, SltString text);
 	int32_t (*uiElementSetImage)(uint64_t panel, uint64_t element, uint64_t texture, float sizePx);
 	int32_t (*uiElementClearImage)(uint64_t panel, uint64_t element);
@@ -3991,6 +4020,8 @@ typedef struct SltBindings {
 	int32_t (*uiWidgetsTextFieldDescSetFilter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiWidgetsTextFieldDescGetMultiline)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiWidgetsTextFieldDescSetMultiline)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiWidgetsTextFieldDescGetKind)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiWidgetsTextFieldDescSetKind)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiWidgetsTreeRowDescGetDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiWidgetsTreeRowDescSetDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiWidgetsTreeRowDescGetGuideMask)(const uint64_t* arguments, uint64_t* results);

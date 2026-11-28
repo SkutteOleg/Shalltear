@@ -1,13 +1,34 @@
 package dev.shalltear.player;
 
 import android.content.Context;
+import android.text.InputType;
+import android.text.Selection;
+import android.text.SpannableStringBuilder;
+import android.text.method.TextKeyListener;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 
 final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
+	// must match TextInputKind in TextInput.h
+	private static final int KIND_NUMBER = 1;
+	private static final int KIND_DECIMAL = 2;
+	private static final int KIND_EMAIL = 3;
+	private static final int KIND_URL = 4;
+	private static final int KIND_PASSWORD = 5;
+
+	private final SpannableStringBuilder text = new SpannableStringBuilder();
+	private boolean textActive;
+	private int textKind;
+	private boolean textMultiline;
+	private long textCount;
+
 	private boolean pointerCaptured;
 
 	PlayerView(Context context) {
@@ -164,8 +185,126 @@ final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
 			}
 			return true;
 		}
+		if (textActive && textKey(event, code, down)) {
+			return true;
+		}
 		PlayerBridge.nativeKey(down, code, event.getScanCode(), event.getMetaState(), event.getRepeatCount(), down ? event.getUnicodeChar() : 0);
 		return true;
+	}
+
+	@Override
+	public boolean onCheckIsTextEditor() {
+		return textActive;
+	}
+
+	@Override
+	public InputConnection onCreateInputConnection(EditorInfo info) {
+		if (!textActive) {
+			return null;
+		}
+		info.inputType = inputType();
+		info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+			| (textMultiline ? EditorInfo.IME_ACTION_NONE : EditorInfo.IME_ACTION_DONE);
+		info.initialSelStart = Selection.getSelectionStart(text);
+		info.initialSelEnd = Selection.getSelectionEnd(text);
+		info.setInitialSurroundingText(text);
+		return new PlayerInputConnection(this, text);
+	}
+
+	void beginText(int kind, boolean multiline, String value, int selectionStart, int selectionEnd, long count) {
+		textActive = true;
+		textKind = kind;
+		textMultiline = multiline;
+		textCount = count;
+		replaceText(value, selectionStart, selectionEnd);
+		InputMethodManager methods = inputMethods();
+		requestFocus();
+		methods.restartInput(this);
+		methods.showSoftInput(this, 0);
+	}
+
+	void setTextState(String value, int selectionStart, int selectionEnd, long count) {
+		if (!textActive) {
+			return;
+		}
+		textCount = count;
+		if (!value.contentEquals(text)) {
+			replaceText(value, selectionStart, selectionEnd);
+			inputMethods().restartInput(this);
+			return;
+		}
+		Selection.setSelection(text, clamp(selectionStart), clamp(selectionEnd));
+		inputMethods().updateSelection(this, Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
+			BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text));
+	}
+
+	void endText() {
+		if (!textActive) {
+			return;
+		}
+		textActive = false;
+		InputMethodManager methods = inputMethods();
+		methods.hideSoftInputFromWindow(getWindowToken(), 0);
+		methods.restartInput(this);
+	}
+
+	void reportText() {
+		if (textActive) {
+			PlayerBridge.nativeTextState(text.toString(), Selection.getSelectionStart(text), Selection.getSelectionEnd(text),
+				BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text), textCount);
+		}
+	}
+
+	void submitText() {
+		if (textActive) {
+			PlayerBridge.nativeTextSubmit();
+		}
+	}
+
+	private boolean textKey(KeyEvent event, int code, boolean down) {
+		if (!textMultiline && (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+			if (down && event.getRepeatCount() == 0) {
+				submitText();
+			}
+			return true;
+		}
+		TextKeyListener listener = TextKeyListener.getInstance();
+		boolean edited = down ? listener.onKeyDown(this, text, code, event) : listener.onKeyUp(this, text, code, event);
+		if (edited) {
+			reportText();
+		}
+		return edited;
+	}
+
+	private int inputType() {
+		switch (textKind) {
+		case KIND_NUMBER:
+			return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED;
+		case KIND_DECIMAL:
+			return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+		case KIND_EMAIL:
+			return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+		case KIND_URL:
+			return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+		case KIND_PASSWORD:
+			return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+		default:
+			return InputType.TYPE_CLASS_TEXT | (textMultiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0);
+		}
+	}
+
+	private void replaceText(String value, int selectionStart, int selectionEnd) {
+		BaseInputConnection.removeComposingSpans(text);
+		text.replace(0, text.length(), value);
+		Selection.setSelection(text, clamp(selectionStart), clamp(selectionEnd));
+	}
+
+	private int clamp(int offset) {
+		return Math.max(0, Math.min(offset, text.length()));
+	}
+
+	private InputMethodManager inputMethods() {
+		return getContext().getSystemService(InputMethodManager.class);
 	}
 
 	private static void touch(MotionEvent event, int index, int action) {

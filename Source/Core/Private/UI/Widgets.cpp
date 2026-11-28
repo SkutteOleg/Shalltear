@@ -552,6 +552,7 @@ namespace Shalltear::UI::Widgets {
 		ctx.SetText(field, desc.font, desc.fontSizePx, TextNormal(ctx), desc.text);
 		ctx.SetTextInput(field, true);
 		ctx.SetTextInputMultiline(field, desc.multiline);
+		ctx.SetTextInputKind(field, desc.kind);
 		ctx.AppendChild(parent, field);
 
 		auto lastCommitted = std::make_shared<str>(desc.text);
@@ -591,6 +592,7 @@ namespace Shalltear::UI::Widgets {
 		ctx.AddClass(parts.field, StringHash("slt-number-input"));
 		ctx.SetText(parts.field, desc.font, desc.fontSizePx, TextNormal(ctx), FormatNumber(initial, desc.decimals));
 		ctx.SetTextInput(parts.field, true);
+		ctx.SetTextInputKind(parts.field, desc.decimals > 0 ? TextInputKind::Decimal : TextInputKind::Number);
 		ctx.SetUserTag(parts.field, std::bit_cast<u64>(initial));
 
 		ElementHandle field = parts.field;

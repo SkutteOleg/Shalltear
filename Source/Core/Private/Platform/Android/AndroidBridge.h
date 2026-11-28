@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Types.h"
 
 #include <condition_variable>
@@ -35,6 +36,8 @@ namespace Shalltear::Android {
 		GamepadRemoved = 18,
 		GamepadKey = 19,
 		GamepadAxes = 20,
+		TextState = 21,
+		TextSubmit = 22,
 	};
 
 	// must match PlayerBridge.java's constants
@@ -75,11 +78,17 @@ namespace Shalltear::Android {
 		i32 value = 0;
 		i32 width = 0;
 		i32 height = 0;
-		// acquired ANativeWindow*, or a replaced activity's global reference
+		// acquired ANativeWindow*, a replaced activity's global reference or a TextStateRecord*
 		void* pointer = nullptr;
 		u64 sequence = 0;
 		bool awaited = false;
 		InputRecord input;
+	};
+
+	// offsets in code points, freed by game thread
+	struct TextStateRecord {
+		TextInputState state;
+		u64 stamp = 0;
 	};
 
 	class EventQueue {
@@ -108,7 +117,13 @@ namespace Shalltear::Android {
 		void (*finishActivity)() = nullptr;
 		void (*releaseReference)(void* globalReference) = nullptr;
 		f32 (*refreshRate)() = nullptr;
+		bool (*setClipboardText)(std::string_view text) = nullptr;
+		str (*clipboardText)() = nullptr;
 		void (*capturePointer)(bool captured) = nullptr;
+		// UTF-16 offsets, count stamped on each state posted back
+		void (*textBegin)(i32 kind, bool multiline, std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) = nullptr;
+		void (*textSetState)(std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) = nullptr;
+		void (*textEnd)() = nullptr;
 	};
 
 	struct StartInfo {

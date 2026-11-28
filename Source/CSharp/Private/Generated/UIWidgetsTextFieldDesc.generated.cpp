@@ -115,6 +115,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t UIWidgetsTextFieldDescGetKind(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Widgets::TextFieldDesc* const self = reinterpret_cast<::Shalltear::UI::Widgets::TextFieldDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->kind)));
+			});
+		}
+
+		int32_t UIWidgetsTextFieldDescSetKind(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Widgets::TextFieldDesc* const self = reinterpret_cast<::Shalltear::UI::Widgets::TextFieldDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::TextInputKind value = static_cast<::Shalltear::TextInputKind>(static_cast<uint8_t>(arguments[1]));
+				self->kind = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillUIWidgetsTextFieldDescBindings(SltBindings& table) {
@@ -128,6 +143,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiWidgetsTextFieldDescSetFilter = &UIWidgetsTextFieldDescSetFilter;
 		table.uiWidgetsTextFieldDescGetMultiline = &UIWidgetsTextFieldDescGetMultiline;
 		table.uiWidgetsTextFieldDescSetMultiline = &UIWidgetsTextFieldDescSetMultiline;
+		table.uiWidgetsTextFieldDescGetKind = &UIWidgetsTextFieldDescGetKind;
+		table.uiWidgetsTextFieldDescSetKind = &UIWidgetsTextFieldDescSetKind;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

@@ -1,5 +1,8 @@
 #include "UI/UIInternal.h"
 
+#include "Input/TextInputInternal.h"
+
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Time.h"
 #include "Shalltear/Core/Window/WindowSystem.h"
 
@@ -301,6 +304,9 @@ namespace Shalltear::UI {
 		u32 previous = focused;
 		focused = index;
 		if (previous != INVALID_UI_INDEX) {
+			if (previous == sharedText) {
+				EndSharedText();
+			}
 			E(previous).flags &= ~ElementFlags::Focused;
 			RecalcStyle(previous);
 			if (E(previous).textInputIndex != INVALID_UI_INDEX) {
@@ -324,6 +330,9 @@ namespace Shalltear::UI {
 					input->cursor = static_cast<i32>(text->utf8.size());
 				}
 				caretBlinkStart = Time::GetRealtimeSinceStartup();
+				if (TextInput::UsesSharedState()) {
+					BeginSharedText(index);
+				}
 			}
 			auto eventsIt = events.find(index);
 			if (eventsIt != events.end() && eventsIt->second.onFocusGained) {
@@ -528,7 +537,233 @@ namespace Shalltear::UI {
 	// logical pxs (times content scale)
 	constexpr f32 TOUCH_SLOP_PX = 8.0f;
 
+	namespace {
+
+		u32 CodePointsBefore(std::string_view utf8, i32 byteOffset) {
+			u32 count = 0;
+			for (size_t at = 0; at < utf8.size() && at < static_cast<size_t>(std::max(byteOffset, 0)); ++at) {
+				count += (static_cast<u8>(utf8[at]) & 0xC0) != 0x80 ? 1 : 0;
+			}
+			return count;
+		}
+
+		size_t SequenceLength(u8 lead) {
+			if (lead >= 0xF0) {
+				return 4;
+			}
+			if (lead >= 0xE0) {
+				return 3;
+			}
+			return lead >= 0xC0 ? 2 : 1;
+		}
+
+		size_t DecodeUTF8(std::string_view text, char32_t& out) {
+			if (text.empty()) {
+				return 0;
+			}
+			const u8 lead = static_cast<u8>(text[0]);
+			const size_t length = SequenceLength(lead);
+			if (length > text.size()) {
+				return 0;
+			}
+			out = length == 1 ? lead : lead & (0x7F >> length);
+			for (size_t at = 1; at < length; ++at) {
+				out = (out << 6) | (static_cast<u8>(text[at]) & 0x3F);
+			}
+			return length;
+		}
+
+		i32 ByteOfCodePoint(std::string_view utf8, u32 codePoint) {
+			u32 seen = 0;
+			for (size_t at = 0; at < utf8.size(); ++at) {
+				if ((static_cast<u8>(utf8[at]) & 0xC0) == 0x80) {
+					continue;
+				}
+				if (seen == codePoint) {
+					return static_cast<i32>(at);
+				}
+				++seen;
+			}
+			return static_cast<i32>(utf8.size());
+		}
+
+	} // anonymous namespace
+
+	void ContextImpl::BeginSharedText(u32 index) {
+		TextInputState* input = GetTextInput(index);
+		const TextComponent* text = GetText(index);
+		if (!input || !text) {
+			return;
+		}
+		const std::string_view utf8(text->utf8.data(), text->utf8.size());
+		::Shalltear::TextInputState state;
+		state.text = str(utf8);
+		state.selectionStart = CodePointsBefore(utf8, input->anchor);
+		state.selectionEnd = CodePointsBefore(utf8, input->cursor);
+		TextInputDesc desc;
+		desc.kind = input->kind;
+		desc.multiline = input->multiline;
+		input->composingStart = input->composingEnd = -1;
+		TextInput::Begin(desc, state);
+		sharedText = index;
+		sharedTextGeneration = E(index).generation;
+		sharedTextSession = TextInputInternal::GetSession();
+		sharedTextSeen = TextInputInternal::GetDeliveredSerial();
+		sharedSubmitSeen = TextInputInternal::GetSubmitSerial();
+		sharedSentText.assign(utf8.begin(), utf8.end());
+		sharedSentStart = state.selectionStart;
+		sharedSentEnd = state.selectionEnd;
+	}
+
+	void ContextImpl::EndSharedText() {
+		if (sharedText == INVALID_UI_INDEX) {
+			return;
+		}
+		sharedText = INVALID_UI_INDEX;
+		if (TextInputInternal::GetSession() == sharedTextSession) {
+			TextInput::End();
+		}
+	}
+
+	void ContextImpl::PullSharedText() {
+		if (sharedText == INVALID_UI_INDEX) {
+			return;
+		}
+		if (TextInputInternal::GetSession() != sharedTextSession || !TextInput::IsActive()) {
+			sharedText = INVALID_UI_INDEX;
+			return;
+		}
+		if (sharedText >= elements.size() || elements[sharedText].generation != sharedTextGeneration) {
+			EndSharedText();
+			return;
+		}
+		const u64 serial = TextInputInternal::GetDeliveredSerial();
+		if (serial != sharedTextSeen) {
+			sharedTextSeen = serial;
+			ApplySharedText(TextInputInternal::GetDelivered());
+		}
+		const u64 submits = TextInputInternal::GetSubmitSerial();
+		if (submits != sharedSubmitSeen) {
+			sharedSubmitSeen = submits;
+			if (focused == sharedText) {
+				CommitFocusedText();
+			}
+		}
+	}
+
+	void ContextImpl::ApplySharedText(const ::Shalltear::TextInputState& state) {
+		TextInputState* input = GetTextInput(sharedText);
+		TextComponent* text = GetText(sharedText);
+		if (!input || !text) {
+			return;
+		}
+		sharedSentText.assign(state.text.begin(), state.text.end());
+		sharedSentStart = state.selectionStart;
+		sharedSentEnd = state.selectionEnd;
+
+		auto eventsIt = events.find(sharedText);
+		const std::function<bool(char32_t)>* filter =
+			eventsIt != events.end() && eventsIt->second.onTextFilter ? &eventsIt->second.onTextFilter : nullptr;
+		String accepted{GetMemoryResource(MemTag::UI)};
+		// accepted code point count before each code point of state.text
+		Vector<u32> kept{GetMemoryResource(MemTag::UI)};
+		u32 acceptedCount = 0;
+		const std::string_view source(state.text);
+		for (size_t at = 0; at < source.size();) {
+			char32_t codepoint = 0;
+			const size_t read = DecodeUTF8(source.substr(at), codepoint);
+			if (read == 0) {
+				break;
+			}
+			kept.push_back(acceptedCount);
+			const bool newline = codepoint == U'\n' || codepoint == U'\r';
+			if ((!newline || input->multiline) && (newline || codepoint >= 0x20) && (!filter || (*filter)(codepoint))) {
+				accepted.append(source.data() + at, read);
+				++acceptedCount;
+			}
+			at += read;
+		}
+		kept.push_back(acceptedCount);
+		auto keptIndex = [&kept](i64 codePoint) -> u32 {
+			return kept.empty() ? 0 : kept[static_cast<size_t>(std::clamp<i64>(codePoint, 0, static_cast<i64>(kept.size()) - 1))];
+		};
+
+		const std::string_view result(accepted.data(), accepted.size());
+		const bool changed = result != std::string_view(text->utf8.data(), text->utf8.size());
+		if (changed) {
+			text->utf8 = accepted;
+		}
+		input->anchor = ByteOfCodePoint(result, keptIndex(state.selectionStart));
+		input->cursor = ByteOfCodePoint(result, keptIndex(state.selectionEnd));
+		if (state.composingStart >= 0 && state.composingEnd > state.composingStart) {
+			input->composingStart = ByteOfCodePoint(result, keptIndex(state.composingStart));
+			input->composingEnd = ByteOfCodePoint(result, keptIndex(state.composingEnd));
+		} else {
+			input->composingStart = input->composingEnd = -1;
+		}
+		input->preferredX = -1.0f;
+		caretBlinkStart = Time::GetRealtimeSinceStartup();
+		if (changed) {
+			OnTextEdited(sharedText);
+		}
+	}
+
+	void ContextImpl::PushSharedText() {
+		if (sharedText == INVALID_UI_INDEX || TextInputInternal::GetSession() != sharedTextSession || !TextInput::IsActive()) {
+			return;
+		}
+		TextInputState* input = GetTextInput(sharedText);
+		const TextComponent* text = GetText(sharedText);
+		if (!input || !text) {
+			return;
+		}
+		const std::string_view utf8(text->utf8.data(), text->utf8.size());
+		::Shalltear::TextInputState state;
+		state.selectionStart = CodePointsBefore(utf8, input->anchor);
+		state.selectionEnd = CodePointsBefore(utf8, input->cursor);
+		const bool textChanged = utf8 != std::string_view(sharedSentText.data(), sharedSentText.size());
+		if (!textChanged && state.selectionStart == sharedSentStart && state.selectionEnd == sharedSentEnd) {
+			return;
+		}
+		if (textChanged) {
+			input->composingStart = input->composingEnd = -1;
+		} else if (input->composingStart >= 0) {
+			state.composingStart = static_cast<i32>(CodePointsBefore(utf8, input->composingStart));
+			state.composingEnd = static_cast<i32>(CodePointsBefore(utf8, input->composingEnd));
+		}
+		state.text = str(utf8);
+		sharedSentText.assign(utf8.begin(), utf8.end());
+		sharedSentStart = state.selectionStart;
+		sharedSentEnd = state.selectionEnd;
+		TextInput::SetState(state);
+	}
+
+	void ContextImpl::CommitFocusedText() {
+		TextInputState* input = GetTextInput(focused);
+		TextComponent* text = GetText(focused);
+		if (!input || !text) {
+			return;
+		}
+		auto eventsIt = events.find(focused);
+		if (eventsIt != events.end() && eventsIt->second.onTextCommit) {
+			String committed = text->utf8;
+			const u32 generation = E(focused).generation;
+			eventsIt->second.onTextCommit(std::string_view(committed));
+			if (focused >= elements.size() || elements[focused].generation != generation) {
+				return;
+			}
+			input = GetTextInput(focused);
+			text = GetText(focused);
+			if (!input || !text) {
+				return;
+			}
+		}
+		input->preFocus = text->utf8;
+		PressPopupDefaultButton();
+	}
+
 	void ContextImpl::ProcessInput() {
+		PullSharedText();
 		for (const InputEvent& event : pendingInput) {
 			const CaretMark caretBefore = MarkCaret();
 			switch (event.type) {
@@ -864,6 +1099,8 @@ namespace Shalltear::UI {
 				bool shift = HasFlag(event.mods, KeyMod::Shift);
 				bool ctrl = HasFlag(event.mods, KeyMod::Ctrl);
 				bool changed = false;
+				// shared field edited by input method, keys only move caret
+				const bool shared = focused == sharedText;
 				const bool vertical = input->multiline && !ctrl && (event.key == Key::Up || event.key == Key::Down);
 				if (!vertical) {
 					input->preferredX = -1.0f;
@@ -1029,7 +1266,7 @@ namespace Shalltear::UI {
 					}
 					case Key::Tab: {
 						const i32 end = static_cast<i32>(text->utf8.size());
-						if (!shift && !input->completion.empty() && input->cursor == end && input->anchor == end) {
+						if (!shared && !shift && !input->completion.empty() && input->cursor == end && input->anchor == end) {
 							text->utf8.append(input->completion.data(), input->completion.size());
 							input->cursor = input->anchor = static_cast<i32>(text->utf8.size());
 							changed = true;
@@ -1037,6 +1274,9 @@ namespace Shalltear::UI {
 						break;
 					}
 					case Key::Backspace:
+						if (shared) {
+							break;
+						}
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor > 0) {
@@ -1047,6 +1287,9 @@ namespace Shalltear::UI {
 						}
 						break;
 					case Key::Delete:
+						if (shared) {
+							break;
+						}
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor < static_cast<i32>(text->utf8.size())) {
@@ -1056,6 +1299,9 @@ namespace Shalltear::UI {
 						}
 						break;
 					case Key::Enter: {
+						if (shared) {
+							break;
+						}
 						if (input->multiline) {
 							deleteSelection();
 							text->utf8.insert(static_cast<size_t>(input->cursor), 1, '\n');
@@ -1063,22 +1309,7 @@ namespace Shalltear::UI {
 							changed = true;
 							break;
 						}
-						auto eventsIt = events.find(focused);
-						if (eventsIt != events.end() && eventsIt->second.onTextCommit) {
-							String committed = text->utf8;
-							const u32 generation = E(focused).generation;
-							eventsIt->second.onTextCommit(std::string_view(committed));
-							if (focused >= elements.size() || elements[focused].generation != generation) {
-								break;
-							}
-							input = GetTextInput(focused);
-							text = GetText(focused);
-							if (!input || !text) {
-								break;
-							}
-						}
-						input->preFocus = text->utf8;
-						PressPopupDefaultButton();
+						CommitFocusedText();
 						break;
 					}
 					default:
@@ -1092,7 +1323,7 @@ namespace Shalltear::UI {
 				break;
 			}
 			case InputEventType::Text: {
-				if (focused == INVALID_UI_INDEX || event.codepoint < 32 || IsBehindPopupScrim(focused)) {
+				if (focused == INVALID_UI_INDEX || focused == sharedText || event.codepoint < 32 || IsBehindPopupScrim(focused)) {
 					break;
 				}
 				Element& element = E(focused);

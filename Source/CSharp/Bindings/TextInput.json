@@ -1,0 +1,88 @@
+{
+	"area": "TextInput",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Input/TextInput.h"
+	],
+	"class": "Shalltear.TextInput",
+	"doc": "Text shared with an input method (a soft keyboard on Android).",
+	"enums": [
+		{
+			"name": "TextInputKind",
+			"cpp": "::Shalltear::TextInputKind",
+			"underlying": "u8",
+			"doc": "Kind of field, for the keyboard's layout.",
+			"values": [
+				{ "name": "Text", "value": 0, "doc": "Plain text." },
+				{ "name": "Number", "value": 1, "doc": "Whole number." },
+				{ "name": "Decimal", "value": 2, "doc": "Number with a fraction." },
+				{ "name": "Email", "value": 3, "doc": "Email address." },
+				{ "name": "URL", "value": 4, "doc": "Web address." },
+				{ "name": "Password", "value": 5, "doc": "Password (no suggestions)." }
+			]
+		}
+	],
+	"structs": [
+		{
+			"name": "TextInputDesc",
+			"cpp": "::Shalltear::TextInputDesc",
+			"size": 2,
+			"align": 1,
+			"doc": "Field edited by an input method.",
+			"fields": [
+				{ "name": "kind", "type": "TextInputKind", "offset": 0, "doc": "Kind of field." },
+				{ "name": "multiline", "type": "bool", "offset": 1, "doc": "True for a field with several lines." }
+			]
+		}
+	],
+	"natives": [
+		{ "name": "TextInputState", "cpp": "::Shalltear::TextInputState", "owned": true, "create": true },
+		{ "name": "TextInputStateEvent", "cpp": "::Shalltear::TextInputStateEvent", "owned": true, "create": true },
+		{ "name": "TextInputSubmittedEvent", "cpp": "::Shalltear::TextInputSubmittedEvent", "owned": true, "create": true }
+	],
+	"functions": [
+		{
+			"id": "UsesSharedState",
+			"cpp": "::Shalltear::TextInput::UsesSharedState()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "UsesSharedState", "kind": "getter" },
+			"doc": "True where text is shared with an input method (Android)."
+		},
+		{
+			"id": "Begin",
+			"cpp": "::Shalltear::TextInput::Begin(desc, *state)",
+			"returns": "void",
+			"params": [
+				{ "name": "desc", "type": "TextInputDesc" },
+				{ "name": "state", "type": "TextInputState" }
+			],
+			"csharp": { "member": "Begin", "kind": "method" },
+			"doc": "Starts editing state's text (keyboard shown on Android)."
+		},
+		{
+			"id": "SetState",
+			"cpp": "::Shalltear::TextInput::SetState(*state)",
+			"returns": "void",
+			"params": [{ "name": "state", "type": "TextInputState" }],
+			"csharp": { "member": "SetState", "kind": "method" },
+			"doc": "Sends text changed by the game to the input method."
+		},
+		{
+			"id": "End",
+			"cpp": "::Shalltear::TextInput::End()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "End", "kind": "method" },
+			"doc": "Stops editing (keyboard hidden on Android)."
+		},
+		{
+			"id": "IsActive",
+			"cpp": "::Shalltear::TextInput::IsActive()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsActive", "kind": "getter" },
+			"doc": "True between Begin and End."
+		}
+	]
+}

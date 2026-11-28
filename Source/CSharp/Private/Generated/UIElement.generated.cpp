@@ -336,6 +336,19 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIElementSetTextInputKind(uint64_t panelId, uint64_t element, uint8_t kindIn) noexcept {
+			::Shalltear::UIPanelRenderer* const panel = ResolveObject<::Shalltear::UIPanelRenderer>(panelId);
+			if (!panel) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::TextInputKind kind = static_cast<::Shalltear::TextInputKind>(kindIn);
+				::Shalltear::CSharpImpl::UIBindings::SetTextInputKind(*panel, element, kind);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIElementSetTooltip(uint64_t panelId, uint64_t element, SltString textIn) noexcept {
 			::Shalltear::UIPanelRenderer* const panel = ResolveObject<::Shalltear::UIPanelRenderer>(panelId);
 			if (!panel) {
@@ -555,6 +568,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiElementClearText = &UIElementClearText;
 		table.uiElementGetTextInput = &UIElementGetTextInput;
 		table.uiElementSetTextInput = &UIElementSetTextInput;
+		table.uiElementSetTextInputKind = &UIElementSetTextInputKind;
 		table.uiElementSetTooltip = &UIElementSetTooltip;
 		table.uiElementSetImage = &UIElementSetImage;
 		table.uiElementClearImage = &UIElementClearImage;

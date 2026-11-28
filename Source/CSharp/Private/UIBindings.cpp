@@ -355,6 +355,11 @@ namespace Shalltear::CSharpImpl::UIBindings {
 		context.SetTextInput(handle, enabled);
 	}
 
+	void SetTextInputKind(UIPanelRenderer& panel, u64 element, TextInputKind kind) {
+		const auto [context, handle] = Resolve(panel, element);
+		context.SetTextInputKind(handle, kind);
+	}
+
 	void SetTooltip(UIPanelRenderer& panel, u64 element, std::string_view text) {
 		const auto [context, handle] = Resolve(panel, element);
 		context.SetTooltip(handle, text);

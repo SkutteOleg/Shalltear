@@ -3,6 +3,7 @@
 #include "ScriptBridge.h"
 
 #include "Shalltear/Core/Graphics/TextureAsset.h"
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Math/Color.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Types.h"
@@ -70,6 +71,7 @@ namespace Shalltear::CSharpImpl::UIBindings {
 	void ClearText(UIPanelRenderer& panel, u64 element);
 	bool GetTextInput(UIPanelRenderer& panel, u64 element);
 	void SetTextInput(UIPanelRenderer& panel, u64 element, bool enabled);
+	void SetTextInputKind(UIPanelRenderer& panel, u64 element, TextInputKind kind);
 	void SetTooltip(UIPanelRenderer& panel, u64 element, std::string_view text);
 
 	void SetImage(UIPanelRenderer& panel, u64 element, TextureAsset* texture, f32 sizePx);

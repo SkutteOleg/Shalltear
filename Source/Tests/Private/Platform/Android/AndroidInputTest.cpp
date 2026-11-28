@@ -5,7 +5,9 @@
 #include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidInput.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Input.h"
+#include "Shalltear/Core/Input/TextInput.h"
 #include "Shalltear/Core/Window.h"
 
 #include "Input/InputInternal.h"
@@ -125,6 +127,39 @@ TEST(AndroidKeyMapTest, LettersDigitsAndBack) {
 	EXPECT_EQ(Android::ModsFromMetaState(Android::META_SHIFT_ON | Android::META_CTRL_ON), KeyMod::Shift | KeyMod::Ctrl);
 	EXPECT_EQ(Android::ModsFromMetaState(Android::META_ALT_ON | Android::META_META_ON), KeyMod::Alt | KeyMod::Super);
 	EXPECT_EQ(Android::ModsFromMetaState(0x100000), KeyMod::None);
+}
+
+TEST(AndroidTextStateTest, UTF16OffsetsBecomeCodePoints) {
+	const std::u16string units = u"a\U0001F600b\U0001F601c";
+	ASSERT_EQ(units.size(), 7u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 0), 0u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 1), 1u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 2), 2u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 3), 2u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 4), 3u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 6), 4u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 7), 5u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, 99), 5u);
+	EXPECT_EQ(Android::CodePointsBeforeUTF16(units, -1), 0u);
+
+	const str utf8 = Android::UTF16ToUTF8(units);
+	EXPECT_EQ(utf8, "a\xF0\x9F\x98\x80"
+					"b\xF0\x9F\x98\x81"
+					"c");
+	EXPECT_EQ(Android::UTF8ToUTF16(utf8), units);
+	const i32 expected[] = {0, 1, 3, 4, 6, 7, 7};
+	for (u32 codePoints = 0; codePoints < std::size(expected); ++codePoints) {
+		EXPECT_EQ(Android::UTF16Before(utf8, codePoints), expected[codePoints]);
+		EXPECT_EQ(Android::CodePointsBeforeUTF16(units, Android::UTF16Before(utf8, codePoints)), std::min(codePoints, 5u));
+	}
+	EXPECT_EQ(Android::UTF16ToUTF8(u"\xD800x"), "\xEF\xBF\xBDx");
+}
+
+TEST(AndroidTextStateTest, KeysTypeInProcessWithoutApp) {
+	if (Application::GetNativeHandle().javaVM) {
+		GTEST_SKIP() << "an app has an input method (run without --package)";
+	}
+	EXPECT_FALSE(TextInput::UsesSharedState());
 }
 
 TEST_F(AndroidGamepadTest, SlotsFollowConnectOrder) {
@@ -302,4 +337,11 @@ TEST_F(AndroidInputTest, LockedPointerMovesOnlyTheDelta) {
 	Post(Mouse(Android::MouseAction::Relative, 0, {9.0f, 9.0f}));
 	WindowSystem::PumpEvents();
 	EXPECT_EQ(Input::GetMouseDelta(), Vec2());
+}
+
+TEST_F(AndroidInputTest, AppSharesTextWithInputMethod) {
+	if (!Application::GetNativeHandle().javaVM) {
+		GTEST_SKIP() << "no activity (run with android_run.py --package)";
+	}
+	EXPECT_TRUE(TextInput::UsesSharedState());
 }
