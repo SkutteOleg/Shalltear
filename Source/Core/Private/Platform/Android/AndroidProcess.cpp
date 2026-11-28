@@ -2,8 +2,12 @@
 
 #include "Platform/Android/AndroidProcess.h"
 
+#include "Platform/Android/AndroidBridge.h"
+
 #include <algorithm>
 
+#include <android/asset_manager.h>
+#include <android/configuration.h>
 #include <android/log.h>
 #include <dlfcn.h>
 
@@ -88,7 +92,26 @@ namespace Shalltear::Platform {
 	}
 
 	str GetUserLanguage() {
-		return {};
+		AAssetManager* assets = static_cast<AAssetManager*>(Android::GetAssetManager());
+		if (!assets) {
+			return {};
+		}
+		AConfiguration* configuration = ::AConfiguration_new();
+		::AConfiguration_fromAssetManager(configuration, assets);
+		char language[2]{};
+		char country[2]{};
+		::AConfiguration_getLanguage(configuration, language);
+		::AConfiguration_getCountry(configuration, country);
+		::AConfiguration_delete(configuration);
+		if (!language[0]) {
+			return {};
+		}
+		str code(language, 2);
+		if (country[0]) {
+			code.push_back('-');
+			code.append(country, 2);
+		}
+		return code;
 	}
 
 } // namespace Shalltear::Platform
