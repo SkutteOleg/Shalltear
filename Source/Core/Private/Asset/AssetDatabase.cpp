@@ -1,5 +1,6 @@
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Asset/Asset.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
 #include "Shalltear/Core/Asset/TextAsset.h"
@@ -68,6 +69,16 @@ namespace Shalltear {
 	namespace {
 
 		std::string_view ProductDisplayName(std::string_view key, std::string_view name) { return name.empty() ? key : name; }
+
+		class AssetMemoryWatcher : public Object {
+		public:
+			void OnMemoryLow(const ApplicationMemoryLowEvent&) {
+				const u32 freed = AssetDatabase::CollectGarbage();
+				SLT_LOG_INFO("Asset", "memory low: {} unreferenced asset(s) freed", freed);
+			}
+		};
+
+		AssetMemoryWatcher* _memoryWatcher = nullptr;
 
 	} // anonymous namespace
 
@@ -1114,7 +1125,7 @@ namespace Shalltear {
 
 	void AssetDatabase::Initialize() {
 		auto& data = GetData();
-		std::lock_guard lock(data.mutex);
+		std::unique_lock lock(data.mutex);
 		if (data.initialized) {
 			return;
 		}
@@ -1130,9 +1141,18 @@ namespace Shalltear {
 		LoadDatabaseIndexLocked(data);
 
 		ScanSchemeLocked(data, EngineScheme, false, {}, nullptr);
+		lock.unlock();
+
+		_memoryWatcher = New<AssetMemoryWatcher>(MemTag::Asset);
+		ApplicationEvents::MemoryLow.Subscribe(EventBus::GetGlobal(), Handle<AssetMemoryWatcher>(_memoryWatcher), &AssetMemoryWatcher::OnMemoryLow);
 	}
 
 	void AssetDatabase::Terminate() {
+		if (_memoryWatcher) {
+			EventBus::GetGlobal().UnsubscribeAll(_memoryWatcher->GetInstanceId());
+			Delete(_memoryWatcher);
+			_memoryWatcher = nullptr;
+		}
 		LocalizationInternal::Terminate();
 		auto& data = GetData();
 		std::lock_guard lock(data.mutex);

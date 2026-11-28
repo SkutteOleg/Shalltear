@@ -60,6 +60,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHIDeviceFreeDestroyedResources(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				self->FreeDestroyedResources();
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHIDeviceSupportsFormat(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
@@ -521,6 +530,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiDeviceGetAdapters = &RHIDeviceGetAdapters;
 		table.rhiDeviceGetSelectedAdapter = &RHIDeviceGetSelectedAdapter;
 		table.rhiDeviceGetSupportedSampleCounts = &RHIDeviceGetSupportedSampleCounts;
+		table.rhiDeviceFreeDestroyedResources = &RHIDeviceFreeDestroyedResources;
 		table.rhiDeviceSupportsFormat = &RHIDeviceSupportsFormat;
 		table.rhiDeviceBuildReport = &RHIDeviceBuildReport;
 		table.rhiDeviceCreateBufferResource = &RHIDeviceCreateBufferResource;

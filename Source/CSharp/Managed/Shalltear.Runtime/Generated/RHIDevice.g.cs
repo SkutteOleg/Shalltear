@@ -81,6 +81,19 @@ public unsafe partial class RHIDevice {
 		return (uint)slots[3];
 	}
 
+	/// <summary>Waits for the GPU, then frees destroyed resources still queued (outside a frame).</summary>
+	public void FreeDestroyedResources() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.FreeDestroyedResources");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = Pointer;
+		int status = Bindings.table.rhiDeviceFreeDestroyedResources(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.FreeDestroyedResources");
+		}
+	}
+
 	/// <summary>Whether a 2D texture of format can be created with usage.</summary>
 	public bool SupportsFormat(RHIFormat format, RHITextureUsage usage) {
 		if (Bridge.OffMainThread) {

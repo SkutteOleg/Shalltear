@@ -106,6 +106,8 @@ namespace Shalltear::RHI {
 		u32 GetLivePipelineCount() const;
 
 		void WaitIdle();
+		// outside a frame only
+		void FreeDestroyedResources();
 
 		// while lost handles stay valid + calls ignored
 		bool IsLost() const;

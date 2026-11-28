@@ -1247,6 +1247,16 @@ namespace Shalltear {
 				}
 			}
 
+			void OnMemoryLow(const ApplicationMemoryLowEvent&) {
+				if (!device || device->IsInFrame()) {
+					return;
+				}
+				const u32 pooled = graph.GetPoolSize();
+				graph.DestroyPool();
+				device->FreeDestroyedResources();
+				SLT_LOG_INFO("Graphics", "memory low: {} pooled frame target(s) freed", pooled);
+			}
+
 			bool ResolveVSync(Handle<Window> window) const {
 				if (vsyncOverride >= 0) {
 					return vsyncOverride != 0;
@@ -9817,6 +9827,7 @@ namespace Shalltear {
 		WindowEvents::Destroying.Subscribe(bus, self, &RenderState::OnWindowDestroying);
 		WindowEvents::SurfaceChanged.Subscribe(bus, self, &RenderState::OnWindowSurfaceChanged);
 		ApplicationEvents::Suspending.Subscribe(bus, self, &RenderState::OnApplicationSuspending);
+		ApplicationEvents::MemoryLow.Subscribe(bus, self, &RenderState::OnMemoryLow);
 		if (state.device) {
 			ReadPipelineCacheFile(*state.device);
 		}

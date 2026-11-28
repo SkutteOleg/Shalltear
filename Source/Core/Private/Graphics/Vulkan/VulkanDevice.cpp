@@ -1489,6 +1489,15 @@ namespace Shalltear::RHI {
 		}
 	}
 
+	void Device::FreeDestroyedResources() {
+		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
+		SLT_CORE_ASSERT_MSG(!_impl->inFrame, "FreeDestroyedResources inside a frame");
+		WaitIdle();
+		for (FrameContext& frame : _impl->frames) {
+			_impl->FlushDeletionQueue(frame.deletionQueue);
+		}
+	}
+
 	void Device::LoadPipelineCache(std::span<const u8> blob) {
 		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
 		if (blob.empty() || _impl->lost) {

@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x5160dea5a3ed08fcull
-#define SLT_BINDINGS_INPUT_DIGEST 0x03388eeb8769aa45ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x25fc8740e8793782ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xe0070cb1682f5bf9ull
 
 typedef struct SltString SltString;
 
@@ -1828,6 +1828,7 @@ typedef struct SltBindings {
 	int32_t (*rhiDeviceGetAdapters)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetSelectedAdapter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetSupportedSampleCounts)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceFreeDestroyedResources)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceSupportsFormat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceBuildReport)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceCreateBufferResource)(const uint64_t* arguments, uint64_t* results);

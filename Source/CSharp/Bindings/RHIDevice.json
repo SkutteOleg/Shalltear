@@ -54,6 +54,14 @@
 			"csharp": { "member": "GetSupportedSampleCounts", "kind": "method" }
 		},
 		{
+			"id": "FreeDestroyedResources",
+			"cpp": "self->FreeDestroyedResources()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "FreeDestroyedResources", "kind": "method" },
+			"doc": "Waits for the GPU, then frees destroyed resources still queued (outside a frame)."
+		},
+		{
 			"id": "SupportsFormat",
 			"cpp": "self->SupportsFormat(format, usage)",
 			"returns": "bool",
