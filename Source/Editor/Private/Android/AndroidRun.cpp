@@ -280,7 +280,7 @@ namespace Shalltear::AndroidRun {
 		std::error_code ec;
 		fs::create_directories(fs::path{_options.workFolder}, ec);
 		_apkSet = _options.workFolder + "/install.apks";
-		Launch(Stage::BuildApks, AndroidBundle::MakeBuildApksCommand(_tools, {_options.artifact, _apkSet, {}, _serial}, key));
+		Launch(Stage::BuildApks, AndroidBundle::MakeBuildApksCommand(_tools, {_options.artifact, _apkSet, {}, _serial, _options.localTesting}, key));
 	}
 
 	void Run::Pump() {
@@ -510,6 +510,8 @@ namespace Shalltear::AndroidRun {
 		if (const ResolvedSetting* arguments = resolved.Find("launchArguments")) {
 			options.arguments = arguments->value;
 		}
+		const ResolvedSetting* split = resolved.Find("splitContent");
+		options.localTesting = split && split->value == "true";
 		options.serial = EditorConfig::ReadAndroidPreferences().device;
 		options.workFolder = projectPath + "/Library/Player/" + profile + "/run";
 		return options;

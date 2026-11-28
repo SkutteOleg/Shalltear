@@ -273,6 +273,13 @@ TEST_F(AndroidTargetTest, MissingAliasIsReported) {
 	EXPECT_NE(IssueFor(Validate(Root(), none), "keyAlias", "needs keyAlias"), nullptr);
 }
 
+TEST_F(AndroidTargetTest, SplitContentNeedsABundle) {
+	const ResolvedProfile apk = Resolve({{"splitContent", "true"}});
+	EXPECT_NE(IssueFor(Validate(Root(), apk), "splitContent", "Split Content needs a bundle. Set packageFormat to AAB."), nullptr);
+	const ResolvedProfile bundle = Resolve({{"splitContent", "true"}, {"packageFormat", "AAB"}});
+	EXPECT_EQ(IssueFor(Validate(Root(), bundle), "splitContent", ""), nullptr);
+}
+
 TEST_F(AndroidTargetTest, MissingToolIsIssueNotFailure) {
 	const AndroidFakeTools::ScopedToolEnvironment environment;
 	const ScopedUserDataDirectory userData(_root.parent_path() / "UserData");

@@ -58,6 +58,7 @@ namespace Shalltear::AndroidSteps {
 		enum class PackagePhase : u32 {
 			Compile,
 			Link,
+			LinkPack,
 			Zip,
 			Bundle,
 			Keystore,
@@ -133,6 +134,10 @@ namespace Shalltear::AndroidSteps {
 
 		bool IsBundle(const ResolvedProfile& profile) {
 			return Setting(profile, "packageFormat", "APK") == "AAB";
+		}
+
+		bool SplitsContent(const ResolvedProfile& profile) {
+			return IsBundle(profile) && BoolSetting(profile, "splitContent", false);
 		}
 
 		str SymbolsZipPath(const BuildContext& context) {
@@ -545,6 +550,7 @@ namespace Shalltear::AndroidSteps {
 			const str work = WorkFolder(context);
 			const str unsignedPackage = work + (bundle ? "/unsigned.aab" : "/unsigned.apk");
 			const bool symbols = BoolSetting(profile, "copyDebugSymbols", false);
+			const bool split = SplitsContent(profile);
 			std::error_code ec;
 
 			while (true) {
@@ -574,10 +580,26 @@ namespace Shalltear::AndroidSteps {
 					command += " " + Quote(work + "/compiled.zip");
 					return Launch(context, run, bundle ? "aapt2 link (bundle)" : "aapt2 link", command);
 				}
+				case PackagePhase::LinkPack: {
+					if (!split) {
+						Goto(run, PackagePhase::Zip);
+						continue;
+					}
+					const str manifest = work + "/content/AndroidManifest.xml";
+					const str packageName = AndroidTarget::ResolvePackageName(context.projectRoot, profile);
+					if (!WriteText(context, manifest, AndroidManifest::RenderAssetPack(packageName, AndroidBundle::ContentModule))) {
+						run = Run{};
+						return BuildStepStatus::Failed;
+					}
+					fs::create_directories(fs::path{work} / "content-linked", ec);
+					return Launch(context, run, "aapt2 link (content pack)",
+								  std::format("{} link --proto-format --output-to-dir -o {} -I {} --manifest {}", Quote(tools.aapt2), Quote(work + "/content-linked"),
+											  Quote(tools.androidJar), Quote(manifest)));
+				}
 				case PackagePhase::Zip: {
 					Vector<StagedFile> entries{GetMemoryResource(MemTag::Editor)};
 					if (bundle) {
-						CollectModuleEntries(work + "/linked", tree, entries);
+						CollectModuleEntries(work + "/linked", tree, !split, entries);
 					} else {
 						CollectPackageEntries(work + "/linked", tree, entries);
 					}
@@ -602,6 +624,18 @@ namespace Shalltear::AndroidSteps {
 						return BuildStepStatus::Failed;
 					}
 					context.Log(std::format("zipped {} file(s) into {} ({} B)", writer.GetEntryCount(), output, FileSize(output)));
+					if (split) {
+						Vector<StagedFile> pack{GetMemoryResource(MemTag::Editor)};
+						CollectPackEntries(work + "/content-linked", tree, pack);
+						ZipWriter packWriter;
+						for (const StagedFile& entry : pack) {
+							packWriter.AddFile(entry.entry, entry.source, entry.alignment);
+						}
+						if (!packWriter.Finish(work + "/content.zip", error)) {
+							return Fail(context, run, "splitContent", error);
+						}
+						context.Log(std::format("zipped the content pack into {} ({} B)", work + "/content.zip", FileSize(work + "/content.zip")));
+					}
 					Goto(run, PackagePhase::Bundle);
 					continue;
 				}
@@ -614,9 +648,10 @@ namespace Shalltear::AndroidSteps {
 					if (symbols) {
 						AndroidBundle::CollectSymbols(SymbolsFolder(context), Architecture(context), files);
 					}
-					const str modules[] = {work + "/base.zip"};
+					const str modules[] = {work + "/base.zip", work + "/content.zip"};
 					return Launch(context, run, "bundletool build-bundle",
-								  AndroidBundle::MakeBuildBundleCommand(tools, modules, work + "/BundleConfig.json", files, unsignedPackage));
+								  AndroidBundle::MakeBuildBundleCommand(tools, std::span<const str>(modules, split ? 2 : 1), work + "/BundleConfig.json", files,
+																		unsignedPackage));
 				}
 				case PackagePhase::Keystore: {
 					AndroidSigning::Key key;
@@ -692,9 +727,10 @@ namespace Shalltear::AndroidSteps {
 			if (run.phase == 1 && !bundle) {
 				return Launch(context, run, "apksigner verify", std::format("{} -jar {} verify {}", Quote(tools.java), Quote(tools.apksigner), Quote(package)));
 			}
+			const bool split = SplitsContent(*context.profile);
 			Vector<str> problems{GetMemoryResource(MemTag::Editor)};
 			if (bundle) {
-				VerifyBundle(package, Architecture(context), problems);
+				VerifyBundle(package, Architecture(context), split, problems);
 			} else {
 				VerifyPackage(package, Architecture(context), problems);
 			}
@@ -710,7 +746,13 @@ namespace Shalltear::AndroidSteps {
 				str error;
 				if (AndroidBundle::MeasureModule(package, AndroidBundle::BaseModule, base, error)) {
 					if (const str over = DescribeOverLimit("the base module", base, tools.baseModuleMegabytes); !over.empty()) {
-						context.AddIssue(BuildIssueSeverity::Warning, "", over);
+						context.AddIssue(BuildIssueSeverity::Warning, "splitContent", split ? over : over + " Turn on Split Content.");
+					}
+				}
+				u64 pack = 0;
+				if (split && AndroidBundle::MeasureModule(package, AndroidBundle::ContentModule, pack, error)) {
+					if (const str over = DescribeOverLimit("the content pack", pack, tools.assetPackMegabytes); !over.empty()) {
+						context.AddIssue(BuildIssueSeverity::Warning, "splitContent", over);
 					}
 				}
 			} else if (context.configuration == "Release") {
@@ -776,7 +818,7 @@ namespace Shalltear::AndroidSteps {
 		}
 	}
 
-	void CollectModuleEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out) {
+	void CollectModuleEntries(const str& linkedFolder, const str& stagedTree, bool withContent, Vector<StagedFile>& out) {
 		out.clear();
 		Vector<str> linked{GetMemoryResource(MemTag::Editor)};
 		ListFiles(linkedFolder, "", linked);
@@ -802,9 +844,17 @@ namespace Shalltear::AndroidSteps {
 			Vector<str> files{GetMemoryResource(MemTag::Editor)};
 			ListFiles(stagedTree, folder, files);
 			for (const str& path : files) {
-				out.push_back(StagedFile{stagedTree + "/" + path, path});
+				if (withContent || path != PackageEntry) {
+					out.push_back(StagedFile{stagedTree + "/" + path, path});
+				}
 			}
 		}
+	}
+
+	void CollectPackEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out) {
+		out.clear();
+		out.push_back(StagedFile{linkedFolder + "/AndroidManifest.xml", "manifest/AndroidManifest.xml"});
+		out.push_back(StagedFile{stagedTree + "/" + str(PackageEntry), str(PackageEntry)});
 	}
 
 	bool CheckPackageSize(u64 bytes, str& error) {
@@ -869,7 +919,7 @@ namespace Shalltear::AndroidSteps {
 		}
 	}
 
-	void VerifyBundle(const str& bundlePath, std::string_view abi, Vector<str>& problems) {
+	void VerifyBundle(const str& bundlePath, std::string_view abi, bool splitContent, Vector<str>& problems) {
 		ZipReader reader;
 		str error;
 		if (!reader.Open(bundlePath, error)) {
@@ -881,13 +931,24 @@ namespace Shalltear::AndroidSteps {
 			return std::any_of(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
 		};
 		const str library = std::format("base/lib/{}/{}", abi, PlayerLibrary);
-		const str content = "base/" + str(PackageEntry);
+		const str base = "base/" + str(PackageEntry);
+		const str pack = std::format("{}/{}", AndroidBundle::ContentModule, PackageEntry);
+		const str packManifest = std::format("{}/manifest/AndroidManifest.xml", AndroidBundle::ContentModule);
 		for (std::string_view required : {std::string_view("BundleConfig.pb"), std::string_view("base/manifest/AndroidManifest.xml"),
-										  std::string_view("base/dex/classes.dex"), std::string_view("base/resources.pb"), std::string_view(library),
-										  std::string_view(content)}) {
+										  std::string_view("base/dex/classes.dex"), std::string_view("base/resources.pb"), std::string_view(library)}) {
 			if (!has(required)) {
 				problems.push_back(std::format("'{}' has no '{}'.", bundlePath, required));
 			}
+		}
+		const str splitRequired[] = {packManifest, pack};
+		const str plainRequired[] = {base};
+		for (const str& required : splitContent ? std::span<const str>(splitRequired) : std::span<const str>(plainRequired)) {
+			if (!has(required)) {
+				problems.push_back(std::format("'{}' has no '{}'.", bundlePath, required));
+			}
+		}
+		if (splitContent && has(base)) {
+			problems.push_back(std::format("'{}' has the cooked package in its base module (Split Content is on).", bundlePath));
 		}
 		if (!std::any_of(entries.begin(), entries.end(), [](const ZipEntryInfo& entry) { return IsSignature(entry.name); })) {
 			problems.push_back(std::format("'{}' has no JAR signature in META-INF.", bundlePath));

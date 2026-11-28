@@ -60,6 +60,8 @@ namespace Shalltear::AndroidManifest {
 
 	SHALLTEAR_EDITOR_API str RenderAdaptiveIcon();
 
+	SHALLTEAR_EDITOR_API str RenderAssetPack(std::string_view packageName, std::string_view module);
+
 	SHALLTEAR_EDITOR_API bool IsColor(std::string_view value);
 
 } // namespace Shalltear::AndroidManifest

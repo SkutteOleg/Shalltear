@@ -29,13 +29,16 @@ namespace Shalltear::AndroidSteps {
 	SHALLTEAR_EDITOR_API void CollectPackageEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out);
 
 	// a bundle module: manifest/AndroidManifest.xml, resources.pb, res/, dex/, lib/, assets/
-	SHALLTEAR_EDITOR_API void CollectModuleEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out);
+	SHALLTEAR_EDITOR_API void CollectModuleEntries(const str& linkedFolder, const str& stagedTree, bool withContent, Vector<StagedFile>& out);
+
+	// the content asset pack: its manifest and the cooked package
+	SHALLTEAR_EDITOR_API void CollectPackEntries(const str& linkedFolder, const str& stagedTree, Vector<StagedFile>& out);
 
 	SHALLTEAR_EDITOR_API bool CheckPackageSize(u64 bytes, str& error);
 
 	SHALLTEAR_EDITOR_API void VerifyPackage(const str& packagePath, std::string_view abi, Vector<str>& problems);
 
-	SHALLTEAR_EDITOR_API void VerifyBundle(const str& bundlePath, std::string_view abi, Vector<str>& problems);
+	SHALLTEAR_EDITOR_API void VerifyBundle(const str& bundlePath, std::string_view abi, bool splitContent, Vector<str>& problems);
 
 	SHALLTEAR_EDITOR_API str DescribeOverLimit(std::string_view what, u64 bytes, u32 limitMegabytes);
 

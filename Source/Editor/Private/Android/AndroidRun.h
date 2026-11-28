@@ -22,6 +22,7 @@ namespace Shalltear::AndroidRun {
 		str serial;
 		str arguments;
 		str workFolder;
+		bool localTesting = false;
 	};
 
 	enum class Stage : u8 {

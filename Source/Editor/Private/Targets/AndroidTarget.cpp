@@ -398,6 +398,9 @@ namespace Shalltear {
 			AddIssue(out, BuildIssueSeverity::Warning, profile.name, "packageFormat",
 					 "Google Play needs a bundle for a new game. Set packageFormat to AAB to publish there.");
 		}
+		if (!bundle && Setting(profile, "splitContent", "false") == "true") {
+			AddIssue(out, BuildIssueSeverity::Error, profile.name, "splitContent", "Split Content needs a bundle. Set packageFormat to AAB.");
+		}
 
 		const str level = Setting(profile, "minimumAPILevel");
 		if (!level.empty() && tools.minAPI > 0) {

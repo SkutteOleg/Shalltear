@@ -593,6 +593,21 @@ namespace Shalltear::AndroidManifest {
 			   "</adaptive-icon>\n";
 	}
 
+	str RenderAssetPack(std::string_view packageName, std::string_view module) {
+		return std::format("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+						   "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"\n"
+						   "\txmlns:dist=\"http://schemas.android.com/apk/distribution\"\n"
+						   "\tpackage=\"{}\" split=\"{}\">\n"
+						   "\t<dist:module dist:type=\"asset-pack\">\n"
+						   "\t\t<dist:fusing dist:include=\"true\" />\n"
+						   "\t\t<dist:delivery>\n"
+						   "\t\t\t<dist:install-time />\n"
+						   "\t\t</dist:delivery>\n"
+						   "\t</dist:module>\n"
+						   "</manifest>\n",
+						   packageName, module);
+	}
+
 	bool IsColor(std::string_view value) {
 		if ((value.size() != 7 && value.size() != 9) || value[0] != '#') {
 			return false;

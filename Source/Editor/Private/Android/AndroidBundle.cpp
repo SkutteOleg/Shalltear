@@ -87,6 +87,9 @@ namespace Shalltear::AndroidBundle {
 	str MakeBuildApksCommand(const AndroidTools& tools, const ApkSetDesc& desc, const AndroidSigning::Key& debugKey) {
 		str command = std::format("{} build-apks {} {} {} --overwrite", Bundletool(tools), Quote("--bundle=" + desc.bundle), Quote("--output=" + desc.output),
 								  Quote("--aapt2=" + tools.aapt2));
+		if (desc.localTesting) {
+			command += " --local-testing";
+		}
 		if (desc.mode.empty()) {
 			command += " --connected-device " + Quote("--adb=" + tools.adb);
 			if (!desc.serial.empty()) {

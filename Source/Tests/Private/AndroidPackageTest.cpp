@@ -19,6 +19,7 @@
 #include "TestPlatform.h"
 #include "ZipWriter.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -343,7 +344,7 @@ namespace {
 			return exitCode == 0;
 		}
 
-		str Bundle(std::span<const u8> library, bool symbols) {
+		str Bundle(std::span<const u8> library, bool symbols, bool split = false) {
 			if (!WriteTree()) {
 				return {};
 			}
@@ -364,7 +365,7 @@ namespace {
 			WriteFile(_root / "tree" / "dex" / "classes.dex", "dex\n035");
 			WriteFile(_root / "tree" / str(AndroidSteps::PackageEntry), str(5000, 'c'));
 			Vector<AndroidSteps::StagedFile> entries{GetMemoryResource(MemTag::Debug)};
-			AndroidSteps::CollectModuleEntries(At("linked"), At("tree"), entries);
+			AndroidSteps::CollectModuleEntries(At("linked"), At("tree"), !split, entries);
 			ZipWriter writer;
 			for (const AndroidSteps::StagedFile& entry : entries) {
 				writer.AddFile(entry.entry, entry.source, entry.alignment);
@@ -372,14 +373,30 @@ namespace {
 			str error;
 			EXPECT_TRUE(writer.Finish(At("base.zip"), error)) << error;
 			WriteFile(_root / "BundleConfig.json", AndroidBundle::RenderConfig());
+			if (split) {
+				WriteFile(_root / "content" / "AndroidManifest.xml", AndroidManifest::RenderAssetPack("com.acme.pocket", AndroidBundle::ContentModule));
+				fs::create_directories(_root / "content-linked");
+				log = Tool(Q(_tools.aapt2) + " link --proto-format --output-to-dir -o " + Q(At("content-linked")) + " -I " + Q(_tools.androidJar) +
+							   " --manifest " + Q(At("content/AndroidManifest.xml")),
+						   exitCode);
+				EXPECT_EQ(exitCode, 0) << log;
+				Vector<AndroidSteps::StagedFile> pack{GetMemoryResource(MemTag::Debug)};
+				AndroidSteps::CollectPackEntries(At("content-linked"), At("tree"), pack);
+				ZipWriter packWriter;
+				for (const AndroidSteps::StagedFile& entry : pack) {
+					packWriter.AddFile(entry.entry, entry.source, entry.alignment);
+				}
+				EXPECT_TRUE(packWriter.Finish(At("content.zip"), error)) << error;
+			}
 
 			Vector<AndroidBundle::SymbolFile> files{GetMemoryResource(MemTag::Debug)};
 			if (symbols) {
 				WriteFile(_root / "symbols" / "x86_64" / str(AndroidSteps::PlayerLibrary), bytes);
 				AndroidBundle::CollectSymbols(At("symbols"), "x86_64", files);
 			}
-			const str modules[] = {At("base.zip")};
-			if (!Run(AndroidBundle::MakeBuildBundleCommand(_tools, modules, At("BundleConfig.json"), files, At("unsigned.aab")), log)) {
+			const str modules[] = {At("base.zip"), At("content.zip")};
+			if (!Run(AndroidBundle::MakeBuildBundleCommand(_tools, std::span<const str>(modules, split ? 2 : 1), At("BundleConfig.json"), files, At("unsigned.aab")),
+					 log)) {
 				ADD_FAILURE() << log;
 				return {};
 			}
@@ -748,7 +765,7 @@ TEST(AndroidBundleTest, ModuleHasTheBundleLayout) {
 	WriteFile(root / "tree" / "lib" / "x86_64" / str(AndroidSteps::PlayerLibrary), "elf");
 	WriteFile(root / "tree" / str(AndroidSteps::PackageEntry), "content");
 	Vector<AndroidSteps::StagedFile> entries{GetMemoryResource(MemTag::Debug)};
-	AndroidSteps::CollectModuleEntries((root / "linked").generic_string(), (root / "tree").generic_string(), entries);
+	AndroidSteps::CollectModuleEntries((root / "linked").generic_string(), (root / "tree").generic_string(), true, entries);
 	Vector<str> names;
 	for (const AndroidSteps::StagedFile& entry : entries) {
 		names.push_back(entry.entry);
@@ -888,10 +905,10 @@ TEST_F(AndroidBundleToolTest, BundleValidates) {
 	str log;
 	EXPECT_TRUE(Run(AndroidBundle::MakeValidateCommand(_tools, bundle), log)) << log;
 	Vector<str> problems;
-	AndroidSteps::VerifyBundle(bundle, "x86_64", problems);
+	AndroidSteps::VerifyBundle(bundle, "x86_64", false, problems);
 	EXPECT_TRUE(problems.empty()) << Joined(problems);
 	problems.clear();
-	AndroidSteps::VerifyBundle(At("unsigned.aab"), "x86_64", problems);
+	AndroidSteps::VerifyBundle(At("unsigned.aab"), "x86_64", false, problems);
 	ASSERT_EQ(problems.size(), 1u) << Joined(problems);
 	EXPECT_NE(problems[0].find("has no JAR signature"), str::npos) << problems[0];
 }
@@ -933,4 +950,58 @@ TEST_F(AndroidBundleToolTest, UniversalApkPassesVerify) {
 	Vector<str> problems;
 	AndroidSteps::VerifyPackage(At("universal.apk"), "x86_64", problems);
 	EXPECT_TRUE(problems.empty()) << Joined(problems);
+}
+
+TEST(AndroidBundleTest, PackManifestIsInstallTimeAssetPack) {
+	const str manifest = AndroidManifest::RenderAssetPack("com.pocket.game", "content");
+	EXPECT_NE(manifest.find("package=\"com.pocket.game\" split=\"content\""), str::npos) << manifest;
+	EXPECT_NE(manifest.find("<dist:module dist:type=\"asset-pack\">"), str::npos) << manifest;
+	EXPECT_NE(manifest.find("<dist:fusing dist:include=\"true\" />"), str::npos) << manifest;
+	EXPECT_NE(manifest.find("<dist:install-time />"), str::npos) << manifest;
+	EXPECT_EQ(manifest.find("<application"), str::npos) << manifest;
+}
+
+TEST_F(AndroidBundleToolTest, AssetPackModuleValidates) {
+	const str bundle = Bundle(Layer(), false, true);
+	ASSERT_FALSE(bundle.empty());
+	str log;
+	EXPECT_TRUE(Run(AndroidBundle::MakeValidateCommand(_tools, bundle), log)) << log;
+	Vector<str> problems;
+	AndroidSteps::VerifyBundle(bundle, "x86_64", true, problems);
+	EXPECT_TRUE(problems.empty()) << Joined(problems);
+	problems.clear();
+	AndroidSteps::VerifyBundle(bundle, "x86_64", false, problems);
+	ASSERT_EQ(problems.size(), 1u) << Joined(problems);
+	EXPECT_NE(problems[0].find("base/assets/Data/Content.slpak"), str::npos) << problems[0];
+}
+
+TEST_F(AndroidBundleToolTest, ContentIsNotInTheBase) {
+	const str bundle = Bundle(Layer(), false, true);
+	ASSERT_FALSE(bundle.empty());
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(bundle, entries, error)) << error;
+	auto has = [&entries](std::string_view name) {
+		return std::any_of(entries.begin(), entries.end(), [name](const ZipEntryInfo& entry) { return entry.name == name; });
+	};
+	EXPECT_TRUE(has("content/assets/Data/Content.slpak"));
+	EXPECT_TRUE(has("content/manifest/AndroidManifest.xml"));
+	EXPECT_FALSE(has("base/assets/Data/Content.slpak"));
+	EXPECT_TRUE(has("base/lib/x86_64/libShalltearPlayer.so"));
+	u64 base = 0;
+	u64 pack = 0;
+	ASSERT_TRUE(AndroidBundle::MeasureModule(bundle, AndroidBundle::BaseModule, base, error)) << error;
+	ASSERT_TRUE(AndroidBundle::MeasureModule(bundle, AndroidBundle::ContentModule, pack, error)) << error;
+	EXPECT_GT(base, 0u);
+	EXPECT_GT(pack, 0u);
+}
+
+TEST_F(AndroidBundleToolTest, PackManifestHasInstallTimeDelivery) {
+	const str bundle = Bundle(Layer(), false, true);
+	ASSERT_FALSE(bundle.empty());
+	str manifest;
+	ASSERT_TRUE(Run(Q(_tools.java) + " -jar " + Q(_tools.bundletool) + " dump manifest " + Q("--bundle=" + bundle) + " --module=content", manifest)) << manifest;
+	EXPECT_NE(manifest.find("asset-pack"), str::npos) << manifest;
+	EXPECT_NE(manifest.find("install-time"), str::npos) << manifest;
+	EXPECT_NE(manifest.find("split=\"content\""), str::npos) << manifest;
 }

@@ -14,6 +14,7 @@
 namespace Shalltear::AndroidBundle {
 
 	inline constexpr std::string_view BaseModule = "base";
+	inline constexpr std::string_view ContentModule = "content";
 	inline constexpr std::string_view SymbolsNamespace = "com.android.tools.build.debugsymbols";
 
 	struct SymbolFile {
@@ -43,6 +44,7 @@ namespace Shalltear::AndroidBundle {
 		// universal, or empty for the connected device
 		str mode;
 		str serial;
+		bool localTesting = false;
 	};
 
 	// signed with this machine's debug key, never a user's
