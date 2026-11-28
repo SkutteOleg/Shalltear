@@ -11,7 +11,7 @@ if(WIN32)
     target_compile_definitions(ShalltearCore PUBLIC _WIN32_WINNT=0x0A00)
     target_link_libraries(ShalltearCore PRIVATE user32 gdi32 shell32 ole32 shcore dwmapi)
 elseif(ANDROID)
-    target_link_libraries(ShalltearCore PRIVATE android log)
+    target_link_libraries(ShalltearCore PRIVATE android log nativewindow)
     include(${CMAKE_SOURCE_DIR}/CMake/ShalltearAndroidDex.cmake)
     shalltear_add_android_dex(ShalltearPlayerDex
         SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android/Java

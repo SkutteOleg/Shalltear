@@ -51,6 +51,11 @@ namespace Shalltear::RHI {
 			impl.renderFinished.clear();
 		}
 
+		i64 TargetIntervalNanos() {
+			const i32 target = Time::GetTargetFrameRate();
+			return target > 0 ? 1'000'000'000 / target : 0;
+		}
+
 		SurfaceRotation RotationOf(VkSurfaceTransformFlagBitsKHR transform) {
 			switch (transform) {
 			case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR:
@@ -160,6 +165,8 @@ namespace Shalltear::RHI {
 
 			impl.presentWait = WaitsForDisplay(policy, SurfaceWaitsForPresent(impl));
 			impl.presentId = 0;
+			impl.displayTimed = policy == PresentPolicy::Fifo && d.displayTiming;
+			impl.timedPresents = 0;
 			impl.presentWaitRetryTicks = 0;
 			impl.presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
 
@@ -327,6 +334,20 @@ namespace Shalltear::RHI {
 		return false;
 	}
 
+	bool DeviceImpl::WaitForDue(SwapChainImpl& swapChain, u32 behind, f64 frameSeconds) {
+		const i64 due = swapChain.dueNanos[(swapChain.timedPresents - 1 - behind) % 2];
+		if (due <= 0) {
+			return false;
+		}
+		if (VulkanPlatform::WaitForFrameVsync(due, static_cast<i64>(PresentWaitTimeout(frameSeconds) * 1.0e9))) {
+			swapChain.presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
+			return true;
+		}
+		swapChain.presentWaitRetryTicks = Time::GetTicks() + static_cast<u64>(swapChain.presentWaitRetrySeconds * static_cast<f64>(Time::GetTicksPerSecond()));
+		swapChain.presentWaitRetrySeconds = NextPresentWaitRetry(swapChain.presentWaitRetrySeconds);
+		return false;
+	}
+
 	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64 frameStartTicks) {
 		FrameSync sync;
 		if (presented.empty()) {
@@ -338,31 +359,41 @@ namespace Shalltear::RHI {
 
 		const f64 frequency = static_cast<f64>(Time::GetTicksPerSecond());
 		const u64 now = Time::GetTicks();
-		const auto waits = [now](const SwapChainImpl& s) { return s.presentWait && s.swapchain && now >= s.presentWaitRetryTicks; };
+		const auto paced = [](const SwapChainImpl& s) { return s.presentWait || s.displayTimed; };
+		const auto waits = [now, &paced](const SwapChainImpl& s) { return paced(s) && s.swapchain && now >= s.presentWaitRetryTicks; };
 
 		bool anyWaits = false;
+		bool timed = false;
 		for (SwapChain* swapChain : presented) {
 			const SwapChainImpl& s = *swapChain->_impl;
-			sync.waitable += s.presentWait ? 1 : 0;
+			sync.waitable += paced(s) ? 1 : 0;
 			anyWaits = anyWaits || waits(s);
+			timed = timed || s.displayTimed;
 		}
 		const u32 depth = anyWaits ? d.presentQueue.depth : 2;
 		const u32 behind = depth - 1;
+		const f64 frameSeconds = timed ? std::max(refreshSeconds, static_cast<f64>(TargetIntervalNanos()) * 1.0e-9) : refreshSeconds;
 
 		if (d.timelineCounter > behind) {
 			d.WaitForSubmission(d.timelineCounter - behind, UINT64_MAX);
 		}
+		bool dueWaited = false;
 		for (SwapChain* swapChain : presented) {
 			SwapChainImpl& s = *swapChain->_impl;
-			if (!d.lost && waits(s) && s.presentId > behind && d.WaitForPresent(s, s.presentId - behind, refreshSeconds)) {
-				++sync.synced;
+			if (d.lost || !waits(s)) {
+				continue;
 			}
+			const bool shown = s.presentWait ? s.presentId > behind && d.WaitForPresent(s, s.presentId - behind, frameSeconds)
+											 : s.timedPresents > behind && d.WaitForDue(s, behind, frameSeconds);
+			sync.synced += shown ? 1 : 0;
+			dueWaited = dueWaited || (shown && !s.presentWait);
 		}
 		if (sync.synced > 0 && frameStartTicks != 0 && frameStartTicks <= now) {
 			const f64 cpu = static_cast<f64>(now - frameStartTicks) / frequency;
 			const f64 work = d.gpuFrameSeconds >= 0.0 ? cpu + d.gpuFrameSeconds : PRESENT_WORK_UNKNOWN;
-			const f64 latency = depth <= 1 ? static_cast<f64>(Time::GetTicks() - frameStartTicks) / frequency : 0.0;
-			d.presentQueue = AdvancePresentQueue(d.presentQueue, work, latency, refreshSeconds);
+			// latency unknown after a due vsync wait (frame may show late)
+			const f64 latency = depth <= 1 && !dueWaited ? static_cast<f64>(Time::GetTicks() - frameStartTicks) / frequency : 0.0;
+			d.presentQueue = AdvancePresentQueue(d.presentQueue, work, latency, frameSeconds);
 		}
 		return sync;
 	}
@@ -506,9 +537,30 @@ namespace Shalltear::RHI {
 			presentInfo.pNext = &id;
 		}
 
+		VkPresentTimeGOOGLE time{};
+		VkPresentTimesInfoGOOGLE times{VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE};
+		i64 due = 0;
+		if (impl.displayTimed) {
+			const i64 gpuNanos = d.gpuFrameSeconds > 0.0 ? static_cast<i64>(d.gpuFrameSeconds * 1.0e9) : 0;
+			due = VulkanPlatform::ChoosePresentTime(VulkanPlatform::GetClockNanos() + gpuNanos, TargetIntervalNanos());
+			if (due > 0) {
+				time.presentID = static_cast<u32>(impl.timedPresents + 1);
+				time.desiredPresentTime = static_cast<u64>(due);
+				times.swapchainCount = 1;
+				times.pTimes = &time;
+				times.pNext = presentInfo.pNext;
+				presentInfo.pNext = &times;
+			}
+		}
+
 		VkResult result = d.fd.vkQueuePresentKHR(d.queue, &presentInfo);
-		if (impl.presentWait && (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)) {
+		const bool queued = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
+		if (impl.presentWait && queued) {
 			impl.presentId = presentId;
+		}
+		if (impl.displayTimed && queued) {
+			impl.dueNanos[impl.timedPresents % 2] = due;
+			++impl.timedPresents;
 		}
 		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_SURFACE_LOST_KHR) {
 			impl.needsRecreate = true;

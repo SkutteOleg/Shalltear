@@ -11010,10 +11010,12 @@ namespace Shalltear {
 		{
 			SLT_PROFILE_ZONE("Render.Sync");
 			const f32 hz = refreshRate > 0.0f ? refreshRate : FramePacingInternal::FALLBACK_REFRESH_RATE;
+			const u64 syncStart = Time::GetTicks();
 			const RHI::FrameSync sync = RHI::SyncFrame({state.presentedSwapChains.data(), state.presentedSwapChains.size()}, 1.0 / static_cast<f64>(hz),
 													   WindowInternal::GetState().pumpTicks);
 			state.lastPresents.displayWaitable = sync.waitable;
 			state.lastPresents.displaySynced = sync.synced;
+			state.lastPresents.syncSeconds = static_cast<f64>(Time::GetTicks() - syncStart) / static_cast<f64>(Time::GetTicksPerSecond());
 		}
 
 		state.lastDrawCalls = exec.drawCalls;

@@ -89,6 +89,7 @@ namespace Shalltear::GraphicsInternal {
 		u32 vsyncWindows = 0;
 		u32 displayWaitable = 0;
 		u32 displaySynced = 0;
+		f64 syncSeconds = 0.0;
 	};
 
 	SHALLTEAR_CORE_API PresentCounts GetLastFramePresents();

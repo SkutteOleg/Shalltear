@@ -44,4 +44,10 @@ namespace Shalltear::Platform::Services {
 
 	bool OpenURL(std::string_view url);
 
+	void ReportFrameWork(f64 workSeconds, f64 targetSeconds);
+
+	bool IsSystemTracing();
+	void BeginTraceSection(const char* name);
+	void EndTraceSection();
+
 } // namespace Shalltear::Platform::Services

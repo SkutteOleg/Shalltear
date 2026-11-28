@@ -298,6 +298,10 @@ namespace Shalltear::RHI {
 		u64 presentId = 0;
 		u64 presentWaitRetryTicks = 0;
 		f64 presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
+
+		bool displayTimed = false;
+		u64 timedPresents = 0;
+		i64 dueNanos[2] = {};
 	};
 
 	enum class PresentWait : u8 {
@@ -331,6 +335,7 @@ namespace Shalltear::RHI {
 		bool checkpoints = false;
 		bool surfaceCapabilities2 = false;
 		PresentWait presentWait = PresentWait::None;
+		bool displayTiming = false;
 		Vector<char> marks{GetMemoryResource(MemTag::Graphics)};
 		u32 nextMark = 0;
 
@@ -405,6 +410,7 @@ namespace Shalltear::RHI {
 		bool NoteLoss(VkResult result, const char* call);
 		bool WaitForSubmission(u64 timelineValue, u64 timeoutNanoseconds);
 		bool WaitForPresent(SwapChainImpl& swapChain, u64 presentId, f64 refreshSeconds);
+		bool WaitForDue(SwapChainImpl& swapChain, u32 behind, f64 frameSeconds);
 		static FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64 frameStartTicks);
 		void MarkLost(const char* call);
 		void LogLossCause();

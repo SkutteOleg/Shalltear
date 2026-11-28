@@ -27,4 +27,6 @@ namespace Shalltear::Platform {
 
 	void ToLocalTime(std::time_t time, std::tm& out);
 
+	i32 GetThreadId();
+
 } // namespace Shalltear::Platform

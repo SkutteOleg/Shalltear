@@ -290,7 +290,7 @@ class AndroidRunTest(unittest.TestCase):
 						 "am start -n dev.shalltear.tests/dev.shalltear.player.PlayerActivity --es lib ShalltearTests "
 						 "--es args '--gtest_filter=AndroidContentTest.*:AndroidProcessTest.*:AndroidWindowTest.*:AndroidInputTest.*:"
 						 "AndroidLifecycleTest.*:AndroidInsetsTest.*:AndroidSensorTest.*:AndroidPermissionTest.*:AndroidTLSTest.*:"
-						 "AndroidDexTest.*:NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*'")
+						 "AndroidDexTest.*:AndroidPacingTest.*:NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*'")
 
 	def test_package_without_exit_line_is_a_crash(self):
 		self.package_tree()

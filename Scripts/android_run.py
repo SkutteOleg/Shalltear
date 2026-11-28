@@ -41,7 +41,7 @@ PACKAGE_LIBRARY = "ShalltearTests"
 PACKAGE_ACTIVITY = "dev.shalltear.player.PlayerActivity"
 PACKAGE_TAG = "ShalltearTests"
 PACKAGE_FILTER = ("AndroidContentTest.*:AndroidProcessTest.*:AndroidWindowTest.*:AndroidInputTest.*:AndroidLifecycleTest.*:"
-				  "AndroidInsetsTest.*:AndroidSensorTest.*:AndroidPermissionTest.*:AndroidTLSTest.*:AndroidDexTest.*:"
+				  "AndroidInsetsTest.*:AndroidSensorTest.*:AndroidPermissionTest.*:AndroidTLSTest.*:AndroidDexTest.*:AndroidPacingTest.*:"
 				  "NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*")
 PACKAGE_POLL_SECONDS = 2
 PACKAGE_EXIT_GRACE = 5

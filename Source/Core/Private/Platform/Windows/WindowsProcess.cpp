@@ -129,6 +129,10 @@ namespace Shalltear::Platform {
 		::localtime_s(&out, &time);
 	}
 
+	i32 GetThreadId() {
+		return static_cast<i32>(::GetCurrentThreadId());
+	}
+
 	bool Services::OpenURL(std::string_view url) {
 		const std::wstring wide = StringUtil::UTF8ToWide(url);
 		const auto result = reinterpret_cast<std::uintptr_t>(::ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL));

@@ -811,6 +811,10 @@ namespace Shalltear::RHI {
 				tail->pNext = reinterpret_cast<VkBaseOutStructure*>(supported.pNext);
 			}
 		}
+		impl->displayTiming = swapchain && HasExtension(available, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) && VulkanPlatform::HasFrameClock();
+		if (impl->displayTiming) {
+			deviceExtensions.push_back(VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME);
+		}
 
 		VkDeviceCreateInfo deviceInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
 		deviceInfo.pNext = &features;
@@ -1435,6 +1439,11 @@ namespace Shalltear::RHI {
 		row("optional", VK_EXT_DEVICE_FAULT_EXTENSION_NAME, impl.faultInfo);
 		row("optional", VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME, impl.checkpoints);
 		row("optional", "present wait", impl.presentWait != PresentWait::None);
+		row("optional", "desired present times", impl.displayTiming);
+		for (const char* name : {VK_KHR_PRESENT_ID_EXTENSION_NAME, VK_KHR_PRESENT_WAIT_EXTENSION_NAME, VK_KHR_PRESENT_ID_2_EXTENSION_NAME,
+								 VK_KHR_PRESENT_WAIT_2_EXTENSION_NAME, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME}) {
+			row("listed", name, HasExtension(extensions, name));
+		}
 		row("optional", "timestamps on the frame queue", limits.timestampComputeAndGraphics == VK_TRUE);
 		limit("maxImageDimension2D", limits.maxImageDimension2D);
 		limit("maxImageDimensionCube", limits.maxImageDimensionCube);

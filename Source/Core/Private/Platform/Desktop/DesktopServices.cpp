@@ -43,4 +43,17 @@ namespace Shalltear::Platform::Services {
 		PermissionEvents::Answered.Publish(EventBus::GetGlobal(), PermissionAnsweredEvent{str(name), PermissionStatus::Granted});
 	}
 
+	void ReportFrameWork(f64, f64) {
+	}
+
+	bool IsSystemTracing() {
+		return false;
+	}
+
+	void BeginTraceSection(const char*) {
+	}
+
+	void EndTraceSection() {
+	}
+
 } // namespace Shalltear::Platform::Services

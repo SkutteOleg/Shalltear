@@ -75,4 +75,20 @@ namespace Shalltear::RHI::VulkanPlatform {
 		return VK_ERROR_EXTENSION_NOT_PRESENT;
 	}
 
+	bool HasFrameClock() {
+		return false;
+	}
+
+	i64 GetClockNanos() {
+		return 0;
+	}
+
+	i64 ChoosePresentTime(i64, i64) {
+		return 0;
+	}
+
+	bool WaitForFrameVsync(i64, i64) {
+		return false;
+	}
+
 } // namespace Shalltear::RHI::VulkanPlatform

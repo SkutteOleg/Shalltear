@@ -15,8 +15,10 @@
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/NativeWindow.h"
+#include "Shalltear/Core/Time.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -54,6 +56,9 @@ namespace Shalltear {
 		ANativeWindow* _pendingSurface = nullptr;
 		Vec2I _pendingSizePx{};
 		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
+		ANativeWindow* _rateSurface = nullptr;
+		i32 _rateTarget = 0;
+		Android::FrameRateRequest _rateRequest;
 
 		void RefreshSuspended() {
 			WindowInternal::GetState().suspended = _stopped || (_window && !_window->surface);
@@ -84,6 +89,28 @@ namespace Shalltear {
 			}
 		}
 
+		void RequestFrameRate() {
+			if (!_window || !_window->surface) {
+				return;
+			}
+			const i32 target = std::max(Time::GetTargetFrameRate(), 0);
+			if (_rateSurface == _window->surface && _rateTarget == target) {
+				return;
+			}
+			_rateSurface = _window->surface;
+			_rateTarget = target;
+			const f32 rate = static_cast<f32>(target);
+			const i32 result = ::ANativeWindow_setFrameRate(_window->surface, rate, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
+			_rateRequest = Android::FrameRateRequest{rate, result, _rateRequest.count + 1};
+			if (result != 0) {
+				SLT_LOG_WARN("Application", "the display couldn't set frame rate {} (error {})", target, result);
+			} else if (target > 0) {
+				SLT_LOG_INFO("Application", "frame rate {} asked of the display", target);
+			} else {
+				SLT_LOG_INFO("Application", "the display's default frame rate asked");
+			}
+		}
+
 		void ReadConfiguration(EventBus& bus, i32 densityDPI) {
 			const f32 scale = _display.scale;
 			ReadDisplay(densityDPI);
@@ -110,6 +137,7 @@ namespace Shalltear {
 			PublishSurface(false);
 			::ANativeWindow_release(_window->surface);
 			_window->surface = nullptr;
+			_rateSurface = nullptr;
 			RefreshSuspended();
 		}
 
@@ -140,6 +168,7 @@ namespace Shalltear {
 			ReadDisplay();
 			RefreshSuspended();
 			if (given) {
+				RequestFrameRate();
 				PublishSurface(true);
 			}
 			if (resized) {
@@ -498,6 +527,7 @@ namespace Shalltear::WindowBackend {
 		if (_window && _window->focused != _activityFocused) {
 			SetFocus(_activityFocused);
 		}
+		RequestFrameRate();
 		Android::PollSensors();
 	}
 
@@ -541,6 +571,14 @@ namespace Shalltear::WindowBackend {
 	}
 
 } // namespace Shalltear::WindowBackend
+
+namespace Shalltear::Android {
+
+	FrameRateRequest GetFrameRateRequest() {
+		return _rateRequest;
+	}
+
+} // namespace Shalltear::Android
 
 namespace Shalltear {
 

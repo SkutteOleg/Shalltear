@@ -5,6 +5,8 @@
 #include "Shalltear/Core/Window/WindowSystem.h"
 
 #include "Graphics/PresentPolicy.h"
+#include "Platform/Services.h"
+#include "ProfilerInternal.h"
 #include "ScreenInternal.h"
 #include "Window/FramePacing.h"
 #include "Window/WindowInternal.h"
@@ -39,6 +41,7 @@ namespace Shalltear {
 	FramePacer::FramePacer(bool unattended) noexcept : _unattended(unattended) {}
 
 	bool FramePacer::BeginFrame() {
+		ProfilerInternal::RefreshTracing();
 		const Handle<Window> focused = WindowSystem::GetFocusedWindow();
 		const GraphicsInternal::PresentCounts presents = GraphicsInternal::GetLastFramePresents();
 		FramePacingInternal::PacingInputs inputs;
@@ -76,6 +79,12 @@ namespace Shalltear {
 		const u64 frequency = Time::GetTicksPerSecond();
 		const u64 interval = static_cast<u64>(pacing.intervalSeconds * static_cast<f64>(frequency));
 		u64 now = Time::GetTicks();
+		if (_anchorTicks != 0 && now > _anchorTicks) {
+			const f64 work = static_cast<f64>(now - _anchorTicks) / static_cast<f64>(frequency) - presents.syncSeconds;
+			const f64 refresh = 1.0 / static_cast<f64>(inputs.refreshRate > 0.0f ? inputs.refreshRate : FramePacingInternal::FALLBACK_REFRESH_RATE);
+			const f64 target = inputs.targetFrameRate > 0 ? 1.0 / static_cast<f64>(inputs.targetFrameRate) : 0.0;
+			Platform::Services::ReportFrameWork(work, pacing.intervalSeconds > 0.0 ? pacing.intervalSeconds : std::max(refresh, target));
+		}
 		if (interval > 0 && _anchorTicks != 0) {
 			const u64 due = _anchorTicks + interval;
 			while (now < due) {

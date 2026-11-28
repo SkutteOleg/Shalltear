@@ -3,7 +3,9 @@
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 
+#include "Jobs/JobSystemInternal.h"
 #include "Module/EngineStateTable.h"
+#include "Platform/Process.h"
 
 #include <algorithm>
 #include <atomic>
@@ -100,6 +102,7 @@ namespace Shalltear {
 		std::mutex freeEdgesMutex;
 
 		std::vector<std::thread> workerThreads;
+		std::unique_ptr<std::atomic<i32>[]> workerThreadIds;
 		std::vector<std::unique_ptr<WorkerQueue>> queues;
 
 		std::vector<std::thread> longRunningThreads;
@@ -246,9 +249,11 @@ namespace Shalltear {
 			_data->queues.push_back(std::make_unique<WorkerQueue>());
 		}
 
+		_data->workerThreadIds = std::make_unique<std::atomic<i32>[]>(workerCount);
 		for (u32 i = 0; i < workerCount; ++i) {
 			_data->workerThreads.emplace_back([i, workerCount]() {
 				_workerIndex = i;
+				_data->workerThreadIds[i].store(Platform::GetThreadId(), std::memory_order_release);
 
 				while (_data->isRunning.load(std::memory_order_relaxed)) {
 					JobNode* job = _data->queues[i]->Pop();
@@ -275,6 +280,18 @@ namespace Shalltear {
 		}
 
 		SLT_LOG_INFO("Core", "JobSystem initialized with {} worker(s)", workerCount);
+	}
+
+	void JobSystemInternal::GetWorkerThreadIds(Vector<i32>& out) {
+		out.clear();
+		if (!_data || !_data->workerThreadIds) {
+			return;
+		}
+		for (size_t i = 0; i < _data->workerThreads.size(); ++i) {
+			if (const i32 id = _data->workerThreadIds[i].load(std::memory_order_acquire); id != 0) {
+				out.push_back(id);
+			}
+		}
 	}
 
 	void JobSystem::Terminate() {

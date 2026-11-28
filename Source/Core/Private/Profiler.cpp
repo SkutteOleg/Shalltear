@@ -1,8 +1,13 @@
 #include "Shalltear/Core/Profiler.h"
 
 #include "Shalltear/Core/Assert.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Time.h"
 
+#include "Platform/Services.h"
+#include "ProfilerInternal.h"
+
+#include <atomic>
 #include <cstring>
 #include <thread>
 
@@ -64,6 +69,67 @@ namespace Shalltear::Profiler {
 			return static_cast<f64>(endTicks - startTicks) * 1000.0 / static_cast<f64>(frequency);
 		}
 
+		constexpr ProfilerInternal::TraceBackend PlatformTrace{&Platform::Services::IsSystemTracing, &Platform::Services::BeginTraceSection,
+															   &Platform::Services::EndTraceSection};
+		constexpr u32 TRACE_DEPTH_BITS = 64;
+
+		std::atomic<const ProfilerInternal::TraceBackend*> _trace{&PlatformTrace};
+		std::atomic<bool> _tracing{false};
+		// section ended only where 1 began
+		thread_local u32 _traceDepth = 0;
+		thread_local u64 _tracedDepths = 0;
+
+		void BeginSection(u32 site) noexcept {
+			const u32 depth = _traceDepth++;
+			if (depth >= TRACE_DEPTH_BITS) {
+				return;
+			}
+			const u64 bit = u64{1} << depth;
+			if (!_tracing.load(std::memory_order_relaxed)) {
+				_tracedDepths &= ~bit;
+				return;
+			}
+			_tracedDepths |= bit;
+			const Recorder& recorder = GetRecorder();
+			_trace.load(std::memory_order_acquire)->beginSection(site < recorder.siteCount ? recorder.names[site] : "?");
+		}
+
+		void EndSection() noexcept {
+			if (_traceDepth == 0) {
+				return;
+			}
+			const u32 depth = --_traceDepth;
+			if (depth < TRACE_DEPTH_BITS && ((_tracedDepths >> depth) & 1) != 0) {
+				_trace.load(std::memory_order_acquire)->endSection();
+			}
+		}
+
+		void RecordLeave(Recorder& recorder) noexcept {
+			if (recorder.overflowDepth > 0) {
+				--recorder.overflowDepth;
+				return;
+			}
+			if (recorder.stackDepth == 0) {
+				return;
+			}
+
+			--recorder.stackDepth;
+			const u32 site = recorder.stackSite[recorder.stackDepth];
+			if (site >= MAX_SITES) {
+				return;
+			}
+
+			const f64 elapsed = MillisecondsBetween(recorder.stackStart[recorder.stackDepth], Time::GetTicks());
+			if (recorder.calls[site] == 0) {
+				recorder.depths[site] = recorder.stackDepth;
+			}
+			++recorder.calls[site];
+			recorder.milliseconds[site] += elapsed;
+			if (elapsed > recorder.maxMilliseconds[site]) {
+				recorder.maxMilliseconds[site] = elapsed;
+			}
+		}
+
 	} // anonymous namespace
 
 	u32 RegisterSite(const char* name) noexcept {
@@ -93,6 +159,7 @@ namespace Shalltear::Profiler {
 	}
 
 	void Enter(u32 site) noexcept {
+		BeginSection(site);
 		Recorder& recorder = GetRecorder();
 		if (!recorder.enabled) {
 			return;
@@ -111,37 +178,15 @@ namespace Shalltear::Profiler {
 
 	void Leave() noexcept {
 		Recorder& recorder = GetRecorder();
-		if (!recorder.enabled) {
-			return;
+		if (recorder.enabled) {
+			SLT_PROFILER_ASSERT_OWNER(recorder);
+			RecordLeave(recorder);
 		}
-		SLT_PROFILER_ASSERT_OWNER(recorder);
-
-		if (recorder.overflowDepth > 0) {
-			--recorder.overflowDepth;
-			return;
-		}
-		if (recorder.stackDepth == 0) {
-			return;
-		}
-
-		--recorder.stackDepth;
-		const u32 site = recorder.stackSite[recorder.stackDepth];
-		if (site >= MAX_SITES) {
-			return;
-		}
-
-		const f64 elapsed = MillisecondsBetween(recorder.stackStart[recorder.stackDepth], Time::GetTicks());
-		if (recorder.calls[site] == 0) {
-			recorder.depths[site] = recorder.stackDepth;
-		}
-		++recorder.calls[site];
-		recorder.milliseconds[site] += elapsed;
-		if (elapsed > recorder.maxMilliseconds[site]) {
-			recorder.maxMilliseconds[site] = elapsed;
-		}
+		EndSection();
 	}
 
 	void NextFrame() noexcept {
+		ProfilerInternal::RefreshTracing();
 		Recorder& recorder = GetRecorder();
 		recorder.owner = std::this_thread::get_id();
 		recorder.ownerKnown = true;
@@ -190,3 +235,19 @@ namespace Shalltear::Profiler {
 	}
 
 } // namespace Shalltear::Profiler
+
+namespace Shalltear::ProfilerInternal {
+
+	void SetTraceBackend(const TraceBackend* backend) noexcept {
+		Profiler::_trace.store(backend ? backend : &Profiler::PlatformTrace, std::memory_order_release);
+	}
+
+	void RefreshTracing() noexcept {
+		const TraceBackend* backend = Profiler::_trace.load(std::memory_order_acquire);
+		const bool tracing = backend->isTracing && backend->isTracing();
+		if (Profiler::_tracing.exchange(tracing, std::memory_order_relaxed) != tracing) {
+			SLT_LOG_INFO("Profiler", "{}", tracing ? "system trace started (zones open trace sections)" : "system trace stopped");
+		}
+	}
+
+} // namespace Shalltear::ProfilerInternal

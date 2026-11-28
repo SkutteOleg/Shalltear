@@ -88,6 +88,18 @@ TEST(DeviceReportTest, NamesEachOptionalFeatureAndTableLimit) {
 	}
 }
 
+TEST(DeviceReportTest, ListsThePacingExtensions) {
+	HeadlessDevice headless;
+	if (!headless.device) {
+		GTEST_SKIP() << "no Vulkan ICD available";
+	}
+	const str report = headless.device->BuildReport();
+	for (const char* name : {"optional desired present times: ", "listed VK_KHR_present_id: ", "listed VK_KHR_present_wait: ",
+							 "listed VK_KHR_present_id2: ", "listed VK_KHR_present_wait2: ", "listed VK_GOOGLE_display_timing: "}) {
+		EXPECT_NE(report.find(name), str::npos) << name;
+	}
+}
+
 TEST(DeviceReportTest, FormatSupportFollowsTheDevice) {
 	HeadlessDevice headless;
 	if (!headless.device) {
