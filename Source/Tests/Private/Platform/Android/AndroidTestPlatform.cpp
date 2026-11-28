@@ -70,6 +70,10 @@ namespace TestPlatform {
 		NoPostedInput();
 	}
 
+	void PostTouch(Handle<Window>, u32, TouchPhase, Vec2I) {
+		NoPostedInput();
+	}
+
 	void PostFocus(Handle<Window>, bool) {
 		NoPostedInput();
 	}

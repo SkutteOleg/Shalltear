@@ -384,6 +384,11 @@ namespace Shalltear::UI {
 		u32 pressedRight = INVALID_UI_INDEX;
 		u32 pressedMiddle = INVALID_UI_INDEX;
 		Vec2 middleDragLast{};
+		u32 touchScroller = INVALID_UI_INDEX;
+		u32 touchScrollId = 0;
+		Vec2 touchScrollStart{};
+		Vec2 touchScrollLast{};
+		bool touchScrolling = false;
 		u32 focused = INVALID_UI_INDEX;
 		i32 pressCaret = 0;
 		bool pressSelectedAll = false;

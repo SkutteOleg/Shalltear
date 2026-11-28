@@ -26,6 +26,10 @@ namespace Shalltear {
 				case InputEventType::MouseWheel:
 				case InputEventType::MouseEnter:
 				case InputEventType::MouseLeave:
+				case InputEventType::TouchDown:
+				case InputEventType::TouchMove:
+				case InputEventType::TouchUp:
+				case InputEventType::TouchCancel:
 					return true;
 				case InputEventType::KeyDown:
 				case InputEventType::KeyUp:
@@ -36,6 +40,8 @@ namespace Shalltear {
 				}
 				return false;
 			}
+
+			void ApplyTouch(State& state, const InputEvent& event);
 		} // anonymous namespace
 
 		State& GetState() {
@@ -66,6 +72,10 @@ namespace Shalltear {
 				state.gamepads[i] = {};
 				state.gamepadNextProbe[i] = 0.0;
 			}
+			state.touchCount = 0;
+			state.touchScreen = false;
+			state.touchPointerEmulation = true;
+			state.emulatingTouch = false;
 			state.gameplayRouted = true;
 			state.gameplayPointerRouted = true;
 			state.applicationFocused = true;
@@ -89,6 +99,17 @@ namespace Shalltear {
 			state.rawDeltaAccum = {};
 			state.pumpStartScreenPos = state.mouseScreenPos;
 			state.havePumpStartPos = true;
+			u32 kept = 0;
+			for (u32 i = 0; i < state.touchCount; ++i) {
+				Touch touch = state.touches[i];
+				if (touch.phase == TouchPhase::Ended || touch.phase == TouchPhase::Canceled) {
+					continue;
+				}
+				touch.phase = TouchPhase::Stationary;
+				touch.deltaPx = {};
+				state.touches[kept++] = touch;
+			}
+			state.touchCount = kept;
 		}
 
 		void EndPump() {
@@ -138,6 +159,12 @@ namespace Shalltear {
 			case InputEventType::MouseWheel:
 				state.wheel += event.wheel;
 				break;
+			case InputEventType::TouchDown:
+			case InputEventType::TouchMove:
+			case InputEventType::TouchUp:
+			case InputEventType::TouchCancel:
+				ApplyTouch(state, event);
+				break;
 			default:
 				break;
 			}
@@ -145,6 +172,18 @@ namespace Shalltear {
 
 		void ReleaseHeldInput(Handle<Window> window, Vec2I mousePosPx) {
 			State& state = GetState();
+			for (u32 i = 0; i < state.touchCount; ++i) {
+				const Touch touch = state.touches[i];
+				if (touch.phase == TouchPhase::Ended || touch.phase == TouchPhase::Canceled) {
+					continue;
+				}
+				InputEvent event;
+				event.type = InputEventType::TouchCancel;
+				event.window = window;
+				event.mousePosPx = touch.positionPx;
+				event.touchId = touch.id;
+				PushEvent(event);
+			}
 			for (u16 i = 0; i < static_cast<u16>(Key::Count); ++i) {
 				if (!state.keyDown[i]) {
 					continue;
@@ -170,6 +209,72 @@ namespace Shalltear {
 				PushEvent(event);
 			}
 		}
+
+		namespace {
+
+			// lifted id can come down again within 1 frame (Android reuses ids)
+			Touch* FindLiveTouch(State& state, u32 id) {
+				for (u32 i = 0; i < state.touchCount; ++i) {
+					Touch& touch = state.touches[i];
+					if (touch.id == id && touch.phase != TouchPhase::Ended && touch.phase != TouchPhase::Canceled) {
+						return &touch;
+					}
+				}
+				return nullptr;
+			}
+
+			void EmulateMouse(State& state, const InputEvent& touch, InputEventType type) {
+				InputEvent mouse;
+				mouse.type = type;
+				mouse.window = touch.window;
+				mouse.mods = CurrentMods();
+				mouse.mousePosPx = touch.mousePosPx;
+				mouse.button = MouseButton::Left;
+				if (const Window* window = touch.window.Get()) {
+					state.mouseScreenPos = window->ClientToScreen(touch.mousePosPx);
+				} else {
+					state.mouseScreenPos = touch.mousePosPx;
+				}
+				PushEvent(mouse);
+			}
+
+			void ApplyTouch(State& state, const InputEvent& event) {
+				state.touchScreen = true;
+				Touch* touch = FindLiveTouch(state, event.touchId);
+				if (event.type == InputEventType::TouchDown && !touch && state.touchCount < MAX_TOUCHES) {
+					touch = &state.touches[state.touchCount++];
+					*touch = Touch{event.touchId, event.mousePosPx, {}, event.pressure, TouchPhase::Began};
+				} else if (touch) {
+					touch->deltaPx += Vec2(Vec2I(event.mousePosPx - touch->positionPx));
+					touch->positionPx = event.mousePosPx;
+					touch->pressure = event.pressure;
+					if (event.type == InputEventType::TouchUp) {
+						touch->phase = TouchPhase::Ended;
+					} else if (event.type == InputEventType::TouchCancel) {
+						touch->phase = TouchPhase::Canceled;
+					} else if (touch->phase != TouchPhase::Began) {
+						touch->phase = TouchPhase::Moved;
+					}
+				}
+				if (!touch) {
+					return;
+				}
+
+				const bool emulated = state.emulatingTouch && state.emulatedTouchId == event.touchId;
+				if (event.type == InputEventType::TouchDown && state.touchPointerEmulation && !state.emulatingTouch) {
+					state.emulatingTouch = true;
+					state.emulatedTouchId = event.touchId;
+					EmulateMouse(state, event, InputEventType::MouseMove);
+					EmulateMouse(state, event, InputEventType::MouseDown);
+				} else if (emulated && event.type == InputEventType::TouchMove) {
+					EmulateMouse(state, event, InputEventType::MouseMove);
+				} else if (emulated && (event.type == InputEventType::TouchUp || event.type == InputEventType::TouchCancel)) {
+					state.emulatingTouch = false;
+					EmulateMouse(state, event, InputEventType::MouseUp);
+				}
+			}
+
+		} // anonymous namespace
 
 		KeyMod CurrentMods() {
 			State& state = GetState();
@@ -213,6 +318,10 @@ namespace Shalltear {
 
 		void SetApplicationFocused(bool focused) {
 			GetState().applicationFocused = focused;
+		}
+
+		void SetTouchScreen(bool present) {
+			GetState().touchScreen = present;
 		}
 
 		GameplayTickScope::GameplayTickScope() {
@@ -367,6 +476,26 @@ namespace Shalltear {
 			return disconnected;
 		}
 		return GetState().gamepads[index];
+	}
+
+	std::span<const Touch> Input::GetTouches() {
+		const InputInternal::State& state = GetState();
+		if (state.gameplayPointerBlocked) {
+			return {};
+		}
+		return {state.touches, state.touchCount};
+	}
+
+	bool Input::HasTouchScreen() {
+		return GetState().touchScreen;
+	}
+
+	bool Input::GetTouchPointerEmulation() {
+		return GetState().touchPointerEmulation;
+	}
+
+	void Input::SetTouchPointerEmulation(bool enabled) {
+		GetState().touchPointerEmulation = enabled;
 	}
 
 	void Input::SetGameplayInputRouted(bool routed) {

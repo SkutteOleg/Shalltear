@@ -26,6 +26,22 @@ namespace Shalltear {
 		}
 	};
 
+	enum class TouchPhase : u8 {
+		Began = 0,
+		Moved,
+		Stationary,
+		Ended,
+		Canceled,
+	};
+
+	struct Touch {
+		u32 id = 0;
+		Vec2I positionPx;
+		Vec2 deltaPx;
+		f32 pressure = 0.0f;
+		TouchPhase phase = TouchPhase::Began;
+	};
+
 	class SHALLTEAR_CORE_API Input {
 	public:
 		static std::span<const InputEvent> GetFrameEvents();
@@ -50,6 +66,13 @@ namespace Shalltear {
 		static constexpr u8 MAX_GAMEPADS = 4;
 
 		static const GamepadState& GetGamepad(u8 index);
+
+		// live touches, ended/canceled ones included for 1 frame
+		static std::span<const Touch> GetTouches();
+		static bool HasTouchScreen();
+		// mouse driven by the 1st touch, on by default
+		static bool GetTouchPointerEmulation();
+		static void SetTouchPointerEmulation(bool enabled);
 
 		static void SetGameplayInputRouted(bool routed);
 

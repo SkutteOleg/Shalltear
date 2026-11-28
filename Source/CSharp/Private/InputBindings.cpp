@@ -47,6 +47,14 @@ namespace Shalltear::CSharpImpl::InputBindings {
 		return Input::GetMouseWheel();
 	}
 
+	bool HasTouchScreen() noexcept {
+		return Input::HasTouchScreen();
+	}
+
+	bool GetTouchPointerEmulation() noexcept {
+		return Input::GetTouchPointerEmulation();
+	}
+
 	void FillGamepad(i32 index, std::span<SltGamepadState> state) noexcept {
 		if (state.empty()) {
 			return;
@@ -85,10 +93,26 @@ namespace Shalltear::CSharpImpl::InputBindings {
 				out.mousePosPx = event.mousePosPx;
 				out.wheel = event.wheel;
 				out.codepoint = static_cast<uint32_t>(event.codepoint);
+				out.touchId = event.touchId;
+				out.pressure = event.pressure;
 			}
 			++count;
 		}
 		return count;
+	}
+
+	i32 FillTouches(std::span<SltTouch> touches) noexcept {
+		const std::span<const Touch> live = Input::GetTouches();
+		for (size_t i = 0; i < live.size() && i < touches.size(); ++i) {
+			SltTouch& out = touches[i];
+			out = {};
+			out.id = live[i].id;
+			out.positionPx = live[i].positionPx;
+			out.deltaPx = live[i].deltaPx;
+			out.pressure = live[i].pressure;
+			out.phase = static_cast<uint8_t>(live[i].phase);
+		}
+		return static_cast<i32>(live.size());
 	}
 
 } // namespace Shalltear::CSharpImpl::InputBindings

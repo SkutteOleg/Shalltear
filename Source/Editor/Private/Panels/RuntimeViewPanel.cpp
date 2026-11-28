@@ -356,6 +356,10 @@ namespace Shalltear {
 			case InputEventType::MouseEnter:
 			case InputEventType::GamepadConnected:
 			case InputEventType::GamepadDisconnected:
+			case InputEventType::TouchDown:
+			case InputEventType::TouchMove:
+			case InputEventType::TouchUp:
+			case InputEventType::TouchCancel:
 				break;
 			}
 		}

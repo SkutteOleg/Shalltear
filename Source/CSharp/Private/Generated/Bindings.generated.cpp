@@ -38,7 +38,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(sizeof(::Shalltear::Vec2I) == 8 && alignof(::Shalltear::Vec2I) == 4);
 	static_assert(offsetof(::Shalltear::Vec2I, x) == 0 && offsetof(::Shalltear::Vec2I, x) == 0);
 	static_assert(offsetof(::Shalltear::Vec2I, y) == 4 && offsetof(::Shalltear::Vec2I, y) == 4);
-	static_assert(sizeof(SltInputEvent) == 32 && alignof(SltInputEvent) == 4);
+	static_assert(sizeof(SltTouch) == 28 && alignof(SltTouch) == 4);
+	static_assert(offsetof(SltTouch, id) == 0);
+	static_assert(offsetof(SltTouch, positionPx) == 4);
+	static_assert(offsetof(SltTouch, deltaPx) == 12);
+	static_assert(offsetof(SltTouch, pressure) == 20);
+	static_assert(offsetof(SltTouch, phase) == 24);
+	static_assert(sizeof(SltInputEvent) == 40 && alignof(SltInputEvent) == 4);
 	static_assert(offsetof(SltInputEvent, type) == 0);
 	static_assert(offsetof(SltInputEvent, mods) == 1);
 	static_assert(offsetof(SltInputEvent, button) == 2);
@@ -49,6 +55,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(SltInputEvent, mousePosPx) == 12);
 	static_assert(offsetof(SltInputEvent, wheel) == 20);
 	static_assert(offsetof(SltInputEvent, codepoint) == 28);
+	static_assert(offsetof(SltInputEvent, touchId) == 32);
+	static_assert(offsetof(SltInputEvent, pressure) == 36);
 	static_assert(sizeof(SltGamepadState) == 32 && alignof(SltGamepadState) == 4);
 	static_assert(offsetof(SltGamepadState, connected) == 0);
 	static_assert(offsetof(SltGamepadState, buttons) == 4);

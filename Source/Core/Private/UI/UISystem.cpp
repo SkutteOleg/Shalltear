@@ -867,6 +867,14 @@ namespace Shalltear {
 			};
 
 			switch (event.type) {
+			case InputEventType::TouchDown:
+			case InputEventType::TouchMove:
+			case InputEventType::TouchUp:
+			case InputEventType::TouchCancel:
+				for (u32 index : state.screenOrder) {
+					state.surfaces[index].context->InjectInput(event);
+				}
+				break;
 			case InputEventType::MouseMove: {
 				UISurface* target = FindScreenSurface(state, state.screenCapture);
 				if (!target && !occluded()) {

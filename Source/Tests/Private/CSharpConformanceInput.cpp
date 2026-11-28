@@ -14,6 +14,7 @@ namespace Shalltear::CSharpConformance {
 
 		Handle<Window> _window;
 		Vec2I _pointer{20, 20};
+		Vec2I _touch{};
 
 		i32 Drive(i32 op, i32 first, i32 second) {
 			switch (op) {
@@ -47,6 +48,12 @@ namespace Shalltear::CSharpConformance {
 				}
 				return 0;
 			}
+			case 7:
+				_touch = Vec2I{first, second};
+				return 0;
+			case 8:
+				TestPlatform::PostTouch(_window, static_cast<u32>(first), static_cast<TouchPhase>(second), _touch);
+				return 0;
 			default:
 				return -1;
 			}

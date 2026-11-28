@@ -23,8 +23,14 @@ namespace Shalltear::CSharpImpl::InputBindings {
 	Vec2 GetMouseDelta() noexcept;
 	Vec2 GetMouseWheel() noexcept;
 
+	bool HasTouchScreen() noexcept;
+	bool GetTouchPointerEmulation() noexcept;
+
 	void FillGamepad(i32 index, std::span<SltGamepadState> state) noexcept;
 	// returned count may exceed events.size()
 	i32 FillFrameEvents(std::span<SltInputEvent> events) noexcept;
+
+	// returned count may exceed touches.size()
+	i32 FillTouches(std::span<SltTouch> touches) noexcept;
 
 } // namespace Shalltear::CSharpImpl::InputBindings

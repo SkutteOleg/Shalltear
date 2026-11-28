@@ -20,6 +20,11 @@ public static partial class Input {
 		return state;
 	}
 
+	/// <summary>Fill touches with live touches (returns live count, may exceed touches.Length).</summary>
+	public static int GetTouches(Span<Touch> touches) {
+		return FillTouches(touches);
+	}
+
 	/// <summary>Fill results with this frame's events in arrival order.</summary>
 	[SkipLocalsInit]
 	public static void GetFrameEvents(List<InputEvent> results) {

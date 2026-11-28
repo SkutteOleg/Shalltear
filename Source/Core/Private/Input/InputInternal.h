@@ -9,6 +9,8 @@
 
 namespace Shalltear::InputInternal {
 
+	inline constexpr u32 MAX_TOUCHES = 10;
+
 	struct State {
 		Vector<InputEvent> frameEvents{GetMemoryResource(MemTag::Platform)};
 
@@ -28,6 +30,13 @@ namespace Shalltear::InputInternal {
 
 		bool rawDeltaActive = false;
 		Vec2 rawDeltaAccum;
+
+		Touch touches[MAX_TOUCHES];
+		u32 touchCount = 0;
+		bool touchScreen = false;
+		bool touchPointerEmulation = true;
+		bool emulatingTouch = false;
+		u32 emulatedTouchId = 0;
 
 		GamepadState gamepads[Input::MAX_GAMEPADS];
 		f64 gamepadNextProbe[Input::MAX_GAMEPADS] = {};
@@ -51,7 +60,7 @@ namespace Shalltear::InputInternal {
 	void BeginPump();
 	void EndPump();
 
-	void PushEvent(const InputEvent& event);
+	SHALLTEAR_CORE_API void PushEvent(const InputEvent& event);
 
 	u64 CurrentPumpSequence();
 
@@ -68,9 +77,11 @@ namespace Shalltear::InputInternal {
 
 	void PollGamepads(bool applicationFocused);
 
-	void SetApplicationFocused(bool focused);
+	SHALLTEAR_CORE_API void SetApplicationFocused(bool focused);
 
-	struct GameplayTickScope {
+	void SetTouchScreen(bool present);
+
+	struct SHALLTEAR_CORE_API GameplayTickScope {
 		GameplayTickScope();
 		~GameplayTickScope();
 

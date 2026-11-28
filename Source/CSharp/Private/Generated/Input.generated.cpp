@@ -6,6 +6,13 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::TouchPhase) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::TouchPhase::Began) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::TouchPhase::Moved) == 1);
+	static_assert(static_cast<int64_t>(::Shalltear::TouchPhase::Stationary) == 2);
+	static_assert(static_cast<int64_t>(::Shalltear::TouchPhase::Ended) == 3);
+	static_assert(static_cast<int64_t>(::Shalltear::TouchPhase::Canceled) == 4);
+
 	static_assert(sizeof(::Shalltear::Key) == sizeof(uint16_t));
 	static_assert(static_cast<int64_t>(::Shalltear::Key::Unknown) == 0);
 	static_assert(static_cast<int64_t>(::Shalltear::Key::A) == 1);
@@ -182,6 +189,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::MouseLeave) == 8);
 	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::GamepadConnected) == 9);
 	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::GamepadDisconnected) == 10);
+	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::TouchDown) == 11);
+	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::TouchMove) == 12);
+	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::TouchUp) == 13);
+	static_assert(static_cast<int64_t>(::Shalltear::InputEventType::TouchCancel) == 14);
 
 	namespace {
 
@@ -253,6 +264,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return static_cast<int32_t>(::Shalltear::CSharpImpl::InputBindings::FillFrameEvents(events));
 		}
 
+		int32_t InputFillTouches(SltTouch* touchesData, int32_t touchesCount) noexcept {
+			const std::span<SltTouch> touches(touchesData, static_cast<size_t>(touchesCount));
+			static_assert(noexcept(::Shalltear::CSharpImpl::InputBindings::FillTouches(touches)));
+			return static_cast<int32_t>(::Shalltear::CSharpImpl::InputBindings::FillTouches(touches));
+		}
+
+		uint8_t InputHasTouchScreen() noexcept {
+			static_assert(noexcept(::Shalltear::CSharpImpl::InputBindings::HasTouchScreen()));
+			return static_cast<uint8_t>((::Shalltear::CSharpImpl::InputBindings::HasTouchScreen()) ? 1 : 0);
+		}
+
+		uint8_t InputGetTouchPointerEmulation() noexcept {
+			static_assert(noexcept(::Shalltear::CSharpImpl::InputBindings::GetTouchPointerEmulation()));
+			return static_cast<uint8_t>((::Shalltear::CSharpImpl::InputBindings::GetTouchPointerEmulation()) ? 1 : 0);
+		}
+
+		int32_t InputSetTouchPointerEmulation(uint8_t enabledIn) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool enabled = enabledIn != 0;
+				::Shalltear::Input::SetTouchPointerEmulation(enabled);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillInputBindings(SltBindings& table) {
@@ -268,6 +304,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.inputGetMouseWheel = &InputGetMouseWheel;
 		table.inputFillGamepad = &InputFillGamepad;
 		table.inputFillFrameEvents = &InputFillFrameEvents;
+		table.inputFillTouches = &InputFillTouches;
+		table.inputHasTouchScreen = &InputHasTouchScreen;
+		table.inputGetTouchPointerEmulation = &InputGetTouchPointerEmulation;
+		table.inputSetTouchPointerEmulation = &InputSetTouchPointerEmulation;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

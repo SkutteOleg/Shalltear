@@ -749,3 +749,75 @@ TEST_F(UIScreenFixture, WindowScreenPaintsWindow) {
 	WindowSystem::RequestDestroy(window);
 	WindowSystem::PumpEvents();
 }
+
+namespace {
+
+	class UITouchTest : public UIScreenFixture {};
+
+} // anonymous namespace
+
+TEST_F(UITouchTest, TapClicksAButton) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	Handle<Window> window = MakeHiddenWindow();
+	ASSERT_TRUE(window.IsValid());
+	UISurfaceId surface = Screen();
+	Probe probe;
+	Box(*UISystem::GetSurfaceContext(surface), probe, 0.0f, 0.0f, 100.0f, 100.0f);
+	WindowSystem::PumpEvents();
+	UISystem::Update();
+
+	WindowSystem::PumpEvents();
+	TestPlatform::PostTouch(window, 1, TouchPhase::Began, {50, 50});
+	UISystem::Update();
+	WindowSystem::PumpEvents();
+	TestPlatform::PostTouch(window, 1, TouchPhase::Ended, {50, 50});
+	UISystem::Update();
+	EXPECT_EQ(probe.clicks, 1u);
+}
+
+TEST_F(UITouchTest, DragScrollsAList) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	Handle<Window> window = MakeHiddenWindow();
+	ASSERT_TRUE(window.IsValid());
+	UI::Context& context = *UISystem::GetSurfaceContext(Screen());
+	const UI::ElementHandle list = context.CreateElement();
+	context.AppendChild(context.GetRoot(), list);
+	UI::Style listStyle;
+	listStyle.position = UI::Position::Absolute;
+	listStyle.left = UI::Length::Pixel(0.0f);
+	listStyle.top = UI::Length::Pixel(0.0f);
+	listStyle.width = UI::Length::Pixel(100.0f);
+	listStyle.height = UI::Length::Pixel(100.0f);
+	listStyle.overflow = UI::Overflow::Scroll;
+	context.SetStyle(list, listStyle);
+	Probe row;
+	row.element = context.CreateElement();
+	context.AppendChild(list, row.element);
+	UI::Style rowStyle;
+	rowStyle.width = UI::Length::Pixel(100.0f);
+	rowStyle.height = UI::Length::Pixel(400.0f);
+	rowStyle.background = UI::Brush::SolidColor(Color::Red());
+	context.SetStyle(row.element, rowStyle);
+	context.Events(row.element).onClick = [&row]() { ++row.clicks; };
+	UI::ScrollBand band{};
+	context.Events(list).onScrollChanged = [&band](const UI::ScrollBand& shown) { band = shown; };
+	WindowSystem::PumpEvents();
+	UISystem::Update();
+
+	const Vec2I path[] = {{50, 80}, {50, 60}, {50, 30}};
+	for (size_t step = 0; step < std::size(path); ++step) {
+		WindowSystem::PumpEvents();
+		TestPlatform::PostTouch(window, 2, step == 0 ? TouchPhase::Began : TouchPhase::Moved, path[step]);
+		UISystem::Update();
+	}
+	WindowSystem::PumpEvents();
+	TestPlatform::PostTouch(window, 2, TouchPhase::Ended, {50, 30});
+	UISystem::Update();
+	UISystem::Update();
+	EXPECT_FLOAT_EQ(band.shown.y, 50.0f);
+	EXPECT_EQ(row.clicks, 0u);
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Handle.h"
+#include "Shalltear/Core/Input/Input.h"
 #include "Shalltear/Core/Input/InputCodes.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Types.h"
@@ -16,6 +17,7 @@ namespace TestPlatform {
 	using Shalltear::Key;
 	using Shalltear::MouseButton;
 	using Shalltear::str;
+	using Shalltear::TouchPhase;
 	using Shalltear::u32;
 	using Shalltear::Vec2;
 	using Shalltear::Vec2I;
@@ -32,6 +34,7 @@ namespace TestPlatform {
 	void PostMouseMove(Handle<Window> window, Vec2I clientPx);
 	void PostMouseButton(Handle<Window> window, MouseButton button, bool down, Vec2I clientPx);
 	void PostMouseWheel(Handle<Window> window, Vec2 notches, Vec2I clientPx);
+	void PostTouch(Handle<Window> window, u32 id, TouchPhase phase, Vec2I clientPx);
 	void PostFocus(Handle<Window> window, bool focused);
 	void PostFocusMove(Handle<Window> from, Handle<Window> to);
 	void PostClose(Handle<Window> window);

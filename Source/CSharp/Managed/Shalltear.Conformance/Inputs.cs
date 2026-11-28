@@ -304,3 +304,94 @@ static class InputTests {
 		Release(Key.F);
 	}
 }
+
+static class TouchTests {
+	const int PUMP = 5;
+	const int TOUCH_AT = 7;
+	const int POST_TOUCH = 8;
+
+	static void Pump() {
+		BindingProbe.Drive(PUMP, 0, 0);
+	}
+
+	static void PostTouch(int id, TouchPhase phase, int x, int y) {
+		BindingProbe.Drive(TOUCH_AT, x, y);
+		BindingProbe.Drive(POST_TOUCH, id, (int)phase);
+	}
+
+	[ConformanceTest]
+	internal static void TouchesAreListedPerFrame() {
+		Pump();
+		Span<Touch> touches = stackalloc Touch[4];
+		Check.Equal(0, Input.GetTouches(touches));
+		Check.True(Input.TouchPointerEmulation, "pointer emulation off by default");
+
+		PostTouch(5, TouchPhase.Began, 30, 40);
+		Check.True(Input.HasTouchScreen, "touch screen unknown after a touch");
+		Check.Equal(1, Input.GetTouches(touches));
+		Check.Equal(5u, touches[0].id);
+		Check.Equal(TouchPhase.Began, touches[0].phase);
+		Check.Equal(new Vec2I(30, 40), touches[0].positionPx);
+		Check.True(Input.IsMouseButtonDown(MouseButton.Left), "1st touch left the pointer up");
+		Vec2I first = Input.MousePosition;
+		List<InputEvent> events = new();
+		Input.GetFrameEvents(events);
+		Check.True(events.Exists(item => item.type == InputEventType.TouchDown && item.touchId == 5 && item.pressure == 1f), "touch down not listed");
+
+		Pump();
+		PostTouch(6, TouchPhase.Began, 100, 40);
+		PostTouch(5, TouchPhase.Moved, 34, 43);
+		Check.Equal(2, Input.GetTouches(touches));
+		Check.Equal(TouchPhase.Moved, touches[0].phase);
+		Check.Equal(new Vec2(4f, 3f), touches[0].deltaPx);
+		Check.Equal(6u, touches[1].id);
+		Check.Equal(new Vec2I(4, 3), Input.MousePosition - first);
+		Check.Equal(2, Input.GetTouches(touches[..1]));
+		Check.Equal(5u, touches[0].id);
+
+		Pump();
+		PostTouch(5, TouchPhase.Ended, 34, 43);
+		PostTouch(6, TouchPhase.Canceled, 100, 40);
+		Check.Equal(2, Input.GetTouches(touches));
+		Check.Equal(TouchPhase.Ended, touches[0].phase);
+		Check.Equal(TouchPhase.Canceled, touches[1].phase);
+		Check.True(!Input.IsMouseButtonDown(MouseButton.Left), "lifted touch left the pointer down");
+		Pump();
+		Check.Equal(0, Input.GetTouches(touches));
+		Pump();
+	}
+
+	[ConformanceTest]
+	internal static void EmulationOffLeavesThePointer() {
+		Pump();
+		Input.TouchPointerEmulation = false;
+		bool off = !Input.TouchPointerEmulation;
+		PostTouch(7, TouchPhase.Began, 50, 50);
+		bool pressed = Input.IsMouseButtonDown(MouseButton.Left);
+		PostTouch(7, TouchPhase.Ended, 50, 50);
+		Input.TouchPointerEmulation = true;
+		Check.True(off, "emulation still on after it was turned off");
+		Check.True(!pressed, "touch pressed the pointer without emulation");
+		Pump();
+		Pump();
+	}
+
+	[ConformanceTest]
+	internal static void PollsAllocateNothing() {
+		Span<Touch> touches = stackalloc Touch[4];
+		PostTouch(8, TouchPhase.Began, 10, 10);
+		Input.GetTouches(touches);
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		int hits = 0;
+		for (int round = 0; round < 1000; ++round) {
+			hits += Input.GetTouches(touches) == 1 && touches[0].id == 8 ? 1 : 0;
+			hits += Input.HasTouchScreen && Input.TouchPointerEmulation ? 1 : 0;
+		}
+		long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+		PostTouch(8, TouchPhase.Ended, 10, 10);
+		Pump();
+		Pump();
+		Check.Equal(2000, hits);
+		Check.Equal(0L, allocated);
+	}
+}

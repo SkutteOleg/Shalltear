@@ -8,6 +8,20 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+/// <summary>Phase of a touch in a frame.</summary>
+public enum TouchPhase : byte {
+	/// <summary>Down in this frame.</summary>
+	Began = 0,
+	/// <summary>Moved in this frame.</summary>
+	Moved = 1,
+	/// <summary>Held without moving.</summary>
+	Stationary = 2,
+	/// <summary>Lifted (listed for 1 frame).</summary>
+	Ended = 3,
+	/// <summary>Taken by the system (listed for 1 frame).</summary>
+	Canceled = 4,
+}
+
 /// <summary>Keyboard key by US layout position (read InputEventType.Text for text entry).</summary>
 public enum Key : ushort {
 	/// <summary>No key.</summary>
@@ -361,6 +375,29 @@ public enum InputEventType : byte {
 	GamepadConnected = 9,
 	/// <summary>Gamepad disconnected.</summary>
 	GamepadDisconnected = 10,
+	/// <summary>Finger down.</summary>
+	TouchDown = 11,
+	/// <summary>Finger moved.</summary>
+	TouchMove = 12,
+	/// <summary>Finger lifted.</summary>
+	TouchUp = 13,
+	/// <summary>Touch taken by the system.</summary>
+	TouchCancel = 14,
+}
+
+/// <summary>1 live touch.</summary>
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public partial struct Touch {
+	/// <summary>Stable from down to up.</summary>
+	public uint id;
+	/// <summary>Position in window content pxs.</summary>
+	public Vec2I positionPx;
+	/// <summary>Travel since last frame.</summary>
+	public Vec2 deltaPx;
+	/// <summary>Normalized pressure (may exceed 1).</summary>
+	public float pressure;
+	/// <summary>Phase in this frame.</summary>
+	public TouchPhase phase;
 }
 
 /// <summary>1 input event of this frame.</summary>
@@ -386,6 +423,10 @@ public partial struct InputEvent {
 	public Vec2 wheel;
 	/// <summary>Unicode scalar of Text.</summary>
 	public uint codepoint;
+	/// <summary>Touch id of a touch event (stable from down to up).</summary>
+	public uint touchId;
+	/// <summary>Pressure of a touch event.</summary>
+	public float pressure;
 }
 
 /// <summary>Buttons + axes of 1 gamepad.</summary>
@@ -514,6 +555,44 @@ public static unsafe partial class Input {
 		}
 		fixed (InputEvent* eventsData = events) {
 			return Bindings.table.inputFillFrameEvents(eventsData, events.Length);
+		}
+	}
+
+	internal static int FillTouches(Span<Touch> touches) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Input.FillTouches");
+		}
+		fixed (Touch* touchesData = touches) {
+			return Bindings.table.inputFillTouches(touchesData, touches.Length);
+		}
+	}
+
+	/// <summary>True when touches can arrive.</summary>
+	public static bool HasTouchScreen {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Input.HasTouchScreen");
+			}
+			return Bindings.table.inputHasTouchScreen() != 0;
+		}
+	}
+
+	/// <summary>Mouse driven by the 1st touch (on by default).</summary>
+	public static bool TouchPointerEmulation {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Input.TouchPointerEmulation");
+			}
+			return Bindings.table.inputGetTouchPointerEmulation() != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Input.TouchPointerEmulation");
+			}
+			int status = Bindings.table.inputSetTouchPointerEmulation(value ? (byte)1 : (byte)0);
+			if (status != Bridge.OK) {
+				throw Bridge.LastError();
+			}
 		}
 	}
 }

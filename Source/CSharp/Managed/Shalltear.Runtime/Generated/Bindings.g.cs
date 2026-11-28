@@ -808,6 +808,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged[SuppressGCTransition]<Vec2> inputGetMouseWheel;
 	public delegate* unmanaged[SuppressGCTransition]<int, GamepadState*, int, void> inputFillGamepad;
 	public delegate* unmanaged[SuppressGCTransition]<InputEvent*, int, int> inputFillFrameEvents;
+	public delegate* unmanaged[SuppressGCTransition]<Touch*, int, int> inputFillTouches;
+	public delegate* unmanaged[SuppressGCTransition]<byte> inputHasTouchScreen;
+	public delegate* unmanaged[SuppressGCTransition]<byte> inputGetTouchPointerEmulation;
+	public delegate* unmanaged<byte, int> inputSetTouchPointerEmulation;
 	public delegate* unmanaged<ulong*, ulong*, int> inputCodesHasFlag;
 	public delegate* unmanaged<ulong*, ulong*, int> inputCodesHasAnyFlag;
 	public delegate* unmanaged<ulong*, ulong*, int> inputCodesKeyFromString;
@@ -4331,7 +4335,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x9c515ed6459a9c99;
+	internal const ulong LAYOUT_HASH = 0xcd9c3f2bf057fe95;
 
 	internal static SltBindings table;
 
@@ -4465,8 +4469,11 @@ internal static unsafe class Bindings {
 		if (sizeof(ViewPick) != 16) {
 			return "ViewPick size " + sizeof(ViewPick) + " (engine 16)";
 		}
-		if (sizeof(InputEvent) != 32) {
-			return "InputEvent size " + sizeof(InputEvent) + " (engine 32)";
+		if (sizeof(Touch) != 28) {
+			return "Touch size " + sizeof(Touch) + " (engine 28)";
+		}
+		if (sizeof(InputEvent) != 40) {
+			return "InputEvent size " + sizeof(InputEvent) + " (engine 40)";
 		}
 		if (sizeof(GamepadState) != 32) {
 			return "GamepadState size " + sizeof(GamepadState) + " (engine 32)";

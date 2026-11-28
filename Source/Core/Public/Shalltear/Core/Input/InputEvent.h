@@ -21,6 +21,10 @@ namespace Shalltear {
 		MouseLeave,
 		GamepadConnected,
 		GamepadDisconnected,
+		TouchDown,
+		TouchMove,
+		TouchUp,
+		TouchCancel,
 	};
 
 	struct InputEvent {
@@ -35,6 +39,9 @@ namespace Shalltear {
 		bool repeat = false;
 		char32_t codepoint = 0;
 		u8 gamepadIndex = 0;
+		// stable from down to up, mousePosPx is touch's position
+		u32 touchId = 0;
+		f32 pressure = 0.0f;
 	};
 
 	static_assert(std::is_trivially_copyable_v<InputEvent>, "InputEvent must stay flat/trivially-copyable for the frame queue");

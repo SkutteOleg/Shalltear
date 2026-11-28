@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x9c515ed6459a9c99ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xe3a717cc299bbd46ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xcd9c3f2bf057fe95ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xae0ff7226cbcecffull
 
 typedef struct SltString SltString;
 
@@ -19,6 +19,14 @@ typedef struct SltVec4 {
 typedef struct SltQuat {
 	float x, y, z, w;
 } SltQuat;
+
+typedef struct SltTouch {
+	uint32_t id;
+	::Shalltear::Vec2I positionPx;
+	::Shalltear::Vec2 deltaPx;
+	float pressure;
+	uint8_t phase;
+} SltTouch;
 
 typedef struct SltInputEvent {
 	uint8_t type;
@@ -31,6 +39,8 @@ typedef struct SltInputEvent {
 	::Shalltear::Vec2I mousePosPx;
 	::Shalltear::Vec2 wheel;
 	uint32_t codepoint;
+	uint32_t touchId;
+	float pressure;
 } SltInputEvent;
 
 typedef struct SltGamepadState {
@@ -850,6 +860,10 @@ typedef struct SltBindings {
 	::Shalltear::Vec2 (*inputGetMouseWheel)(void);
 	void (*inputFillGamepad)(int32_t index, SltGamepadState* state, int32_t stateCount);
 	int32_t (*inputFillFrameEvents)(SltInputEvent* events, int32_t eventsCount);
+	int32_t (*inputFillTouches)(SltTouch* touches, int32_t touchesCount);
+	uint8_t (*inputHasTouchScreen)(void);
+	uint8_t (*inputGetTouchPointerEmulation)(void);
+	int32_t (*inputSetTouchPointerEmulation)(uint8_t enabled);
 	int32_t (*inputCodesHasFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputCodesHasAnyFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputCodesKeyFromString)(const uint64_t* arguments, uint64_t* results);

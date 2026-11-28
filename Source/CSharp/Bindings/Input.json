@@ -5,6 +5,19 @@
 	"doc": "Keyboard, mouse + gamepad state of this frame.",
 	"enums": [
 		{
+			"name": "TouchPhase",
+			"cpp": "::Shalltear::TouchPhase",
+			"underlying": "u8",
+			"doc": "Phase of a touch in a frame.",
+			"values": [
+				{ "name": "Began", "value": 0, "doc": "Down in this frame." },
+				{ "name": "Moved", "value": 1, "doc": "Moved in this frame." },
+				{ "name": "Stationary", "value": 2, "doc": "Held without moving." },
+				{ "name": "Ended", "value": 3, "doc": "Lifted (listed for 1 frame)." },
+				{ "name": "Canceled", "value": 4, "doc": "Taken by the system (listed for 1 frame)." }
+			]
+		},
+		{
 			"name": "Key",
 			"cpp": "::Shalltear::Key",
 			"underlying": "u16",
@@ -221,11 +234,26 @@
 				{ "name": "MouseEnter", "value": 7, "doc": "Pointer entered window." },
 				{ "name": "MouseLeave", "value": 8, "doc": "Pointer left window." },
 				{ "name": "GamepadConnected", "value": 9, "doc": "Gamepad connected." },
-				{ "name": "GamepadDisconnected", "value": 10, "doc": "Gamepad disconnected." }
+				{ "name": "GamepadDisconnected", "value": 10, "doc": "Gamepad disconnected." },
+				{ "name": "TouchDown", "value": 11, "doc": "Finger down." },
+				{ "name": "TouchMove", "value": 12, "doc": "Finger moved." },
+				{ "name": "TouchUp", "value": 13, "doc": "Finger lifted." },
+				{ "name": "TouchCancel", "value": 14, "doc": "Touch taken by the system." }
 			]
 		}
 	],
 	"structs": [
+		{
+			"name": "Touch",
+			"doc": "1 live touch.",
+			"fields": [
+				{ "name": "id", "type": "u32", "doc": "Stable from down to up." },
+				{ "name": "positionPx", "type": "Vec2I", "doc": "Position in window content pxs." },
+				{ "name": "deltaPx", "type": "Vec2", "doc": "Travel since last frame." },
+				{ "name": "pressure", "type": "f32", "doc": "Normalized pressure (may exceed 1)." },
+				{ "name": "phase", "type": "TouchPhase", "doc": "Phase in this frame." }
+			]
+		},
 		{
 			"name": "InputEvent",
 			"doc": "1 input event of this frame.",
@@ -239,7 +267,9 @@
 				{ "name": "gamepadIndex", "type": "u8", "doc": "Gamepad of GamepadConnected/GamepadDisconnected." },
 				{ "name": "mousePosPx", "type": "Vec2I", "doc": "Pointer in window content pxs." },
 				{ "name": "wheel", "type": "Vec2", "doc": "Wheel notches of MouseWheel." },
-				{ "name": "codepoint", "type": "u32", "doc": "Unicode scalar of Text." }
+				{ "name": "codepoint", "type": "u32", "doc": "Unicode scalar of Text." },
+				{ "name": "touchId", "type": "u32", "doc": "Touch id of a touch event (stable from down to up)." },
+				{ "name": "pressure", "type": "f32", "doc": "Pressure of a touch event." }
 			]
 		},
 		{
@@ -363,6 +393,39 @@
 			"params": [{ "name": "events", "type": "span<InputEvent>", "out": true }],
 			"leaf": true,
 			"csharp": { "member": "FillFrameEvents", "kind": "method", "access": "internal" }
+		},
+		{
+			"id": "FillTouches",
+			"cpp": "::Shalltear::CSharpImpl::InputBindings::FillTouches(touches)",
+			"returns": "i32",
+			"params": [{ "name": "touches", "type": "span<Touch>", "out": true }],
+			"leaf": true,
+			"csharp": { "member": "FillTouches", "kind": "method", "access": "internal" }
+		},
+		{
+			"id": "HasTouchScreen",
+			"cpp": "::Shalltear::CSharpImpl::InputBindings::HasTouchScreen()",
+			"returns": "bool",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "HasTouchScreen", "kind": "getter" },
+			"doc": "True when touches can arrive."
+		},
+		{
+			"id": "GetTouchPointerEmulation",
+			"cpp": "::Shalltear::CSharpImpl::InputBindings::GetTouchPointerEmulation()",
+			"returns": "bool",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "TouchPointerEmulation", "kind": "getter" },
+			"doc": "Mouse driven by the 1st touch (on by default)."
+		},
+		{
+			"id": "SetTouchPointerEmulation",
+			"cpp": "::Shalltear::Input::SetTouchPointerEmulation(enabled)",
+			"returns": "void",
+			"params": [{ "name": "enabled", "type": "bool" }],
+			"csharp": { "member": "TouchPointerEmulation", "kind": "setter" }
 		}
 	]
 }

@@ -525,6 +525,9 @@ namespace Shalltear::UI {
 		}
 	}
 
+	// logical pxs (times content scale)
+	constexpr f32 TOUCH_SLOP_PX = 8.0f;
+
 	void ContextImpl::ProcessInput() {
 		for (const InputEvent& event : pendingInput) {
 			const CaretMark caretBefore = MarkCaret();
@@ -573,6 +576,58 @@ namespace Shalltear::UI {
 			}
 			case InputEventType::MouseEnter: {
 				mouseInside = true;
+				break;
+			}
+			case InputEventType::TouchDown: {
+				if (touchScroller != INVALID_UI_INDEX) {
+					break;
+				}
+				const Vec2 point{static_cast<f32>(event.mousePosPx.x), static_cast<f32>(event.mousePosPx.y)};
+				u32 target = HitTestIndex(point, HitTestMode::Box);
+				while (target != INVALID_UI_INDEX && !(ComputedS(target).overflow == Overflow::Scroll &&
+													   (E(target).maxScroll.x > 0.0f || E(target).maxScroll.y > 0.0f))) {
+					target = E(target).parent;
+				}
+				if (target != INVALID_UI_INDEX) {
+					touchScroller = target;
+					touchScrollId = event.touchId;
+					touchScrollStart = point;
+					touchScrollLast = point;
+					touchScrolling = false;
+				}
+				break;
+			}
+			case InputEventType::TouchMove: {
+				if (touchScroller == INVALID_UI_INDEX || event.touchId != touchScrollId || touchScroller >= elements.size()) {
+					break;
+				}
+				const Vec2 point{static_cast<f32>(event.mousePosPx.x), static_cast<f32>(event.mousePosPx.y)};
+				if (!touchScrolling) {
+					const Vec2 travel = point - touchScrollStart;
+					const f32 slop = TOUCH_SLOP_PX * desc.contentScale;
+					if (travel.x * travel.x + travel.y * travel.y < slop * slop) {
+						break;
+					}
+					touchScrolling = true;
+					if (pressed != INVALID_UI_INDEX) {
+						E(pressed).flags &= ~ElementFlags::Pressed;
+						RecalcPointerState(pressed);
+						pressed = INVALID_UI_INDEX;
+					}
+				}
+				Element& element = E(touchScroller);
+				element.scrollOffset.x = std::clamp(element.scrollOffset.x - (point.x - touchScrollLast.x), 0.0f, element.maxScroll.x);
+				element.scrollOffset.y = std::clamp(element.scrollOffset.y - (point.y - touchScrollLast.y), 0.0f, element.maxScroll.y);
+				touchScrollLast = point;
+				MarkLayoutDirtyUpwards(touchScroller);
+				break;
+			}
+			case InputEventType::TouchUp:
+			case InputEventType::TouchCancel: {
+				if (event.touchId == touchScrollId) {
+					touchScroller = INVALID_UI_INDEX;
+					touchScrolling = false;
+				}
 				break;
 			}
 			case InputEventType::MouseDown: {
