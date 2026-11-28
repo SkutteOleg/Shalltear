@@ -30,6 +30,16 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t FileReaderOpenContent(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::FileReader* const self = reinterpret_cast<::Shalltear::FileReader*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view relativePath = Slots::View(arguments + 1);
+				results[0] = (self->OpenContent(relativePath)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t FileReaderIsOpen(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::FileReader* const self = reinterpret_cast<::Shalltear::FileReader*>(static_cast<uintptr_t>(arguments[0]));
@@ -64,6 +74,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillFileReaderBindings(SltBindings& table) {
 		table.fileReaderOpen = &FileReaderOpen;
 		table.fileReaderOpen2 = &FileReaderOpen2;
+		table.fileReaderOpenContent = &FileReaderOpenContent;
 		table.fileReaderIsOpen = &FileReaderIsOpen;
 		table.fileReaderGetSize = &FileReaderGetSize;
 		table.fileReaderReadAt = &FileReaderReadAt;

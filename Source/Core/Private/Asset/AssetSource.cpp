@@ -13,22 +13,26 @@
 namespace Shalltear {
 
 	bool PackageAssetSource::Mount(const Path& physicalPath, str& outError) {
-		if (!_reader.Mount(physicalPath, outError)) {
-			return false;
-		}
+		return _reader.Mount(physicalPath, outError) && CheckTypes(physicalPath.ToString(), outError);
+	}
 
+	bool PackageAssetSource::Mount(FileReader&& file, std::string_view name, str& outError) {
+		return _reader.Mount(std::move(file), name, outError) && CheckTypes(name, outError);
+	}
+
+	bool PackageAssetSource::CheckTypes(std::string_view name, str& outError) {
 		for (u32 i = 0; i < _reader.GetTypeCount(); ++i) {
 			const PakTypeEntry* type = _reader.GetType(static_cast<u16>(i));
 			if (type && type->recordVersion != PAK_RECORD_VERSION) {
 				outError = std::format("'{}' has type {:#x} at record version {} (this build reads {})",
-									   physicalPath.ToString(), type->typeNameHash, type->recordVersion,
+									   name, type->typeNameHash, type->recordVersion,
 									   PAK_RECORD_VERSION);
 				_reader.Unmount();
 				return false;
 			}
 		}
 
-		_path = physicalPath.ToString();
+		_path = name;
 		return true;
 	}
 

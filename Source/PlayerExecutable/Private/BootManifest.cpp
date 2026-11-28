@@ -14,10 +14,15 @@
 
 namespace Shalltear {
 
-	bool MountStagedContent(const str& executableRoot, str& outError) {
-		Path packagePath(executableRoot + "/Data/Content.slpak");
+	bool MountStagedContent(str& outError) {
+		constexpr std::string_view Content = "Data/Content.slpak";
 
-		return AssetDatabase::MountPackage(packagePath, outError);
+		FileReader reader;
+		if (!reader.OpenContent(Content)) {
+			outError = std::format("installed content '{}' couldn't be opened for reading", Content);
+			return false;
+		}
+		return AssetDatabase::MountPackage(std::move(reader), Content, outError);
 	}
 
 	void UsePackagedProjectSettings(SettingsPaths& paths) {

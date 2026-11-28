@@ -30,22 +30,29 @@ namespace Shalltear {
 				outError = std::format("'{}' couldn't be opened for reading", physicalPath.ToString());
 				return false;
 			}
+			return Mount(std::move(file), physicalPath.ToString(), outError);
+		}
+
+		bool Mount(FileReader&& opened, std::string_view name, str& outError) {
+			Unmount();
+
+			FileReader file = std::move(opened);
 			const u64 fileSize = file.GetSize();
 			if (fileSize < PAK_HEADER_SIZE) {
-				outError = std::format("'{}' is {} bytes (smaller than a superblock)", physicalPath.ToString(), fileSize);
+				outError = std::format("'{}' is {} bytes (smaller than a superblock)", name, fileSize);
 				return false;
 			}
 
 			// validate superblock before any of its offsets sizes a read
 			Buffer header(PAK_HEADER_SIZE, MemTag::Core);
 			if (!header || !file.ReadAt(0, std::span<u8>(header.data, header.size))) {
-				outError = std::format("'{}' couldn't be read", physicalPath.ToString());
+				outError = std::format("'{}' couldn't be read", name);
 				return false;
 			}
 			_data = header.data;
 			_residentSize = header.size;
 			_size = fileSize;
-			if (!ValidateSuperblock(physicalPath.ToString(), outError)) {
+			if (!ValidateSuperblock(name, outError)) {
 				Unmount();
 				return false;
 			}
@@ -54,10 +61,10 @@ namespace Shalltear {
 
 			Buffer resident(static_cast<size_t>(residentEnd), MemTag::Core);
 			if (!resident || !file.ReadAt(0, std::span<u8>(resident.data, resident.size))) {
-				outError = std::format("'{}' couldn't be read", physicalPath.ToString());
+				outError = std::format("'{}' couldn't be read", name);
 				return false;
 			}
-			if (!MountResident(resident.data, resident.size, fileSize, physicalPath.ToString(), outError)) {
+			if (!MountResident(resident.data, resident.size, fileSize, name, outError)) {
 				return false;
 			}
 			_resident = std::move(resident);

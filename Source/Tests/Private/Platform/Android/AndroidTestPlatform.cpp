@@ -46,6 +46,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool HasContentFolder() {
+		return false;
+	}
+
 	void PostKey(Handle<Window>, Key, bool, bool) {
 		NoPostedInput();
 	}

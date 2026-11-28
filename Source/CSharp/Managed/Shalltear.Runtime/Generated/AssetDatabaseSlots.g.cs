@@ -76,6 +76,26 @@ public static unsafe partial class AssetDatabase {
 		return slots[2] != 0;
 	}
 
+	/// <summary>Mounts the cooked package from an open reader (closed after the call).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool MountPackage(FileReader file, string name, out string outError) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("AssetDatabase.MountPackage");
+		}
+		ArgumentNullException.ThrowIfNull(file);
+		using UTF8Scratch nameText = new(name, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = file.Pointer;
+		slots[1] = (ulong)nameText.Text.ptr;
+		slots[2] = (ulong)nameText.Text.length;
+		int status = Bindings.table.assetDatabaseSlotsMountPackage2(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "AssetDatabase.MountPackage");
+		}
+		outError = SlotValues.Text(slots + 4);
+		return slots[3] != 0;
+	}
+
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	public static bool ReadPackageDocument(PakDocumentKind kind, out string outValue) {
 		if (Bridge.OffMainThread) {

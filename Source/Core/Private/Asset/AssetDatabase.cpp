@@ -1184,6 +1184,23 @@ namespace Shalltear {
 		return true;
 	}
 
+	bool AssetDatabase::MountPackage(FileReader&& file, std::string_view name, str& outError) {
+		FileReader reader = std::move(file);
+		auto& data = GetData();
+		std::lock_guard lock(data.mutex);
+
+		if (data.package.IsMounted()) {
+			outError = std::format("'{}' is already mounted (1 package per build)",
+								   data.package.GetPackagePath());
+			return false;
+		}
+		if (!data.package.Mount(std::move(reader), name, outError)) {
+			return false;
+		}
+		SLT_LOG_INFO("Asset", "AssetDatabase: mounted '{}'", name);
+		return true;
+	}
+
 	bool AssetDatabase::ReadPackageDocument(PakDocumentKind kind, str& out) {
 		auto& data = GetData();
 		std::lock_guard lock(data.mutex);

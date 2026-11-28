@@ -22,7 +22,7 @@ namespace Shalltear {
 		Vector<BootScene> scenes{GetMemoryResource(MemTag::Core)};
 	};
 
-	bool MountStagedContent(const str& executableRoot, str& outError);
+	bool MountStagedContent(str& outError);
 
 	void UsePackagedProjectSettings(SettingsPaths& paths);
 

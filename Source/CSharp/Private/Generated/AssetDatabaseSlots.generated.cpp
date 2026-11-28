@@ -25,6 +25,18 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t AssetDatabaseSlotsMountPackage2(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::FileReader* const file = reinterpret_cast<::Shalltear::FileReader*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view name = Slots::View(arguments + 1);
+				str outError{};
+				results[0] = (::Shalltear::AssetDatabase::MountPackage(std::move(*file), name, outError)) ? 1 : 0;
+				Slots::Text(results + 1, outError);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t AssetDatabaseSlotsReadPackageDocument(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const ::Shalltear::PakDocumentKind kind = static_cast<::Shalltear::PakDocumentKind>(static_cast<uint32_t>(arguments[0]));
@@ -279,6 +291,7 @@ namespace Shalltear::CSharpImpl::Generated {
 
 	void FillAssetDatabaseSlotsBindings(SltBindings& table) {
 		table.assetDatabaseSlotsMountPackage = &AssetDatabaseSlotsMountPackage;
+		table.assetDatabaseSlotsMountPackage2 = &AssetDatabaseSlotsMountPackage2;
 		table.assetDatabaseSlotsReadPackageDocument = &AssetDatabaseSlotsReadPackageDocument;
 		table.assetDatabaseSlotsLoadAsset = &AssetDatabaseSlotsLoadAsset;
 		table.assetDatabaseSlotsLoadAssetByGuid = &AssetDatabaseSlotsLoadAssetByGuid;

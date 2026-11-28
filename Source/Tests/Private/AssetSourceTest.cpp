@@ -12,8 +12,12 @@
 
 #include "Shalltear/Editor/CookOps.h"
 
+#include "TestPlatform.h"
+
+#include <array>
 #include <atomic>
 #include <filesystem>
+#include <fstream>
 
 using namespace Shalltear;
 
@@ -458,4 +462,114 @@ TEST_F(AssetSourceFixture, WritePathsRefuseWhilePackageIsMounted) {
 	asset.content = "should not reach disk";
 	AssetDatabase::SaveAsset(&asset);
 	EXPECT_FALSE(FileSystem::Exists(Path((_staged / "Assets/Saved.txt").generic_string())));
+}
+
+namespace {
+
+	class ContentFileTest : public AssetSourceFixture {
+	protected:
+		void SetUp() override {
+			if (!TestPlatform::HasContentFolder()) {
+				GTEST_SKIP() << "installed content is inside the package here";
+			}
+			AssetSourceFixture::SetUp();
+			_name = "ContentFileTest_" + std::to_string(TestPlatform::GetProcessId());
+			_folder = std::filesystem::path(FileSystem::GetExecutablePath().GetDirectory()) / _name;
+			std::error_code ec;
+			std::filesystem::create_directories(_folder, ec);
+		}
+
+		void TearDown() override {
+			std::error_code ec;
+			if (!_folder.empty()) {
+				std::filesystem::remove_all(_folder, ec);
+			}
+			AssetSourceFixture::TearDown();
+		}
+
+		void WriteFixture(const char* name, size_t size) const {
+			std::ofstream out(_folder / name, std::ios::binary);
+			for (size_t at = 0; at < size; ++at) {
+				out.put(static_cast<char>(at * 7));
+			}
+		}
+
+		Guid CookReadme(std::string_view text) {
+			StageText("Assets/Readme.txt", text);
+			AssetDatabase::ScanProjectDirectory();
+			const Guid guid = GuidOf("project://Assets/Readme.txt");
+			Vector<Guid> guids{GetMemoryResource(MemTag::Editor)};
+			guids.push_back(guid);
+			CookInto(guids);
+			CloseProject();
+			std::error_code ec;
+			std::filesystem::copy_file(_staged / "Content.slpak", _folder / "Content.slpak", ec);
+			return guid;
+		}
+
+		str _name;
+		std::filesystem::path _folder;
+	};
+
+} // anonymous namespace
+
+TEST_F(ContentFileTest, OpensUnderTheExecutableFolder) {
+	WriteFixture("Fixture.bin", 1000);
+	FileReader reader;
+	ASSERT_TRUE(reader.OpenContent(_name + "/Fixture.bin"));
+	EXPECT_EQ(reader.GetSize(), 1000u);
+	std::array<u8, 16> bytes{};
+	ASSERT_TRUE(reader.ReadAt(500, bytes));
+	for (size_t at = 0; at < bytes.size(); ++at) {
+		EXPECT_EQ(bytes[at], static_cast<u8>((500 + at) * 7));
+	}
+	EXPECT_FALSE(reader.ReadAt(990, bytes));
+}
+
+TEST_F(ContentFileTest, MissingFileFailsToOpen) {
+	FileReader reader;
+	EXPECT_FALSE(reader.OpenContent(_name + "/Missing.bin"));
+	EXPECT_FALSE(reader.IsOpen());
+}
+
+TEST_F(ContentFileTest, PathOutsideTheContentIsRefused) {
+	WriteFixture("Fixture.bin", 8);
+	FileReader reader;
+	EXPECT_TRUE(reader.OpenContent(_name + "/Fixture.bin"));
+	EXPECT_FALSE(reader.OpenContent(_name + "/../" + _name + "/Fixture.bin"));
+	EXPECT_FALSE(reader.IsOpen());
+	EXPECT_FALSE(reader.OpenContent((_folder / "Fixture.bin").generic_string()));
+	EXPECT_FALSE(reader.OpenContent(""));
+}
+
+TEST_F(ContentFileTest, PackageMountsFromAReader) {
+	const Guid guid = CookReadme("mounted from a reader");
+	ASSERT_TRUE(guid.IsValid());
+
+	OpenStagedTree();
+	FileReader reader;
+	ASSERT_TRUE(reader.OpenContent(_name + "/Content.slpak"));
+	str error;
+	ASSERT_TRUE(AssetDatabase::MountPackage(std::move(reader), _name + "/Content.slpak", error)) << error;
+	EXPECT_FALSE(reader.IsOpen());
+
+	Asset* loaded = AssetDatabase::LoadAssetByGuid(guid);
+	ASSERT_NE(loaded, nullptr);
+	EXPECT_EQ(static_cast<TextAsset*>(loaded)->content, "mounted from a reader");
+	AssetDatabase::UnloadAsset(loaded);
+}
+
+TEST_F(ContentFileTest, RefusedMountClosesTheReader) {
+	ASSERT_TRUE(CookReadme("first").IsValid());
+
+	OpenStagedTree();
+	FileReader first;
+	ASSERT_TRUE(first.OpenContent(_name + "/Content.slpak"));
+	str error;
+	ASSERT_TRUE(AssetDatabase::MountPackage(std::move(first), "first", error)) << error;
+	FileReader second;
+	ASSERT_TRUE(second.OpenContent(_name + "/Content.slpak"));
+	EXPECT_FALSE(AssetDatabase::MountPackage(std::move(second), "second", error));
+	EXPECT_NE(error.find("'first' is already mounted"), str::npos) << error;
+	EXPECT_FALSE(second.IsOpen());
 }

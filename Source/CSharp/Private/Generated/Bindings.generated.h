@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x25bf3b16a3e8da6bull
-#define SLT_BINDINGS_INPUT_DIGEST 0x45aebe2423f8c598ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x4b58383db69ae065ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x17c3c861a550c556ull
 
 typedef struct SltString SltString;
 
@@ -129,6 +129,7 @@ typedef struct SltBindings {
 	int32_t (*assetDatabaseLookupAssetId)(SltString path, SltString* outResult);
 	int32_t (*assetDatabaseCollectGarbage)(int32_t* outResult);
 	int32_t (*assetDatabaseSlotsMountPackage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*assetDatabaseSlotsMountPackage2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetDatabaseSlotsReadPackageDocument)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetDatabaseSlotsLoadAsset)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetDatabaseSlotsLoadAssetByGuid)(const uint64_t* arguments, uint64_t* results);
@@ -619,6 +620,7 @@ typedef struct SltBindings {
 	int32_t (*fieldRefSetEpoch)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fileReaderOpen)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fileReaderOpen2)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*fileReaderOpenContent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fileReaderIsOpen)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fileReaderGetSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fileReaderReadAt)(const uint64_t* arguments, uint64_t* results);

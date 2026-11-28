@@ -27,6 +27,18 @@
 			"csharp": { "member": "MountPackage", "kind": "method" }
 		},
 		{
+			"id": "MountPackage2",
+			"cpp": "::Shalltear::AssetDatabase::MountPackage(std::move(*file), name, outError)",
+			"returns": "bool",
+			"params": [
+				{ "name": "file", "type": "FileReader" },
+				{ "name": "name", "type": "string" },
+				{ "name": "outError", "type": "string", "out": true }
+			],
+			"csharp": { "member": "MountPackage", "kind": "method" },
+			"doc": "Mounts the cooked package from an open reader (closed after the call)."
+		},
+		{
 			"id": "ReadPackageDocument",
 			"cpp": "::Shalltear::AssetDatabase::ReadPackageDocument(kind, outValue)",
 			"returns": "bool",

@@ -444,6 +444,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool HasContentFolder() {
+		return true;
+	}
+
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat) {
 		Target target;
 		if (!Resolve(window, target)) {

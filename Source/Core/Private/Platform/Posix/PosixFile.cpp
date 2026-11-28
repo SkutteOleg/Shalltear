@@ -1,4 +1,5 @@
 #include "Platform/NativeFile.h"
+#include "Platform/Posix/PosixFile.h"
 
 #include <cerrno>
 #include <cstdint>
@@ -12,16 +13,16 @@ namespace Shalltear::Platform {
 
 	namespace {
 
-		// descriptor 0 is valid, null handle = closed
-		void* ToHandle(int descriptor) {
-			return descriptor < 0 ? nullptr : reinterpret_cast<void*>(static_cast<std::intptr_t>(descriptor) + 1);
-		}
-
 		int ToDescriptor(void* file) {
 			return static_cast<int>(reinterpret_cast<std::intptr_t>(file) - 1);
 		}
 
 	} // anonymous namespace
+
+	// descriptor 0 is valid, null handle = closed
+	void* FileOfDescriptor(int descriptor) {
+		return descriptor < 0 ? nullptr : reinterpret_cast<void*>(static_cast<std::intptr_t>(descriptor) + 1);
+	}
 
 	void* OpenFileForRead(const str& utf8Path, FileSharing) {
 		const int descriptor = ::open(utf8Path.c_str(), O_RDONLY | O_CLOEXEC);
@@ -29,7 +30,7 @@ namespace Shalltear::Platform {
 			// no share modes here, lock probed by CanReplaceFile
 			::flock(descriptor, LOCK_SH | LOCK_NB);
 		}
-		return ToHandle(descriptor);
+		return FileOfDescriptor(descriptor);
 	}
 
 	bool CanReplaceFile(const str& utf8Path) {
@@ -46,7 +47,7 @@ namespace Shalltear::Platform {
 		if (!file) {
 			return nullptr;
 		}
-		return ToHandle(::fcntl(ToDescriptor(file), F_DUPFD_CLOEXEC, 0));
+		return FileOfDescriptor(::fcntl(ToDescriptor(file), F_DUPFD_CLOEXEC, 0));
 	}
 
 	void CloseFile(void* file) {

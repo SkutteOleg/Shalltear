@@ -458,8 +458,31 @@ namespace Shalltear {
 		Platform::CloseFile(_handle);
 	}
 
-	FileReader::FileReader(FileReader&& other) noexcept : _handle(other._handle), _size(other._size), _sharing(other._sharing) {
+	namespace {
+
+		bool IsContentPath(std::string_view path) {
+			if (path.empty() || path.front() == '/' || path.front() == '\\' || path.find(':') != std::string_view::npos) {
+				return false;
+			}
+			size_t start = 0;
+			for (;;) {
+				const size_t end = path.find_first_of("/\\", start);
+				if (path.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start) == "..") {
+					return false;
+				}
+				if (end == std::string_view::npos) {
+					return true;
+				}
+				start = end + 1;
+			}
+		}
+
+	} // anonymous namespace
+
+	FileReader::FileReader(FileReader&& other) noexcept
+		: _handle(other._handle), _base(other._base), _size(other._size), _sharing(other._sharing) {
 		other._handle = nullptr;
+		other._base = 0;
 		other._size = 0;
 	}
 
@@ -467,9 +490,11 @@ namespace Shalltear {
 		if (this != &other) {
 			FileReader closing(std::move(*this));
 			_handle = other._handle;
+			_base = other._base;
 			_size = other._size;
 			_sharing = other._sharing;
 			other._handle = nullptr;
+			other._base = 0;
 			other._size = 0;
 		}
 		return *this;
@@ -481,7 +506,32 @@ namespace Shalltear {
 
 	bool FileReader::Open(const FileReader& reader) {
 		const FileSharing sharing = reader._sharing;
-		return Adopt(Platform::ReopenFile(reader._handle, sharing), sharing);
+		const u64 base = reader._base;
+		const u64 size = reader._size;
+		if (!Adopt(Platform::ReopenFile(reader._handle, sharing), sharing)) {
+			return false;
+		}
+		_base = base;
+		_size = size;
+		return true;
+	}
+
+	bool FileReader::OpenContent(std::string_view relativePath) {
+		*this = FileReader();
+		if (!IsContentPath(relativePath)) {
+			return false;
+		}
+		u64 base = 0;
+		u64 size = 0;
+		void* handle = Platform::OpenContentFile(relativePath, base, size);
+		if (!handle) {
+			return false;
+		}
+		_handle = handle;
+		_base = base;
+		_size = size;
+		_sharing = FileSharing::ReadDelete;
+		return true;
 	}
 
 	bool FileReader::Adopt(void* handle, FileSharing sharing) {
@@ -504,7 +554,7 @@ namespace Shalltear {
 		if (!_handle || offset > _size || out.size() > _size - offset) {
 			return false;
 		}
-		return Platform::ReadFileAt(_handle, offset, out);
+		return Platform::ReadFileAt(_handle, _base + offset, out);
 	}
 
 	struct FileWatcher::Impl {

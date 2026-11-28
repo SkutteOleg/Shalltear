@@ -43,6 +43,24 @@ public unsafe partial class FileReader {
 		return slots[2] != 0;
 	}
 
+	/// <summary>Opens a file installed with the game, by its path under installed content (Data/Content.slpak).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public bool OpenContent(string relativePath) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("FileReader.OpenContent");
+		}
+		using UTF8Scratch relativePathText = new(relativePath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		slots[1] = (ulong)relativePathText.Text.ptr;
+		slots[2] = (ulong)relativePathText.Text.length;
+		int status = Bindings.table.fileReaderOpenContent(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "FileReader.OpenContent");
+		}
+		return slots[3] != 0;
+	}
+
 	public bool IsOpen {
 		get {
 			if (Bridge.OffMainThread) {

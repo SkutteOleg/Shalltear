@@ -25,6 +25,7 @@ namespace Shalltear {
 	class PackageAssetSource final : public IAssetSource {
 	public:
 		bool Mount(const Path& physicalPath, str& outError);
+		bool Mount(FileReader&& file, std::string_view name, str& outError);
 
 		// only Terminate, after the last asset is destroyed
 		void Unmount() {
@@ -45,6 +46,8 @@ namespace Shalltear {
 
 		void FindOfType(StringHash typeId, Vector<Guid>& out) const;
 	private:
+		bool CheckTypes(std::string_view name, str& outError);
+
 		PakReader _reader;
 		str _path;
 	};

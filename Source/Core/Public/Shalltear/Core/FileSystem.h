@@ -123,6 +123,8 @@ namespace Shalltear {
 		bool Open(const Path& physicalPath, FileSharing sharing = FileSharing::Read);
 		// same file + sharing as reader, even after path renamed/deleted
 		bool Open(const FileReader& reader);
+		// file installed with the game, by its path under installed content
+		bool OpenContent(std::string_view relativePath);
 		bool IsOpen() const { return _handle != nullptr; }
 
 		u64 GetSize() const { return _size; }
@@ -132,6 +134,7 @@ namespace Shalltear {
 		bool Adopt(void* handle, FileSharing sharing);
 
 		void* _handle = nullptr;
+		u64 _base = 0;
 		u64 _size = 0;
 		FileSharing _sharing = FileSharing::Read;
 	};

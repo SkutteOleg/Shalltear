@@ -143,15 +143,17 @@ namespace Shalltear {
 			return 1;
 		}
 
-		FileSystem::Mount("project", Path(root));
-		SLT_LOG_INFO("Server", "project:// -> {}", root);
+		if (FileSystem::IsDirectory(Path(root))) {
+			FileSystem::Mount("project", Path(root));
+			SLT_LOG_INFO("Server", "project:// -> {}", root);
+		}
 
 		int exitCode = 0;
 		try {
 			AssetDatabase::Initialize();
 
 			str mountError;
-			if (!MountStagedContent(root, mountError)) {
+			if (!MountStagedContent(mountError)) {
 				SLT_LOG_FATAL("Server", "{}", mountError);
 				exitCode = 1;
 			} else {

@@ -25,6 +25,14 @@
 			"csharp": { "member": "Open", "kind": "method" }
 		},
 		{
+			"id": "OpenContent",
+			"cpp": "self->OpenContent(relativePath)",
+			"returns": "bool",
+			"params": [{ "name": "relativePath", "type": "string" }],
+			"csharp": { "member": "OpenContent", "kind": "method" },
+			"doc": "Opens a file installed with the game, by its path under installed content (Data/Content.slpak)."
+		},
+		{
 			"id": "IsOpen",
 			"cpp": "self->IsOpen()",
 			"returns": "bool",

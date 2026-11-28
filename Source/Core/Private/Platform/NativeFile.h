@@ -9,6 +9,8 @@ namespace Shalltear::Platform {
 
 	// null on failure
 	void* OpenFileForRead(const str& utf8Path, FileSharing sharing);
+	// content = [outBase, outBase + outSize) of the returned file
+	void* OpenContentFile(std::string_view relativePath, u64& outBase, u64& outSize);
 	void* ReopenFile(void* file, FileSharing sharing);
 	void CloseFile(void* file);
 

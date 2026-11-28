@@ -31,6 +31,8 @@ namespace Shalltear {
 		static void Terminate();
 
 		static bool MountPackage(const Path& physicalPath, str& outError);
+		// file closed after the call, mounted or not
+		static bool MountPackage(FileReader&& file, std::string_view name, str& outError);
 
 		static bool ReadPackageDocument(PakDocumentKind kind, str& out);
 

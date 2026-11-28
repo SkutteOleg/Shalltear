@@ -87,6 +87,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<SltString, SltString*, int> assetDatabaseLookupAssetId;
 	public delegate* unmanaged<int*, int> assetDatabaseCollectGarbage;
 	public delegate* unmanaged<ulong*, ulong*, int> assetDatabaseSlotsMountPackage;
+	public delegate* unmanaged<ulong*, ulong*, int> assetDatabaseSlotsMountPackage2;
 	public delegate* unmanaged<ulong*, ulong*, int> assetDatabaseSlotsReadPackageDocument;
 	public delegate* unmanaged<ulong*, ulong*, int> assetDatabaseSlotsLoadAsset;
 	public delegate* unmanaged<ulong*, ulong*, int> assetDatabaseSlotsLoadAssetByGuid;
@@ -577,6 +578,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> fieldRefSetEpoch;
 	public delegate* unmanaged<ulong*, ulong*, int> fileReaderOpen;
 	public delegate* unmanaged<ulong*, ulong*, int> fileReaderOpen2;
+	public delegate* unmanaged<ulong*, ulong*, int> fileReaderOpenContent;
 	public delegate* unmanaged<ulong*, ulong*, int> fileReaderIsOpen;
 	public delegate* unmanaged<ulong*, ulong*, int> fileReaderGetSize;
 	public delegate* unmanaged<ulong*, ulong*, int> fileReaderReadAt;
@@ -4319,7 +4321,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x25bf3b16a3e8da6b;
+	internal const ulong LAYOUT_HASH = 0x4b58383db69ae065;
 
 	internal static SltBindings table;
 
