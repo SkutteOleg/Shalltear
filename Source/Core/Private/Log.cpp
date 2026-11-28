@@ -39,6 +39,18 @@ namespace Shalltear {
 		std::atomic<bool> isTerminated{false};
 	};
 
+	namespace {
+
+		class SystemLogSink final : public ILogSink {
+		public:
+			void ReceiveLog(const LogEvent& event) override {
+				Platform::WriteSystemLog(event.level, "[" + event.category + "] " + event.message);
+			}
+			void Flush() override {}
+		};
+
+	} // anonymous namespace
+
 	static LogManagerData* _boundContext = nullptr;
 
 	static LogManagerData& GetLogContext() {
@@ -230,8 +242,11 @@ namespace Shalltear {
 
 		if (config.enableConsoleSink && Platform::AcquireStandardOutput(config.createConsole))
 			AddSink(std::make_shared<ConsoleSink>());
-		if (config.enableFileSink)
+		// Android: cwd is "/" (device log used)
+		if (config.enableFileSink && (!Platform::HasSystemLog() || std::filesystem::path(config.fileSinkPath).is_absolute()))
 			AddSink(std::make_shared<FileSink>(config.fileSinkPath));
+		if (Platform::HasSystemLog())
+			AddSink(std::make_shared<SystemLogSink>());
 
 		data.workerJob = JobSystem::Submit([]() { AsyncLogWorker(); }, JobType::LongRunning);
 

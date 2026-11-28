@@ -20,7 +20,7 @@ namespace {
 			LogManager::SetGlobalLevel(LogLevel::Trace);
 			EditorConsole::Initialize();
 			SLT_LOG_INFO("Sync", "barrier");
-			WaitForBuffered(1);
+			ASSERT_TRUE(WaitForBarrier());
 			EditorConsole::Clear();
 		}
 		void TearDown() override {
@@ -38,6 +38,22 @@ namespace {
 				std::this_thread::sleep_for(std::chrono::milliseconds(5));
 			}
 			return EditorConsole::GetBufferedCount() >= count;
+		}
+
+		static bool WaitForBarrier() {
+			Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+			auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+			while (std::chrono::steady_clock::now() < deadline) {
+				entries.clear();
+				EditorConsole::ReadSince(0, entries);
+				for (const ConsoleEntry& entry : entries) {
+					if (entry.category == "Sync") {
+						return true;
+					}
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+			return false;
 		}
 	};
 

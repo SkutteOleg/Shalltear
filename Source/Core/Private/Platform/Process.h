@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Types.h"
 
 #include <ctime>
+#include <string_view>
 
 namespace Shalltear::Platform {
 
@@ -17,6 +19,9 @@ namespace Shalltear::Platform {
 
 	bool AcquireStandardOutput(bool createConsole);
 	void PrepareConsoleOutput();
+
+	bool HasSystemLog();
+	void WriteSystemLog(LogLevel level, std::string_view line);
 
 	void ToLocalTime(std::time_t time, std::tm& out);
 

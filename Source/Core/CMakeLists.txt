@@ -10,6 +10,8 @@ target_compile_definitions(ShalltearCore PRIVATE SHALLTEAR_CORE_BUILD)
 if(WIN32)
     target_compile_definitions(ShalltearCore PUBLIC _WIN32_WINNT=0x0A00)
     target_link_libraries(ShalltearCore PRIVATE user32 gdi32 shell32 ole32 shcore dwmapi)
+elseif(ANDROID)
+    target_link_libraries(ShalltearCore PRIVATE log)
 endif()
 
 find_package(Git QUIET)

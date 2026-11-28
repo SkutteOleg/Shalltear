@@ -75,4 +75,11 @@ namespace Shalltear::Platform {
 		return pictures;
 	}
 
+	bool HasSystemLog() {
+		return false;
+	}
+
+	void WriteSystemLog(LogLevel, std::string_view) {
+	}
+
 } // namespace Shalltear::Platform
