@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -16,6 +17,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import android_pack
 import linux_pack
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -70,6 +72,11 @@ VULKANRT_URL = f"https://sdk.lunarg.com/sdk/download/{VULKANRT_VERSION}/windows/
 VULKANRT_SHA256 = "f8ba79303face4b72a2f302f1a46e8c918995b54fbf24c0c9fc6c3d3ef525dca"
 
 DOTNET_PIN_PATH = ROOT_DIR / "Source" / "CSharp" / "DotNetPin.json"
+
+ANDROID_VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "AndroidVersions.json"
+ANDROID_LICENSE_URL = "https://developer.android.com/studio/terms"
+ANDROID_HOST = "windows" if HOST_IS_WINDOWS else "linux"
+ANDROID_NDK_FILES = ("NOTICE", "NOTICE.toolchain", "source.properties")
 
 
 ARCHIVES_DIR = None
@@ -511,6 +518,141 @@ def fetch_dotnet_packs() -> None:
     print(f".NET player packages -> {packages}")
 
 
+def archive_name(url: str) -> str:
+    return url.rsplit("/", 1)[-1].replace("%2B", "+")
+
+
+# wanted(name) -> path under target (None to skip)
+def extract_zip(archive: Path, target: Path, wanted) -> int:
+    extracted = 0
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            relative = wanted(info.filename)
+            if not relative:
+                continue
+            out = target / relative
+            out.parent.mkdir(parents=True, exist_ok=True)
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                if HOST_IS_WINDOWS:
+                    raise RuntimeError(f"'{info.filename}' in {archive.name} is a symbolic link. Layout changed?")
+                if out.is_symlink() or out.exists():
+                    out.unlink()
+                os.symlink(zf.read(info).decode("utf-8"), out)
+            else:
+                with zf.open(info) as source, open(out, "wb") as sink:
+                    shutil.copyfileobj(source, sink)
+                if not HOST_IS_WINDOWS and mode & 0o777:
+                    os.chmod(out, mode & 0o777)
+            extracted += 1
+    return extracted
+
+
+def below_top_folder(name: str):
+    return name.split("/", 1)[1] if "/" in name else None
+
+
+def android_ndk_wanted(architectures):
+    sysroot = f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot/"
+    triples = tuple(f"{architecture}-linux-android" for architecture in architectures)
+
+    def wanted(name: str):
+        relative = below_top_folder(name)
+        if not relative:
+            return None
+        if relative.startswith(sysroot):
+            parts = relative[len(sysroot):].split("/")
+            other = len(parts) > 2 and parts[0] == "usr" and parts[1] in ("lib", "include") and "-linux-android" in parts[2]
+            return relative if not other or parts[2] in triples else None
+        if relative.endswith("/lldb-server"):
+            return relative if relative.split("/")[-2] in architectures else None
+        return relative if relative.startswith("simpleperf/") or relative in ANDROID_NDK_FILES else None
+    return wanted
+
+
+def android_layer_wanted(abis):
+    def wanted(name: str):
+        parts = name.split("/")
+        return "/".join(parts[-2:]) if len(parts) >= 2 and parts[-2] in abis and parts[-1].endswith(".so") else None
+    return wanted
+
+
+def fetch_android_component(what: str, version: str, target: Path, entry: dict, extract, probe: str) -> None:
+    if is_current(target, version):
+        print(f"{what} {version} already fetched. Skipping")
+        return
+    print(f"fetching {what} {version} ({entry['size'] // 1000000} MB)")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / archive_name(entry["url"])
+        download_verified(entry["url"], entry["sha256"], archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        extract(archive, target)
+    if not (target / probe).exists():
+        raise RuntimeError(f"{probe} not found in the {what} archive. Layout changed?")
+    write_marker(target, version)
+    print(f"{what} -> {target}")
+
+
+def fetch_android(jobs=None) -> None:
+    versions = json.loads(ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+    clang = PREBUILT_DIR / "llvm-mingw" / "bin" / ("clang.exe" if HOST_IS_WINDOWS else "clang")
+    if not clang.exists():
+        raise RuntimeError(f"{clang} is absent. Run python Scripts/fetch_prebuilt.py --toolchain")
+    target = PREBUILT_DIR / "android"
+    exe = ".exe" if HOST_IS_WINDOWS else ""
+
+    def all_below_top(archive, folder):
+        extract_zip(archive, folder, below_top_folder)
+
+    architectures = [android_pack.architecture(abi) for abi in versions["abis"]]
+    fetch_android_component("Android NDK sysroot", versions["ndk"]["version"], target / "ndk" / versions["ndk"]["version"],
+                            versions["ndk"]["hosts"][ANDROID_HOST],
+                            lambda archive, folder: extract_zip(archive, folder, android_ndk_wanted(architectures)),
+                            f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot/usr/include/android/api-level.h")
+    fetch_android_component("Android build-tools", versions["buildTools"]["version"], target / "build-tools" / versions["buildTools"]["version"],
+                            versions["buildTools"]["hosts"][ANDROID_HOST], all_below_top, "aapt2" + exe)
+    platform = versions["platform"]
+    fetch_android_component("Android platform", f"{platform['api']}r{platform['revision']}", target / "platforms" / f"android-{platform['api']}",
+                            platform, all_below_top, "android.jar")
+    fetch_android_component("Android platform-tools", versions["platformTools"]["version"], target / "platform-tools",
+                            versions["platformTools"]["hosts"][ANDROID_HOST], all_below_top, "adb" + exe)
+
+    jdk = versions["jdk"]
+
+    def extract_jdk(archive, folder):
+        if archive.name.endswith(".zip"):
+            extract_zip(archive, folder, below_top_folder)
+        else:
+            extract_tar(archive, folder, f"jdk-{jdk['version']}/")
+
+    fetch_android_component("Temurin JDK", jdk["version"], target / "jdk" / jdk["version"], jdk["hosts"][ANDROID_HOST],
+                            extract_jdk, "bin/javac" + exe)
+
+    bundletool = versions["bundletool"]
+    fetch_android_component("bundletool", bundletool["version"], target / "bundletool", bundletool,
+                            lambda archive, folder: shutil.copyfile(archive, folder / archive.name),
+                            archive_name(bundletool["url"]))
+    layer = versions["validationLayer"]
+    fetch_android_component("Vulkan validation layer", layer["version"], target / "validation-layer" / layer["version"], layer,
+                            lambda archive, folder: extract_zip(archive, folder, android_layer_wanted(versions["abis"])),
+                            f"{versions['abis'][0]}/libVkLayer_khronos_validation.so")
+
+    licenses = target / "licenses"
+    licenses.mkdir(parents=True, exist_ok=True)
+    (licenses / versions["license"]["id"]).write_bytes(f"\n{versions['license']['acceptedHash']}\n".encode("ascii"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        def fetch_archive(url, sha256, name):
+            archive = Path(tmp) / name
+            download_verified(url, sha256, archive)
+            return archive
+        android_pack.build(PREBUILT_DIR, versions, fetch_archive, clang, jobs)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lavapipe", action="store_true", help="also fetch the CI software Vulkan driver + loader")
@@ -520,8 +662,17 @@ def main() -> int:
     parser.add_argument("--dotnet", action="store_true", help="also fetch the pinned .NET SDK (C# scripting)")
     parser.add_argument("--dotnet-packs", action="store_true",
                         help="also restore the pinned NativeAOT packages (C# players then build offline). Implies --dotnet")
+    parser.add_argument("--android", action="store_true",
+                        help="also fetch the Android tools + build the Android target pack. Needs --toolchain once")
+    parser.add_argument("--accept-android-sdk-license", action="store_true",
+                        help=f"you read + accept the Android SDK license ({ANDROID_LICENSE_URL})")
+    parser.add_argument("--jobs", type=int, help="compile jobs for the Android target pack (1/2 of the cores if omitted)")
     parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
     args = parser.parse_args()
+
+    if args.android and not args.accept_android_sdk_license:
+        print(f"Android SDK license was not accepted. Read {ANDROID_LICENSE_URL}, then pass --accept-android-sdk-license.")
+        return 1
 
     global ARCHIVES_DIR
     if args.archives:
@@ -552,6 +703,8 @@ def main() -> int:
         fetch_dotnet()
     if args.dotnet_packs:
         fetch_dotnet_packs()
+    if args.android:
+        fetch_android(args.jobs)
     return 0
 
 

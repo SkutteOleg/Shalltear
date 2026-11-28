@@ -7,9 +7,11 @@ import tarfile
 import tempfile
 import unittest
 import zipfile
+import os
 from unittest import mock
 from pathlib import Path
 
+import android_pack
 import fetch_prebuilt
 import update_dotnet_pin
 
@@ -174,6 +176,195 @@ class DotNetPacksTest(unittest.TestCase):
 	def test_a_restore_with_another_hash_fails(self):
 		with self.assertRaisesRegex(RuntimeError, "other.pack/1.0.0, some.pack/1.0.0 don't match"):
 			self.fetch({"some.pack/1.0.0": b"tampered", "other.pack/1.0.0": b"tampered"})
+
+
+class AndroidFetchTest(unittest.TestCase):
+
+	EXE = ".exe" if fetch_prebuilt.HOST_IS_WINDOWS else ""
+	HOST = fetch_prebuilt.ANDROID_HOST
+	SYSROOT = f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot"
+	TOOL_MODE = 0o100755 << 16
+	LINK_MODE = 0o120777 << 16
+
+	def setUp(self):
+		self.root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, self.root, True)
+		self.prebuilt = self.root / "Prebuilt"
+		self.android = self.prebuilt / "android"
+		self.archives = self.root / "archives"
+		self.archives.mkdir()
+		clang = self.prebuilt / "llvm-mingw" / "bin" / ("clang" + self.EXE)
+		clang.parent.mkdir(parents=True)
+		clang.write_bytes(b"compiler")
+		self.saved = (fetch_prebuilt.PREBUILT_DIR, fetch_prebuilt.ANDROID_VERSIONS_PATH, fetch_prebuilt.ARCHIVES_DIR)
+		fetch_prebuilt.PREBUILT_DIR = self.prebuilt
+		fetch_prebuilt.ANDROID_VERSIONS_PATH = self.root / "AndroidVersions.json"
+		fetch_prebuilt.ARCHIVES_DIR = None
+		self.packs = []
+		self.ndk_entries = [
+			(f"android-ndk-r30/{self.SYSROOT}/usr/include/android/api-level.h", b"header", 0),
+			(f"android-ndk-r30/{self.SYSROOT}/usr/lib/aarch64-linux-android/33/libc.so", b"stub", 0),
+			(f"android-ndk-r30/{self.SYSROOT}/usr/lib/arm-linux-androideabi/33/libc.so", b"stub", 0),
+			(f"android-ndk-r30/toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/bin/clang{self.EXE}", b"google's compiler", self.TOOL_MODE),
+			(f"android-ndk-r30/toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/lib/clang/21/lib/linux/aarch64/lldb-server", b"server", self.TOOL_MODE),
+			(f"android-ndk-r30/toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/lib/clang/21/lib/linux/arm/lldb-server", b"server", self.TOOL_MODE),
+			("android-ndk-r30/simpleperf/report.py", b"profiler", 0),
+			("android-ndk-r30/build/cmake/android.toolchain.cmake", b"cmake", 0),
+			("android-ndk-r30/NOTICE", b"notice", 0),
+			("android-ndk-r30/source.properties", b"Pkg.Revision = 30.0.100", 0),
+		]
+		self.write_versions()
+
+	def tearDown(self):
+		fetch_prebuilt.PREBUILT_DIR, fetch_prebuilt.ANDROID_VERSIONS_PATH, fetch_prebuilt.ARCHIVES_DIR = self.saved
+
+	def make_zip(self, name, entries):
+		path = self.archives / name
+		with zipfile.ZipFile(path, "w") as zf:
+			for entry, data, mode in entries:
+				info = zipfile.ZipInfo(entry)
+				info.external_attr = mode
+				zf.writestr(info, data)
+		return path
+
+	def make_jdk(self):
+		if fetch_prebuilt.HOST_IS_WINDOWS:
+			return self.make_zip("jdk.zip", [("jdk-21.0.9+10/bin/javac.exe", b"javac", 0)])
+		payload = self.root / "payload" / "jdk-21.0.9+10" / "bin"
+		payload.mkdir(parents=True, exist_ok=True)
+		(payload / "javac").write_bytes(b"javac")
+		path = self.archives / "jdk.tar.gz"
+		with tarfile.open(path, "w:gz") as tar:
+			tar.add(self.root / "payload" / "jdk-21.0.9+10", "jdk-21.0.9+10")
+		return path
+
+	def entry(self, path, digest=None):
+		return {"url": path.as_uri(), "size": path.stat().st_size, "sha256": digest or hashlib.sha256(path.read_bytes()).hexdigest()}
+
+	def write_versions(self, ndk_digest=None):
+		ndk = self.make_zip("ndk.zip", self.ndk_entries)
+		tools = self.make_zip("build-tools.zip", [("android-17/aapt2" + self.EXE, b"aapt2", self.TOOL_MODE), ("android-17/lib/d8.jar", b"d8", 0)])
+		platform = self.make_zip("platform.zip", [("android-36/android.jar", b"platform", 0)])
+		platform_tools = self.make_zip("platform-tools.zip", [("platform-tools/adb" + self.EXE, b"adb", self.TOOL_MODE)])
+		bundletool = self.archives / "bundletool-all-1.18.3.jar"
+		bundletool.write_bytes(b"bundletool")
+		layer = self.make_zip("android-binaries-1.4.363.1.zip", [
+			("android-binaries-1.4.363.1/arm64-v8a/libVkLayer_khronos_validation.so", b"layer arm64", 0),
+			("android-binaries-1.4.363.1/x86_64/libVkLayer_khronos_validation.so", b"layer x64", 0),
+			("android-binaries-1.4.363.1/armeabi-v7a/libVkLayer_khronos_validation.so", b"layer arm", 0),
+		])
+		versions = {
+			"minAPI": 33,
+			"abis": ["arm64-v8a", "x86_64"],
+			"license": {"id": "android-sdk-license", "acceptedHash": "1234abcd"},
+			"ndk": {"version": "30.0.100", "hosts": {self.HOST: self.entry(ndk, ndk_digest)}},
+			"buildTools": {"version": "37.0.0", "hosts": {self.HOST: self.entry(tools)}},
+			"platformTools": {"version": "37.0.3", "hosts": {self.HOST: self.entry(platform_tools)}},
+			"platform": dict({"api": 36, "revision": 2}, **self.entry(platform)),
+			"jdk": {"version": "21.0.9+10", "line": 21, "hosts": {self.HOST: self.entry(self.make_jdk())}},
+			"bundletool": dict({"version": "1.18.3"}, **self.entry(bundletool)),
+			"validationLayer": dict({"version": "1.4.363.1"}, **self.entry(layer)),
+			"llvm": {"version": "23.1.1", "url": "https://example.invalid/llvm.tar.xz", "sha256": "00"},
+		}
+		fetch_prebuilt.ANDROID_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
+
+	def fetch(self, jobs=None):
+		def build(prebuilt, versions, fetch_archive, clang, jobs):
+			self.packs.append((prebuilt, versions["ndk"]["version"], clang.name, jobs))
+
+		with mock.patch.object(android_pack, "build", build), contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_android(jobs)
+
+	def test_no_flag_fetches_nothing_and_fails(self):
+		output = io.StringIO()
+		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--android"]), contextlib.redirect_stdout(output):
+			self.assertEqual(fetch_prebuilt.main(), 1)
+		self.assertIn("Android SDK license was not accepted. Read https://developer.android.com/studio/terms", output.getvalue())
+		self.assertFalse(self.android.exists())
+
+	def test_tools_land_in_the_layout_googles_tools_expect(self):
+		self.fetch()
+		ndk = self.android / "ndk" / "30.0.100"
+		self.assertEqual((ndk / self.SYSROOT / "usr" / "include" / "android" / "api-level.h").read_bytes(), b"header")
+		self.assertEqual((ndk / "source.properties").read_bytes(), b"Pkg.Revision = 30.0.100")
+		self.assertEqual((self.android / "build-tools" / "37.0.0" / ("aapt2" + self.EXE)).read_bytes(), b"aapt2")
+		self.assertEqual((self.android / "build-tools" / "37.0.0" / "lib" / "d8.jar").read_bytes(), b"d8")
+		self.assertEqual((self.android / "platforms" / "android-36" / "android.jar").read_bytes(), b"platform")
+		self.assertEqual((self.android / "platform-tools" / ("adb" + self.EXE)).read_bytes(), b"adb")
+		self.assertEqual((self.android / "jdk" / "21.0.9+10" / "bin" / ("javac" + self.EXE)).read_bytes(), b"javac")
+		self.assertEqual((self.android / "bundletool" / "bundletool-all-1.18.3.jar").read_bytes(), b"bundletool")
+
+	def test_only_the_sysroot_and_device_tools_leave_the_ndk(self):
+		self.fetch()
+		ndk = self.android / "ndk" / "30.0.100"
+		prebuilt = ndk / "toolchains" / "llvm" / "prebuilt" / android_pack.HOST_TAG
+		self.assertFalse((prebuilt / "bin").exists())
+		self.assertFalse((ndk / "build").exists())
+		self.assertTrue((prebuilt / "lib" / "clang" / "21" / "lib" / "linux" / "aarch64" / "lldb-server").is_file())
+		self.assertFalse((prebuilt / "lib" / "clang" / "21" / "lib" / "linux" / "arm").exists())
+		self.assertTrue((ndk / "simpleperf" / "report.py").is_file())
+		self.assertTrue((ndk / self.SYSROOT / "usr" / "lib" / "aarch64-linux-android" / "33" / "libc.so").is_file())
+		self.assertFalse((ndk / self.SYSROOT / "usr" / "lib" / "arm-linux-androideabi").exists())
+
+	def test_validation_layer_has_the_listed_abis_only(self):
+		self.fetch()
+		layer = self.android / "validation-layer" / "1.4.363.1"
+		self.assertEqual((layer / "arm64-v8a" / "libVkLayer_khronos_validation.so").read_bytes(), b"layer arm64")
+		self.assertEqual((layer / "x86_64" / "libVkLayer_khronos_validation.so").read_bytes(), b"layer x64")
+		self.assertFalse((layer / "armeabi-v7a").exists())
+
+	def test_license_file_has_the_accepted_hash(self):
+		self.fetch()
+		self.assertEqual((self.android / "licenses" / "android-sdk-license").read_text(encoding="ascii").split(), ["1234abcd"])
+
+	def test_wrong_hash_extracts_nothing(self):
+		self.write_versions(ndk_digest=hashlib.sha256(b"another archive").hexdigest())
+		with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+			self.fetch()
+		self.assertFalse((self.android / "ndk").exists())
+		self.assertEqual(self.packs, [])
+
+	def test_second_run_downloads_nothing(self):
+		self.fetch()
+		shutil.rmtree(self.archives)
+		self.fetch()
+		self.assertTrue((self.android / "platform-tools" / ("adb" + self.EXE)).is_file())
+
+	def test_pack_is_built_after_the_tools(self):
+		self.fetch(jobs=3)
+		self.assertEqual(self.packs, [(self.prebuilt, "30.0.100", "clang" + self.EXE, 3)])
+
+	def test_missing_toolchain_stops_before_download(self):
+		shutil.rmtree(self.prebuilt / "llvm-mingw")
+		with self.assertRaisesRegex(RuntimeError, "--toolchain"):
+			self.fetch()
+		self.assertFalse(self.android.exists())
+
+	def test_archive_layout_change_is_named(self):
+		self.ndk_entries = [entry for entry in self.ndk_entries if not entry[0].endswith("api-level.h")]
+		self.write_versions()
+		with self.assertRaisesRegex(RuntimeError, "api-level.h not found in the Android NDK sysroot archive"):
+			self.fetch()
+		self.assertFalse(fetch_prebuilt.is_current(self.android / "ndk" / "30.0.100", "30.0.100"))
+
+	@unittest.skipIf(fetch_prebuilt.HOST_IS_WINDOWS, "Windows has no executable bit")
+	def test_tools_keep_the_archives_modes(self):
+		self.fetch()
+		self.assertTrue(os.access(self.android / "build-tools" / "37.0.0" / "aapt2", os.X_OK))
+		self.assertTrue(os.access(self.android / "platform-tools" / "adb", os.X_OK))
+		self.assertFalse(os.access(self.android / "build-tools" / "37.0.0" / "lib" / "d8.jar", os.X_OK))
+
+	def test_symbolic_link_follows_the_host(self):
+		self.ndk_entries.append((f"android-ndk-r30/{self.SYSROOT}/usr/lib/link.so", b"aarch64-linux-android/33/libc.so", self.LINK_MODE))
+		self.write_versions()
+		if fetch_prebuilt.HOST_IS_WINDOWS:
+			with self.assertRaisesRegex(RuntimeError, "usr/lib/link.so' in ndk.zip is a symbolic link"):
+				self.fetch()
+		else:
+			self.fetch()
+			link = self.android / "ndk" / "30.0.100" / self.SYSROOT / "usr" / "lib" / "link.so"
+			self.assertTrue(link.is_symlink())
+			self.assertEqual(link.read_bytes(), b"stub")
 
 
 if __name__ == "__main__":
