@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="1">
+	<panel id="screen" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center">
+		<panel id="title" style="margin-bottom: 32px">Touch Playground</panel>
+		<button id="paint" style="width: 360px; margin: 8px" text="Finger Paint"/>
+		<button id="tilt" style="width: 360px; margin: 8px" text="Tilt Ball"/>
+		<button id="name" style="width: 360px; margin: 8px" text="Name and Safe Area"/>
+		<button id="status" style="width: 360px; margin: 8px" text="Device Status"/>
+	</panel>
+</ui>

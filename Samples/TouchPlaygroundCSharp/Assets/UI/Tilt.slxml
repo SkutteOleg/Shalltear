@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="1">
+	<panel id="screen" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; flex-direction: column; padding: 16px; pointer-events: none">
+		<button id="back" style="pointer-events: auto" text="Back"/>
+		<panel id="hint" style="margin-top: 12px">Tilt the phone (or drag) to roll the ball</panel>
+	</panel>
+</ui>

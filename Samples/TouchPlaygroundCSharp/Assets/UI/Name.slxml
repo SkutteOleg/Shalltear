@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="1">
+	<panel id="screen" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%">
+		<panel id="hud" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; flex-direction: column; padding: 16px; border-width: 2px; border-color: #3fa9f5">
+			<button id="back" text="Back"/>
+			<panel id="greeting" style="margin-top: 24px">Type a name</panel>
+			<panel id="field" style="margin-top: 16px; width: 80%; height: 64px"/>
+		</panel>
+	</panel>
+</ui>

@@ -1,0 +1,125 @@
+{
+	"_type": "Scene",
+	"formatVersion": 1,
+	"engineHash": "4b2c9a42e807a091",
+	"name": "Status",
+	"nextLocalId": 7,
+	"objects": [
+		{
+			"id": 1,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Main Camera",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					1,
+					-10
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 2,
+					"type": "54d1b2a64667e32e",
+					"fields": {
+						"_type": "Camera",
+						"_enabledSelf": true,
+						"_fieldOfViewDeg": 60,
+						"_nearPlane": 0.1,
+						"_farPlane": 1000,
+						"_priority": 0,
+						"_clearColor": [
+							0.05,
+							0.06,
+							0.08,
+							1
+						],
+						"_passes": []
+					}
+				}
+			]
+		},
+		{
+			"id": 3,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Status",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 4,
+					"type": "3e6782c9f68a616c",
+					"fields": {
+						"_type": "UIPanelRenderer",
+						"_enabledSelf": true,
+						"_document": {
+							"_handle": true,
+							"pointeeType": "UIDocumentAsset",
+							"assetId": "8a0d023025bbd338-d125a7ac611daf18"
+						},
+						"_panelSettings": {
+							"_handle": true,
+							"pointeeType": "UIPanelSettings",
+							"assetId": "ace4cafb2721b5b0-73f2bd0232adfba5"
+						},
+						"_sortOrder": 0
+					}
+				},
+				{
+					"id": 5,
+					"type": "f721ae63f9a7b9cd",
+					"fields": {
+						"_type": "StatusBoard",
+						"_enabledSelf": true,
+						"url": "https://example.com/"
+					}
+				},
+				{
+					"id": 6,
+					"type": "e5f94a464c2dd9e8",
+					"fields": {
+						"_type": "BackToMenu",
+						"_enabledSelf": true,
+						"menuScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "20212bdaa0137ee3-f22835bde5314bfb"
+						}
+					}
+				}
+			]
+		}
+	]
+}

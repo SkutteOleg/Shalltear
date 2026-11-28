@@ -1,0 +1,182 @@
+{
+	"_type": "Scene",
+	"formatVersion": 1,
+	"engineHash": "4b2c9a42e807a091",
+	"name": "Menu",
+	"nextLocalId": 8,
+	"objects": [
+		{
+			"id": 1,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Main Camera",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					1,
+					-10
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 2,
+					"type": "54d1b2a64667e32e",
+					"fields": {
+						"_type": "Camera",
+						"_enabledSelf": true,
+						"_fieldOfViewDeg": 60,
+						"_nearPlane": 0.1,
+						"_farPlane": 1000,
+						"_priority": 0,
+						"_clearColor": [
+							0.05,
+							0.06,
+							0.08,
+							1
+						],
+						"_passes": []
+					}
+				}
+			]
+		},
+		{
+			"id": 3,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Directional Light",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					3,
+					0
+				],
+				"_localRotation": [
+					0.4082179069519043,
+					-0.23456971347332,
+					0.10938165336847305,
+					0.8754260540008545
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 4,
+					"type": "3b0ab4b52326316f",
+					"fields": {
+						"_type": "Light",
+						"_enabledSelf": true,
+						"_lightType": "Directional",
+						"_color": [
+							1,
+							1,
+							1,
+							1
+						],
+						"_intensity": 1,
+						"_range": 10,
+						"_spotAngleDeg": 45,
+						"_innerSpotAngleDeg": 0,
+						"_castShadows": true,
+						"_shadowStrength": 1,
+						"_shadowBias": 1,
+						"_shadowNormalBias": 1
+					}
+				}
+			]
+		},
+		{
+			"id": 5,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Menu",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 6,
+					"type": "3e6782c9f68a616c",
+					"fields": {
+						"_type": "UIPanelRenderer",
+						"_enabledSelf": true,
+						"_document": {
+							"_handle": true,
+							"pointeeType": "UIDocumentAsset",
+							"assetId": "1699fce44f98cf0e-5e201a02b9ba3771"
+						},
+						"_panelSettings": {
+							"_handle": true,
+							"pointeeType": "UIPanelSettings",
+							"assetId": "ace4cafb2721b5b0-73f2bd0232adfba5"
+						},
+						"_sortOrder": 0
+					}
+				},
+				{
+					"id": 7,
+					"type": "c6630a3f97871ac3",
+					"fields": {
+						"_type": "PlaygroundMenu",
+						"_enabledSelf": true,
+						"paintScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "066bdc7a55036264-0dd40c52b682732e"
+						},
+						"tiltScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "22dfd3d656c83c56-7c8f99fef9375664"
+						},
+						"nameScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "1ac47542b635d943-d5f351d036a1716d"
+						},
+						"statusScene": {
+							"_handle": true,
+							"pointeeType": "SceneAsset",
+							"assetId": "1cf8a43aec5aa241-c904bf1e12f71386"
+						}
+					}
+				}
+			]
+		}
+	]
+}
