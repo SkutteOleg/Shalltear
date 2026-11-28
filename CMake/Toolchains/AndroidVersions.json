@@ -1,0 +1,112 @@
+{
+	"minAPI": 33,
+	"targetAPI": 36,
+	"abis": [
+		"arm64-v8a",
+		"x86_64"
+	],
+	"license": {
+		"id": "android-sdk-license",
+		"acceptedHash": "24333f8a63b6825ea9c5514f83c2829b004d1fee",
+		"textSHA256": "1f8729233617b193fd619213792ae16a41b95d2bbbf525dfe66998252ba68b16"
+	},
+	"ndk": {
+		"version": "30.0.16248370",
+		"hosts": {
+			"linux": {
+				"url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+				"size": 738633529,
+				"sha1": "5107f898313790e449e87eee2183d9a20602dee9",
+				"sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2"
+			},
+			"windows": {
+				"url": "https://dl.google.com/android/repository/android-ndk-r30-windows.zip",
+				"size": 727980788,
+				"sha1": "9bf167a1985fa7d4a036186b78f702eab9179408",
+				"sha256": "b830098aaf18b67a42eb831c404e15e5f2990a474f054ac145b0bc957ac6d729"
+			}
+		}
+	},
+	"buildTools": {
+		"version": "37.0.0",
+		"hosts": {
+			"linux": {
+				"url": "https://dl.google.com/android/repository/build-tools_r37_linux.zip",
+				"size": 66135704,
+				"sha1": "70954e99f4c3d9d46ee70fa32624672fe7cd6ebe",
+				"sha256": "01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060"
+			},
+			"windows": {
+				"url": "https://dl.google.com/android/repository/build-tools_r37_windows.zip",
+				"size": 61077164,
+				"sha1": "e9c97e26b5b5678002e9d3fed632c841ae62d99f",
+				"sha256": "68075aa319ed8a01cf1a565ed1e61a3c1a801dd49191c35851248dc293c33b1a"
+			}
+		}
+	},
+	"platformTools": {
+		"version": "37.0.3",
+		"hosts": {
+			"linux": {
+				"url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip",
+				"size": 9571024,
+				"sha1": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
+				"sha256": "214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1"
+			},
+			"windows": {
+				"url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip",
+				"size": 8188601,
+				"sha1": "7fea85bc18d0480bc81d3603952d666f49496e5a",
+				"sha256": "89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d"
+			}
+		}
+	},
+	"platform": {
+		"api": 36,
+		"revision": 2,
+		"url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+		"size": 65878410,
+		"sha1": "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+		"sha256": "37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e"
+	},
+	"jdk": {
+		"version": "21.0.13.1+2",
+		"line": 21,
+		"hosts": {
+			"linux": {
+				"url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+				"size": 207869899,
+				"sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+			},
+			"windows": {
+				"url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+				"size": 205447663,
+				"sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"
+			}
+		}
+	},
+	"bundletool": {
+		"version": "1.18.3",
+		"url": "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar",
+		"size": 32520401,
+		"sha256": "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29"
+	},
+	"validationLayer": {
+		"version": "1.4.363.1",
+		"url": "https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases/download/vulkan-sdk-1.4.363.1/android-binaries-1.4.363.1.zip",
+		"size": 32750599,
+		"sha256": "2c17b00a95b18fd63244b27332ef86f45c9269769f798a6261ce80b869c41af4"
+	},
+	"llvm": {
+		"version": "23.1.1",
+		"url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.1/llvm-project-23.1.1.src.tar.xz",
+		"size": 179168672,
+		"sha256": "ebe9be46fe8756d58c5b198ffad0fa2a766257add81a4dc52179bfacc7888ee6"
+	},
+	"limits": {
+		"read": "2026-11-21",
+		"apkMegabytes": 100,
+		"baseModuleMegabytes": 500,
+		"assetPackMegabytes": 1500
+	}
+}
