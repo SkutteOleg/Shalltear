@@ -16,6 +16,16 @@ public enum FullScreenMode : byte {
 	ExclusiveFullScreen = 3,
 }
 
+/// <summary>How the screen is turned (LandscapeLeft: top edge to the left).</summary>
+public enum ScreenOrientation : byte {
+	Portrait = 0,
+	PortraitUpsideDown = 1,
+	LandscapeLeft = 2,
+	LandscapeRight = 3,
+	/// <summary>Picked by the sensor among the build's allowed orientations.</summary>
+	AutoRotation = 4,
+}
+
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 12)]
 public partial struct ScreenResolution {
 	[System.Runtime.InteropServices.FieldOffset(0)]
@@ -47,6 +57,62 @@ public sealed unsafe partial class ScreenLaunch : NativeObject {
 }
 
 public static unsafe partial class Screen {
+	/// <summary>Window pixels clear of system bars/cutouts/rounded corners/keyboard (whole window on desktop).</summary>
+	public static RectI SafeArea {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Screen.SafeArea");
+			}
+			ulong* slots = stackalloc ulong[1];
+			RectI result = default;
+			slots[0] = (ulong)&result;
+			int status = Bindings.table.screenGetSafeArea(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Screen.SafeArea");
+			}
+			return result;
+		}
+	}
+
+	/// <summary>How the screen is turned now.</summary>
+	public static ScreenOrientation Orientation {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Screen.Orientation");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = Bindings.table.screenGetOrientation(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Screen.Orientation");
+			}
+			return (ScreenOrientation)(byte)slots[0];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Screen.Orientation");
+			}
+			ulong* slots = stackalloc ulong[1];
+			slots[0] = (ulong)(byte)value;
+			int status = Bindings.table.screenSetOrientation(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Screen.Orientation");
+			}
+		}
+	}
+
+	/// <summary>Screen kept on while the game is visible (ignored on desktop).</summary>
+	public static void SetKeepAwake(bool keepAwake) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Screen.SetKeepAwake");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = keepAwake ? 1UL : 0UL;
+		int status = Bindings.table.screenSetKeepAwake(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Screen.SetKeepAwake");
+		}
+	}
+
 	public static int Width {
 		get {
 			if (Bridge.OffMainThread) {

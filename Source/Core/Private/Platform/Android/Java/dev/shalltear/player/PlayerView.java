@@ -1,6 +1,7 @@
 package dev.shalltear.player;
 
 import android.content.Context;
+import android.graphics.Insets;
 import android.text.InputType;
 import android.text.Selection;
 import android.text.SpannableStringBuilder;
@@ -8,8 +9,10 @@ import android.text.method.TextKeyListener;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.RoundedCorner;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.WindowInsets;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -29,6 +32,8 @@ final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
 	private boolean textMultiline;
 	private long textCount;
 
+	private static final int SAFE_TYPES = WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime();
+
 	private boolean pointerCaptured;
 
 	PlayerView(Context context) {
@@ -36,6 +41,41 @@ final class PlayerView extends SurfaceView implements SurfaceHolder.Callback2 {
 		getHolder().addCallback(this);
 		setFocusable(true);
 		setFocusableInTouchMode(true);
+		setOnApplyWindowInsetsListener((view, insets) -> {
+			postInsets(insets);
+			return insets;
+		});
+	}
+
+	private static void postInsets(WindowInsets insets) {
+		Insets safe = insets.getInsets(SAFE_TYPES);
+		int left = safe.left;
+		int top = safe.top;
+		int right = safe.right;
+		int bottom = safe.bottom;
+		int[] corners = {RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT, RoundedCorner.POSITION_BOTTOM_RIGHT,
+			RoundedCorner.POSITION_BOTTOM_LEFT};
+		for (int position : corners) {
+			RoundedCorner corner = insets.getRoundedCorner(position);
+			if (corner == null) {
+				continue;
+			}
+			// rectangle corner touching arc at 45 degrees
+			int clear = (int) Math.ceil(corner.getRadius() * (1.0 - Math.sqrt(0.5)));
+			boolean atTop = position == RoundedCorner.POSITION_TOP_LEFT || position == RoundedCorner.POSITION_TOP_RIGHT;
+			boolean atLeft = position == RoundedCorner.POSITION_TOP_LEFT || position == RoundedCorner.POSITION_BOTTOM_LEFT;
+			if (atTop) {
+				top = Math.max(top, clear);
+			} else {
+				bottom = Math.max(bottom, clear);
+			}
+			if (atLeft) {
+				left = Math.max(left, clear);
+			} else {
+				right = Math.max(right, clear);
+			}
+		}
+		PlayerBridge.nativeInsets(left, top, right, bottom);
 	}
 
 	@Override

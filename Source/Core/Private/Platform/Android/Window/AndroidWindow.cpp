@@ -5,9 +5,12 @@
 #include "Localization/LocalizationInternal.h"
 #include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidInput.h"
+#include "Platform/Android/AndroidServices.h"
 #include "Platform/LinuxKernel/LinuxSleep.h"
+#include "Platform/Services.h"
 
 #include "Shalltear/Core/Application.h"
+#include "Shalltear/Core/Permissions.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
@@ -323,10 +326,12 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::Resume:
 				SLT_LOG_INFO("Application", "activity resumed");
+				Android::SetSensorsPaused(false);
 				ApplicationEvents::Resumed.Publish(bus, ApplicationResumedEvent{});
 				break;
 			case Android::RecordKind::Pause:
 				SLT_LOG_INFO("Application", "activity paused");
+				Android::SetSensorsPaused(true);
 				ApplicationEvents::Suspending.Publish(bus, ApplicationSuspendingEvent{});
 				break;
 			case Android::RecordKind::Stop:
@@ -389,6 +394,18 @@ namespace Shalltear {
 				break;
 			case Android::RecordKind::TextSubmit:
 				TextInputInternal::Submit();
+				break;
+			case Android::RecordKind::Insets:
+				Platform::Services::PostInsets({static_cast<i32>(record.input.axes[0]), static_cast<i32>(record.input.axes[1]),
+												static_cast<i32>(record.input.axes[2]), static_cast<i32>(record.input.axes[3])});
+				break;
+			case Android::RecordKind::PermissionAnswered:
+				if (auto* answer = static_cast<Android::PermissionRecord*>(record.pointer)) {
+					SLT_LOG_INFO("Application", "permission {} {}", answer->name, answer->granted ? "granted" : "denied");
+					PermissionEvents::Answered.Publish(
+						bus, PermissionAnsweredEvent{answer->name, answer->granted ? PermissionStatus::Granted : PermissionStatus::Denied});
+					Delete(answer);
+				}
 				break;
 			case Android::RecordKind::SurfaceCreated:
 			case Android::RecordKind::SurfaceChanged: {
@@ -481,6 +498,7 @@ namespace Shalltear::WindowBackend {
 		if (_window && _window->focused != _activityFocused) {
 			SetFocus(_activityFocused);
 		}
+		Android::PollSensors();
 	}
 
 	void Wait(f64 timeoutSeconds) {

@@ -702,10 +702,12 @@ namespace Shalltear::UI {
 		void UpdateLayout(ContextImpl& ctx) {
 			SLT_PROFILE_ZONE("UI.Layout");
 			ctx.FlushInherit();
-			Vec2 viewport = {static_cast<f32>(ctx.desc.sizePx.x), static_cast<f32>(ctx.desc.sizePx.y)};
+			const Edges& insets = ctx.rootInsets;
+			Vec2 viewport = {std::max(0.0f, static_cast<f32>(ctx.desc.sizePx.x) - insets.left - insets.right),
+							 std::max(0.0f, static_cast<f32>(ctx.desc.sizePx.y) - insets.top - insets.bottom)};
 			++ctx.layoutStats.passes;
 			Measure(ctx, ctx.root, Constraint{viewport, true, true, true, true}, MeasureMode::Realize);
-			Arrange(ctx, ctx.root, {0.0f, 0.0f, viewport.x, viewport.y});
+			Arrange(ctx, ctx.root, {insets.left, insets.top, viewport.x, viewport.y});
 		}
 
 	} // namespace Layout

@@ -326,6 +326,7 @@ namespace Shalltear::UI {
 	};
 
 	struct ContextImpl {
+		Edges rootInsets;
 		Context* owner = nullptr;
 		u32 contextId = 0;
 		ContextDesc desc;

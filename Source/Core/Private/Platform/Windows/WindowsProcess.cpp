@@ -1,7 +1,9 @@
 #include "Platform/Process.h"
+#include "Platform/Services.h"
 
 #include "Platform/Windows/WindowsHeaders.h"
 
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include "Shalltear/Core/StringUtil.h"
@@ -122,6 +124,12 @@ namespace Shalltear::Platform {
 
 	void ToLocalTime(std::time_t time, std::tm& out) {
 		::localtime_s(&out, &time);
+	}
+
+	bool Services::OpenURL(std::string_view url) {
+		const std::wstring wide = StringUtil::UTF8ToWide(url);
+		const auto result = reinterpret_cast<std::uintptr_t>(::ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+		return result > 32;
 	}
 
 } // namespace Shalltear::Platform

@@ -37,6 +37,15 @@ namespace Shalltear::Android {
 		jmethodID _textBegin = nullptr;
 		jmethodID _textSetState = nullptr;
 		jmethodID _textEnd = nullptr;
+		jmethodID _orientation = nullptr;
+		jmethodID _setOrientation = nullptr;
+		jmethodID _setKeepAwake = nullptr;
+		jmethodID _hasVibrator = nullptr;
+		jmethodID _vibrate = nullptr;
+		jmethodID _cancelVibration = nullptr;
+		jmethodID _permissionStatus = nullptr;
+		jmethodID _requestPermission = nullptr;
+		jmethodID _openURL = nullptr;
 		jobject _assets = nullptr;
 
 		JNIEnv* CurrentEnv() {
@@ -119,6 +128,68 @@ namespace Shalltear::Android {
 
 		void TextEnd() {
 			CallWithActivity(_textEnd, 0, false);
+		}
+
+		i32 Orientation() {
+			i32 orientation = 0;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				orientation = static_cast<i32>(env->CallStaticIntMethod(_playerBridge, _orientation, activity));
+			});
+			return orientation;
+		}
+
+		void SetOrientation(i32 orientation) {
+			CallWithActivity(_setOrientation, static_cast<jint>(orientation), true);
+		}
+
+		void SetKeepAwake(bool keepAwake) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				env->CallStaticVoidMethod(_playerBridge, _setKeepAwake, activity, keepAwake ? JNI_TRUE : JNI_FALSE);
+			});
+		}
+
+		bool HasVibrator() {
+			bool has = false;
+			WithActivity([&](JNIEnv* env, jobject activity) { has = env->CallStaticBooleanMethod(_playerBridge, _hasVibrator, activity) != JNI_FALSE; });
+			return has;
+		}
+
+		void Vibrate(i64 milliseconds, i32 amplitude) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				env->CallStaticVoidMethod(_playerBridge, _vibrate, activity, static_cast<jlong>(milliseconds), static_cast<jint>(amplitude));
+			});
+		}
+
+		void CancelVibration() {
+			CallWithActivity(_cancelVibration, 0, false);
+		}
+
+		i32 PermissionStatus(std::string_view name) {
+			i32 status = 1;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, name);
+				status = static_cast<i32>(env->CallStaticIntMethod(_playerBridge, _permissionStatus, activity, value));
+				env->DeleteLocalRef(value);
+			});
+			return status;
+		}
+
+		void RequestPermission(std::string_view name) {
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, name);
+				env->CallStaticVoidMethod(_playerBridge, _requestPermission, activity, value);
+				env->DeleteLocalRef(value);
+			});
+		}
+
+		bool OpenURL(std::string_view url) {
+			bool opened = false;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring value = ToJavaString(env, url);
+				opened = env->CallStaticBooleanMethod(_playerBridge, _openURL, activity, value) != JNI_FALSE;
+				env->DeleteLocalRef(value);
+			});
+			return opened;
 		}
 
 		void CapturePointer(bool captured) {
@@ -303,6 +374,23 @@ namespace Shalltear::Android {
 			Post(RecordKind::TextSubmit);
 		}
 
+		void JNICALL NativeInsets(JNIEnv*, jclass, jint left, jint top, jint right, jint bottom) {
+			Record record;
+			record.kind = RecordKind::Insets;
+			record.input.axes[0] = static_cast<f32>(left);
+			record.input.axes[1] = static_cast<f32>(top);
+			record.input.axes[2] = static_cast<f32>(right);
+			record.input.axes[3] = static_cast<f32>(bottom);
+			GetBridge().GetQueue().Post(record);
+		}
+
+		void JNICALL NativePermissionAnswered(JNIEnv* env, jclass, jstring name, jboolean granted) {
+			auto* payload = New<PermissionRecord>(MemTag::Platform);
+			payload->name = ToUTF8(env, name);
+			payload->granted = granted != JNI_FALSE;
+			Post(RecordKind::PermissionAnswered, 0, 0, 0, payload);
+		}
+
 		jint Refuse(JNIEnv* env, const str& message) {
 			if (env->ExceptionCheck()) {
 				env->ExceptionDescribe();
@@ -343,6 +431,8 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 		{"nativeGamepadAxes", "(IFFFFFFFF)V", reinterpret_cast<void*>(&NativeGamepadAxes)},
 		{"nativeTextState", "(Ljava/lang/String;IIIIJ)V", reinterpret_cast<void*>(&NativeTextState)},
 		{"nativeTextSubmit", "()V", reinterpret_cast<void*>(&NativeTextSubmit)},
+		{"nativeInsets", "(IIII)V", reinterpret_cast<void*>(&NativeInsets)},
+		{"nativePermissionAnswered", "(Ljava/lang/String;Z)V", reinterpret_cast<void*>(&NativePermissionAnswered)},
 	};
 	if (env->RegisterNatives(_playerBridge, natives, static_cast<jint>(std::size(natives))) != JNI_OK) {
 		return Refuse(env, std::format("{} lacks a native method of this engine. Package this engine's classes.dex", BRIDGE_CLASS));
@@ -356,7 +446,17 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	_textBegin = env->GetStaticMethodID(_playerBridge, "textBegin", "(Landroid/app/Activity;IZLjava/lang/String;IIJ)V");
 	_textSetState = env->GetStaticMethodID(_playerBridge, "textSetState", "(Landroid/app/Activity;Ljava/lang/String;IIJ)V");
 	_textEnd = env->GetStaticMethodID(_playerBridge, "textEnd", "(Landroid/app/Activity;)V");
-	if (!_finish || !_gameExited || !_refreshRate || !_textBegin || !_textSetState || !_textEnd ||
+	_orientation = env->GetStaticMethodID(_playerBridge, "orientation", "(Landroid/app/Activity;)I");
+	_setOrientation = env->GetStaticMethodID(_playerBridge, "setOrientation", "(Landroid/app/Activity;I)V");
+	_setKeepAwake = env->GetStaticMethodID(_playerBridge, "setKeepAwake", "(Landroid/app/Activity;Z)V");
+	_hasVibrator = env->GetStaticMethodID(_playerBridge, "hasVibrator", "(Landroid/app/Activity;)Z");
+	_vibrate = env->GetStaticMethodID(_playerBridge, "vibrate", "(Landroid/app/Activity;JI)V");
+	_cancelVibration = env->GetStaticMethodID(_playerBridge, "cancelVibration", "(Landroid/app/Activity;)V");
+	_permissionStatus = env->GetStaticMethodID(_playerBridge, "permissionStatus", "(Landroid/app/Activity;Ljava/lang/String;)I");
+	_requestPermission = env->GetStaticMethodID(_playerBridge, "requestPermission", "(Landroid/app/Activity;Ljava/lang/String;)V");
+	_openURL = env->GetStaticMethodID(_playerBridge, "openURL", "(Landroid/app/Activity;Ljava/lang/String;)Z");
+	if (!_finish || !_gameExited || !_refreshRate || !_textBegin || !_textSetState || !_textEnd || !_orientation || !_setOrientation ||
+		!_setKeepAwake || !_hasVibrator || !_vibrate || !_cancelVibration || !_permissionStatus || !_requestPermission || !_openURL ||
 		!_capturePointer ||
 		!_setClipboardText || !_clipboardText) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
@@ -384,6 +484,15 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	hooks.textBegin = &TextBegin;
 	hooks.textSetState = &TextSetState;
 	hooks.textEnd = &TextEnd;
+	hooks.orientation = &Orientation;
+	hooks.setOrientation = &SetOrientation;
+	hooks.setKeepAwake = &SetKeepAwake;
+	hooks.hasVibrator = &HasVibrator;
+	hooks.vibrate = &Vibrate;
+	hooks.cancelVibration = &CancelVibration;
+	hooks.permissionStatus = &PermissionStatus;
+	hooks.requestPermission = &RequestPermission;
+	hooks.openURL = &OpenURL;
 	GetBridge().SetHooks(hooks);
 	return JNI_VERSION_1_6;
 }

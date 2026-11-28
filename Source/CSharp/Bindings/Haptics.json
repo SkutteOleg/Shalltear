@@ -1,0 +1,38 @@
+{
+	"area": "Haptics",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Haptics.h"
+	],
+	"class": "Shalltear.Haptics",
+	"doc": "Device's vibrator.",
+	"functions": [
+		{
+			"id": "IsAvailable",
+			"cpp": "::Shalltear::Haptics::IsAvailable()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsAvailable", "kind": "getter" },
+			"doc": "Whether the device can vibrate (false on desktop)."
+		},
+		{
+			"id": "Vibrate",
+			"cpp": "::Shalltear::Haptics::Vibrate(seconds, amplitude)",
+			"returns": "void",
+			"params": [
+				{ "name": "seconds", "type": "f32" },
+				{ "name": "amplitude", "type": "f32" }
+			],
+			"csharp": { "member": "Vibrate", "kind": "method" },
+			"doc": "Vibrates for seconds at amplitude 0-1."
+		},
+		{
+			"id": "Cancel",
+			"cpp": "::Shalltear::Haptics::Cancel()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "Cancel", "kind": "method" },
+			"doc": "Stops a vibration."
+		}
+	]
+}

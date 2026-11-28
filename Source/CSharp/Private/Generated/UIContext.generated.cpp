@@ -1029,6 +1029,16 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIContextSetRootInsets(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::UI::Edges value = Slots::Struct<::Shalltear::UI::Edges>(arguments[1]);
+				self->SetRootInsets(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIContextGetLayout(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
@@ -1232,6 +1242,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiContextSetContentScale = &UIContextSetContentScale;
 		table.uiContextGetSize = &UIContextGetSize;
 		table.uiContextGetContentScale = &UIContextGetContentScale;
+		table.uiContextSetRootInsets = &UIContextSetRootInsets;
 		table.uiContextGetLayout = &UIContextGetLayout;
 		table.uiContextGetLayoutStats = &UIContextGetLayoutStats;
 		table.uiContextResetLayoutStats = &UIContextResetLayoutStats;

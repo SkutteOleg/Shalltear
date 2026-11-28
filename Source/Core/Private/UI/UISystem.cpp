@@ -12,6 +12,7 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Object.h"
 #include "Shalltear/Core/Profiler.h"
+#include "Shalltear/Core/Screen.h"
 #include "Shalltear/Core/UI/Context.h"
 #include "Shalltear/Core/UI/FontAsset.h"
 #include "Shalltear/Core/UI/UIPanelRenderer.h"
@@ -796,9 +797,27 @@ namespace Shalltear {
 							: UIPanelSettings::ResolveDefaultContentScale(sizePx, dpiScale);
 		}
 
+		UI::Edges SafeAreaInsets(const UIState& state, const UISurface& surface, Vec2I sizePx) {
+			const UIPanelSettings* settings = surface.screenDesc.settings.Get();
+			const Window* primary = WindowSystem::GetPrimaryWindow().Get();
+			if (!settings || !settings->fitSafeArea || state.screen.target != UIScreenDesc::Target::Window || !primary) {
+				return {};
+			}
+			const Vec2I window = primary->GetClientSize();
+			if (window.x <= 0 || window.y <= 0) {
+				return {};
+			}
+			const RectI safe = Screen::GetSafeArea();
+			const f32 toRenderX = static_cast<f32>(sizePx.x) / static_cast<f32>(window.x);
+			const f32 toRenderY = static_cast<f32>(sizePx.y) / static_cast<f32>(window.y);
+			return {static_cast<f32>(safe.Left()) * toRenderX, static_cast<f32>(safe.Top()) * toRenderY,
+					static_cast<f32>(window.x - safe.Right()) * toRenderX, static_cast<f32>(window.y - safe.Bottom()) * toRenderY};
+		}
+
 		void SizeScreenSurface(const UIState& state, UISurface& surface, Vec2I sizePx, f32 dpiScale) {
 			const bool wantsTexture = state.screen.target == UIScreenDesc::Target::Texture;
 			const f32 scale = ResolveScreenScale(surface, sizePx, dpiScale);
+			surface.context->SetRootInsets(SafeAreaInsets(state, surface, sizePx));
 			if (surface.sizePx != sizePx) {
 				surface.sizePx = sizePx;
 				surface.context->Resize(sizePx);

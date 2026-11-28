@@ -1,0 +1,42 @@
+{
+	"area": "PermissionAnsweredEvent",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Permissions.h"
+	],
+	"class": "Shalltear.PermissionAnsweredEvent",
+	"instance": "PermissionAnsweredEvent",
+	"doc": "Permission's answer.",
+	"functions": [
+		{
+			"id": "GetName",
+			"cpp": "self->name",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Name", "kind": "getter" },
+			"doc": "Platform name of the permission."
+		},
+		{
+			"id": "SetName",
+			"cpp": "self->name = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Name", "kind": "setter" }
+		},
+		{
+			"id": "GetStatus",
+			"cpp": "self->status",
+			"returns": "PermissionStatus",
+			"params": [],
+			"csharp": { "member": "Status", "kind": "getter" },
+			"doc": "Granted or Denied."
+		},
+		{
+			"id": "SetStatus",
+			"cpp": "self->status = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "PermissionStatus" }],
+			"csharp": { "member": "Status", "kind": "setter" }
+		}
+	]
+}

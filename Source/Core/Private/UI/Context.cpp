@@ -2448,6 +2448,14 @@ namespace Shalltear::UI {
 		return _impl->desc.sizePx;
 	}
 
+	void Context::SetRootInsets(const Edges& insetsPx) {
+		if (_impl->rootInsets == insetsPx) {
+			return;
+		}
+		_impl->rootInsets = insetsPx;
+		_impl->MarkLayoutDirtyUpwards(_impl->root);
+	}
+
 	f32 Context::GetContentScale() const {
 		return _impl->desc.contentScale;
 	}

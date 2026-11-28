@@ -1509,6 +1509,21 @@ public unsafe partial class UIContext {
 		}
 	}
 
+	/// <summary>Pixels kept clear around the root (the safe area).</summary>
+	public void SetRootInsets(in UIEdges value) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIContext.SetRootInsets");
+		}
+		UIEdges valueCopy = value;
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&valueCopy;
+		int status = Bindings.table.uiContextSetRootInsets(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIContext.SetRootInsets");
+		}
+	}
+
 	public UILayoutData GetLayout(in UIElementHandle handle) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("UIContext.GetLayout");

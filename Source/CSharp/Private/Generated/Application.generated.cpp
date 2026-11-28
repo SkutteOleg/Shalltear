@@ -30,11 +30,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ApplicationOpenURL(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view url = Slots::View(arguments);
+				results[0] = (::Shalltear::Application::OpenURL(url)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillApplicationBindings(SltBindings& table) {
 		table.applicationQuit = &ApplicationQuit;
 		table.applicationGetNativeHandle = &ApplicationGetNativeHandle;
+		table.applicationOpenURL = &ApplicationOpenURL;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

@@ -41,7 +41,8 @@ PACKAGE_LIBRARY = "ShalltearTests"
 PACKAGE_ACTIVITY = "dev.shalltear.player.PlayerActivity"
 PACKAGE_TAG = "ShalltearTests"
 PACKAGE_FILTER = ("AndroidContentTest.*:AndroidProcessTest.*:AndroidWindowTest.*:AndroidInputTest.*:AndroidLifecycleTest.*:"
-				  "AndroidTLSTest.*:AndroidDexTest.*:NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*")
+				  "AndroidInsetsTest.*:AndroidSensorTest.*:AndroidPermissionTest.*:AndroidTLSTest.*:AndroidDexTest.*:"
+				  "NetworkHTTPFixture.*:NetworkTLSFixture.*:NetworkTLSIdentityTest.*:AndroidFontFallbackTest.*")
 PACKAGE_POLL_SECONDS = 2
 PACKAGE_EXIT_GRACE = 5
 CRASH_TAGS = ("AndroidRuntime", "DEBUG", "libc")
@@ -57,6 +58,7 @@ CHECKOUT_STAGE = "/data/local/tmp/shalltear-checkout"
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.shalltear.tests">
 	<uses-permission android:name="android.permission.INTERNET" />
+	<uses-permission android:name="android.permission.VIBRATE" />
 	<application android:label="Shalltear Tests" android:hasCode="true" android:extractNativeLibs="false"
 		android:enableOnBackInvokedCallback="true" android:usesCleartextTraffic="true">
 		<activity android:name="dev.shalltear.player.PlayerActivity" android:exported="true"

@@ -4,6 +4,8 @@
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/StringHash.h"
 
+#include <string_view>
+
 namespace Shalltear {
 
 	struct ApplicationSuspendingEvent {};
@@ -27,6 +29,7 @@ namespace Shalltear {
 	namespace Application {
 		SHALLTEAR_CORE_API void Quit();
 		SHALLTEAR_CORE_API NativeApplicationHandle GetNativeHandle();
+		SHALLTEAR_CORE_API bool OpenURL(std::string_view url);
 	} // namespace Application
 
 } // namespace Shalltear

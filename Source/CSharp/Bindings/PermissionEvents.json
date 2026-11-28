@@ -1,0 +1,28 @@
+{
+	"area": "PermissionEvents",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Permissions.h"
+	],
+	"class": "Shalltear.PermissionEvents",
+	"doc": "Answers to Permissions.Request.",
+	"functions": [
+		{
+			"id": "SubscribeAnswered",
+			"cpp": "EventBridge::Subscribe(::Shalltear::PermissionEvents::Answered, handler)",
+			"returns": "u64",
+			"params": [
+				{ "name": "handler", "type": "fn<void;PermissionAnsweredEvent>", "cpp": "std::function<void(const ::Shalltear::PermissionAnsweredEvent&)>" }
+			],
+			"csharp": { "member": "SubscribeAnswered", "kind": "method" },
+			"doc": "Calls handler with each answer."
+		},
+		{
+			"id": "PublishAnswered",
+			"cpp": "::Shalltear::PermissionEvents::Answered.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "PermissionAnsweredEvent" }],
+			"csharp": { "member": "PublishAnswered", "kind": "method" }
+		}
+	]
+}

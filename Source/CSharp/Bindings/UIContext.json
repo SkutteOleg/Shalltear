@@ -842,6 +842,14 @@
 			"csharp": { "member": "ContentScale", "kind": "getter" }
 		},
 		{
+			"id": "SetRootInsets",
+			"cpp": "self->SetRootInsets(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "UIEdges" }],
+			"csharp": { "member": "SetRootInsets", "kind": "method" },
+			"doc": "Pixels kept clear around the root (the safe area)."
+		},
+		{
 			"id": "GetLayout",
 			"cpp": "self->GetLayout(handle)",
 			"returns": "UILayoutData",

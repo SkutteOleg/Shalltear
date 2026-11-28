@@ -160,6 +160,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillGraphicsProfileBindings(SltBindings& table);
 	void FillHandleResolverBindings(SltBindings& table);
 	void FillHandleResolverScopeBindings(SltBindings& table);
+	void FillHapticsBindings(SltBindings& table);
 	void FillIEventDelegateBindings(SltBindings& table);
 	void FillILogSinkBindings(SltBindings& table);
 	void FillIWindowOverlayBindings(SltBindings& table);
@@ -208,6 +209,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillModuleEventsBindings(SltBindings& table);
 	void FillModuleSystemBindings(SltBindings& table);
 	void FillMonitorInfoBindings(SltBindings& table);
+	void FillMotionSensorsBindings(SltBindings& table);
 	void FillNativeFieldsBindings(SltBindings& table);
 	void FillNativeWindowHandleBindings(SltBindings& table);
 	void FillObjectBindings(SltBindings& table);
@@ -225,6 +227,9 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillPassPlanBindings(SltBindings& table);
 	void FillPassStepBindings(SltBindings& table);
 	void FillPassVolumeBindings(SltBindings& table);
+	void FillPermissionAnsweredEventBindings(SltBindings& table);
+	void FillPermissionEventsBindings(SltBindings& table);
+	void FillPermissionsBindings(SltBindings& table);
 	void FillPickAnswerBindings(SltBindings& table);
 	void FillPlaneBindings(SltBindings& table);
 	void FillPrefabBindings(SltBindings& table);
@@ -556,6 +561,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillGraphicsProfileBindings(table);
 		FillHandleResolverBindings(table);
 		FillHandleResolverScopeBindings(table);
+		FillHapticsBindings(table);
 		FillIEventDelegateBindings(table);
 		FillILogSinkBindings(table);
 		FillIWindowOverlayBindings(table);
@@ -604,6 +610,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillModuleEventsBindings(table);
 		FillModuleSystemBindings(table);
 		FillMonitorInfoBindings(table);
+		FillMotionSensorsBindings(table);
 		FillNativeFieldsBindings(table);
 		FillNativeWindowHandleBindings(table);
 		FillObjectBindings(table);
@@ -621,6 +628,9 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillPassPlanBindings(table);
 		FillPassStepBindings(table);
 		FillPassVolumeBindings(table);
+		FillPermissionAnsweredEventBindings(table);
+		FillPermissionEventsBindings(table);
+		FillPermissionsBindings(table);
 		FillPickAnswerBindings(table);
 		FillPlaneBindings(table);
 		FillPrefabBindings(table);

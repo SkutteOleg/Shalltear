@@ -55,6 +55,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> animationCurveAnimationCurveNew;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationQuit;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationGetNativeHandle;
+	public delegate* unmanaged<ulong*, ulong*, int> applicationOpenURL;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeSuspending;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeResumed;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeMemoryLow;
@@ -764,6 +765,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> handleResolverScopeSetToHandle;
 	public delegate* unmanaged<ulong*, ulong*, int> handleResolverScopeGetUser;
 	public delegate* unmanaged<ulong*, ulong*, int> handleResolverScopeSetUser;
+	public delegate* unmanaged<ulong*, ulong*, int> hapticsIsAvailable;
+	public delegate* unmanaged<ulong*, ulong*, int> hapticsVibrate;
+	public delegate* unmanaged<ulong*, ulong*, int> hapticsCancel;
 	public delegate* unmanaged<ulong*, ulong*, int> iEventDelegateInvoke;
 	public delegate* unmanaged<ulong*, ulong*, int> iEventDelegateGetObjectId;
 	public delegate* unmanaged<ulong*, ulong*, int> iEventDelegateCancel;
@@ -1278,6 +1282,11 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoSetRefreshRate;
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoMonitorInfoDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> monitorInfoMonitorInfoNew;
+	public delegate* unmanaged<ulong*, ulong*, int> motionSensorsHasAccelerometer;
+	public delegate* unmanaged<ulong*, ulong*, int> motionSensorsHasGyroscope;
+	public delegate* unmanaged<ulong*, ulong*, int> motionSensorsSetEnabled;
+	public delegate* unmanaged<ulong*, ulong*, int> motionSensorsGetAcceleration;
+	public delegate* unmanaged<ulong*, ulong*, int> motionSensorsGetRotationRate;
 	public delegate* unmanaged<ulong, ulong, ulong, int, ulong*, int, int> nativeFieldsRead;
 	public delegate* unmanaged<ulong, ulong, ulong, int, ulong*, int, int> nativeFieldsWrite;
 	public delegate* unmanaged<ulong, ulong, ulong, SltString*, int> nativeFieldsReadText;
@@ -1472,6 +1481,16 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> passVolumeSetContents;
 	public delegate* unmanaged<ulong*, ulong*, int> passVolumeGetRevision;
 	public delegate* unmanaged<ulong*, ulong*, int> passVolumeSetRevision;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionAnsweredEventGetName;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionAnsweredEventSetName;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionAnsweredEventGetStatus;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionAnsweredEventSetStatus;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionEventsSubscribeAnswered;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionEventsPublishAnswered;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionsGetStatus;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionsRequest;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionsPermissionAnsweredEventDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> permissionsPermissionAnsweredEventNew;
 	public delegate* unmanaged<ulong*, ulong*, int> pickAnswerGetTag;
 	public delegate* unmanaged<ulong*, ulong*, int> pickAnswerSetTag;
 	public delegate* unmanaged<ulong*, ulong*, int> pickAnswerGetObject;
@@ -2195,6 +2214,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> sceneUnloadingEventSetScene;
 	public delegate* unmanaged<ulong*, ulong*, int> scopedHandleResolverCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> scopedTimerCreate;
+	public delegate* unmanaged<ulong*, ulong*, int> screenGetSafeArea;
+	public delegate* unmanaged<ulong*, ulong*, int> screenGetOrientation;
+	public delegate* unmanaged<ulong*, ulong*, int> screenSetOrientation;
+	public delegate* unmanaged<ulong*, ulong*, int> screenSetKeepAwake;
 	public delegate* unmanaged<ulong*, ulong*, int> screenGetWidth;
 	public delegate* unmanaged<ulong*, ulong*, int> screenGetHeight;
 	public delegate* unmanaged<ulong*, ulong*, int> screenGetFullScreenMode;
@@ -2993,6 +3016,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetContentScale;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetSize;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetContentScale;
+	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetRootInsets;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetLayout;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetLayoutStats;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextResetLayoutStats;
@@ -3328,6 +3352,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, float, int> uiPanelSettingsSetFontSizePx;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, Color*, int> uiPanelSettingsGetTextColor;
 	public delegate* unmanaged<ulong, float, float, float, float, int> uiPanelSettingsSetTextColor;
+	public delegate* unmanaged[SuppressGCTransition]<ulong, byte*, int> uiPanelSettingsGetFitSafeArea;
+	public delegate* unmanaged<ulong, byte, int> uiPanelSettingsSetFitSafeArea;
 	public delegate* unmanaged<ulong, int, int, float, float*, int> uiPanelSettingsResolveContentScale;
 	public delegate* unmanaged<ulong*, ulong*, int> uiPanelSettingsSlotsResolveDefaultContentScale;
 	public delegate* unmanaged<ulong*, ulong*, int> uiPanelSettingsSlotsGetScaleModeField;
@@ -4374,7 +4400,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x25fc8740e8793782;
+	internal const ulong LAYOUT_HASH = 0xb6ed7c4c53cc2bc6;
 
 	internal static SltBindings table;
 

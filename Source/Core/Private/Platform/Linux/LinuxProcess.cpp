@@ -1,5 +1,6 @@
 #include "Platform/Process.h"
 
+#include "Platform/Services.h"
 #include "Platform/XDGUserDirs.h"
 
 #include <cstdlib>
@@ -9,7 +10,11 @@
 #include <vector>
 
 #include <pwd.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+extern char** environ;
 
 namespace Shalltear::Platform {
 
@@ -80,6 +85,21 @@ namespace Shalltear::Platform {
 	}
 
 	void WriteSystemLog(LogLevel, std::string_view) {
+	}
+
+	bool Services::OpenURL(std::string_view url) {
+		str target(url);
+		char shell[] = "/bin/sh";
+		char flag[] = "-c";
+		char script[] = "xdg-open \"$1\" >/dev/null 2>&1 &";
+		char name[] = "sh";
+		char* arguments[] = {shell, flag, script, name, target.data(), nullptr};
+		pid_t child = 0;
+		if (::posix_spawn(&child, shell, nullptr, nullptr, arguments, environ) != 0) {
+			return false;
+		}
+		int status = 0;
+		return ::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 	}
 
 } // namespace Shalltear::Platform

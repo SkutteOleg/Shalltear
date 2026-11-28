@@ -4,6 +4,7 @@
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/UI.h"
 #include "Shalltear/Core/Window.h"
+#include "Platform/Services.h"
 #include "Window/WindowInternal.h"
 
 #include "TestPlatform.h"
@@ -820,4 +821,58 @@ TEST_F(UITouchTest, DragScrollsAList) {
 	UISystem::Update();
 	EXPECT_FLOAT_EQ(band.shown.y, 50.0f);
 	EXPECT_EQ(row.clicks, 0u);
+}
+
+namespace {
+
+	class RuntimeUISafeAreaTest : public UIScreenFixture {
+	protected:
+		void TearDown() override {
+			Platform::Services::PostInsets({});
+			UIScreenFixture::TearDown();
+		}
+	};
+
+} // anonymous namespace
+
+TEST_F(RuntimeUISafeAreaTest, RootFitsTheSafeArea) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	Handle<Window> window = MakeHiddenWindow();
+	ASSERT_TRUE(window.IsValid());
+	Platform::Services::PostInsets({});
+	Handle<UIPanelSettings> settings = MakeSettings();
+	settings->fitSafeArea = true;
+	UISurfaceId surface = Screen(settings);
+	UI::Context* context = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(context, nullptr);
+	UI::ElementHandle fill = FillWith(*context, Color::Red());
+	WindowSystem::PumpEvents();
+	UISystem::Update();
+	const Vec2I size = context->GetSize();
+	EXPECT_FLOAT_EQ(context->GetLayout(fill).borderBox.x, 0.0f);
+	EXPECT_FLOAT_EQ(context->GetLayout(fill).borderBox.w, static_cast<f32>(size.x));
+
+	Platform::Services::PostInsets({30, 20, 10, 40});
+	UISystem::Update();
+	UI::Rect box = context->GetLayout(fill).borderBox;
+	EXPECT_FLOAT_EQ(box.x, 30.0f);
+	EXPECT_FLOAT_EQ(box.y, 20.0f);
+	EXPECT_FLOAT_EQ(box.w, static_cast<f32>(size.x - 40));
+	EXPECT_FLOAT_EQ(box.h, static_cast<f32>(size.y - 60));
+
+	const Vec2I client = window->GetClientSize();
+	WindowInternal::SetRenderSize(*window.Get(), {client.x / 2, client.y / 2});
+	UISystem::Update();
+	box = context->GetLayout(fill).borderBox;
+	EXPECT_FLOAT_EQ(box.x, 15.0f);
+	EXPECT_FLOAT_EQ(box.y, 10.0f);
+
+	settings->fitSafeArea = false;
+	UISystem::Update();
+	box = context->GetLayout(fill).borderBox;
+	EXPECT_FLOAT_EQ(box.x, 0.0f);
+	EXPECT_FLOAT_EQ(box.w, static_cast<f32>(context->GetSize().x));
+	UISystem::DestroySurface(surface);
 }

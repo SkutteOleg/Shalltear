@@ -38,6 +38,8 @@ namespace Shalltear::Android {
 		GamepadAxes = 20,
 		TextState = 21,
 		TextSubmit = 22,
+		Insets = 23,
+		PermissionAnswered = 24,
 	};
 
 	// must match PlayerBridge.java's constants
@@ -78,7 +80,7 @@ namespace Shalltear::Android {
 		i32 value = 0;
 		i32 width = 0;
 		i32 height = 0;
-		// acquired ANativeWindow*, a replaced activity's global reference or a TextStateRecord*
+		// acquired ANativeWindow*/replaced activity's global reference/payload
 		void* pointer = nullptr;
 		u64 sequence = 0;
 		bool awaited = false;
@@ -89,6 +91,12 @@ namespace Shalltear::Android {
 	struct TextStateRecord {
 		TextInputState state;
 		u64 stamp = 0;
+	};
+
+	// freed by game thread
+	struct PermissionRecord {
+		str name;
+		bool granted = false;
 	};
 
 	class EventQueue {
@@ -124,6 +132,15 @@ namespace Shalltear::Android {
 		void (*textBegin)(i32 kind, bool multiline, std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) = nullptr;
 		void (*textSetState)(std::string_view text, i32 selectionStart, i32 selectionEnd, u64 count) = nullptr;
 		void (*textEnd)() = nullptr;
+		i32 (*orientation)() = nullptr;
+		void (*setOrientation)(i32 orientation) = nullptr;
+		void (*setKeepAwake)(bool keepAwake) = nullptr;
+		bool (*hasVibrator)() = nullptr;
+		void (*vibrate)(i64 milliseconds, i32 amplitude) = nullptr;
+		void (*cancelVibration)() = nullptr;
+		i32 (*permissionStatus)(std::string_view name) = nullptr;
+		void (*requestPermission)(std::string_view name) = nullptr;
+		bool (*openURL)(std::string_view url) = nullptr;
 	};
 
 	struct StartInfo {

@@ -5,7 +5,11 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.hardware.input.InputManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -39,6 +43,8 @@ public class PlayerActivity extends Activity {
 		System.loadLibrary(library(getIntent()));
 		view = new PlayerView(this);
 		setContentView(view);
+		layOutEdgeToEdge();
+		hideSystemBars();
 		getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
 		InputManager input = getSystemService(InputManager.class);
 		input.registerInputDeviceListener(devices, null);
@@ -83,6 +89,9 @@ public class PlayerActivity extends Activity {
 	@Override
 	public void onWindowFocusChanged(boolean focused) {
 		super.onWindowFocusChanged(focused);
+		if (focused) {
+			hideSystemBars();
+		}
 		PlayerBridge.nativeLifecycle(PlayerBridge.FOCUS, focused ? 1 : 0);
 	}
 
@@ -98,8 +107,35 @@ public class PlayerActivity extends Activity {
 		PlayerBridge.nativeLifecycle(PlayerBridge.CONFIGURATION, configuration.densityDpi);
 	}
 
+	@Override
+	public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+		super.onRequestPermissionsResult(code, permissions, results);
+		if (code == PlayerBridge.PERMISSION_REQUEST) {
+			PlayerBridge.answerPermissions(permissions, results);
+		}
+	}
+
 	PlayerView view() {
 		return view;
+	}
+
+	@SuppressWarnings("deprecation")
+	private void layOutEdgeToEdge() {
+		// edge to edge by default from Android 15 (API 35)
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+			getWindow().setDecorFitsSystemWindows(false);
+		}
+		WindowManager.LayoutParams layout = getWindow().getAttributes();
+		layout.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+		getWindow().setAttributes(layout);
+	}
+
+	private void hideSystemBars() {
+		WindowInsetsController controller = getWindow().getInsetsController();
+		if (controller != null) {
+			controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+			controller.hide(WindowInsets.Type.systemBars());
+		}
 	}
 
 	// another lib only when debuggable (intents may come from other apps)

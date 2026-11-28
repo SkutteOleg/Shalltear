@@ -49,4 +49,21 @@ public static unsafe partial class Application {
 			return result;
 		}
 	}
+
+	/// <summary>Opens url in the system's browser or its registered app (false when none).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool OpenURL(string url) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Application.OpenURL");
+		}
+		using UTF8Scratch urlText = new(url, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)urlText.Text.ptr;
+		slots[1] = (ulong)urlText.Text.length;
+		int status = Bindings.table.applicationOpenURL(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Application.OpenURL");
+		}
+		return slots[2] != 0;
+	}
 }

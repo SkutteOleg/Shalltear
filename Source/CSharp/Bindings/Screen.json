@@ -17,6 +17,19 @@
 				{ "name": "Windowed", "value": 2 },
 				{ "name": "ExclusiveFullScreen", "value": 3 }
 			]
+		},
+		{
+			"name": "ScreenOrientation",
+			"cpp": "::Shalltear::ScreenOrientation",
+			"underlying": "u8",
+			"doc": "How the screen is turned (LandscapeLeft: top edge to the left).",
+			"values": [
+				{ "name": "Portrait", "value": 0 },
+				{ "name": "PortraitUpsideDown", "value": 1 },
+				{ "name": "LandscapeLeft", "value": 2 },
+				{ "name": "LandscapeRight", "value": 3 },
+				{ "name": "AutoRotation", "value": 4, "doc": "Picked by the sensor among the build's allowed orientations." }
+			]
 		}
 	],
 	"structs": [
@@ -34,6 +47,37 @@
 	],
 	"natives": [{ "name": "ScreenLaunch", "cpp": "::Shalltear::ScreenLaunch", "owned": true, "create": true }],
 	"functions": [
+		{
+			"id": "GetSafeArea",
+			"cpp": "::Shalltear::Screen::GetSafeArea()",
+			"returns": "RectI",
+			"params": [],
+			"csharp": { "member": "SafeArea", "kind": "getter" },
+			"doc": "Window pixels clear of system bars/cutouts/rounded corners/keyboard (whole window on desktop)."
+		},
+		{
+			"id": "GetOrientation",
+			"cpp": "::Shalltear::Screen::GetOrientation()",
+			"returns": "ScreenOrientation",
+			"params": [],
+			"csharp": { "member": "Orientation", "kind": "getter" },
+			"doc": "How the screen is turned now."
+		},
+		{
+			"id": "SetOrientation",
+			"cpp": "::Shalltear::Screen::SetOrientation(orientation)",
+			"returns": "void",
+			"params": [{ "name": "orientation", "type": "ScreenOrientation" }],
+			"csharp": { "member": "Orientation", "kind": "setter" }
+		},
+		{
+			"id": "SetKeepAwake",
+			"cpp": "::Shalltear::Screen::SetKeepAwake(keepAwake)",
+			"returns": "void",
+			"params": [{ "name": "keepAwake", "type": "bool" }],
+			"csharp": { "member": "SetKeepAwake", "kind": "method" },
+			"doc": "Screen kept on while the game is visible (ignored on desktop)."
+		},
 		{
 			"id": "GetWidth",
 			"cpp": "::Shalltear::Screen::GetWidth()",

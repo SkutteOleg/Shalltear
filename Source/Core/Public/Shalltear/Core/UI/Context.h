@@ -299,6 +299,8 @@ namespace Shalltear::UI {
 		void SetContentScale(f32 scale);
 		Vec2I GetSize() const;
 		f32 GetContentScale() const;
+		// pixels kept clear around root (safe area)
+		void SetRootInsets(const Edges& insetsPx);
 
 		const LayoutData& GetLayout(ElementHandle handle) const;
 

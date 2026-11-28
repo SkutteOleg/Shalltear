@@ -1,0 +1,41 @@
+{
+	"area": "Permissions",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Permissions.h"
+	],
+	"class": "Shalltear.Permissions",
+	"doc": "Runtime permissions asked of the player by the platform.",
+	"enums": [
+		{
+			"name": "PermissionStatus",
+			"cpp": "::Shalltear::PermissionStatus",
+			"underlying": "u8",
+			"doc": "What the player answered.",
+			"values": [
+				{ "name": "Granted", "value": 0, "doc": "Allowed (each permission on desktop)." },
+				{ "name": "Denied", "value": 1, "doc": "Refused (or asked + dismissed)." },
+				{ "name": "NotAsked", "value": 2, "doc": "Never requested." }
+			]
+		}
+	],
+	"natives": [{ "name": "PermissionAnsweredEvent", "cpp": "::Shalltear::PermissionAnsweredEvent", "owned": true, "create": true }],
+	"functions": [
+		{
+			"id": "GetStatus",
+			"cpp": "::Shalltear::Permissions::GetStatus(name)",
+			"returns": "PermissionStatus",
+			"params": [{ "name": "name", "type": "string" }],
+			"csharp": { "member": "GetStatus", "kind": "method" },
+			"doc": "Status of a permission by its platform name (android.permission.CAMERA)."
+		},
+		{
+			"id": "Request",
+			"cpp": "::Shalltear::Permissions::Request(name)",
+			"returns": "void",
+			"params": [{ "name": "name", "type": "string" }],
+			"csharp": { "member": "Request", "kind": "method" },
+			"doc": "Asks the player (answer delivered as PermissionEvents.Answered)."
+		}
+	]
+}

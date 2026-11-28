@@ -1,0 +1,51 @@
+{
+	"area": "MotionSensors",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/MotionSensors.h"
+	],
+	"class": "Shalltear.MotionSensors",
+	"doc": "Device's accelerometer + gyroscope, read while enabled.",
+	"functions": [
+		{
+			"id": "HasAccelerometer",
+			"cpp": "::Shalltear::MotionSensors::HasAccelerometer()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "HasAccelerometer", "kind": "getter" },
+			"doc": "Whether the device has an accelerometer (false on desktop)."
+		},
+		{
+			"id": "HasGyroscope",
+			"cpp": "::Shalltear::MotionSensors::HasGyroscope()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "HasGyroscope", "kind": "getter" },
+			"doc": "Whether the device has a gyroscope (false on desktop)."
+		},
+		{
+			"id": "SetEnabled",
+			"cpp": "::Shalltear::MotionSensors::SetEnabled(enabled)",
+			"returns": "void",
+			"params": [{ "name": "enabled", "type": "bool" }],
+			"csharp": { "member": "SetEnabled", "kind": "method" },
+			"doc": "Read the sensors (off by default, paused while the game is)."
+		},
+		{
+			"id": "GetAcceleration",
+			"cpp": "::Shalltear::MotionSensors::GetAcceleration()",
+			"returns": "Vec3",
+			"params": [],
+			"csharp": { "member": "Acceleration", "kind": "getter" },
+			"doc": "Acceleration in m/s^2 in device axes (x right, y up, z out of the screen), 0 while disabled."
+		},
+		{
+			"id": "GetRotationRate",
+			"cpp": "::Shalltear::MotionSensors::GetRotationRate()",
+			"returns": "Vec3",
+			"params": [],
+			"csharp": { "member": "RotationRate", "kind": "getter" },
+			"doc": "Rotation in rad/s around the device axes, 0 while disabled."
+		}
+	]
+}

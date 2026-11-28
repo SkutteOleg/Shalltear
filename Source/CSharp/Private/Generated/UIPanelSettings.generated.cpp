@@ -266,6 +266,29 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIPanelSettingsGetFitSafeArea(uint64_t selfId, uint8_t* outResult) noexcept {
+			::Shalltear::UIPanelSettings* const self = ResolveObject<::Shalltear::UIPanelSettings>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			return ScriptRuntime::Guard([&] {
+				*outResult = static_cast<uint8_t>((self->fitSafeArea) ? 1 : 0);
+			});
+		}
+
+		int32_t UIPanelSettingsSetFitSafeArea(uint64_t selfId, uint8_t fitSafeAreaIn) noexcept {
+			::Shalltear::UIPanelSettings* const self = ResolveObject<::Shalltear::UIPanelSettings>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool fitSafeArea = fitSafeAreaIn != 0;
+				self->fitSafeArea = fitSafeArea;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIPanelSettingsResolveContentScale(uint64_t selfId, int32_t screenSizePxX, int32_t screenSizePxY, float dpiScale, float* outResult) noexcept {
 			::Shalltear::UIPanelSettings* const self = ResolveObject<::Shalltear::UIPanelSettings>(selfId);
 			if (!self) {
@@ -304,6 +327,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiPanelSettingsSetFontSizePx = &UIPanelSettingsSetFontSizePx;
 		table.uiPanelSettingsGetTextColor = &UIPanelSettingsGetTextColor;
 		table.uiPanelSettingsSetTextColor = &UIPanelSettingsSetTextColor;
+		table.uiPanelSettingsGetFitSafeArea = &UIPanelSettingsGetFitSafeArea;
+		table.uiPanelSettingsSetFitSafeArea = &UIPanelSettingsSetFitSafeArea;
 		table.uiPanelSettingsResolveContentScale = &UIPanelSettingsResolveContentScale;
 	}
 

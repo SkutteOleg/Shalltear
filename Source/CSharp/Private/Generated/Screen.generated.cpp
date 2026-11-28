@@ -14,12 +14,53 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::FullScreenMode::Windowed) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::FullScreenMode::ExclusiveFullScreen) == 3);
 
+	static_assert(sizeof(::Shalltear::ScreenOrientation) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::ScreenOrientation::Portrait) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::ScreenOrientation::PortraitUpsideDown) == 1);
+	static_assert(static_cast<int64_t>(::Shalltear::ScreenOrientation::LandscapeLeft) == 2);
+	static_assert(static_cast<int64_t>(::Shalltear::ScreenOrientation::LandscapeRight) == 3);
+	static_assert(static_cast<int64_t>(::Shalltear::ScreenOrientation::AutoRotation) == 4);
+
 	static_assert(sizeof(::Shalltear::ScreenResolution) == 12 && std::is_trivially_copyable_v<::Shalltear::ScreenResolution>);
 	static_assert(offsetof(::Shalltear::ScreenResolution, width) == 0);
 	static_assert(offsetof(::Shalltear::ScreenResolution, height) == 4);
 	static_assert(offsetof(::Shalltear::ScreenResolution, refreshRate) == 8);
 
 	namespace {
+
+		int32_t ScreenGetSafeArea([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::StructOut<::Shalltear::RectI>(results[0], ::Shalltear::Screen::GetSafeArea());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ScreenGetOrientation([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(::Shalltear::Screen::GetOrientation())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ScreenSetOrientation(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::ScreenOrientation orientation = static_cast<::Shalltear::ScreenOrientation>(static_cast<uint8_t>(arguments[0]));
+				::Shalltear::Screen::SetOrientation(orientation);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ScreenSetKeepAwake(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool keepAwake = arguments[0] != 0;
+				::Shalltear::Screen::SetKeepAwake(keepAwake);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
 
 		int32_t ScreenGetWidth([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
@@ -129,6 +170,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	} // anonymous namespace
 
 	void FillScreenBindings(SltBindings& table) {
+		table.screenGetSafeArea = &ScreenGetSafeArea;
+		table.screenGetOrientation = &ScreenGetOrientation;
+		table.screenSetOrientation = &ScreenSetOrientation;
+		table.screenSetKeepAwake = &ScreenSetKeepAwake;
 		table.screenGetWidth = &ScreenGetWidth;
 		table.screenGetHeight = &ScreenGetHeight;
 		table.screenGetFullScreenMode = &ScreenGetFullScreenMode;

@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x25fc8740e8793782ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xe0070cb1682f5bf9ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xb6ed7c4c53cc2bc6ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x3082cc114e035989ull
 
 typedef struct SltString SltString;
 
@@ -107,6 +107,7 @@ typedef struct SltBindings {
 	int32_t (*animationCurveAnimationCurveNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationQuit)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationGetNativeHandle)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationOpenURL)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeSuspending)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeResumed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeMemoryLow)(const uint64_t* arguments, uint64_t* results);
@@ -816,6 +817,9 @@ typedef struct SltBindings {
 	int32_t (*handleResolverScopeSetToHandle)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*handleResolverScopeGetUser)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*handleResolverScopeSetUser)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*hapticsIsAvailable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*hapticsVibrate)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*hapticsCancel)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEventDelegateInvoke)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEventDelegateGetObjectId)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEventDelegateCancel)(const uint64_t* arguments, uint64_t* results);
@@ -1330,6 +1334,11 @@ typedef struct SltBindings {
 	int32_t (*monitorInfoSetRefreshRate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*monitorInfoMonitorInfoDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*monitorInfoMonitorInfoNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*motionSensorsHasAccelerometer)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*motionSensorsHasGyroscope)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*motionSensorsSetEnabled)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*motionSensorsGetAcceleration)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*motionSensorsGetRotationRate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*nativeFieldsRead)(uint64_t target, uint64_t type, uint64_t field, int32_t kind, uint64_t* slots, int32_t slotsCount);
 	int32_t (*nativeFieldsWrite)(uint64_t target, uint64_t type, uint64_t field, int32_t kind, const uint64_t* slots, int32_t slotsCount);
 	int32_t (*nativeFieldsReadText)(uint64_t target, uint64_t type, uint64_t field, SltString* outResult);
@@ -1524,6 +1533,16 @@ typedef struct SltBindings {
 	int32_t (*passVolumeSetContents)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*passVolumeGetRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*passVolumeSetRevision)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionAnsweredEventGetName)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionAnsweredEventSetName)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionAnsweredEventGetStatus)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionAnsweredEventSetStatus)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionEventsSubscribeAnswered)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionEventsPublishAnswered)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionsGetStatus)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionsRequest)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionsPermissionAnsweredEventDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*permissionsPermissionAnsweredEventNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*pickAnswerGetTag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*pickAnswerSetTag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*pickAnswerGetObject)(const uint64_t* arguments, uint64_t* results);
@@ -2247,6 +2266,10 @@ typedef struct SltBindings {
 	int32_t (*sceneUnloadingEventSetScene)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scopedHandleResolverCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scopedTimerCreate)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*screenGetSafeArea)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*screenGetOrientation)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*screenSetOrientation)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*screenSetKeepAwake)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*screenGetWidth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*screenGetHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*screenGetFullScreenMode)(const uint64_t* arguments, uint64_t* results);
@@ -3045,6 +3068,7 @@ typedef struct SltBindings {
 	int32_t (*uiContextSetContentScale)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetContentScale)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiContextSetRootInsets)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetLayout)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetLayoutStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextResetLayoutStats)(const uint64_t* arguments, uint64_t* results);
@@ -3380,6 +3404,8 @@ typedef struct SltBindings {
 	int32_t (*uiPanelSettingsSetFontSizePx)(uint64_t self, float fontSizePx);
 	int32_t (*uiPanelSettingsGetTextColor)(uint64_t self, ::Shalltear::Color* outResult);
 	int32_t (*uiPanelSettingsSetTextColor)(uint64_t self, float textColorR, float textColorG, float textColorB, float textColorA);
+	int32_t (*uiPanelSettingsGetFitSafeArea)(uint64_t self, uint8_t* outResult);
+	int32_t (*uiPanelSettingsSetFitSafeArea)(uint64_t self, uint8_t fitSafeArea);
 	int32_t (*uiPanelSettingsResolveContentScale)(uint64_t self, int32_t screenSizePxX, int32_t screenSizePxY, float dpiScale, float* outResult);
 	int32_t (*uiPanelSettingsSlotsResolveDefaultContentScale)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiPanelSettingsSlotsGetScaleModeField)(const uint64_t* arguments, uint64_t* results);

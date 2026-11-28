@@ -1,16 +1,27 @@
 package dev.shalltear.player;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
+import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
 import android.view.Surface;
+import android.view.WindowManager;
 
 final class PlayerBridge {
 	// must match RecordKind in AndroidBridge.h
@@ -34,6 +45,21 @@ final class PlayerBridge {
 	static final int MOUSE_RELEASE = 2;
 	static final int MOUSE_SCROLL = 3;
 	static final int MOUSE_RELATIVE = 4;
+
+	// must match ScreenOrientation in Screen.h
+	static final int PORTRAIT = 0;
+	static final int PORTRAIT_UPSIDE_DOWN = 1;
+	static final int LANDSCAPE_LEFT = 2;
+	static final int LANDSCAPE_RIGHT = 3;
+
+	// must match PermissionStatus in Permissions.h
+	static final int GRANTED = 0;
+	static final int DENIED = 1;
+	static final int NOT_ASKED = 2;
+
+	static final int PERMISSION_REQUEST = 0x534c;
+	private static final String ASKED_PERMISSIONS = "dev.shalltear.permissions";
+	private static String pendingPermission;
 
 	private PlayerBridge() {
 	}
@@ -64,6 +90,10 @@ final class PlayerBridge {
 	static native void nativeTextState(String text, int selectionStart, int selectionEnd, int composingStart, int composingEnd, long stamp);
 
 	static native void nativeTextSubmit();
+
+	static native void nativeInsets(int left, int top, int right, int bottom);
+
+	static native void nativePermissionAnswered(String name, boolean granted);
 
 	static void textBegin(Activity activity, int kind, boolean multiline, String text, int selectionStart, int selectionEnd, long count) {
 		activity.runOnUiThread(() -> view(activity).beginText(kind, multiline, text, selectionStart, selectionEnd, count));
@@ -105,6 +135,153 @@ final class PlayerBridge {
 
 	static void finish(Activity activity) {
 		activity.runOnUiThread(activity::finish);
+	}
+
+	static int orientation(Activity activity) {
+		Display display = activity.getDisplay();
+		int rotation = display != null ? display.getRotation() : Surface.ROTATION_0;
+		boolean landscape = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+		boolean turned = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270;
+		if (landscape == turned) {
+			switch (rotation) {
+			case Surface.ROTATION_90:
+				return LANDSCAPE_LEFT;
+			case Surface.ROTATION_180:
+				return PORTRAIT_UPSIDE_DOWN;
+			case Surface.ROTATION_270:
+				return LANDSCAPE_RIGHT;
+			default:
+				return PORTRAIT;
+			}
+		}
+		switch (rotation) {
+		case Surface.ROTATION_90:
+			return PORTRAIT_UPSIDE_DOWN;
+		case Surface.ROTATION_180:
+			return LANDSCAPE_RIGHT;
+		case Surface.ROTATION_270:
+			return PORTRAIT;
+		default:
+			return LANDSCAPE_LEFT;
+		}
+	}
+
+	static void setOrientation(Activity activity, int orientation) {
+		int requested;
+		switch (orientation) {
+		case PORTRAIT:
+			requested = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+			break;
+		case PORTRAIT_UPSIDE_DOWN:
+			requested = ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
+			break;
+		case LANDSCAPE_LEFT:
+			requested = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+			break;
+		case LANDSCAPE_RIGHT:
+			requested = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+			break;
+		default:
+			requested = declaredRotation(activity);
+			break;
+		}
+		activity.runOnUiThread(() -> activity.setRequestedOrientation(requested));
+	}
+
+	private static int declaredRotation(Activity activity) {
+		try {
+			int declared = activity.getPackageManager().getActivityInfo(activity.getComponentName(), 0).screenOrientation;
+			switch (declared) {
+			case ActivityInfo.SCREEN_ORIENTATION_SENSOR:
+			case ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+			case ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:
+			case ActivityInfo.SCREEN_ORIENTATION_USER:
+			case ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE:
+			case ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT:
+			case ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR:
+			case ActivityInfo.SCREEN_ORIENTATION_FULL_USER:
+				return declared;
+			default:
+				return ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+			}
+		} catch (PackageManager.NameNotFoundException error) {
+			return ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+		}
+	}
+
+	static void setKeepAwake(Activity activity, boolean keepAwake) {
+		activity.runOnUiThread(() -> {
+			if (keepAwake) {
+				activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+			} else {
+				activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+			}
+		});
+	}
+
+	private static Vibrator vibrator(Activity activity) {
+		VibratorManager manager = activity.getSystemService(VibratorManager.class);
+		return manager != null ? manager.getDefaultVibrator() : null;
+	}
+
+	static boolean hasVibrator(Activity activity) {
+		Vibrator vibrator = vibrator(activity);
+		return vibrator != null && vibrator.hasVibrator();
+	}
+
+	static void vibrate(Activity activity, long milliseconds, int amplitude) {
+		Vibrator vibrator = vibrator(activity);
+		if (vibrator == null || !vibrator.hasVibrator()) {
+			return;
+		}
+		int level = vibrator.hasAmplitudeControl() ? Math.max(1, Math.min(255, amplitude)) : VibrationEffect.DEFAULT_AMPLITUDE;
+		try {
+			vibrator.vibrate(VibrationEffect.createOneShot(milliseconds, level));
+		} catch (SecurityException error) {
+			Log.w("Shalltear", "[Application] couldn't vibrate (the manifest lacks android.permission.VIBRATE)");
+		}
+	}
+
+	static void cancelVibration(Activity activity) {
+		Vibrator vibrator = vibrator(activity);
+		if (vibrator != null) {
+			vibrator.cancel();
+		}
+	}
+
+	static int permissionStatus(Activity activity, String name) {
+		if (activity.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) {
+			return GRANTED;
+		}
+		boolean asked = activity.getSharedPreferences(ASKED_PERMISSIONS, Context.MODE_PRIVATE).getBoolean(name, false);
+		return asked ? DENIED : NOT_ASKED;
+	}
+
+	static void requestPermission(Activity activity, String name) {
+		activity.getSharedPreferences(ASKED_PERMISSIONS, Context.MODE_PRIVATE).edit().putBoolean(name, true).apply();
+		activity.runOnUiThread(() -> {
+			pendingPermission = name;
+			activity.requestPermissions(new String[] {name}, PERMISSION_REQUEST);
+		});
+	}
+
+	static void answerPermissions(String[] names, int[] results) {
+		if (names.length == 0 && pendingPermission != null) {
+			nativePermissionAnswered(pendingPermission, false);
+		}
+		for (int index = 0; index < names.length && index < results.length; ++index) {
+			nativePermissionAnswered(names[index], results[index] == PackageManager.PERMISSION_GRANTED);
+		}
+		pendingPermission = null;
+	}
+
+	static boolean openURL(Activity activity, String url) {
+		try {
+			activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+			return true;
+		} catch (ActivityNotFoundException | SecurityException error) {
+			return false;
+		}
 	}
 
 	static boolean setClipboardText(Activity activity, String text) {

@@ -59,6 +59,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(font)
 		SLT_REFLECT_FIELD(fontSizePx, SLT_RANGE(1.0f, 512.0f))
 		SLT_REFLECT_FIELD(textColor)
+		SLT_REFLECT_FIELD(fitSafeArea)
 		SLT_END_REFLECT()
 
 		UIPanelSettings() = default;
@@ -81,6 +82,8 @@ namespace Shalltear {
 		Handle<FontAsset> font;
 		f32 fontSizePx = 14.0f;
 		Color textColor = Color::White();
+		// root kept inside Screen::GetSafeArea (cutouts, system bars, keyboard)
+		bool fitSafeArea = false;
 
 		// dpiScale 1.0 = 96 DPI
 		f32 ResolveContentScale(Vec2I screenSizePx, f32 dpiScale) const;

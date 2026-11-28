@@ -35,6 +35,14 @@
 			"params": [],
 			"csharp": { "member": "NativeHandle", "kind": "getter" },
 			"doc": "Handles for JNI calls (0 off Android)."
+		},
+		{
+			"id": "OpenURL",
+			"cpp": "::Shalltear::Application::OpenURL(url)",
+			"returns": "bool",
+			"params": [{ "name": "url", "type": "string" }],
+			"csharp": { "member": "OpenURL", "kind": "method" },
+			"doc": "Opens url in the system's browser or its registered app (false when none)."
 		}
 	]
 }

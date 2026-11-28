@@ -215,6 +215,22 @@
 			"csharp": { "member": "TextColor", "kind": "setter" }
 		},
 		{
+			"id": "GetFitSafeArea",
+			"cpp": "self->fitSafeArea",
+			"returns": "bool",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "FitSafeArea", "kind": "getter" },
+			"doc": "Whether a document's root is kept inside Screen.SafeArea."
+		},
+		{
+			"id": "SetFitSafeArea",
+			"cpp": "self->fitSafeArea = fitSafeArea",
+			"returns": "void",
+			"params": [{ "name": "fitSafeArea", "type": "bool" }],
+			"csharp": { "member": "FitSafeArea", "kind": "setter" }
+		},
+		{
 			"id": "ResolveContentScale",
 			"cpp": "self->ResolveContentScale(screenSizePx, dpiScale)",
 			"returns": "f32",

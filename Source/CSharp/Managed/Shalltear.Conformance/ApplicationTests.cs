@@ -41,3 +41,38 @@ static class ApplicationTests {
 		EngineEvents.Unsubscribe(memoryLow);
 	}
 }
+
+static class ServiceTests {
+	[ConformanceTest]
+	internal static void PermissionAnswersReachSubscribers() {
+		string seen = "";
+		ulong answered = PermissionEvents.SubscribeAnswered(answer => seen = answer.Name + ":" + answer.Status);
+		using PermissionAnsweredEvent payload = new();
+		payload.Name = "android.permission.CAMERA";
+		payload.Status = PermissionStatus.Denied;
+		PermissionEvents.PublishAnswered(payload);
+		EngineEvents.Unsubscribe(answered);
+		Check.Equal("android.permission.CAMERA:Denied", seen);
+		Check.Equal(PermissionStatus.Denied, Permissions.GetStatus(""));
+	}
+
+	[ConformanceTest]
+	internal static void SensorsReadZeroWhileDisabled() {
+		Check.Equal(0.0f, MotionSensors.Acceleration.Length);
+		Check.Equal(0.0f, MotionSensors.RotationRate.Length);
+		MotionSensors.SetEnabled(true);
+		MotionSensors.SetEnabled(false);
+		Check.Equal(0.0f, MotionSensors.Acceleration.Length);
+	}
+
+	[ConformanceTest]
+	internal static void ScreenServicesAnswer() {
+		RectI safe = Screen.SafeArea;
+		Check.True(safe.size.x >= 0 && safe.size.y >= 0, "safe area of negative size");
+		ScreenOrientation orientation = Screen.Orientation;
+		Check.True(orientation <= ScreenOrientation.LandscapeRight, "orientation out of range");
+		Screen.SetKeepAwake(false);
+		Haptics.Cancel();
+		Check.True(!Application.OpenURL(""), "an empty URL opened");
+	}
+}

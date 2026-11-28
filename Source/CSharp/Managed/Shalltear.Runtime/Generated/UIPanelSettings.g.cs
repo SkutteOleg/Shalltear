@@ -313,6 +313,30 @@ public unsafe partial class UIPanelSettings {
 		}
 	}
 
+	/// <summary>Whether a document's root is kept inside Screen.SafeArea.</summary>
+	public bool FitSafeArea {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("UIPanelSettings.FitSafeArea");
+			}
+			byte result;
+			int status = Bindings.table.uiPanelSettingsGetFitSafeArea(_id, &result);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIPanelSettings.FitSafeArea");
+			}
+			return result != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("UIPanelSettings.FitSafeArea");
+			}
+			int status = Bindings.table.uiPanelSettingsSetFitSafeArea(_id, value ? (byte)1 : (byte)0);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIPanelSettings.FitSafeArea");
+			}
+		}
+	}
+
 	/// <summary>Content scale for a screen of screenSizePx at dpiScale (1 = 96 DPI).</summary>
 	public float ResolveContentScale(Vec2I screenSizePx, float dpiScale) {
 		if (Bridge.OffMainThread) {
