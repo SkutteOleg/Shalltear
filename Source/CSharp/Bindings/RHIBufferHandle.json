@@ -363,7 +363,7 @@
 		{
 			"name": "RHIRenderPassDescAttachment",
 			"cpp": "::Shalltear::RHI::RenderPassDesc::Attachment",
-			"size": 36,
+			"size": 44,
 			"align": 4,
 			"fields": [
 				{ "name": "texture", "type": "RHITextureHandle", "offset": 0 },
@@ -371,7 +371,8 @@
 				{ "name": "store", "type": "RHIStoreOp", "offset": 9 },
 				{ "name": "clearColor", "type": "Color", "offset": 12 },
 				{ "name": "layer", "type": "u32", "offset": 28 },
-				{ "name": "mip", "type": "u32", "offset": 32 }
+				{ "name": "mip", "type": "u32", "offset": 32 },
+				{ "name": "resolve", "type": "RHITextureHandle", "offset": 36 }
 			]
 		},
 		{

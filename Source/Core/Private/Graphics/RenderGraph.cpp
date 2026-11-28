@@ -38,6 +38,14 @@ namespace Shalltear::GraphicsInternal {
 #define SLT_GRAPH_PASS_ZONE(site) ::Shalltear::Profiler::ScopedZone sltGraphPassZone(site)
 #endif
 
+		void RecordResolve(GraphExecution& exec, const GraphPass& pass) {
+			exec.cmd->ResolveTexture(pass.textures[0], pass.textures[1]);
+		}
+
+		bool IsTexture(const GraphResource& resource) {
+			return resource.kind == GraphResourceKind::Imported || resource.kind == GraphResourceKind::Transient;
+		}
+
 	} // anonymous namespace
 
 	RenderGraph::RenderGraph()
@@ -73,6 +81,7 @@ namespace Shalltear::GraphicsInternal {
 		_deadResources.clear();
 		_executedPasses = 0;
 		_culledPasses = 0;
+		_foldedPasses = 0;
 	}
 
 	GraphResourceId RenderGraph::Import(RHI::TextureHandle texture, bool sink, RHI::ResourceState finalState) {
@@ -154,6 +163,18 @@ namespace Shalltear::GraphicsInternal {
 		_passes.push_back(pass);
 	}
 
+	void RenderGraph::AddResolve(const char* name, u32 zoneSite, GraphResourceId source, GraphResourceId target, const PassWork& work) {
+		AddPass(name, zoneSite, &RecordResolve, work);
+		_passes.back().resolves = true;
+		Read(source, RHI::ResourceState::TransferSrc);
+		WriteWhole(target, RHI::ResourceState::TransferDst);
+	}
+
+	void RenderGraph::AllowResolveOnPass() {
+		SLT_CORE_ASSERT_MSG(!_passes.empty(), "AllowResolveOnPass before any AddPass");
+		_passes.back().resolveOnPass = true;
+	}
+
 	void RenderGraph::Read(GraphResourceId resource, RHI::ResourceState state) {
 		SLT_CORE_ASSERT_MSG(!_passes.empty(), "Read before any AddPass");
 		SLT_CORE_ASSERT_MSG(resource < _resources.size(), "Read of a resource that was never declared");
@@ -176,6 +197,115 @@ namespace Shalltear::GraphicsInternal {
 		_accesses.push_back(GraphAccess{resource, state, true});
 		++pass.accessCount;
 		++pass.liveOutputs;
+	}
+
+	void RenderGraph::WriteWhole(GraphResourceId resource, RHI::ResourceState state) {
+		Write(resource, state);
+		_accesses.back().whole = true;
+	}
+
+	void RenderGraph::FoldResolves() {
+		for (u32 resolveIndex = 0; resolveIndex < _passes.size(); ++resolveIndex) {
+			GraphPass& resolve = _passes[resolveIndex];
+			if (!resolve.resolves || resolve.liveOutputs == 0) {
+				continue;
+			}
+			const GraphResourceId source = _accesses[resolve.firstAccess].resource;
+			const GraphResourceId target = _accesses[resolve.firstAccess + 1].resource;
+			for (u32 writerIndex = resolveIndex; writerIndex-- > 0;) {
+				GraphPass& writer = _passes[writerIndex];
+				if (writer.liveOutputs == 0) {
+					continue;
+				}
+				bool drawsSource = false;
+				bool touchesSource = false;
+				bool touchesTarget = false;
+				for (u16 i = 0; i < writer.accessCount; ++i) {
+					const GraphAccess& access = _accesses[writer.firstAccess + i];
+					touchesTarget = touchesTarget || access.resource == target;
+					if (access.resource == source) {
+						touchesSource = true;
+						drawsSource = drawsSource || (access.write && access.state == RHI::ResourceState::RenderTarget);
+					}
+				}
+				if (!touchesSource && !touchesTarget) {
+					continue;
+				}
+				if (writer.resolveOnPass && drawsSource && !touchesTarget && writer.foldTarget == INVALID_GRAPH_RESOURCE) {
+					writer.foldSource = source;
+					writer.foldTarget = target;
+					resolve.folded = true;
+				}
+				break;
+			}
+		}
+	}
+
+	void RenderGraph::DeriveLoadsAndStores() {
+		auto runs = [](const GraphPass& pass) { return pass.liveOutputs > 0 && !pass.folded; };
+		for (GraphResource& resource : _resources) {
+			resource.defined = resource.kind == GraphResourceKind::Imported;
+		}
+		for (GraphPass& pass : _passes) {
+			if (!runs(pass)) {
+				continue;
+			}
+			for (u16 i = 0; i < pass.accessCount; ++i) {
+				GraphAccess& access = _accesses[pass.firstAccess + i];
+				const GraphResource& resource = _resources[access.resource];
+				access.loads = IsTexture(resource) && resource.defined && !access.whole;
+			}
+			for (u16 i = 0; i < pass.accessCount; ++i) {
+				const GraphAccess& access = _accesses[pass.firstAccess + i];
+				_resources[access.resource].defined = _resources[access.resource].defined || access.write;
+			}
+			if (pass.foldTarget != INVALID_GRAPH_RESOURCE) {
+				_resources[pass.foldTarget].defined = true;
+			}
+		}
+
+		for (u32 passIndex = 0; passIndex < _passes.size(); ++passIndex) {
+			GraphPass& pass = _passes[passIndex];
+			pass.writeMask = 0;
+			pass.storeMask = 0;
+			if (!runs(pass)) {
+				continue;
+			}
+			for (u16 i = 0; i < pass.accessCount; ++i) {
+				GraphAccess& access = _accesses[pass.firstAccess + i];
+				const GraphResource& resource = _resources[access.resource];
+				access.stores = false;
+				if (!access.write || !IsTexture(resource)) {
+					continue;
+				}
+				bool needed = resource.kind == GraphResourceKind::Imported;
+				for (u32 laterIndex = passIndex + 1; laterIndex < _passes.size(); ++laterIndex) {
+					const GraphPass& later = _passes[laterIndex];
+					if (!runs(later)) {
+						continue;
+					}
+					bool touched = false;
+					bool overwritten = true;
+					for (u16 j = 0; j < later.accessCount; ++j) {
+						const GraphAccess& next = _accesses[later.firstAccess + j];
+						if (next.resource != access.resource) {
+							continue;
+						}
+						touched = true;
+						overwritten = overwritten && next.write && next.whole;
+					}
+					if (touched) {
+						needed = !overwritten;
+						break;
+					}
+				}
+				access.stores = needed;
+				if (i < MAX_PASS_ACCESSES) {
+					pass.writeMask = static_cast<u16>(pass.writeMask | (1u << i));
+					pass.storeMask = static_cast<u16>(pass.storeMask | (needed ? 1u << i : 0u));
+				}
+			}
+		}
 	}
 
 	void RenderGraph::Compile() {
@@ -236,6 +366,8 @@ namespace Shalltear::GraphicsInternal {
 			}
 		}
 
+		FoldResolves();
+
 		_sinkLastWriter.assign(_resources.size(), -1);
 		for (u32 passIndex = 0; passIndex < _passes.size(); ++passIndex) {
 			const GraphPass& pass = _passes[passIndex];
@@ -263,6 +395,12 @@ namespace Shalltear::GraphicsInternal {
 					resource.firstPass = static_cast<i32>(passIndex);
 				}
 				resource.lastPass = static_cast<i32>(passIndex);
+			}
+			if (pass.foldTarget != INVALID_GRAPH_RESOURCE) {
+				GraphResource& target = _resources[pass.foldTarget];
+				if (target.firstPass < 0 || target.firstPass > static_cast<i32>(passIndex)) {
+					target.firstPass = static_cast<i32>(passIndex);
+				}
 			}
 		}
 
@@ -301,6 +439,8 @@ namespace Shalltear::GraphicsInternal {
 			next->texture = claimed->texture;
 		}
 
+		DeriveLoadsAndStores();
+
 		for (GraphPass& pass : _passes) {
 			if (pass.liveOutputs == 0) {
 				continue;
@@ -335,6 +475,10 @@ namespace Shalltear::GraphicsInternal {
 				pass.textures[i] = buffer ? RHI::TextureHandle{} : resource.texture;
 				pass.buffers[i] = buffer ? resource.buffer : RHI::BufferHandle{};
 			}
+			if (pass.foldTarget != INVALID_GRAPH_RESOURCE) {
+				pass.resolveSource = _resources[pass.foldSource].texture;
+				pass.resolveTarget = _resources[pass.foldTarget].texture;
+			}
 		}
 	}
 
@@ -347,7 +491,9 @@ namespace Shalltear::GraphicsInternal {
 			if (pass.liveOutputs == 0) {
 				continue;
 			}
-			{
+			if (pass.folded) {
+				++_foldedPasses;
+			} else {
 				SLT_GRAPH_PASS_ZONE(pass.zoneSite);
 				cmd.Breadcrumb(pass.name);
 				for (u16 i = 0; i < pass.accessCount; ++i) {
@@ -365,9 +511,18 @@ namespace Shalltear::GraphicsInternal {
 					}
 					cmd.TransitionTexture(pass.textures[i], access.state);
 				}
+				if (pass.resolveTarget.IsValid()) {
+					cmd.TransitionTexture(pass.resolveTarget, RHI::ResourceState::RenderTarget);
+				}
+				exec.resolveAttached = false;
 				pass.record(exec, pass);
+				if (pass.resolveTarget.IsValid() && !exec.resolveAttached) {
+					cmd.TransitionTexture(pass.resolveSource, RHI::ResourceState::TransferSrc);
+					cmd.TransitionTexture(pass.resolveTarget, RHI::ResourceState::TransferDst);
+					cmd.ResolveTexture(pass.resolveSource, pass.resolveTarget);
+				}
+				++_executedPasses;
 			}
-			++_executedPasses;
 
 			for (u16 i = 0; i < pass.accessCount; ++i) {
 				const GraphResourceId id = _accesses[pass.firstAccess + i].resource;

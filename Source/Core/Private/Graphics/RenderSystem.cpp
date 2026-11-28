@@ -84,6 +84,7 @@ namespace Shalltear {
 	using GraphicsInternal::GraphPass;
 	using GraphicsInternal::GraphResourceId;
 	using GraphicsInternal::PassWork;
+	using GraphicsInternal::SetFinalOps;
 
 	namespace GraphicsInternal {
 
@@ -2398,7 +2399,18 @@ namespace Shalltear {
 			bool drawSky = true;
 			u32 samples = 1;
 			Vec2I extent{1, 1};
+			RHI::TextureHandle resolve;
+			RHI::StoreOp colorStore = RHI::StoreOp::Store;
+			RHI::StoreOp depthStore = RHI::StoreOp::Store;
 		};
+
+		void FinalOpsInto(PassTargets& targets, const GraphPass& pass) {
+			targets.colorStore = pass.StoreOpFor(targets.color);
+			targets.depthStore = pass.StoreOpFor(targets.depth);
+			if (pass.resolveSource.IsValid() && pass.resolveSource == targets.color) {
+				targets.resolve = pass.resolveTarget;
+			}
+		}
 
 		// results valid until arena reset
 		class DrawMaterials {
@@ -4288,6 +4300,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = momentAtlas;
 			attachment.load = RHI::LoadOp::Load;
+			attachment.store = RHI::StoreOp::Store;
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			cmd.TransitionTexture(momentAtlas, RHI::ResourceState::RenderTarget);
@@ -4778,6 +4791,7 @@ namespace Shalltear {
 				RHI::RenderPassDesc::DepthAttachment depthAttachment;
 				depthAttachment.texture = target;
 				depthAttachment.load = RHI::LoadOp::Clear;
+				depthAttachment.store = RHI::StoreOp::Store;
 				depthAttachment.clearDepth = 0.0f;
 				RHI::RenderPassDesc atlasPass;
 				atlasPass.depth = &depthAttachment;
@@ -4797,6 +4811,7 @@ namespace Shalltear {
 					RHI::RenderPassDesc::DepthAttachment depthAttachment;
 					depthAttachment.texture = state.momentDepth;
 					depthAttachment.load = RHI::LoadOp::Clear;
+					depthAttachment.store = RHI::StoreOp::Store;
 					depthAttachment.clearDepth = 0.0f;
 					RHI::RenderPassDesc samplesPass;
 					samplesPass.depth = &depthAttachment;
@@ -4831,8 +4846,8 @@ namespace Shalltear {
 
 		u32 RecordDepthNormalsPass(RHI::CommandList& cmd, LinearAllocator& arena,
 								   const Mat4& view, const Mat4& projection, const Vec3& cameraPosition,
-								   RHI::TextureHandle normals, RHI::TextureHandle depth, Vec2I extent,
-								   u32& outTriangles, std::span<const u64> onlyScenes = {},
+								   RHI::TextureHandle normals, RHI::TextureHandle depth, Vec2I extent, RHI::StoreOp normalsStore,
+								   RHI::StoreOp depthStore, u32& outTriangles, std::span<const u64> onlyScenes = {},
 								   SceneKind kind = SceneKind::World, std::span<const u32> procedural = {},
 								   u32 renderingLayerMask = ~0u) {
 			RenderState& state = *_state;
@@ -4845,10 +4860,12 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment normalAttachment;
 			normalAttachment.texture = normals;
 			normalAttachment.load = RHI::LoadOp::Clear;
+			normalAttachment.store = normalsStore;
 			normalAttachment.clearColor = Color(0.5f, 0.5f, 1.0f, 1.0f);
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = depth;
 			depthAttachment.load = RHI::LoadOp::Clear;
+			depthAttachment.store = depthStore;
 			depthAttachment.clearDepth = 0.0f;
 
 			RHI::RenderPassDesc desc;
@@ -4914,7 +4931,8 @@ namespace Shalltear {
 		}
 
 		u32 RecordOutlineMask(RHI::CommandList& cmd, LinearAllocator& arena, const RenderState::PendingView& pending,
-							  RHI::TextureHandle mask, RHI::TextureHandle depth, Vec2I extent, u32& outTriangles) {
+							  RHI::TextureHandle mask, RHI::TextureHandle depth, Vec2I extent, RHI::StoreOp maskStore, RHI::StoreOp depthStore,
+							  u32& outTriangles) {
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
 			const Mat4 viewProjection = pending.projection * pending.view;
@@ -4926,10 +4944,12 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment maskAttachment;
 			maskAttachment.texture = mask;
 			maskAttachment.load = RHI::LoadOp::Clear;
+			maskAttachment.store = maskStore;
 			maskAttachment.clearColor = Color(0.0f, 0.0f, 0.0f, 0.0f);
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = depth;
 			depthAttachment.load = RHI::LoadOp::Clear;
+			depthAttachment.store = depthStore;
 			depthAttachment.clearDepth = 0.0f;
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&maskAttachment, 1};
@@ -5140,7 +5160,8 @@ namespace Shalltear {
 
 		// each draw writes its extraction idx + 1
 		u32 RecordPick(RHI::CommandList& cmd, LinearAllocator& arena, const RenderState::PendingView& pending, RHI::TextureHandle target,
-					   RHI::TextureHandle depth, Vec2I pixel, Vec2I extent, Vector<Handle<SceneObject>>& objects, u32& outTriangles) {
+					   RHI::TextureHandle depth, RHI::StoreOp valueStore, RHI::StoreOp depthStore, Vec2I pixel, Vec2I extent,
+					   Vector<Handle<SceneObject>>& objects, u32& outTriangles) {
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
 			objects.clear();
@@ -5154,10 +5175,12 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment valueAttachment;
 			valueAttachment.texture = target;
 			valueAttachment.load = RHI::LoadOp::Clear;
+			valueAttachment.store = valueStore;
 			valueAttachment.clearColor = Color(0.0f, 0.0f, 0.0f, 0.0f);
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = depth;
 			depthAttachment.load = RHI::LoadOp::Clear;
+			depthAttachment.store = depthStore;
 			depthAttachment.clearDepth = 0.0f;
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&valueAttachment, 1};
@@ -5217,7 +5240,7 @@ namespace Shalltear {
 
 		u32 RecordPrepassItemsOverCopy(RHI::CommandList& cmd, const Mat4& view, const Mat4& projection, const Vec3& cameraPosition,
 									   RHI::TextureHandle kept, RHI::TextureHandle depth, RHI::TextureHandle normals, Vec2I extent,
-									   std::span<const u32> procedural) {
+									   RHI::StoreOp normalsStore, RHI::StoreOp depthStore, std::span<const u32> procedural) {
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
 			ShaderAsset* copy = state.depthCopyShader.Get();
@@ -5228,6 +5251,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::DepthAttachment copyAttachment;
 			copyAttachment.texture = depth;
 			copyAttachment.load = RHI::LoadOp::Clear;
+			copyAttachment.store = RHI::StoreOp::Store;
 			copyAttachment.clearDepth = 0.0f;
 			RHI::RenderPassDesc copyPass;
 			copyPass.depth = &copyAttachment;
@@ -5242,9 +5266,11 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment normalAttachment;
 			normalAttachment.texture = normals;
 			normalAttachment.load = RHI::LoadOp::Load;
+			normalAttachment.store = normalsStore;
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = depth;
 			depthAttachment.load = RHI::LoadOp::Load;
+			depthAttachment.store = depthStore;
 			RHI::RenderPassDesc itemPass;
 			if (normals.IsValid()) {
 				itemPass.colorAttachments = {&normalAttachment, 1};
@@ -5349,7 +5375,7 @@ namespace Shalltear {
 
 		// states set by caller
 		u32 RecordSceneColorCopy(RHI::CommandList& cmd, RHI::Device& device, RHI::TextureHandle source, RHI::TextureHandle destination,
-								 bool resolve) {
+								 bool resolve, RHI::StoreOp store) {
 			if (resolve) {
 				cmd.ResolveTexture(source, destination);
 				return 0;
@@ -5362,6 +5388,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = destination;
 			attachment.load = RHI::LoadOp::DontCare;
+			attachment.store = store;
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			cmd.BeginRenderPass(desc);
@@ -5656,16 +5683,22 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment colorAttachment;
 			colorAttachment.texture = targets.color;
 			colorAttachment.load = targets.clear ? RHI::LoadOp::Clear : RHI::LoadOp::Load;
+			colorAttachment.store = RHI::StoreOp::Store;
 			colorAttachment.clearColor = clearColor;
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = targets.depth;
 			depthAttachment.load = targets.clear ? RHI::LoadOp::Clear : RHI::LoadOp::Load;
+			depthAttachment.store = RHI::StoreOp::Store;
 			depthAttachment.clearDepth = 0.0f;
+			auto finalOps = [&] {
+				colorAttachment.store = targets.colorStore;
+				colorAttachment.resolve = targets.resolve;
+				depthAttachment.store = targets.depthStore;
+			};
 
 			RHI::RenderPassDesc pass;
 			pass.colorAttachments = {&colorAttachment, 1};
 			pass.depth = &depthAttachment;
-			cmd.BeginRenderPass(pass);
 
 			u32 drawCalls = 0;
 			RHI::PipelineHandle boundPipeline{};
@@ -5764,6 +5797,18 @@ namespace Shalltear {
 					break;
 				}
 			}
+			u32 firstBlendedProcedural = 0;
+			while (firstBlendedProcedural < proceduralDrawCount && !proceduralDraws[firstBlendedProcedural].alpha) {
+				++firstBlendedProcedural;
+			}
+			const bool copiesColor = reads.copiesColor && reads.color.IsValid() &&
+									 TransparentReadsColor(drawList, firstBlended, shadedDrawCount, proceduralDraws, firstBlendedProcedural,
+														   proceduralDrawCount);
+			SLT_CORE_ASSERT_MSG(!copiesColor || !targets.resolve.IsValid(), "a resolve folded into a scene pass copying its color");
+			if (!copiesColor) {
+				finalOps();
+			}
+			cmd.BeginRenderPass(pass);
 			for (u32 i = 0; i < firstBlended;) {
 				i += drawShaded(i, firstBlended, [](const DrawEntry&) { return true; });
 			}
@@ -5812,17 +5857,17 @@ namespace Shalltear {
 				}
 			}
 
-			if (reads.copiesColor && reads.color.IsValid() &&
-				TransparentReadsColor(drawList, firstBlended, shadedDrawCount, proceduralDraws, nextProcedural, proceduralDrawCount)) {
+			if (copiesColor) {
 				cmd.EndRenderPass();
 				const bool resolve = targets.samples > 1;
 				cmd.TransitionTexture(targets.color, resolve ? RHI::ResourceState::TransferSrc : RHI::ResourceState::ShaderResource);
 				cmd.TransitionTexture(reads.color, resolve ? RHI::ResourceState::TransferDst : RHI::ResourceState::RenderTarget);
-				drawCalls += RecordSceneColorCopy(cmd, device, targets.color, reads.color, resolve);
+				drawCalls += RecordSceneColorCopy(cmd, device, targets.color, reads.color, resolve, RHI::StoreOp::Store);
 				cmd.TransitionTexture(reads.color, RHI::ResourceState::ShaderResource);
 				cmd.TransitionTexture(targets.color, RHI::ResourceState::RenderTarget);
 				colorAttachment.load = RHI::LoadOp::Load;
 				depthAttachment.load = RHI::LoadOp::Load;
+				finalOps();
 				cmd.BeginRenderPass(pass);
 				boundPipeline = RHI::PipelineHandle{};
 				boundMaterial = ~0ull;
@@ -5903,9 +5948,12 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment colorAttachment;
 			colorAttachment.texture = targets.color;
 			colorAttachment.load = RHI::LoadOp::Load;
+			colorAttachment.store = targets.colorStore;
+			colorAttachment.resolve = targets.resolve;
 			RHI::RenderPassDesc::DepthAttachment depthAttachment;
 			depthAttachment.texture = targets.depth;
 			depthAttachment.load = RHI::LoadOp::Load;
+			depthAttachment.store = targets.depthStore;
 
 			RHI::RenderPassDesc pass;
 			pass.colorAttachments = {&colorAttachment, 1};
@@ -5959,6 +6007,7 @@ namespace Shalltear {
 			attachment.texture = pass.textures[Result];
 			attachment.load = RHI::LoadOp::Clear;
 			attachment.clearColor = Color::Black();
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -6108,6 +6157,7 @@ namespace Shalltear {
 			if (targetIt != state.viewTargets.end()) {
 				targets.extent = state.ViewRenderSize(pending, targetIt->second.size);
 			}
+			FinalOpsInto(targets, pass);
 			exec.drawCalls += RecordScenePass(*exec.cmd, *state.extractionArena, pending.view, pending.projection,
 											  pending.cameraPosition, pending.clearColor, targets, exec.triangles,
 											  {state.viewScenes.data() + pending.firstScene, pending.sceneCount},
@@ -6115,6 +6165,7 @@ namespace Shalltear {
 											  pending.cullingMask, nullptr, ScenePassOcclusion(pass), &pending.viewAllocation,
 											  {state.proceduralVisible.data() + pending.firstProcedural, pending.proceduralCount},
 											  ScenePassReadsOf(pass, pending.sceneReads), !pending.radianceCapture);
+			exec.resolveAttached = targets.resolve.IsValid();
 		}
 
 		struct RowTextureSlots {
@@ -6377,7 +6428,8 @@ namespace Shalltear {
 			exec.drawCalls += RecordDepthNormalsPass(
 				*exec.cmd, *state.extractionArena, pending.view, pending.projection, pending.cameraPosition,
 				hasNormals ? pass.textures[0] : RHI::TextureHandle{}, pass.textures[hasNormals ? 1 : 0],
-				state.ViewRenderSize(pending, targetIt->second.size), exec.triangles,
+				state.ViewRenderSize(pending, targetIt->second.size), hasNormals ? pass.StoreOpFor(pass.textures[0]) : RHI::StoreOp::DontCare,
+				pass.StoreOpFor(pass.textures[hasNormals ? 1 : 0]), exec.triangles,
 				{state.viewScenes.data() + pending.firstScene, pending.sceneCount}, pending.kind,
 				pass.work.produced ? std::span<const u32>{state.proceduralVisible.data() + pending.firstProcedural, pending.proceduralCount}
 								   : std::span<const u32>{},
@@ -6398,6 +6450,7 @@ namespace Shalltear {
 			exec.drawCalls += RecordPrepassItemsOverCopy(
 				*exec.cmd, pending.view, pending.projection, pending.cameraPosition, pass.textures[Kept], pass.textures[Depth],
 				pass.work.flag ? pass.textures[Normals] : RHI::TextureHandle{}, state.ViewRenderSize(pending, targetIt->second.size),
+				pass.work.flag ? pass.StoreOpFor(pass.textures[Normals]) : RHI::StoreOp::DontCare, pass.StoreOpFor(pass.textures[Depth]),
 				{state.proceduralVisible.data() + pending.firstProcedural, pending.proceduralCount});
 		}
 
@@ -6422,8 +6475,9 @@ namespace Shalltear {
 			exec.drawCalls += RecordDepthNormalsPass(
 				*exec.cmd, *state.extractionArena, cameraWorld.Inverse(), camera->BuildProjection(aspect),
 				cameraOwner->GetWorldPosition(),
-				hasNormals ? pass.textures[0] : RHI::TextureHandle{}, pass.textures[hasNormals ? 1 : 0],
-				renderSize, exec.triangles, {}, SceneKind::World,
+				hasNormals ? pass.textures[0] : RHI::TextureHandle{}, pass.textures[hasNormals ? 1 : 0], renderSize,
+				hasNormals ? pass.StoreOpFor(pass.textures[0]) : RHI::StoreOp::DontCare, pass.StoreOpFor(pass.textures[hasNormals ? 1 : 0]),
+				exec.triangles, {}, SceneKind::World,
 				pass.work.produced ? std::span<const u32>{state.proceduralVisible.data() + cameraWork.firstProcedural, cameraWork.proceduralCount}
 								   : std::span<const u32>{},
 				camera->GetCullingMask());
@@ -6447,6 +6501,7 @@ namespace Shalltear {
 			exec.drawCalls += RecordPrepassItemsOverCopy(
 				*exec.cmd, cameraOwner->GetWorldMatrix().Inverse(), camera->BuildProjection(aspect), cameraOwner->GetWorldPosition(),
 				pass.textures[Kept], pass.textures[Depth], pass.work.flag ? pass.textures[Normals] : RHI::TextureHandle{}, renderSize,
+				pass.work.flag ? pass.StoreOpFor(pass.textures[Normals]) : RHI::StoreOp::DontCare, pass.StoreOpFor(pass.textures[Depth]),
 				{state.proceduralVisible.data() + cameraWork.firstProcedural, cameraWork.proceduralCount});
 		}
 
@@ -6524,14 +6579,18 @@ namespace Shalltear {
 			targets.depth = pass.textures[Depth];
 			targets.clear = false;
 			targets.samples = state.msaaSamples;
-			exec.drawCalls += RecordDebugLinePass(*exec.cmd, pending.projection * pending.view,
-												  {state.viewLines.data() + first, count}, targets, !overlay);
+			FinalOpsInto(targets, pass);
+			const u32 drawn = RecordDebugLinePass(*exec.cmd, pending.projection * pending.view, {state.viewLines.data() + first, count}, targets,
+												  !overlay);
+			exec.drawCalls += drawn;
+			exec.resolveAttached = drawn > 0 && targets.resolve.IsValid();
 		}
 
 		void PassRecordSceneColorCopy(GraphExecution& exec, const GraphPass& pass) {
 			enum : u32 { Source = 0,
 						 Destination = 1 };
-			exec.drawCalls += RecordSceneColorCopy(*exec.cmd, *exec.device, pass.textures[Source], pass.textures[Destination], pass.work.flag);
+			exec.drawCalls += RecordSceneColorCopy(*exec.cmd, *exec.device, pass.textures[Source], pass.textures[Destination], pass.work.flag,
+												   pass.StoreOpFor(pass.textures[Destination]));
 		}
 
 		GraphResourceId DeclareSceneColorCopy(GraphicsInternal::RenderGraph& graph, const char* name, u32 zoneSite, PassWork work,
@@ -6547,7 +6606,7 @@ namespace Shalltear {
 			work.flag = resolve;
 			graph.AddPass(name, zoneSite, &PassRecordSceneColorCopy, work);
 			graph.Read(sceneTarget, resolve ? RHI::ResourceState::TransferSrc : RHI::ResourceState::ShaderResource);
-			graph.Write(copy, resolve ? RHI::ResourceState::TransferDst : RHI::ResourceState::RenderTarget);
+			graph.WriteWhole(copy, resolve ? RHI::ResourceState::TransferDst : RHI::ResourceState::RenderTarget);
 			return copy;
 		}
 
@@ -6581,6 +6640,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = pass.textures[Destination];
 			attachment.load = RHI::LoadOp::DontCare;
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -6625,7 +6685,8 @@ namespace Shalltear {
 				return;
 			}
 			exec.drawCalls += RecordOutlineMask(*exec.cmd, *state.extractionArena, pending, pass.textures[Mask], pass.textures[Depth],
-												state.ViewRenderSize(pending, targetIt->second.size), exec.triangles);
+												state.ViewRenderSize(pending, targetIt->second.size), pass.StoreOpFor(pass.textures[Mask]),
+												pass.StoreOpFor(pass.textures[Depth]), exec.triangles);
 		}
 
 		void PassRecordViewPick(GraphExecution& exec, const GraphPass& pass) {
@@ -6645,8 +6706,9 @@ namespace Shalltear {
 			}
 			const Vec2I pixel(Math::Clamp(pending.pick.pixel.x * extent.x / size.x, 0, extent.x - 1),
 							  Math::Clamp(pending.pick.pixel.y * extent.y / size.y, 0, extent.y - 1));
-			exec.drawCalls += RecordPick(*exec.cmd, *state.extractionArena, pending, pass.textures[Target], pass.textures[Depth], pixel,
-										 extent, state.pickSlots[pending.pickSlot].objects, exec.triangles);
+			exec.drawCalls += RecordPick(*exec.cmd, *state.extractionArena, pending, pass.textures[Target], pass.textures[Depth],
+										 pass.StoreOpFor(pass.textures[Target]), pass.StoreOpFor(pass.textures[Depth]), pixel, extent,
+										 state.pickSlots[pending.pickSlot].objects, exec.triangles);
 		}
 
 		void PassRecordViewPickCopy(GraphExecution& exec, const GraphPass& pass) {
@@ -6684,6 +6746,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = pass.textures[Destination];
 			attachment.load = RHI::LoadOp::Load;
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -6738,6 +6801,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = pass.textures[Destination];
 			attachment.load = RHI::LoadOp::Load;
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -6770,12 +6834,6 @@ namespace Shalltear {
 			exec.cmd->EndRenderPass();
 		}
 
-		void PassRecordResolve(GraphExecution& exec, const GraphPass& pass) {
-			enum : u32 { Source = 0,
-						 Destination = 1 };
-			exec.cmd->ResolveTexture(pass.textures[Source], pass.textures[Destination]);
-		}
-
 		void PassRecordPresent(GraphExecution& exec, const GraphPass& pass, RHI::PipelineHandle pipeline, TonemapCurve curve) {
 			enum : u32 { Source = 0,
 						 Destination = 1 };
@@ -6783,6 +6841,7 @@ namespace Shalltear {
 			RHI::RenderPassDesc::Attachment attachment;
 			attachment.texture = pass.textures[Destination];
 			attachment.load = RHI::LoadOp::DontCare;
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -6923,6 +6982,7 @@ namespace Shalltear {
 			targets.drawSky = pass.work.flag && camera->GetBackgroundType() == BackgroundType::Sky;
 			targets.samples = state.msaaSamples;
 			targets.extent = renderSize;
+			FinalOpsInto(targets, pass);
 			Mat4 cameraWorld = cameraOwner->GetWorldMatrix();
 			const ViewRecordScope viewScope(cameraWork);
 			exec.drawCalls += RecordScenePass(*exec.cmd, *state.extractionArena, cameraWorld.Inverse(),
@@ -6932,6 +6992,7 @@ namespace Shalltear {
 											  camera->GetCullingMask(), nullptr, ScenePassOcclusion(pass), nullptr,
 											  {state.proceduralVisible.data() + cameraWork.firstProcedural, cameraWork.proceduralCount},
 											  ScenePassReadsOf(pass, cameraWork.sceneReads));
+			exec.resolveAttached = targets.resolve.IsValid();
 		}
 
 		void PassRecordCameraComposite(GraphExecution& exec, const GraphPass& pass) {
@@ -6946,6 +7007,7 @@ namespace Shalltear {
 				depth.texture = pass.textures[Depth];
 				depth.load = RHI::LoadOp::Clear;
 				depth.clearDepth = 0.0f;
+				SetFinalOps(pass, depth);
 				RHI::RenderPassDesc clearDesc;
 				clearDesc.depth = &depth;
 				exec.cmd->BeginRenderPass(clearDesc);
@@ -6955,6 +7017,7 @@ namespace Shalltear {
 			attachment.texture = pass.textures[Destination];
 			attachment.load = firstOnChain ? RHI::LoadOp::Clear : RHI::LoadOp::Load;
 			attachment.clearColor = Color::Black();
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -7014,6 +7077,7 @@ namespace Shalltear {
 			attachment.texture = pass.textures[Backbuffer];
 			attachment.load = RHI::LoadOp::Clear;
 			attachment.clearColor = Color::Black();
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -7087,6 +7151,7 @@ namespace Shalltear {
 			attachment.texture = pass.textures[Backbuffer];
 			attachment.load = RHI::LoadOp::Clear;
 			attachment.clearColor = Color::Black();
+			SetFinalOps(exec, pass, attachment);
 			RHI::RenderPassDesc desc;
 			desc.colorAttachments = {&attachment, 1};
 			exec.cmd->BeginRenderPass(desc);
@@ -7516,9 +7581,9 @@ namespace Shalltear {
 			work.produced = images.items;
 			graph.AddPass(name, site, record, work);
 			if (hasNormals) {
-				graph.Write(normals, RHI::ResourceState::RenderTarget);
+				graph.WriteWhole(normals, RHI::ResourceState::RenderTarget);
 			}
-			graph.Write(images.target, RHI::ResourceState::DepthWrite);
+			graph.WriteWhole(images.target, RHI::ResourceState::DepthWrite);
 			graph.Read(skin, RHI::ResourceState::ShaderResource);
 			if (images.items) {
 				DeclareProceduralReads(state, graph, procedural);
@@ -7527,7 +7592,7 @@ namespace Shalltear {
 				work.produced = false;
 				graph.AddPass(itemsName, itemsSite, recordItems, work);
 				graph.Read(images.target, RHI::ResourceState::ShaderResource);
-				graph.Write(images.read, RHI::ResourceState::DepthWrite);
+				graph.WriteWhole(images.read, RHI::ResourceState::DepthWrite);
 				if (hasNormals) {
 					graph.Write(normals, RHI::ResourceState::RenderTarget);
 				}
@@ -7775,11 +7840,11 @@ namespace Shalltear {
 					const GraphResourceId chain = graph.Import(capture->chain, true, RHI::ResourceState::ShaderResource);
 					const GraphResourceId irradiance = graph.CreateVirtual(true);
 					graph.AddPass("Render.Sky.Capture", skyCaptureSite, &PassRecordSkyCapture, work);
-					graph.Write(source, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(source, RHI::ResourceState::RenderTarget);
 					graph.Write(irradiance, RHI::ResourceState::Undefined);
 					graph.AddPass("Render.Sky.Prefilter", skyPrefilterSite, &PassRecordSkyPrefilter, work);
 					graph.Read(source, RHI::ResourceState::ShaderResource);
-					graph.Write(chain, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(chain, RHI::ResourceState::RenderTarget);
 				}
 			}
 		}
@@ -7821,6 +7886,7 @@ namespace Shalltear {
 				attachment.texture = pass.textures[0];
 				attachment.layer = face;
 				attachment.load = RHI::LoadOp::DontCare;
+				attachment.store = pass.StoreOpFor(attachment.texture);
 				RHI::RenderPassDesc desc;
 				desc.colorAttachments = {&attachment, 1};
 				cmd.BeginRenderPass(desc);
@@ -7900,6 +7966,7 @@ namespace Shalltear {
 					attachment.layer = face;
 					attachment.mip = level;
 					attachment.load = RHI::LoadOp::DontCare;
+					attachment.store = pass.StoreOpFor(attachment.texture);
 					RHI::RenderPassDesc desc;
 					desc.colorAttachments = {&attachment, 1};
 					cmd.BeginRenderPass(desc);
@@ -8111,8 +8178,16 @@ namespace Shalltear {
 				flushCameraRowsBefore(RowSortKey(PassPoint::Opaque, FrameStagePosition::Normal));
 				work.produced = productions.ambientOcclusion != GraphicsInternal::INVALID_GRAPH_RESOURCE;
 				graph.AddPass("Render.Window.Scene", windowSceneSite, &PassRecordWindowScene, work);
-				graph.Write(cameraTarget, RHI::ResourceState::RenderTarget);
-				graph.Write(cameraDepth, RHI::ResourceState::DepthWrite);
+				if (clearsTarget) {
+					graph.WriteWhole(cameraTarget, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(cameraDepth, RHI::ResourceState::DepthWrite);
+				} else {
+					graph.Write(cameraTarget, RHI::ResourceState::RenderTarget);
+					graph.Write(cameraDepth, RHI::ResourceState::DepthWrite);
+				}
+				if (!HasFlag(sceneReads, PassRequests::SceneColor)) {
+					graph.AllowResolveOnPass();
+				}
 				graph.Read(worldSkin, RHI::ResourceState::ShaderResource);
 				graph.Read(windowShadowAtlas, RHI::ResourceState::ShaderResource);
 				graph.Read(windowPunctualAtlas, RHI::ResourceState::ShaderResource);
@@ -8135,16 +8210,15 @@ namespace Shalltear {
 
 				if (cameraRows.composited) {
 					if (state.msaaSamples > 1) {
-						graph.AddPass("Render.Window.CameraResolve", cameraResolveSite, &PassRecordResolve, work);
-						graph.Read(cameraTarget, RHI::ResourceState::TransferSrc);
-						graph.Write(cameraColor, RHI::ResourceState::TransferDst);
+						graph.AddResolve("Render.Window.CameraResolve", cameraResolveSite, cameraTarget, cameraColor, work);
 					}
 					work.flag = !chainWritten;
 					graph.AddPass("Render.Window.Composite", compositeSite, &PassRecordCameraComposite, work);
+					graph.AllowResolveOnPass();
 					graph.Read(cameraColor, RHI::ResourceState::ShaderResource);
 					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
 					if (work.flag) {
-						graph.Write(sceneDepth, RHI::ResourceState::DepthWrite);
+						graph.WriteWhole(sceneDepth, RHI::ResourceState::DepthWrite);
 					}
 				}
 				chainWritten = true;
@@ -8204,7 +8278,7 @@ namespace Shalltear {
 					coldWork.key = id;
 					SLT_GRAPH_SITE(coldSite, "Render.View.Cold");
 					graph.AddPass("Render.View.Cold", coldSite, &PassRecordViewCold, coldWork);
-					graph.Write(result, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(result, RHI::ResourceState::RenderTarget);
 				}
 			}
 
@@ -8410,8 +8484,11 @@ namespace Shalltear {
 				SLT_GRAPH_SITE(viewSceneSite, "Render.View.Scene");
 				viewWork.produced = productions.ambientOcclusion != GraphicsInternal::INVALID_GRAPH_RESOURCE;
 				graph.AddPass("Render.View.Scene", viewSceneSite, &PassRecordViewScene, viewWork);
-				graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
-				graph.Write(depth, RHI::ResourceState::DepthWrite);
+				if (!HasFlag(sceneReads, PassRequests::SceneColor)) {
+					graph.AllowResolveOnPass();
+				}
+				graph.WriteWhole(sceneTarget, RHI::ResourceState::RenderTarget);
+				graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
 				graph.Read(skin, RHI::ResourceState::ShaderResource);
 				graph.Read(shadowAtlas, RHI::ResourceState::ShaderResource);
 				graph.Read(punctualAtlas, RHI::ResourceState::ShaderResource);
@@ -8436,9 +8513,10 @@ namespace Shalltear {
 					SLT_GRAPH_SITE(viewDebugSite, "Render.View.DebugView");
 					viewWork.subIndex = static_cast<u32>(pending.debugView);
 					graph.AddPass("Render.View.DebugView", viewDebugSite, &PassRecordDebugView, viewWork);
+					graph.AllowResolveOnPass();
 					graph.Read(HasFlag(debugRequests, PassRequests::SceneNormals) ? prepassNormals : prepassDepth,
 							   RHI::ResourceState::ShaderResource);
-					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(sceneTarget, RHI::ResourceState::RenderTarget);
 					viewWork.subIndex = 0;
 				}
 
@@ -8460,12 +8538,13 @@ namespace Shalltear {
 
 					SLT_GRAPH_SITE(viewOutlineMaskSite, "Render.View.OutlineMask");
 					graph.AddPass("Render.View.OutlineMask", viewOutlineMaskSite, &PassRecordViewOutlineMask, viewWork);
-					graph.Write(outlineMask, RHI::ResourceState::RenderTarget);
-					graph.Write(outlineDepth, RHI::ResourceState::DepthWrite);
+					graph.WriteWhole(outlineMask, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(outlineDepth, RHI::ResourceState::DepthWrite);
 					graph.Read(skin, RHI::ResourceState::ShaderResource);
 					DeclareProceduralReads(state, graph, procedural);
 					SLT_GRAPH_SITE(viewOutlineSite, "Render.View.Outline");
 					graph.AddPass("Render.View.Outline", viewOutlineSite, &PassRecordViewOutline, viewWork);
+					graph.AllowResolveOnPass();
 					graph.Read(outlineMask, RHI::ResourceState::ShaderResource);
 					graph.Read(outlineDepth, RHI::ResourceState::ShaderResource);
 					graph.Read(prepassDepth, RHI::ResourceState::ShaderResource);
@@ -8475,6 +8554,7 @@ namespace Shalltear {
 				SLT_GRAPH_SITE(viewLineSite, "Render.View.Lines");
 				if (pending.lineCount > 0) {
 					graph.AddPass("Render.View.Lines", viewLineSite, &PassRecordViewLines, viewWork);
+					graph.AllowResolveOnPass();
 					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
 					graph.Write(depth, RHI::ResourceState::DepthWrite);
 				}
@@ -8482,6 +8562,7 @@ namespace Shalltear {
 				if (pending.overlayLineCount > 0) {
 					viewWork.flag = true;
 					graph.AddPass("Render.View.OverlayLines", viewOverlayLineSite, &PassRecordViewLines, viewWork);
+					graph.AllowResolveOnPass();
 					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
 					graph.Write(depth, RHI::ResourceState::DepthWrite);
 					viewWork.flag = false;
@@ -8492,6 +8573,7 @@ namespace Shalltear {
 				if (pending.debugOverlay != DebugOverlay::None && EnsureDebugOverlayShader()) {
 					SLT_GRAPH_SITE(viewOverlaySite, "Render.View.DebugOverlay");
 					graph.AddPass("Render.View.DebugOverlay", viewOverlaySite, &PassRecordDebugOverlay, viewWork);
+					graph.AllowResolveOnPass();
 					graph.Read(pending.debugOverlay == DebugOverlay::PunctualAtlas ? punctualAtlas : shadowAtlas,
 							   RHI::ResourceState::ShaderResource);
 					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
@@ -8515,8 +8597,8 @@ namespace Shalltear {
 						const GraphResourceId pickDepth = graph.CreateTransient(pickDepthDesc);
 						SLT_GRAPH_SITE(viewPickSite, "Render.View.Pick");
 						graph.AddPass("Render.View.Pick", viewPickSite, &PassRecordViewPick, viewWork);
-						graph.Write(pickTarget, RHI::ResourceState::RenderTarget);
-						graph.Write(pickDepth, RHI::ResourceState::DepthWrite);
+						graph.WriteWhole(pickTarget, RHI::ResourceState::RenderTarget);
+						graph.WriteWhole(pickDepth, RHI::ResourceState::DepthWrite);
 						graph.Read(skin, RHI::ResourceState::ShaderResource);
 						DeclareProceduralReads(state, graph, procedural);
 						const GraphResourceId pickSink = graph.CreateVirtual(true);
@@ -8529,9 +8611,7 @@ namespace Shalltear {
 
 				if (multisampled) {
 					SLT_GRAPH_SITE(viewResolveSite, "Render.View.Resolve");
-					graph.AddPass("Render.View.Resolve", viewResolveSite, &PassRecordResolve, viewWork);
-					graph.Read(sceneTarget, RHI::ResourceState::TransferSrc);
-					graph.Write(hdrColor, RHI::ResourceState::TransferDst);
+					graph.AddResolve("Render.View.Resolve", viewResolveSite, sceneTarget, hdrColor, viewWork);
 				}
 
 				RHI::PipelineHandle presentPipeline = GetOrCreatePipeline(presentShader, RHI::Format::RGBA8Unorm, RHI::Format::Unknown);
@@ -8539,7 +8619,7 @@ namespace Shalltear {
 					SLT_GRAPH_SITE(viewPresentSite, "Render.View.Present");
 					graph.AddPass("Render.View.Present", viewPresentSite, &PassRecordViewPresent, viewWork);
 					graph.Read(hdrColor, RHI::ResourceState::ShaderResource);
-					graph.Write(result, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(result, RHI::ResourceState::RenderTarget);
 				}
 			}
 
@@ -8563,7 +8643,7 @@ namespace Shalltear {
 				if (targetWork.cameras.empty()) {
 					SLT_GRAPH_SITE(targetClearSite, "Render.View.Cold");
 					graph.AddPass("Render.View.Cold", targetClearSite, &PassRecordViewCold, work);
-					graph.Write(result, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(result, RHI::ResourceState::RenderTarget);
 					continue;
 				}
 
@@ -8578,14 +8658,12 @@ namespace Shalltear {
 
 				if (state.msaaSamples > 1) {
 					SLT_GRAPH_SITE(targetResolveSite, "Render.Window.Resolve");
-					graph.AddPass("Render.Window.Resolve", targetResolveSite, &PassRecordResolve, work);
-					graph.Read(sceneTarget, RHI::ResourceState::TransferSrc);
-					graph.Write(hdrColor, RHI::ResourceState::TransferDst);
+					graph.AddResolve("Render.Window.Resolve", targetResolveSite, sceneTarget, hdrColor, work);
 				}
 				SLT_GRAPH_SITE(targetPresentSite, "Render.Window.TargetPresent");
 				graph.AddPass("Render.Window.TargetPresent", targetPresentSite, &PassRecordTargetPresent, work);
 				graph.Read(hdrColor, RHI::ResourceState::ShaderResource);
-				graph.Write(result, RHI::ResourceState::RenderTarget);
+				graph.WriteWhole(result, RHI::ResourceState::RenderTarget);
 				DeclareFrameCaptures(state, graph, {}, targetWork.target, result, work);
 			}
 
@@ -8699,9 +8777,7 @@ namespace Shalltear {
 
 					if (state.msaaSamples > 1) {
 						SLT_GRAPH_SITE(windowResolveSite, "Render.Window.Resolve");
-						graph.AddPass("Render.Window.Resolve", windowResolveSite, &PassRecordResolve, work);
-						graph.Read(sceneTarget, RHI::ResourceState::TransferSrc);
-						graph.Write(sceneColor, RHI::ResourceState::TransferDst);
+						graph.AddResolve("Render.Window.Resolve", windowResolveSite, sceneTarget, sceneColor, work);
 					}
 
 					RHI::PipelineHandle presentPipeline = GetOrCreatePipeline(presentShader, context.swapChain->GetFormat(), RHI::Format::Unknown);
@@ -8709,13 +8785,13 @@ namespace Shalltear {
 						SLT_GRAPH_SITE(windowPresentSite, "Render.Window.Present");
 						graph.AddPass("Render.Window.Present", windowPresentSite, &PassRecordWindowPresent, work);
 						graph.Read(sceneColor, RHI::ResourceState::ShaderResource);
-						graph.Write(frameId, RHI::ResourceState::RenderTarget);
+						graph.WriteWhole(frameId, RHI::ResourceState::RenderTarget);
 						backbufferReady = true;
 					}
 				} else {
 					SLT_GRAPH_SITE(windowClearSite, "Render.Window.Clear");
 					graph.AddPass("Render.Window.Clear", windowClearSite, &PassRecordWindowClear, work);
-					graph.Write(frameId, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(frameId, RHI::ResourceState::RenderTarget);
 					backbufferReady = true;
 				}
 
@@ -8733,7 +8809,7 @@ namespace Shalltear {
 					SLT_GRAPH_SITE(windowLetterboxSite, "Render.Window.Letterbox");
 					graph.AddPass("Render.Window.Letterbox", windowLetterboxSite, &PassRecordWindowLetterbox, work);
 					graph.Read(frameId, RHI::ResourceState::ShaderResource);
-					graph.Write(backbufferId, RHI::ResourceState::RenderTarget);
+					graph.WriteWhole(backbufferId, RHI::ResourceState::RenderTarget);
 				}
 
 				if (backbufferReady) {
@@ -9086,9 +9162,12 @@ namespace Shalltear {
 		RHI::RenderPassDesc::Attachment colorAttachment;
 		colorAttachment.texture = _color;
 		colorAttachment.load = RHI::LoadOp::Load;
+		// another draw of this row may follow
+		colorAttachment.store = RHI::StoreOp::Store;
 		RHI::RenderPassDesc::DepthAttachment depthAttachment;
 		depthAttachment.texture = _depth;
 		depthAttachment.load = RHI::LoadOp::Load;
+		depthAttachment.store = RHI::StoreOp::Store;
 
 		RHI::RenderPassDesc desc;
 		desc.colorAttachments = {&colorAttachment, 1};
@@ -9144,9 +9223,11 @@ namespace Shalltear {
 		RHI::RenderPassDesc::Attachment colorAttachment;
 		colorAttachment.texture = _color;
 		colorAttachment.load = RHI::LoadOp::Load;
+		colorAttachment.store = RHI::StoreOp::Store;
 		RHI::RenderPassDesc::DepthAttachment depthAttachment;
 		depthAttachment.texture = _depth;
 		depthAttachment.load = RHI::LoadOp::Load;
+		depthAttachment.store = RHI::StoreOp::Store;
 
 		RHI::RenderPassDesc desc;
 		desc.colorAttachments = {&colorAttachment, 1};
@@ -10819,6 +10900,14 @@ namespace Shalltear {
 		SLT_CORE_ASSERT_MSG(_stepCount > 0, "a frame pass declared a write before its 1st step");
 		_graph->Write(_graph->ImportBuffer(buffer, true), state);
 	}
+
+	namespace GraphicsInternal {
+
+		const RenderGraph* GetFrameGraph() {
+			return _state ? &_state->graph : nullptr;
+		}
+
+	} // namespace GraphicsInternal
 
 	CameraDepth FramePassPlan::ReadCameraDepth(Handle<Camera> camera) {
 		CameraDepth out;

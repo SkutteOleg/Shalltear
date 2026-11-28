@@ -199,13 +199,14 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::RHI::SpecializationConstant, id) == 0);
 	static_assert(offsetof(::Shalltear::RHI::SpecializationConstant, value) == 4);
 
-	static_assert(sizeof(::Shalltear::RHI::RenderPassDesc::Attachment) == 36 && std::is_trivially_copyable_v<::Shalltear::RHI::RenderPassDesc::Attachment>);
+	static_assert(sizeof(::Shalltear::RHI::RenderPassDesc::Attachment) == 44 && std::is_trivially_copyable_v<::Shalltear::RHI::RenderPassDesc::Attachment>);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, texture) == 0);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, load) == 8);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, store) == 9);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, clearColor) == 12);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, layer) == 28);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, mip) == 32);
+	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::Attachment, resolve) == 36);
 
 	static_assert(sizeof(::Shalltear::RHI::RenderPassDesc::DepthAttachment) == 20 && std::is_trivially_copyable_v<::Shalltear::RHI::RenderPassDesc::DepthAttachment>);
 	static_assert(offsetof(::Shalltear::RHI::RenderPassDesc::DepthAttachment, texture) == 0);

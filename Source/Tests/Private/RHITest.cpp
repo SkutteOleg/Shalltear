@@ -989,6 +989,85 @@ TEST_F(RHIFixture, MultisampledEdgeResolvesBetweenItsNeighbors) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, ResolveAttachmentMatchesResolveCopy) {
+	constexpr i32 SIZE = 32;
+	constexpr u32 SAMPLES = 4;
+	const RHI::TextureUsage colorUsage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferSrc;
+	if ((_device->GetSupportedSampleCounts(RHI::Format::RGBA8Unorm, colorUsage) & SAMPLES) == 0) {
+		GTEST_SKIP();
+	}
+	ShaderAsset shader;
+	if (!ImportFixtureShader(shader, "MsaaTriangle.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	RHI::PipelineHandle pipeline = MakeFixturePipeline(*_device, shader, "MsaaTriangleResolve", RHI::Format::RGBA8Unorm, RHI::Format::Unknown, SAMPLES);
+	ASSERT_TRUE(pipeline.IsValid());
+
+	auto render = [&](bool onPass, Vector<u8>& out) {
+		RHI::TextureDesc msaaDesc;
+		msaaDesc.size = {SIZE, SIZE};
+		msaaDesc.format = RHI::Format::RGBA8Unorm;
+		msaaDesc.usage = colorUsage;
+		msaaDesc.samples = SAMPLES;
+		RHI::TextureHandle target = _device->CreateTextureResource(msaaDesc);
+		RHI::TextureDesc resolveDesc = msaaDesc;
+		resolveDesc.samples = 1;
+		resolveDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+		RHI::TextureHandle resolved = _device->CreateTextureResource(resolveDesc);
+		ASSERT_TRUE(target.IsValid() && resolved.IsValid());
+
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(target, RHI::ResourceState::RenderTarget);
+		RHI::RenderPassDesc::Attachment attachment;
+		attachment.texture = target;
+		attachment.load = RHI::LoadOp::Clear;
+		attachment.clearColor = Color::Black();
+		if (onPass) {
+			cmd->TransitionTexture(resolved, RHI::ResourceState::RenderTarget);
+			attachment.store = RHI::StoreOp::DontCare;
+			attachment.resolve = resolved;
+		}
+		RHI::RenderPassDesc pass;
+		pass.colorAttachments = {&attachment, 1};
+		cmd->BeginRenderPass(pass);
+		cmd->SetPipeline(pipeline);
+		cmd->Draw(3);
+		cmd->EndRenderPass();
+		if (!onPass) {
+			cmd->TransitionTexture(target, RHI::ResourceState::TransferSrc);
+			cmd->TransitionTexture(resolved, RHI::ResourceState::TransferDst);
+			cmd->ResolveTexture(target, resolved);
+		}
+		_device->EndFrame();
+		_device->WaitIdle();
+		_device->ReadbackTexture(resolved, {out.data(), out.size()});
+		_device->DestroyResource(target);
+		_device->DestroyResource(resolved);
+	};
+
+	Vector<u8> copied = MakePixelBuffer(SIZE, SIZE);
+	Vector<u8> onPass = MakePixelBuffer(SIZE, SIZE);
+	render(false, copied);
+	render(true, onPass);
+
+	u32 differing = 0;
+	u32 blended = 0;
+	for (size_t i = 0; i < copied.size(); ++i) {
+		differing += std::abs(static_cast<i32>(copied[i]) - static_cast<i32>(onPass[i])) > 1 ? 1u : 0u;
+	}
+	for (i32 y = 0; y < SIZE; ++y) {
+		for (i32 x = 0; x < SIZE; ++x) {
+			const u8 red = RedAt(onPass, SIZE, x, y);
+			blended += (red != 0 && red != 255) ? 1u : 0u;
+		}
+	}
+	EXPECT_EQ(differing, 0u);
+	EXPECT_GT(blended, 0u);
+
+	_device->DestroyResource(pipeline);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST_F(RHIFixture, CubeFacesRoundTrip) {
 	constexpr i32 SIZE = 8;
 	constexpr u32 FACES = 6;

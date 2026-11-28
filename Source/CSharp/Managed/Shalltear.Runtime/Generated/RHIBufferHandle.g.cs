@@ -273,7 +273,7 @@ public partial struct RHISpecializationConstant {
 	public uint value;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 36)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 44)]
 public partial struct RHIRenderPassDescAttachment {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public RHITextureHandle texture;
@@ -287,6 +287,8 @@ public partial struct RHIRenderPassDescAttachment {
 	public uint layer;
 	[System.Runtime.InteropServices.FieldOffset(32)]
 	public uint mip;
+	[System.Runtime.InteropServices.FieldOffset(36)]
+	public RHITextureHandle resolve;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]

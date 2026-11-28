@@ -37,6 +37,7 @@ namespace Shalltear::GraphicsInternal {
 		RHI::ResourceState lastState = RHI::ResourceState::Undefined;
 		bool lastWrite = false;
 		bool accessed = false;
+		bool defined = false;
 	};
 
 	inline constexpr u32 MAX_PASS_ACCESSES = 9;
@@ -46,6 +47,10 @@ namespace Shalltear::GraphicsInternal {
 		RHI::ResourceState state = RHI::ResourceState::Undefined;
 		bool write = false;
 		bool unorderedBarrier = false;
+		// whole resource written, prior content unused
+		bool whole = false;
+		bool loads = false;
+		bool stores = false;
 	};
 
 	struct PassWork {
@@ -65,6 +70,8 @@ namespace Shalltear::GraphicsInternal {
 		RHI::Device* device = nullptr;
 		u32 drawCalls = 0;
 		u32 triangles = 0;
+		// set by recorder attaching pass's folded resolve (else resolved after pass)
+		bool resolveAttached = false;
 	};
 
 	using PassRecordFn = void (*)(GraphExecution& exec, const GraphPass& pass);
@@ -76,10 +83,42 @@ namespace Shalltear::GraphicsInternal {
 		u16 firstAccess = 0;
 		u16 accessCount = 0;
 		u16 liveOutputs = 0;
+		// bit per texture slot
+		u16 writeMask = 0;
+		u16 storeMask = 0;
 		u32 zoneSite = 0;
+		bool resolves = false;
+		bool resolveOnPass = false;
+		bool folded = false;
+		GraphResourceId foldSource = INVALID_GRAPH_RESOURCE;
+		GraphResourceId foldTarget = INVALID_GRAPH_RESOURCE;
+		RHI::TextureHandle resolveSource;
+		RHI::TextureHandle resolveTarget;
 		RHI::TextureHandle textures[MAX_PASS_ACCESSES];
 		RHI::BufferHandle buffers[MAX_PASS_ACCESSES];
+
+		RHI::StoreOp StoreOpFor(RHI::TextureHandle texture) const {
+			for (u32 i = 0; i < MAX_PASS_ACCESSES; ++i) {
+				if ((writeMask >> i & 1u) && textures[i] == texture) {
+					return (storeMask >> i & 1u) ? RHI::StoreOp::Store : RHI::StoreOp::DontCare;
+				}
+			}
+			return RHI::StoreOp::Store;
+		}
 	};
+
+	// only on pass's last render pass using attachment's texture
+	inline void SetFinalOps(GraphExecution& exec, const GraphPass& pass, RHI::RenderPassDesc::Attachment& attachment) {
+		attachment.store = pass.StoreOpFor(attachment.texture);
+		if (pass.resolveSource.IsValid() && pass.resolveSource == attachment.texture) {
+			attachment.resolve = pass.resolveTarget;
+			exec.resolveAttached = true;
+		}
+	}
+
+	inline void SetFinalOps(const GraphPass& pass, RHI::RenderPassDesc::DepthAttachment& attachment) {
+		attachment.store = pass.StoreOpFor(attachment.texture);
+	}
 
 	class SHALLTEAR_CORE_API RenderGraph {
 	public:
@@ -96,8 +135,14 @@ namespace Shalltear::GraphicsInternal {
 		GraphResourceId ImportBuffer(RHI::BufferHandle buffer, bool sink = false);
 
 		void AddPass(const char* name, u32 zoneSite, PassRecordFn record, const PassWork& work);
+		// done on source's last writer when allowed by that pass
+		void AddResolve(const char* name, u32 zoneSite, GraphResourceId source, GraphResourceId target, const PassWork& work);
+		// recorder must then call SetFinalOps on its color attachment
+		void AllowResolveOnPass();
 		void Read(GraphResourceId resource, RHI::ResourceState state);
 		void Write(GraphResourceId resource, RHI::ResourceState state);
+		// whole resource written, prior content unused
+		void WriteWhole(GraphResourceId resource, RHI::ResourceState state);
 
 		void Compile();
 
@@ -108,8 +153,11 @@ namespace Shalltear::GraphicsInternal {
 		u32 GetPoolCreatesThisFrame() const { return _poolCreatesThisFrame; }
 		u32 GetExecutedPassCount() const { return _executedPasses; }
 		u32 GetCulledPassCount() const { return _culledPasses; }
+		u32 GetFoldedPassCount() const { return _foldedPasses; }
 		const GraphPass& GetPass(u32 index) const { return _passes[index]; }
 		bool IsPassLive(u32 index) const { return _passes[index].liveOutputs > 0; }
+		bool IsPassFolded(u32 index) const { return _passes[index].folded; }
+		const GraphResource& GetResource(GraphResourceId id) const { return _resources[id]; }
 		const GraphAccess& GetAccess(u32 index) const { return _accesses[index]; }
 		RHI::BufferHandle GetAccessBuffer(u32 index) const {
 			const GraphResource& resource = _resources[_accesses[index].resource];
@@ -124,6 +172,9 @@ namespace Shalltear::GraphicsInternal {
 
 		void SetCullingDisabled(bool disabled) { _cullingDisabled = disabled; }
 	private:
+		void FoldResolves();
+		void DeriveLoadsAndStores();
+
 		struct PoolEntry {
 			RHI::TextureDesc desc;
 			RHI::TextureHandle texture;
@@ -141,7 +192,11 @@ namespace Shalltear::GraphicsInternal {
 		Vector<GraphResourceId> _deadResources;
 		u32 _executedPasses = 0;
 		u32 _culledPasses = 0;
+		u32 _foldedPasses = 0;
 		bool _cullingDisabled = false;
 	};
+
+	// last frame's graph, valid until next RenderAll
+	SHALLTEAR_CORE_API const RenderGraph* GetFrameGraph();
 
 } // namespace Shalltear::GraphicsInternal

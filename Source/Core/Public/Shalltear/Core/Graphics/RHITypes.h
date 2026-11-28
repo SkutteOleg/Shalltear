@@ -490,6 +490,8 @@ namespace Shalltear::RHI {
 			Color clearColor = Color::Black();
 			u32 layer = 0;
 			u32 mip = 0;
+			// single-sample target of averaged samples, in RenderTarget state
+			TextureHandle resolve;
 		};
 		struct DepthAttachment {
 			TextureHandle texture;

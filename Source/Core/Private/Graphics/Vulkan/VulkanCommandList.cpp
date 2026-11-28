@@ -1,8 +1,19 @@
+#include "Graphics/CommandAudit.h"
 #include "Graphics/Vulkan/VulkanInternal.h"
 
 #include <algorithm>
 
 namespace Shalltear::RHI {
+
+	namespace {
+
+		CommandAudit* _audit = nullptr;
+
+	} // anonymous namespace
+
+	void SetCommandAudit(CommandAudit* audit) {
+		_audit = audit;
+	}
 
 	void CommandList::TransitionTexture(TextureHandle texture, ResourceState newState) {
 		DeviceImpl& d = *_impl->device;
@@ -88,6 +99,9 @@ namespace Shalltear::RHI {
 	void CommandList::BeginRenderPass(const RenderPassDesc& desc) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(!_impl->inRenderPass, "BeginRenderPass while a pass is open");
+		if (_audit) {
+			_audit->BeginRenderPass(desc);
+		}
 
 		VkRenderingAttachmentInfo colorInfos[MAX_COLOR_ATTACHMENTS]{};
 		u32 colorCount = 0;
@@ -119,6 +133,25 @@ namespace Shalltear::RHI {
 			info.storeOp = attachment.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 			info.clearValue.color = {{attachment.clearColor.r, attachment.clearColor.g, attachment.clearColor.b, attachment.clearColor.a}};
 			area = Vec2I{std::max(resource->size.x >> attachment.mip, 1), std::max(resource->size.y >> attachment.mip, 1)};
+			if (!attachment.resolve.IsValid()) {
+				continue;
+			}
+			TextureResource* target = d.textures.Resolve(attachment.resolve);
+			if (!target) {
+				SLT_LOG_ERROR("Graphics", "BeginRenderPass: stale resolve attachment");
+				return;
+			}
+			if (resource->samples <= 1 || target->samples != 1 || target->format != resource->format || target->size != area ||
+				!HasFlag(target->usage, TextureUsage::RenderTarget)) {
+				SLT_LOG_ERROR("Graphics", "BeginRenderPass: resolve {}x -> {}x, formats {}/{} (needs a multisample attachment and a "
+										  "single-sample render target of its format and size)",
+							  resource->samples, target->samples, static_cast<u32>(resource->format), static_cast<u32>(target->format));
+				return;
+			}
+			SLT_CORE_ASSERT_MSG(target->state == ResourceState::RenderTarget, "resolve attachment must be in RenderTarget state");
+			info.resolveMode = resource->format == Format::R32Uint ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_AVERAGE_BIT;
+			info.resolveImageView = target->AttachmentView(0);
+			info.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		}
 
 		VkRenderingAttachmentInfo depthInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -527,6 +560,9 @@ namespace Shalltear::RHI {
 
 	void CommandList::Breadcrumb(const char* name) {
 		DeviceImpl& d = *_impl->device;
+		if (_audit) {
+			_audit->Breadcrumb(name);
+		}
 		if (d.lost || d.marks.empty() || !d.fd.vkCmdSetCheckpointNV || !name) {
 			return;
 		}
@@ -543,6 +579,9 @@ namespace Shalltear::RHI {
 	void CommandList::ResolveTexture(TextureHandle src, TextureHandle dst) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(!_impl->inRenderPass, "a resolve is illegal inside a render pass");
+		if (_audit) {
+			_audit->Resolve(src, dst);
+		}
 		TextureResource* srcResource = d.textures.Resolve(src);
 		TextureResource* dstResource = d.textures.Resolve(dst);
 		if (!srcResource || !dstResource) {

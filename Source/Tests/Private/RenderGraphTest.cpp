@@ -9,6 +9,7 @@
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/Window.h"
 
+#include "Graphics/CommandAudit.h"
 #include "Graphics/RenderGraph.h"
 
 #include <chrono>
@@ -62,6 +63,68 @@ namespace {
 	}
 
 } // anonymous namespace
+
+TEST(RenderGraphMechanismTest, ResolveFoldsIntoAllowingWriter) {
+	for (bool allowed : {false, true}) {
+		SCOPED_TRACE(allowed);
+		RenderGraph graph;
+		graph.Begin(nullptr);
+		const GraphResourceId samples = graph.Import(FakeTexture(1));
+		const GraphResourceId resolved = graph.Import(FakeTexture(2), true, RHI::ResourceState::ShaderResource);
+		DeclarePass(graph, "Scene");
+		if (allowed) {
+			graph.AllowResolveOnPass();
+		}
+		graph.Write(samples, RHI::ResourceState::RenderTarget);
+		graph.AddResolve("Resolve", 0, samples, resolved, PassWork{});
+		graph.Compile();
+
+		EXPECT_EQ(graph.IsPassFolded(1), allowed);
+		EXPECT_EQ(graph.GetPass(0).resolveSource == FakeTexture(1), allowed);
+		EXPECT_EQ(graph.GetPass(0).resolveTarget == FakeTexture(2), allowed);
+	}
+}
+
+TEST(RenderGraphMechanismTest, ResolveStaysAfterLaterSourceWriter) {
+	RenderGraph graph;
+	graph.Begin(nullptr);
+	const GraphResourceId samples = graph.Import(FakeTexture(1));
+	const GraphResourceId resolved = graph.Import(FakeTexture(2), true, RHI::ResourceState::ShaderResource);
+	DeclarePass(graph, "Scene");
+	graph.AllowResolveOnPass();
+	graph.Write(samples, RHI::ResourceState::RenderTarget);
+	DeclarePass(graph, "Lines");
+	graph.Write(samples, RHI::ResourceState::RenderTarget);
+	graph.AddResolve("Resolve", 0, samples, resolved, PassWork{});
+	graph.Compile();
+
+	EXPECT_FALSE(graph.IsPassFolded(2));
+	EXPECT_FALSE(graph.GetPass(0).resolveTarget.IsValid());
+	EXPECT_FALSE(graph.GetPass(1).resolveTarget.IsValid());
+}
+
+TEST(RenderGraphMechanismTest, WholeWriteNeedsNoEarlierContent) {
+	RenderGraph graph;
+	graph.Begin(nullptr);
+	const GraphResourceId image = graph.Import(FakeTexture(1));
+	DeclarePass(graph, "Partial");
+	graph.Write(image, RHI::ResourceState::RenderTarget);
+	DeclarePass(graph, "Whole");
+	graph.WriteWhole(image, RHI::ResourceState::RenderTarget);
+	DeclarePass(graph, "Reader");
+	graph.Read(image, RHI::ResourceState::ShaderResource);
+	graph.Write(graph.CreateVirtual(true), RHI::ResourceState::Undefined);
+	graph.Compile();
+
+	const GraphAccess& partial = graph.GetAccess(graph.GetPass(0).firstAccess);
+	const GraphAccess& whole = graph.GetAccess(graph.GetPass(1).firstAccess);
+	EXPECT_TRUE(partial.loads);
+	EXPECT_FALSE(partial.stores);
+	EXPECT_FALSE(whole.loads);
+	EXPECT_TRUE(whole.stores);
+	EXPECT_EQ(graph.GetPass(0).StoreOpFor(FakeTexture(1)), RHI::StoreOp::DontCare);
+	EXPECT_EQ(graph.GetPass(1).StoreOpFor(FakeTexture(1)), RHI::StoreOp::Store);
+}
 
 TEST(RenderGraphMechanismTest, PassWhoseOutputNothingReadsIsCulled) {
 	RenderGraph graph;
@@ -682,6 +745,78 @@ namespace {
 	};
 	BufferPassContext* _bufferPass = nullptr;
 
+	class ResolveCount : public RHI::CommandAudit {
+	public:
+		u32 resolves = 0;
+		u32 attached = 0;
+
+		ResolveCount() { RHI::SetCommandAudit(this); }
+		~ResolveCount() override { RHI::SetCommandAudit(nullptr); }
+
+		ResolveCount(const ResolveCount&) = delete;
+		ResolveCount& operator=(const ResolveCount&) = delete;
+
+		void Breadcrumb(const char*) override {}
+
+		void BeginRenderPass(const RHI::RenderPassDesc& desc) override {
+			for (const RHI::RenderPassDesc::Attachment& attachment : desc.colorAttachments) {
+				attached += attachment.resolve.IsValid() ? 1u : 0u;
+			}
+		}
+
+		void Resolve(RHI::TextureHandle, RHI::TextureHandle) override { ++resolves; }
+	};
+
+	void RecordRedClear(GraphExecution& exec, const GraphPass& pass) {
+		RHI::RenderPassDesc::Attachment attachment;
+		attachment.texture = pass.textures[0];
+		attachment.load = RHI::LoadOp::Clear;
+		attachment.clearColor = Color(1.0f, 0.0f, 0.0f, 1.0f);
+		SetFinalOps(exec, pass, attachment);
+		RHI::RenderPassDesc desc;
+		desc.colorAttachments = {&attachment, 1};
+		exec.cmd->BeginRenderPass(desc);
+		exec.cmd->EndRenderPass();
+	}
+
+	struct ResolveRig {
+		RHI::Device* device = nullptr;
+		RHI::TextureDesc samplesDesc;
+		RHI::TextureDesc singleDesc;
+
+		bool Create() {
+			RHI::DeviceDesc deviceDesc;
+			deviceDesc.headless = true;
+			device = RHI::Device::Create(deviceDesc);
+			if (!device) {
+				return false;
+			}
+			samplesDesc.size = {16, 16};
+			samplesDesc.format = RHI::Format::RGBA8Unorm;
+			samplesDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferSrc;
+			samplesDesc.samples = 4;
+			singleDesc.size = {16, 16};
+			singleDesc.format = RHI::Format::RGBA8Unorm;
+			singleDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst |
+							   RHI::TextureUsage::TransferSrc;
+			return (device->GetSupportedSampleCounts(samplesDesc.format, samplesDesc.usage) & 4u) != 0;
+		}
+
+		void Destroy(RenderGraph& graph) {
+			if (!device) {
+				return;
+			}
+			graph.DestroyPool();
+			for (int i = 0; i < 2; ++i) {
+				device->BeginFrame();
+				device->EndFrame();
+			}
+			device->WaitIdle();
+			RHI::Device::Destroy(device);
+			device = nullptr;
+		}
+	};
+
 	void RecordKernelPass(GraphExecution& exec, const GraphPass& pass) {
 		const BufferPassContext& context = *_bufferPass;
 		const KernelPush& push = context.pushes[pass.work.index];
@@ -817,4 +952,163 @@ TEST(RenderGraphTextureDeviceTest, LaterReadRestoresFinalState) {
 	}
 	device->WaitIdle();
 	RHI::Device::Destroy(device);
+}
+
+TEST(RenderGraphTextureDeviceTest, DepthNothingReadsIsNotStored) {
+	RHI::DeviceDesc deviceDesc;
+	deviceDesc.headless = true;
+	RHI::Device* device = RHI::Device::Create(deviceDesc);
+	if (!device) {
+		GTEST_SKIP() << "no Vulkan ICD available";
+	}
+	RHI::TextureDesc colorDesc;
+	colorDesc.size = {16, 16};
+	colorDesc.format = RHI::Format::RGBA8Unorm;
+	colorDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::Sampled;
+	RHI::TextureDesc depthDesc;
+	depthDesc.size = {16, 16};
+	depthDesc.format = RHI::Format::D32Float;
+	depthDesc.usage = RHI::TextureUsage::DepthStencil;
+	RHI::TextureHandle shown = device->CreateTextureResource(colorDesc);
+	ASSERT_TRUE(shown.IsValid());
+
+	RenderGraph graph;
+	graph.Begin(device);
+	const GraphResourceId color = graph.CreateTransient(colorDesc);
+	const GraphResourceId depth = graph.CreateTransient(depthDesc);
+	const GraphResourceId result = graph.Import(shown, true, RHI::ResourceState::ShaderResource);
+	graph.AddPass("Draw", 0, &RecordNothing, PassWork{});
+	graph.WriteWhole(color, RHI::ResourceState::RenderTarget);
+	graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
+	graph.AddPass("Present", 0, &RecordNothing, PassWork{});
+	graph.Read(color, RHI::ResourceState::ShaderResource);
+	graph.WriteWhole(result, RHI::ResourceState::RenderTarget);
+	graph.Compile();
+
+	const GraphPass& draw = graph.GetPass(0);
+	EXPECT_EQ(draw.StoreOpFor(graph.GetResource(color).texture), RHI::StoreOp::Store);
+	EXPECT_EQ(draw.StoreOpFor(graph.GetResource(depth).texture), RHI::StoreOp::DontCare);
+	EXPECT_FALSE(graph.GetAccess(draw.firstAccess).loads);
+	EXPECT_FALSE(graph.GetAccess(draw.firstAccess + 1).loads);
+	EXPECT_EQ(graph.GetPass(1).StoreOpFor(shown), RHI::StoreOp::Store);
+
+	graph.DestroyPool();
+	device->DestroyResource(shown);
+	for (int i = 0; i < 2; ++i) {
+		device->BeginFrame();
+		device->EndFrame();
+	}
+	device->WaitIdle();
+	RHI::Device::Destroy(device);
+}
+
+TEST(RenderGraphTextureDeviceTest, FoldedResolveTargetOutlivesPassesBetween) {
+	ResolveRig rig;
+	RenderGraph graph;
+	if (!rig.Create()) {
+		rig.Destroy(graph);
+		GTEST_SKIP() << "no Vulkan ICD with 4x color available";
+	}
+	RHI::TextureHandle shown = rig.device->CreateTextureResource(rig.singleDesc);
+	ASSERT_TRUE(shown.IsValid());
+	graph.Begin(rig.device);
+	const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+	const GraphResourceId resolved = graph.CreateTransient(rig.singleDesc);
+	const GraphResourceId other = graph.CreateTransient(rig.singleDesc);
+	graph.AddPass("Scene", 0, &RecordNothing, PassWork{});
+	graph.AllowResolveOnPass();
+	graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+	graph.AddPass("Other", 0, &RecordNothing, PassWork{});
+	graph.WriteWhole(other, RHI::ResourceState::RenderTarget);
+	graph.AddPass("UseOther", 0, &RecordNothing, PassWork{});
+	graph.Read(other, RHI::ResourceState::ShaderResource);
+	graph.Write(graph.CreateVirtual(true), RHI::ResourceState::Undefined);
+	graph.AddResolve("Resolve", 0, samples, resolved, PassWork{});
+	graph.AddPass("Present", 0, &RecordNothing, PassWork{});
+	graph.Read(resolved, RHI::ResourceState::ShaderResource);
+	graph.WriteWhole(graph.Import(shown, true, RHI::ResourceState::ShaderResource), RHI::ResourceState::RenderTarget);
+	graph.Compile();
+
+	ASSERT_TRUE(graph.IsPassFolded(3));
+	const GraphPass& scene = graph.GetPass(0);
+	EXPECT_TRUE(scene.resolveSource == graph.GetResource(samples).texture);
+	EXPECT_TRUE(scene.resolveTarget == graph.GetResource(resolved).texture);
+	EXPECT_EQ(scene.StoreOpFor(scene.resolveSource), RHI::StoreOp::DontCare);
+	EXPECT_FALSE(graph.GetResource(resolved).texture == graph.GetResource(other).texture);
+
+	rig.device->DestroyResource(shown);
+	rig.Destroy(graph);
+}
+
+TEST(RenderGraphTextureDeviceTest, FoldedResolveFillsItsTarget) {
+	ResolveRig rig;
+	RenderGraph graph;
+	if (!rig.Create()) {
+		rig.Destroy(graph);
+		GTEST_SKIP() << "no Vulkan ICD with 4x color available";
+	}
+	RHI::TextureHandle target = rig.device->CreateTextureResource(rig.singleDesc);
+	ASSERT_TRUE(target.IsValid());
+	ResolveCount count;
+	RHI::CommandList* cmd = rig.device->BeginFrame();
+	graph.Begin(rig.device);
+	const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+	graph.AddPass("Scene", 0, &RecordRedClear, PassWork{});
+	graph.AllowResolveOnPass();
+	graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+	graph.AddResolve("Resolve", 0, samples, graph.Import(target, true, RHI::ResourceState::ShaderResource), PassWork{});
+	graph.Compile();
+	GraphExecution exec;
+	exec.cmd = cmd;
+	exec.device = rig.device;
+	graph.Execute(exec);
+	rig.device->EndFrame();
+	rig.device->WaitIdle();
+
+	EXPECT_EQ(count.resolves, 0u);
+	EXPECT_EQ(count.attached, 1u);
+	EXPECT_EQ(graph.GetExecutedPassCount(), 1u);
+	EXPECT_EQ(graph.GetFoldedPassCount(), 1u);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	pixels.resize(16 * 16 * 4);
+	rig.device->ReadbackTexture(target, {pixels.data(), pixels.size()});
+	EXPECT_EQ(pixels[0], 255);
+	EXPECT_EQ(pixels[1], 0);
+	EXPECT_EQ(pixels[3], 255);
+
+	rig.device->DestroyResource(target);
+	rig.Destroy(graph);
+}
+
+TEST(RenderGraphTextureDeviceTest, ResolveRunsAfterWriterSkippingIt) {
+	ResolveRig rig;
+	RenderGraph graph;
+	if (!rig.Create()) {
+		rig.Destroy(graph);
+		GTEST_SKIP() << "no Vulkan ICD with 4x color available";
+	}
+	RHI::TextureHandle target = rig.device->CreateTextureResource(rig.singleDesc);
+	ASSERT_TRUE(target.IsValid());
+	ResolveCount count;
+	RHI::CommandList* cmd = rig.device->BeginFrame();
+	graph.Begin(rig.device);
+	const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+	graph.AddPass("Scene", 0, &RecordNothing, PassWork{});
+	graph.AllowResolveOnPass();
+	graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+	graph.AddResolve("Resolve", 0, samples, graph.Import(target, true, RHI::ResourceState::ShaderResource), PassWork{});
+	graph.Compile();
+	GraphExecution exec;
+	exec.cmd = cmd;
+	exec.device = rig.device;
+	graph.Execute(exec);
+	rig.device->EndFrame();
+	rig.device->WaitIdle();
+
+	EXPECT_EQ(count.resolves, 1u);
+	EXPECT_EQ(count.attached, 0u);
+	EXPECT_EQ(rig.device->GetTextureState(target), RHI::ResourceState::ShaderResource);
+
+	rig.device->DestroyResource(target);
+	rig.Destroy(graph);
 }
