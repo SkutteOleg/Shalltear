@@ -9,6 +9,8 @@
 #include "Shalltear/Core/UI/UIDocument.h"
 #include "Shalltear/Editor/CookOps.h"
 
+#include "Localization/LocalizationInternal.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -364,6 +366,15 @@ TEST_F(LocalizationFixture, TemplateOverrideSetsTextKey) {
 	}
 	ASSERT_TRUE(Write("Keyed.slxml", instanceOf(R"(text-key="title")")).IsValid());
 	EXPECT_EQ(AssetDatabase::LoadAsset(Path("project://Assets/Keyed.slxml")), nullptr);
+}
+
+TEST_F(LocalizationFixture, UnchangedSystemLanguageKeepsGeneration) {
+	Localization::UseSystemLanguage();
+	const str language = Localization::GetLanguage();
+	const u32 generation = Localization::GetGeneration();
+	LocalizationInternal::RefreshSystemLanguage();
+	EXPECT_EQ(Localization::GetLanguage(), language);
+	EXPECT_EQ(Localization::GetGeneration(), generation);
 }
 
 TEST_F(LocalizationFixture, StateReleasedWithAssetDatabase) {

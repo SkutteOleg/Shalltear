@@ -277,6 +277,21 @@ namespace Shalltear {
 			}
 		}
 
+		void RefreshSystemLanguage() {
+			LocalizationState& state = State();
+			if (!state.systemRead) {
+				return;
+			}
+			str language = Localization::NormalizeLanguage(Platform::GetUserLanguage());
+			if (language == state.systemLanguage) {
+				return;
+			}
+			state.systemLanguage = std::move(language);
+			if (state.followSystem) {
+				++state.changes;
+			}
+		}
+
 	} // namespace LocalizationInternal
 
 } // namespace Shalltear

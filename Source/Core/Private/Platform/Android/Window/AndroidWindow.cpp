@@ -2,6 +2,7 @@
 
 #include "Input/InputInternal.h"
 #include "Input/TextInputInternal.h"
+#include "Localization/LocalizationInternal.h"
 #include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidInput.h"
 #include "Platform/LinuxKernel/LinuxSleep.h"
@@ -353,6 +354,7 @@ namespace Shalltear {
 			case Android::RecordKind::Configuration:
 				SLT_LOG_INFO("Application", "configuration changed");
 				ReadConfiguration(bus, record.value);
+				LocalizationInternal::RefreshSystemLanguage();
 				break;
 			case Android::RecordKind::Back:
 				SLT_LOG_INFO("Application", "back");
