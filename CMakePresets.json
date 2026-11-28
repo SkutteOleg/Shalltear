@@ -100,8 +100,7 @@
 			"toolchainFile": "${sourceDir}/CMake/Toolchains/Android.cmake",
 			"cacheVariables": {
 				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-				"SHALLTEAR_BUILD_SHARED": "OFF",
-				"SHALLTEAR_BUILD_TESTS": "OFF"
+				"SHALLTEAR_BUILD_SHARED": "OFF"
 			}
 		},
 		{

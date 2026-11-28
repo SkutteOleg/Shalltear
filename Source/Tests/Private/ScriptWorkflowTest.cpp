@@ -821,6 +821,9 @@ TEST_F(ScriptWorkflowFixture, ContentOnlyProjectHasNoScriptProject) {
 }
 
 TEST_F(ScriptWorkflowFixture, DetectsVsCodeCommands) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	str variable;
 	const str staged = TestPlatform::StageExternalEditor(_root.generic_string(), variable);
 	const str previous = TestPlatform::GetEnvironment(variable.c_str());
@@ -841,6 +844,9 @@ TEST_F(ScriptWorkflowFixture, DetectsVsCodeCommands) {
 }
 
 TEST_F(ScriptWorkflowFixture, LaunchStripsVariablesThatRedefineChildProgram) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	std::filesystem::path receipt = _root / "child-saw.txt";
 	str unset;
 	str command = TestPlatform::GetEnvironmentProbeCommand("ELECTRON_RUN_AS_NODE", receipt.generic_string(), unset);
@@ -861,6 +867,9 @@ TEST_F(ScriptWorkflowFixture, LaunchStripsVariablesThatRedefineChildProgram) {
 }
 
 TEST_F(ScriptWorkflowFixture, LaunchCarriesContributedVariables) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	static char owner = 0;
 	std::filesystem::path receipt = _root / "child-saw.txt";
 	str unset;
@@ -1650,6 +1659,9 @@ TEST_F(ScriptWorkflowFixture, ScaffoldedIgnoreCoversDerivedAssetIndex) {
 }
 
 TEST_F(ScriptWorkflowFixture, ContributedDebugConfigurationJoinsLaunchFile) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	WriteSource("project://Project.ini", "[Project]\nname = MyGame\n");
 
 	ScriptProjectOps::ScaffoldOptions options;

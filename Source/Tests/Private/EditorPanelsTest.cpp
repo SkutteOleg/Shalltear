@@ -539,6 +539,9 @@ TEST_F(EditorPanelsTest, SceneViewCameraRoundTripsThroughRestore) {
 }
 
 TEST_F(EditorPanelsTest, LookOwnsPointerUntilRelease) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	WindowSystem::Initialize();
 	Handle<Window> window = WindowSystem::Create([] {
 		WindowDesc desc;
@@ -605,6 +608,9 @@ TEST_F(EditorPanelsTest, LookOwnsPointerUntilRelease) {
 }
 
 TEST_F(EditorPanelsTest, LookBlockedByPopup) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	WindowSystem::Initialize();
 	Handle<Window> window = WindowSystem::Create([] {
 		WindowDesc desc;

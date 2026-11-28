@@ -167,6 +167,9 @@ TEST(FileSystem, UnixTimestampsAreWallClock) {
 }
 
 TEST(FileSystem, UserDataDirectoryIsWritable) {
+	if (!TestPlatform::HasUserHome()) {
+		GTEST_SKIP() << "no user home on this platform";
+	}
 	Path userData = FileSystem::GetUserDataDirectory();
 	Path home = FileSystem::GetUserHomeDirectory();
 	ASSERT_FALSE(userData.ToString().empty());

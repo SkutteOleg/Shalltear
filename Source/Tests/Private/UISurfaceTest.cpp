@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/UI.h"
@@ -171,6 +173,9 @@ TEST_F(UISurfaceFixture, AppContextInitializerDoesNotDressSurface) {
 	EXPECT_EQ(initialized, 0);
 	EXPECT_FALSE(surfaceContext->HasClass(surfaceContext->GetRoot(), "themed"_hash));
 
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	if (window.IsValid()) {
 		UI::Context* windowContext = UISystem::CreateContext(window);

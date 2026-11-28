@@ -199,6 +199,9 @@ TEST_F(SceneViewFollowTest, FlyingTheCameraReleasesTheFollow) {
 	rig.Frame();
 	ASSERT_TRUE(rig.Chip().IsValid());
 
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	HeldInput held;
 	ASSERT_TRUE(held.IsValid());
 	const Vec2 inside = CenterOf(rig.context, rig.Viewport());

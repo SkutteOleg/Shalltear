@@ -198,6 +198,9 @@ namespace {
 } // namespace
 
 TEST_F(FramePacerFixture, UnfocusedGamePausesUntilFocused) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	ASSERT_FALSE(WindowSystem::GetFocusedWindow().IsValid());
 	EXPECT_FALSE(Player().runInBackground);
@@ -224,6 +227,9 @@ TEST_F(FramePacerFixture, UnfocusedGamePausesUntilFocused) {
 }
 
 TEST_F(FramePacerFixture, RunInBackgroundNeverPauses) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	Player().runInBackground = true;
 	FramePacer pacer;
@@ -234,6 +240,9 @@ TEST_F(FramePacerFixture, RunInBackgroundNeverPauses) {
 }
 
 TEST_F(FramePacerFixture, UnattendedRunNeverPauses) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	FramePacer pacer(true);
 	for (int frame = 0; frame < 3; ++frame) {
@@ -244,6 +253,9 @@ TEST_F(FramePacerFixture, UnattendedRunNeverPauses) {
 }
 
 TEST_F(FramePacerFixture, BackgroundRateHoldsUntilFocused) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	ASSERT_FALSE(WindowSystem::GetFocusedWindow().IsValid());
 	Player().runInBackground = true;
@@ -274,6 +286,9 @@ TEST_F(FramePacerFixture, BackgroundRateHoldsUntilFocused) {
 }
 
 TEST_F(FramePacerFixture, CapHoldsTargetRate) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	Time::SetTargetFrameRate(40);
 	FramePacer pacer(true);
@@ -288,6 +303,9 @@ TEST_F(FramePacerFixture, CapHoldsTargetRate) {
 }
 
 TEST_F(FramePacerFixture, NothingPresentedPacesAtRefresh) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	EXPECT_EQ(GraphicsInternal::GetLastFramePresents().windows, 0u);
 	const f32 monitorHz = _window->GetMonitor().refreshRate;
@@ -316,6 +334,9 @@ TEST_F(FramePacerFixture, VSyncPresentLiftsCap) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	ASSERT_TRUE(_window.IsValid());
 	ASSERT_TRUE(_window->GetVSyncHint());
 	Handle<Scene> scene = SceneSystem::CreateScene("Pacer");
@@ -336,6 +357,9 @@ TEST_F(FramePacerFixture, VSyncPresentLiftsCap) {
 TEST_F(FramePacerFixture, VSyncOffKeepsCap) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
 	}
 	ASSERT_TRUE(_window.IsValid());
 	_window->SetVSyncHint(false);

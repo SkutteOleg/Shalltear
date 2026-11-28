@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "ProductLookup.h"
 
 #include "Asset/ImportArtifact.h"
@@ -1342,6 +1344,9 @@ TEST_F(ImportCacheInvalidationFixture, ExtractedMaterialKeepsOthersCached) {
 }
 
 TEST_F(ImportCacheInvalidationFixture, WarmShaderArtifactRestoresDeclaredDefaults) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	auto shaderSource = [](const char* value) {
 		return str("#pragma shalltear_default baseColor ") + value + "\n" +
 			   "[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 baseColor; };\n"
@@ -1381,6 +1386,9 @@ TEST_F(ImportCacheInvalidationFixture, WarmShaderArtifactRestoresDeclaredDefault
 }
 
 TEST_F(ImportCacheInvalidationFixture, EditingAnIncludeInvalidatesTheShaderArtifact) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	WriteSource("project://Shaders/Params.hlsli", "#define TINT float4(1, 0, 0, 1)\n");
 	WriteSource("project://Shaders/Lit.hlsl",
 				"#include \"Params.hlsli\"\n"
@@ -2191,6 +2199,9 @@ namespace {
 } // namespace
 
 TEST_F(ImportCacheFuzzFixture, ProjectLoadsIdenticallyWithEveryArtifactCorrupted) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	ASSERT_TRUE(_mountedEngine);
 	ASSERT_TRUE(StageContent());
 	FileSystem::WriteTextFile(FileSystem::Resolve(Path("project://Assets/notes.txt")), "a text asset with content");

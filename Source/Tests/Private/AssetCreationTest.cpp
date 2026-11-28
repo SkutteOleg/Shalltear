@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
@@ -222,6 +224,9 @@ TEST_F(ShaderCreationFixture, ShaderImporterCreatesThroughSourceHook) {
 }
 
 TEST_F(ShaderCreationFixture, CreatingShaderWritesTemplateThatCompiles) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	ASSERT_TRUE(_mountedEngine);
 
 	Guid guid = AssetDatabase::CreateAsset(Path("project://New Shader.hlsl"), StringHash("ShaderAsset"));
@@ -241,6 +246,9 @@ TEST_F(ShaderCreationFixture, CreatingShaderWritesTemplateThatCompiles) {
 }
 
 TEST_F(ShaderCreationFixture, TheTemplateKeepsAFreshMaterialsParameters) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	ASSERT_TRUE(_mountedEngine);
 
 	Guid guid = AssetDatabase::CreateAsset(Path("project://New Shader.hlsl"), StringHash("ShaderAsset"));

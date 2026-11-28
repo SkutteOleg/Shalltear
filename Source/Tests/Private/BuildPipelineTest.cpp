@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
@@ -512,6 +514,9 @@ TEST_F(BuildPipelineFixture, ModuleStepOverrideRestored) {
 }
 
 TEST_F(BuildPipelineFixture, ModuleTargetOverrideRestored) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	int moduleImage = 0;
 	const void* owner = &moduleImage;
 
@@ -584,6 +589,9 @@ TEST_F(BuildPipelineFixture, TheSchemaResolvesDifferentlyForTwoTargets) {
 }
 
 TEST_F(BuildPipelineFixture, DefaultTargetIsHost) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	Vector<str> ids;
 	BuildTargetRegistry::GetTargetIds(ids);
 	ASSERT_GE(ids.size(), 2u);
@@ -909,6 +917,9 @@ TEST_F(BuildPipelineFixture, AValidationIssueIsPrintedOnce) {
 }
 
 TEST_F(BuildPipelineFixture, ServerTargetPicksEntryAndName) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	WriteScene("Assets/Scenes/Main.scene");
 	WriteProfile("Client", SLT_TEST_HOST_TARGET, {"Assets/Scenes/Main.scene"});
 	WriteProfile("Server", SLT_TEST_HOST_TARGET "Server", {"Assets/Scenes/Main.scene"});

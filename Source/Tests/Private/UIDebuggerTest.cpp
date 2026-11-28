@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -1374,6 +1376,9 @@ namespace {
 			desc.title = "UIDebuggerTestWindow";
 			desc.clientSize = {1200, 800};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			UI::Context* context = UISystem::CreateContext(_window);
 			ASSERT_NE(context, nullptr);
@@ -2004,6 +2009,9 @@ namespace {
 			desc.title = "UIDebuggerProjectWindow";
 			desc.clientSize = {1200, 800};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			UI::Context* context = UISystem::CreateContext(_window);
 			ASSERT_NE(context, nullptr);
@@ -2840,6 +2848,9 @@ namespace {
 			desc.title = "UIDebuggerTargetWindow";
 			desc.clientSize = {1400, 900};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			UI::Context* context = UISystem::CreateContext(_window);
 			ASSERT_NE(context, nullptr);
@@ -3226,6 +3237,9 @@ namespace {
 			desc.title = "UIDebuggerReloadWindow";
 			desc.clientSize = {1200, 800};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			UI::Context* context = UISystem::CreateContext(_window);
 			ASSERT_NE(context, nullptr);

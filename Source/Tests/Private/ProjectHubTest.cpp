@@ -781,6 +781,9 @@ TEST_F(ProjectHubFixture, StatusMessageYieldsBackToTheCount) {
 }
 
 TEST_F(ProjectHubFixture, DefaultLocationIsUsableOnFirstRun) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
 	ProjectHub fresh{_registry};
 	ASSERT_TRUE(fresh.GetEntries().empty());
 	str firstRun = fresh.GetDefaultLocation();

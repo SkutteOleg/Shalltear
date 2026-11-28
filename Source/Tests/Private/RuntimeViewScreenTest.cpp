@@ -80,6 +80,9 @@ namespace {
 			desc.title = "RuntimeViewScreenTest";
 			desc.clientSize = {640, 480};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			ASSERT_TRUE(_window.IsValid());
 			_context = UISystem::CreateContext(_window);

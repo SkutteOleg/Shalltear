@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -228,6 +230,9 @@ namespace {
 			windowDesc.title = "UIBuilderTest";
 			windowDesc.clientSize = {1200, 800};
 			windowDesc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(windowDesc);
 			UISystem::CreateContext(_window);
 		}

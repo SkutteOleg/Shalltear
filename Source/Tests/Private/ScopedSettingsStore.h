@@ -15,11 +15,10 @@ namespace Shalltear {
 		explicit ScopedUserDataDirectory(const std::filesystem::path& directory) {
 			std::error_code ec;
 			std::filesystem::create_directories(directory, ec);
-			_previous = TestPlatform::GetEnvironment(TestPlatform::GetUserDataVariable());
-			TestPlatform::SetEnvironment(TestPlatform::GetUserDataVariable(), directory.string().c_str());
+			_previous = TestPlatform::RedirectUserData(directory.string().c_str());
 		}
 
-		~ScopedUserDataDirectory() { TestPlatform::SetEnvironment(TestPlatform::GetUserDataVariable(), _previous); }
+		~ScopedUserDataDirectory() { TestPlatform::RedirectUserData(_previous); }
 
 		ScopedUserDataDirectory(const ScopedUserDataDirectory&) = delete;
 		ScopedUserDataDirectory& operator=(const ScopedUserDataDirectory&) = delete;

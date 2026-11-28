@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/Asset.h"
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
@@ -447,6 +449,9 @@ TEST_F(CookShaderCacheFixture, WarmCacheSameSpirv) {
 }
 
 TEST_F(CookShaderCacheFixture, CookSameColdOrWarm) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (_engineAssets.empty()) {
 		GTEST_SKIP() << "EngineAssets not found";
 	}

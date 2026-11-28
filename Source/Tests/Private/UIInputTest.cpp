@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Window.h"
@@ -340,6 +342,9 @@ TEST(UIInputTest, UTF8EditingStaysOnCodepointBoundaries) {
 }
 
 TEST(UIInputTest, ClipboardCutCopyPasteSelectAll) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!WindowSystem::IsInitialized()) {
 		WindowSystem::Initialize();
 	}
@@ -1198,6 +1203,9 @@ TEST(UIInputTest, CommitHandlerMayBuild) {
 }
 
 TEST(UIInputTest, FilterMayBuildDuringPaste) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!WindowSystem::IsInitialized()) {
 		WindowSystem::Initialize();
 	}
@@ -1571,6 +1579,9 @@ TEST(UIInputTest, MultilineWrapsCommitsOnBlur) {
 }
 
 TEST(UIInputTest, PasteKeepsBreaksInMultiline) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!WindowSystem::IsInitialized()) {
 		WindowSystem::Initialize();
 	}

@@ -167,6 +167,9 @@ namespace {
 			WindowSystem::Initialize();
 			RenderSystem::Initialize();
 			UISystem::Initialize();
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 		}
 
 		void TearDown() override {

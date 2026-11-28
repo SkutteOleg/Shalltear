@@ -21,6 +21,11 @@ namespace TestPlatform {
 	using Shalltear::Vec2I;
 	using Shalltear::Window;
 
+	bool HasDisplay();
+	bool RunsEditor();
+	bool CompilesShaders();
+	bool HasUserHome();
+
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat = false);
 	void PostText(Handle<Window> window, char32_t codepoint);
 	void PostMouseMove(Handle<Window> window, Vec2I clientPx);
@@ -33,7 +38,7 @@ namespace TestPlatform {
 
 	str GetEnvironment(const char* name);
 	void SetEnvironment(const char* name, const str& value);
-	const char* GetUserDataVariable();
+	str RedirectUserData(const str& directory);
 	str GetSystemSearchPath();
 	char GetSearchPathSeparator();
 	bool ToolDirectoriesFollowEnvironment();

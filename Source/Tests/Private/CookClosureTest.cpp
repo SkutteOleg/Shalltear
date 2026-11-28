@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/Asset.h"
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
@@ -598,6 +600,9 @@ TEST_F(CookClosureFixture, ProductReferenceCooksContainer) {
 }
 
 TEST_F(CookClosureFixture, ShaderShipsRequestedVariants) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	StageText("Assets/Keywords.hlsl",
 			  "#pragma shalltear_keyword FEATURE_A\n"
 			  "#pragma shalltear_keyword FEATURE_B\n"
@@ -690,6 +695,9 @@ TEST_F(CookClosureFixture, ShaderShipsRequestedVariants) {
 }
 
 TEST_F(CookClosureFixture, ClippedMaterialCooksImplicitVariant) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	StageText("Assets/Clip.hlsl",
 			  "#pragma shalltear_keyword SHALLTEAR_ALPHA_CLIP\n"
 			  "[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 baseColor; };\n"

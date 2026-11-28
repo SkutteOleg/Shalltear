@@ -23,6 +23,12 @@ namespace {
 
 	class ChildProcessTest : public ::testing::Test {
 	protected:
+		void SetUp() override {
+			if (!TestPlatform::RunsEditor()) {
+				GTEST_SKIP() << "no editor on this platform";
+			}
+		}
+
 		void TearDown() override {
 			ChildEnvironment::UnregisterOwnedBy(&_firstOwner);
 			ChildEnvironment::UnregisterOwnedBy(&_secondOwner);

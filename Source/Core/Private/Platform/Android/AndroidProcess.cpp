@@ -1,8 +1,23 @@
 #include "Platform/Process.h"
 
+#include "Platform/Android/AndroidProcess.h"
+
 #include <dlfcn.h>
 
 namespace Shalltear::Platform {
+
+	namespace {
+
+		str& UserDataDirectory() {
+			static str directory;
+			return directory;
+		}
+
+	} // anonymous namespace
+
+	void SetUserDataDirectory(const str& directory) {
+		UserDataDirectory() = directory;
+	}
 
 	str GetExecutablePath() {
 		// /proc/self/exe = app_process in an app
@@ -14,7 +29,7 @@ namespace Shalltear::Platform {
 	}
 
 	str GetUserDataDirectory() {
-		return {};
+		return UserDataDirectory();
 	}
 
 	str GetUserHomeDirectory() {

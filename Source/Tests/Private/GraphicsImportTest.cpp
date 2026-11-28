@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "glTFParser.h"
 #include "ModelImport.h"
 #include "ProductLookup.h"
@@ -203,6 +205,9 @@ TEST_F(GraphicsImportFixture, MetaSettingsDriveTheImport) {
 }
 
 TEST_F(GraphicsImportFixture, GlbMakesMeshAndMaterial) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	ASSERT_TRUE(StageFixture("cube.glb"));
 
 	Asset* loaded = AssetDatabase::LoadAsset(Path("project://cube.glb"));
@@ -1417,6 +1422,9 @@ TEST_F(GraphicsImportFixture, EmptyDocumentRefusedByName) {
 }
 
 TEST_F(GraphicsImportFixture, LoadingMaterialCompilesVariantKeywordsName) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	ASSERT_TRUE(FileSystem::WriteTextFile(
 		Path("project://Keyworded.hlsl"),
 		str("#pragma shalltear_keyword FEATURE_A\n"

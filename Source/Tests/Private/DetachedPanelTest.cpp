@@ -190,6 +190,9 @@ namespace {
 			desc.clientSize = {800, 600};
 			desc.position = Parked;
 			desc.flags = WindowFlags::Resizable;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_main = WindowSystem::Create(desc);
 			ASSERT_TRUE(_main.IsValid());
 			ASSERT_NE(UISystem::CreateDockManager(_main), nullptr);

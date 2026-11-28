@@ -213,6 +213,22 @@ namespace TestPlatform {
 		HANDLE handle = INVALID_HANDLE_VALUE;
 	};
 
+	bool HasDisplay() {
+		return true;
+	}
+
+	bool RunsEditor() {
+		return true;
+	}
+
+	bool CompilesShaders() {
+		return true;
+	}
+
+	bool HasUserHome() {
+		return true;
+	}
+
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat) {
 		const NativeKey native = ToNative(key);
 		if (native.virtualKey == 0) {
@@ -322,8 +338,10 @@ namespace TestPlatform {
 		::SetEnvironmentVariableA(name, value.empty() ? nullptr : value.c_str());
 	}
 
-	const char* GetUserDataVariable() {
-		return "LOCALAPPDATA";
+	str RedirectUserData(const str& directory) {
+		const str previous = GetEnvironment("LOCALAPPDATA");
+		SetEnvironment("LOCALAPPDATA", directory);
+		return previous;
 	}
 
 	str GetSystemSearchPath() {

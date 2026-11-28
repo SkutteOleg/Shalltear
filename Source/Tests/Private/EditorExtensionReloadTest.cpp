@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -436,6 +437,9 @@ TEST_F(EditorExtensionDockFixture, InspectorRebuildsAfterReloadThatChangedNothin
 }
 
 TEST_F(EditorExtensionDockFixture, DrawerFieldRefEditsAfterReload) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process (a click needs a laid out window)";
+	}
 	const TypeInfo* behaviorType = TypeRegistry::FindType(StringHash("HotReloadBehavior"));
 	ASSERT_NE(behaviorType, nullptr);
 

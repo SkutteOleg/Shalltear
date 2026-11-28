@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
@@ -110,6 +112,9 @@ namespace {
 			desc.title = "PlayModeTint";
 			desc.clientSize = {800, 600};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			ASSERT_TRUE(_window.IsValid());
 			ASSERT_NE(UISystem::CreateDockManager(_window), nullptr);

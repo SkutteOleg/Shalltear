@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Checkout.h"
 #include "DeviceLossHarness.h"
 #include "UITestUtil.h"
@@ -109,6 +111,9 @@ namespace {
 			desc.title = "EditorShellTest";
 			desc.clientSize = {1280, 720};
 			desc.flags = WindowFlags::Hidden;
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
+			}
 			_window = WindowSystem::Create(desc);
 			ASSERT_TRUE(_window.IsValid());
 			PanelManager::SetDefaultWindow(_window);

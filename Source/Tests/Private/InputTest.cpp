@@ -12,6 +12,9 @@ class InputTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		WindowSystem::Initialize();
+		if (!TestPlatform::HasDisplay()) {
+			GTEST_SKIP() << "no display in this process";
+		}
 		_window = WindowSystem::Create(HiddenDesc());
 		ASSERT_TRUE(_window.IsValid());
 	}

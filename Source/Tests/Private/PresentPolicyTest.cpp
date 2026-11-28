@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Graphics/GraphicsSettings.h"
 #include "Graphics/PresentPolicy.h"
 #include "ScreenInternal.h"
@@ -166,6 +168,9 @@ TEST_F(PresentDefaultTest, AWindowIsBornAskingForVsync) {
 	desc.title = "PresentDefaultTest";
 	desc.clientSize = {320, 240};
 	desc.flags = WindowFlags::Hidden;
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = WindowSystem::Create(desc);
 	ASSERT_TRUE(window.IsValid());
 	EXPECT_TRUE(window.Get()->GetVSyncHint());

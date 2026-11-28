@@ -498,6 +498,9 @@ TEST_F(UIScreenFixture, DestroyingSurfaceHoldingPressEndsGesture) {
 }
 
 TEST_F(UIScreenFixture, WindowInputReachesScreen) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	ASSERT_TRUE(window == WindowSystem::GetPrimaryWindow());
@@ -541,6 +544,9 @@ TEST_F(UIScreenFixture, WindowInputReachesScreen) {
 }
 
 TEST_F(UIScreenFixture, RenderSizeMapsClicks) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	ASSERT_EQ(window->GetClientSize(), Vec2I(320, 240));
@@ -577,6 +583,9 @@ TEST_F(UIScreenFixture, RenderSizeMapsClicks) {
 }
 
 TEST_F(UIScreenFixture, TextureScreenTakesNothingFromWindow) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	UseTextureScreen({320, 240});
@@ -600,6 +609,9 @@ TEST_F(UIScreenFixture, TextureScreenTakesNothingFromWindow) {
 }
 
 TEST_F(UIScreenFixture, YieldedCursorModeLasts) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	UI::Context* context = UISystem::CreateContext(window);
@@ -627,6 +639,9 @@ TEST_F(UIScreenFixture, YieldedCursorModeLasts) {
 }
 
 TEST_F(UIScreenFixture, ALiveClaimOutranksTheYield) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	UI::Context* context = UISystem::CreateContext(window);
@@ -655,6 +670,9 @@ TEST_F(UIScreenFixture, ALiveClaimOutranksTheYield) {
 }
 
 TEST_F(UIScreenFixture, DeadClaimRestoresUnderYield) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());
 	UI::Context* context = UISystem::CreateContext(window);
@@ -706,6 +724,9 @@ TEST_F(UIScreenFixture, TextureScreenRendersToTexture) {
 TEST_F(UIScreenFixture, WindowScreenPaintsWindow) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
 	}
 	Handle<Window> window = MakeHiddenWindow();
 	ASSERT_TRUE(window.IsValid());

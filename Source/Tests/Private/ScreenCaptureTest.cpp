@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Checkout.h"
 
 #include "Platform/XDGUserDirs.h"
@@ -93,6 +95,9 @@ TEST(XDGUserDirsTest, PicturesFromUserDirs) {
 }
 
 TEST(FileSystemTest, PicturesDirectoryKnown) {
+	if (!TestPlatform::HasUserHome()) {
+		GTEST_SKIP() << "no user home on this platform";
+	}
 	const Path pictures = FileSystem::GetUserPicturesDirectory();
 	ASSERT_FALSE(pictures.ToString().empty());
 }
