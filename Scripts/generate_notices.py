@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from dataclasses import dataclass, field
@@ -14,6 +15,8 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parent.parent
 FULL_OUTPUT = ROOT / "THIRD-PARTY-NOTICES.txt"
 RUNTIME_OUTPUT = ROOT / "THIRD-PARTY-NOTICES-Runtime.txt"
+ANDROID_OUTPUT = ROOT / "THIRD-PARTY-NOTICES-Android.txt"
+ANDROID_VERSIONS = "CMake/Toolchains/AndroidVersions.json"
 
 WIDTH = 76
 RULE = "=" * WIDTH
@@ -106,6 +109,27 @@ class Component:
 FREETYPE_H = "External/Submodules/freetype/include/freetype/freetype.h"
 
 MINGW_SHARE = "External/Prebuilt/llvm-mingw/x86_64-w64-mingw32/share/mingw32/"
+
+
+def android_versions(*keys: str) -> str:
+	value = json.loads(read(ANDROID_VERSIONS))
+	for key in keys:
+		value = value[key]
+	return str(value)
+
+
+VALIDATION_LAYER_NOTICE = "CMake/Toolchains/Android-validation-layer-NOTICE.txt"
+VALIDATION_LAYER_NOTICE_VERSION = "1.4.363.1"
+
+
+def validation_layer_notice() -> str:
+	version = android_versions("validationLayer", "version")
+	if version != VALIDATION_LAYER_NOTICE_VERSION:
+		sys.exit(
+			f"{VALIDATION_LAYER_NOTICE} is for validation layer {VALIDATION_LAYER_NOTICE_VERSION}, {ANDROID_VERSIONS} has {version}.\n"
+			f"Update it from the layer's sources at tag vulkan-sdk-{version} + set VALIDATION_LAYER_NOTICE_VERSION."
+		)
+	return read(VALIDATION_LAYER_NOTICE)
 
 
 def freetype_version() -> str:
@@ -340,7 +364,7 @@ COMPONENTS: tuple[Component, ...] = (
 	),
 	Component(
 		name="libc++",
-		scope="runtime",
+		scope="runtime-windows",
 		license="Apache License 2.0 with LLVM Exceptions",
 		where="the C++ standard library. Shipped as libc++.dll beside binaries "
 			  "the engine produces (including a built game)",
@@ -353,7 +377,7 @@ COMPONENTS: tuple[Component, ...] = (
 	),
 	Component(
 		name="libunwind (LLVM)",
-		scope="runtime",
+		scope="runtime-windows",
 		license="Apache License 2.0 with LLVM Exceptions",
 		where="stack unwinding for C++ exceptions. Shipped as libunwind.dll "
 			  "beside binaries, imported by libc++",
@@ -366,7 +390,7 @@ COMPONENTS: tuple[Component, ...] = (
 	),
 	Component(
 		name="mingw-w64 runtime",
-		scope="runtime",
+		scope="runtime-windows",
 		license="ZPL 2.1 and public domain, per the notice below",
 		where="C runtime glue every bin statically linked against: "
 			  "startup objects/pseudo-relocation support + the UCRT "
@@ -374,6 +398,65 @@ COMPONENTS: tuple[Component, ...] = (
 		version=lambda: "llvm-mingw " + read("External/Prebuilt/llvm-mingw/.fetched").strip(),
 		text=lambda: read(
 			"External/Prebuilt/llvm-mingw/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt"
+		),
+	),
+	Component(
+		name="libc++ and libc++abi (LLVM, for Android)",
+		scope="runtime-android",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="the C++ standard library and its ABI layer, linked statically into the game's "
+			  "library from the Android pack (Toolchain/Android/pack, built from LLVM's runtimes)",
+		version=lambda: "LLVM " + android_versions("llvm", "version"),
+		text=lambda: read("External/Prebuilt/llvm-mingw/LICENSE.TXT"),
+		extra=(
+			"Compiled into the game's library. The LLVM Exception applies",
+			"(notice included anyway).",
+		),
+	),
+	Component(
+		name="libunwind (LLVM, for Android)",
+		scope="runtime-android",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="stack unwinding for C++ exceptions, merged into the pack's libc++.a and "
+			  "linked statically into the game's library",
+		version=lambda: "LLVM " + android_versions("llvm", "version"),
+		text=lambda: read("External/Prebuilt/llvm-mingw/LICENSE.TXT"),
+	),
+	Component(
+		name="compiler-rt builtins (LLVM, for Android)",
+		scope="runtime-android",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="helpers pulled into the game's library by the linker for 128-bit integer division "
+			  "and long double conversions/compares, from the compiler's resource directory",
+		version=lambda: "LLVM " + android_versions("llvm", "version"),
+		text=lambda: read("External/Prebuilt/llvm-mingw/LICENSE.TXT"),
+	),
+	Component(
+		name="bionic (Android's C library)",
+		scope="runtime-android",
+		license="BSD 2-Clause (Apache License 2.0 for pthread_atfork.h)",
+		where="the NDK's crtbegin_so.o and crtend_so.o (crtbegin_so.c, crtend_so.S, "
+			  "crtbrand.S, crt_pad_segment.S, __dso_handle_so.h, atexit.h, pthread_atfork.h) "
+			  "linked into the game's library + the inline ctype functions of ctype.h compiled "
+			  "into the engine and libc++. System libraries called by the game (libc, libm, libdl, "
+			  "liblog, libandroid, libnativewindow, libvulkan) are on the device",
+		version=lambda: "NDK " + android_versions("ndk", "version"),
+		text=lambda: read("CMake/Toolchains/Android-bionic-NOTICE.txt"),
+		extra=(
+			"The Apache License 2.0's text is in the libc++ section above",
+			"(LLVM's license is that license with its exceptions).",
+		),
+	),
+	Component(
+		name="Vulkan validation layer (Khronos)",
+		scope="runtime-android",
+		license="Apache License 2.0, parts under MIT/BSD 2-Clause/BSL-1.0",
+		where="libVkLayer_khronos_validation.so, copied into a Debug package with Vulkan Validation on",
+		version=lambda: android_versions("validationLayer", "version"),
+		text=validation_layer_notice,
+		extra=(
+			"The Apache License 2.0's text is in the libc++ section above",
+			"(LLVM's license is that license with its exceptions).",
 		),
 	),
 	Component(
@@ -462,8 +545,10 @@ COMPONENTS: tuple[Component, ...] = (
 		scope="editor",
 		license="Apache License 2.0 with LLVM Exceptions",
 		where="the C++ compiler/linker/binutils the SDK ships (a user "
-			  "can build scripts without installing a toolchain). Shipped as "
-			  "executables, not compiled into whatever.",
+			  "can build scripts without installing a toolchain), with "
+			  "Toolchain/Android/pack (libc++, libc++abi and libunwind built "
+			  "for Android) and the Android builtins in its resource directory. "
+			  "Tools shipped as executables, not compiled into whatever.",
 		version=lambda: "llvm-mingw " + read("External/Prebuilt/llvm-mingw/.fetched").strip(),
 		text=lambda: read("External/Prebuilt/llvm-mingw/LICENSE.TXT"),
 		extra=(
@@ -596,11 +681,16 @@ attribution/notice terms.
 FULL_SCOPE_NOTE = """\
 This is the notices file for the editor/the SDK. A game you build and ship
 may carry a SMALLER set, and its own THIRD-PARTY-NOTICES.txt is staged beside the
-executable (Windows so far) when the game is built. Ship that file with your game.
+executable (Windows and Linux) or in the package's assets (Android) when the
+game is built. Ship that file with your game.
 """
 
 RUNTIME_SCOPE_NOTE = """\
 Notices file for a built game.
+"""
+
+ANDROID_SCOPE_NOTE = """\
+Notices file for a game built for Android, in its package's assets.
 """
 
 
@@ -663,14 +753,19 @@ def main() -> None:
 
 	outputs = {
 		FULL_OUTPUT: emit(
-			("runtime", "editor"),
+			("runtime", "runtime-windows", "runtime-android", "editor"),
 			"the Shalltear editor and SDK",
 			FULL_SCOPE_NOTE,
 		),
 		RUNTIME_OUTPUT: emit(
-			("runtime",),
+			("runtime", "runtime-windows"),
 			"a game built with Shalltear",
 			RUNTIME_SCOPE_NOTE,
+		),
+		ANDROID_OUTPUT: emit(
+			("runtime", "runtime-android"),
+			"a game built with Shalltear for Android",
+			ANDROID_SCOPE_NOTE,
 		),
 	}
 

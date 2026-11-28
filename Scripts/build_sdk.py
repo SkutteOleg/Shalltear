@@ -1,6 +1,8 @@
+import argparse
 import collections
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -112,6 +114,9 @@ LLVM_RULES = (
 		 DROP, '', "another architecture's compiler-rt"),
 	Rule(('lib/clang/*/lib/windows/*',), SHIP, LLVM_LICENSE,
 		 'the compiler-rt builtins the linker pulls for 128-bit division and stack probes'),
+	Rule(('lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a', 'lib/clang/*/lib/linux/libclang_rt.builtins-x86_64-android.a',
+		  'lib/clang/*/lib/linux/aarch64/libunwind.a', 'lib/clang/*/lib/linux/x86_64/libunwind.a'), SHIP, LLVM_LICENSE,
+		 "Android builtins + unwinder placed here by the pack (linked into Android players)"),
 	Rule(('lib/*',), DROP, '',
 		 "rest of clang's lib/ (runtimes for OSes this engine doesn't target)"),
 
@@ -159,6 +164,42 @@ CSHARP_RULES = (
 )
 
 
+ENGINE_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Android.txt)"
+
+ANDROID_PACK_RULES = (
+	Rule(('include/c++/v1/*',), SHIP, LLVM_LICENSE,
+		 "libc++'s headers + the ABI's __config_site (used by Android player compiles)"),
+	Rule(('include/__libunwind_config.h', 'include/libunwind.h', 'include/libunwind.modulemap', 'include/unwind.h',
+		  'include/unwind_arm_ehabi.h', 'include/unwind_itanium.h', 'include/mach-o/compact_unwind_encoding.h'), SHIP, LLVM_LICENSE,
+		 "libunwind's headers"),
+	Rule(('lib/libc++.a', 'lib/libc++abi.a', 'lib/libunwind.a'), SHIP, LLVM_LICENSE,
+		 'C++ runtime linked statically into Android players (libc++abi + the unwinder merged into libc++.a)'),
+	Rule(('lib/libc++experimental.a',), DROP, '', 'linked only with -fexperimental-library (passed by no player build)'),
+	Rule(('lib/libc++.modules.json', 'share/*'), DROP, '', "std module's sources (no C++ modules built here)"),
+	Rule(('lib/linux/*',), DROP, '', "pack's copy of the builtins (the resource directory's copy is linked)"),
+)
+
+ANDROID_SDK_RULES = (
+	Rule(('Lib/cmake/Shalltear/*',), SHIP, ENGINE_LICENSE, "package's CMake files (found by player builds)"),
+	Rule(('Lib/*.a',), SHIP, ENGINE_RUNTIME_LICENSE, "engine/package archives (linked into Android players)"),
+	Rule(('Include/*',), SHIP, ENGINE_LICENSE, "the engine's public headers"),
+	Rule(('PlayerSource/*',), SHIP, ENGINE_LICENSE, 'entry sources (compiled by each player build)'),
+	Rule(('Packages/*/package.json',), SHIP, ENGINE_LICENSE, "each package's manifest"),
+	Rule(('bin/Android/*.dex', 'bin/Android/*.jar'), SHIP, ENGINE_LICENSE,
+		 "engine's Java classes (the player's activity + the packages' bridges)"),
+	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt'),
+		 SHIP, ENGINE_LICENSE, 'notices (THIRD-PARTY-NOTICES-Android.txt copied into Android games)'),
+	Rule(('EngineAssets/*',), DROP, '', "copy of the editor's EngineAssets (builds read the editor's)"),
+)
+
+ANDROID_ABIS = ('arm64-v8a', 'x86_64')
+ANDROID_TOOLS_DIR = os.path.join(PREBUILT_DIR, 'android')
+ANDROID_SDK_DIR = os.path.join(SDK_DIR, 'Android')
+ANDROID_PACK_DIR = os.path.join(TOOLCHAIN_DIR, 'Android', 'pack')
+# fetched on the user's machine under Google's license, never packaged
+FETCHED_FOLDERS = frozenset(('ndk', 'build-tools', 'platforms', 'platform-tools', 'jdk'))
+
+
 def classify(relative, rules=LLVM_RULES):
 	for rule in rules:
 		for pattern in rule.patterns:
@@ -172,6 +213,13 @@ def run_cmd(cmd, cwd):
 	if result.returncode != 0:
 		print(f"Error: Command failed with code {result.returncode}")
 		sys.exit(1)
+
+JOBS = None
+
+
+def build_command():
+	return ["cmake", "--build", ".", "--config", "Release", "--parallel"] + ([str(JOBS)] if JOBS else [])
+
 
 def install_prefix(is_shared):
 	return SDK_DIR if is_shared else os.path.join(SDK_DIR, 'Static')
@@ -194,13 +242,96 @@ def build_engine(is_shared):
 	]
 	run_cmd(cmake_cmd, cwd=build_path)
 
-	build_cmd = ["cmake", "--build", ".", "--config", "Release", "--parallel"]
-	run_cmd(build_cmd, cwd=build_path)
+	run_cmd(build_command(), cwd=build_path)
 
 	install_cmd = ["cmake", "--install", ".", "--config", "Release",
 				   "--prefix", install_prefix(is_shared)]
 	run_cmd(install_cmd, cwd=build_path)
 	return build_path
+
+
+def android_missing():
+	with open(os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'AndroidVersions.json'), encoding='utf-8') as f:
+		versions = json.load(f)
+	needed = [os.path.join(ANDROID_TOOLS_DIR, 'ndk', versions['ndk']['version']),
+			  os.path.join(ANDROID_TOOLS_DIR, 'jdk', versions['jdk']['version']),
+			  os.path.join(ANDROID_TOOLS_DIR, 'build-tools', versions['buildTools']['version']),
+			  os.path.join(ANDROID_TOOLS_DIR, 'platforms', f"android-{versions['platform']['api']}")]
+	needed += [os.path.join(ANDROID_TOOLS_DIR, 'pack', abi) for abi in ANDROID_ABIS]
+	return [path for path in needed if not os.path.isdir(path)]
+
+
+def build_android(abi):
+	build_path = os.path.join(BUILD_DIR, f"ANDROID-{abi}")
+	os.makedirs(build_path, exist_ok=True)
+	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
+			 f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'Android.cmake')}",
+			 f"-DSHALLTEAR_ANDROID_ABI={abi}",
+			 "-DSHALLTEAR_BUILD_SHARED=OFF",
+			 "-DSHALLTEAR_BUILD_TESTS=OFF",
+			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
+			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
+	run_cmd(build_command(), cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ANDROID_SDK_DIR, abi)], cwd=build_path)
+
+
+def classify_staged(directory, rules, label):
+	unclassified = []
+	shipped = 0
+	for root, _, files in os.walk(directory):
+		for file_name in files:
+			absolute = os.path.join(root, file_name)
+			relative = os.path.relpath(absolute, directory).replace(os.sep, '/')
+			rule = classify(relative, rules)
+			if rule is None:
+				unclassified.append(relative)
+			elif rule.verdict is DROP:
+				os.remove(absolute)
+			else:
+				shipped += 1
+	if unclassified:
+		print(f"Error: {len(unclassified)} file(s) under {label} match no rule.")
+		print("  Read each one, decide whether it may ship and under what license, then add a rule.")
+		for relative in sorted(unclassified)[:40]:
+			print(f"    {relative}")
+		sys.exit(1)
+	for root, folders, _ in os.walk(directory, topdown=False):
+		for folder in folders:
+			path = os.path.join(root, folder)
+			if not os.listdir(path):
+				os.rmdir(path)
+	return shipped
+
+
+def stage_android():
+	for abi in ANDROID_ABIS:
+		shipped = classify_staged(os.path.join(ANDROID_SDK_DIR, abi), ANDROID_SDK_RULES, f"Android/{abi}")
+		if not os.path.isfile(os.path.join(ANDROID_SDK_DIR, abi, 'bin', 'Android', 'classes.dex')):
+			print(f"Error: Android/{abi} has no bin/Android/classes.dex")
+			sys.exit(1)
+		pack = os.path.join(ANDROID_PACK_DIR, abi)
+		copy_tree(os.path.join(ANDROID_TOOLS_DIR, 'pack', abi), pack)
+		packed = classify_staged(pack, ANDROID_PACK_RULES, f"the pack ({abi})")
+		print(f"  Android {abi:<9} {shipped:>5} file(s), pack {packed:>5} file(s)")
+
+
+def fetched_paths(directory):
+	found = []
+	for root, _, files in os.walk(directory):
+		for file_name in files:
+			relative = os.path.relpath(os.path.join(root, file_name), directory).replace(os.sep, '/')
+			if FETCHED_FOLDERS.intersection(relative.split('/')[:-1]):
+				found.append(relative)
+	return sorted(found)
+
+
+def verify_nothing_fetched():
+	found = fetched_paths(SDK_DIR)
+	if found:
+		print("Error: the package has files of a fetched folder (NDK/SDK/JDK files must never ship):")
+		for relative in found[:20]:
+			print(f"    {relative}")
+		sys.exit(1)
 
 
 def artifact_dirt(porcelain):
@@ -285,6 +416,19 @@ def archive_sdk():
 	print(f"  bytes     {size:,}")
 	print(f"  sha256    {digest.hexdigest()}")
 	print(f"  contents  {raw:,} B unpacked, under a single {stem}/ directory")
+	with zipfile.ZipFile(archive_path) as written:
+		parts = archive_parts((info.filename.split('/', 1)[1], info.compress_size) for info in written.infolist())
+	for part, compressed in parts:
+		print(f"  part      {part:<24} {compressed:>13,} B")
+
+
+def archive_parts(entries):
+	totals = collections.Counter()
+	for relative, compressed in entries:
+		pieces = relative.split('/')
+		depth = 2 if pieces[0] in ('Android', 'Toolchain') and len(pieces) > 2 else 1
+		totals['/'.join(pieces[:depth]) if len(pieces) > depth else '(top level)'] += compressed
+	return sorted(totals.items(), key=lambda item: -item[1])
 
 
 def llvm_wanted(relative, unclassified=None):
@@ -425,7 +569,18 @@ def finish_sdk():
 	print(f"  toolchain:        {TOOLCHAIN_DIR} (found before PATH)")
 
 if __name__ == "__main__":
+	parser = argparse.ArgumentParser(description="Builds the engine's SDK (ShalltearSDK/) and its archive (Dist/)")
+	parser.add_argument("--jobs", type=int, help="parallel jobs of each build (the build tool's default if omitted)")
+	parser.add_argument("--no-android", action="store_true", help="leave the Android part out")
+	args = parser.parse_args()
+	JOBS = args.jobs
 	toolchain.prepare("the SDK package")
+	if not args.no_android and android_missing():
+		print("Error: the Android part needs the Android tools and pack. Missing:")
+		for path in android_missing():
+			print(f"    {path}")
+		print("  fix: python Scripts/fetch_prebuilt.py --android --accept-android-sdk-license (or pass --no-android)")
+		sys.exit(1)
 
 	if working_tree_dirt():
 		print("NOTE: the working tree is dirty -> no archive at the end.\n")
@@ -439,9 +594,17 @@ if __name__ == "__main__":
 	print("\n======== Building Shalltear Engine (STATIC) ========")
 	build_engine(is_shared=False)
 
+	if not args.no_android:
+		for abi in ANDROID_ABIS:
+			print(f"\n======== Building Shalltear Engine (Android {abi}, STATIC) ========")
+			build_android(abi)
+
 	print("\n======== Staging the toolchain ========")
 	stage_toolchain()
 	stage_csharp(os.path.join(SDK_DIR, 'CSharp'))
+	if not args.no_android:
+		stage_android()
+	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")
 	finish_sdk()

@@ -48,6 +48,9 @@ CASES = (
 	('include/c++/v1/vector', build_sdk.SHIP, 'libc++'),
 	('lib/clang/23/include/stddef.h', build_sdk.SHIP, "clang's resource headers"),
 	('lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a', build_sdk.SHIP, 'compiler-rt builtins'),
+	('lib/clang/23/lib/linux/libclang_rt.builtins-aarch64-android.a', build_sdk.SHIP, 'the Android builtins the pack placed'),
+	('lib/clang/23/lib/linux/x86_64/libunwind.a', build_sdk.SHIP, 'the Android unwinder the pack placed'),
+	('lib/clang/23/lib/linux/libclang_rt.asan-x86_64.a', build_sdk.DROP, 'a Linux sanitizer runtime'),
 	('x86_64-w64-mingw32/lib/crt2.o', build_sdk.SHIP, 'a CRT object every link resolves'),
 	('x86_64-w64-mingw32/lib/libkernel32.a', build_sdk.SHIP, 'a Win32 import library'),
 	('x86_64-w64-mingw32/lib/libwinstorecompat.a', build_sdk.SHIP, 'MIT, and its notice now travels'),
@@ -272,6 +275,102 @@ def list_unclassified():
 	return 0
 
 
+ANDROID_PACK_CASES = (
+	('include/c++/v1/vector', build_sdk.SHIP),
+	('include/c++/v1/__config_site', build_sdk.SHIP),
+	('include/unwind.h', build_sdk.SHIP),
+	('include/mach-o/compact_unwind_encoding.h', build_sdk.SHIP),
+	('lib/libc++.a', build_sdk.SHIP),
+	('lib/libunwind.a', build_sdk.SHIP),
+	('lib/libc++experimental.a', build_sdk.DROP),
+	('lib/libc++.modules.json', build_sdk.DROP),
+	('share/libc++/v1/std.cppm', build_sdk.DROP),
+	('lib/linux/libclang_rt.builtins-x86_64-android.a', build_sdk.DROP),
+)
+
+ANDROID_PACK_UNGOVERNED = (
+	'lib/libbrandnew.a',
+	'include/newheader.h',
+	'bin/clang',
+)
+
+ANDROID_SDK_CASES = (
+	('Lib/ShalltearCore.a', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/ShalltearConfig.cmake', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/Toolchains/AndroidVersions.json', build_sdk.SHIP),
+	('Include/Shalltear/Core/Application.h', build_sdk.SHIP),
+	('PlayerSource/Platform/Android/AndroidEntry.cpp', build_sdk.SHIP),
+	('Packages/Audio/package.json', build_sdk.SHIP),
+	('bin/Android/classes.dex', build_sdk.SHIP),
+	('bin/Android/shalltear-player.jar', build_sdk.SHIP),
+	('THIRD-PARTY-NOTICES-Android.txt', build_sdk.SHIP),
+	('EngineAssets/Shaders/Common.hlsl', build_sdk.DROP),
+)
+
+ANDROID_SDK_UNGOVERNED = (
+	'dxcompiler.dll',
+	'Shalltear',
+	'bin/Android/classes.dex.map',
+	'Lib/libnew.so',
+)
+
+
+def check_android_rules(fail):
+	checks = 0
+	for rules, cases, ungoverned, label in ((build_sdk.ANDROID_PACK_RULES, ANDROID_PACK_CASES, ANDROID_PACK_UNGOVERNED, 'the pack'),
+											(build_sdk.ANDROID_SDK_RULES, ANDROID_SDK_CASES, ANDROID_SDK_UNGOVERNED, 'Android/<abi>')):
+		for relative, expected in cases:
+			rule = build_sdk.classify(relative, rules)
+			if rule is None or rule.verdict is not expected:
+				fail("%s %s: expected %s" % (label, relative, 'SHIP' if expected else 'DROP'))
+			checks += 1
+		for relative in ungoverned:
+			if build_sdk.classify(relative, rules) is not None:
+				fail("%s %s: an unknown file must stop the package" % (label, relative))
+			checks += 1
+		for rule in rules:
+			if rule.verdict is build_sdk.SHIP and rule.license not in (build_sdk.LLVM_LICENSE, build_sdk.ENGINE_LICENSE,
+																	 build_sdk.ENGINE_RUNTIME_LICENSE):
+				fail("a %s rule ships under %r. Add the Component to Scripts/generate_notices.py first" % (label, rule.license))
+			if rule.verdict is build_sdk.DROP and rule.license:
+				fail("a DROP rule of %s has a license %r" % (label, rule.license))
+			checks += 1
+
+	directory = tempfile.mkdtemp()
+	try:
+		for relative in ('Android/x86_64/Lib/ShalltearCore.a', 'Toolchain/Android/pack/x86_64/lib/libc++.a', 'Toolchain/LLVM/bin/clang.exe',
+						 'ndk/30.0/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/libc.so', 'Android/arm64-v8a/jdk/bin/java'):
+			target = os.path.join(directory, relative)
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			with open(target, 'w', encoding='utf-8') as out:
+				out.write(relative)
+		found = build_sdk.fetched_paths(directory)
+	finally:
+		shutil.rmtree(directory, True)
+	if found != ['Android/arm64-v8a/jdk/bin/java', 'ndk/30.0/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/libc.so']:
+		fail("only files under a fetched folder (ndk/, jdk/) should fail the package: got %r" % (found,))
+	checks += 1
+	return checks
+
+
+def check_real_pack(fail):
+	checks = 0
+	for abi in build_sdk.ANDROID_ABIS:
+		pack = os.path.join(build_sdk.ANDROID_TOOLS_DIR, 'pack', abi)
+		if not os.path.isdir(pack):
+			continue
+		unclassified = []
+		for directory, _, files in os.walk(pack):
+			for name in files:
+				relative = os.path.relpath(os.path.join(directory, name), pack).replace(os.sep, '/')
+				if build_sdk.classify(relative, build_sdk.ANDROID_PACK_RULES) is None:
+					unclassified.append(relative)
+		if unclassified:
+			fail("%d path(s) in the fetched pack (%s) match no rule, starting with %s" % (len(unclassified), abi, ', '.join(sorted(unclassified)[:3])))
+		checks += 1
+	return checks
+
+
 def check_archive_pruning(fail):
 	keeping = 'Shalltear-dev-3ec63f529c4c-windows-x64.zip'
 	cases = (
@@ -293,7 +392,14 @@ def check_archive_pruning(fail):
 				 if name not in removed and build_sdk.ARCHIVE_NAME.match(name)]
 	if survivors != [keeping]:
 		fail("Dist/ would hold %r. The publisher accepts only one" % survivors)
-	return len(cases) + 1
+
+	parts = build_sdk.archive_parts([('Android/x86_64/Lib/ShalltearCore.a', 10), ('Android/arm64-v8a/Lib/ShalltearCore.a', 6),
+									 ('Toolchain/Android/pack/x86_64/lib/libc++.a', 3), ('Toolchain/LLVM/bin/clang.exe', 7),
+									 ('Shalltear.exe', 2), ('Static/Lib/ShalltearCore.a', 4), ('Static/Include/Shalltear.h', 1)])
+	if parts != [('Android/x86_64', 10), ('Toolchain/LLVM', 7), ('Android/arm64-v8a', 6), ('Static', 5), ('Toolchain/Android', 3),
+				 ('(top level)', 2)]:
+		fail("the archive's parts, largest first, by ABI and toolchain: got %r" % (parts,))
+	return len(cases) + 2
 
 
 def main():
@@ -308,6 +414,8 @@ def main():
 	total = check_rules(fail)
 	total += check_csharp_rules(fail)
 	total += check_archive_pruning(fail)
+	total += check_android_rules(fail)
+	total += check_real_pack(fail)
 	if os.path.isdir(PREBUILT):
 		total += check_real_tree(fail)
 	else:

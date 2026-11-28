@@ -10,6 +10,7 @@
 #include "Shalltear/Editor/CppToolchain.h"
 #include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
@@ -48,6 +49,7 @@ namespace Shalltear::AndroidSteps {
 		constexpr Density Densities[] = {{"mdpi", 4}, {"hdpi", 6}, {"xhdpi", 8}, {"xxhdpi", 12}, {"xxxhdpi", 16}};
 
 		constexpr u64 BYTES_PER_MB = 1000 * 1000;
+		constexpr std::string_view AndroidNoticesFile = "THIRD-PARTY-NOTICES-Android.txt";
 
 		struct Run {
 			const BuildContext* context = nullptr;
@@ -209,6 +211,25 @@ namespace Shalltear::AndroidSteps {
 				return false;
 			}
 			return true;
+		}
+
+		str FindAndroidNotices(const BuildContext& context) {
+			Vector<str> folders{GetMemoryResource(MemTag::Editor)};
+			if (!context.sdkRoot.empty()) {
+				folders.push_back(context.sdkRoot);
+				folders.push_back(context.sdkRoot + "/bin");
+			}
+			if (const str editor = ScriptProjectOps::GetEditorExecutablePath(); !editor.empty()) {
+				folders.push_back(fs::path{editor}.parent_path().generic_string());
+			}
+			std::error_code ec;
+			for (const str& folder : folders) {
+				const str candidate = folder + "/" + str(AndroidNoticesFile);
+				if (fs::is_regular_file(fs::path{candidate}, ec)) {
+					return candidate;
+				}
+			}
+			return {};
 		}
 
 		bool LinkOrCopy(BuildContext& context, const str& source, const str& destination) {
@@ -526,8 +547,13 @@ namespace Shalltear::AndroidSteps {
 				run = Run{};
 				return BuildStepStatus::Failed;
 			}
-			const str notices = context.stagingDir + "/THIRD-PARTY-NOTICES.txt";
-			if (fs::is_regular_file(fs::path{notices}, ec) && !CopyInto(context, notices, tree + "/assets/THIRD-PARTY-NOTICES.txt")) {
+			const str notices = FindAndroidNotices(context);
+			if (notices.empty()) {
+				return Fail(context, run, "",
+							std::format("'{}' was not found in the Android SDK ({}) or by the editor. Build the Android SDK tree again.",
+										AndroidNoticesFile, context.sdkRoot));
+			}
+			if (!CopyInto(context, notices, tree + "/assets/THIRD-PARTY-NOTICES.txt")) {
 				run = Run{};
 				return BuildStepStatus::Failed;
 			}

@@ -2238,6 +2238,31 @@ TEST_F(PlayerBuildIntegrationTest, AndroidPackageHasItsEntries) {
 	EXPECT_NE(build.log.find("verified (version code 4 of com.shalltear.pocketprobe)"), str::npos) << build.log;
 }
 
+TEST_F(PlayerBuildIntegrationTest, AndroidPackageHasItsNotices) {
+	const auto& build = BuildAndroidPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	Vector<ZipEntryInfo> entries{GetMemoryResource(MemTag::Debug)};
+	str error;
+	ASSERT_TRUE(ReadZipDirectory(build.package.generic_string(), entries, error)) << error;
+	const auto notices = std::find_if(entries.begin(), entries.end(), [](const ZipEntryInfo& entry) { return entry.name == "assets/THIRD-PARTY-NOTICES.txt"; });
+	ASSERT_NE(notices, entries.end());
+	ASSERT_EQ(notices->method, 0);
+	const str package = ReadAllBytes(build.package);
+	ASSERT_GE(package.size(), notices->dataOffset + notices->size);
+	const str text = package.substr(notices->dataOffset, notices->size);
+	EXPECT_NE(text.find("a game built with Shalltear for Android"), str::npos);
+	for (const char* component : {"libc++ and libc++abi (LLVM, for Android)", "compiler-rt builtins (LLVM, for Android)", "bionic (Android's C library)",
+								  "crtbegin_so.o", "FreeType"}) {
+		EXPECT_NE(text.find(component), str::npos) << component;
+	}
+	for (const char* desktopOnly : {"mingw-w64", "libc++.dll"}) {
+		EXPECT_EQ(text.find(desktopOnly), str::npos) << desktopOnly;
+	}
+}
+
 TEST_F(PlayerBuildIntegrationTest, AndroidPackageHasNoFetchedFile) {
 	const auto& build = BuildAndroidPlayer();
 	if (!build.skip.empty()) {

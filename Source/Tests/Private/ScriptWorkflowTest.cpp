@@ -1320,6 +1320,22 @@ TEST_F(ScriptWorkflowFixture, StaticSDKProbeMatchesTargetTriple) {
 	EXPECT_NE(probe.fix.find("not a STATIC Shalltear package"), str::npos) << probe.fix;
 }
 
+TEST_F(ScriptWorkflowFixture, PackagedAndroidFlavorMatchesTriple) {
+	const str x64 = "x86_64-unknown-linux-android33";
+	WriteSource("project://Android/arm64-v8a/ShalltearConfig.cmake",
+				"set(SHALLTEAR_COMPILER_TARGET \"aarch64-unknown-linux-android33\")\nset(SHALLTEAR_LINK_MODE \"STATIC\")\n");
+	WriteSource("project://Android/shared/ShalltearConfig.cmake",
+				"set(SHALLTEAR_COMPILER_TARGET \"" + x64 + "\")\nset(SHALLTEAR_LINK_MODE \"SHARED\")\n");
+	WriteSource("project://Android/x86_64/ShalltearConfig.cmake",
+				"set(SHALLTEAR_COMPILER_TARGET \"" + x64 + "\")\nset(SHALLTEAR_LINK_MODE \"STATIC\")\n");
+
+	EXPECT_EQ(BuildProfileInternal::FindPackagedFlavor(Root() + "/Android", x64), Root() + "/Android/x86_64");
+	EXPECT_EQ(BuildProfileInternal::FindPackagedFlavor(Root() + "/Android", "aarch64-unknown-linux-android33"), Root() + "/Android/arm64-v8a");
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedFlavor(Root() + "/Android", "x86_64-unknown-linux-android34").empty());
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedFlavor(Root() + "/Android", "").empty());
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedFlavor(Root() + "/Missing", x64).empty());
+}
+
 TEST_F(ScriptWorkflowFixture, StaticSiblingPrefersThisCommitThenRelease) {
 	auto tree = [this](const char* name, const char* commit, const char* buildType) {
 		WriteSource(str("project://") + name + "/ShalltearConfig.cmake", str("set(SHALLTEAR_GIT_COMMIT \"") + commit +

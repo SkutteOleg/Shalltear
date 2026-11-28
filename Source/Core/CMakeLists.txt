@@ -106,7 +106,7 @@ elseif(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 set(SHALLTEAR_STAGED_NOTICES "")
-foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt)
+foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt THIRD-PARTY-NOTICES-Android.txt)
     add_custom_command(
         OUTPUT ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${notices}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

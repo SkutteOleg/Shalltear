@@ -883,6 +883,11 @@ namespace Shalltear {
 					out.source = "the SDK's Static flavor";
 					return;
 				}
+				if (str flavor = BuildProfileInternal::FindPackagedFlavor(sdkRoot + "/Android", targetTriple); !flavor.empty()) {
+					out.root = std::move(flavor);
+					out.source = "the SDK's Android flavor";
+					return;
+				}
 			}
 
 			str sibling;
@@ -1253,6 +1258,24 @@ namespace Shalltear {
 			}
 		}
 		return best;
+	}
+
+	str BuildProfileInternal::FindPackagedFlavor(const str& folder, std::string_view targetTriple) {
+		if (targetTriple.empty()) {
+			return {};
+		}
+		Vector<str> candidates{GetMemoryResource(MemTag::Editor)};
+		std::error_code ec;
+		for (std::filesystem::directory_iterator it(std::filesystem::path{folder}, ec), end; !ec && it != end; it.increment(ec)) {
+			candidates.push_back(it->path().generic_string());
+		}
+		std::sort(candidates.begin(), candidates.end());
+		for (const str& candidate : candidates) {
+			if (BuildProfileOps::IsStaticPackage(candidate) && BuildProfileOps::IsBuiltFor(candidate, targetTriple)) {
+				return candidate;
+			}
+		}
+		return {};
 	}
 
 } // namespace Shalltear

@@ -136,10 +136,13 @@ namespace Shalltear {
 	AndroidTools AndroidTools::Locate() {
 		AndroidTools tools;
 		str checkout;
-		if (FindVersions(checkout).empty()) {
+		const str versionsPath = FindVersions(checkout);
+		if (versionsPath.empty()) {
 			tools.missing.push_back(str(VersionsInCheckout));
 			return tools;
 		}
+		// a packaged editor has the pack in its toolchain folder
+		const str bundled = checkout.empty() ? versionsPath.substr(0, versionsPath.size() - VersionsInSDK.size()) + "Toolchain/Android" : str();
 		AndroidToolchain::Versions versions;
 		AndroidToolchain::DiscoveryOptions options;
 		str error;
@@ -149,7 +152,7 @@ namespace Shalltear {
 		}
 		AndroidToolchain::FillTools(versions, AndroidToolchain::Discover(versions, options), tools);
 		std::error_code ec;
-		for (const str& root : {options.checkoutRoot, options.cacheRoot}) {
+		for (const str& root : {options.checkoutRoot, bundled, options.cacheRoot}) {
 			if (!root.empty() && fs::is_directory(fs::path(root + "/pack"), ec)) {
 				tools.root = root;
 				break;

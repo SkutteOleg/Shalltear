@@ -962,6 +962,16 @@ TEST_F(BuildPipelineFixture, EditorNoticesSupersetOfGames) {
 		EXPECT_NE(fullText.find(component), str::npos) << component;
 	}
 	EXPECT_GT(fullText.size(), runtimeText.size());
+
+	const fs::path android = beside / "THIRD-PARTY-NOTICES-Android.txt";
+	ASSERT_TRUE(fs::exists(android));
+	const str androidText = ReadFileText(android);
+	for (std::string_view component : {"FreeType", "bionic (Android's C library)", "libc++ and libc++abi (LLVM, for Android)", "libVkLayer_khronos_validation.so"}) {
+		EXPECT_NE(androidText.find(component), str::npos) << component;
+		EXPECT_NE(fullText.find(component), str::npos) << component;
+	}
+	EXPECT_EQ(androidText.find("mingw-w64"), str::npos);
+	EXPECT_EQ(runtimeText.find("bionic"), str::npos);
 }
 
 TEST_F(BuildPipelineFixture, CookRefusesProjectNobodyHasIndexed) {

@@ -41,4 +41,6 @@ function(shalltear_add_android_dex TARGET_NAME)
 		COMMENT "Building ${TARGET_NAME} (javac -> jar -> d8)"
 		VERBATIM)
 	add_custom_target(${TARGET_NAME} ALL DEPENDS "${SLT_DEX_DEX}" "${SLT_DEX_JAR}")
+	# bin/Android as in a build tree (read by editor)
+	install(FILES "${SLT_DEX_DEX}" "${SLT_DEX_JAR}" DESTINATION bin/Android)
 endfunction()
