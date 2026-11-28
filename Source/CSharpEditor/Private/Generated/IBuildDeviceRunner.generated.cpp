@@ -74,6 +74,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t IBuildDeviceRunnerAttachDebugger(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::IBuildDeviceRunner* const self = reinterpret_cast<::Shalltear::IBuildDeviceRunner*>(static_cast<uintptr_t>(arguments[0]));
+				str outError{};
+				results[0] = (self->AttachDebugger(outError)) ? 1 : 0;
+				Slots::Text(results + 1, outError);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t IBuildDeviceRunnerRunToEnd(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::IBuildDeviceRunner* const self = reinterpret_cast<::Shalltear::IBuildDeviceRunner*>(static_cast<uintptr_t>(arguments[0]));
@@ -114,6 +125,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.iBuildDeviceRunnerBegin = &IBuildDeviceRunnerBegin;
 		table.iBuildDeviceRunnerIsRunning = &IBuildDeviceRunnerIsRunning;
 		table.iBuildDeviceRunnerStop = &IBuildDeviceRunnerStop;
+		table.iBuildDeviceRunnerAttachDebugger = &IBuildDeviceRunnerAttachDebugger;
 		table.iBuildDeviceRunnerRunToEnd = &IBuildDeviceRunnerRunToEnd;
 		table.iBuildDeviceRunnerBuildDeviceDelete = &IBuildDeviceRunnerBuildDeviceDelete;
 		table.iBuildDeviceRunnerBuildDeviceNew = &IBuildDeviceRunnerBuildDeviceNew;

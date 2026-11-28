@@ -65,6 +65,13 @@
 			"csharp": { "member": "Stop", "kind": "method" }
 		},
 		{
+			"id": "AttachDebugger",
+			"cpp": "self->AttachDebugger(outError)",
+			"returns": "bool",
+			"params": [{ "name": "outError", "type": "string", "out": true }],
+			"csharp": { "member": "AttachDebugger", "kind": "method" }
+		},
+		{
 			"id": "RunToEnd",
 			"cpp": "self->RunToEnd(str(projectPath), str(profile), str(artifact), str(serial), frames)",
 			"returns": "i32",

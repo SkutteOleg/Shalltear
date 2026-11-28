@@ -87,6 +87,9 @@ namespace Shalltear::Platform {
 	void WriteSystemLog(LogLevel, std::string_view) {
 	}
 
+	void WriteFatalSystemLog(std::string_view) {
+	}
+
 	bool Services::OpenURL(std::string_view url) {
 		str target(url);
 		char shell[] = "/bin/sh";

@@ -22,6 +22,8 @@ namespace Shalltear::Platform {
 
 	bool HasSystemLog();
 	void WriteSystemLog(LogLevel level, std::string_view line);
+	// written at once (a trap may end the process next)
+	void WriteFatalSystemLog(std::string_view line);
 
 	void ToLocalTime(std::time_t time, std::tm& out);
 

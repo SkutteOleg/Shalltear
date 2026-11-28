@@ -333,7 +333,7 @@ namespace Shalltear::AndroidDevices {
 			command += " -T " + QuoteCommandArgument(str(since));
 		}
 		// unlike adb shell, adb logcat quotes for the device itself (ugh)
-		return command + " Shalltear:V AndroidRuntime:V DEBUG:V libc:V *:S";
+		return command + " Shalltear:V AndroidRuntime:V DEBUG:V libc:V ActivityManager:E *:S";
 	}
 
 	u16 GetServerPort() {

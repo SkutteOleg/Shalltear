@@ -1210,6 +1210,13 @@ namespace Shalltear {
 			RebuildPane(*contextPtr);
 		});
 		if (runner.IsRunning()) {
+			Button(context, header, "Attach Debugger", [this]() {
+				str error;
+				const IBuildDeviceRunner* found = SelectedRunner();
+				if (found && !found->AttachDebugger(error)) {
+					SLT_LOG_ERROR("Build", "{}", error);
+				}
+			});
 			Button(context, header, "Stop", [this, contextPtr]() {
 				if (const IBuildDeviceRunner* found = SelectedRunner()) {
 					found->Stop();

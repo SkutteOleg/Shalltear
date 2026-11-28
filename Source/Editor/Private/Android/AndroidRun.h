@@ -6,6 +6,7 @@
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/EditorAPI.h"
 
+#include "Android/AndroidCrashes.h"
 #include "Android/AndroidDevices.h"
 #include "Targets/AndroidTarget.h"
 
@@ -48,8 +49,10 @@ namespace Shalltear::AndroidRun {
 
 		Stage GetStage() const { return _stage; }
 		bool IsFinished() const { return _stage == Stage::Done || _stage == Stage::Failed; }
+		bool HasStoppedResponding() const { return _stoppedResponding; }
 		const str& GetError() const { return _error; }
 		const str& GetSerial() const { return _serial; }
+		const str& GetPackageName() const { return _options.packageName; }
 		bool HasExitCode() const { return _hasExitCode; }
 		i32 GetExitCode() const { return _exitCode; }
 		str DescribeStage() const;
@@ -63,6 +66,9 @@ namespace Shalltear::AndroidRun {
 		void EndLog();
 		void ReadLog();
 		void CheckGame();
+		void AddDump(const AndroidCrashes::Dump& dump, AndroidDevices::LogLine header);
+		void AddCrash();
+		void PumpReport();
 
 		Options _options;
 		AndroidTools _tools;
@@ -73,6 +79,13 @@ namespace Shalltear::AndroidRun {
 		ChildProcess _log;
 		ChildProcess _check;
 		Vector<AndroidDevices::LogLine> _lines;
+		AndroidCrashes::DumpReader _dumps;
+		ChildProcess _report;
+		u32 _reportPid = 0;
+		u64 _reportTicks = 0;
+		u64 _reportFetchTicks = 0;
+		bool _reportWanted = false;
+		bool _stoppedResponding = false;
 		str _apkSet;
 		str _logTail;
 		bool _hasExitCode = false;
@@ -87,6 +100,7 @@ namespace Shalltear::AndroidRun {
 	SHALLTEAR_EDITOR_API bool Begin(const str& projectPath, const str& profile, const str& artifact, str& error);
 	SHALLTEAR_EDITOR_API bool IsRunning();
 	SHALLTEAR_EDITOR_API void StopRunning();
+	SHALLTEAR_EDITOR_API bool AttachDebugger(str& error);
 	SHALLTEAR_EDITOR_API void PumpEditor();
 	SHALLTEAR_EDITOR_API void Shutdown();
 

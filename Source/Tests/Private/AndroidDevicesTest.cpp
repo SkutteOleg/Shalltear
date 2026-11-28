@@ -4,11 +4,13 @@
 #include "Shalltear/Editor/EditorConsole.h"
 
 #include "BatchBuild.h"
+#include "Android/AndroidDebug.h"
 #include "Android/AndroidDevices.h"
 #include "Android/AndroidRun.h"
 #include "Targets/AndroidTarget.h"
 #include "TestPlatform.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -220,7 +222,7 @@ TEST(AndroidDevicesTest, CommandsQuoteForTheDevice) {
 	EXPECT_NE(start.find("--es args \"'--name it'\\''s'\""), str::npos) << start;
 	EXPECT_EQ(AndroidDevices::MakeStartCommand(tools, "", "com.pocket.game", "").find("--es args"), str::npos);
 	const str log = AndroidDevices::MakeLogCommand(tools, "emulator-5554", "1700000000.000");
-	EXPECT_NE(log.find(" logcat -v threadtime -T \"1700000000.000\" Shalltear:V AndroidRuntime:V DEBUG:V libc:V *:S"), str::npos) << log;
+	EXPECT_NE(log.find(" logcat -v threadtime -T \"1700000000.000\" Shalltear:V AndroidRuntime:V DEBUG:V libc:V ActivityManager:E *:S"), str::npos) << log;
 	EXPECT_NE(AndroidDevices::MakeStopCommand(tools, "emulator-5554", "com.pocket.game").find(" shell am force-stop \"com.pocket.game\""), str::npos);
 }
 
@@ -293,6 +295,7 @@ TEST_F(AndroidRunTest, RunEndsWithTheGamesExitCode) {
 	EXPECT_EQ(run.GetSerial(), "emulator-5554");
 	ASSERT_TRUE(run.HasExitCode());
 	EXPECT_EQ(run.GetExitCode(), 3);
+	EXPECT_FALSE(run.HasStoppedResponding());
 	ASSERT_EQ(lines.size(), 2u);
 	EXPECT_EQ(lines[0].message, "started");
 	EXPECT_EQ(lines[0].file, "Source/Game.cpp");
@@ -337,6 +340,38 @@ TEST_F(AndroidRunTest, UnauthorizedIsReported) {
 	EXPECT_EQ(Receipt().find("install"), str::npos);
 }
 
+TEST_F(AndroidRunTest, UnresponsiveGameShowsItsReport) {
+	const ScopedVariables variables{
+		{"ANDROID_ADB_SERVER_PORT", "1"},
+		{"SLT_TEST_STAND_IN_RECEIPT", ReceiptPath()},
+		{"SLT_TEST_STAND_IN_SAY_devices", "List of devices attached\nemulator-5554\tdevice\n"},
+		{"SLT_TEST_STAND_IN_SAY_install", "Performing Streamed Install\nSuccess"},
+		{"SLT_TEST_STAND_IN_SAY_start", "Starting: Intent { cmp=com.pocket.game/dev.shalltear.player.PlayerActivity }\nStatus: ok"},
+		{"SLT_TEST_STAND_IN_SAY_pidof", "4321"},
+		{"SLT_TEST_STAND_IN_SAY_logcat", "11-27 13:45:01.100  4321  4350 I Shalltear: [Game] started\n"
+										 "11-27 13:45:06.300  1240  1290 E ActivityManager: ANR in com.pocket.game (com.pocket.game/dev.shalltear.player.PlayerActivity)\n"
+										 "11-27 13:45:06.300  1240  1290 E ActivityManager: PID: 4321\n"
+										 "11-27 13:45:06.300  1240  1290 E ActivityManager: Reason: Input dispatching timed out\n"
+										 "11-27 13:45:09.000  4321  4350 I Shalltear: [Application] game exited with code 0"},
+		{"SLT_TEST_STAND_IN_SAY_data_app_anr", "========================================\n2026-11-27 13:45:07 data_app_anr (compressed text, 900 bytes)\nProcess: com.pocket.game\nPID: 4321\n\nSubject: Input dispatching timed out\n\n----- pid 4321 at 2026-11-27 13:45:06.000000000-0800 -----\n\"ShalltearGame\" prio=10 tid=20 Native\n  | sysTid=4350 nice=0 cgrp=top-app\n  native: #00 pc 000000000016fe04  /data/app/~~Gq7w==/com.pocket.game-Zx3==/base.apk (offset c000) (?\?\?) (BuildId: 1a2b)\n  native: #01 pc 00000000005387c0  /data/app/~~Gq7w==/com.pocket.game-Zx3==/base.apk (offset c000) (?\?\?) (BuildId: 1a2b)\n\n----- end 4321 -----\n"},
+	};
+	AndroidRun::Run run(Options(), _tools);
+	Vector<AndroidDevices::LogLine> lines;
+	RunToEnd(run, lines);
+	EXPECT_EQ(run.GetStage(), AndroidRun::Stage::Done) << run.GetError();
+	EXPECT_TRUE(run.HasStoppedResponding());
+	auto header = std::find_if(lines.begin(), lines.end(), [](const AndroidDevices::LogLine& line) {
+		return line.message == "the game stopped responding on thread 'ShalltearGame': Input dispatching timed out";
+	});
+	ASSERT_NE(header, lines.end());
+	EXPECT_EQ(header->level, LogLevel::Error);
+	EXPECT_EQ(header->category, "Crash");
+	ASSERT_GE(lines.end() - header, 3);
+	EXPECT_NE((header + 1)->message.find("#00 pc 000000000016fe04"), str::npos) << (header + 1)->message;
+	EXPECT_NE((header + 2)->message.find("#01 pc 00000000005387c0"), str::npos) << (header + 2)->message;
+	EXPECT_NE(Receipt().find("shell dumpsys dropbox --print data_app_anr"), str::npos) << Receipt();
+}
+
 TEST_F(AndroidRunTest, LostDeviceEndsTheRun) {
 	const ScopedVariables variables{
 		{"ANDROID_ADB_SERVER_PORT", "1"},
@@ -353,4 +388,45 @@ TEST_F(AndroidRunTest, LostDeviceEndsTheRun) {
 	EXPECT_EQ(run.GetError(), "device 'emulator-5554' went away (unplugged?). Run ended.");
 	ASSERT_EQ(lines.size(), 1u);
 	EXPECT_EQ(lines[0].message, "started");
+}
+
+TEST(AndroidDebugTest, StepsAndAttachEntry) {
+	const fs::path root = MakeRoot("androiddebug");
+	const fs::path server = root / "ndk" / "toolchains" / "llvm" / "prebuilt" / "windows-x86_64" / "lib" / "clang" / "21" / "lib" / "linux" / "x86_64" / "lldb-server";
+	fs::create_directories(server.parent_path());
+	std::ofstream(server) << "elf";
+	fs::create_directories(root / "Game" / "Library" / "Player" / "Phone" / "symbols" / "x86_64");
+	AndroidTools tools;
+	tools.ndk = (root / "ndk").generic_string();
+	tools.adb = "adb";
+	EXPECT_EQ(AndroidDebug::FindServer(tools, "x86_64"), server.generic_string());
+	EXPECT_TRUE(AndroidDebug::FindServer(tools, "arm64-v8a").empty());
+
+	AndroidDebug::Options options;
+	options.serial = "emulator-5554";
+	options.package = "com.pocket.game";
+	options.abi = "x86_64";
+	options.projectPath = (root / "Game").generic_string();
+	Vector<str> steps;
+	AndroidDebug::MakeSetupSteps(server.generic_string(), options, steps);
+	ASSERT_EQ(steps.size(), 3u);
+	EXPECT_EQ(steps[0].rfind("push ", 0), 0u) << steps[0];
+	EXPECT_NE(steps[0].find("/data/local/tmp/lldb-server"), str::npos) << steps[0];
+	EXPECT_EQ(steps[1], "shell run-as \"com.pocket.game\" cp /data/local/tmp/lldb-server lldb-server");
+	EXPECT_EQ(steps[2], "shell run-as \"com.pocket.game\" chmod 700 lldb-server");
+	const str command = AndroidDebug::MakeServerCommand(tools, options);
+	EXPECT_NE(command.find("shell run-as \"com.pocket.game\" ./lldb-server platform --server --listen unix-abstract:///com.pocket.game/debug.socket"), str::npos)
+		<< command;
+
+	const str entry = AndroidDebug::RenderAttachConfiguration(options, 4321);
+	EXPECT_NE(entry.find("\"type\": \"lldb-dap\""), str::npos) << entry;
+	EXPECT_NE(entry.find("\"request\": \"attach\""), str::npos) << entry;
+	EXPECT_NE(entry.find("\"ANDROID_SERIAL\": \"emulator-5554\""), str::npos) << entry;
+	EXPECT_NE(entry.find("\"platform select remote-android\", \"platform connect unix-abstract-connect:///com.pocket.game/debug.socket\", \"process attach --pid 4321\""),
+			  str::npos)
+		<< entry;
+	EXPECT_NE(entry.find("target.exec-search-paths"), str::npos) << entry;
+	EXPECT_NE(entry.find("/Library/Player/Phone/symbols/x86_64"), str::npos) << entry;
+	std::error_code ec;
+	fs::remove_all(root, ec);
 }

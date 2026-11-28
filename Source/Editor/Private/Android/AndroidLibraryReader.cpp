@@ -10,7 +10,10 @@ namespace Shalltear::AndroidLibraryReader {
 
 		constexpr u32 PT_LOAD = 1;
 		constexpr u32 PT_DYNAMIC = 2;
+		constexpr u32 PT_NOTE = 4;
+		constexpr u32 NT_GNU_BUILD_ID = 3;
 		constexpr u32 PT_GNU_RELRO = 0x6474E552;
+		constexpr u32 SHT_SYMTAB = 2;
 		constexpr i64 DT_NULL = 0;
 		constexpr i64 DT_NEEDED = 1;
 		constexpr i64 DT_STRTAB = 5;
@@ -18,6 +21,7 @@ namespace Shalltear::AndroidLibraryReader {
 		constexpr i64 DT_SONAME = 14;
 		constexpr size_t HEADER_SIZE = 64;
 		constexpr size_t SEGMENT_SIZE = 56;
+		constexpr size_t SECTION_SIZE = 64;
 		constexpr size_t DYNAMIC_SIZE = 16;
 
 		constexpr std::string_view SystemLibraries[] = {
@@ -78,6 +82,37 @@ namespace Shalltear::AndroidLibraryReader {
 			return str(reinterpret_cast<const char*>(bytes.data() + table + at), static_cast<size_t>(end - table - at));
 		}
 
+		u64 Aligned4(u64 value) {
+			return (value + 3) & ~u64{3};
+		}
+
+		str ReadBuildId(std::span<const u8> bytes, const Segment& note) {
+			u64 at = note.offset;
+			const u64 end = std::min<u64>(bytes.size(), note.offset + note.fileSize);
+			while (at + 12 <= end) {
+				u32 nameSize = 0;
+				u32 descSize = 0;
+				u32 type = 0;
+				if (!ReadAt(bytes, at, nameSize) || !ReadAt(bytes, at + 4, descSize) || !ReadAt(bytes, at + 8, type)) {
+					return {};
+				}
+				const u64 name = at + 12;
+				const u64 desc = name + Aligned4(nameSize);
+				if (desc + descSize > end) {
+					return {};
+				}
+				if (type == NT_GNU_BUILD_ID && nameSize == 4 && std::memcmp(bytes.data() + name, "GNU", 4) == 0) {
+					str hex;
+					for (u64 index = 0; index < descSize; ++index) {
+						hex += std::format("{:02x}", bytes[desc + index]);
+					}
+					return hex;
+				}
+				at = desc + Aligned4(descSize);
+			}
+			return {};
+		}
+
 	} // anonymous namespace
 
 	bool Read(std::span<const u8> bytes, Library& out, str& error) {
@@ -111,11 +146,22 @@ namespace Shalltear::AndroidLibraryReader {
 			}
 			out.segments.push_back(segment);
 		}
+		u64 sectionOffset = 0;
+		u16 sectionSize = 0;
+		u16 sectionCount = 0;
+		if (ReadAt(bytes, 0x28, sectionOffset) && ReadAt(bytes, 0x3A, sectionSize) && ReadAt(bytes, 0x3C, sectionCount) && sectionSize >= SECTION_SIZE) {
+			for (u16 index = 0; index < sectionCount && !out.hasSymbolTable; ++index) {
+				u32 type = 0;
+				out.hasSymbolTable = ReadAt(bytes, sectionOffset + u64{index} * sectionSize + 4, type) && type == SHT_SYMTAB;
+			}
+		}
 
 		const Segment* dynamic = nullptr;
 		for (const Segment& segment : out.segments) {
 			if (segment.type == PT_DYNAMIC) {
 				dynamic = &segment;
+			} else if (segment.type == PT_NOTE && out.buildId.empty()) {
+				out.buildId = ReadBuildId(bytes, segment);
 			}
 		}
 		if (!dynamic) {

@@ -27,6 +27,9 @@ namespace Shalltear::AndroidLibraryReader {
 		Vector<Segment> segments;
 		Vector<str> needed;
 		str soname;
+		// lowercase hex of the GNU build id note
+		str buildId;
+		bool hasSymbolTable = false;
 	};
 
 	SHALLTEAR_EDITOR_API bool Read(std::span<const u8> bytes, Library& out, str& error);

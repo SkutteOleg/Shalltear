@@ -445,6 +445,7 @@ namespace {
 			++stops;
 			running = false;
 		}
+		bool AttachDebugger(str&) const override { return false; }
 		int RunToEnd(const str&, const str&, const str&, const str&, u32) const override { return 0; }
 	};
 

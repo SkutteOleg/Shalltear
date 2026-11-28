@@ -33,6 +33,7 @@
 
 #include "ScopedSettingsStore.h"
 #include "StaleSDK.h"
+#include "Android/AndroidCrashes.h"
 #include "Android/AndroidKeystore.h"
 #include "Android/AndroidSigning.h"
 #include "Android/AndroidSteps.h"
@@ -2157,4 +2158,39 @@ TEST_F(PlayerBuildIntegrationTest, AndroidBundleHasItsModules) {
 	ASSERT_TRUE(ReadZipDirectory((build.project / "Builds" / "Store" / "PocketBundle-symbols.zip").generic_string(), symbols, error)) << error;
 	ASSERT_EQ(symbols.size(), 1u);
 	EXPECT_EQ(symbols[0].name, "x86_64/libShalltearPlayer.so.dbg");
+}
+
+TEST_F(PlayerBuildIntegrationTest, AndroidCrashFrameIsSymbolized) {
+	const auto& build = BuildAndroidPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const str symbolizer = AndroidCrashes::FindSymbolizer({});
+	ASSERT_FALSE(symbolizer.empty());
+	AndroidCrashes::Symbols symbols;
+	AndroidCrashes::IndexSymbols((build.project / "Library" / "Player").generic_string(), symbols);
+	ASSERT_EQ(symbols.libraries.size(), 1u);
+	const str library = symbols.libraries.begin()->second;
+
+	int exitCode = -1;
+	const str nm = (std::filesystem::path(symbolizer).parent_path() / ("llvm-nm" SLT_TEST_EXE_SUFFIX)).generic_string();
+	const str listed = RunCommand("\"" + nm + "\" --defined-only \"" + library + "\"", exitCode);
+	ASSERT_EQ(exitCode, 0) << listed;
+	const size_t mark = listed.find(" T JNI_OnLoad");
+	ASSERT_NE(mark, str::npos) << listed.substr(0, 2000);
+	const size_t begin = listed.rfind('\n', mark);
+	const u64 address = std::stoull(listed.substr(begin == str::npos ? 0 : begin + 1, mark - (begin == str::npos ? 0 : begin + 1)), nullptr, 16);
+
+	AndroidCrashes::Dump dump;
+	AndroidCrashes::Frame frame;
+	ASSERT_TRUE(AndroidCrashes::ParseFrame(std::format("#00 pc {:016x}  /data/app/~~x==/com.shalltear.pocketprobe-y==/base.apk!libShalltearPlayer.so "
+													   "(offset 0x4000) (BuildId: {})",
+													   address + 4, symbols.libraries.begin()->first),
+										   frame));
+	dump.frames.push_back(frame);
+	Vector<AndroidCrashes::Row> rows;
+	AndroidCrashes::Describe(dump, symbols, symbolizer, rows);
+	ASSERT_EQ(rows.size(), 1u);
+	EXPECT_EQ(rows[0].text.rfind("#00 JNI_OnLoad", 0), 0u) << rows[0].text;
 }

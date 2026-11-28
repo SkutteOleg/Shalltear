@@ -46,6 +46,9 @@ namespace Shalltear {
 			explicit SystemLogSink(bool origins) : _origins(origins) {}
 
 			void ReceiveLog(const LogEvent& event) override {
+				if (event.level == LogLevel::Fatal) {
+					return;
+				}
 				str line = "[" + event.category + "] " + event.message;
 				if (_origins && event.file && *event.file) {
 					line += std::format(" @{}:{}", event.file, event.line);
@@ -366,6 +369,9 @@ namespace Shalltear {
 		event.file = file;
 		event.line = line;
 		event.function = function;
+		if (level == LogLevel::Fatal && Platform::HasSystemLog()) {
+			Platform::WriteFatalSystemLog("[" + event.category + "] " + event.message);
+		}
 
 		{
 			std::lock_guard<std::mutex> lock(data.queueMutex);

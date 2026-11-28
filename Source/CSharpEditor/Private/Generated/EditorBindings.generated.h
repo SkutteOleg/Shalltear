@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x78006794483b488bull
+#define SLT_EDITOR_LAYOUT_HASH 0x4a94acdcd0ab4a2cull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -259,6 +259,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildDeviceRunnerProxySetBegin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildDeviceRunnerProxySetIsRunning)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildDeviceRunnerProxySetStop)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildDeviceRunnerProxySetAttachDebugger)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildDeviceRunnerProxySetRunToEnd)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildDeviceRunnerProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildDeviceRunnerProxyBuildDeviceRunnerProxyDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2323,6 +2324,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iBuildDeviceRunnerBegin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildDeviceRunnerIsRunning)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildDeviceRunnerStop)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildDeviceRunnerAttachDebugger)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildDeviceRunnerRunToEnd)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildDeviceRunnerBuildDeviceDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildDeviceRunnerBuildDeviceNew)(const uint64_t* arguments, uint64_t* results);

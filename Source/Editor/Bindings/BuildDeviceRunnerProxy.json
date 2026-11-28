@@ -37,6 +37,10 @@
 		"\t\t\tstop();",
 		"\t\t}",
 		"\t}",
+		"\tstd::function<bool(std::basic_string<char> &)> attachDebugger;",
+		"\tbool AttachDebugger(std::basic_string<char> & a0) const override {",
+		"\t\treturn attachDebugger ? attachDebugger(a0) : Slots::ResultOf<decltype(attachDebugger)>();",
+		"\t}",
 		"\tstd::function<int(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, unsigned int)> runToEnd;",
 		"\tint RunToEnd(const std::basic_string<char> & a0, const std::basic_string<char> & a1, const std::basic_string<char> & a2, const std::basic_string<char> & a3, unsigned int a4) const override {",
 		"\t\treturn runToEnd ? runToEnd(a0, a1, a2, a3, a4) : Slots::ResultOf<decltype(runToEnd)>();",
@@ -98,6 +102,15 @@
 				{ "name": "handler", "type": "fn<void>", "optional": true, "cpp": "std::function<void()>" }
 			],
 			"csharp": { "member": "SetStop", "kind": "method" }
+		},
+		{
+			"id": "SetAttachDebugger",
+			"cpp": "self->attachDebugger = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool;TextRef>", "optional": true, "cpp": "std::function<bool(std::basic_string<char> &)>" }
+			],
+			"csharp": { "member": "SetAttachDebugger", "kind": "method" }
 		},
 		{
 			"id": "SetRunToEnd",

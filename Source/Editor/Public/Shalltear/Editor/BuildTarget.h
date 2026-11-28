@@ -37,6 +37,8 @@ namespace Shalltear {
 
 		virtual void Stop() const = 0;
 
+		virtual bool AttachDebugger(str& outError) const = 0;
+
 		virtual int RunToEnd(const str& projectPath, const str& profile, const str& artifact, const str& serial, u32 frames) const = 0;
 	};
 

@@ -122,6 +122,9 @@ namespace Shalltear::Platform {
 	void WriteSystemLog(LogLevel, std::string_view) {
 	}
 
+	void WriteFatalSystemLog(std::string_view) {
+	}
+
 	void ToLocalTime(std::time_t time, std::tm& out) {
 		::localtime_s(&out, &time);
 	}

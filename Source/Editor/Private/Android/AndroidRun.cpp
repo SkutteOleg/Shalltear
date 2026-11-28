@@ -11,8 +11,10 @@
 
 #include "EditorConfig.h"
 #include "Android/AndroidBundle.h"
+#include "Android/AndroidDebug.h"
 #include "Android/AndroidSigning.h"
 
+#include <charconv>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -28,6 +30,7 @@ namespace Shalltear::AndroidRun {
 		constexpr u32 QUICK_SECONDS = 15;
 		constexpr f64 CHECK_EVERY_SECONDS = 2.0;
 		constexpr f64 START_GRACE_SECONDS = 15.0;
+		constexpr f64 REPORT_WAIT_SECONDS = 20.0;
 		constexpr size_t MAX_SHOWN_OUTPUT = 400;
 
 		f64 SecondsSince(u64 ticks) {
@@ -81,6 +84,8 @@ namespace Shalltear::AndroidRun {
 
 		std::unique_ptr<Run> _run;
 		str _runProject;
+		str _runAbi;
+		std::unique_ptr<AndroidDebug::Session> _debugger;
 		bool _stageRegistered = false;
 		const char OWNER = 0;
 
@@ -90,7 +95,9 @@ namespace Shalltear::AndroidRun {
 
 		void Print(const AndroidDevices::LogLine& line) {
 			const str category = line.category.empty() ? line.tag : line.category;
-			const str text = line.file.empty() ? line.message : std::format("{} ({}:{})", line.message, line.file, line.line);
+			const str text = line.file.empty() ? line.message
+							 : line.line == 0  ? std::format("{} ({})", line.message, line.file)
+											   : std::format("{} ({}:{})", line.message, line.file, line.line);
 			LogManager::Dispatch(line.level, category.c_str(), __FILE__, __LINE__, __func__, "{}", text);
 		}
 
@@ -128,6 +135,8 @@ namespace Shalltear::AndroidRun {
 
 			void Stop() const override { StopRunning(); }
 
+			bool AttachDebugger(str& outError) const override { return AndroidRun::AttachDebugger(outError); }
+
 			int RunToEnd(const str& projectPath, const str& profile, const str& artifact, const str& serial, u32 frames) const override {
 				Options options = MakeOptions(projectPath, profile, artifact);
 				if (!serial.empty()) {
@@ -145,7 +154,8 @@ namespace Shalltear::AndroidRun {
 
 	} // anonymous namespace
 
-	Run::Run(Options options, AndroidTools tools) : _options(std::move(options)), _tools(std::move(tools)), _lines(GetMemoryResource(MemTag::Editor)) {}
+	Run::Run(Options options, AndroidTools tools)
+		: _options(std::move(options)), _tools(std::move(tools)), _lines(GetMemoryResource(MemTag::Editor)), _dumps(_options.packageName) {}
 
 	Run::~Run() {
 		EndLog();
@@ -178,6 +188,45 @@ namespace Shalltear::AndroidRun {
 			_log.Kill();
 		}
 		_check.Kill();
+		_report.Kill();
+		if (_dumps.Finish()) {
+			AddCrash();
+		}
+	}
+
+	void Run::AddCrash() {
+		const AndroidCrashes::Dump dump = _dumps.Take();
+		AndroidDevices::LogLine header;
+		header.level = LogLevel::Fatal;
+		header.tag = "DEBUG";
+		header.category = "Crash";
+		header.message = std::format("the game crashed on thread '{}': {}", dump.thread, dump.signal);
+		if (!dump.abortMessage.empty()) {
+			header.message += " (" + dump.abortMessage + ")";
+		}
+		AddDump(dump, std::move(header));
+	}
+
+	void Run::AddDump(const AndroidCrashes::Dump& dump, AndroidDevices::LogLine header) {
+		AndroidCrashes::Symbols symbols;
+		AndroidCrashes::IndexSymbols(_options.projectPath + "/Library/Player", symbols);
+		Vector<AndroidCrashes::Row> rows{GetMemoryResource(MemTag::Editor)};
+		AndroidCrashes::Describe(dump, symbols, AndroidCrashes::FindSymbolizer({}), rows);
+		header.pid = dump.pid;
+		const str tag = header.tag;
+		const str category = header.category;
+		_lines.push_back(std::move(header));
+		for (AndroidCrashes::Row& row : rows) {
+			AndroidDevices::LogLine line;
+			line.level = LogLevel::Error;
+			line.tag = tag;
+			line.category = category;
+			line.pid = dump.pid;
+			line.message = std::move(row.text);
+			line.file = std::move(row.file);
+			line.line = row.line;
+			_lines.push_back(std::move(line));
+		}
 	}
 
 	str Run::DescribeStage() const {
@@ -282,6 +331,7 @@ namespace Shalltear::AndroidRun {
 		case Stage::Running:
 			ReadLog();
 			if (_stage == Stage::Running) {
+				PumpReport();
 				CheckGame();
 			}
 			return;
@@ -306,6 +356,24 @@ namespace Shalltear::AndroidRun {
 				}
 				continue;
 			}
+			if (line.tag == "ActivityManager") {
+				if (AndroidCrashes::IsNotRespondingLine(line.message, _options.packageName)) {
+					_reportWanted = true;
+					_reportPid = 0;
+					_reportTicks = Time::GetTicks();
+					_reportFetchTicks = 0;
+				} else if (_reportWanted && _reportPid == 0 && line.message.starts_with("PID: ")) {
+					const std::string_view digits = std::string_view(line.message).substr(5);
+					std::from_chars(digits.data(), digits.data() + digits.size(), _reportPid);
+				}
+				continue;
+			}
+			if (line.tag == "DEBUG") {
+				if (_dumps.Feed(line.message)) {
+					AddCrash();
+				}
+				continue;
+			}
 			i32 code = 0;
 			if (!_hasExitCode && AndroidDevices::ParseExitLine(line, code)) {
 				_hasExitCode = true;
@@ -317,6 +385,9 @@ namespace Shalltear::AndroidRun {
 			return;
 		}
 		if (_hasExitCode) {
+			if (_reportWanted) {
+				return;
+			}
 			_stage = Stage::Done;
 			_log.Kill();
 			_check.Kill();
@@ -333,6 +404,50 @@ namespace Shalltear::AndroidRun {
 							  : std::format("device '{}' went away (unplugged?). Run ended: {}", _serial, _logTail));
 	}
 
+	void Run::PumpReport() {
+		if (!_reportWanted) {
+			return;
+		}
+		if (_report.IsRunning()) {
+			i32 exitCode = 0;
+			if (!_report.TryFinish(exitCode)) {
+				return;
+			}
+			Vector<str> lines{GetMemoryResource(MemTag::Editor)};
+			_report.DrainLines(lines);
+			AndroidCrashes::Dump dump;
+			if (exitCode == 0 && AndroidCrashes::ReadNotRespondingReport(Joined(lines), _options.packageName, _reportPid, dump)) {
+				_reportWanted = false;
+				AndroidDevices::LogLine header;
+				header.level = LogLevel::Error;
+				header.tag = "ActivityManager";
+				header.category = "Crash";
+				header.message = dump.reason.empty() ? std::format("the game stopped responding on thread '{}'", dump.thread)
+													 : std::format("the game stopped responding on thread '{}': {}", dump.thread, dump.reason);
+				AddDump(dump, std::move(header));
+				_stoppedResponding = true;
+				return;
+			}
+		}
+		if (SecondsSince(_reportTicks) > REPORT_WAIT_SECONDS) {
+			_reportWanted = false;
+			AndroidDevices::LogLine line;
+			line.level = LogLevel::Error;
+			line.tag = "ActivityManager";
+			line.category = "Crash";
+			line.message = "the game stopped responding (no report from the device)";
+			_lines.push_back(std::move(line));
+			_stoppedResponding = true;
+			return;
+		}
+		if (SecondsSince(_reportFetchTicks) < CHECK_EVERY_SECONDS) {
+			return;
+		}
+		_reportFetchTicks = Time::GetTicks();
+		const str directory = fs::path{_tools.adb}.parent_path().generic_string();
+		_report.Start(AndroidDevices::MakeAdb(_tools, _serial) + " shell dumpsys dropbox --print data_app_anr", directory);
+	}
+
 	void Run::CheckGame() {
 		if (_check.IsRunning()) {
 			i32 exitCode = 0;
@@ -346,7 +461,7 @@ namespace Shalltear::AndroidRun {
 				_gameSeen = true;
 			} else if (_gameSeen || SecondsSince(_runningTicks) > START_GRACE_SECONDS) {
 				ReadLog();
-				if (_stage == Stage::Running && !_hasExitCode) {
+				if (_stage == Stage::Running && !_hasExitCode && !_reportWanted) {
 					Fail("the game ended with no exit line (a crash? its last lines are above).");
 				}
 			}
@@ -415,6 +530,12 @@ namespace Shalltear::AndroidRun {
 		}
 		_run = std::make_unique<Run>(MakeOptions(projectPath, profile, artifact), AndroidTools::Locate());
 		_runProject = projectPath;
+		Vector<BuildSettingDesc> schema{GetMemoryResource(MemTag::Editor)};
+		BuildTargetRegistry::GetSchemaFor(AndroidTarget::Id, schema);
+		ResolvedProfile resolved;
+		BuildProfileOps::ResolveProfile(projectPath, profile, schema, resolved);
+		const ResolvedSetting* architecture = resolved.Find("architecture");
+		_runAbi = architecture && !architecture->value.empty() ? architecture->value : str("arm64-v8a");
 		_run->Start();
 		if (!_stageRegistered) {
 			_stageRegistered = FrameStages::Register(FrameStage::EndFrame, FrameStagePosition::Normal, &PumpStage, nullptr, &OWNER);
@@ -428,10 +549,32 @@ namespace Shalltear::AndroidRun {
 	}
 
 	void StopRunning() {
+		if (_debugger) {
+			_debugger->Stop();
+			_debugger.reset();
+		}
 		if (_run) {
 			_run->Stop();
 			PumpEditor();
 		}
+	}
+
+	bool AttachDebugger(str& error) {
+		if (!IsRunning() || _run->GetStage() != Stage::Running) {
+			error = "no game is running on a device. Start one with Build And Run.";
+			return false;
+		}
+		AndroidDebug::Options options;
+		options.serial = _run->GetSerial();
+		options.package = _run->GetPackageName();
+		options.abi = _runAbi;
+		options.projectPath = _runProject;
+		_debugger = std::make_unique<AndroidDebug::Session>();
+		if (!_debugger->Start(AndroidTools::Locate(), std::move(options), error)) {
+			_debugger.reset();
+			return false;
+		}
+		return true;
 	}
 
 	void PumpEditor() {
@@ -458,6 +601,7 @@ namespace Shalltear::AndroidRun {
 	}
 
 	void Shutdown() {
+		_debugger.reset();
 		_run.reset();
 		if (_stageRegistered) {
 			FrameStages::UnregisterOwnedBy(&OWNER);
@@ -480,6 +624,11 @@ namespace Shalltear::AndroidRun {
 			}
 			if (run.IsFinished()) {
 				break;
+			}
+			if (run.HasStoppedResponding()) {
+				run.Stop();
+				SLT_LOG_ERROR("Android", "the game stopped responding (report above). Run ended.");
+				return 1;
 			}
 			if (const str now = run.DescribeStage(); now != stage) {
 				stage = now;

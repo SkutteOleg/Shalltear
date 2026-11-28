@@ -144,6 +144,21 @@ public unsafe partial class IBuildDeviceRunner {
 		}
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public bool AttachDebugger(out string outError) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("IBuildDeviceRunner.AttachDebugger");
+		}
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		int status = EditorBindings.table.iBuildDeviceRunnerAttachDebugger(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "IBuildDeviceRunner.AttachDebugger");
+		}
+		outError = SlotValues.Text(slots + 2);
+		return slots[1] != 0;
+	}
+
 	/// <summary>Batch run of a build (log printed, game's exit code returned, 1 without one).</summary>
 	[System.Runtime.CompilerServices.SkipLocalsInit]
 	public int RunToEnd(string projectPath, string profile, string artifact, string serial, uint frames) {

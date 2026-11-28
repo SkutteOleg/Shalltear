@@ -40,6 +40,10 @@ namespace Shalltear::CSharpImpl::Generated {
 					stop();
 				}
 			}
+			std::function<bool(std::basic_string<char> &)> attachDebugger;
+			bool AttachDebugger(std::basic_string<char> & a0) const override {
+				return attachDebugger ? attachDebugger(a0) : Slots::ResultOf<decltype(attachDebugger)>();
+			}
 			std::function<int(const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, const std::basic_string<char> &, unsigned int)> runToEnd;
 			int RunToEnd(const std::basic_string<char> & a0, const std::basic_string<char> & a1, const std::basic_string<char> & a2, const std::basic_string<char> & a3, unsigned int a4) const override {
 				return runToEnd ? runToEnd(a0, a1, a2, a3, a4) : Slots::ResultOf<decltype(runToEnd)>();
@@ -175,6 +179,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t BuildDeviceRunnerProxySetAttachDebugger(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				BuildDeviceRunnerProxy* const self = reinterpret_cast<BuildDeviceRunnerProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<bool(std::basic_string<char> &)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold](const auto& a0) -> Slots::ResultOf<std::function<bool(std::basic_string<char> &)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::str>(a0);
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool(std::basic_string<char> &)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool(std::basic_string<char> &)>>>(callResults[0] != 0);
+					};
+				}
+				self->attachDebugger = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t BuildDeviceRunnerProxySetRunToEnd(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				BuildDeviceRunnerProxy* const self = reinterpret_cast<BuildDeviceRunnerProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -235,6 +260,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildDeviceRunnerProxySetBegin = &BuildDeviceRunnerProxySetBegin;
 		table.buildDeviceRunnerProxySetIsRunning = &BuildDeviceRunnerProxySetIsRunning;
 		table.buildDeviceRunnerProxySetStop = &BuildDeviceRunnerProxySetStop;
+		table.buildDeviceRunnerProxySetAttachDebugger = &BuildDeviceRunnerProxySetAttachDebugger;
 		table.buildDeviceRunnerProxySetRunToEnd = &BuildDeviceRunnerProxySetRunToEnd;
 		table.buildDeviceRunnerProxyGetBase = &BuildDeviceRunnerProxyGetBase;
 		table.buildDeviceRunnerProxyBuildDeviceRunnerProxyDelete = &BuildDeviceRunnerProxyBuildDeviceRunnerProxyDelete;

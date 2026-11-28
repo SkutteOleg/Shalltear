@@ -263,6 +263,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetBegin;
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetIsRunning;
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetStop;
+	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetAttachDebugger;
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxySetRunToEnd;
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> buildDeviceRunnerProxyBuildDeviceRunnerProxyDelete;
@@ -2327,6 +2328,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBegin;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerIsRunning;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerStop;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerAttachDebugger;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerRunToEnd;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBuildDeviceDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildDeviceRunnerBuildDeviceNew;
@@ -3394,7 +3396,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x78006794483b488b;
+	internal const ulong LAYOUT_HASH = 0x4a94acdcd0ab4a2c;
 
 	internal static SltEditorBindings table;
 
