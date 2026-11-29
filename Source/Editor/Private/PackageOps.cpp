@@ -266,6 +266,15 @@ namespace Shalltear {
 				parsed.bridge = bridge.AsBool();
 			}
 
+			if (root.HasKey("language")) {
+				const JSONValue& language = root["language"];
+				if (!language.IsString() || language.AsString().empty()) {
+					error = "'language' must be the name of a scripting language";
+					return false;
+				}
+				parsed.language = str{language.AsString()};
+			}
+
 			if (root.HasKey("displayName")) {
 				parsed.displayName = str{root["displayName"].AsString()};
 			}
@@ -734,15 +743,6 @@ namespace Shalltear {
 				return 0;
 			}
 			return static_cast<u32>(names.size());
-		}
-
-		void ListOptInPackages(std::span<const PackageManifest> catalogue, Vector<PackageManifest>& out) {
-			out.clear();
-			for (const PackageManifest& manifest : catalogue) {
-				if (!manifest.scaffold && !manifest.bridge && (manifest.kind == PackageKind::Engine || IsOptionalTool(manifest))) {
-					out.push_back(manifest);
-				}
-			}
 		}
 
 		namespace {

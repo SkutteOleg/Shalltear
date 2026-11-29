@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "Checkout.h"
 #include "ScopedSettingsStore.h"
 #include "TestPlatform.h"
 #include "UITestUtil.h"
@@ -15,6 +16,7 @@
 #include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ProjectHub.h"
 #include "Shalltear/Editor/ProjectOps.h"
+#include "Shalltear/Editor/ScriptLanguageOps.h"
 
 #include <algorithm>
 #include <atomic>
@@ -80,13 +82,14 @@ namespace {
 			return nullptr;
 		}
 
-		static Vector<PackageOps::PackageManifest> OptInPackages() {
+		static Vector<ScriptLanguageOps::Language> LanguagePackages() {
 			Vector<PackageOps::PackageManifest> catalogue;
 			Vector<str> diagnostics;
 			PackageOps::LoadBuiltInCatalogue(catalogue, diagnostics);
-			Vector<PackageOps::PackageManifest> offered;
-			PackageOps::ListOptInPackages(catalogue, offered);
-			return offered;
+			Vector<ScriptLanguageOps::Language> languages;
+			ScriptLanguageOps::ListLanguages(catalogue, languages);
+			std::erase_if(languages, [](const ScriptLanguageOps::Language& language) { return language.packageName.empty(); });
+			return languages;
 		}
 
 		static Vector<str> EnabledIn(const str& projectPath) {
@@ -931,19 +934,19 @@ TEST(ProjectRelaunchTest, EmptyExecutablePathRefused) {
 }
 
 TEST_F(ProjectHubFixture, CreateWithOptInPackageEnablesIt) {
-	const Vector<PackageOps::PackageManifest> offered = OptInPackages();
+	const Vector<ScriptLanguageOps::Language> offered = LanguagePackages();
 	if (offered.empty()) {
-		GTEST_SKIP() << "no built-in package is opt-in in this tree";
+		GTEST_SKIP() << "no built-in package adds a scripting language in this tree";
 	}
 	ProjectOps::CreateOptions options;
 	options.includeCppModule = false;
-	options.optInPackages.push_back(offered.front().name);
+	options.optInPackages.push_back(offered.front().packageName);
 	options.optInPackages.push_back("com.acme.absent");
 	str path;
 	ASSERT_TRUE(ProjectOps::CreateProject(Location(), "OptedIn", options, path));
 
 	const Vector<str> enabled = EnabledIn(path);
-	EXPECT_TRUE(Holds(enabled, offered.front().name));
+	EXPECT_TRUE(Holds(enabled, offered.front().packageName));
 	EXPECT_FALSE(Holds(enabled, "com.acme.absent"));
 	const Vector<str> plain = EnabledIn(MakeProject("Plain"));
 	EXPECT_EQ(enabled.size(), plain.size() + 1);
@@ -953,9 +956,9 @@ TEST_F(ProjectHubFixture, CreateWithOptInPackageEnablesIt) {
 }
 
 TEST_F(ProjectHubFixture, CreateWithoutItDoesNot) {
-	const Vector<PackageOps::PackageManifest> offered = OptInPackages();
+	const Vector<ScriptLanguageOps::Language> offered = LanguagePackages();
 	if (offered.empty()) {
-		GTEST_SKIP() << "no built-in package is opt-in in this tree";
+		GTEST_SKIP() << "no built-in package adds a scripting language in this tree";
 	}
 	ProjectOps::CreateOptions options;
 	options.includeCppModule = false;
@@ -963,50 +966,56 @@ TEST_F(ProjectHubFixture, CreateWithoutItDoesNot) {
 	ASSERT_TRUE(ProjectOps::CreateProject(Location(), "NotOptedIn", options, path));
 	const Vector<str> enabled = EnabledIn(path);
 	ASSERT_FALSE(enabled.empty());
-	for (const PackageOps::PackageManifest& manifest : offered) {
-		EXPECT_FALSE(Holds(enabled, manifest.name)) << manifest.name;
+	for (const ScriptLanguageOps::Language& language : offered) {
+		EXPECT_FALSE(Holds(enabled, language.packageName)) << language.packageName;
 	}
 
 	ProjectHub hub{_registry};
 	ASSERT_TRUE(hub.CreateAndAdd(Location(), "HubDefault", false));
 	const Vector<str> fromHub = EnabledIn(hub.GetChosenPath());
-	for (const PackageOps::PackageManifest& manifest : offered) {
-		EXPECT_FALSE(Holds(fromHub, manifest.name)) << manifest.name;
+	for (const ScriptLanguageOps::Language& language : offered) {
+		EXPECT_FALSE(Holds(fromHub, language.packageName)) << language.packageName;
 	}
 }
 
-TEST_F(ProjectHubFixture, OptInChoiceSurvivesRegistryWrites) {
+TEST_F(ProjectHubFixture, LanguageChoiceSurvivesRegistryWrites) {
 	Vector<str> choice{GetMemoryResource(MemTag::Editor)};
-	ProjectOps::LoadOptInChoice(_registry, choice);
+	EXPECT_FALSE(ProjectOps::LoadLanguageChoice(_registry, choice));
 	EXPECT_TRUE(choice.empty());
 
-	const str names[] = {str{"com.acme.scripting"}, str{"com.acme.shaders"}};
-	ASSERT_TRUE(ProjectOps::SaveOptInChoice(_registry, names));
-	ProjectOps::LoadOptInChoice(_registry, choice);
+	const str names[] = {str{"C++"}, str{"C#"}};
+	ASSERT_TRUE(ProjectOps::SaveLanguageChoice(_registry, names));
+	ASSERT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
 	ASSERT_EQ(choice.size(), 2u);
-	EXPECT_EQ(choice[0], "com.acme.scripting");
-	EXPECT_EQ(choice[1], "com.acme.shaders");
+	EXPECT_EQ(choice[0], "C++");
+	EXPECT_EQ(choice[1], "C#");
 
 	const str project = MakeProject("Listed");
 	ASSERT_TRUE(ProjectOps::AddProject(_registry, project));
 	ProjectOps::TouchProject(_registry, project);
-	ProjectOps::LoadOptInChoice(_registry, choice);
+	ASSERT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
 	EXPECT_EQ(choice.size(), 2u);
 	ASSERT_EQ(Load().size(), 1u);
 
-	ASSERT_TRUE(ProjectOps::SaveOptInChoice(_registry, {}));
-	ProjectOps::LoadOptInChoice(_registry, choice);
+	ASSERT_TRUE(ProjectOps::SaveLanguageChoice(_registry, {}));
+	EXPECT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
+	EXPECT_TRUE(choice.empty());
+	ProjectOps::TouchProject(_registry, project);
+	EXPECT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
 	EXPECT_TRUE(choice.empty());
 	EXPECT_EQ(Load().size(), 1u);
 }
 
-TEST_F(ProjectHubFixture, NewProjectRemembersOptInPackageChoice) {
-	const Vector<PackageOps::PackageManifest> offered = OptInPackages();
-	if (offered.empty()) {
-		GTEST_SKIP() << "no built-in package is opt-in in this tree";
+TEST_F(ProjectHubFixture, NewProjectRemembersLanguageChoice) {
+	const Vector<ScriptLanguageOps::Language> packaged = LanguagePackages();
+	if (packaged.empty()) {
+		GTEST_SKIP() << "no built-in package adds a scripting language in this tree";
 	}
-	const PackageOps::PackageManifest& package = offered.front();
-	const str label = "Include " + (package.displayName.empty() ? package.name : package.displayName);
+	const std::filesystem::path engineAssets = Checkout::Find("EngineAssets");
+	ASSERT_FALSE(engineAssets.empty());
+	FileSystem::Mount("engine", Path(engineAssets.generic_string()));
+	const str both = "C++ and " + packaged.front().name;
+	const str& package = packaged.front().packageName;
 	const auto open = [&](ProjectHub& hub, HubBuild& build) {
 		hub.BuildContent(build.context, build.root);
 		build.context.Update();
@@ -1014,29 +1023,36 @@ TEST_F(ProjectHubFixture, NewProjectRemembersOptInPackageChoice) {
 		build.context.Update();
 		return build.context.GetOpenPopupCount() == 1 ? build.context.GetOpenPopup(0) : UI::ElementHandle{};
 	};
-	const auto boxOf = [&](HubBuild& build, UI::ElementHandle card) {
-		const UI::Element* text = build.context.GetElement(FindByText(build.context, card, label));
-		return text ? FindByClass(build.context, build.context.MakeHandle(text->parent), StringHash("slt-checkbox"), 0) : UI::ElementHandle{};
+	const auto shows = [&](HubBuild& build, UI::ElementHandle card, const str& text) {
+		return HasText(build.context, FindByClass(build.context, card, StringHash("slt-dropdown"), 0), text);
 	};
-	const auto ticked = [&](HubBuild& build, UI::ElementHandle box) {
-		const UI::Element* mark = build.context.GetElement(FindByClass(build.context, box, StringHash("slt-check-mark"), 0));
-		return mark && HasFlag(mark->flags, UI::ElementFlags::Visible);
+	const auto pick = [&](HubBuild& build, UI::ElementHandle card, const str& text) {
+		ClickElement(build.context, FindByClass(build.context, card, StringHash("slt-dropdown"), 0));
+		build.context.Update();
+		ASSERT_EQ(build.context.GetOpenPopupCount(), 2u);
+		ClickElement(build.context, FindByText(build.context, build.context.GetOpenPopup(1), text));
+		build.context.Update();
+		EXPECT_TRUE(shows(build, card, text)) << text;
 	};
+	const auto create = [&](ProjectHub& hub, HubBuild& build, UI::ElementHandle card, const str& name) {
+		build.context.SetTextString(FindByClass(build.context, card, StringHash("slt-textfield"), 0), name);
+		build.context.SetTextString(FindByClass(build.context, card, StringHash("slt-textfield"), 1), Location());
+		Click(build.context, CenterOf(build.context, FindByText(build.context, card, "Create")));
+		build.context.Update();
+		return hub.GetChosenPath();
+	};
+	const auto hasCpp = [](const str& path) { return std::filesystem::exists(std::filesystem::path(path) / "CMakeLists.txt"); };
 
 	{
 		ProjectHub hub{_registry};
 		HubBuild build;
 		const UI::ElementHandle card = open(hub, build);
 		ASSERT_TRUE(build.context.IsAlive(card));
-		const UI::ElementHandle box = boxOf(build, card);
-		ASSERT_TRUE(build.context.IsAlive(box));
-		EXPECT_FALSE(ticked(build, box));
-
+		EXPECT_TRUE(shows(build, card, "C++"));
 		Click(build.context, CenterOf(build.context, FindByText(build.context, card, "Cancel")));
 		build.context.Update();
 		Vector<str> choice{GetMemoryResource(MemTag::Editor)};
-		ProjectOps::LoadOptInChoice(_registry, choice);
-		EXPECT_TRUE(choice.empty());
+		EXPECT_FALSE(ProjectOps::LoadLanguageChoice(_registry, choice));
 	}
 
 	str created;
@@ -1045,52 +1061,44 @@ TEST_F(ProjectHubFixture, NewProjectRemembersOptInPackageChoice) {
 		HubBuild build;
 		const UI::ElementHandle card = open(hub, build);
 		ASSERT_TRUE(build.context.IsAlive(card));
-		const UI::ElementHandle locationField = FindByClass(build.context, card, StringHash("slt-textfield"), 1);
-		ASSERT_TRUE(build.context.IsAlive(locationField));
-		build.context.SetTextString(locationField, Location());
-		ClickElement(build.context, boxOf(build, card));
-		EXPECT_TRUE(ticked(build, boxOf(build, card)));
-		Click(build.context, CenterOf(build.context, FindByText(build.context, card, "Create")));
-		build.context.Update();
-		created = hub.GetChosenPath();
+		pick(build, card, both);
+		created = create(hub, build, card, "Both");
 		ASSERT_FALSE(created.empty());
 	}
-	EXPECT_TRUE(Holds(EnabledIn(created), package.name));
-
+	EXPECT_TRUE(Holds(EnabledIn(created), package));
+	EXPECT_TRUE(hasCpp(created));
 	{
 		ProjectHub hub{_registry};
 		HubBuild build;
 		const UI::ElementHandle card = open(hub, build);
 		ASSERT_TRUE(build.context.IsAlive(card));
-		EXPECT_TRUE(ticked(build, boxOf(build, card)));
-		build.context.SetTextString(FindByClass(build.context, card, StringHash("slt-textfield"), 0), "Kept");
-		Click(build.context, CenterOf(build.context, FindByText(build.context, card, "Create")));
-		build.context.Update();
-		ASSERT_NE(hub.GetChosenPath(), created);
-		EXPECT_TRUE(Holds(EnabledIn(hub.GetChosenPath()), package.name));
+		EXPECT_TRUE(shows(build, card, both));
+		const str kept = create(hub, build, card, "Kept");
+		ASSERT_NE(kept, created);
+		EXPECT_TRUE(Holds(EnabledIn(kept), package));
 	}
 	{
 		ProjectHub hub{_registry};
 		HubBuild build;
 		const UI::ElementHandle card = open(hub, build);
 		ASSERT_TRUE(build.context.IsAlive(card));
-		EXPECT_TRUE(ticked(build, boxOf(build, card)));
-		const UI::ElementHandle nameField = FindByClass(build.context, card, StringHash("slt-textfield"), 0);
-		build.context.SetTextString(nameField, "Unticked");
-		ClickElement(build.context, boxOf(build, card));
-		EXPECT_FALSE(ticked(build, boxOf(build, card)));
-		Click(build.context, CenterOf(build.context, FindByText(build.context, card, "Create")));
-		build.context.Update();
-		ASSERT_NE(hub.GetChosenPath(), created);
-		EXPECT_FALSE(Holds(EnabledIn(hub.GetChosenPath()), package.name));
+		pick(build, card, "None");
+		const str plain = create(hub, build, card, "Plain");
+		ASSERT_FALSE(plain.empty());
+		EXPECT_FALSE(Holds(EnabledIn(plain), package));
+		EXPECT_FALSE(hasCpp(plain));
 	}
 	{
 		ProjectHub hub{_registry};
 		HubBuild build;
 		const UI::ElementHandle card = open(hub, build);
 		ASSERT_TRUE(build.context.IsAlive(card));
-		EXPECT_FALSE(ticked(build, boxOf(build, card)));
+		EXPECT_TRUE(shows(build, card, "None"));
+		Vector<str> choice{GetMemoryResource(MemTag::Editor)};
+		EXPECT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
+		EXPECT_TRUE(choice.empty());
 	}
+	FileSystem::Unmount("engine");
 }
 
 TEST_F(ProjectHubFixture, CreatedProjectOpens) {

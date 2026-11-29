@@ -219,25 +219,26 @@ public static unsafe partial class ProjectOps {
 	}
 
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static void LoadOptInChoice(string registryPath, out string[] outValue) {
+	public static bool LoadLanguageChoice(string registryPath, out string[] outValue) {
 		if (Bridge.OffMainThread) {
-			Bridge.ThrowOffMainThread("ProjectOps.LoadOptInChoice");
+			Bridge.ThrowOffMainThread("ProjectOps.LoadLanguageChoice");
 		}
 		using UTF8Scratch registryPathText = new(registryPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
-		ulong* slots = stackalloc ulong[4];
+		ulong* slots = stackalloc ulong[5];
 		slots[0] = (ulong)registryPathText.Text.ptr;
 		slots[1] = (ulong)registryPathText.Text.length;
-		int status = EditorBindings.table.projectOpsLoadOptInChoice(slots, slots + 2);
+		int status = EditorBindings.table.projectOpsLoadLanguageChoice(slots, slots + 2);
 		if (status != Bridge.OK) {
-			throw Bridge.Failure(status, "ProjectOps.LoadOptInChoice");
+			throw Bridge.Failure(status, "ProjectOps.LoadLanguageChoice");
 		}
-		outValue = SlotValues.Texts(slots + 2);
+		outValue = SlotValues.Texts(slots + 3);
+		return slots[2] != 0;
 	}
 
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static bool SaveOptInChoice(string registryPath, ReadOnlySpan<string> names) {
+	public static bool SaveLanguageChoice(string registryPath, ReadOnlySpan<string> names) {
 		if (Bridge.OffMainThread) {
-			Bridge.ThrowOffMainThread("ProjectOps.SaveOptInChoice");
+			Bridge.ThrowOffMainThread("ProjectOps.SaveLanguageChoice");
 		}
 		using UTF8Scratch registryPathText = new(registryPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
 		using SlotList namesList = SlotList.OfTexts(names);
@@ -246,9 +247,9 @@ public static unsafe partial class ProjectOps {
 		slots[1] = (ulong)registryPathText.Text.length;
 		slots[2] = (ulong)namesList.Data;
 		slots[3] = (ulong)names.Length;
-		int status = EditorBindings.table.projectOpsSaveOptInChoice(slots, slots + 4);
+		int status = EditorBindings.table.projectOpsSaveLanguageChoice(slots, slots + 4);
 		if (status != Bridge.OK) {
-			throw Bridge.Failure(status, "ProjectOps.SaveOptInChoice");
+			throw Bridge.Failure(status, "ProjectOps.SaveLanguageChoice");
 		}
 		return slots[4] != 0;
 	}

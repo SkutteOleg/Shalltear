@@ -227,17 +227,6 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
-		int32_t PackageOpsListOptInPackages(const uint64_t* arguments, uint64_t* results) noexcept {
-			const int32_t status = ScriptRuntime::Guard([&] {
-				const std::span<::Shalltear::PackageOps::PackageManifest* const> catalogue(reinterpret_cast<::Shalltear::PackageOps::PackageManifest* const*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
-				::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest> outValue{};
-				::Shalltear::PackageOps::ListOptInPackages(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), outValue);
-				Slots::KeepBoxes<::Shalltear::PackageOps::PackageManifest>(results, outValue);
-			});
-			ManagedTypes::FlushDirty();
-			return status;
-		}
-
 		int32_t PackageOpsBuildPackageRows(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::span<::Shalltear::PackageOps::PackageManifest* const> catalogue(reinterpret_cast<::Shalltear::PackageOps::PackageManifest* const*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
@@ -353,7 +342,6 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.packageOpsUpgradeStoredSet = &PackageOpsUpgradeStoredSet;
 		table.packageOpsScaffoldEnabledSet = &PackageOpsScaffoldEnabledSet;
 		table.packageOpsScaffoldEnabledSet2 = &PackageOpsScaffoldEnabledSet2;
-		table.packageOpsListOptInPackages = &PackageOpsListOptInPackages;
 		table.packageOpsBuildPackageRows = &PackageOpsBuildPackageRows;
 		table.packageOpsSetPackageEnabled = &PackageOpsSetPackageEnabled;
 		table.packageOpsPackageOpsPackageManifestDelete = &PackageOpsPackageOpsPackageManifestDelete;

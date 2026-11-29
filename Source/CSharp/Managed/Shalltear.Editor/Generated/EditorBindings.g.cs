@@ -2504,7 +2504,6 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsUpgradeStoredSet;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsScaffoldEnabledSet;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsScaffoldEnabledSet2;
-	public delegate* unmanaged<ulong*, ulong*, int> packageOpsListOptInPackages;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsBuildPackageRows;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsSetPackageEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageOpsPackageManifestDelete;
@@ -2535,6 +2534,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetScaffold;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetBridgeField;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetBridgeField;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestGetLanguage;
+	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetLanguage;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestTryGetStage;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestClearStage;
 	public delegate* unmanaged<ulong*, ulong*, int> packageOpsPackageManifestSetStage;
@@ -2652,8 +2653,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsGetDefaultRegistryPath;
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsLoadRegistry;
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsSaveRegistry;
-	public delegate* unmanaged<ulong*, ulong*, int> projectOpsLoadOptInChoice;
-	public delegate* unmanaged<ulong*, ulong*, int> projectOpsSaveOptInChoice;
+	public delegate* unmanaged<ulong*, ulong*, int> projectOpsLoadLanguageChoice;
+	public delegate* unmanaged<ulong*, ulong*, int> projectOpsSaveLanguageChoice;
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsAddProject;
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsRemoveProject;
 	public delegate* unmanaged<ulong*, ulong*, int> projectOpsTouchProject;
@@ -2933,6 +2934,17 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysRefresh;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysRelease;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysActionUIContextFnDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsListLanguages;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsListChoices;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsDescribeChoice;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsChoiceOf;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsNamesOf;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageNew;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageGetName;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageSetName;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageGetPackageName;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageSetPackageName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetActiveConfigName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetEditorExecutablePath;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetSDKRoot;
@@ -3409,7 +3421,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x17a102a9a2160022;
+	internal const ulong LAYOUT_HASH = 0x08739a882952f562;
 
 	internal static SltEditorBindings table;
 

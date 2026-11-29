@@ -131,6 +131,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t PackageOpsPackageManifestGetLanguage(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->language);
+			});
+		}
+
+		int32_t PackageOpsPackageManifestSetLanguage(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->language = str(value);
+			});
+		}
+
 		int32_t PackageOpsPackageManifestTryGetStage(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::PackageOps::PackageManifest* const self = reinterpret_cast<::Shalltear::PackageOps::PackageManifest*>(static_cast<uintptr_t>(arguments[0]));
@@ -240,6 +255,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.packageOpsPackageManifestSetScaffold = &PackageOpsPackageManifestSetScaffold;
 		table.packageOpsPackageManifestGetBridgeField = &PackageOpsPackageManifestGetBridgeField;
 		table.packageOpsPackageManifestSetBridgeField = &PackageOpsPackageManifestSetBridgeField;
+		table.packageOpsPackageManifestGetLanguage = &PackageOpsPackageManifestGetLanguage;
+		table.packageOpsPackageManifestSetLanguage = &PackageOpsPackageManifestSetLanguage;
 		table.packageOpsPackageManifestTryGetStage = &PackageOpsPackageManifestTryGetStage;
 		table.packageOpsPackageManifestClearStage = &PackageOpsPackageManifestClearStage;
 		table.packageOpsPackageManifestSetStage = &PackageOpsPackageManifestSetStage;

@@ -132,22 +132,22 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
-		int32_t ProjectOpsLoadOptInChoice(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ProjectOpsLoadLanguageChoice(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::string_view registryPath = Slots::View(arguments);
 				::Shalltear::Vector<::Shalltear::str> outValue{};
-				::Shalltear::ProjectOps::LoadOptInChoice(::Shalltear::Path(str(registryPath)), outValue);
-				Slots::KeepTexts(results, outValue);
+				results[0] = (::Shalltear::ProjectOps::LoadLanguageChoice(::Shalltear::Path(str(registryPath)), outValue)) ? 1 : 0;
+				Slots::KeepTexts(results + 1, outValue);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
 		}
 
-		int32_t ProjectOpsSaveOptInChoice(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ProjectOpsSaveLanguageChoice(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::string_view registryPath = Slots::View(arguments);
 				const auto names = Slots::Views(arguments + 2);
-				results[0] = (::Shalltear::ProjectOps::SaveOptInChoice(::Shalltear::Path(str(registryPath)), std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(names)))) ? 1 : 0;
+				results[0] = (::Shalltear::ProjectOps::SaveLanguageChoice(::Shalltear::Path(str(registryPath)), std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(names)))) ? 1 : 0;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -246,8 +246,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.projectOpsGetDefaultRegistryPath = &ProjectOpsGetDefaultRegistryPath;
 		table.projectOpsLoadRegistry = &ProjectOpsLoadRegistry;
 		table.projectOpsSaveRegistry = &ProjectOpsSaveRegistry;
-		table.projectOpsLoadOptInChoice = &ProjectOpsLoadOptInChoice;
-		table.projectOpsSaveOptInChoice = &ProjectOpsSaveOptInChoice;
+		table.projectOpsLoadLanguageChoice = &ProjectOpsLoadLanguageChoice;
+		table.projectOpsSaveLanguageChoice = &ProjectOpsSaveLanguageChoice;
 		table.projectOpsAddProject = &ProjectOpsAddProject;
 		table.projectOpsRemoveProject = &ProjectOpsRemoveProject;
 		table.projectOpsTouchProject = &ProjectOpsTouchProject;

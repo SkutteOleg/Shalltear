@@ -13,6 +13,7 @@
 #include "Shalltear/Core/Window/WindowSystem.h"
 
 #include "Shalltear/Editor/PackageOps.h"
+#include "Shalltear/Editor/ScriptLanguageOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "Platform/EditorPlatform.h"
@@ -153,25 +154,23 @@ namespace Shalltear {
 			return field;
 		}
 
-		void AddPopupToggle(UI::Context& context, UI::ElementHandle card, std::string_view label,
-							bool initialValue, std::function<void(bool)> onChange) {
-			UI::ElementHandle row = context.CreateElement();
-			context.AppendChild(card, row);
-			UI::Style rowStyle;
-			rowStyle.flexDirection = UI::FlexDirection::Row;
-			rowStyle.alignItems = UI::Align::Center;
-			rowStyle.margin = {0.0f, 0.0f, 0.0f, 10.0f};
-			context.SetStyle(row, rowStyle);
-
-			UI::Widgets::Checkbox(context, row, initialValue, std::move(onChange));
-
-			UI::ElementHandle text = context.CreateElement();
-			context.AppendChild(row, text);
-			UI::Style textStyle;
-			textStyle.margin = {6.0f, 0.0f, 0.0f, 0.0f};
-			context.SetStyle(text, textStyle);
-			context.SetText(text, HubFont(), EditorTheme::GetMetric(MetricToken::FontBody), TextDim(), label);
-			context.SetHoverable(text, false);
+		void AddPopupDropdown(UI::Context& context, UI::ElementHandle card, std::string_view label, std::span<const str> items,
+							  u32 selected, std::function<void(u32)> onSelect) {
+			AddPopupLine(context, card, label, BodyFontPx(), TextDim());
+			Vector<std::string_view> views{GetMemoryResource(MemTag::Editor)};
+			for (const str& item : items) {
+				views.push_back(item);
+			}
+			UI::Widgets::DropdownDesc desc;
+			desc.items = {views.data(), views.size()};
+			desc.selected = selected;
+			desc.font = HubFont();
+			desc.fontSizePx = RowFontPx();
+			desc.onSelect = std::move(onSelect);
+			UI::Widgets::DropdownParts parts = UI::Widgets::Dropdown(context, card, desc);
+			UI::Style style = context.GetStyle(parts.root);
+			style.margin = {0.0f, 0.0f, 0.0f, 10.0f};
+			context.SetStyle(parts.root, style);
 		}
 
 		UI::ElementHandle AddButtonRow(UI::Context& context, UI::ElementHandle card) {
@@ -644,40 +643,52 @@ namespace Shalltear {
 		UI::ElementHandle nameField = AddPopupField(context, card, "Name", "MyProject");
 		UI::ElementHandle locationField = AddPopupField(context, card, "Location", GetDefaultLocation());
 
-		auto includeCppModule = std::make_shared<bool>(true);
-		AddPopupToggle(context, card, "Include C++ module", *includeCppModule,
-					   [includeCppModule](bool value) { *includeCppModule = value; });
-
 		Vector<PackageOps::PackageManifest> catalogue;
 		Vector<str> diagnostics;
 		PackageOps::LoadBuiltInCatalogue(catalogue, diagnostics);
-		Vector<PackageOps::PackageManifest> offered;
-		PackageOps::ListOptInPackages(catalogue, offered);
+		auto languages = std::make_shared<Vector<ScriptLanguageOps::Language>>(GetMemoryResource(MemTag::Editor));
+		ScriptLanguageOps::ListLanguages(catalogue, *languages);
+		auto choices = std::make_shared<Vector<u32>>(GetMemoryResource(MemTag::Editor));
+		ScriptLanguageOps::ListChoices(static_cast<u32>(languages->size()), *choices);
 		Vector<str> remembered{GetMemoryResource(MemTag::Editor)};
-		ProjectOps::LoadOptInChoice(_registryPath, remembered);
-		auto optIns = std::make_shared<Vector<str>>(GetMemoryResource(MemTag::Editor));
-		for (const PackageOps::PackageManifest& manifest : offered) {
-			const bool ticked = std::find(remembered.begin(), remembered.end(), manifest.name) != remembered.end();
-			if (ticked) {
-				optIns->push_back(manifest.name);
-			}
-			AddPopupToggle(context, card, "Include " + (manifest.displayName.empty() ? manifest.name : manifest.displayName), ticked,
-						   [optIns, name = manifest.name](bool value) {
-							   std::erase(*optIns, name);
-							   if (value) {
-								   optIns->push_back(name);
-							   }
-						   });
+		if (!ProjectOps::LoadLanguageChoice(_registryPath, remembered)) {
+			remembered.emplace_back(ScriptLanguageOps::CppName);
 		}
+		const u32 rememberedChoice = ScriptLanguageOps::ChoiceOf(*languages, remembered);
+		auto selected = std::make_shared<u32>(0);
+		Vector<str> labels{GetMemoryResource(MemTag::Editor)};
+		for (u32 index = 0; index < choices->size(); ++index) {
+			labels.push_back(ScriptLanguageOps::DescribeChoice(*languages, (*choices)[index]));
+			if ((*choices)[index] == rememberedChoice) {
+				*selected = index;
+			}
+		}
+		AddPopupDropdown(context, card, "Scripting", labels, *selected, [selected](u32 index) { *selected = index; });
 
 		UI::Context* contextPtr = &context;
 		UI::ElementHandle buttons = AddButtonRow(context, card);
 		AddPopupButton(context, buttons, card, "Cancel", {});
 		AddPopupButton(
 			context, buttons, card, "Create",
-			[this, contextPtr, nameField, locationField, includeCppModule, optIns]() {
-				ProjectOps::SaveOptInChoice(_registryPath, *optIns);
-				CreateAndAdd(contextPtr->GetTextString(locationField), contextPtr->GetTextString(nameField), *includeCppModule, *optIns);
+			[this, contextPtr, nameField, locationField, languages, choices, selected]() {
+				const u32 choice = (*choices)[*selected];
+				Vector<str> names{GetMemoryResource(MemTag::Editor)};
+				ScriptLanguageOps::NamesOf(*languages, choice, names);
+				ProjectOps::SaveLanguageChoice(_registryPath, names);
+				bool includeCpp = false;
+				Vector<str> packages{GetMemoryResource(MemTag::Editor)};
+				for (size_t index = 0; index < languages->size(); ++index) {
+					if ((choice & (1u << index)) == 0) {
+						continue;
+					}
+					const ScriptLanguageOps::Language& language = (*languages)[index];
+					if (language.packageName.empty()) {
+						includeCpp = true;
+					} else {
+						packages.push_back(language.packageName);
+					}
+				}
+				CreateAndAdd(contextPtr->GetTextString(locationField), contextPtr->GetTextString(nameField), includeCpp, packages);
 			},
 			true);
 		context.OpenPopup(card, {}, DIALOG_FLAGS);

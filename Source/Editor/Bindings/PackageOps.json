@@ -211,16 +211,6 @@
 			"csharp": { "member": "ScaffoldEnabledSet", "kind": "method" }
 		},
 		{
-			"id": "ListOptInPackages",
-			"cpp": "::Shalltear::PackageOps::ListOptInPackages(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), outValue)",
-			"returns": "void",
-			"params": [
-				{ "name": "catalogue", "type": "list<PackageOpsPackageManifest>" },
-				{ "name": "outValue", "type": "list<PackageOpsPackageManifest>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>" }
-			],
-			"csharp": { "member": "ListOptInPackages", "kind": "method" }
-		},
-		{
 			"id": "BuildPackageRows",
 			"cpp": "::Shalltear::PackageOps::BuildPackageRows(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), std::span<const ::Shalltear::PackageOps::ResolvedPackage>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::ResolvedPackage>>(resolution)), outValue)",
 			"returns": "void",

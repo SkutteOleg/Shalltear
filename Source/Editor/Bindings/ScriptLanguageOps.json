@@ -1,0 +1,67 @@
+{
+	"area": "ScriptLanguageOps",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/ScriptLanguageOps.h"
+	],
+	"class": "Shalltear.Editor.ScriptLanguageOps",
+	"natives": [
+		{ "name": "ScriptLanguageOpsLanguage", "cpp": "::Shalltear::ScriptLanguageOps::Language", "owned": true, "create": true }
+	],
+	"constants": [
+		{ "name": "CppName", "cpp": "::Shalltear::ScriptLanguageOps::CppName", "type": "string", "value": "C++" }
+	],
+	"functions": [
+		{
+			"id": "ListLanguages",
+			"cpp": "::Shalltear::ScriptLanguageOps::ListLanguages(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), outValue)",
+			"returns": "void",
+			"params": [
+				{ "name": "catalogue", "type": "list<PackageOpsPackageManifest>" },
+				{ "name": "outValue", "type": "list<ScriptLanguageOpsLanguage>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>" }
+			],
+			"csharp": { "member": "ListLanguages", "kind": "method" }
+		},
+		{
+			"id": "ListChoices",
+			"cpp": "::Shalltear::ScriptLanguageOps::ListChoices(languageCount, outValue)",
+			"returns": "void",
+			"params": [
+				{ "name": "languageCount", "type": "u32" },
+				{ "name": "outValue", "type": "list<u32>", "out": true, "cpp": "::Shalltear::Vector<u32>" }
+			],
+			"csharp": { "member": "ListChoices", "kind": "method" }
+		},
+		{
+			"id": "DescribeChoice",
+			"cpp": "::Shalltear::ScriptLanguageOps::DescribeChoice(std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)), choice)",
+			"returns": "string",
+			"params": [
+				{ "name": "languages", "type": "list<ScriptLanguageOpsLanguage>" },
+				{ "name": "choice", "type": "u32" }
+			],
+			"csharp": { "member": "DescribeChoice", "kind": "method" }
+		},
+		{
+			"id": "ChoiceOf",
+			"cpp": "::Shalltear::ScriptLanguageOps::ChoiceOf(std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)), std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(names)))",
+			"returns": "u32",
+			"params": [
+				{ "name": "languages", "type": "list<ScriptLanguageOpsLanguage>" },
+				{ "name": "names", "type": "list<string>" }
+			],
+			"csharp": { "member": "ChoiceOf", "kind": "method" }
+		},
+		{
+			"id": "NamesOf",
+			"cpp": "::Shalltear::ScriptLanguageOps::NamesOf(std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)), choice, outValue)",
+			"returns": "void",
+			"params": [
+				{ "name": "languages", "type": "list<ScriptLanguageOpsLanguage>" },
+				{ "name": "choice", "type": "u32" },
+				{ "name": "outValue", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }
+			],
+			"csharp": { "member": "NamesOf", "kind": "method" }
+		}
+	]
+}

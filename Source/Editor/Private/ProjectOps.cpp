@@ -33,7 +33,7 @@ namespace Shalltear::ProjectOps {
 		constexpr const char* PROJECT_FILE = "Project.ini";
 		constexpr const char* PROJECT_SETTINGS_FILE = "ProjectSettings.ini";
 		constexpr i64 REGISTRY_VERSION = 1;
-		constexpr const char* OPT_IN_CHOICE_KEY = "optInPackages";
+		constexpr const char* LANGUAGE_CHOICE_KEY = "scriptingLanguages";
 
 		constexpr const char* FIRST_SCENE_NAME = "Main";
 
@@ -387,20 +387,21 @@ namespace Shalltear::ProjectOps {
 		}
 	}
 
-	void LoadOptInChoice(const Path& registryPath, Vector<str>& out) {
+	bool LoadLanguageChoice(const Path& registryPath, Vector<str>& out) {
 		out.clear();
 		Config config;
-		if (!config.Load(registryPath)) {
-			return;
+		if (!config.Load(registryPath) || !config.Has("Hub", LANGUAGE_CHOICE_KEY)) {
+			return false;
 		}
-		for (str& name : StringUtil::Split(config.GetString("Hub", OPT_IN_CHOICE_KEY), ";")) {
+		for (str& name : StringUtil::Split(config.GetString("Hub", LANGUAGE_CHOICE_KEY), ";")) {
 			if (!name.empty()) {
 				out.push_back(std::move(name));
 			}
 		}
+		return true;
 	}
 
-	bool SaveOptInChoice(const Path& registryPath, std::span<const str> names) {
+	bool SaveLanguageChoice(const Path& registryPath, std::span<const str> names) {
 		Config config;
 		if (!config.Load(registryPath)) {
 			config.SetI64("Hub", "version", REGISTRY_VERSION);
@@ -412,7 +413,7 @@ namespace Shalltear::ProjectOps {
 			}
 			joined += name;
 		}
-		config.SetString("Hub", OPT_IN_CHOICE_KEY, joined);
+		config.SetString("Hub", LANGUAGE_CHOICE_KEY, joined);
 		str directory = registryPath.GetDirectory();
 		if (!directory.empty()) {
 			FileSystem::CreateDirectory(Path(directory));
@@ -424,11 +425,8 @@ namespace Shalltear::ProjectOps {
 		Config config;
 		config.SetI64("Hub", "version", REGISTRY_VERSION);
 		Config previous;
-		if (previous.Load(registryPath)) {
-			const str choice = previous.GetString("Hub", OPT_IN_CHOICE_KEY);
-			if (!choice.empty()) {
-				config.SetString("Hub", OPT_IN_CHOICE_KEY, choice);
-			}
+		if (previous.Load(registryPath) && previous.Has("Hub", LANGUAGE_CHOICE_KEY)) {
+			config.SetString("Hub", LANGUAGE_CHOICE_KEY, previous.GetString("Hub", LANGUAGE_CHOICE_KEY));
 		}
 		for (size_t i = 0; i < entries.size(); ++i) {
 			const ProjectEntry& entry = entries[i];

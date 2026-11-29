@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Settings.h"
 
 #include "Shalltear/Editor/PackageOps.h"
+#include "Shalltear/Editor/ScriptLanguageOps.h"
 #include "Shalltear/Editor/SettingsOps.h"
 
 #include <algorithm>
@@ -294,6 +295,49 @@ TEST(PackageManifestTest, BridgeNamesItsPackages) {
 	EXPECT_FALSE(PackageOps::ParseManifest(R"({"name":"com.acme.glue","version":"1.0.0","bridge":true,"dependencies":{"com.acme.physics":"1.0.0"}})",
 										   manifest, error));
 	EXPECT_NE(error.find("a 'bridge' must join 2 or more packages"), str::npos) << error;
+}
+
+TEST(PackageManifestTest, LanguageMustBeAName) {
+	PackageOps::PackageManifest manifest;
+	str error;
+	ASSERT_TRUE(PackageOps::ParseManifest(R"({"name":"com.acme.physics","version":"1.0.0","kind":"engine"})", manifest, error)) << error;
+	EXPECT_TRUE(manifest.language.empty());
+	ASSERT_TRUE(PackageOps::ParseManifest(R"({"name":"com.acme.lua","version":"1.0.0","kind":"engine","language":"Lua"})", manifest, error)) << error;
+	EXPECT_EQ(manifest.language, "Lua");
+
+	for (const char* json : {R"({"name":"com.acme.lua","version":"1.0.0","language":""})", R"({"name":"com.acme.lua","version":"1.0.0","language":true})"}) {
+		error.clear();
+		EXPECT_FALSE(PackageOps::ParseManifest(json, manifest, error)) << json;
+		EXPECT_NE(error.find("'language' must be the name of a scripting language"), str::npos) << error;
+	}
+}
+
+TEST(ScriptLanguageOpsTest, ChoicesCoverEverySet) {
+	Vector<ScriptLanguageOps::Language> languages;
+	languages.push_back({"C++", ""});
+	languages.push_back({"C#", "dev.shalltear.csharp"});
+	Vector<u32> choices;
+	ScriptLanguageOps::ListChoices(static_cast<u32>(languages.size()), choices);
+	ASSERT_EQ(choices.size(), 4u);
+	Vector<str> described;
+	for (u32 choice : choices) {
+		described.push_back(ScriptLanguageOps::DescribeChoice(languages, choice));
+	}
+	EXPECT_EQ(Join(described), "C++,C#,C++ and C#,None");
+
+	languages.push_back({"Lua", "com.acme.lua"});
+	ScriptLanguageOps::ListChoices(static_cast<u32>(languages.size()), choices);
+	ASSERT_EQ(choices.size(), 8u);
+	EXPECT_EQ(choices.back(), 0u);
+	EXPECT_EQ(ScriptLanguageOps::DescribeChoice(languages, choices[6]), "C++, C# and Lua");
+
+	const str named[] = {str{"Lua"}, str{"C++"}, str{"Python"}};
+	const u32 picked = ScriptLanguageOps::ChoiceOf(languages, named);
+	EXPECT_EQ(picked, 0b101u);
+	Vector<str> names;
+	ScriptLanguageOps::NamesOf(languages, picked, names);
+	EXPECT_EQ(Join(names), "C++,Lua");
+	EXPECT_EQ(ScriptLanguageOps::ChoiceOf(languages, {}), 0u);
 }
 
 TEST_F(PackageDiskFixture, DiscoveryReadsManifestsOnly) {
@@ -789,7 +833,7 @@ TEST_F(PackageDiskFixture, ScaffoldSkipsPackageThatOptsOut) {
 
 TEST_F(PackageDiskFixture, ScaffoldTakesOptInPackagesByName) {
 	WritePackage("physics", R"({"name":"com.acme.physics","version":"1.0.0","kind":"engine"})");
-	WritePackage("scripting", R"({"name":"com.acme.scripting","version":"1.0.0","kind":"engine","scaffold":false})");
+	WritePackage("scripting", R"({"name":"com.acme.scripting","version":"1.0.0","kind":"engine","scaffold":false,"language":"Lua"})");
 	WritePackage("shaders", R"({"name":"com.acme.shaders","version":"1.0.0","kind":"tool","scaffold":false})");
 	WritePackage("content", R"({"name":"com.acme.content","version":"1.0.0","kind":"package","scaffold":false})");
 
@@ -799,14 +843,13 @@ TEST_F(PackageDiskFixture, ScaffoldTakesOptInPackagesByName) {
 	PackageOps::DiscoverPackages(roots, catalogue, diagnostics);
 	ASSERT_EQ(catalogue.size(), 4u) << Join(diagnostics);
 
-	Vector<PackageOps::PackageManifest> offered;
-	PackageOps::ListOptInPackages(catalogue, offered);
-	Vector<str> names;
-	for (const PackageOps::PackageManifest& manifest : offered) {
-		names.push_back(manifest.name);
-	}
-	std::sort(names.begin(), names.end());
-	EXPECT_EQ(Join(names), "com.acme.scripting,com.acme.shaders");
+	Vector<ScriptLanguageOps::Language> languages;
+	ScriptLanguageOps::ListLanguages(catalogue, languages);
+	ASSERT_EQ(languages.size(), 2u);
+	EXPECT_EQ(languages[0].name, "C++");
+	EXPECT_TRUE(languages[0].packageName.empty());
+	EXPECT_EQ(languages[1].name, "Lua");
+	EXPECT_EQ(languages[1].packageName, "com.acme.scripting");
 
 	const Path document{(_root / "ProjectSettings.ini").generic_string()};
 	const str optIn[] = {str{"com.acme.scripting"}, str{"com.acme.content"}, str{"com.acme.absent"}};
@@ -959,6 +1002,7 @@ TEST(PackageRowsTest, BridgeHasNoRow) {
 	catalogue.push_back(MakeEngine("glue", {"physics", "scripting"}));
 	catalogue.back().bridge = true;
 	catalogue.back().scaffold = false;
+	catalogue.back().language = "Glue";
 
 	str stored[] = {str{"physics"}, str{"scripting"}};
 	const Vector<PackageOps::PackageRow> rows = RowsFor(catalogue, stored);
@@ -967,9 +1011,10 @@ TEST(PackageRowsTest, BridgeHasNoRow) {
 	EXPECT_TRUE(FindRow(rows, "physics")->canToggle);
 	EXPECT_TRUE(FindRow(rows, "physics")->blockedBy.empty());
 
-	Vector<PackageOps::PackageManifest> optIn;
-	PackageOps::ListOptInPackages(catalogue, optIn);
-	EXPECT_TRUE(optIn.empty());
+	Vector<ScriptLanguageOps::Language> languages;
+	ScriptLanguageOps::ListLanguages(catalogue, languages);
+	ASSERT_EQ(languages.size(), 1u);
+	EXPECT_EQ(languages[0].name, "C++");
 }
 
 TEST_F(PackageDiskFixture, ScaffoldLeavesBridgesOut) {

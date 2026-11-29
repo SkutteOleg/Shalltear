@@ -417,21 +417,6 @@ public static unsafe partial class PackageOps {
 		return (uint)slots[6];
 	}
 
-	public static void ListOptInPackages(ReadOnlySpan<PackageOpsPackageManifest> catalogue, out PackageOpsPackageManifest[] outValue) {
-		if (Bridge.OffMainThread) {
-			Bridge.ThrowOffMainThread("PackageOps.ListOptInPackages");
-		}
-		using SlotList catalogueList = SlotList.OfNatives(catalogue);
-		ulong* slots = stackalloc ulong[4];
-		slots[0] = (ulong)catalogueList.Data;
-		slots[1] = (ulong)catalogue.Length;
-		int status = EditorBindings.table.packageOpsListOptInPackages(slots, slots + 2);
-		if (status != Bridge.OK) {
-			throw Bridge.Failure(status, "PackageOps.ListOptInPackages");
-		}
-		outValue = SlotValues.Natives(slots + 2, static (pointer, owned) => new PackageOpsPackageManifest(pointer, owned), true, null);
-	}
-
 	public static void BuildPackageRows(ReadOnlySpan<PackageOpsPackageManifest> catalogue, ReadOnlySpan<PackageOpsResolvedPackage> resolution, out PackageOpsPackageRow[] outValue) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("PackageOps.BuildPackageRows");

@@ -4,5 +4,6 @@
 	"displayName": "C# Scripting",
 	"description": "Gameplay scripts in C# (hot reload in the editor, native code in built games).",
 	"kind": "engine",
-	"scaffold": false
+	"scaffold": false,
+	"language": "C#"
 }

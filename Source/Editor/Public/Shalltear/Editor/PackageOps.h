@@ -36,6 +36,7 @@ namespace Shalltear {
 			bool required = false;
 			bool scaffold = true;
 			bool bridge = false;
+			str language;
 			std::optional<FrameStage> stage;
 			Vector<PackageDependency> dependencies;
 			Path directory;
@@ -94,8 +95,6 @@ namespace Shalltear {
 
 		SHALLTEAR_EDITOR_API u32 ScaffoldEnabledSet(const Path& projectDocument, std::span<const PackageManifest> catalogue,
 													std::span<const str> optIn = {});
-
-		SHALLTEAR_EDITOR_API void ListOptInPackages(std::span<const PackageManifest> catalogue, Vector<PackageManifest>& out);
 
 		struct PackageRow {
 			str name;

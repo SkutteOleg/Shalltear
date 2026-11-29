@@ -113,24 +113,24 @@
 			"csharp": { "member": "SaveRegistry", "kind": "method" }
 		},
 		{
-			"id": "LoadOptInChoice",
-			"cpp": "::Shalltear::ProjectOps::LoadOptInChoice(::Shalltear::Path(str(registryPath)), outValue)",
-			"returns": "void",
+			"id": "LoadLanguageChoice",
+			"cpp": "::Shalltear::ProjectOps::LoadLanguageChoice(::Shalltear::Path(str(registryPath)), outValue)",
+			"returns": "bool",
 			"params": [
 				{ "name": "registryPath", "type": "string" },
 				{ "name": "outValue", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }
 			],
-			"csharp": { "member": "LoadOptInChoice", "kind": "method" }
+			"csharp": { "member": "LoadLanguageChoice", "kind": "method" }
 		},
 		{
-			"id": "SaveOptInChoice",
-			"cpp": "::Shalltear::ProjectOps::SaveOptInChoice(::Shalltear::Path(str(registryPath)), std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(names)))",
+			"id": "SaveLanguageChoice",
+			"cpp": "::Shalltear::ProjectOps::SaveLanguageChoice(::Shalltear::Path(str(registryPath)), std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(names)))",
 			"returns": "bool",
 			"params": [
 				{ "name": "registryPath", "type": "string" },
 				{ "name": "names", "type": "list<string>" }
 			],
-			"csharp": { "member": "SaveOptInChoice", "kind": "method" }
+			"csharp": { "member": "SaveLanguageChoice", "kind": "method" }
 		},
 		{
 			"id": "AddProject",
