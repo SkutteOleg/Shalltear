@@ -216,13 +216,16 @@ class AndroidRunTest(unittest.TestCase):
 		self.assertIn("image.sysdir.1=system-images/android-36/google_apis_ps16k/x86_64/\n", started["config"])
 
 	def test_binary_and_checkout_are_pushed(self):
-		self.write_state(devices={"0123456789": "device"})
-		self.run_quietly(self.args(serial="0123456789"))
+		checkout = self.root / "checkout"
+		for folder in ("EngineAssets", "External/Submodules/ufbx/data"):
+			(checkout / folder).mkdir(parents=True)
+		android_run.push_files(self.tools, "0123456789", self.tree, checkout=checkout, say=lambda text: None)
 		pushes = [call.split() for call in self.calls() if " push --sync " in call]
 		self.assertEqual(pushes[0][-2:], [str(self.tree / "bin"), android_run.DEVICE_ROOT])
 		remotes = {Path(push[-2]).name: push[-1] for push in pushes}
 		self.assertEqual(remotes["EngineAssets"], android_run.DEVICE_ROOT)
 		self.assertEqual(remotes["data"], android_run.DEVICE_ROOT + "/External/Submodules/ufbx")
+		self.assertNotIn("Samples", remotes)
 
 	def test_missing_binary_is_named(self):
 		(self.tree / "bin" / "ShalltearTests").unlink()
