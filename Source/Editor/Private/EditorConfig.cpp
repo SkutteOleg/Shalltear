@@ -168,6 +168,21 @@ namespace Shalltear {
 		Settings::Save();
 	}
 
+	bool EditorConfig::IsAutoCompileEnabled() {
+		const ScriptPreferences* live = ScriptCategory();
+		return live ? live->autoCompile : ScriptPreferences{}.autoCompile;
+	}
+
+	void EditorConfig::SetAutoCompileEnabled(bool enabled) {
+		ScriptPreferences* live = ScriptCategory();
+		if (!live || live->autoCompile == enabled) {
+			return;
+		}
+		live->autoCompile = enabled;
+		Settings::NotifyChanged("Editor/Scripting", "autoCompile");
+		Settings::Save();
+	}
+
 	EditorConfig::BuildPreferences EditorConfig::ReadBuildPreferences() {
 		const BuildPreferences* live = BuildCategory();
 		return live ? *live : BuildPreferences{};

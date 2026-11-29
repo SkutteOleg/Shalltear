@@ -57,4 +57,8 @@ namespace Shalltear::CompileStatus {
 
 	SHALLTEAR_EDITOR_API void RequestReload();
 
+	SHALLTEAR_EDITOR_API bool IsAutoCompileEnabled();
+
+	SHALLTEAR_EDITOR_API void SetAutoCompileEnabled(bool enabled);
+
 } // namespace Shalltear::CompileStatus

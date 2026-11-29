@@ -75,6 +75,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t CompileStatusIsAutoCompileEnabled([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = (::Shalltear::CompileStatus::IsAutoCompileEnabled()) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t CompileStatusSetAutoCompileEnabled(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool value = arguments[0] != 0;
+				::Shalltear::CompileStatus::SetAutoCompileEnabled(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t CompileStatusCompileStatusSourceDescDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::CompileStatus::SourceDesc* const target = reinterpret_cast<::Shalltear::CompileStatus::SourceDesc*>(static_cast<uintptr_t>(arguments[0]));
@@ -136,6 +153,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.compileStatusCombine = &CompileStatusCombine;
 		table.compileStatusRequestCompile = &CompileStatusRequestCompile;
 		table.compileStatusRequestReload = &CompileStatusRequestReload;
+		table.compileStatusIsAutoCompileEnabled = &CompileStatusIsAutoCompileEnabled;
+		table.compileStatusSetAutoCompileEnabled = &CompileStatusSetAutoCompileEnabled;
 		table.compileStatusCompileStatusSourceDescDelete = &CompileStatusCompileStatusSourceDescDelete;
 		table.compileStatusCompileStatusSourceDescNew = &CompileStatusCompileStatusSourceDescNew;
 		table.compileStatusCompileStatusSourceViewDelete = &CompileStatusCompileStatusSourceViewDelete;

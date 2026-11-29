@@ -67,8 +67,6 @@ namespace Shalltear::CSharpEditor::CSharpSettings {
 			  owner);
 		Field(UserCategory, "codeOptimization", "Code Optimization",
 			  "\"Debug\" lets a debugger see all locals, \"Release\" runs scripts faster in the editor.", "debug release speed", owner);
-		Field(UserCategory, "autoCompile", "Auto Compile", "Compiles the project's C# when a script changes. When off, compile with the Compile button (F7).",
-			  "save watch", owner);
 		Field(UserCategory, "aotAnalysis", "AOT Analysis",
 			  "Runs the AOT/trim analyzers at each compile (slower). When off, player builds/the IDE report the same warnings.",
 			  "native trim analyzer warning", owner);

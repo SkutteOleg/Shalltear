@@ -79,7 +79,7 @@ namespace {
 			CSharpRuntimeFixture::TearDown();
 		}
 
-		bool Prepare(bool watchSources, bool buildServers = false, f64 debounceSeconds = 0.25) {
+		bool Prepare(bool watchSources, bool buildServers = false, f64 debounceSeconds = 0.25, bool openBuild = false) {
 			_sdk = _hooks->findSDKRoot();
 			if (_sdk.empty()) {
 				return false;
@@ -95,7 +95,7 @@ namespace {
 			_options.sdkRoot = _sdk;
 			_options.buildServers = buildServers;
 			_options.watchSources = watchSources;
-			_options.openBuild = false;
+			_options.openBuild = openBuild;
 			_options.debounceSeconds = debounceSeconds;
 			_editor->beginAuthoring(_options, &_authoringOwner);
 			return true;
@@ -226,9 +226,8 @@ TEST_F(CSharpAuthoringTest, WatcherSeesScriptsAndTheUserProps) {
 TEST_F(CSharpAuthoringTest, AutoCompileOffWaitsForARequest) {
 	ScopedSettingsStore store{_root / "settings"};
 	_editor->declareSettings(&_authoringOwner);
-	CSharpUserSettings* preferences = UserSettings();
-	ASSERT_NE(preferences, nullptr);
-	preferences->autoCompile = false;
+	CompileStatus::SetAutoCompileEnabled(false);
+	ASSERT_FALSE(CompileStatus::IsAutoCompileEnabled());
 	if (!Prepare(false)) {
 		GTEST_SKIP() << "pinned .NET SDK not found";
 	}
@@ -239,12 +238,12 @@ TEST_F(CSharpAuthoringTest, AutoCompileOffWaitsForARequest) {
 	PumpFor(0.9);
 	EXPECT_EQ(compile.GetCompileCount() + compile.GetRestoreCount(), 0u);
 
-	preferences->autoCompile = true;
+	CompileStatus::SetAutoCompileEnabled(true);
 	ASSERT_TRUE(PumpUntil(2, 180.0));
 	EXPECT_EQ(compile.GetState(), CompileState::Succeeded) << _log.Delivered().Joined();
 	EXPECT_EQ(compile.GetCompileCount(), 1u);
 
-	preferences->autoCompile = false;
+	CompileStatus::SetAutoCompileEnabled(false);
 	_editor->notifySourceChanged();
 	PumpFor(0.6);
 	EXPECT_EQ(compile.GetCompileCount(), 1u);
@@ -253,9 +252,27 @@ TEST_F(CSharpAuthoringTest, AutoCompileOffWaitsForARequest) {
 	ASSERT_TRUE(PumpUntil(3, 180.0));
 	EXPECT_EQ(compile.GetCompileCount(), 2u);
 
-	preferences->autoCompile = true;
+	CompileStatus::SetAutoCompileEnabled(true);
 	PumpFor(0.8);
 	EXPECT_EQ(compile.GetCompileCount(), 2u);
+	SettingsPresentation::UnregisterOwnedBy(&_authoringOwner);
+}
+
+TEST_F(CSharpAuthoringTest, OpenCompilesNothingWithAutoCompileOff) {
+	ScopedSettingsStore store{_root / "settings"};
+	_editor->declareSettings(&_authoringOwner);
+	CompileStatus::SetAutoCompileEnabled(false);
+	Put("Assets/Scripts/Spinner.cs", AUTHORED_SCRIPT);
+	if (!Prepare(false, false, 0.25, true)) {
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	const CSharpCompile& compile = _editor->getAuthoringCompile();
+	PumpFor(0.6);
+	EXPECT_EQ(compile.GetCompileCount() + compile.GetRestoreCount(), 0u);
+
+	CompileStatus::RequestCompile();
+	ASSERT_TRUE(PumpUntil(2, 180.0));
+	EXPECT_EQ(compile.GetState(), CompileState::Succeeded) << _log.Delivered().Joined();
 	SettingsPresentation::UnregisterOwnedBy(&_authoringOwner);
 }
 

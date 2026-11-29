@@ -1,5 +1,7 @@
 #include "Shalltear/Editor/CompileStatus.h"
 
+#include "EditorConfig.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -89,6 +91,14 @@ namespace Shalltear::CompileStatus {
 				desc.reload(desc.user);
 			}
 		}
+	}
+
+	bool IsAutoCompileEnabled() {
+		return EditorConfig::IsAutoCompileEnabled();
+	}
+
+	void SetAutoCompileEnabled(bool enabled) {
+		EditorConfig::SetAutoCompileEnabled(enabled);
 	}
 
 } // namespace Shalltear::CompileStatus

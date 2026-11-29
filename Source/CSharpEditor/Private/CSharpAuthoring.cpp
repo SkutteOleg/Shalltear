@@ -159,6 +159,10 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 				CSharpReload::Pump();
 				return;
 			}
+			if (!CompileStatus::IsAutoCompileEnabled()) {
+				SLT_LOG_INFO("C#", "this project's C# isn't compiled. Scripts > Compile (F7) builds it");
+				return;
+			}
 			_holdingReports = true;
 			SceneSystem::HoldUnresolvedComponentReports();
 			RequestCompile();
@@ -316,7 +320,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		bool compileNow = false;
 		{
 			std::lock_guard lock(_pendingMutex);
-			compileNow = _pendingCompile && SecondsSince(_lastChangeTicks) >= _options.debounceSeconds && CSharpSettings::GetUser().autoCompile;
+			compileNow = _pendingCompile && SecondsSince(_lastChangeTicks) >= _options.debounceSeconds && CompileStatus::IsAutoCompileEnabled();
 		}
 		if (compileNow || _heldForModule) {
 			RequestCompile();

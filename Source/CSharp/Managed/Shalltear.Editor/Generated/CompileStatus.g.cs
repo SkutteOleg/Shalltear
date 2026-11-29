@@ -168,4 +168,29 @@ public static unsafe partial class CompileStatus {
 			throw Bridge.Failure(status, "CompileStatus.RequestReload");
 		}
 	}
+
+	public static bool AutoCompileEnabled {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CompileStatus.AutoCompileEnabled");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.compileStatusIsAutoCompileEnabled(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatus.AutoCompileEnabled");
+			}
+			return slots[0] != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CompileStatus.AutoCompileEnabled");
+			}
+			ulong* slots = stackalloc ulong[1];
+			slots[0] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.compileStatusSetAutoCompileEnabled(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatus.AutoCompileEnabled");
+			}
+		}
+	}
 }

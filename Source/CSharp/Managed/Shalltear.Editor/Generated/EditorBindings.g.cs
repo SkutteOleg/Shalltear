@@ -530,6 +530,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCombine;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRequestCompile;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRequestReload;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusIsAutoCompileEnabled;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSetAutoCompileEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCompileStatusSourceDescDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCompileStatusSourceDescNew;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCompileStatusSourceViewDelete;
@@ -3396,7 +3398,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x4a94acdcd0ab4a2c;
+	internal const ulong LAYOUT_HASH = 0x77da6ab3ed85a908;
 
 	internal static SltEditorBindings table;
 

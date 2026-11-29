@@ -74,6 +74,8 @@ namespace Shalltear {
 
 		static ScriptPreferences ReadScriptPreferences();
 		static void WriteScriptPreferences(const ScriptPreferences& preferences);
+		static bool IsAutoCompileEnabled();
+		static void SetAutoCompileEnabled(bool enabled);
 
 		struct BuildPreferences {
 			SLT_REFLECT_VALUE(BuildPreferences)

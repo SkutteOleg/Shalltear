@@ -75,6 +75,20 @@
 			"returns": "void",
 			"params": [],
 			"csharp": { "member": "RequestReload", "kind": "method" }
+		},
+		{
+			"id": "IsAutoCompileEnabled",
+			"cpp": "::Shalltear::CompileStatus::IsAutoCompileEnabled()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "AutoCompileEnabled", "kind": "getter" }
+		},
+		{
+			"id": "SetAutoCompileEnabled",
+			"cpp": "::Shalltear::CompileStatus::SetAutoCompileEnabled(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "AutoCompileEnabled", "kind": "setter" }
 		}
 	]
 }

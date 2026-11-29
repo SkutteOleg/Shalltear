@@ -724,7 +724,7 @@ TEST_F(CSharpSetupTest, SettingsPagesNameEveryField) {
 		}
 	}
 	EXPECT_EQ(seen, 2u);
-	EXPECT_EQ(SettingsPresentation::UnregisterOwnedBy(&_setupOwner), 10u);
+	EXPECT_EQ(SettingsPresentation::UnregisterOwnedBy(&_setupOwner), 9u);
 }
 
 TEST_F(CSharpSetupTest, ChangedSettingRewritesProjectFiles) {
@@ -797,7 +797,7 @@ TEST_F(CSharpSetupTest, SettingsReachTheCompileOnceItRuns) {
 	EXPECT_EQ(compile.GetRestoreCount(), 3u);
 	Settings::NotifyChanged(CSharpSettings::UserCategory, "aotAnalysis");
 	EXPECT_EQ(compile.GetRestoreCount(), 4u);
-	Settings::NotifyChanged(CSharpSettings::UserCategory, "autoCompile");
+	Settings::NotifyChanged("Editor/Scripting", "autoCompile");
 	EXPECT_EQ(compile.GetRestoreCount(), 4u);
 
 	_editor->shutdownSetup();

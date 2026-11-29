@@ -320,15 +320,15 @@ namespace Shalltear {
 		{
 			SettingsCategoryPresentation category;
 			category.label = "Scripting";
-			category.tooltip = "How the editor compiles the project's C++ and opens source files.";
+			category.tooltip = "How the editor compiles the project's C++/C# and opens source files.";
 			category.audience = SettingsAudience::EditorOnly;
-			category.keywords = "compile build cmake ninja clang external editor";
+			category.keywords = "compile build cmake ninja clang csharp external editor";
 			category.order = 20;
 			RegisterCategory("Editor/Scripting", std::move(category));
 
 			SettingsFieldPresentation autoCompile;
 			autoCompile.label = "Auto Compile";
-			autoCompile.tooltip = "Compiles the project's C++ when a source file changes + when the project opens "
+			autoCompile.tooltip = "Compiles the project's C++/C# when a source file changes + when the project opens "
 								  "with changes. When off, compile with Scripts > Compile (F7).";
 			RegisterField("Editor/Scripting", "autoCompile", std::move(autoCompile));
 

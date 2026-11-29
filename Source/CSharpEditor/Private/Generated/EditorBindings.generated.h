@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x4a94acdcd0ab4a2cull
+#define SLT_EDITOR_LAYOUT_HASH 0x77da6ab3ed85a908ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -526,6 +526,8 @@ typedef struct SltEditorBindings {
 	int32_t (*compileStatusCombine)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusRequestCompile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusRequestReload)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusIsAutoCompileEnabled)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusSetAutoCompileEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusCompileStatusSourceDescDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusCompileStatusSourceDescNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusCompileStatusSourceViewDelete)(const uint64_t* arguments, uint64_t* results);
