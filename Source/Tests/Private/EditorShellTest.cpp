@@ -31,6 +31,7 @@
 #include "Shalltear/Editor/EngineVersionOps.h"
 #include "Shalltear/Editor/PanelManager.h"
 #include "Shalltear/Editor/PlayModeController.h"
+#include "Shalltear/Editor/ProjectOps.h"
 
 #include "EditorShell.h"
 
@@ -498,6 +499,47 @@ TEST_F(EditorShellTest, MenusShowContributedItems) {
 	EXPECT_FALSE(RowNamed(context, menu, "Compile Scripts").IsValid());
 	context.CloseAllPopups();
 	Frame();
+}
+
+TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
+	UI::Context& context = Context();
+	struct MountedProject {
+		std::filesystem::path root = std::filesystem::temp_directory_path() / ("shalltear_shell_menu_" + std::to_string(Time::GetTicks()));
+		~MountedProject() {
+			FileSystem::Unmount("project");
+			std::error_code ec;
+			std::filesystem::remove_all(root, ec);
+		}
+	} project;
+	std::filesystem::create_directories(project.root / "Source");
+	{
+		std::ofstream ini(project.root / "Project.ini", std::ios::binary);
+		ini << "[Project]\nname = MenuCompile\n";
+		std::ofstream lists(project.root / "CMakeLists.txt", std::ios::binary);
+		lists << "project(MenuCompile)\n";
+	}
+	ASSERT_TRUE(ProjectOps::MountProject(project.root.generic_string()));
+	FakeSource native;
+	FakeSource scripts;
+	CompileStatus::RegisterSource({"C++", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &native}, this);
+	CompileStatus::RegisterSource({"C#", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &scripts}, this);
+
+	const auto choose = [&](std::string_view label) {
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripts"));
+		Frame();
+		ASSERT_EQ(context.GetOpenPopupCount(), 1u);
+		const UI::ElementHandle row = RowNamed(context, context.GetOpenPopup(0), label);
+		ASSERT_TRUE(row.IsValid()) << label;
+		UITest::ClickElement(context, row);
+		Frame();
+	};
+	choose("Compile");
+	EXPECT_EQ(native.compiles, 1u);
+	EXPECT_EQ(scripts.compiles, 1u);
+	choose("Reload Module");
+	EXPECT_EQ(native.reloads, 1u);
+	EXPECT_EQ(scripts.reloads, 1u);
+	EXPECT_EQ(context.GetOpenPopupCount(), 0u);
 }
 
 TEST_F(EditorShellTest, WindowMenuRecyclesPanel) {

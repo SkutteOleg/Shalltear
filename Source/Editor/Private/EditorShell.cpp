@@ -169,11 +169,11 @@ namespace Shalltear {
 
 		UI::Widgets::MenuBarItemDesc scriptsMenu;
 		scriptsMenu.label = "Scripts";
-		CompileService* compileService = _compileService;
-		scriptsMenu.fill = [contextPtr, moduleHost, compileService](Vector<UI::Widgets::MenuItem>& items) {
+		scriptsMenu.fill = [contextPtr, moduleHost](Vector<UI::Widgets::MenuItem>& items) {
 			str projectPath = ProjectOps::GetMountedProjectPath();
 			bool hasCode = ScriptProjectOps::HasScriptProject(projectPath);
-			bool busy = compileService && compileService->IsBusy();
+			const CompileStatus::Summary status = CompileStatus::Combine();
+			bool busy = status.compile == CompileState::Configuring || status.compile == CompileState::Compiling;
 
 			if (!hasCode) {
 				items.push_back({"Create C++ Module...", "", !projectPath.empty(), false, [contextPtr]() {
@@ -188,20 +188,14 @@ namespace Shalltear {
 			items.push_back({"New C++ Component...", "", true, false, [contextPtr]() {
 								 ScriptFlows::OpenCreateComponentPopup(*contextPtr);
 							 }});
-			items.push_back({"Compile", ChordLabel(Shortcut::CompileModule), !busy, true, [moduleHost]() {
-								 if (moduleHost) {
-									 moduleHost->RequestCompile();
-								 }
-							 }});
+			items.push_back({"Compile", ChordLabel(Shortcut::CompileModule), !busy, true, []() { CompileStatus::RequestCompile(); }});
 			items.push_back({"Recompile", ChordLabel(Shortcut::RecompileModule), !busy, false, [moduleHost]() {
 								 if (moduleHost) {
 									 moduleHost->RequestRecompile();
 								 }
 							 }});
-			items.push_back({"Reload Module", ChordLabel(Shortcut::ReloadModule), moduleHost && moduleHost->HasModuleBinaryPath(), false, [moduleHost]() {
-								 if (moduleHost) {
-									 moduleHost->RequestReload();
-								 }
+			items.push_back({"Reload Module", ChordLabel(Shortcut::ReloadModule), CompileStatus::GetSourceCount() > 0, false, []() {
+								 CompileStatus::RequestReload();
 							 }});
 			bool autoCompile = moduleHost && moduleHost->IsAutoCompileEnabled();
 			items.push_back({str(autoCompile ? "[x] " : "[ ] ") + "Auto-compile on save", "", true, false, [moduleHost]() {
