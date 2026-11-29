@@ -4,10 +4,12 @@
 
 #include "Checkout.h"
 #include "DeviceLossHarness.h"
+#include "ScopedSettingsStore.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/BuildInfo.h"
+#include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Log.h"
@@ -501,24 +503,32 @@ TEST_F(EditorShellTest, MenusShowContributedItems) {
 	Frame();
 }
 
-TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
-	UI::Context& context = Context();
-	struct MountedProject {
-		std::filesystem::path root = std::filesystem::temp_directory_path() / ("shalltear_shell_menu_" + std::to_string(Time::GetTicks()));
-		~MountedProject() {
+namespace {
+
+	struct CodeProject {
+		std::filesystem::path root = std::filesystem::temp_directory_path() / ("shalltear_shell_code_" + std::to_string(Time::GetTicks()));
+		bool mounted = false;
+
+		CodeProject() {
+			std::filesystem::create_directories(root / "Source");
+			std::ofstream(root / "Project.ini", std::ios::binary) << "[Project]\nname = ShellCode\n";
+			std::ofstream(root / "CMakeLists.txt", std::ios::binary) << "project(ShellCode)\n";
+			mounted = ProjectOps::MountProject(root.generic_string());
+		}
+
+		~CodeProject() {
 			FileSystem::Unmount("project");
 			std::error_code ec;
 			std::filesystem::remove_all(root, ec);
 		}
-	} project;
-	std::filesystem::create_directories(project.root / "Source");
-	{
-		std::ofstream ini(project.root / "Project.ini", std::ios::binary);
-		ini << "[Project]\nname = MenuCompile\n";
-		std::ofstream lists(project.root / "CMakeLists.txt", std::ios::binary);
-		lists << "project(MenuCompile)\n";
-	}
-	ASSERT_TRUE(ProjectOps::MountProject(project.root.generic_string()));
+	};
+
+} // anonymous namespace
+
+TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
+	UI::Context& context = Context();
+	const CodeProject project;
+	ASSERT_TRUE(project.mounted);
 	FakeSource native;
 	FakeSource scripts;
 	CompileStatus::RegisterSource({"C++", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &native}, this);
@@ -540,6 +550,32 @@ TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
 	EXPECT_EQ(native.reloads, 1u);
 	EXPECT_EQ(scripts.reloads, 1u);
 	EXPECT_EQ(context.GetOpenPopupCount(), 0u);
+}
+
+TEST_F(EditorShellTest, AutoCompileToggleSaved) {
+	UI::Context& context = Context();
+	const ScopedSettingsStore store{std::filesystem::temp_directory_path() / ("shalltear_shell_settings_" + std::to_string(Time::GetTicks()))};
+	const CodeProject project;
+	ASSERT_TRUE(project.mounted);
+
+	const auto openScriptsMenu = [&]() {
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripts"));
+		Frame();
+		return context.GetOpenPopupCount() == 1 ? context.GetOpenPopup(0) : UI::ElementHandle{};
+	};
+	const UI::ElementHandle row = RowNamed(context, openScriptsMenu(), "[x] Auto-compile on save");
+	ASSERT_TRUE(row.IsValid());
+	UITest::ClickElement(context, row);
+	Frame();
+
+	Config saved;
+	ASSERT_TRUE(saved.Load(store.GetPaths().user));
+	EXPECT_FALSE(saved.GetBool("Editor/Scripting", "autoCompile", true));
+	const UI::ElementHandle menu = openScriptsMenu();
+	EXPECT_TRUE(RowNamed(context, menu, "[ ] Auto-compile on save").IsValid());
+	EXPECT_FALSE(RowNamed(context, menu, "[x] Auto-compile on save").IsValid());
+	context.CloseAllPopups();
+	Frame();
 }
 
 TEST_F(EditorShellTest, WindowMenuRecyclesPanel) {

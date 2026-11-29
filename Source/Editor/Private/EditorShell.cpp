@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Scene/Scene.h"
 #include "Shalltear/Core/Scene/SceneSystem.h"
+#include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/UI/UISystem.h"
 #include "Shalltear/Core/UI/Widgets.h"
 #include "Shalltear/Core/Window/Window.h"
@@ -31,6 +32,7 @@
 #include "Shalltear/Editor/ScriptProjectOps.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
+#include "EditorConfig.h"
 #include "GameModuleHost.h"
 #include "PackageHost.h"
 #include "ScriptFlows.h"
@@ -197,11 +199,12 @@ namespace Shalltear {
 			items.push_back({"Reload Module", ChordLabel(Shortcut::ReloadModule), CompileStatus::GetSourceCount() > 0, false, []() {
 								 CompileStatus::RequestReload();
 							 }});
-			bool autoCompile = moduleHost && moduleHost->IsAutoCompileEnabled();
-			items.push_back({str(autoCompile ? "[x] " : "[ ] ") + "Auto-compile on save", "", true, false, [moduleHost]() {
-								 if (moduleHost) {
-									 moduleHost->SetAutoCompileEnabled(!moduleHost->IsAutoCompileEnabled());
-								 }
+			bool autoCompile = EditorConfig::ReadScriptPreferences().autoCompile;
+			items.push_back({str(autoCompile ? "[x] " : "[ ] ") + "Auto-compile on save", "", true, false, []() {
+								 EditorConfig::ScriptPreferences preferences = EditorConfig::ReadScriptPreferences();
+								 preferences.autoCompile = !preferences.autoCompile;
+								 EditorConfig::WriteScriptPreferences(preferences);
+								 Settings::NotifyChanged("Editor/Scripting", "autoCompile");
 							 }});
 
 			str editorCommand = moduleHost ? moduleHost->GetExternalEditorCommand() : str{};

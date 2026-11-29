@@ -52,9 +52,6 @@ namespace Shalltear {
 		void SetPlaying(bool playing);
 		bool HasHeldReload() const { return _heldReload; }
 
-		bool IsAutoCompileEnabled() const { return _autoCompile; }
-		void SetAutoCompileEnabled(bool enabled) { _autoCompile = enabled; }
-
 		void ApplyChangedSetting(std::string_view categoryPath, std::string_view fieldName);
 
 		const str& GetExternalEditorCommand() const { return _externalEditorCommand; }
