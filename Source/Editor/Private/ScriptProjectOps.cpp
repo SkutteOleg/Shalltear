@@ -39,6 +39,7 @@ namespace Shalltear::ScriptProjectOps {
 
 		constexpr const char* COMPILE_COMMAND_KEY = "compileCommand";
 		constexpr const char* LEGACY_COMPILE_COMMAND_KEY = "buildCommand";
+		constexpr const char* ENABLED_KEY = "enabled";
 
 		enum class FileKind : u8 {
 			Yours,
@@ -405,13 +406,17 @@ namespace Shalltear::ScriptProjectOps {
 		return Join(projectPath, "Library/Binaries/") + str(configName) + "/" + GetModuleName(projectPath) + ".compiled";
 	}
 
-	bool HasScriptProject(const str& projectPath) {
+	bool HasScriptFiles(const str& projectPath) {
 		if (projectPath.empty()) {
 			return false;
 		}
 		std::error_code ec;
 		return fs::exists(fs::path(Join(projectPath, "CMakeLists.txt")), ec) &&
 			   fs::is_directory(fs::path(GetSourceDirectory(projectPath)), ec);
+	}
+
+	bool HasScriptProject(const str& projectPath) {
+		return HasScriptFiles(projectPath) && ReadScriptSettings(projectPath).enabled;
 	}
 
 	bool IsModuleBinaryOutOfDate(const str& projectPath, std::string_view configName, str* outReason) {
@@ -549,6 +554,7 @@ namespace Shalltear::ScriptProjectOps {
 			settings.compileCommand = config.GetString(SCRIPT_SECTION, LEGACY_COMPILE_COMMAND_KEY);
 			settings.compileCommandIsLegacy = !settings.compileCommand.empty();
 		}
+		settings.enabled = config.GetBool(SCRIPT_SECTION, ENABLED_KEY, true);
 		return settings;
 	}
 
@@ -562,6 +568,11 @@ namespace Shalltear::ScriptProjectOps {
 			config.Remove(SCRIPT_SECTION, COMPILE_COMMAND_KEY);
 		} else {
 			config.SetString(SCRIPT_SECTION, COMPILE_COMMAND_KEY, settings.compileCommand);
+		}
+		if (settings.enabled) {
+			config.Remove(SCRIPT_SECTION, ENABLED_KEY);
+		} else {
+			config.SetBool(SCRIPT_SECTION, ENABLED_KEY, false);
 		}
 		return config.Save(file);
 	}
@@ -627,6 +638,7 @@ namespace Shalltear::ScriptProjectOps {
 
 		ScriptSettings settings = ReadScriptSettings(projectPath);
 		settings.moduleName = moduleName;
+		settings.enabled = true;
 		if (!WriteScriptSettings(projectPath, settings)) {
 			return false;
 		}

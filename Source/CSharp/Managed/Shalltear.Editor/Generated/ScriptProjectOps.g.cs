@@ -277,6 +277,22 @@ public static unsafe partial class ScriptProjectOps {
 		return slots[2] != 0;
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool HasScriptFiles(string projectPath) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ScriptProjectOps.HasScriptFiles");
+		}
+		using UTF8Scratch projectPathText = new(projectPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)projectPathText.Text.ptr;
+		slots[1] = (ulong)projectPathText.Text.length;
+		int status = EditorBindings.table.scriptProjectOpsHasScriptFiles(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ScriptProjectOps.HasScriptFiles");
+		}
+		return slots[2] != 0;
+	}
+
 	public static ulong LoadedModuleBase {
 		get {
 			if (Bridge.OffMainThread) {

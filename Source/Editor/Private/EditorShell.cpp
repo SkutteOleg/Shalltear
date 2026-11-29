@@ -169,7 +169,7 @@ namespace Shalltear {
 
 		UI::Widgets::MenuBarItemDesc scriptingMenu;
 		scriptingMenu.label = "Scripting";
-		scriptingMenu.fill = [contextPtr, moduleHost](Vector<UI::Widgets::MenuItem>& items) {
+		scriptingMenu.fill = [contextPtr, moduleHost, hooks](Vector<UI::Widgets::MenuItem>& items) {
 			const str projectPath = ProjectOps::GetMountedProjectPath();
 			const bool hasCpp = ScriptProjectOps::HasScriptProject(projectPath);
 
@@ -204,14 +204,10 @@ namespace Shalltear {
 				items.push_back({"Regenerate Project Files", "", true, false, []() { CompileStatus::RegenerateProjectFiles(); }});
 			}
 
-			bool separate = !items.empty();
-			if (!hasCpp) {
-				items.push_back({"Create C++ Module...", "", !projectPath.empty(), separate, [contextPtr]() {
-									 ScriptFlows::OpenCreateModulePopup(*contextPtr);
-								 }});
-				separate = false;
-			}
-			items.push_back({"Toolchain...", "", true, separate, [contextPtr]() {
+			items.push_back({"Languages...", "", !projectPath.empty(), !items.empty(), [contextPtr, restart = hooks.onRequestRestart]() {
+								 ScriptFlows::OpenLanguagesPopup(*contextPtr, restart);
+							 }});
+			items.push_back({"Toolchain...", "", true, false, [contextPtr]() {
 								 ScriptFlows::OpenToolchainPopup(*contextPtr);
 							 }});
 		};

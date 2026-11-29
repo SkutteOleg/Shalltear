@@ -2939,12 +2939,20 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsDescribeChoice;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsChoiceOf;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsNamesOf;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsGetProjectChoice;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsSetProjectChoice;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageNew;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageChangeDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsScriptLanguageOpsLanguageChangeNew;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageGetName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageSetName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageGetPackageName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageSetPackageName;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageChangeGetWritten;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageChangeSetWritten;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageChangeGetRestart;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsLanguageChangeSetRestart;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetActiveConfigName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetEditorExecutablePath;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetSDKRoot;
@@ -2954,6 +2962,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetModuleBinaryPath;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetModuleCompileStampPath;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsHasScriptProject;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsHasScriptFiles;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsGetLoadedModuleBase;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsIsModuleBinaryOutOfDate;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsIsCompileCacheStale;
@@ -3012,6 +3021,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsScriptSettingsSetCompileCommand;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsScriptSettingsGetCompileCommandIsLegacy;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsScriptSettingsSetCompileCommandIsLegacy;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsScriptSettingsGetEnabled;
+	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsScriptSettingsSetEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsTemplateTokenGetName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsTemplateTokenSetName;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptProjectOpsTemplateTokenGetValue;
@@ -3421,7 +3432,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x08739a882952f562;
+	internal const ulong LAYOUT_HASH = 0xce57588c300c0e21;
 
 	internal static SltEditorBindings table;
 

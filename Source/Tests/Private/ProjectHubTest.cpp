@@ -17,6 +17,7 @@
 #include "Shalltear/Editor/ProjectHub.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptLanguageOps.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1097,6 +1098,59 @@ TEST_F(ProjectHubFixture, NewProjectRemembersLanguageChoice) {
 		Vector<str> choice{GetMemoryResource(MemTag::Editor)};
 		EXPECT_TRUE(ProjectOps::LoadLanguageChoice(_registry, choice));
 		EXPECT_TRUE(choice.empty());
+	}
+	FileSystem::Unmount("engine");
+}
+
+TEST_F(ProjectHubFixture, ProjectChoiceKeepsFilesOfLanguagesTurnedOff) {
+	const std::filesystem::path engineAssets = Checkout::Find("EngineAssets");
+	ASSERT_FALSE(engineAssets.empty());
+	FileSystem::Mount("engine", Path(engineAssets.generic_string()));
+	const str path = MakeProject("Switching");
+	ASSERT_TRUE(ProjectOps::MountProject(path));
+	{
+		ScopedSettingsStore store{std::filesystem::path(path)};
+		Vector<PackageOps::PackageManifest> catalogue;
+		PackageOps::PackageManifest lua;
+		lua.name = "com.acme.lua";
+		lua.version = "1.0.0";
+		lua.kind = PackageOps::PackageKind::Engine;
+		lua.scaffold = false;
+		lua.language = "Lua";
+		catalogue.push_back(lua);
+		Vector<ScriptLanguageOps::Language> languages;
+		ScriptLanguageOps::ListLanguages(catalogue, languages);
+		ASSERT_EQ(languages.size(), 2u);
+		EXPECT_EQ(ScriptLanguageOps::GetProjectChoice(languages), 0u);
+
+		ScriptProjectOps::ScaffoldOptions options;
+		options.includeMachineScopedFiles = false;
+		ScriptLanguageOps::LanguageChange change;
+		ASSERT_TRUE(ScriptLanguageOps::SetProjectChoice(catalogue, languages, 0b11u, options, change));
+		EXPECT_FALSE(change.written.empty());
+		EXPECT_TRUE(change.restart);
+		EXPECT_EQ(ScriptLanguageOps::GetProjectChoice(languages), 0b11u);
+		const std::filesystem::path example = std::filesystem::path(path) / "Source" / "ExampleComponent.h";
+		ASSERT_TRUE(std::filesystem::exists(example));
+		std::filesystem::remove(example);
+
+		ASSERT_TRUE(ScriptLanguageOps::SetProjectChoice(catalogue, languages, 0b10u, options, change));
+		EXPECT_TRUE(change.written.empty());
+		EXPECT_TRUE(change.restart);
+		EXPECT_FALSE(ScriptProjectOps::HasScriptProject(path));
+		EXPECT_TRUE(ScriptProjectOps::HasScriptFiles(path));
+		EXPECT_FALSE(ScriptProjectOps::ReadScriptSettings(path).enabled);
+		EXPECT_EQ(ScriptLanguageOps::GetProjectChoice(languages), 0b10u);
+
+		ASSERT_TRUE(ScriptLanguageOps::SetProjectChoice(catalogue, languages, 0b01u, options, change));
+		EXPECT_TRUE(change.written.empty());
+		EXPECT_TRUE(change.restart);
+		EXPECT_TRUE(ScriptProjectOps::HasScriptProject(path));
+		EXPECT_FALSE(std::filesystem::exists(example));
+		EXPECT_EQ(ScriptLanguageOps::GetProjectChoice(languages), 0b01u);
+
+		ASSERT_TRUE(ScriptLanguageOps::SetProjectChoice(catalogue, languages, 0b01u, options, change));
+		EXPECT_FALSE(change.restart);
 	}
 	FileSystem::Unmount("engine");
 }

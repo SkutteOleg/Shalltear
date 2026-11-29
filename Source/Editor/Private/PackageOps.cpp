@@ -771,7 +771,7 @@ namespace Shalltear {
 			out.clear();
 
 			for (const PackageManifest& manifest : catalogue) {
-				if (manifest.kind == PackageKind::Game || manifest.bridge) {
+				if (manifest.kind == PackageKind::Game || manifest.bridge || !manifest.language.empty()) {
 					continue;
 				}
 

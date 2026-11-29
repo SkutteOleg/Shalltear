@@ -258,6 +258,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillSceneViewOverlaysBindings(SltEditorBindings& table);
 	void FillScriptLanguageOpsBindings(SltEditorBindings& table);
 	void FillScriptLanguageOpsLanguageBindings(SltEditorBindings& table);
+	void FillScriptLanguageOpsLanguageChangeBindings(SltEditorBindings& table);
 	void FillScriptProjectOpsBindings(SltEditorBindings& table);
 	void FillScriptProjectOpsExternalEditorBindings(SltEditorBindings& table);
 	void FillScriptProjectOpsScaffoldOptionsBindings(SltEditorBindings& table);
@@ -563,6 +564,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillSceneViewOverlaysBindings(table);
 		FillScriptLanguageOpsBindings(table);
 		FillScriptLanguageOpsLanguageBindings(table);
+		FillScriptLanguageOpsLanguageChangeBindings(table);
 		FillScriptProjectOpsBindings(table);
 		FillScriptProjectOpsExternalEditorBindings(table);
 		FillScriptProjectOpsScaffoldOptionsBindings(table);

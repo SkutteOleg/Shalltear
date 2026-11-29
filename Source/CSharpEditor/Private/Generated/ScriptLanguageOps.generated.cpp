@@ -69,6 +69,28 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ScriptLanguageOpsGetProjectChoice(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<::Shalltear::ScriptLanguageOps::Language* const> languages(reinterpret_cast<::Shalltear::ScriptLanguageOps::Language* const*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::ScriptLanguageOps::GetProjectChoice(std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages))))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ScriptLanguageOpsSetProjectChoice(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<::Shalltear::PackageOps::PackageManifest* const> catalogue(reinterpret_cast<::Shalltear::PackageOps::PackageManifest* const*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
+				const std::span<::Shalltear::ScriptLanguageOps::Language* const> languages(reinterpret_cast<::Shalltear::ScriptLanguageOps::Language* const*>(static_cast<uintptr_t>(arguments[2])), static_cast<size_t>(arguments[3]));
+				const uint32_t choice = static_cast<uint32_t>(arguments[4]);
+				::Shalltear::ScriptProjectOps::ScaffoldOptions* const scaffold = reinterpret_cast<::Shalltear::ScriptProjectOps::ScaffoldOptions*>(static_cast<uintptr_t>(arguments[5]));
+				::Shalltear::ScriptLanguageOps::LanguageChange* const outValue = reinterpret_cast<::Shalltear::ScriptLanguageOps::LanguageChange*>(static_cast<uintptr_t>(arguments[6]));
+				results[0] = (::Shalltear::ScriptLanguageOps::SetProjectChoice(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)), choice, *scaffold, *outValue)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ScriptLanguageOpsScriptLanguageOpsLanguageDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::ScriptLanguageOps::Language* const target = reinterpret_cast<::Shalltear::ScriptLanguageOps::Language*>(static_cast<uintptr_t>(arguments[0]));
@@ -86,6 +108,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ScriptLanguageOpsScriptLanguageOpsLanguageChangeDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ScriptLanguageOps::LanguageChange* const target = reinterpret_cast<::Shalltear::ScriptLanguageOps::LanguageChange*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::ForgetFields(target), delete target;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ScriptLanguageOpsScriptLanguageOpsLanguageChangeNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Pointer<::Shalltear::ScriptLanguageOps::LanguageChange>(new ::Shalltear::ScriptLanguageOps::LanguageChange());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillScriptLanguageOpsBindings(SltEditorBindings& table) {
@@ -94,8 +133,12 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.scriptLanguageOpsDescribeChoice = &ScriptLanguageOpsDescribeChoice;
 		table.scriptLanguageOpsChoiceOf = &ScriptLanguageOpsChoiceOf;
 		table.scriptLanguageOpsNamesOf = &ScriptLanguageOpsNamesOf;
+		table.scriptLanguageOpsGetProjectChoice = &ScriptLanguageOpsGetProjectChoice;
+		table.scriptLanguageOpsSetProjectChoice = &ScriptLanguageOpsSetProjectChoice;
 		table.scriptLanguageOpsScriptLanguageOpsLanguageDelete = &ScriptLanguageOpsScriptLanguageOpsLanguageDelete;
 		table.scriptLanguageOpsScriptLanguageOpsLanguageNew = &ScriptLanguageOpsScriptLanguageOpsLanguageNew;
+		table.scriptLanguageOpsScriptLanguageOpsLanguageChangeDelete = &ScriptLanguageOpsScriptLanguageOpsLanguageChangeDelete;
+		table.scriptLanguageOpsScriptLanguageOpsLanguageChangeNew = &ScriptLanguageOpsScriptLanguageOpsLanguageChangeNew;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

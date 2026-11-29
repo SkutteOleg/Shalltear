@@ -92,7 +92,6 @@ namespace Shalltear {
 		ArmSourceWatcher();
 
 		if (config.modulePath.empty()) {
-			SLT_LOG_INFO("Editor", "no C++ module in this project. Scripting > Create C++ Module... adds one");
 			return;
 		}
 

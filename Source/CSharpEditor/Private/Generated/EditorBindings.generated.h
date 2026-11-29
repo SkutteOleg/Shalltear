@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x08739a882952f562ull
+#define SLT_EDITOR_LAYOUT_HASH 0xce57588c300c0e21ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -2935,12 +2935,20 @@ typedef struct SltEditorBindings {
 	int32_t (*scriptLanguageOpsDescribeChoice)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsChoiceOf)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsNamesOf)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsGetProjectChoice)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsSetProjectChoice)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsScriptLanguageOpsLanguageDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsScriptLanguageOpsLanguageNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsScriptLanguageOpsLanguageChangeDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsScriptLanguageOpsLanguageChangeNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsLanguageGetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsLanguageSetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsLanguageGetPackageName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptLanguageOpsLanguageSetPackageName)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsLanguageChangeGetWritten)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsLanguageChangeSetWritten)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsLanguageChangeGetRestart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptLanguageOpsLanguageChangeSetRestart)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsGetActiveConfigName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsGetEditorExecutablePath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsGetSDKRoot)(const uint64_t* arguments, uint64_t* results);
@@ -2950,6 +2958,7 @@ typedef struct SltEditorBindings {
 	int32_t (*scriptProjectOpsGetModuleBinaryPath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsGetModuleCompileStampPath)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsHasScriptProject)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptProjectOpsHasScriptFiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsGetLoadedModuleBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsIsModuleBinaryOutOfDate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsIsCompileCacheStale)(const uint64_t* arguments, uint64_t* results);
@@ -3008,6 +3017,8 @@ typedef struct SltEditorBindings {
 	int32_t (*scriptProjectOpsScriptSettingsSetCompileCommand)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsScriptSettingsGetCompileCommandIsLegacy)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsScriptSettingsSetCompileCommandIsLegacy)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptProjectOpsScriptSettingsGetEnabled)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*scriptProjectOpsScriptSettingsSetEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsTemplateTokenGetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsTemplateTokenSetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*scriptProjectOpsTemplateTokenGetValue)(const uint64_t* arguments, uint64_t* results);

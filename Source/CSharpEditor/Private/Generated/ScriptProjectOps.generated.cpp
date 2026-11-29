@@ -104,6 +104,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ScriptProjectOpsHasScriptFiles(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view projectPath = Slots::View(arguments);
+				results[0] = (::Shalltear::ScriptProjectOps::HasScriptFiles(str(projectPath))) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ScriptProjectOpsGetLoadedModuleBase([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(::Shalltear::ScriptProjectOps::GetLoadedModuleBase())))));
@@ -374,6 +383,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.scriptProjectOpsGetModuleBinaryPath = &ScriptProjectOpsGetModuleBinaryPath;
 		table.scriptProjectOpsGetModuleCompileStampPath = &ScriptProjectOpsGetModuleCompileStampPath;
 		table.scriptProjectOpsHasScriptProject = &ScriptProjectOpsHasScriptProject;
+		table.scriptProjectOpsHasScriptFiles = &ScriptProjectOpsHasScriptFiles;
 		table.scriptProjectOpsGetLoadedModuleBase = &ScriptProjectOpsGetLoadedModuleBase;
 		table.scriptProjectOpsIsModuleBinaryOutOfDate = &ScriptProjectOpsIsModuleBinaryOutOfDate;
 		table.scriptProjectOpsIsCompileCacheStale = &ScriptProjectOpsIsCompileCacheStale;

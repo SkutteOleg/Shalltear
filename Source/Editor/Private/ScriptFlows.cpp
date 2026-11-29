@@ -8,13 +8,16 @@
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/CppToolchain.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
+#include "Shalltear/Editor/ScriptLanguageOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "GameModuleHost.h"
 #include "PackageHost.h"
 
 #include <functional>
+#include <memory>
 
 namespace Shalltear::ScriptFlows {
 
@@ -98,6 +101,93 @@ namespace Shalltear::ScriptFlows {
 		constexpr UI::PopupFlags DIALOG_FLAGS =
 			UI::PopupFlags::NoOutsideDismiss | UI::PopupFlags::Center | UI::PopupFlags::Scrim;
 
+		struct LanguagesState {
+			Vector<PackageOps::PackageManifest> catalogue;
+			Vector<ScriptLanguageOps::Language> languages{GetMemoryResource(MemTag::Editor)};
+			Vector<u32> choices{GetMemoryResource(MemTag::Editor)};
+			u32 current = 0;
+			u32 selected = 0;
+			str projectPath;
+			UI::ElementHandle explanation;
+			UI::ElementHandle applyLabel;
+		};
+
+		void DescribeLanguageChange(const LanguagesState& state, u32 wanted, Vector<str>& lines, bool& restart) {
+			lines.clear();
+			restart = false;
+			if (wanted == state.current) {
+				lines.emplace_back("No change.");
+				return;
+			}
+			for (size_t index = 0; index < state.languages.size() && index < 32; ++index) {
+				const u32 bit = 1u << index;
+				const bool on = (wanted & bit) != 0;
+				if (on == ((state.current & bit) != 0)) {
+					continue;
+				}
+				const ScriptLanguageOps::Language& language = state.languages[index];
+				lines.push_back(language.name + (on ? " is turned on." : " is turned off."));
+				if (!language.packageName.empty()) {
+					restart = true;
+					if (!on) {
+						lines.push_back(language.name + " scripts stay as they are (not compiled or loaded).");
+					}
+					continue;
+				}
+				if (!on) {
+					restart = true;
+					lines.emplace_back("Source/ and CMakeLists.txt stay as they are (not compiled or loaded).");
+				} else if (!ScriptProjectOps::HasScriptFiles(state.projectPath)) {
+					lines.emplace_back("Writes CMakeLists.txt, the presets and Source/ into this project.");
+				}
+			}
+			if (restart) {
+				lines.emplace_back("Applies after a restart.");
+			}
+		}
+
+		void ExplainLanguages(UI::Context& context, const LanguagesState& state) {
+			if (!context.IsAlive(state.explanation)) {
+				return;
+			}
+			context.ClearChildren(state.explanation);
+			Vector<str> lines{GetMemoryResource(MemTag::Editor)};
+			bool restart = false;
+			DescribeLanguageChange(state, state.choices[state.selected], lines, restart);
+			for (const str& line : lines) {
+				AddShellPopupLine(context, state.explanation, line, 11.5f, TextDim());
+			}
+			if (context.IsAlive(state.applyLabel)) {
+				context.SetTextString(state.applyLabel, restart ? "Apply + Restart" : "Apply");
+			}
+		}
+
+		void ApplyLanguages(const LanguagesState& state, const std::function<void()>& onRestart) {
+			const u32 wanted = state.choices[state.selected];
+			if (wanted == state.current) {
+				return;
+			}
+			ScriptProjectOps::ScaffoldOptions options;
+			options.sdkRoot = ScriptProjectOps::GetSDKRoot();
+			options.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
+			if (const PackageHost* packages = PackageHost::GetActive()) {
+				options.enabledPackages = packages->GetGamePackageNames();
+			}
+			ScriptLanguageOps::LanguageChange change;
+			ScriptLanguageOps::SetProjectChoice(state.catalogue, state.languages, wanted, options, change);
+			for (const str& written : change.written) {
+				SLT_LOG_INFO("Editor", "wrote {}", written);
+			}
+			GameModuleHost* moduleHost = GameModuleHost::GetActive();
+			if (moduleHost && ScriptProjectOps::HasScriptProject(state.projectPath)) {
+				moduleHost->RearmScriptProject();
+				moduleHost->RequestCompile();
+			}
+			if (change.restart && onRestart) {
+				onRestart();
+			}
+		}
+
 	} // anonymous namespace
 
 	str NewComponentTitle(std::string_view language) {
@@ -127,46 +217,70 @@ namespace Shalltear::ScriptFlows {
 		context.OpenPopup(card, {}, DIALOG_FLAGS);
 	}
 
-	void OpenCreateModulePopup(UI::Context& context) {
-		GameModuleHost* moduleHost = GameModuleHost::GetActive();
-		str projectPath = ProjectOps::GetMountedProjectPath();
+	void OpenLanguagesPopup(UI::Context& context, std::function<void()> onRestart) {
+		auto state = std::make_shared<LanguagesState>();
+		Vector<str> diagnostics;
+		PackageOps::LoadBuiltInCatalogue(state->catalogue, diagnostics);
+		ScriptLanguageOps::ListLanguages(state->catalogue, state->languages);
+		ScriptLanguageOps::ListChoices(static_cast<u32>(state->languages.size()), state->choices);
+		state->current = ScriptLanguageOps::GetProjectChoice(state->languages);
+		state->projectPath = ProjectOps::GetMountedProjectPath();
 
 		UI::ElementHandle card = BeginShellPopupCard(context);
-		AddShellPopupLine(context, card, "Create C++ Module", 14.0f, TextNormal());
-		AddShellPopupLine(context, card,
-						  "Writes CMakeLists.txt, the presets, and Source/ into this project.",
-						  11.5f, TextDim());
-		AddShellPopupLine(context, card, projectPath, 11.0f, TextDim());
+		AddShellPopupLine(context, card, "Scripting Languages", 14.0f, TextNormal());
 
-		str suggested = ScriptProjectOps::GetModuleName(projectPath);
-		UI::ElementHandle nameField = AddShellPopupField(context, card, "Module name", suggested);
+		Vector<str> labels{GetMemoryResource(MemTag::Editor)};
+		for (u32 index = 0; index < state->choices.size(); ++index) {
+			labels.push_back(ScriptLanguageOps::DescribeChoice(state->languages, state->choices[index]));
+			if (state->choices[index] == state->current) {
+				state->selected = index;
+			}
+		}
+		Vector<std::string_view> views{GetMemoryResource(MemTag::Editor)};
+		for (const str& label : labels) {
+			views.push_back(label);
+		}
 
 		UI::Context* contextPtr = &context;
+		UI::Widgets::DropdownDesc dropdown;
+		dropdown.items = {views.data(), views.size()};
+		dropdown.selected = state->selected;
+		dropdown.font = UISystem::GetDefaultFont();
+		dropdown.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontRow);
+		dropdown.onSelect = [contextPtr, state](u32 index) {
+			state->selected = index;
+			ExplainLanguages(*contextPtr, *state);
+		};
+		UI::Widgets::DropdownParts parts = UI::Widgets::Dropdown(context, card, dropdown);
+		UI::Style dropdownStyle = context.GetStyle(parts.root);
+		dropdownStyle.margin = {0.0f, 0.0f, 0.0f, 10.0f};
+		context.SetStyle(parts.root, dropdownStyle);
+
+		state->explanation = context.CreateElement();
+		context.AppendChild(card, state->explanation);
+		UI::Style explanationStyle;
+		explanationStyle.flexDirection = UI::FlexDirection::Column;
+		context.SetStyle(state->explanation, explanationStyle);
+
 		UI::ElementHandle buttons = AddShellButtonRow(context, card);
 		AddShellPopupButton(context, buttons, card, "Cancel", {});
-		AddShellPopupButton(context, buttons, card, "Create", [contextPtr, nameField, projectPath, moduleHost]() {
-			ScriptProjectOps::ScaffoldOptions options;
-			options.moduleName = contextPtr->GetTextString(nameField);
-			options.sdkRoot = ScriptProjectOps::GetSDKRoot();
-			options.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
-			if (const PackageHost* packages = PackageHost::GetActive()) {
-				options.enabledPackages = packages->GetGamePackageNames();
-			}
-			ScriptProjectOps::ScaffoldResult result;
-			if (!ScriptProjectOps::ScaffoldScriptProject(projectPath, options, result)) {
-				SLT_LOG_ERROR("Editor", "couldn't scaffold a C++ module into {}", projectPath);
-				return;
-			}
-			for (const str& written : result.written) {
-				SLT_LOG_INFO("Editor", "wrote {}", written);
-			}
-			if (moduleHost) {
-				moduleHost->RearmScriptProject();
-				moduleHost->RequestCompile();
-			}
-			ScriptProjectOps::OpenInExternalEditor(projectPath, moduleHost ? moduleHost->GetExternalEditorCommand() : str{}, {}, 0, 0); }, true);
+		UI::Widgets::ButtonDesc apply;
+		apply.label = "Apply";
+		apply.font = UISystem::GetDefaultFont();
+		apply.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontRow);
+		apply.defaultForPopup = card;
+		apply.onClick = [contextPtr, card, state, onRestart = std::move(onRestart)]() {
+			contextPtr->ClosePopup(card);
+			ApplyLanguages(*state, onRestart);
+		};
+		UI::ElementHandle applyButton = UI::Widgets::Button(context, buttons, apply);
+		UI::Style applyStyle = context.GetStyle(applyButton);
+		applyStyle.margin = {6.0f, 0.0f, 0.0f, 0.0f};
+		context.SetStyle(applyButton, applyStyle);
+		state->applyLabel = context.MakeHandle(context.GetElement(applyButton)->firstChild);
+
+		ExplainLanguages(context, *state);
 		context.OpenPopup(card, {}, DIALOG_FLAGS);
-		context.SetFocus(nameField);
 	}
 
 	void OpenCreateComponentPopup(UI::Context& context) {

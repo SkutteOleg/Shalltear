@@ -1669,7 +1669,7 @@ TEST_F(InspectorTest, AddComponentEmptyStateOutranksFilterWording) {
 
 	Vector<str> texts{GetMemoryResource(MemTag::Editor)};
 	CollectTexts(context, context.GetRoot(), texts);
-	EXPECT_TRUE(ContainsText(texts, "no C++ module"));
+	EXPECT_TRUE(ContainsText(texts, "this project has no scripting language. Scripting > Languages..."));
 	EXPECT_FALSE(ContainsText(texts, "(no matching components)"));
 }
 
@@ -1765,8 +1765,8 @@ TEST_F(ScriptedProjectFixture, EmptyStateReportsWhileFiltering) {
 	texts.clear();
 	CollectTexts(context, context.GetRoot(), texts);
 
-	EXPECT_TRUE(ContainsText(texts, "no C++ module"));
-	EXPECT_TRUE(ContainsText(texts, "Create C++ Module"));
+	EXPECT_TRUE(ContainsText(texts, "no scripting language"));
+	EXPECT_TRUE(ContainsText(texts, "Scripting > Languages..."));
 	EXPECT_FALSE(ContainsText(texts, "(no matching components)"));
 
 	UnmountTempProject();
@@ -1794,7 +1794,7 @@ TEST_F(ScriptedProjectFixture, ScaffoldedProjectIsRecognizedByScriptingSurfaces)
 	Vector<str> texts{GetMemoryResource(MemTag::Editor)};
 	CollectPopupTexts(context, texts);
 
-	EXPECT_FALSE(ContainsText(texts, "no C++ module"));
+	EXPECT_FALSE(ContainsText(texts, "no scripting language"));
 	EXPECT_TRUE(ContainsText(texts, "New C++ Component..."));
 
 	UnmountTempProject();
@@ -5428,7 +5428,7 @@ TEST_F(InspectorTest, GroupOnlyListIsNotEmpty) {
 	CollectTexts(context, context.GetRoot(), texts);
 
 	ASSERT_TRUE(FindElementByTextContaining(context, context.GetRoot(), "Everything").IsValid());
-	for (std::string_view claim : {"no components available", "no matching components", "no C++ module",
+	for (std::string_view claim : {"no components available", "no matching components", "no scripting language",
 								   "compiling. Your components", "the last compile failed",
 								   "compiled but failed to load"}) {
 		EXPECT_FALSE(ContainsText(texts, claim)) << claim;
@@ -7407,7 +7407,7 @@ TEST_F(InspectorSourceTest, AddComponentListsEverySourceFirst) {
 TEST_F(InspectorSourceTest, AddComponentWordsEmptyStateFromSources) {
 	Vector<str> texts = OpenAddComponent("zzzznotacomponent");
 	EXPECT_TRUE(ContainsText(texts, "(no matching components)"));
-	EXPECT_FALSE(ContainsText(texts, "no C++ module"));
+	EXPECT_FALSE(ContainsText(texts, "no scripting language"));
 
 	_inspSourceState.compile = CompileState::Compiling;
 	texts = OpenAddComponent("zzzznotacomponent");
@@ -7425,5 +7425,9 @@ TEST_F(InspectorSourceTest, AddComponentWordsEmptyStateFromSources) {
 
 	_inspSourceState.typeOwner = nullptr;
 	texts = OpenAddComponent("zzzznotacomponent");
-	EXPECT_TRUE(ContainsText(texts, "no C++ module"));
+	EXPECT_TRUE(ContainsText(texts, "(no matching components)"));
+
+	CompileStatus::UnregisterOwnedBy(&_inspSourceOwner);
+	texts = OpenAddComponent("zzzznotacomponent");
+	EXPECT_TRUE(ContainsText(texts, "this project has no scripting language. Scripting > Languages..."));
 }

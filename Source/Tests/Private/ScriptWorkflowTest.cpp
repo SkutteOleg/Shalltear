@@ -482,6 +482,37 @@ TEST_F(ScriptWorkflowFixture, RenderTemplateSubstitutesAndReportsMissing) {
 	EXPECT_TRUE(missing.empty());
 }
 
+TEST_F(ScriptWorkflowFixture, TurnedOffCppKeepsItsFiles) {
+	WriteSource("project://Project.ini", "[Project]\nname = MyGame\n");
+	ScriptProjectOps::ScaffoldOptions options;
+	options.moduleName = "MyGame";
+	options.includeMachineScopedFiles = false;
+	ScriptProjectOps::ScaffoldResult scaffolded;
+	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(Root(), options, scaffolded));
+	ASSERT_TRUE(ScriptProjectOps::HasScriptProject(Root()));
+	EXPECT_TRUE(ScriptProjectOps::ReadScriptSettings(Root()).enabled);
+	EXPECT_EQ(Read("Project.ini").find("enabled"), str::npos);
+
+	ScriptProjectOps::ScriptSettings settings = ScriptProjectOps::ReadScriptSettings(Root());
+	settings.enabled = false;
+	ASSERT_TRUE(ScriptProjectOps::WriteScriptSettings(Root(), settings));
+	EXPECT_FALSE(ScriptProjectOps::HasScriptProject(Root()));
+	EXPECT_TRUE(ScriptProjectOps::HasScriptFiles(Root()));
+	EXPECT_FALSE(ScriptProjectOps::ReadScriptSettings(Root()).enabled);
+	EXPECT_EQ(ScriptProjectOps::GetModuleName(Root()), "MyGame");
+	EXPECT_EQ(ScriptProjectOps::GetModuleStatus(Root()), ScriptProjectOps::ModuleStatus::NoScriptProject);
+	EXPECT_FALSE(ScriptProjectOps::IsModuleBinaryOutOfDate(Root(), "Debug"));
+	EXPECT_TRUE(Exists("CMakeLists.txt"));
+	EXPECT_TRUE(Exists("Source/MyGame.cpp"));
+
+	std::error_code ec;
+	std::filesystem::remove_all(_root / "Source", ec);
+	EXPECT_FALSE(ScriptProjectOps::HasScriptFiles(Root()));
+	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(Root(), options, scaffolded));
+	EXPECT_TRUE(ScriptProjectOps::HasScriptProject(Root()));
+	EXPECT_EQ(Read("Project.ini").find("enabled"), str::npos);
+}
+
 TEST_F(ScriptWorkflowFixture, ScaffoldWritesExpectedSetAndIsIdempotent) {
 	WriteSource("project://Project.ini", "[Project]\nname = MyGame\n");
 

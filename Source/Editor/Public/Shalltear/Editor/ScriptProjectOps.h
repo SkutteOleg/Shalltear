@@ -29,6 +29,9 @@ namespace Shalltear::ScriptProjectOps {
 
 	SHALLTEAR_EDITOR_API bool HasScriptProject(const str& projectPath);
 
+	// CMakeLists.txt + Source/ on disk, C++ turned on or off
+	SHALLTEAR_EDITOR_API bool HasScriptFiles(const str& projectPath);
+
 	SHALLTEAR_EDITOR_API const void* GetLoadedModuleBase();
 
 	SHALLTEAR_EDITOR_API bool IsModuleBinaryOutOfDate(const str& projectPath, std::string_view configName,
@@ -61,6 +64,7 @@ namespace Shalltear::ScriptProjectOps {
 		str compileCommand;
 
 		bool compileCommandIsLegacy = false;
+		bool enabled = true;
 	};
 
 	SHALLTEAR_EDITOR_API ScriptSettings ReadScriptSettings(const str& projectPath);

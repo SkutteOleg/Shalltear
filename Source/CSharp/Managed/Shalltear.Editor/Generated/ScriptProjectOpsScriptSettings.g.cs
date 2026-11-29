@@ -76,4 +76,25 @@ public unsafe partial class ScriptProjectOpsScriptSettings {
 			}
 		}
 	}
+
+	public bool Enabled {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.scriptProjectOpsScriptSettingsGetEnabled(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ScriptProjectOpsScriptSettings.Enabled");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.scriptProjectOpsScriptSettingsSetEnabled(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ScriptProjectOpsScriptSettings.Enabled");
+			}
+		}
+	}
 }

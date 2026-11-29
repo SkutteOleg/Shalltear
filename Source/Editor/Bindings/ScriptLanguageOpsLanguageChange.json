@@ -1,0 +1,39 @@
+{
+	"area": "ScriptLanguageOpsLanguageChange",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/ScriptLanguageOps.h"
+	],
+	"class": "Shalltear.Editor.ScriptLanguageOpsLanguageChange",
+	"instance": "ScriptLanguageOpsLanguageChange",
+	"functions": [
+		{
+			"id": "GetWritten",
+			"cpp": "self->written",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "Written", "kind": "getter" }
+		},
+		{
+			"id": "SetWritten",
+			"cpp": "self->written = Slots::ToVector<::Shalltear::str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "Written", "kind": "setter" }
+		},
+		{
+			"id": "GetRestart",
+			"cpp": "self->restart",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Restart", "kind": "getter" }
+		},
+		{
+			"id": "SetRestart",
+			"cpp": "self->restart = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Restart", "kind": "setter" }
+		}
+	]
+}

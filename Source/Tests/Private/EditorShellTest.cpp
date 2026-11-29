@@ -35,6 +35,7 @@
 #include "Shalltear/Editor/PanelManager.h"
 #include "Shalltear/Editor/PlayModeController.h"
 #include "Shalltear/Editor/ProjectOps.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "EditorShell.h"
 
@@ -647,7 +648,7 @@ TEST_F(EditorShellTest, ScriptingMenuListsEveryLanguage) {
 		EXPECT_EQ(labels[4], "Auto Compile");
 		EXPECT_TRUE(labels[5].starts_with("Open in ")) << labels[5];
 		EXPECT_EQ(labels[6], "Regenerate Project Files");
-		EXPECT_EQ(labels[7], "Create C++ Module...");
+		EXPECT_EQ(labels[7], "Languages...");
 		EXPECT_EQ(labels[8], "Toolchain...");
 		context.CloseAllPopups();
 		Frame();
@@ -658,7 +659,7 @@ TEST_F(EditorShellTest, ScriptingMenuListsEveryLanguage) {
 	CompileStatus::RegisterSource(native.Describe("C++"), this);
 	ASSERT_TRUE(ComponentMenu::RegisterNewComponent("C++", [&opened](UI::Context&, const Path& folder) { opened.push_back("C++" + folder.ToString()); }, this));
 	const Vector<str> labels = RowLabels(context, menu());
-	const str expected[] = {"New C# Component...", "New C++ Component...", "Compile", "Recompile", "Reload", "Auto Compile", "", "Show Source Folder", "Regenerate Project Files", "Toolchain..."};
+	const str expected[] = {"New C# Component...", "New C++ Component...", "Compile", "Recompile", "Reload", "Auto Compile", "", "Show Source Folder", "Regenerate Project Files", "Languages...", "Toolchain..."};
 	ASSERT_EQ(labels.size(), std::size(expected));
 	for (size_t index = 0; index < labels.size(); ++index) {
 		EXPECT_TRUE(expected[index].empty() ? labels[index].starts_with("Open in ") : labels[index] == expected[index]) << index << " " << labels[index];
@@ -678,6 +679,64 @@ TEST_F(EditorShellTest, ScriptingMenuListsEveryLanguage) {
 	EXPECT_EQ(opened[0], "C#");
 	EXPECT_EQ(opened[1], "C++");
 	EXPECT_EQ(native.compiles + scripts.compiles, 0u);
+}
+
+TEST_F(EditorShellTest, LanguagesDialogTurnsCppOnAndOff) {
+	UI::Context& context = Context();
+	const CodeProject project{false};
+	ASSERT_TRUE(project.mounted);
+	const ScopedSettingsStore store{project.root};
+	const str path = project.root.generic_string();
+	const auto openDialog = [&]() {
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripting"));
+		Frame();
+		const UI::ElementHandle row = context.GetOpenPopupCount() == 1 ? RowNamed(context, context.GetOpenPopup(0), "Languages...") : UI::ElementHandle{};
+		EXPECT_TRUE(row.IsValid());
+		UITest::ClickElement(context, row);
+		Frame();
+		return context.GetOpenPopupCount() == 1 ? context.GetOpenPopup(0) : UI::ElementHandle{};
+	};
+	const auto shows = [&](UI::ElementHandle card, const char* text) { return UITest::FindByText(context, card, text).IsValid(); };
+	const auto pick = [&](UI::ElementHandle card, const char* choice) {
+		UITest::ClickElement(context, UITest::FindByClass(context, card, StringHash("slt-dropdown"), 0));
+		Frame();
+		ASSERT_EQ(context.GetOpenPopupCount(), 2u);
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetOpenPopup(1), choice));
+		Frame();
+	};
+
+	UI::ElementHandle card = openDialog();
+	ASSERT_TRUE(card.IsValid());
+	EXPECT_TRUE(shows(card, "Scripting Languages"));
+	EXPECT_TRUE(shows(card, "No change."));
+	pick(card, "C++");
+	EXPECT_TRUE(shows(card, "C++ is turned on."));
+	EXPECT_TRUE(shows(card, "Writes CMakeLists.txt, the presets and Source/ into this project."));
+	EXPECT_FALSE(shows(card, "Applies after a restart."));
+	UITest::ClickElement(context, UITest::FindByText(context, card, "Apply"));
+	Frame();
+	EXPECT_TRUE(ScriptProjectOps::HasScriptProject(path));
+
+	card = openDialog();
+	ASSERT_TRUE(card.IsValid());
+	pick(card, "None");
+	EXPECT_TRUE(shows(card, "C++ is turned off."));
+	EXPECT_TRUE(shows(card, "Source/ and CMakeLists.txt stay as they are (not compiled or loaded)."));
+	EXPECT_TRUE(shows(card, "Applies after a restart."));
+	UITest::ClickElement(context, UITest::FindByText(context, card, "Apply + Restart"));
+	Frame();
+	EXPECT_FALSE(ScriptProjectOps::HasScriptProject(path));
+	EXPECT_TRUE(ScriptProjectOps::HasScriptFiles(path));
+
+	card = openDialog();
+	ASSERT_TRUE(card.IsValid());
+	pick(card, "C++");
+	EXPECT_TRUE(shows(card, "C++ is turned on."));
+	EXPECT_FALSE(shows(card, "Writes CMakeLists.txt, the presets and Source/ into this project."));
+	UITest::ClickElement(context, UITest::FindByText(context, card, "Apply"));
+	Frame();
+	EXPECT_TRUE(ScriptProjectOps::HasScriptProject(path));
+	EXPECT_EQ(context.GetOpenPopupCount(), 0u);
 }
 
 TEST_F(EditorShellTest, WindowMenuRecyclesPanel) {

@@ -425,14 +425,14 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			EndLoad(state, BuildStepStatus::Succeeded);
 			if (RuntimeIdentifierOf(context).empty()) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
-								 std::format("C# scripts don't build for {} yet. Build this profile for Windows (or turn off C# Scripting package)",
+								 std::format("C# scripts don't build for {} yet. Build this profile for Windows (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}
 			const bool windowsHost = DotNetToolchain::GetPin().hostRid.starts_with("win");
 			if (!IsLinux(context) && !IsAndroid(context) && !windowsHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
-								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# Scripting package)",
+								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}

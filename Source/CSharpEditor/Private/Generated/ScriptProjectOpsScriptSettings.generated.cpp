@@ -55,6 +55,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ScriptProjectOpsScriptSettingsGetEnabled(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ScriptProjectOps::ScriptSettings* const self = reinterpret_cast<::Shalltear::ScriptProjectOps::ScriptSettings*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->enabled) ? 1 : 0;
+			});
+		}
+
+		int32_t ScriptProjectOpsScriptSettingsSetEnabled(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ScriptProjectOps::ScriptSettings* const self = reinterpret_cast<::Shalltear::ScriptProjectOps::ScriptSettings*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->enabled = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillScriptProjectOpsScriptSettingsBindings(SltEditorBindings& table) {
@@ -64,6 +79,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.scriptProjectOpsScriptSettingsSetCompileCommand = &ScriptProjectOpsScriptSettingsSetCompileCommand;
 		table.scriptProjectOpsScriptSettingsGetCompileCommandIsLegacy = &ScriptProjectOpsScriptSettingsGetCompileCommandIsLegacy;
 		table.scriptProjectOpsScriptSettingsSetCompileCommandIsLegacy = &ScriptProjectOpsScriptSettingsSetCompileCommandIsLegacy;
+		table.scriptProjectOpsScriptSettingsGetEnabled = &ScriptProjectOpsScriptSettingsGetEnabled;
+		table.scriptProjectOpsScriptSettingsSetEnabled = &ScriptProjectOpsScriptSettingsSetEnabled;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

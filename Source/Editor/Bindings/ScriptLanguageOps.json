@@ -6,7 +6,8 @@
 	],
 	"class": "Shalltear.Editor.ScriptLanguageOps",
 	"natives": [
-		{ "name": "ScriptLanguageOpsLanguage", "cpp": "::Shalltear::ScriptLanguageOps::Language", "owned": true, "create": true }
+		{ "name": "ScriptLanguageOpsLanguage", "cpp": "::Shalltear::ScriptLanguageOps::Language", "owned": true, "create": true },
+		{ "name": "ScriptLanguageOpsLanguageChange", "cpp": "::Shalltear::ScriptLanguageOps::LanguageChange", "owned": true, "create": true }
 	],
 	"constants": [
 		{ "name": "CppName", "cpp": "::Shalltear::ScriptLanguageOps::CppName", "type": "string", "value": "C++" }
@@ -62,6 +63,26 @@
 				{ "name": "outValue", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }
 			],
 			"csharp": { "member": "NamesOf", "kind": "method" }
+		},
+		{
+			"id": "GetProjectChoice",
+			"cpp": "::Shalltear::ScriptLanguageOps::GetProjectChoice(std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)))",
+			"returns": "u32",
+			"params": [{ "name": "languages", "type": "list<ScriptLanguageOpsLanguage>" }],
+			"csharp": { "member": "GetProjectChoice", "kind": "method" }
+		},
+		{
+			"id": "SetProjectChoice",
+			"cpp": "::Shalltear::ScriptLanguageOps::SetProjectChoice(std::span<const ::Shalltear::PackageOps::PackageManifest>(Slots::Copies<::Shalltear::Vector<::Shalltear::PackageOps::PackageManifest>>(catalogue)), std::span<const ::Shalltear::ScriptLanguageOps::Language>(Slots::Copies<::Shalltear::Vector<::Shalltear::ScriptLanguageOps::Language>>(languages)), choice, *scaffold, *outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "catalogue", "type": "list<PackageOpsPackageManifest>" },
+				{ "name": "languages", "type": "list<ScriptLanguageOpsLanguage>" },
+				{ "name": "choice", "type": "u32" },
+				{ "name": "scaffold", "type": "ScriptProjectOpsScaffoldOptions" },
+				{ "name": "outValue", "type": "ScriptLanguageOpsLanguageChange" }
+			],
+			"csharp": { "member": "SetProjectChoice", "kind": "method" }
 		}
 	]
 }

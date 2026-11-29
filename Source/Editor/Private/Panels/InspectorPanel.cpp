@@ -1168,7 +1168,7 @@ namespace Shalltear {
 		bool focusConsole = false;
 		switch (ScriptProjectOps::GetModuleStatus(ProjectOps::GetMountedProjectPath())) {
 		case ScriptProjectOps::ModuleStatus::NoScriptProject:
-			message += " This project has no C++ module (the scene was authored for one).";
+			message += " C++ is off in this project. Turn it on in Scripting > Languages...";
 			break;
 		case ScriptProjectOps::ModuleStatus::Compiling:
 			message += " Compiling. They return when the compile finishes.";
@@ -3275,8 +3275,8 @@ namespace Shalltear {
 				CompileService* compile = CompileService::GetActive();
 				const CompileStatus::Summary summary = CompileStatus::Combine();
 				const ScriptProjectOps::ModuleStatus module = ScriptProjectOps::GetModuleStatus(projectPath);
-				if (module == ScriptProjectOps::ModuleStatus::NoScriptProject && sourceGroups.empty()) {
-					message = "this project has no C++ module. Scripting > Create C++ Module...";
+				if (CompileStatus::GetSourceCount() == 0 && sourceGroups.empty()) {
+					message = "this project has no scripting language. Scripting > Languages...";
 				} else if (summary.compile == CompileState::Configuring || summary.compile == CompileState::Compiling ||
 						   module == ScriptProjectOps::ModuleStatus::Compiling) {
 					message = "compiling. Your components will appear when the compile finishes";

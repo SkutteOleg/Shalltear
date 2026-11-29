@@ -29,6 +29,26 @@ public sealed unsafe partial class ScriptLanguageOpsLanguage : NativeObject {
 	}
 }
 
+public sealed unsafe partial class ScriptLanguageOpsLanguageChange : NativeObject {
+	internal ScriptLanguageOpsLanguageChange(nint pointer, bool owned) : base(pointer, owned ? EditorBindings.table.scriptLanguageOpsScriptLanguageOpsLanguageChangeDelete : null) {}
+
+	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
+	public static ScriptLanguageOpsLanguageChange? FromAddress(ulong address) {
+		return address == 0 ? null : new ScriptLanguageOpsLanguageChange((nint)address, false);
+	}
+
+	public ScriptLanguageOpsLanguageChange() : this(Create(), true) {}
+
+	static nint Create() {
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.scriptLanguageOpsScriptLanguageOpsLanguageChangeNew(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ScriptLanguageOpsLanguageChange");
+		}
+		return (nint)slots[0];
+	}
+}
+
 public static unsafe partial class ScriptLanguageOps {
 	public const string CppName = "C++";
 
@@ -108,5 +128,43 @@ public static unsafe partial class ScriptLanguageOps {
 			throw Bridge.Failure(status, "ScriptLanguageOps.NamesOf");
 		}
 		outValue = SlotValues.Texts(slots + 3);
+	}
+
+	public static uint GetProjectChoice(ReadOnlySpan<ScriptLanguageOpsLanguage> languages) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ScriptLanguageOps.GetProjectChoice");
+		}
+		using SlotList languagesList = SlotList.OfNatives(languages);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)languagesList.Data;
+		slots[1] = (ulong)languages.Length;
+		int status = EditorBindings.table.scriptLanguageOpsGetProjectChoice(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ScriptLanguageOps.GetProjectChoice");
+		}
+		return (uint)slots[2];
+	}
+
+	public static bool SetProjectChoice(ReadOnlySpan<PackageOpsPackageManifest> catalogue, ReadOnlySpan<ScriptLanguageOpsLanguage> languages, uint choice, ScriptProjectOpsScaffoldOptions scaffold, ScriptLanguageOpsLanguageChange outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ScriptLanguageOps.SetProjectChoice");
+		}
+		using SlotList catalogueList = SlotList.OfNatives(catalogue);
+		using SlotList languagesList = SlotList.OfNatives(languages);
+		ArgumentNullException.ThrowIfNull(scaffold);
+		ArgumentNullException.ThrowIfNull(outValue);
+		ulong* slots = stackalloc ulong[8];
+		slots[0] = (ulong)catalogueList.Data;
+		slots[1] = (ulong)catalogue.Length;
+		slots[2] = (ulong)languagesList.Data;
+		slots[3] = (ulong)languages.Length;
+		slots[4] = (ulong)choice;
+		slots[5] = scaffold.Pointer;
+		slots[6] = outValue.Pointer;
+		int status = EditorBindings.table.scriptLanguageOpsSetProjectChoice(slots, slots + 7);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ScriptLanguageOps.SetProjectChoice");
+		}
+		return slots[7] != 0;
 	}
 }

@@ -5,6 +5,7 @@
 
 #include "Shalltear/Editor/EditorAPI.h"
 #include "Shalltear/Editor/PackageOps.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include <span>
 #include <string_view>
@@ -28,5 +29,16 @@ namespace Shalltear::ScriptLanguageOps {
 	SHALLTEAR_EDITOR_API u32 ChoiceOf(std::span<const Language> languages, std::span<const str> names);
 
 	SHALLTEAR_EDITOR_API void NamesOf(std::span<const Language> languages, u32 choice, Vector<str>& out);
+
+	// as stored for mounted project (session may differ until restart)
+	SHALLTEAR_EDITOR_API u32 GetProjectChoice(std::span<const Language> languages);
+
+	struct LanguageChange {
+		Vector<str> written;
+		bool restart = false;
+	};
+
+	SHALLTEAR_EDITOR_API bool SetProjectChoice(std::span<const PackageOps::PackageManifest> catalogue, std::span<const Language> languages, u32 choice,
+											   const ScriptProjectOps::ScaffoldOptions& scaffold, LanguageChange& out);
 
 } // namespace Shalltear::ScriptLanguageOps

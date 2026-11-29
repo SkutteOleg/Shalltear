@@ -48,6 +48,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "CompileCommandIsLegacy", "kind": "setter" }
+		},
+		{
+			"id": "GetEnabled",
+			"cpp": "self->enabled",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Enabled", "kind": "getter" }
+		},
+		{
+			"id": "SetEnabled",
+			"cpp": "self->enabled = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Enabled", "kind": "setter" }
 		}
 	]
 }

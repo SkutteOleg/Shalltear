@@ -23,7 +23,7 @@ namespace Shalltear::CompileStatus {
 		}
 
 		void ExplainNoSources() {
-			SLT_LOG_INFO("Editor", "this project has no scripting language. Scripting > Create C++ Module...");
+			SLT_LOG_INFO("Editor", "this project has no scripting language. Scripting > Languages...");
 		}
 
 		u32 Rank(CompileState state) {

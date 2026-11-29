@@ -1017,6 +1017,18 @@ TEST(PackageRowsTest, BridgeHasNoRow) {
 	EXPECT_EQ(languages[0].name, "C++");
 }
 
+TEST(PackageRowsTest, LanguageHasNoRow) {
+	Vector<PackageOps::PackageManifest> catalogue;
+	catalogue.push_back(MakeEngine("physics"));
+	catalogue.push_back(MakeEngine("lua"));
+	catalogue.back().scaffold = false;
+	catalogue.back().language = "Lua";
+
+	str stored[] = {str{"physics"}, str{"lua"}};
+	const Vector<PackageOps::PackageRow> rows = RowsFor(catalogue, stored);
+	EXPECT_EQ(RowNames(rows), "physics");
+}
+
 TEST_F(PackageDiskFixture, ScaffoldLeavesBridgesOut) {
 	WritePackage("physics", R"({"name":"com.acme.physics","version":"1.0.0","kind":"engine"})");
 	WritePackage("audio", R"({"name":"com.acme.audio","version":"1.0.0","kind":"engine"})");
