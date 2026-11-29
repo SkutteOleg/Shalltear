@@ -329,7 +329,7 @@ namespace Shalltear {
 			SettingsFieldPresentation autoCompile;
 			autoCompile.label = "Auto Compile";
 			autoCompile.tooltip = "Compiles the project's C++/C# when a source file changes + when the project opens "
-								  "with changes. When off, compile with Scripts > Compile (F7).";
+								  "with changes. When off, compile with Scripting > Compile (F7).";
 			RegisterField("Editor/Scripting", "autoCompile", std::move(autoCompile));
 
 			SettingsFieldPresentation externalEditor;

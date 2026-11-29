@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x77da6ab3ed85a908ull
+#define SLT_EDITOR_LAYOUT_HASH 0xfe0cec88d45ef4c4ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -525,7 +525,9 @@ typedef struct SltEditorBindings {
 	int32_t (*compileStatusGetSourceCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusCombine)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusRequestCompile)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusRequestRecompile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusRequestReload)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusRegenerateProjectFiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusIsAutoCompileEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSetAutoCompileEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusCompileStatusSourceDescDelete)(const uint64_t* arguments, uint64_t* results);
@@ -546,6 +548,10 @@ typedef struct SltEditorBindings {
 	int32_t (*compileStatusSourceDescSetGetHeading)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSourceDescGetUser)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSourceDescSetUser)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusSourceDescGetRecompile)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusSourceDescSetRecompile)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusSourceDescGetRegenerateProjectFiles)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*compileStatusSourceDescSetRegenerateProjectFiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSourceStateGetCompile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSourceStateSetCompile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*compileStatusSourceStateGetErrors)(const uint64_t* arguments, uint64_t* results);
@@ -601,6 +607,9 @@ typedef struct SltEditorBindings {
 	int32_t (*componentMenuRegister)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*componentMenuUnregisterOwnedBy)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*componentMenuCategoryFor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*componentMenuRegisterNewComponent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*componentMenuGetNewComponentLanguages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*componentMenuOpenNewComponent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*componentRadiusGetComponent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*componentRadiusSetComponent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*componentRadiusGetHandle)(const uint64_t* arguments, uint64_t* results);

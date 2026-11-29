@@ -31,6 +31,7 @@
 #include <format>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace Shalltear::CSharpEditor::CSharpAuthoring {
@@ -61,6 +62,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		const void* _moduleBase = nullptr;
 		bool _moduleReloaded = false;
 		bool _heldForModule = false;
+		bool _heldFromScratch = false;
 
 		class ModuleListener : public Object {
 		public:
@@ -160,7 +162,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 				return;
 			}
 			if (!CompileStatus::IsAutoCompileEnabled()) {
-				SLT_LOG_INFO("C#", "this project's C# isn't compiled. Scripts > Compile (F7) builds it");
+				SLT_LOG_INFO("C#", "this project's C# isn't compiled. Scripting > Compile (F7) builds it");
 				return;
 			}
 			_holdingReports = true;
@@ -201,7 +203,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 			_compile.Configure(std::move(compile));
 		}
 
-		void ReadAssemblies(bool write) {
+		void ReadAssemblies(bool write, CSharpProjectFiles::Result* outWritten = nullptr) {
 			const CSharpProjectFiles::Options files = CSharpProjectFiles::GetDefaultOptions(_options.projectPath, _options.sdkRoot);
 			for (const CSharpAssemblies::Problem& problem : files.assemblies.problems) {
 				ConsoleOrigin origin;
@@ -210,7 +212,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 			}
 			if (write) {
 				CSharpProjectFiles::Result written;
-				CSharpProjectFiles::Write(files, written);
+				CSharpProjectFiles::Write(files, outWritten ? *outWritten : written);
 			}
 			_assemblyProjects.clear();
 			_assemblyNames.clear();
@@ -274,8 +276,31 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 			RequestCompile();
 		}
 
+		void RecompileNow(void*) {
+			RequestRecompile();
+		}
+
 		void ReloadNow(void*) {
 			CSharpReload::ReloadNow();
+		}
+
+		void RegenerateNow(void*) {
+			if (_compile.IsBusy()) {
+				std::lock_guard lock(_pendingMutex);
+				_definitionsChanged = true;
+				return;
+			}
+			CSharpProjectFiles::Result written;
+			ReadAssemblies(true, &written);
+			if (written.written.empty()) {
+				SLT_LOG_INFO("C#", "C# project files are already up to date");
+				return;
+			}
+			str names;
+			for (const str& file : written.written) {
+				names += (names.empty() ? "" : ", ") + file;
+			}
+			SLT_LOG_INFO("C#", "regenerated {} C# project file(s): {}", written.written.size(), names);
 		}
 
 		str ReadHeading(void*) {
@@ -293,7 +318,10 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		if (_options.watchSources) {
 			ArmWatcher();
 		}
-		CompileStatus::RegisterSource({"C#", &ReadState, &CompileNow, &ReloadNow, &ReadHeading, nullptr}, owner);
+		CompileStatus::SourceDesc source{"C#", &ReadState, &CompileNow, &ReloadNow, &ReadHeading, nullptr};
+		source.recompile = &RecompileNow;
+		source.regenerateProjectFiles = &RegenerateNow;
+		CompileStatus::RegisterSource(std::move(source), owner);
 		CSharpReload::Begin(_compile.GetOutputAssembly());
 		_moduleBase = ScriptProjectOps::GetLoadedModuleBase();
 		_moduleListener = New<ModuleListener>(MemTag::Editor);
@@ -344,6 +372,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		_moduleBase = nullptr;
 		_moduleReloaded = false;
 		_heldForModule = false;
+		_heldFromScratch = false;
 		_compile.Cancel();
 		ReleaseReports();
 		CSharpReload::Shutdown();
@@ -383,30 +412,44 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		return _compile;
 	}
 
+	namespace {
+
+		void Compile(bool fromScratch) {
+			if (!_active) {
+				return;
+			}
+			_heldForModule = ScriptProjectOps::GetModuleStatus(_options.projectPath) == ScriptProjectOps::ModuleStatus::Compiling;
+			_heldFromScratch = _heldFromScratch || fromScratch;
+			if (_heldForModule) {
+				return;
+			}
+			fromScratch = std::exchange(_heldFromScratch, false);
+			bool definitionsChanged = CSharpNativeTypes::Refresh(_options.projectPath);
+			{
+				std::lock_guard lock(_pendingMutex);
+				_pendingCompile = false;
+				definitionsChanged = definitionsChanged || _definitionsChanged;
+				_definitionsChanged = false;
+			}
+			if (definitionsChanged && !_compile.IsBusy()) {
+				ReadAssemblies(true);
+			} else if (definitionsChanged) {
+				std::lock_guard lock(_pendingMutex);
+				_definitionsChanged = true;
+			}
+			ApplyCompileOptions();
+			_startedServers = _compile.Request(fromScratch) || _startedServers;
+			DescribeStartedCompile();
+		}
+
+	} // anonymous namespace
+
 	void RequestCompile() {
-		if (!_active) {
-			return;
-		}
-		_heldForModule = ScriptProjectOps::GetModuleStatus(_options.projectPath) == ScriptProjectOps::ModuleStatus::Compiling;
-		if (_heldForModule) {
-			return;
-		}
-		bool definitionsChanged = CSharpNativeTypes::Refresh(_options.projectPath);
-		{
-			std::lock_guard lock(_pendingMutex);
-			_pendingCompile = false;
-			definitionsChanged = definitionsChanged || _definitionsChanged;
-			_definitionsChanged = false;
-		}
-		if (definitionsChanged && !_compile.IsBusy()) {
-			ReadAssemblies(true);
-		} else if (definitionsChanged) {
-			std::lock_guard lock(_pendingMutex);
-			_definitionsChanged = true;
-		}
-		ApplyCompileOptions();
-		_startedServers = _compile.Request() || _startedServers;
-		DescribeStartedCompile();
+		Compile(false);
+	}
+
+	void RequestRecompile() {
+		Compile(true);
 	}
 
 	bool IsHoldingReports() {

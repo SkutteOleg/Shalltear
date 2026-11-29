@@ -11,9 +11,12 @@
 #include "Shalltear/Core/Graphics/LODGroup.h"
 #include "Shalltear/Core/Graphics/ObjectShadow.h"
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Scene/Component.h"
 #include "Shalltear/Core/UI/UIPanelRenderer.h"
+
+#include <algorithm>
 
 namespace Shalltear::ComponentMenu {
 
@@ -24,8 +27,15 @@ namespace Shalltear::ComponentMenu {
 			const void* owner = nullptr;
 		};
 
+		struct Creator {
+			str language;
+			NewComponentFn open;
+			const void* owner = nullptr;
+		};
+
 		struct State {
 			HashMap<StringHash, Entry> categories{GetMemoryResource(MemTag::Editor)};
+			Vector<Creator> creators{GetMemoryResource(MemTag::Editor)};
 			bool seeded = false;
 		};
 		State* _state = nullptr;
@@ -97,6 +107,7 @@ namespace Shalltear::ComponentMenu {
 		if (removed > 0) {
 			SeedBuiltIns(true);
 		}
+		removed += static_cast<u32>(std::erase_if(_state->creators, [owner](const Creator& creator) { return creator.owner == owner; }));
 		return removed;
 	}
 
@@ -116,6 +127,50 @@ namespace Shalltear::ComponentMenu {
 			}
 		}
 		return {};
+	}
+
+	bool RegisterNewComponent(std::string_view language, NewComponentFn open, const void* owner) {
+		if (language.empty() || !open) {
+			return false;
+		}
+		if (!owner) {
+			SLT_LOG_WARN("Editor", "ignoring new component entry for {} with no owner to sweep it with", language);
+			return false;
+		}
+		Vector<Creator>& creators = Table().creators;
+		for (const Creator& creator : creators) {
+			if (creator.language == language) {
+				SLT_LOG_WARN("Editor", "ignoring new component entry for {}: registered already", language);
+				return false;
+			}
+		}
+		creators.push_back({str(language), std::move(open), owner});
+		return true;
+	}
+
+	void GetNewComponentLanguages(Vector<str>& out) {
+		out.clear();
+		if (!_state) {
+			return;
+		}
+		for (const Creator& creator : _state->creators) {
+			out.push_back(creator.language);
+		}
+		std::sort(out.begin(), out.end());
+	}
+
+	bool OpenNewComponent(std::string_view language, UI::Context& context, const Path& folder) {
+		if (!_state) {
+			return false;
+		}
+		for (const Creator& creator : _state->creators) {
+			if (creator.language == language) {
+				const NewComponentFn open = creator.open;
+				open(context, folder);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void Shutdown() {

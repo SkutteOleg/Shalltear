@@ -100,6 +100,10 @@ namespace Shalltear::ScriptFlows {
 
 	} // anonymous namespace
 
+	str NewComponentTitle(std::string_view language) {
+		return "New " + str(language) + " Component";
+	}
+
 	void OpenToolchainPopup(UI::Context& context) {
 		UI::ElementHandle card = BeginShellPopupCard(context);
 		AddShellPopupLine(context, card, "Toolchain", 14.0f, TextNormal());
@@ -170,10 +174,10 @@ namespace Shalltear::ScriptFlows {
 		str projectPath = ProjectOps::GetMountedProjectPath();
 
 		UI::ElementHandle card = BeginShellPopupCard(context);
-		AddShellPopupLine(context, card, "New C++ Component", 14.0f, TextNormal());
+		AddShellPopupLine(context, card, NewComponentTitle("C++"), 14.0f, TextNormal());
 		AddShellPopupLine(context, card, ScriptProjectOps::GetSourceDirectory(projectPath), 11.0f, TextDim());
 
-		UI::ElementHandle nameField = AddShellPopupField(context, card, "Class name", "PlayerMovement");
+		UI::ElementHandle nameField = AddShellPopupField(context, card, "Class name", "NewComponent");
 		UI::ElementHandle folderField = AddShellPopupField(context, card, "Folder (inside Source/, optional)", "");
 
 		UI::Context* contextPtr = &context;

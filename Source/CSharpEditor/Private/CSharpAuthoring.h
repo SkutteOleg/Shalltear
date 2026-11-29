@@ -28,6 +28,8 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 
 	void RequestCompile();
 
+	void RequestRecompile();
+
 	void NotifySourceChanged();
 
 	void NotifyDefinitionsChanged();

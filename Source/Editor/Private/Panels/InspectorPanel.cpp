@@ -3276,7 +3276,7 @@ namespace Shalltear {
 				const CompileStatus::Summary summary = CompileStatus::Combine();
 				const ScriptProjectOps::ModuleStatus module = ScriptProjectOps::GetModuleStatus(projectPath);
 				if (module == ScriptProjectOps::ModuleStatus::NoScriptProject && sourceGroups.empty()) {
-					message = "this project has no C++ module. Scripts > Create C++ Module...";
+					message = "this project has no C++ module. Scripting > Create C++ Module...";
 				} else if (summary.compile == CompileState::Configuring || summary.compile == CompileState::Compiling ||
 						   module == ScriptProjectOps::ModuleStatus::Compiling) {
 					message = "compiling. Your components will appear when the compile finishes";
@@ -3321,19 +3321,20 @@ namespace Shalltear {
 		context.SetStyle(*listHost, hostStyle);
 		rebuildList({});
 
-		{
-			if (ScriptProjectOps::HasScriptProject(ProjectOps::GetMountedProjectPath())) {
-				UI::Widgets::Separator(context, card);
-
-				UI::ElementHandle create = context.CreateElement();
-				context.AddClass(create, StringHash("slt-tree-row"));
-				context.AppendChild(card, create);
-				context.SetText(create, font, FieldFont(), TextDim(), "New C++ Component...");
-				context.Events(create).onClick = [contextPtr, card]() {
-					contextPtr->ClosePopup(card);
-					ScriptFlows::OpenCreateComponentPopup(*contextPtr);
-				};
-			}
+		Vector<str> languages{GetMemoryResource(MemTag::Editor)};
+		ComponentMenu::GetNewComponentLanguages(languages);
+		if (!languages.empty()) {
+			UI::Widgets::Separator(context, card);
+		}
+		for (const str& language : languages) {
+			UI::ElementHandle create = context.CreateElement();
+			context.AddClass(create, StringHash("slt-tree-row"));
+			context.AppendChild(card, create);
+			context.SetText(create, font, FieldFont(), TextDim(), ScriptFlows::NewComponentTitle(language) + "...");
+			context.Events(create).onClick = [contextPtr, card, language]() {
+				contextPtr->ClosePopup(card);
+				ComponentMenu::OpenNewComponent(language, *contextPtr, {});
+			};
 		}
 
 		context.OpenPopup(card, context.GetPointerPosition());

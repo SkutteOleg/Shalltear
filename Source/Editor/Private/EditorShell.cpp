@@ -14,6 +14,7 @@
 #include "Shalltear/Editor/AssetBrowserOps.h"
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/CompileStatus.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/CppToolchain.h"
 #include "Shalltear/Editor/EditorChromeOps.h"
 #include "Shalltear/Editor/EditorConsole.h"
@@ -32,7 +33,6 @@
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include "GameModuleHost.h"
-#include "PackageHost.h"
 #include "ScriptFlows.h"
 #include "Shalltear/Editor/PlayModeController.h"
 #include "SceneFileFlows.h"
@@ -167,64 +167,55 @@ namespace Shalltear {
 		};
 		menus.push_back(std::move(editMenu));
 
-		UI::Widgets::MenuBarItemDesc scriptsMenu;
-		scriptsMenu.label = "Scripts";
-		scriptsMenu.fill = [contextPtr, moduleHost](Vector<UI::Widgets::MenuItem>& items) {
-			str projectPath = ProjectOps::GetMountedProjectPath();
-			bool hasCode = ScriptProjectOps::HasScriptProject(projectPath);
-			const CompileStatus::Summary status = CompileStatus::Combine();
-			bool busy = status.compile == CompileState::Configuring || status.compile == CompileState::Compiling;
+		UI::Widgets::MenuBarItemDesc scriptingMenu;
+		scriptingMenu.label = "Scripting";
+		scriptingMenu.fill = [contextPtr, moduleHost](Vector<UI::Widgets::MenuItem>& items) {
+			const str projectPath = ProjectOps::GetMountedProjectPath();
+			const bool hasCpp = ScriptProjectOps::HasScriptProject(projectPath);
 
-			if (!hasCode) {
-				items.push_back({"Create C++ Module...", "", !projectPath.empty(), false, [contextPtr]() {
-									 ScriptFlows::OpenCreateModulePopup(*contextPtr);
+			Vector<str> languages{GetMemoryResource(MemTag::Editor)};
+			ComponentMenu::GetNewComponentLanguages(languages);
+			for (const str& language : languages) {
+				items.push_back({ScriptFlows::NewComponentTitle(language) + "...", "", true, false, [contextPtr, language]() {
+									 ComponentMenu::OpenNewComponent(language, *contextPtr, {});
 								 }});
-				items.push_back({"Toolchain...", "", true, true, [contextPtr]() {
-									 ScriptFlows::OpenToolchainPopup(*contextPtr);
-								 }});
-				return;
 			}
 
-			items.push_back({"New C++ Component...", "", true, false, [contextPtr]() {
-								 ScriptFlows::OpenCreateComponentPopup(*contextPtr);
-							 }});
-			items.push_back({"Compile", ChordLabel(Shortcut::CompileModule), !busy, true, []() { CompileStatus::RequestCompile(); }});
-			items.push_back({"Recompile", ChordLabel(Shortcut::RecompileModule), !busy, false, [moduleHost]() {
-								 if (moduleHost) {
-									 moduleHost->RequestRecompile();
-								 }
-							 }});
-			items.push_back({"Reload Module", ChordLabel(Shortcut::ReloadModule), CompileStatus::GetSourceCount() > 0, false, []() {
-								 CompileStatus::RequestReload();
-							 }});
-			bool autoCompile = CompileStatus::IsAutoCompileEnabled();
-			items.push_back({str(autoCompile ? "[x] " : "[ ] ") + "Auto-compile on save", "", true, false, []() {
-								 CompileStatus::SetAutoCompileEnabled(!CompileStatus::IsAutoCompileEnabled());
-							 }});
+			if (CompileStatus::GetSourceCount() > 0) {
+				const CompileStatus::Summary status = CompileStatus::Combine();
+				const bool busy = status.compile == CompileState::Configuring || status.compile == CompileState::Compiling;
+				items.push_back({"Compile", ChordLabel(Shortcut::CompileModule), !busy, !items.empty(), []() { CompileStatus::RequestCompile(); }});
+				items.push_back({"Recompile", ChordLabel(Shortcut::RecompileModule), !busy, false, []() { CompileStatus::RequestRecompile(); }});
+				items.push_back({"Reload", ChordLabel(Shortcut::ReloadModule), true, false, []() { CompileStatus::RequestReload(); }});
+				UI::Widgets::MenuItem autoCompile{"Auto Compile", "", true, false, []() {
+													  CompileStatus::SetAutoCompileEnabled(!CompileStatus::IsAutoCompileEnabled());
+												  }};
+				autoCompile.checked = CompileStatus::IsAutoCompileEnabled();
+				items.push_back(std::move(autoCompile));
 
-			str editorCommand = moduleHost ? moduleHost->GetExternalEditorCommand() : str{};
-			str editorName = editorCommand.empty() ? ScriptProjectOps::DetectExternalEditor().name : str{};
-			items.push_back({editorName.empty() ? str("Open in External Editor") : "Open in " + editorName, "", true, true, [projectPath, editorCommand]() {
-								 ScriptProjectOps::OpenInExternalEditor(projectPath, editorCommand, {}, 0, 0);
-							 }});
-			items.push_back({"Reveal Source Folder", "", true, false, [projectPath]() {
-								 AssetBrowserOps::RevealInExplorer(Path("project://Source"));
-							 }});
-			items.push_back({"Regenerate Project Files", "", true, false, [projectPath]() {
-								 ScriptProjectOps::ScaffoldOptions options;
-								 options.sdkRoot = ScriptProjectOps::GetSDKRoot();
-								 options.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
-								 if (const PackageHost* packages = PackageHost::GetActive()) {
-									 options.enabledPackages = packages->GetGamePackageNames();
-								 }
-								 ScriptProjectOps::ScaffoldResult result;
-								 ScriptProjectOps::RegenerateProjectFiles(projectPath, options, result);
-							 }});
-			items.push_back({"Toolchain...", "", true, true, [contextPtr]() {
+				const str editorCommand = moduleHost ? moduleHost->GetExternalEditorCommand() : str{};
+				const str editorName = editorCommand.empty() ? ScriptProjectOps::DetectExternalEditor().name : str{};
+				items.push_back({editorName.empty() ? str("Open in External Editor") : "Open in " + editorName, "", true, true, [projectPath, editorCommand]() {
+									 ScriptProjectOps::OpenInExternalEditor(projectPath, editorCommand, {}, 0, 0);
+								 }});
+				if (hasCpp) {
+					items.push_back({"Show Source Folder", "", true, false, []() { AssetBrowserOps::RevealInExplorer(Path("project://Source")); }});
+				}
+				items.push_back({"Regenerate Project Files", "", true, false, []() { CompileStatus::RegenerateProjectFiles(); }});
+			}
+
+			bool separate = !items.empty();
+			if (!hasCpp) {
+				items.push_back({"Create C++ Module...", "", !projectPath.empty(), separate, [contextPtr]() {
+									 ScriptFlows::OpenCreateModulePopup(*contextPtr);
+								 }});
+				separate = false;
+			}
+			items.push_back({"Toolchain...", "", true, separate, [contextPtr]() {
 								 ScriptFlows::OpenToolchainPopup(*contextPtr);
 							 }});
 		};
-		menus.push_back(std::move(scriptsMenu));
+		menus.push_back(std::move(scriptingMenu));
 
 		UI::Widgets::MenuBarItemDesc windowMenu;
 		windowMenu.label = "Window";
@@ -412,13 +403,8 @@ namespace Shalltear {
 		compileGap.margin = {12.0f, 0.0f, 0.0f, 0.0f};
 		context.SetStyle(compileParts.button, compileGap);
 
-		_reloadButtonFace = addCaptionButton(EditorIcons::Glyph::Reload, "Reload", "Reload Module", ModuleRest(), false,
-											 [moduleHost]() {
-												 CompileStatus::RequestReload();
-												 if ((!moduleHost || !moduleHost->HasModuleBinaryPath()) && CompileStatus::GetSourceCount() <= 1) {
-													 SLT_LOG_INFO("Editor", "this project has no C++ module. Scripts > Create C++ Module...");
-												 }
-											 })
+		_reloadButtonFace = addCaptionButton(EditorIcons::Glyph::Reload, "Reload", "Reload", ModuleRest(), false,
+											 []() { CompileStatus::RequestReload(); })
 								.face;
 
 		UI::Widgets::Separator(context, rightZone);
@@ -753,7 +739,7 @@ namespace Shalltear {
 										ToolbarTextPx(), ToolbarTextPx());
 			context.SetTooltip(ParentOf(context, _reloadButtonFace),
 							   now.reloadHeld ? "Reload Now (a compile finished while playing)"
-											  : "Reload Module");
+											  : "Reload");
 		}
 
 		if (context.IsAlive(_statusRight)) {

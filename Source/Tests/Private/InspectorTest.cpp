@@ -2,6 +2,7 @@
 
 #include "Shalltear/Editor/EditorIcons.h"
 
+#include "GameModuleHost.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -1674,6 +1675,18 @@ TEST_F(InspectorTest, AddComponentEmptyStateOutranksFilterWording) {
 
 namespace {
 
+	struct CppLanguage {
+		GameModuleHost host;
+
+		explicit CppLanguage(const std::filesystem::path& project) {
+			GameModuleHost::Config config;
+			config.projectPath = project.generic_string();
+			host.Initialize(config, nullptr);
+		}
+
+		~CppLanguage() { host.Terminate(); }
+	};
+
 	class ScriptedProjectFixture : public InspectorTest {
 	protected:
 		std::filesystem::path _projectRoot;
@@ -1771,6 +1784,7 @@ TEST_F(ScriptedProjectFixture, ScaffoldedProjectIsRecognizedByScriptingSurfaces)
 
 	EXPECT_EQ(ProjectOps::GetMountedProjectPath(), projectPath);
 	EXPECT_TRUE(ScriptProjectOps::HasScriptProject(ProjectOps::GetMountedProjectPath()));
+	const CppLanguage cpp{_projectRoot};
 
 	MockFontSystem fonts;
 	UI::ContextDesc desc;
@@ -1794,6 +1808,7 @@ TEST_F(ScriptedProjectFixture, CreateRowRuledOff) {
 	options.includeMachineScopedFiles = false;
 	ScriptProjectOps::ScaffoldResult scaffolded;
 	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(_projectRoot.generic_string(), options, scaffolded));
+	const CppLanguage cpp{_projectRoot};
 
 	MockFontSystem fonts;
 	UI::ContextDesc desc;
@@ -1838,6 +1853,7 @@ TEST_F(ScriptedProjectFixture, NewComponentDialogFocused) {
 	options.includeMachineScopedFiles = false;
 	ScriptProjectOps::ScaffoldResult scaffolded;
 	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(_projectRoot.generic_string(), options, scaffolded));
+	const CppLanguage cpp{_projectRoot};
 
 	MockFontSystem fonts;
 	UI::ContextDesc desc;
@@ -5288,6 +5304,44 @@ TEST(ComponentMenuTest, ModuleSweepRestoresOverrides) {
 	EXPECT_EQ(ComponentMenu::CategoryFor(Camera::GetReflectType()), "Rendering");
 	ComponentMenu::UnregisterOwnedBy(&moduleB);
 	EXPECT_EQ(ComponentMenu::CategoryFor(Light::GetReflectType()), "Rendering");
+}
+
+TEST(ComponentMenuTest, NewComponentLanguagesSweptByOwner) {
+	int native = 0;
+	int managed = 0;
+	Vector<str> opened{GetMemoryResource(MemTag::Editor)};
+	const auto record = [&opened](std::string_view tag) {
+		return [&opened, tag = str(tag)](UI::Context&, const Path& folder) { opened.push_back(tag + " " + folder.ToString()); };
+	};
+	EXPECT_TRUE(ComponentMenu::RegisterNewComponent("C++", record("cpp"), &native));
+	EXPECT_TRUE(ComponentMenu::RegisterNewComponent("C#", record("cs"), &managed));
+	EXPECT_FALSE(ComponentMenu::RegisterNewComponent("C#", record("again"), &native));
+	EXPECT_FALSE(ComponentMenu::RegisterNewComponent("Lua", record("lua"), nullptr));
+	EXPECT_FALSE(ComponentMenu::RegisterNewComponent("", record("none"), &native));
+
+	Vector<str> languages{GetMemoryResource(MemTag::Editor)};
+	ComponentMenu::GetNewComponentLanguages(languages);
+	ASSERT_EQ(languages.size(), 2u);
+	EXPECT_EQ(languages[0], "C#");
+	EXPECT_EQ(languages[1], "C++");
+
+	MockFontSystem fonts;
+	UI::Context context(UI::ContextDesc{}, &fonts);
+	EXPECT_TRUE(ComponentMenu::OpenNewComponent("C#", context, Path("project://Assets/Gameplay")));
+	EXPECT_TRUE(ComponentMenu::OpenNewComponent("C++", context, {}));
+	EXPECT_FALSE(ComponentMenu::OpenNewComponent("Lua", context, {}));
+	ASSERT_EQ(opened.size(), 2u);
+	EXPECT_EQ(opened[0], "cs project://Assets/Gameplay");
+	EXPECT_EQ(opened[1], "cpp ");
+
+	EXPECT_EQ(ComponentMenu::UnregisterOwnedBy(&managed), 1u);
+	ComponentMenu::GetNewComponentLanguages(languages);
+	ASSERT_EQ(languages.size(), 1u);
+	EXPECT_EQ(languages[0], "C++");
+	EXPECT_FALSE(ComponentMenu::OpenNewComponent("C#", context, {}));
+	EXPECT_EQ(ComponentMenu::UnregisterOwnedBy(&native), 1u);
+	ComponentMenu::GetNewComponentLanguages(languages);
+	EXPECT_TRUE(languages.empty());
 }
 
 TEST_F(InspectorTest, AddComponentNestsGroupedTypes) {

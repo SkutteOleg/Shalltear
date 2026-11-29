@@ -22,6 +22,7 @@
 
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/CompileStatus.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/EditorFonts.h"
 #include "Shalltear/Editor/EditorIcons.h"
@@ -128,6 +129,7 @@ namespace {
 
 		void TearDown() override {
 			CompileStatus::UnregisterOwnedBy(this);
+			ComponentMenu::UnregisterOwnedBy(this);
 			_shell.Terminate();
 			PanelManager::Terminate();
 			EditorSelection::Terminate();
@@ -182,10 +184,21 @@ namespace {
 		CompileStatus::SourceState state;
 		u32 compiles = 0;
 		u32 reloads = 0;
+		u32 recompiles = 0;
+		u32 regenerations = 0;
 
 		static CompileStatus::SourceState Read(void* user) { return static_cast<FakeSource*>(user)->state; }
 		static void Compile(void* user) { ++static_cast<FakeSource*>(user)->compiles; }
 		static void Reload(void* user) { ++static_cast<FakeSource*>(user)->reloads; }
+		static void Recompile(void* user) { ++static_cast<FakeSource*>(user)->recompiles; }
+		static void Regenerate(void* user) { ++static_cast<FakeSource*>(user)->regenerations; }
+
+		CompileStatus::SourceDesc Describe(std::string_view name) {
+			CompileStatus::SourceDesc desc{str(name), &Read, &Compile, &Reload, nullptr, this};
+			desc.recompile = &Recompile;
+			desc.regenerateProjectFiles = &Regenerate;
+			return desc;
+		}
 	};
 
 	u32 Logged(const DeviceLossTest::LogSink& sink, const char* text) {
@@ -397,15 +410,17 @@ TEST_F(EditorShellTest, CompileControlsReachEverySource) {
 	LogManager::AddSink(sink);
 	FakeSource native;
 	FakeSource scripts;
-	CompileStatus::RegisterSource({"C++", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &native}, this);
 	const UI::ElementHandle compile = context.MakeHandle(context.GetElement(FindWearing(context, context.GetRoot(), EditorIcons::Glyph::Compile))->parent);
 	const UI::ElementHandle reload = context.MakeHandle(context.GetElement(FindWearing(context, context.GetRoot(), EditorIcons::Glyph::Reload))->parent);
 	ASSERT_TRUE(context.IsAlive(compile));
 	ASSERT_TRUE(context.IsAlive(reload));
 
 	UITest::ClickElement(context, reload);
+	EXPECT_EQ(Logged(*sink, "this project has no scripting language"), 1u);
+	CompileStatus::RegisterSource({"C++", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &native}, this);
+	UITest::ClickElement(context, reload);
 	EXPECT_EQ(native.reloads, 1u);
-	EXPECT_EQ(Logged(*sink, "this project has no C++ module"), 1u);
+	EXPECT_EQ(Logged(*sink, "this project has no scripting language"), 1u);
 
 	CompileStatus::RegisterSource({"C#", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &scripts}, this);
 	native.state.compile = CompileState::Succeeded;
@@ -425,14 +440,14 @@ TEST_F(EditorShellTest, CompileControlsReachEverySource) {
 	EXPECT_EQ(native.compiles, 1u);
 	EXPECT_EQ(scripts.compiles, 0u);
 
-	EXPECT_EQ(TooltipOf(reload), "Reload Module");
+	EXPECT_EQ(TooltipOf(reload), "Reload");
 	scripts.state.reloadHeld = true;
 	Frame();
 	EXPECT_EQ(TooltipOf(reload), "Reload Now (a compile finished while playing)");
 	UITest::ClickElement(context, reload);
 	EXPECT_EQ(native.reloads, 2u);
 	EXPECT_EQ(scripts.reloads, 1u);
-	EXPECT_EQ(Logged(*sink, "this project has no C++ module"), 1u);
+	EXPECT_EQ(Logged(*sink, "this project has no scripting language"), 1u);
 	LogManager::RemoveSink(sink);
 }
 
@@ -474,10 +489,10 @@ TEST_F(EditorShellTest, MenusShowContributedItems) {
 	EditorMenus::MenuItemDesc item;
 	item.label = "Compile Scripts";
 	item.onSelect = [&selected, &context](UI::Context& given) { selected += &given == &context ? 1u : 100u; };
-	ASSERT_TRUE(EditorMenus::Register("Scripts", std::move(item), this));
+	ASSERT_TRUE(EditorMenus::Register("Scripting", std::move(item), this));
 
 	auto openScriptsMenu = [&]() -> UI::ElementHandle {
-		UI::ElementHandle bar = UITest::FindByText(context, context.GetRoot(), "Scripts");
+		UI::ElementHandle bar = UITest::FindByText(context, context.GetRoot(), "Scripting");
 		EXPECT_TRUE(bar.IsValid());
 		UITest::ClickElement(context, bar);
 		Frame();
@@ -509,10 +524,13 @@ namespace {
 		std::filesystem::path root = std::filesystem::temp_directory_path() / ("shalltear_shell_code_" + std::to_string(Time::GetTicks()));
 		bool mounted = false;
 
-		CodeProject() {
-			std::filesystem::create_directories(root / "Source");
+		explicit CodeProject(bool withCpp = true) {
+			std::filesystem::create_directories(root / "Assets");
 			std::ofstream(root / "Project.ini", std::ios::binary) << "[Project]\nname = ShellCode\n";
-			std::ofstream(root / "CMakeLists.txt", std::ios::binary) << "project(ShellCode)\n";
+			if (withCpp) {
+				std::filesystem::create_directories(root / "Source");
+				std::ofstream(root / "CMakeLists.txt", std::ios::binary) << "project(ShellCode)\n";
+			}
 			mounted = ProjectOps::MountProject(root.generic_string());
 		}
 
@@ -535,7 +553,7 @@ TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
 	CompileStatus::RegisterSource({"C#", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &scripts}, this);
 
 	const auto choose = [&](std::string_view label) {
-		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripts"));
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripting"));
 		Frame();
 		ASSERT_EQ(context.GetOpenPopupCount(), 1u);
 		const UI::ElementHandle row = RowNamed(context, context.GetOpenPopup(0), label);
@@ -546,7 +564,7 @@ TEST_F(EditorShellTest, MenuCompileReloadReachEverySource) {
 	choose("Compile");
 	EXPECT_EQ(native.compiles, 1u);
 	EXPECT_EQ(scripts.compiles, 1u);
-	choose("Reload Module");
+	choose("Reload");
 	EXPECT_EQ(native.reloads, 1u);
 	EXPECT_EQ(scripts.reloads, 1u);
 	EXPECT_EQ(context.GetOpenPopupCount(), 0u);
@@ -557,25 +575,109 @@ TEST_F(EditorShellTest, AutoCompileToggleSaved) {
 	const ScopedSettingsStore store{std::filesystem::temp_directory_path() / ("shalltear_shell_settings_" + std::to_string(Time::GetTicks()))};
 	const CodeProject project;
 	ASSERT_TRUE(project.mounted);
+	FakeSource native;
+	CompileStatus::RegisterSource({"C++", &FakeSource::Read, &FakeSource::Compile, &FakeSource::Reload, nullptr, &native}, this);
 
-	const auto openScriptsMenu = [&]() {
-		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripts"));
+	const auto autoCompileRow = [&]() {
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripting"));
 		Frame();
-		return context.GetOpenPopupCount() == 1 ? context.GetOpenPopup(0) : UI::ElementHandle{};
+		return context.GetOpenPopupCount() == 1 ? RowNamed(context, context.GetOpenPopup(0), "Auto Compile") : UI::ElementHandle{};
 	};
-	const UI::ElementHandle row = RowNamed(context, openScriptsMenu(), "[x] Auto-compile on save");
+	const auto ticked = [&](UI::ElementHandle row) { return UITest::FindByClass(context, row, StringHash("slt-check-mark"), 0).IsValid(); };
+	UI::ElementHandle row = autoCompileRow();
 	ASSERT_TRUE(row.IsValid());
+	EXPECT_TRUE(ticked(row));
 	UITest::ClickElement(context, row);
 	Frame();
 
 	Config saved;
 	ASSERT_TRUE(saved.Load(store.GetPaths().user));
 	EXPECT_FALSE(saved.GetBool("Editor/Scripting", "autoCompile", true));
-	const UI::ElementHandle menu = openScriptsMenu();
-	EXPECT_TRUE(RowNamed(context, menu, "[ ] Auto-compile on save").IsValid());
-	EXPECT_FALSE(RowNamed(context, menu, "[x] Auto-compile on save").IsValid());
+	row = autoCompileRow();
+	ASSERT_TRUE(row.IsValid());
+	EXPECT_FALSE(ticked(row));
 	context.CloseAllPopups();
 	Frame();
+}
+
+namespace {
+
+	Vector<str> RowLabels(UI::Context& context, UI::ElementHandle popup) {
+		Vector<str> labels{GetMemoryResource(MemTag::Editor)};
+		const UI::Element* element = context.GetElement(popup);
+		for (u32 child = element ? element->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			const UI::ElementHandle handle = context.MakeHandle(child);
+			if (context.HasClass(handle, StringHash("slt-menu-item"))) {
+				const UI::Element* gutter = context.GetElement(context.MakeHandle(context.GetElement(handle)->firstChild));
+				labels.push_back(str(context.GetTextString(context.MakeHandle(gutter->nextSibling))));
+			}
+			child = context.GetElement(handle)->nextSibling;
+		}
+		return labels;
+	}
+
+} // anonymous namespace
+
+TEST_F(EditorShellTest, ScriptingMenuListsEveryLanguage) {
+	UI::Context& context = Context();
+	FakeSource native;
+	FakeSource scripts;
+	Vector<str> opened{GetMemoryResource(MemTag::Editor)};
+	const auto open = [&](UI::ElementHandle popup, std::string_view label) {
+		const UI::ElementHandle row = RowNamed(context, popup, label);
+		ASSERT_TRUE(row.IsValid()) << label;
+		UITest::ClickElement(context, row);
+		Frame();
+	};
+	const auto menu = [&]() {
+		UITest::ClickElement(context, UITest::FindByText(context, context.GetRoot(), "Scripting"));
+		Frame();
+		return context.GetOpenPopupCount() == 1 ? context.GetOpenPopup(0) : UI::ElementHandle{};
+	};
+	CompileStatus::RegisterSource(scripts.Describe("C#"), this);
+	ASSERT_TRUE(ComponentMenu::RegisterNewComponent("C#", [&opened](UI::Context&, const Path& folder) { opened.push_back("C#" + folder.ToString()); }, this));
+
+	{
+		const CodeProject scriptsOnly{false};
+		ASSERT_TRUE(scriptsOnly.mounted);
+		const Vector<str> labels = RowLabels(context, menu());
+		ASSERT_EQ(labels.size(), 9u);
+		EXPECT_EQ(labels[0], "New C# Component...");
+		EXPECT_EQ(labels[1], "Compile");
+		EXPECT_EQ(labels[4], "Auto Compile");
+		EXPECT_TRUE(labels[5].starts_with("Open in ")) << labels[5];
+		EXPECT_EQ(labels[6], "Regenerate Project Files");
+		EXPECT_EQ(labels[7], "Create C++ Module...");
+		EXPECT_EQ(labels[8], "Toolchain...");
+		context.CloseAllPopups();
+		Frame();
+	}
+
+	const CodeProject project;
+	ASSERT_TRUE(project.mounted);
+	CompileStatus::RegisterSource(native.Describe("C++"), this);
+	ASSERT_TRUE(ComponentMenu::RegisterNewComponent("C++", [&opened](UI::Context&, const Path& folder) { opened.push_back("C++" + folder.ToString()); }, this));
+	const Vector<str> labels = RowLabels(context, menu());
+	const str expected[] = {"New C# Component...", "New C++ Component...", "Compile", "Recompile", "Reload", "Auto Compile", "", "Show Source Folder", "Regenerate Project Files", "Toolchain..."};
+	ASSERT_EQ(labels.size(), std::size(expected));
+	for (size_t index = 0; index < labels.size(); ++index) {
+		EXPECT_TRUE(expected[index].empty() ? labels[index].starts_with("Open in ") : labels[index] == expected[index]) << index << " " << labels[index];
+	}
+	context.CloseAllPopups();
+	Frame();
+
+	open(menu(), "Recompile");
+	EXPECT_EQ(native.recompiles, 1u);
+	EXPECT_EQ(scripts.recompiles, 1u);
+	open(menu(), "Regenerate Project Files");
+	EXPECT_EQ(native.regenerations, 1u);
+	EXPECT_EQ(scripts.regenerations, 1u);
+	open(menu(), "New C# Component...");
+	open(menu(), "New C++ Component...");
+	ASSERT_EQ(opened.size(), 2u);
+	EXPECT_EQ(opened[0], "C#");
+	EXPECT_EQ(opened[1], "C++");
+	EXPECT_EQ(native.compiles + scripts.compiles, 0u);
 }
 
 TEST_F(EditorShellTest, WindowMenuRecyclesPanel) {

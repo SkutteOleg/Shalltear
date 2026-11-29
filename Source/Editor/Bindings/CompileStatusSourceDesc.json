@@ -90,6 +90,34 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "u64" }],
 			"csharp": { "member": "User", "kind": "setter" }
+		},
+		{
+			"id": "GetRecompile",
+			"cpp": "Slots::Bits(self->recompile)",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "Recompile", "kind": "getter" }
+		},
+		{
+			"id": "SetRecompile",
+			"cpp": "self->recompile = Slots::FromBits<void (*)(void *)>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u64" }],
+			"csharp": { "member": "Recompile", "kind": "setter" }
+		},
+		{
+			"id": "GetRegenerateProjectFiles",
+			"cpp": "Slots::Bits(self->regenerateProjectFiles)",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "RegenerateProjectFiles", "kind": "getter" }
+		},
+		{
+			"id": "SetRegenerateProjectFiles",
+			"cpp": "self->regenerateProjectFiles = Slots::FromBits<void (*)(void *)>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u64" }],
+			"csharp": { "member": "RegenerateProjectFiles", "kind": "setter" }
 		}
 	]
 }

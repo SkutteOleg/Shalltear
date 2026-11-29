@@ -38,6 +38,34 @@
 			"returns": "string",
 			"params": [{ "name": "componentType", "type": "TypeInfo", "optional": true }],
 			"csharp": { "member": "CategoryFor", "kind": "method" }
+		},
+		{
+			"id": "RegisterNewComponent",
+			"cpp": "::Shalltear::ComponentMenu::RegisterNewComponent(language, open, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "language", "type": "string" },
+				{ "name": "open", "type": "fn<void;UIContext;string>", "optional": true, "cpp": "std::function<void (Shalltear::UI::Context &, const Shalltear::Path &)>" }
+			],
+			"csharp": { "member": "RegisterNewComponent", "kind": "method" }
+		},
+		{
+			"id": "GetNewComponentLanguages",
+			"cpp": "::Shalltear::ComponentMenu::GetNewComponentLanguages(outValue)",
+			"returns": "void",
+			"params": [{ "name": "outValue", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }],
+			"csharp": { "member": "GetNewComponentLanguages", "kind": "method" }
+		},
+		{
+			"id": "OpenNewComponent",
+			"cpp": "::Shalltear::ComponentMenu::OpenNewComponent(language, *context, ::Shalltear::Path(str(folder)))",
+			"returns": "bool",
+			"params": [
+				{ "name": "language", "type": "string" },
+				{ "name": "context", "type": "UIContext" },
+				{ "name": "folder", "type": "string" }
+			],
+			"csharp": { "member": "OpenNewComponent", "kind": "method" }
 		}
 	]
 }

@@ -158,6 +158,17 @@ public static unsafe partial class CompileStatus {
 		}
 	}
 
+	public static void RequestRecompile() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("CompileStatus.RequestRecompile");
+		}
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.compileStatusRequestRecompile(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "CompileStatus.RequestRecompile");
+		}
+	}
+
 	public static void RequestReload() {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("CompileStatus.RequestReload");
@@ -166,6 +177,17 @@ public static unsafe partial class CompileStatus {
 		int status = EditorBindings.table.compileStatusRequestReload(slots, slots);
 		if (status != Bridge.OK) {
 			throw Bridge.Failure(status, "CompileStatus.RequestReload");
+		}
+	}
+
+	public static void RegenerateProjectFiles() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("CompileStatus.RegenerateProjectFiles");
+		}
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.compileStatusRegenerateProjectFiles(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "CompileStatus.RegenerateProjectFiles");
 		}
 	}
 

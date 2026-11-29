@@ -62,4 +62,61 @@ public static unsafe partial class ComponentMenu {
 		}
 		return SlotValues.Text(slots + 1);
 	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool RegisterNewComponent(string language, Action<UIContext, string>? open) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ComponentMenu.RegisterNewComponent");
+		}
+		using UTF8Scratch languageText = new(language, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = (ulong)languageText.Text.ptr;
+		slots[1] = (ulong)languageText.Text.length;
+		slots[2] = SlotCallbacks.Keep(open is null ? null : RegisterNewComponentOpenCallback(open));
+		int status = EditorBindings.table.componentMenuRegisterNewComponent(slots, slots + 3);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[2]);
+			throw Bridge.Failure(status, "ComponentMenu.RegisterNewComponent");
+		}
+		return slots[3] != 0;
+	}
+
+	static SlotCallback RegisterNewComponentOpenCallback(Action<UIContext, string> handler) {
+		return (slots, results) => {
+			handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new UIContext(pointer, owned), null)!, SlotValues.Text(slots + 1));
+		};
+	}
+
+	public static void GetNewComponentLanguages(out string[] outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ComponentMenu.GetNewComponentLanguages");
+		}
+		ulong* slots = stackalloc ulong[2];
+		int status = EditorBindings.table.componentMenuGetNewComponentLanguages(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ComponentMenu.GetNewComponentLanguages");
+		}
+		outValue = SlotValues.Texts(slots);
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool OpenNewComponent(string language, UIContext context, string folder) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ComponentMenu.OpenNewComponent");
+		}
+		using UTF8Scratch languageText = new(language, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ArgumentNullException.ThrowIfNull(context);
+		using UTF8Scratch folderText = new(folder, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = (ulong)languageText.Text.ptr;
+		slots[1] = (ulong)languageText.Text.length;
+		slots[2] = context.Pointer;
+		slots[3] = (ulong)folderText.Text.ptr;
+		slots[4] = (ulong)folderText.Text.length;
+		int status = EditorBindings.table.componentMenuOpenNewComponent(slots, slots + 5);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ComponentMenu.OpenNewComponent");
+		}
+		return slots[5] != 0;
+	}
 }

@@ -10,6 +10,8 @@ namespace {
 		CompileStatus::SourceState state;
 		u32 compiles = 0;
 		u32 reloads = 0;
+		u32 recompiles = 0;
+		u32 regenerations = 0;
 	};
 
 	CompileStatus::SourceState ReadState(void* user) {
@@ -22,6 +24,14 @@ namespace {
 
 	void Reload(void* user) {
 		++static_cast<FakeSource*>(user)->reloads;
+	}
+
+	void Recompile(void* user) {
+		++static_cast<FakeSource*>(user)->recompiles;
+	}
+
+	void Regenerate(void* user) {
+		++static_cast<FakeSource*>(user)->regenerations;
 	}
 
 	str Heading(void*) {
@@ -124,6 +134,34 @@ TEST_F(CompileStatusTest, RequestsReachEverySource) {
 	EXPECT_EQ(_native.reloads, 1u);
 	EXPECT_EQ(_managed.reloads, 1u);
 	EXPECT_EQ(silent.compiles + silent.reloads, 0u);
+}
+
+TEST_F(CompileStatusTest, RecompileRegenerateReachEverySource) {
+	CompileStatus::SourceDesc native{"C++", &ReadState, &Compile, &Reload, nullptr, &_native};
+	native.recompile = &Recompile;
+	native.regenerateProjectFiles = &Regenerate;
+	CompileStatus::RegisterSource(native, &_firstOwner);
+	CompileStatus::SourceDesc managed{"C#", &ReadState, &Compile, &Reload, &Heading, &_managed};
+	managed.recompile = &Recompile;
+	managed.regenerateProjectFiles = &Regenerate;
+	CompileStatus::RegisterSource(managed, &_secondOwner);
+	FakeSource silent;
+	CompileStatus::RegisterSource({"Baked", &ReadState, &Compile, nullptr, nullptr, &silent}, &_secondOwner);
+
+	CompileStatus::RequestRecompile();
+	EXPECT_EQ(_native.recompiles, 1u);
+	EXPECT_EQ(_managed.recompiles, 1u);
+	EXPECT_EQ(_native.compiles + _managed.compiles + silent.compiles, 0u);
+
+	_managed.state.compile = CompileState::Compiling;
+	CompileStatus::RequestRecompile();
+	EXPECT_EQ(_native.recompiles, 2u);
+	EXPECT_EQ(_managed.recompiles, 1u);
+
+	CompileStatus::RegenerateProjectFiles();
+	EXPECT_EQ(_native.regenerations, 1u);
+	EXPECT_EQ(_managed.regenerations, 1u);
+	EXPECT_EQ(silent.recompiles + silent.regenerations, 0u);
 }
 
 TEST_F(CompileStatusTest, OwnerSweepRemovesItsSources) {

@@ -10,6 +10,7 @@
 
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/CompileService.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorExtensions.h"
 #include "Shalltear/Editor/PackageOps.h"
@@ -17,6 +18,7 @@
 #include "Shalltear/Editor/TypeNameOps.h"
 
 #include "EditorConfig.h"
+#include "ScriptFlows.h"
 
 #include <filesystem>
 #include <fstream>
@@ -83,12 +85,14 @@ namespace Shalltear {
 		_gamePackages = config.gamePackages;
 		_compileService = compileService;
 		_active = !_projectPath.empty() || !config.modulePath.empty();
-		CompileStatus::RegisterSource({"C++", &ReadSourceState, &CompileSource, &ReloadSource, &ReadSourceHeading, this}, this);
+		if (ScriptProjectOps::HasScriptProject(_projectPath) || !config.modulePath.empty()) {
+			RegisterLanguage();
+		}
 
 		ArmSourceWatcher();
 
 		if (config.modulePath.empty()) {
-			SLT_LOG_INFO("Editor", "no C++ module in this project. Scripts > Create C++ Module... adds one");
+			SLT_LOG_INFO("Editor", "no C++ module in this project. Scripting > Create C++ Module... adds one");
 			return;
 		}
 
@@ -124,7 +128,7 @@ namespace Shalltear {
 			SLT_LOG_INFO("Editor", "this project's C++ hasn't been compiled yet. {}",
 						 _pendingStartupCompile
 							 ? "Compiling it now. Your components appear in the editor when it finishes"
-							 : "Scripts > Compile (F7) builds it");
+							 : "Scripting > Compile (F7) builds it");
 		} else if (_pendingStartupCompile) {
 			SLT_LOG_INFO("Editor", "this project's C++ changed since it was last compiled. Compiling it now");
 		}
@@ -148,6 +152,21 @@ namespace Shalltear {
 		if (!_sourceWatcher) {
 			ArmSourceWatcher();
 		}
+		if (ScriptProjectOps::HasScriptProject(_projectPath)) {
+			RegisterLanguage();
+		}
+	}
+
+	void GameModuleHost::RegisterLanguage() {
+		if (_languageRegistered) {
+			return;
+		}
+		_languageRegistered = true;
+		CompileStatus::SourceDesc source{"C++", &ReadSourceState, &CompileSource, &ReloadSource, &ReadSourceHeading, this};
+		source.recompile = &RecompileSource;
+		source.regenerateProjectFiles = &RegenerateSource;
+		CompileStatus::RegisterSource(std::move(source), this);
+		ComponentMenu::RegisterNewComponent("C++", [](UI::Context& context, const Path&) { ScriptFlows::OpenCreateComponentPopup(context); }, this);
 	}
 
 	void GameModuleHost::ArmBinaryWatcher() {
@@ -209,14 +228,25 @@ namespace Shalltear {
 	}
 
 	void GameModuleHost::CompileSource(void* user) {
-		GameModuleHost& host = *static_cast<GameModuleHost*>(user);
-		if (ScriptProjectOps::HasScriptProject(host._projectPath) || CompileStatus::GetSourceCount() <= 1) {
-			host.RequestCompile();
-		}
+		static_cast<GameModuleHost*>(user)->RequestCompile();
+	}
+
+	void GameModuleHost::RecompileSource(void* user) {
+		static_cast<GameModuleHost*>(user)->RequestRecompile();
 	}
 
 	void GameModuleHost::ReloadSource(void* user) {
 		static_cast<GameModuleHost*>(user)->RequestReload();
+	}
+
+	void GameModuleHost::RegenerateSource(void* user) {
+		const GameModuleHost& host = *static_cast<GameModuleHost*>(user);
+		ScriptProjectOps::ScaffoldOptions options;
+		options.sdkRoot = ScriptProjectOps::GetSDKRoot();
+		options.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
+		options.enabledPackages = host._gamePackages;
+		ScriptProjectOps::ScaffoldResult result;
+		ScriptProjectOps::RegenerateProjectFiles(host._projectPath, options, result);
 	}
 
 	str GameModuleHost::ReadSourceHeading(void* user) {
@@ -226,6 +256,8 @@ namespace Shalltear {
 
 	void GameModuleHost::Terminate() {
 		CompileStatus::UnregisterOwnedBy(this);
+		ComponentMenu::UnregisterOwnedBy(this);
+		_languageRegistered = false;
 		ReleaseUnresolvedReports();
 		if (ModuleSystem::IsLoaded(_module)) {
 			EditorExtensions::Unload(GetModuleBase());

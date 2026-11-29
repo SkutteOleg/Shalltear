@@ -258,6 +258,47 @@ TEST_F(CSharpAuthoringTest, AutoCompileOffWaitsForARequest) {
 	SettingsPresentation::UnregisterOwnedBy(&_authoringOwner);
 }
 
+TEST_F(CSharpAuthoringTest, RecompileStartsFromScratch) {
+	if (!Prepare(false)) {
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	Put("Assets/Scripts/Spinner.cs", AUTHORED_SCRIPT);
+	const CSharpCompile& compile = _editor->getAuthoringCompile();
+	CompileStatus::RequestCompile();
+	ASSERT_TRUE(PumpUntil(2, 180.0));
+	ASSERT_EQ(compile.GetState(), CompileState::Succeeded) << _log.Delivered().Joined();
+	const u32 restores = compile.GetRestoreCount();
+	const u32 compiles = compile.GetCompileCount();
+
+	CompileStatus::RequestCompile();
+	ASSERT_TRUE(PumpUntil(restores + compiles + 1, 180.0));
+	EXPECT_EQ(compile.GetRestoreCount(), restores);
+	const fs::file_time_type unchanged = fs::last_write_time(Output());
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+	CompileStatus::RequestRecompile();
+	ASSERT_TRUE(PumpUntil(restores + compiles + 3, 180.0));
+	EXPECT_EQ(compile.GetState(), CompileState::Succeeded) << _log.Delivered().Joined();
+	EXPECT_EQ(compile.GetRestoreCount(), restores + 1);
+	EXPECT_EQ(compile.GetCompileCount(), compiles + 2);
+	EXPECT_NE(fs::last_write_time(Output()), unchanged);
+}
+
+TEST_F(CSharpAuthoringTest, RegenerateWritesMissingProjectFiles) {
+	if (!Prepare(false)) {
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	const fs::path project = _project / "Space_Game.Scripts.csproj";
+	ASSERT_TRUE(fs::is_regular_file(project));
+	CompileStatus::RegenerateProjectFiles();
+	EXPECT_EQ(_log.Delivered().Count("C# project files are already up to date"), 1u) << _log.Delivered().Joined();
+
+	fs::remove(project);
+	CompileStatus::RegenerateProjectFiles();
+	EXPECT_TRUE(fs::is_regular_file(project));
+	EXPECT_EQ(_log.Delivered().Count("regenerated 1 C# project file(s): Space_Game.Scripts.csproj"), 1u) << _log.Delivered().Joined();
+}
+
 TEST_F(CSharpAuthoringTest, OpenCompilesNothingWithAutoCompileOff) {
 	ScopedSettingsStore store{_root / "settings"};
 	_editor->declareSettings(&_authoringOwner);

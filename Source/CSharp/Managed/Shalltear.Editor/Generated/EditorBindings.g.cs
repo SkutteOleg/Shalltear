@@ -529,7 +529,9 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusGetSourceCount;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCombine;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRequestCompile;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRequestRecompile;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRequestReload;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusRegenerateProjectFiles;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusIsAutoCompileEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSetAutoCompileEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusCompileStatusSourceDescDelete;
@@ -550,6 +552,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescSetGetHeading;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescGetUser;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescSetUser;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescGetRecompile;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescSetRecompile;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescGetRegenerateProjectFiles;
+	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceDescSetRegenerateProjectFiles;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceStateGetCompile;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceStateSetCompile;
 	public delegate* unmanaged<ulong*, ulong*, int> compileStatusSourceStateGetErrors;
@@ -605,6 +611,9 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuRegister;
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuUnregisterOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuCategoryFor;
+	public delegate* unmanaged<ulong*, ulong*, int> componentMenuRegisterNewComponent;
+	public delegate* unmanaged<ulong*, ulong*, int> componentMenuGetNewComponentLanguages;
+	public delegate* unmanaged<ulong*, ulong*, int> componentMenuOpenNewComponent;
 	public delegate* unmanaged<ulong*, ulong*, int> componentRadiusGetComponent;
 	public delegate* unmanaged<ulong*, ulong*, int> componentRadiusSetComponent;
 	public delegate* unmanaged<ulong*, ulong*, int> componentRadiusGetHandle;
@@ -3398,7 +3407,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x77da6ab3ed85a908;
+	internal const ulong LAYOUT_HASH = 0xfe0cec88d45ef4c4;
 
 	internal static SltEditorBindings table;
 

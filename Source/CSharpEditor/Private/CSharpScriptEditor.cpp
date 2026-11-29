@@ -1,7 +1,6 @@
 #include "CSharpScriptEditor.h"
 
 #include "CSharpAssemblies.h"
-#include "CSharpAuthoring.h"
 #include "CSharpScriptAsset.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -14,9 +13,9 @@
 #include "Shalltear/Editor/AssetBrowserOps.h"
 #include "Shalltear/Editor/AssetOpeners.h"
 #include "Shalltear/Editor/ComponentDrops.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorIcons.h"
-#include "Shalltear/Editor/EditorMenus.h"
 #include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/PropertyDrawers.h"
@@ -101,9 +100,10 @@ namespace Shalltear::CSharpEditor {
 			return created;
 		}
 
-		void AskNameThenCreate(UI::Context& context) {
-			EditorDialogs::OpenTextInput(context, "New C# Script", "NewScript", "Create", [](const str& name) {
-				CreateAndOpen(Path(AssetBrowserOps::GetDefaultCreateFolder().ToString() + "/Scripts"), name, CSharpScripts::Template::Component);
+		void AskNameThenCreate(UI::Context& context, const Path& folder) {
+			const Path destination = folder.ToString().empty() ? Path(AssetBrowserOps::GetDefaultCreateFolder().ToString() + "/Scripts") : folder;
+			EditorDialogs::OpenTextInput(context, "New C# Component", "NewComponent", "Create", [destination](const str& name) {
+				CreateAndOpen(destination, name, CSharpScripts::Template::Component);
 			});
 		}
 
@@ -122,23 +122,7 @@ namespace Shalltear::CSharpEditor {
 		EditorPreviews::AssetBadges::Register(assetType, EditorIcons::Glyph::AssetScript, ColorToken::AssetShader, owner);
 		EditorPreviews::AssetBadges::Register(CSharpAssemblyDefinition::GetReflectType()->name, EditorIcons::Glyph::PanelPackages, ColorToken::AssetShader, owner);
 		PropertyDrawers::RegisterAssetInspector(assetType, &DrawScriptInspector, owner);
-
-		EditorMenus::MenuItemDesc create;
-		create.label = "New C# Script...";
-		create.separatorBefore = true;
-		create.onSelect = &AskNameThenCreate;
-		EditorMenus::Register("Scripts", std::move(create), owner);
-
-		EditorMenus::MenuItemDesc compile;
-		compile.label = "Compile C#";
-		compile.isEnabled = []() { return CSharpAuthoring::IsActive() && !CSharpAuthoring::GetCompile().IsBusy(); };
-		compile.onSelect = [](UI::Context&) { CSharpAuthoring::RequestCompile(); };
-		EditorMenus::Register("Scripts", std::move(compile), owner);
-
-		EditorMenus::MenuItemDesc project;
-		project.label = "Open C# Project";
-		project.onSelect = [](UI::Context&) { AssetBrowserOps::OpenInExternalEditor({}); };
-		EditorMenus::Register("Scripts", std::move(project), owner);
+		ComponentMenu::RegisterNewComponent("C#", &AskNameThenCreate, owner);
 	}
 
 } // namespace Shalltear::CSharpEditor

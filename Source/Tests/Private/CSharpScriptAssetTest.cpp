@@ -20,6 +20,7 @@
 #include "Shalltear/Editor/AssetOpeners.h"
 #include "Shalltear/Editor/CompileStatus.h"
 #include "Shalltear/Editor/ComponentDrops.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/EditorDragData.h"
 #include "Shalltear/Editor/EditorExtensions.h"
@@ -332,20 +333,12 @@ TEST_F(CSharpScriptAssetTest, DropAddsTheMatchingComponent) {
 	EXPECT_EQ(object->GetComponentCount(), 0u);
 	EXPECT_EQ(_log.Delivered().CountAtLeast(LogLevel::Warn), 0u) << _log.Delivered().Joined();
 
-	UITest::MockFontSystem fonts;
-	UI::Context context(UI::ContextDesc{}, &fonts);
-	Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
-	EditorMenus::AppendContributed("Scripts", context, items);
-	ASSERT_EQ(items.size(), 3u);
-	EXPECT_EQ(items[1].label, "Compile C#");
-	EXPECT_TRUE(items[1].enabled);
+	EXPECT_EQ(CompileStatus::Combine().compile, CompileState::Succeeded);
 	CompileStatus::RequestCompile();
 	_editor->pumpAuthoring();
 	ASSERT_TRUE(_editor->getAuthoringCompile().IsBusy());
-	items.clear();
-	EditorMenus::AppendContributed("Scripts", context, items);
-	ASSERT_EQ(items.size(), 3u);
-	EXPECT_FALSE(items[1].enabled);
+	const CompileState shared = CompileStatus::Combine().compile;
+	EXPECT_TRUE(shared == CompileState::Configuring || shared == CompileState::Compiling);
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
 	while (std::chrono::steady_clock::now() < deadline && _editor->getAuthoringCompile().IsBusy()) {
 		_editor->pumpAuthoring();
@@ -528,16 +521,10 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 	UI::ContextDesc desc;
 	desc.sizePx = {800, 600};
 	UI::Context context(desc, &fonts);
-	Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
-	EditorMenus::AppendContributed("Scripts", context, items);
-	ASSERT_EQ(items.size(), 3u);
-	EXPECT_EQ(items[0].label, "New C# Script...");
-	EXPECT_TRUE(items[0].separatorBefore);
-	EXPECT_EQ(items[1].label, "Compile C#");
-	EXPECT_FALSE(items[1].enabled);
-	EXPECT_EQ(items[2].label, "Open C# Project");
-	EXPECT_TRUE(items[2].enabled);
-	items.clear();
+	Vector<str> languages{GetMemoryResource(MemTag::Editor)};
+	ComponentMenu::GetNewComponentLanguages(languages);
+	ASSERT_EQ(languages.size(), 1u);
+	EXPECT_EQ(languages[0], "C#");
 
 	const Guid made = AssetBrowserOps::RunCreateEntry("C# Script", Path("project://Assets/Scripts"), "Jumper");
 	ASSERT_TRUE(made.IsValid()) << _log.Delivered().Joined();
@@ -554,17 +541,20 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 	EXPECT_NE(Read("Assets/Scripts/Ledger.cs").find("public sealed class Ledger {"), str::npos);
 	EXPECT_EQ(Read("Assets/Scripts/Ledger.cs").find("Behavior"), str::npos);
 
-	EditorMenus::AppendContributed("Scripts", context, items);
-	ASSERT_EQ(items.size(), 3u);
-	items[0].onSelect();
-	context.Update();
-	ASSERT_EQ(context.GetOpenPopupCount(), 1u);
-	UI::ElementHandle accept = UITest::FindByText(context, context.GetOpenPopup(0), "Create");
-	ASSERT_TRUE(accept.IsValid());
-	UITest::ClickElement(context, accept);
-	EXPECT_NE(Read("Assets/Scripts/NewScript.cs").find("class NewScript : Behavior"), str::npos);
-	EXPECT_FALSE(fs::exists(_project / "Assets" / "NewScript.cs"));
-	items.clear();
+	const auto create = [&](const Path& folder) {
+		ASSERT_TRUE(ComponentMenu::OpenNewComponent("C#", context, folder));
+		context.Update();
+		ASSERT_EQ(context.GetOpenPopupCount(), 1u);
+		EXPECT_TRUE(UITest::FindByText(context, context.GetOpenPopup(0), "New C# Component").IsValid());
+		UI::ElementHandle accept = UITest::FindByText(context, context.GetOpenPopup(0), "Create");
+		ASSERT_TRUE(accept.IsValid());
+		UITest::ClickElement(context, accept);
+	};
+	create({});
+	EXPECT_NE(Read("Assets/Scripts/NewComponent.cs").find("class NewComponent : Behavior"), str::npos);
+	EXPECT_FALSE(fs::exists(_project / "Assets" / "NewComponent.cs"));
+	create(Path("project://Assets"));
+	EXPECT_NE(Read("Assets/NewComponent.cs").find("class NewComponent : Behavior"), str::npos);
 
 	EXPECT_GE(EditorExtensions::Unload(&_scriptOwner), 8u);
 	AssetBrowserOps::GetCreateMenuEntries(entries);
@@ -572,8 +562,8 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 		EXPECT_FALSE(entry.asksName) << entry.label;
 	}
 	EXPECT_FALSE(AssetOpeners::Has(".cs"));
-	EditorMenus::AppendContributed("Scripts", context, items);
-	EXPECT_TRUE(items.empty());
+	ComponentMenu::GetNewComponentLanguages(languages);
+	EXPECT_TRUE(languages.empty());
 	EXPECT_EQ(PropertyDrawers::FindAssetInspector(StringHash("CSharpScriptAsset")), nullptr);
 	EXPECT_FALSE(ComponentDrops::Accepts(Dragged(made)));
 	host.Terminate();

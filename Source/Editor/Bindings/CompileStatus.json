@@ -70,11 +70,25 @@
 			"csharp": { "member": "RequestCompile", "kind": "method" }
 		},
 		{
+			"id": "RequestRecompile",
+			"cpp": "::Shalltear::CompileStatus::RequestRecompile()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "RequestRecompile", "kind": "method" }
+		},
+		{
 			"id": "RequestReload",
 			"cpp": "::Shalltear::CompileStatus::RequestReload()",
 			"returns": "void",
 			"params": [],
 			"csharp": { "member": "RequestReload", "kind": "method" }
+		},
+		{
+			"id": "RegenerateProjectFiles",
+			"cpp": "::Shalltear::CompileStatus::RegenerateProjectFiles()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "RegenerateProjectFiles", "kind": "method" }
 		},
 		{
 			"id": "IsAutoCompileEnabled",

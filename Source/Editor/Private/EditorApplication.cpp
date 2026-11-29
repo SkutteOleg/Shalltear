@@ -1176,7 +1176,7 @@ namespace Shalltear {
 			CompileStatus::RequestCompile();
 		}
 		if (performed(Shortcut::RecompileModule)) {
-			_moduleHost.RequestRecompile();
+			CompileStatus::RequestRecompile();
 		}
 		if (performed(Shortcut::OpenBuildProfiles)) {
 			PanelManager::FocusPanelOfType(StringHash("BuildProfilesPanel"));

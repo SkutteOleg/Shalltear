@@ -100,6 +100,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t CompileStatusSourceDescGetRecompile(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CompileStatus::SourceDesc* const self = reinterpret_cast<::Shalltear::CompileStatus::SourceDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(Slots::Bits(self->recompile))));
+			});
+		}
+
+		int32_t CompileStatusSourceDescSetRecompile(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CompileStatus::SourceDesc* const self = reinterpret_cast<::Shalltear::CompileStatus::SourceDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const uint64_t value = static_cast<uint64_t>(arguments[1]);
+				self->recompile = Slots::FromBits<void (*)(void *)>(value);
+			});
+		}
+
+		int32_t CompileStatusSourceDescGetRegenerateProjectFiles(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CompileStatus::SourceDesc* const self = reinterpret_cast<::Shalltear::CompileStatus::SourceDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(Slots::Bits(self->regenerateProjectFiles))));
+			});
+		}
+
+		int32_t CompileStatusSourceDescSetRegenerateProjectFiles(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CompileStatus::SourceDesc* const self = reinterpret_cast<::Shalltear::CompileStatus::SourceDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const uint64_t value = static_cast<uint64_t>(arguments[1]);
+				self->regenerateProjectFiles = Slots::FromBits<void (*)(void *)>(value);
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillCompileStatusSourceDescBindings(SltEditorBindings& table) {
@@ -115,6 +145,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.compileStatusSourceDescSetGetHeading = &CompileStatusSourceDescSetGetHeading;
 		table.compileStatusSourceDescGetUser = &CompileStatusSourceDescGetUser;
 		table.compileStatusSourceDescSetUser = &CompileStatusSourceDescSetUser;
+		table.compileStatusSourceDescGetRecompile = &CompileStatusSourceDescGetRecompile;
+		table.compileStatusSourceDescSetRecompile = &CompileStatusSourceDescSetRecompile;
+		table.compileStatusSourceDescGetRegenerateProjectFiles = &CompileStatusSourceDescGetRegenerateProjectFiles;
+		table.compileStatusSourceDescSetRegenerateProjectFiles = &CompileStatusSourceDescSetRegenerateProjectFiles;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

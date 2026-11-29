@@ -60,6 +60,10 @@ namespace Shalltear {
 		static void CompileSource(void* user);
 		static void ReloadSource(void* user);
 		static str ReadSourceHeading(void* user);
+		static void RecompileSource(void* user);
+		static void RegenerateSource(void* user);
+
+		void RegisterLanguage();
 
 		void ReloadNow();
 		void ArmBinaryWatcher();
@@ -71,6 +75,7 @@ namespace Shalltear {
 		void ReleaseUnresolvedReports();
 
 		bool _active = false;
+		bool _languageRegistered = false;
 		ModuleHandle _module;
 		Path _modulePath;
 		str _modulePathString;

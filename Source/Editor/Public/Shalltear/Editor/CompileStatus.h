@@ -28,6 +28,8 @@ namespace Shalltear::CompileStatus {
 		ActionFn reload = nullptr;
 		HeadingFn getHeading = nullptr;
 		void* user = nullptr;
+		ActionFn recompile = nullptr;
+		ActionFn regenerateProjectFiles = nullptr;
 	};
 
 	SHALLTEAR_EDITOR_API void RegisterSource(SourceDesc desc, const void* owner);
@@ -55,7 +57,11 @@ namespace Shalltear::CompileStatus {
 
 	SHALLTEAR_EDITOR_API void RequestCompile();
 
+	SHALLTEAR_EDITOR_API void RequestRecompile();
+
 	SHALLTEAR_EDITOR_API void RequestReload();
+
+	SHALLTEAR_EDITOR_API void RegenerateProjectFiles();
 
 	SHALLTEAR_EDITOR_API bool IsAutoCompileEnabled();
 

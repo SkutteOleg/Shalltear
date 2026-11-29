@@ -109,15 +109,17 @@ namespace Shalltear::CSharpEditor {
 		return hash.Finish();
 	}
 
-	bool CSharpCompile::Request() {
+	bool CSharpCompile::Request(bool fromScratch) {
 		if (IsBusy()) {
 			_rerunQueued = true;
+			_rerunFromScratch = _rerunFromScratch || fromScratch;
 			return true;
 		}
 		if (_options.projectPath.empty() || _options.projectFile.empty() || _options.muxer.empty()) {
 			return false;
 		}
 		++_requestCount;
+		_fromScratch = fromScratch;
 		_previousWarnings.clear();
 		if (_state == CompileState::Succeeded) {
 			_previousWarnings = _diagnostics;
@@ -132,7 +134,7 @@ namespace Shalltear::CSharpEditor {
 
 		const fs::path root(_options.projectPath);
 		std::error_code ec;
-		if (!fs::is_regular_file(root / AssetsFile, ec) || ReadIfPresent(root / StampFile) != _pendingStamp) {
+		if (_fromScratch || !fs::is_regular_file(root / AssetsFile, ec) || ReadIfPresent(root / StampFile) != _pendingStamp) {
 			BeginRestore();
 		} else {
 			BeginBuild();
@@ -143,6 +145,7 @@ namespace Shalltear::CSharpEditor {
 	void CSharpCompile::Cancel() {
 		_child.Kill();
 		_rerunQueued = false;
+		_rerunFromScratch = false;
 		if (IsBusy()) {
 			PublishState(CompileState::Idle);
 		}
@@ -175,9 +178,9 @@ namespace Shalltear::CSharpEditor {
 		++_compileCount;
 		const char* configuration = _options.optimization == ScriptOptimization::Release ? "Release" : "Debug";
 		if (!StartChild(std::format("build {} -c {} -nologo -v q -clp:NoSummary -p:GenerateFullPaths=true -p:ShalltearBuildRoot={} "
-									"-p:ShalltearAOTAnalysis={} --no-restore",
+									"-p:ShalltearAOTAnalysis={} --no-restore{}",
 									QuoteCommandArgument(_options.buildFile.empty() ? _options.projectFile : _options.buildFile), configuration, BuildRoot,
-									_options.aotAnalysis))) {
+									_options.aotAnalysis, _fromScratch ? " --no-incremental" : ""))) {
 			Fail("compile");
 		}
 	}
@@ -185,8 +188,10 @@ namespace Shalltear::CSharpEditor {
 	void CSharpCompile::Pump() {
 		if (!IsBusy()) {
 			if (_rerunQueued) {
+				const bool fromScratch = _rerunFromScratch;
 				_rerunQueued = false;
-				Request();
+				_rerunFromScratch = false;
+				Request(fromScratch);
 			}
 			return;
 		}

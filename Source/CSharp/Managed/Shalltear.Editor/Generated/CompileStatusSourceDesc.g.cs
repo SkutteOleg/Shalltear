@@ -137,4 +137,46 @@ public unsafe partial class CompileStatusSourceDesc {
 			}
 		}
 	}
+
+	public ulong Recompile {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.compileStatusSourceDescGetRecompile(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatusSourceDesc.Recompile");
+			}
+			return (ulong)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)value;
+			int status = EditorBindings.table.compileStatusSourceDescSetRecompile(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatusSourceDesc.Recompile");
+			}
+		}
+	}
+
+	public ulong RegenerateProjectFiles {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.compileStatusSourceDescGetRegenerateProjectFiles(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatusSourceDesc.RegenerateProjectFiles");
+			}
+			return (ulong)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)value;
+			int status = EditorBindings.table.compileStatusSourceDescSetRegenerateProjectFiles(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CompileStatusSourceDesc.RegenerateProjectFiles");
+			}
+		}
+	}
 }

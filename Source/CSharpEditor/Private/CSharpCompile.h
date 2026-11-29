@@ -35,7 +35,7 @@ namespace Shalltear::CSharpEditor {
 
 		void Configure(CompileOptions options);
 
-		bool Request();
+		bool Request(bool fromScratch = false);
 
 		void Cancel();
 
@@ -71,6 +71,8 @@ namespace Shalltear::CSharpEditor {
 		ChildProcess _child;
 		CompileState _state = CompileState::Idle;
 		bool _rerunQueued = false;
+		bool _rerunFromScratch = false;
+		bool _fromScratch = false;
 		u32 _errorCount = 0;
 		u32 _warningCount = 0;
 		u32 _requestCount = 0;

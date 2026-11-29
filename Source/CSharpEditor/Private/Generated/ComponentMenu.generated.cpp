@@ -47,6 +47,48 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ComponentMenuRegisterNewComponent(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view language = Slots::View(arguments);
+				std::function<void (Shalltear::UI::Context &, const Shalltear::Path &)> open;
+				if (const auto openHold = Slots::HoldCallback(arguments[2])) {
+					open = [openHold](const auto& a0, const auto& a1) -> Slots::ResultOf<std::function<void (Shalltear::UI::Context &, const Shalltear::Path &)>> {
+						uint64_t callArguments[3]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::UI::Context>(a0);
+						Slots::Text(callArguments + 1, a1);
+						if (Slots::InvokeCallback(*openHold, callArguments, callResults) != SLT_OK) {
+							return;
+						}
+					};
+				}
+				results[0] = (::Shalltear::ComponentMenu::RegisterNewComponent(language, open, ScriptRuntime::GetScriptsOwner())) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ComponentMenuGetNewComponentLanguages([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::Vector<::Shalltear::str> outValue{};
+				::Shalltear::ComponentMenu::GetNewComponentLanguages(outValue);
+				Slots::KeepTexts(results, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ComponentMenuOpenNewComponent(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view language = Slots::View(arguments);
+				::Shalltear::UI::Context* const context = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[2]));
+				const std::string_view folder = Slots::View(arguments + 3);
+				results[0] = (::Shalltear::ComponentMenu::OpenNewComponent(language, *context, ::Shalltear::Path(str(folder)))) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillComponentMenuBindings(SltEditorBindings& table) {
@@ -54,6 +96,9 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.componentMenuRegister = &ComponentMenuRegister;
 		table.componentMenuUnregisterOwnedBy = &ComponentMenuUnregisterOwnedBy;
 		table.componentMenuCategoryFor = &ComponentMenuCategoryFor;
+		table.componentMenuRegisterNewComponent = &ComponentMenuRegisterNewComponent;
+		table.componentMenuGetNewComponentLanguages = &ComponentMenuGetNewComponentLanguages;
+		table.componentMenuOpenNewComponent = &ComponentMenuOpenNewComponent;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

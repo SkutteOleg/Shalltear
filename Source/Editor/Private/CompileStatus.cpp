@@ -1,5 +1,7 @@
 #include "Shalltear/Editor/CompileStatus.h"
 
+#include "Shalltear/Core/Log.h"
+
 #include "EditorConfig.h"
 
 #include <algorithm>
@@ -18,6 +20,10 @@ namespace Shalltear::CompileStatus {
 
 		bool IsBusy(CompileState state) {
 			return state == CompileState::Configuring || state == CompileState::Compiling;
+		}
+
+		void ExplainNoSources() {
+			SLT_LOG_INFO("Editor", "this project has no scripting language. Scripting > Create C++ Module...");
 		}
 
 		u32 Rank(CompileState state) {
@@ -76,6 +82,9 @@ namespace Shalltear::CompileStatus {
 	}
 
 	void RequestCompile() {
+		if (_sources.empty()) {
+			ExplainNoSources();
+		}
 		for (size_t index = 0; index < _sources.size(); ++index) {
 			const SourceDesc desc = _sources[index].desc;
 			if (desc.compile && !IsBusy(desc.getState(desc.user).compile)) {
@@ -84,11 +93,35 @@ namespace Shalltear::CompileStatus {
 		}
 	}
 
+	void RequestRecompile() {
+		if (_sources.empty()) {
+			ExplainNoSources();
+		}
+		for (size_t index = 0; index < _sources.size(); ++index) {
+			const SourceDesc desc = _sources[index].desc;
+			if (desc.recompile && !IsBusy(desc.getState(desc.user).compile)) {
+				desc.recompile(desc.user);
+			}
+		}
+	}
+
 	void RequestReload() {
+		if (_sources.empty()) {
+			ExplainNoSources();
+		}
 		for (size_t index = 0; index < _sources.size(); ++index) {
 			const SourceDesc desc = _sources[index].desc;
 			if (desc.reload) {
 				desc.reload(desc.user);
+			}
+		}
+	}
+
+	void RegenerateProjectFiles() {
+		for (size_t index = 0; index < _sources.size(); ++index) {
+			const SourceDesc desc = _sources[index].desc;
+			if (desc.regenerateProjectFiles) {
+				desc.regenerateProjectFiles(desc.user);
 			}
 		}
 	}
