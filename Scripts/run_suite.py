@@ -3,6 +3,7 @@
 """
 
 import argparse
+import contextlib
 import fnmatch
 import os
 import re
@@ -86,6 +87,16 @@ class Reader:
 			self.lines.append(line)
 
 
+def part_of(log, index):
+	return log.with_name(f"{log.name}.{index}.part")
+
+
+def remove_parts(log):
+	for part in log.parent.glob(f"{log.name}.*.part"):
+		with contextlib.suppress(OSError):
+			part.unlink()
+
+
 def run_process(command, cwd, part, log, timeout, echo, poll=POLL_SECONDS):
 	reader = Reader()
 	with open(part, "wb") as out:
@@ -137,7 +148,6 @@ def ended_badly(code, results):
 
 def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=POLL_SECONDS):
 	results, problems, runs = {}, [], 0
-	part = log.with_name(log.name + ".part")
 	while True:
 		pending = [name for name in chosen if name not in results]
 		if not pending:
@@ -149,7 +159,7 @@ def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=
 		for gtest_filter in filters:
 			runs += 1
 			arguments = [f"--gtest_filter={gtest_filter}"] if gtest_filter else []
-			code, reader, killed = run_process(command + arguments, cwd, part, log, timeout, echo, poll)
+			code, reader, killed = run_process(command + arguments, cwd, part_of(log, runs), log, timeout, echo, poll)
 			results.update(reader.results)
 			if reader.finished and killed is None:
 				if ended_badly(code, reader.results):
@@ -169,15 +179,15 @@ def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=
 			break
 		if not crashed or len(results) == before:
 			break
-	part.unlink(missing_ok=True)
+	remove_parts(log)
 	return results, problems
 
 
 def run_each(command, cwd, chosen, timeout, log, echo, poll=POLL_SECONDS):
 	results = {}
-	part = log.with_name(log.name + ".part")
-	for name in chosen:
-		code, reader, killed = run_process(command + [f"--gtest_filter={name}"], cwd, part, log, timeout, echo, poll)
+	for index, name in enumerate(chosen):
+		code, reader, killed = run_process(command + [f"--gtest_filter={name}"], cwd, part_of(log, index), log, timeout,
+										   echo, poll)
 		result = reader.results.get(name)
 		if killed is not None:
 			result = Result("FAILED", 0, reader.lines, f"killed after {killed:.0f} s")
@@ -187,7 +197,7 @@ def run_each(command, cwd, chosen, timeout, log, echo, poll=POLL_SECONDS):
 		elif ended_badly(code, reader.results):
 			result = Result("FAILED", result.ms, result.lines, f"{describe(code)} after the test")
 		results[name] = result
-	part.unlink(missing_ok=True)
+	remove_parts(log)
 	return results, []
 
 

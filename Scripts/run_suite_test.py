@@ -10,10 +10,25 @@ FAKE_TESTS = r'''
 import fnmatch
 import json
 import os
+import subprocess
 import sys
 import time
 
+STRAGGLER = """
+import os
+import sys
+import time
+
+for _ in range(500):
+	if os.path.exists(os.path.join(sys.argv[1], "started")):
+		break
+	time.sleep(0.01)
+print("late output " * 40, flush=True)
+open(os.path.join(sys.argv[1], "written"), "w").close()
+"""
+
 spec = json.load(open(sys.argv[1]))
+here = os.path.dirname(spec["calls"])
 arguments = sys.argv[2:]
 with open(spec["calls"], "a") as calls:
 	calls.write(" ".join(arguments) + "\n")
@@ -54,6 +69,15 @@ for suite, cases in spec["suites"]:
 			os._exit(3)
 		if how == "hang":
 			time.sleep(30)
+		if how == "straggle":
+			subprocess.Popen([sys.executable, "-c", STRAGGLER, here], stdout=sys.stdout)
+		if how == "late":
+			open(os.path.join(here, "started"), "w").close()
+			for _ in range(500):
+				if os.path.exists(os.path.join(here, "written")):
+					break
+				time.sleep(0.01)
+			time.sleep(0.3)
 		if how == "fail":
 			say("fake.cpp:7: Failure")
 			say("Value of: broken")
@@ -156,6 +180,11 @@ class WholeSuiteTest(unittest.TestCase):
 										 False, poll=0.05)
 		self.assertEqual(verdicts(results), {"A.Kept": "OK"})
 
+	def test_a_crashed_runs_late_child_costs_no_result(self):
+		fake = FakeSuite([["A", [["Straggles", "straggle"], ["Crashes", "crash"], ["Late", "late"]]]])
+		results, _ = fake.whole()
+		self.assertEqual(verdicts(results), {"A.Straggles": "OK", "A.Crashes": "FAILED", "A.Late": "OK"})
+
 	def test_a_resumed_run_names_whole_suites_by_pattern(self):
 		fake = FakeSuite([["A", [["Crashes", "crash"], ["Rest", "ok"]]], ["B", [["Next", "ok"], ["Last", "ok"]]]])
 		fake.whole()
@@ -171,6 +200,11 @@ class EachTest(unittest.TestCase):
 		self.assertEqual(verdicts(results), {"A.Passes": "OK", "A.Crashes": "FAILED", "A.Skips": "SKIPPED"})
 		self.assertEqual(results["A.Crashes"].note, "crashed, exit 3")
 		self.assertEqual(len(fake.runs()), 3)
+
+	def test_an_earlier_tests_late_child_costs_no_result(self):
+		fake = FakeSuite([["A", [["Straggles", "straggle"], ["Late", "late"]]]])
+		results, _ = fake.each()
+		self.assertEqual(verdicts(results), {"A.Straggles": "OK", "A.Late": "OK"})
 
 	def test_a_test_passing_in_a_process_dying_at_exit_fails(self):
 		fake = FakeSuite([["A", [["Passes", "ok"]]]], exit_after=5)
