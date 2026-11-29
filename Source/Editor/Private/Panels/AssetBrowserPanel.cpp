@@ -14,6 +14,7 @@
 #include "Shalltear/Core/UI/Widgets.h"
 
 #include "Shalltear/Editor/AssetOpeners.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorAssetWatch.h"
 #include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorDragData.h"
@@ -1802,7 +1803,11 @@ namespace Shalltear {
 			const StringHash typeId = entry.typeId;
 			const str fileName = entry.fileName;
 			const u32 templateIndex = entry.templateIndex;
-			if (entry.asksName) {
+			if (!entry.language.empty()) {
+				item.onSelect = [this, contextPtr, language = entry.language]() {
+					ComponentMenu::OpenNewComponent(language, *contextPtr, SelectedFolderVirtual());
+				};
+			} else if (entry.asksName) {
 				item.onSelect = [this, contextPtr, label = entry.label, title = str(rest), fileName]() {
 					SceneFileFlows::OpenTextInputPopup(*contextPtr, "New " + title, fileName, [this, label](const str& name) {
 						str relPath;

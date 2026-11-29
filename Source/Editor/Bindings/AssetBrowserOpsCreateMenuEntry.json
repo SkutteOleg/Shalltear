@@ -77,6 +77,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "AsksName", "kind": "setter" }
+		},
+		{
+			"id": "GetLanguage",
+			"cpp": "self->language",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Language", "kind": "getter" }
+		},
+		{
+			"id": "SetLanguage",
+			"cpp": "self->language = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Language", "kind": "setter" }
 		}
 	]
 }

@@ -88,6 +88,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsCreateMenuEntrySetTemplateIndex;
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsCreateMenuEntryGetAsksName;
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsCreateMenuEntrySetAsksName;
+	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsCreateMenuEntryGetLanguage;
+	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsCreateMenuEntrySetLanguage;
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsEntryIsDirectory;
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsEntryGetName;
 	public delegate* unmanaged<ulong*, ulong*, int> assetBrowserOpsEntrySetName;
@@ -3407,7 +3409,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xfe0cec88d45ef4c4;
+	internal const ulong LAYOUT_HASH = 0x17a102a9a2160022;
 
 	internal static SltEditorBindings table;
 

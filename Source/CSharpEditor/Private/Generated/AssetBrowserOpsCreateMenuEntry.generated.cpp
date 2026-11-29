@@ -86,6 +86,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t AssetBrowserOpsCreateMenuEntryGetLanguage(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::AssetBrowserOps::CreateMenuEntry* const self = reinterpret_cast<::Shalltear::AssetBrowserOps::CreateMenuEntry*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->language);
+			});
+		}
+
+		int32_t AssetBrowserOpsCreateMenuEntrySetLanguage(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::AssetBrowserOps::CreateMenuEntry* const self = reinterpret_cast<::Shalltear::AssetBrowserOps::CreateMenuEntry*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->language = str(value);
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillAssetBrowserOpsCreateMenuEntryBindings(SltEditorBindings& table) {
@@ -99,6 +114,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.assetBrowserOpsCreateMenuEntrySetTemplateIndex = &AssetBrowserOpsCreateMenuEntrySetTemplateIndex;
 		table.assetBrowserOpsCreateMenuEntryGetAsksName = &AssetBrowserOpsCreateMenuEntryGetAsksName;
 		table.assetBrowserOpsCreateMenuEntrySetAsksName = &AssetBrowserOpsCreateMenuEntrySetAsksName;
+		table.assetBrowserOpsCreateMenuEntryGetLanguage = &AssetBrowserOpsCreateMenuEntryGetLanguage;
+		table.assetBrowserOpsCreateMenuEntrySetLanguage = &AssetBrowserOpsCreateMenuEntrySetLanguage;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

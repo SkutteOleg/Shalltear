@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xfe0cec88d45ef4c4ull
+#define SLT_EDITOR_LAYOUT_HASH 0x17a102a9a2160022ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -84,6 +84,8 @@ typedef struct SltEditorBindings {
 	int32_t (*assetBrowserOpsCreateMenuEntrySetTemplateIndex)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetBrowserOpsCreateMenuEntryGetAsksName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetBrowserOpsCreateMenuEntrySetAsksName)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*assetBrowserOpsCreateMenuEntryGetLanguage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*assetBrowserOpsCreateMenuEntrySetLanguage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetBrowserOpsEntryIsDirectory)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetBrowserOpsEntryGetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetBrowserOpsEntrySetName)(const uint64_t* arguments, uint64_t* results);

@@ -511,10 +511,13 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 	Vector<AssetBrowserOps::CreateMenuEntry> entries{GetMemoryResource(MemTag::Editor)};
 	AssetBrowserOps::GetCreateMenuEntries(entries);
 	u32 named = 0;
+	u32 components = 0;
 	for (const AssetBrowserOps::CreateMenuEntry& entry : entries) {
-		named += entry.asksName && (entry.label == "C# Script" || entry.label == "C# Class") ? 1u : 0u;
+		named += entry.asksName && entry.label == "Scripting/C# Class" ? 1u : 0u;
+		components += !entry.asksName && entry.language == "C#" && entry.label == "Scripting/C# Component" ? 1u : 0u;
 	}
-	EXPECT_EQ(named, 2u);
+	EXPECT_EQ(named, 1u);
+	EXPECT_EQ(components, 1u);
 	EXPECT_NE(PropertyDrawers::FindAssetInspector(StringHash("CSharpScriptAsset")), nullptr);
 	EXPECT_EQ(EditorPreviews::BadgeForFileName("Spinner.cs").icon.glyph, EditorIcons::Glyph::AssetScript.glyph);
 	UITest::MockFontSystem fonts;
@@ -525,21 +528,6 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 	ComponentMenu::GetNewComponentLanguages(languages);
 	ASSERT_EQ(languages.size(), 1u);
 	EXPECT_EQ(languages[0], "C#");
-
-	const Guid made = AssetBrowserOps::RunCreateEntry("C# Script", Path("project://Assets/Scripts"), "Jumper");
-	ASSERT_TRUE(made.IsValid()) << _log.Delivered().Joined();
-	EXPECT_NE(Read("Assets/Scripts/Jumper.cs").find("class Jumper : Behavior"), str::npos);
-	str seen;
-	for (int attempt = 0; attempt < 200 && seen.find(']') == str::npos; ++attempt) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(20));
-		std::ifstream file(receipt, std::ios::binary);
-		seen.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-	}
-	EXPECT_NE(seen.find("Jumper.cs] [1]"), str::npos) << seen;
-	EXPECT_FALSE(AssetBrowserOps::RunCreateEntry("C# Class", Path("project://Assets/Scripts"), "class").IsValid());
-	ASSERT_TRUE(AssetBrowserOps::RunCreateEntry("C# Class", Path("project://Assets/Scripts"), "Ledger").IsValid()) << _log.Delivered().Joined();
-	EXPECT_NE(Read("Assets/Scripts/Ledger.cs").find("public sealed class Ledger {"), str::npos);
-	EXPECT_EQ(Read("Assets/Scripts/Ledger.cs").find("Behavior"), str::npos);
 
 	const auto create = [&](const Path& folder) {
 		ASSERT_TRUE(ComponentMenu::OpenNewComponent("C#", context, folder));
@@ -553,13 +541,27 @@ TEST_F(CSharpScriptAssetTest, EditorPartsAreSweptWithTheirOwner) {
 	create({});
 	EXPECT_NE(Read("Assets/Scripts/NewComponent.cs").find("class NewComponent : Behavior"), str::npos);
 	EXPECT_FALSE(fs::exists(_project / "Assets" / "NewComponent.cs"));
+	const Guid made = AssetDatabase::LookupGuid(Path("project://Assets/Scripts/NewComponent.cs"));
+	ASSERT_TRUE(made.IsValid()) << _log.Delivered().Joined();
+	str seen;
+	for (int attempt = 0; attempt < 200 && seen.find(']') == str::npos; ++attempt) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		std::ifstream file(receipt, std::ios::binary);
+		seen.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	}
+	EXPECT_NE(seen.find("NewComponent.cs] [1]"), str::npos) << seen;
 	create(Path("project://Assets"));
 	EXPECT_NE(Read("Assets/NewComponent.cs").find("class NewComponent : Behavior"), str::npos);
+	EXPECT_FALSE(AssetBrowserOps::RunCreateEntry("Scripting/C# Class", Path("project://Assets/Scripts"), "class").IsValid());
+	ASSERT_TRUE(AssetBrowserOps::RunCreateEntry("Scripting/C# Class", Path("project://Assets/Scripts"), "Ledger").IsValid()) << _log.Delivered().Joined();
+	EXPECT_NE(Read("Assets/Scripts/Ledger.cs").find("public sealed class Ledger {"), str::npos);
+	EXPECT_EQ(Read("Assets/Scripts/Ledger.cs").find("Behavior"), str::npos);
 
-	EXPECT_GE(EditorExtensions::Unload(&_scriptOwner), 8u);
+	EXPECT_GE(EditorExtensions::Unload(&_scriptOwner), 7u);
 	AssetBrowserOps::GetCreateMenuEntries(entries);
 	for (const AssetBrowserOps::CreateMenuEntry& entry : entries) {
 		EXPECT_FALSE(entry.asksName) << entry.label;
+		EXPECT_TRUE(entry.language.empty()) << entry.label;
 	}
 	EXPECT_FALSE(AssetOpeners::Has(".cs"));
 	ComponentMenu::GetNewComponentLanguages(languages);

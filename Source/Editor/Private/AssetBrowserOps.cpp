@@ -14,6 +14,7 @@
 #include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/StringUtil.h"
 
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
@@ -554,6 +555,14 @@ namespace Shalltear::AssetBrowserOps {
 			entry.label = named.label;
 			entry.fileName = named.defaultName;
 			entry.asksName = true;
+			out.push_back(std::move(entry));
+		}
+		Vector<str> languages{GetMemoryResource(MemTag::Editor)};
+		ComponentMenu::GetNewComponentLanguages(languages);
+		for (str& language : languages) {
+			CreateMenuEntry entry;
+			entry.label = "Scripting/" + language + " Component";
+			entry.language = std::move(language);
 			out.push_back(std::move(entry));
 		}
 		AssetImporterRegistry::ForEachImporter([&out](StringHash typeId, IAssetImporter* importer, std::string_view) {

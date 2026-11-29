@@ -113,9 +113,7 @@ namespace Shalltear::CSharpEditor {
 		const StringHash assetType = CSharpScriptAsset::GetReflectType()->name;
 
 		AssetBrowserOps::RegisterCreateEntry(
-			"C# Script", "NewScript", [](const Path& folder, const str& name) { return CreateAndOpen(folder, name, CSharpScripts::Template::Component); }, owner);
-		AssetBrowserOps::RegisterCreateEntry(
-			"C# Class", "NewClass", [](const Path& folder, const str& name) { return CreateAndOpen(folder, name, CSharpScripts::Template::Class); }, owner);
+			"Scripting/C# Class", "NewClass", [](const Path& folder, const str& name) { return CreateAndOpen(folder, name, CSharpScripts::Template::Class); }, owner);
 
 		ComponentDrops::Register(assetType, [](const Guid& script) { return CSharpScripts::ResolveComponent(script); }, owner);
 		AssetOpeners::Register(".cs", [](const Guid& script) { CSharpScripts::Open(script); }, owner);

@@ -123,6 +123,7 @@ namespace Shalltear::AssetBrowserOps {
 		str fileName;
 		u32 templateIndex = 0;
 		bool asksName = false;
+		str language;
 	};
 
 	SHALLTEAR_EDITOR_API void GetCreateMenuEntries(Vector<CreateMenuEntry>& out);

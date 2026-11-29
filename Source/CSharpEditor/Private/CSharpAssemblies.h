@@ -17,7 +17,7 @@ namespace Shalltear::CSharpEditor {
 		SLT_REFLECT_FIELD(editorOnly, SLT_TOOLTIP("Left out of built games."))
 		SLT_REFLECT_ARRAY(platforms, SLT_TOOLTIP("Build targets including this assembly (all when empty)."))
 		SLT_REFLECT_ARRAY(defines, SLT_TOOLTIP("Symbols defined for #if in this assembly."))
-		SLT_CREATE_ASSET_MENU("C# Assembly Definition", ".slassembly")
+		SLT_CREATE_ASSET_MENU("Scripting/C# Assembly Definition", ".slassembly")
 		SLT_END_REFLECT()
 
 		str assemblyName;

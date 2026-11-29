@@ -12,6 +12,7 @@
 
 #include "Shalltear/Editor/AssetBrowserOps.h"
 #include "Shalltear/Editor/AssetOpeners.h"
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorAssetWatch.h"
 #include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorExtensions.h"
@@ -3298,6 +3299,53 @@ TEST_F(AssetBrowserPanelTest, NamedCreateEntryAsksTheNameFirst) {
 	}
 	EXPECT_FALSE(AssetBrowserOps::RunCreateEntry("Scripting/Probe", Path("project://Assets"), "Late").IsValid());
 	EXPECT_EQ(calls, 3u);
+}
+
+TEST_F(AssetBrowserPanelTest, CreateListsEachLanguageComponent) {
+	static char owner = 0;
+	Vector<str> opened{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(ComponentMenu::RegisterNewComponent("C++", [&opened](UI::Context&, const Path& folder) { opened.push_back("C++ " + folder.ToString()); }, &owner));
+	ASSERT_TRUE(ComponentMenu::RegisterNewComponent("C#", [&opened](UI::Context&, const Path& folder) { opened.push_back("C# " + folder.ToString()); }, &owner));
+	Vector<AssetBrowserOps::CreateMenuEntry> listed{GetMemoryResource(MemTag::Debug)};
+	AssetBrowserOps::GetCreateMenuEntries(listed);
+	u32 components = 0;
+	for (const AssetBrowserOps::CreateMenuEntry& entry : listed) {
+		if (!entry.language.empty()) {
+			++components;
+			EXPECT_EQ(entry.label, "Scripting/" + entry.language + " Component");
+			EXPECT_FALSE(entry.asksName);
+		}
+	}
+	EXPECT_EQ(components, 2u);
+
+	Handle<EditorPanel> panel = OpenBrowser();
+	ASSERT_TRUE(panel.IsValid());
+	PanelBuild build{BrowserContextDesc()};
+	BuildAndSettle(*panel.Get(), build);
+	const auto choose = [&](std::string_view label) {
+		UI::ElementHandle add = ControlWearing(build.context, build.root, EditorIcons::GetGlyph(EditorIcons::Glyph::Add), StringHash("slt-button"));
+		ASSERT_TRUE(build.context.IsAlive(add));
+		ClickAt(build.context, *panel.Get(), CenterOf(build.context, add));
+		ClickAt(build.context, *panel.Get(), CenterOf(build.context, MenuRowNamed(build.context, build.context.GetOpenPopup(0), "Create")));
+		ASSERT_EQ(build.context.GetOpenPopupCount(), 2u);
+		ClickAt(build.context, *panel.Get(), CenterOf(build.context, MenuRowNamed(build.context, build.context.GetOpenPopup(1), "Scripting")));
+		ASSERT_EQ(build.context.GetOpenPopupCount(), 3u);
+		UI::ElementHandle row = MenuRowNamed(build.context, build.context.GetOpenPopup(2), str(label));
+		ASSERT_TRUE(build.context.IsAlive(row)) << label;
+		ClickAt(build.context, *panel.Get(), CenterOf(build.context, row));
+	};
+	choose("C++ Component");
+	choose("C# Component");
+	ASSERT_EQ(opened.size(), 2u);
+	EXPECT_EQ(opened[0], "C++ project://Assets");
+	EXPECT_EQ(opened[1], "C# project://Assets");
+	EXPECT_EQ(build.context.GetOpenPopupCount(), 0u);
+
+	EXPECT_EQ(ComponentMenu::UnregisterOwnedBy(&owner), 2u);
+	AssetBrowserOps::GetCreateMenuEntries(listed);
+	for (const AssetBrowserOps::CreateMenuEntry& entry : listed) {
+		EXPECT_TRUE(entry.language.empty()) << entry.label;
+	}
 }
 
 TEST_F(AssetBrowserPanelTest, ImportNewAssetCopiesIntoShownFolder) {
