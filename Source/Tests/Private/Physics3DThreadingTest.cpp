@@ -11,9 +11,11 @@
 #include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/Settings.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <iterator>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -34,16 +36,29 @@ namespace {
 
 	constexpr const char* PACKAGE_TARGET = "Physics3D";
 
-	u32 SettledThreadCount() {
+	std::vector<u32> SortedThreads() {
+		std::vector<u32> threads = TestPlatform::ListProcessThreads();
+		std::sort(threads.begin(), threads.end());
+		return threads;
+	}
+
+	std::vector<u32> SettledThreads() {
 		for (int attempt = 0; attempt < 60; ++attempt) {
-			const u32 first = TestPlatform::CountProcessThreads();
+			const std::vector<u32> first = SortedThreads();
 			std::this_thread::sleep_for(std::chrono::milliseconds(4));
-			const u32 second = TestPlatform::CountProcessThreads();
+			const std::vector<u32> second = SortedThreads();
 			if (first == second) {
 				return second;
 			}
 		}
-		return TestPlatform::CountProcessThreads();
+		return SortedThreads();
+	}
+
+	std::vector<u32> StartedSince(const std::vector<u32>& before) {
+		const std::vector<u32> now = SettledThreads();
+		std::vector<u32> started;
+		std::set_difference(now.begin(), now.end(), before.begin(), before.end(), std::back_inserter(started));
+		return started;
 	}
 
 } // namespace
@@ -184,20 +199,20 @@ TEST_F(Physics3DThreadingFixture, WorkersMatchThreads) {
 	PhysicsSettings* settings = MutableSettings();
 	ASSERT_NE(settings, nullptr);
 
-	u32 serial = 0;
-	u32 threaded = 0;
-	u32 after = 0;
+	size_t serial = 0;
+	size_t threaded = 0;
+	size_t after = 0;
 	for (int attempt = 0; attempt < 5; ++attempt) {
 		settings->workerCount = 1;
 		Recreate(settings);
-		serial = SettledThreadCount();
+		serial = SettledThreads().size();
 
 		settings->workerCount = 4;
 		Recreate(settings);
-		threaded = SettledThreadCount();
+		threaded = SettledThreads().size();
 
 		GetPhysicsWorld().Shutdown();
-		after = SettledThreadCount();
+		after = SettledThreads().size();
 		if (threaded == serial + 3 && after == serial) {
 			break;
 		}
@@ -214,14 +229,14 @@ TEST_F(Physics3DThreadingFixture, ShutdownIsIdempotent) {
 	Recreate(settings);
 	ASSERT_EQ(GetPhysicsWorld().GetWorkerCount(), 4u);
 
-	const u32 before = SettledThreadCount();
+	const std::vector<u32> before = SettledThreads();
 	GetPhysicsWorld().Shutdown();
-	const u32 after = SettledThreadCount();
-	EXPECT_LT(after, before);
+	const std::vector<u32> after = SettledThreads();
+	EXPECT_LT(after.size(), before.size());
 
 	GetPhysicsWorld().Shutdown();
 	GetPhysicsWorld().Shutdown();
-	EXPECT_EQ(SettledThreadCount(), after);
+	EXPECT_EQ(StartedSince(after), std::vector<u32>{});
 }
 
 TEST_F(Physics3DThreadingFixture, LiveCountEditReported) {
@@ -261,6 +276,13 @@ TEST_F(Physics3DThreadingFixture, LiveCountEditReported) {
 #ifdef SHALLTEAR_SHARED
 
 namespace {
+
+	std::vector<u32> StillRunning(const std::vector<u32>& threads) {
+		const std::vector<u32> now = SettledThreads();
+		std::vector<u32> running;
+		std::set_intersection(threads.begin(), threads.end(), now.begin(), now.end(), std::back_inserter(running));
+		return running;
+	}
 
 	class Physics3DShutdownHookFixture : public ::testing::Test {
 	protected:
@@ -314,22 +336,22 @@ namespace {
 } // namespace
 
 TEST_F(Physics3DShutdownHookFixture, ShutdownJoinsBeforeDetach) {
-	const u32 beforeLoad = SettledThreadCount();
+	const std::vector<u32> beforeLoad = SettledThreads();
 
 	ShalltearModuleAPI* api = LoadAndGetAPI();
 	ASSERT_NE(api, nullptr);
 	ASSERT_NE(api->shutdown, nullptr);
 
-	const u32 afterLoad = SettledThreadCount();
-	if (afterLoad <= beforeLoad) {
+	const std::vector<u32> started = StartedSince(beforeLoad);
+	if (started.empty()) {
 		GTEST_SKIP();
 	}
 
 	api->shutdown();
-	EXPECT_EQ(SettledThreadCount(), beforeLoad);
+	EXPECT_EQ(StillRunning(started), std::vector<u32>{});
 
 	api->shutdown();
-	EXPECT_EQ(SettledThreadCount(), beforeLoad);
+	EXPECT_EQ(StillRunning(started), std::vector<u32>{});
 }
 
 #endif

@@ -380,19 +380,19 @@ namespace TestPlatform {
 		return static_cast<u32>(::getpid());
 	}
 
-	u32 CountProcessThreads() {
+	std::vector<u32> ListProcessThreads() {
+		std::vector<u32> threads;
 		DIR* tasks = ::opendir("/proc/self/task");
 		if (!tasks) {
-			return 0;
+			return threads;
 		}
-		u32 count = 0;
 		while (const dirent* entry = ::readdir(tasks)) {
 			if (entry->d_name[0] != '.') {
-				++count;
+				threads.push_back(static_cast<u32>(std::strtoul(entry->d_name, nullptr, 10)));
 			}
 		}
 		::closedir(tasks);
-		return count;
+		return threads;
 	}
 
 	bool IsArtifactKind(const str& file, bool, str& outWhy) {

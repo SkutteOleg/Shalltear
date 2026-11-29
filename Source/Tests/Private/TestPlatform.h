@@ -100,7 +100,7 @@ namespace TestPlatform {
 	void ReleaseFile(HeldFile* file);
 
 	u32 GetProcessId();
-	u32 CountProcessThreads();
+	std::vector<u32> ListProcessThreads();
 
 	bool IsArtifactKind(const str& file, bool windowed, str& outWhy);
 	bool ReadsTextAsUTF8(const str& file, str& outWhy);

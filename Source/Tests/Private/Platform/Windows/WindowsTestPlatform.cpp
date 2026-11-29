@@ -508,24 +508,24 @@ namespace TestPlatform {
 		return ::GetCurrentProcessId();
 	}
 
-	u32 CountProcessThreads() {
+	std::vector<u32> ListProcessThreads() {
+		std::vector<u32> threads;
 		const DWORD self = ::GetCurrentProcessId();
 		const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
 		if (snapshot == INVALID_HANDLE_VALUE) {
-			return 0;
+			return threads;
 		}
 		THREADENTRY32 entry{};
 		entry.dwSize = sizeof(entry);
-		u32 count = 0;
 		if (::Thread32First(snapshot, &entry)) {
 			do {
 				if (entry.th32OwnerProcessID == self) {
-					++count;
+					threads.push_back(entry.th32ThreadID);
 				}
 			} while (::Thread32Next(snapshot, &entry));
 		}
 		::CloseHandle(snapshot);
-		return count;
+		return threads;
 	}
 
 	bool IsArtifactKind(const str& file, bool windowed, str& outWhy) {
