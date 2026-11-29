@@ -435,7 +435,7 @@ void PotionDrinker::OnEnable() {
 		}
 
 		void TearDown() override {
-			if (IsSkipped()) {
+			if (_root.empty()) {
 				return;
 			}
 			Settings::Terminate();

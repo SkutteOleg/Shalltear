@@ -139,7 +139,7 @@ namespace {
 		}
 
 		void TearDown() override {
-			if (IsSkipped()) {
+			if (_root.empty()) {
 				return;
 			}
 			SceneSystem::Terminate();
