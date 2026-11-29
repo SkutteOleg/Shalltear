@@ -739,16 +739,14 @@ namespace Shalltear {
 		}
 
 		if (context.IsAlive(_statusRight)) {
-			str moduleStatus = "no module";
+			str status;
 			if (now.moduleLoaded) {
-				moduleStatus = "module loaded";
+				status = "C++ loaded   ";
 			} else if (now.moduleConfigured) {
-				moduleStatus = "module not loaded";
+				status = "C++ not loaded   ";
 			}
-			context.SetTextString(_statusRight,
-								  std::format("{}   {} selected   {}",
-											  moduleStatus, now.selected,
-											  now.paused ? "PAUSED" : (now.playing ? "PLAYING" : "editing")));
+			status += std::format("{} selected   {}", now.selected, now.paused ? "PAUSED" : (now.playing ? "PLAYING" : "editing"));
+			context.SetTextString(_statusRight, status);
 		}
 	}
 

@@ -215,6 +215,7 @@ namespace {
 
 TEST_F(EditorShellTest, PlayStateShowsNextFrame) {
 	EXPECT_TRUE(ChromeSays("editing"));
+	EXPECT_FALSE(ChromeSays("module"));
 	EXPECT_FALSE(ChromeSays("PLAYING"));
 
 	_playMode.RequestToggle();

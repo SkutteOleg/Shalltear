@@ -1178,11 +1178,11 @@ namespace Shalltear {
 			focusConsole = true;
 			break;
 		case ScriptProjectOps::ModuleStatus::LoadFailed:
-			message += " The module is not loaded. See the Console.";
+			message += " The project's C++ is not loaded. See the Console.";
 			focusConsole = true;
 			break;
 		case ScriptProjectOps::ModuleStatus::Loaded:
-			message += " Their types are not in the loaded module.";
+			message += " Their types are not in the project's scripts.";
 			break;
 		}
 		message += " Their data is saved unchanged.";
@@ -3285,7 +3285,7 @@ namespace Shalltear {
 										  summary.errors != 0 ? summary.errors : (compile ? compile->GetErrorCount() : 0));
 					focusConsole = true;
 				} else if (module == ScriptProjectOps::ModuleStatus::LoadFailed) {
-					message = "the module compiled but failed to load. See the Console";
+					message = "C++ compiled but failed to load. See the Console";
 					focusConsole = true;
 				}
 				UI::ElementHandle none = ctx.CreateElement();

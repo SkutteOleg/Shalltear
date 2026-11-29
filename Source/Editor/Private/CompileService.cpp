@@ -516,7 +516,7 @@ namespace Shalltear {
 		}
 
 		_impl->sink.ReportUnparsedFailure(wasConfiguring ? "configure" : "compile", exitCode);
-		SLT_LOG_ERROR("Editor", "{} FAILED after {:.1f}s ({} error(s), {} warning(s)) -> loaded module unchanged",
+		SLT_LOG_ERROR("Editor", "{} FAILED after {:.1f}s ({} error(s), {} warning(s)) -> loaded C++ unchanged",
 					  wasConfiguring ? "configure" : "compile", _lastDurationSeconds, _errorCount, _warningCount);
 		PublishState(CompileState::Failed);
 	}

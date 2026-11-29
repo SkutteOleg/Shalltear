@@ -367,7 +367,7 @@ namespace Shalltear::ProjectOps {
 		scaffold.editorExecutable = options.editorExecutable;
 		ScriptProjectOps::ScaffoldResult result;
 		if (!ScriptProjectOps::ScaffoldScriptProject(outPath, scaffold, result)) {
-			SLT_LOG_WARN("Editor", "created '{}' but couldn't scaffold its C++ module", outPath);
+			SLT_LOG_WARN("Editor", "created '{}' but couldn't write its C++ files", outPath);
 		}
 		return true;
 	}

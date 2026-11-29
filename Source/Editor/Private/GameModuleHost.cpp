@@ -146,7 +146,7 @@ namespace Shalltear {
 			_modulePathString = ScriptProjectOps::GetModuleBinaryPath(_projectPath, ScriptProjectOps::GetActiveConfigName());
 			_modulePath = Path(_modulePathString);
 			ArmBinaryWatcher();
-			SLT_LOG_INFO("Editor", "game module host armed: {}", _modulePathString);
+			SLT_LOG_INFO("Editor", "watching {} for compiled C++", _modulePathString);
 		}
 		if (!_sourceWatcher) {
 			ArmSourceWatcher();
@@ -175,7 +175,7 @@ namespace Shalltear {
 		std::filesystem::path directory = physical.parent_path();
 		std::filesystem::create_directories(directory, ec);
 		if (!std::filesystem::is_directory(directory, ec)) {
-			SLT_LOG_WARN("Editor", "game module directory not watchable: {}", directory.generic_string());
+			SLT_LOG_WARN("Editor", "can't watch {} for compiled C++", directory.generic_string());
 			return;
 		}
 		_binaryWatcher.emplace(Path(directory.generic_string()), [this](const Path& changed, FileAction action) {
@@ -331,7 +331,7 @@ namespace Shalltear {
 		if (reloadNow) {
 			if (_playing) {
 				_heldReload = true;
-				SLT_LOG_INFO("Editor", "a new module binary appeared during play (reload held until Stop)");
+				SLT_LOG_INFO("Editor", "C++ compiled during play (reload held until Stop)");
 			} else {
 				ReloadNow();
 			}
@@ -362,7 +362,7 @@ namespace Shalltear {
 			std::lock_guard lock(_pendingMutex);
 			_pendingReload = true;
 			_lastBinaryChangeTicks = Time::GetTicks();
-			SLT_LOG_INFO("Editor", "a new module binary appeared during a build (reload held until it finishes)");
+			SLT_LOG_INFO("Editor", "C++ reload held until the player build finishes");
 			return;
 		}
 

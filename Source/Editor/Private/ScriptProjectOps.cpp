@@ -643,8 +643,7 @@ namespace Shalltear::ScriptProjectOps {
 			return false;
 		}
 
-		SLT_LOG_INFO("Editor", "scaffolded C++ module '{}' into {} ({} file(s) written, {} left alone)",
-					 moduleName, projectPath, out.written.size(), out.skipped.size());
+		SLT_LOG_INFO("Editor", "added C++ to {} ({} file(s) written, {} left alone)", projectPath, out.written.size(), out.skipped.size());
 		return true;
 	}
 
