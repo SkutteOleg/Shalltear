@@ -174,7 +174,7 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump when the cooked descriptor or import state changes
-		u32 GetImporterVersion() const override { return 20; }
+		u32 GetImporterVersion() const override { return 21; }
 
 		bool CanCreateAsset() const override { return true; }
 		std::string_view GetCreateMenuLabel() const override { return "Shader"; }

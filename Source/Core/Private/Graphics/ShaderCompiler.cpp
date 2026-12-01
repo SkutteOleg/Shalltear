@@ -1,5 +1,6 @@
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/DxcMinimal.h"
+#include "Graphics/SpirvSplitAccess.h"
 #include "Platform/Library.h"
 
 #include "Shalltear/Core/Log.h"
@@ -23,6 +24,9 @@ namespace Shalltear {
 			L"-HV",
 			L"2021",
 		};
+
+		// bump when SplitDeviceAddressAccesses output changes
+		constexpr u64 SPLIT_ACCESS_VERSION = 1;
 
 		const str& LibraryName() {
 			static const str name = Platform::GetSystemLibraryFileName("dxcompiler");
@@ -94,6 +98,7 @@ namespace Shalltear {
 					}
 					s.stamp = (s.stamp ^ 0x1F) * 1099511628211ull;
 				}
+				s.stamp = (s.stamp ^ SPLIT_ACCESS_VERSION) * 1099511628211ull;
 
 				s.loaded = true;
 			});
@@ -381,6 +386,9 @@ namespace Shalltear {
 		result.spirv.assign(data, data + object->GetBufferSize());
 		object->Release();
 		compileResult->Release();
+
+		// damn AMD compiler (pre-RDNA3) crashes on struct/matrix access through device addresses
+		SplitDeviceAddressAccesses(result.spirv);
 
 		result.success = true;
 		return result;
