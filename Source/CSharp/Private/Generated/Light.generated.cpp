@@ -236,6 +236,28 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t LightGetShadowNormalOffset(uint64_t selfId, float* outResult) noexcept {
+			::Shalltear::Light* const self = ResolveObject<::Shalltear::Light>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			return ScriptRuntime::Guard([&] {
+				*outResult = static_cast<float>(self->GetShadowNormalOffset());
+			});
+		}
+
+		int32_t LightSetShadowNormalOffset(uint64_t selfId, float shadowNormalOffset) noexcept {
+			::Shalltear::Light* const self = ResolveObject<::Shalltear::Light>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				self->SetShadowNormalOffset(shadowNormalOffset);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t LightGetShadowNearPlane(uint64_t selfId, float* outResult) noexcept {
 			::Shalltear::Light* const self = ResolveObject<::Shalltear::Light>(selfId);
 			if (!self) {
@@ -438,6 +460,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.lightSetShadowBias = &LightSetShadowBias;
 		table.lightGetShadowNormalBias = &LightGetShadowNormalBias;
 		table.lightSetShadowNormalBias = &LightSetShadowNormalBias;
+		table.lightGetShadowNormalOffset = &LightGetShadowNormalOffset;
+		table.lightSetShadowNormalOffset = &LightSetShadowNormalOffset;
 		table.lightGetShadowNearPlane = &LightGetShadowNearPlane;
 		table.lightSetShadowNearPlane = &LightSetShadowNearPlane;
 		table.lightGetShadowCasterBias = &LightGetShadowCasterBias;

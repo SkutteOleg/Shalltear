@@ -49,6 +49,10 @@ namespace Shalltear::GraphicsInternal {
 		return ShadowFilterReachTexels(pcfTaps) * std::sqrt(2.0f) + std::abs(normalBias) + 1.0f;
 	}
 
+	f32 ShadowReceiverMargin(u32 pcfTaps, f32 texelSize, f32 normalBias, f32 normalOffset) {
+		return texelSize * ShadowReceiverMarginTexels(pcfTaps, normalBias) + std::abs(normalOffset);
+	}
+
 	CullVolume BuildCasterVolume(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
 								 Vec2 receiverDepths, const Vec4& light, f32 margin) {
 		const CullVolume map(Frustum::FromMatrix(mapViewProjection));

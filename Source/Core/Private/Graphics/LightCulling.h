@@ -25,6 +25,7 @@ namespace Shalltear::GraphicsInternal {
 		f32 shadowStrength = 1.0f;
 		f32 shadowBias = 0.0f;
 		f32 shadowNormalBias = 0.0f;
+		f32 shadowNormalOffset = 0.0f;
 		f32 shadowNearPlane = Light::DEFAULT_SHADOW_NEAR_PLANE;
 		// constant, slope
 		Vec2 shadowCasterBias;

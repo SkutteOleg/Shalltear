@@ -26,6 +26,7 @@ struct ShalltearShadowMap {
 	float worldTexelSize;
 	float depthBias;
 	float normalBias;
+	float normalOffset;
 };
 
 ShalltearShadowMap ShalltearLoadShadowMap(uint index) {
@@ -36,13 +37,13 @@ ShalltearShadowMap ShalltearLoadShadowMap(uint index) {
 // steepest receiver slope as a tangent ~84 degrees
 #define SHALLTEAR_SHADOW_MAX_SLOPE 10.0
 
-// both offsets in texels of this map -> applied before projection
+// biases in texels of this map, normalOffset in meters -> applied before projection
 float3 ShalltearShadowBiasedPosition(ShalltearShadowMap map, float texelSize, float3 positionRWS,
 									 float3 normalWS, float3 lightDirection) {
 	float NoL = saturate(dot(normalWS, -lightDirection));
 	float sinTheta = sqrt(saturate(1.0 - NoL * NoL));
 
-	float3 offset = normalWS * (texelSize * map.normalBias * sinTheta);
+	float3 offset = normalWS * ((texelSize * map.normalBias + map.normalOffset) * sinTheta);
 	offset -= lightDirection * (texelSize * map.depthBias);
 	return positionRWS + offset;
 }
@@ -116,10 +117,8 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 	return sum;
 }
 
-float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelSize, float3 positionRWS,
-							   float3 positionDdx, float3 positionDdy, float3 normalWS, float3 lightDirection, bool tileOnly = false) {
-	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
-	float3 biased = ShalltearShadowBiasedPosition(map, texelSize, positionRWS, normalWS, lightDirection);
+float ShalltearSampleBiasedShadowMap(Texture2D<float4> atlas, ShalltearShadowMap map, float texelSize, float3 biased,
+									 float3 positionDdx, float3 positionDdy, float3 lightDirection, bool tileOnly = false) {
 	float3 projected = ShalltearShadowProject(map, biased);
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
@@ -131,6 +130,13 @@ float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelS
 	float towardLight = abs(ShalltearShadowProject(map, biased - lightDirection * texelSize).z - projected.z);
 	float2 reach = min(1.0, SHALLTEAR_SHADOW_MAX_SLOPE * towardLight / (sltShadowAtlasTexel * max(abs(slope), 1e-30)));
 	return ShalltearShadowTent(atlas, projected.xy, projected.z, slope, reach, map.uvBounds);
+}
+
+float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelSize, float3 positionRWS,
+							   float3 positionDdx, float3 positionDdy, float3 normalWS, float3 lightDirection, bool tileOnly = false) {
+	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
+	float3 biased = ShalltearShadowBiasedPosition(map, texelSize, positionRWS, normalWS, lightDirection);
+	return ShalltearSampleBiasedShadowMap(atlas, map, texelSize, biased, positionDdx, positionDdy, lightDirection, tileOnly);
 }
 
 float ShalltearMomentBound(float2 moments, float warped, float minimumVariance) {
@@ -237,12 +243,16 @@ float ShalltearPunctualShadow(uint firstMap, uint count, float3 lightPositionRWS
 	float3 toSurface = positionRWS - lightPositionRWS;
 	float distanceToLight = max(length(toSurface), 1e-4);
 	float3 fromLight = toSurface / distanceToLight;
-	uint face = count > 1 ? ShalltearPointFaceOf(fromLight) : 0;
 
 	// scales with receiver distance
-	uint index = firstMap + min(face, count - 1);
-	float texel = ShalltearLoadShadowMap(index).worldTexelSize * distanceToLight;
-	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS, fromLight);
+	ShalltearShadowMap map = ShalltearLoadShadowMap(firstMap);
+	float texel = map.worldTexelSize * distanceToLight;
+	float3 biased = ShalltearShadowBiasedPosition(map, texel, positionRWS, normalWS, fromLight);
+	// faces share texel rate + bias -> face picked at biased position
+	if (count > 1) {
+		map = ShalltearLoadShadowMap(firstMap + min(ShalltearPointFaceOf(biased - lightPositionRWS), count - 1));
+	}
+	return ShalltearSampleBiasedShadowMap(sltPunctualShadowAtlas, map, texel, biased, positionDdx, positionDdy, fromLight);
 }
 
 #endif

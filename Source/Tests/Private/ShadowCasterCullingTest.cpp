@@ -18,6 +18,8 @@ using Shalltear::GraphicsInternal::BuildCasterVolume;
 using Shalltear::GraphicsInternal::CascadeReceiverDepths;
 using Shalltear::GraphicsInternal::CascadeSplits;
 using Shalltear::GraphicsInternal::CullVolume;
+using Shalltear::GraphicsInternal::ShadowFilterReachTexels;
+using Shalltear::GraphicsInternal::ShadowReceiverMargin;
 using Shalltear::GraphicsInternal::SolveCascadeSplits;
 
 namespace {
@@ -174,6 +176,63 @@ TEST(ShadowCasterCullingTest, RelevantCastersAlwaysKept) {
 		}
 	}
 	EXPECT_EQ(checked, 300u * 40u);
+}
+
+TEST(ShadowCasterCullingTest, NormalOffsetLookupsKeepCasters) {
+	std::mt19937 random(0x0ff5e7u);
+	auto uniform = [&](f32 low, f32 high) {
+		return std::uniform_real_distribution<f32>(low, high)(random);
+	};
+	auto onSphere = [&]() {
+		Vec3 v;
+		do {
+			v = Vec3(uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f));
+		} while (v.LengthSquared() < 1e-3f || v.LengthSquared() > 1.0f);
+		return v.Normalized();
+	};
+
+	const Mat4 view = CameraView();
+	const Mat4 projection = CameraProjection();
+	const Mat4 inverseView = view.Inverse();
+	const Vec2 depths(1.0f, 10.0f);
+	const f32 tanHalf = std::tan(30.0f * Math::DEG_TO_RAD);
+	u32 checked = 0;
+	u32 widened = 0;
+	for (u32 config = 0; config < 200; ++config) {
+		const bool directional = config % 2 == 0;
+		const Vec3 lamp = Vec3(0.0f, 0.0f, 5.5f) + onSphere() * uniform(0.0f, 20.0f);
+		const Vec4 light = directional ? Vec4(onSphere(), 0.0f) : Vec4(lamp, 1.0f);
+		const u32 taps = 1 + 2 * (config % 4);
+		const f32 texel = uniform(0.0005f, 0.005f);
+		const f32 normalBias = uniform(0.0f, 4.0f);
+		const f32 normalOffset = uniform(0.02f, 0.5f);
+		const CullVolume volume = BuildCasterVolume(OpenMap(), view, projection, depths, light,
+													ShadowReceiverMargin(taps, texel, normalBias, normalOffset));
+		const CullVolume texelOnly = BuildCasterVolume(OpenMap(), view, projection, depths, light,
+													   ShadowReceiverMargin(taps, texel, normalBias, 0.0f));
+		const f32 tapReach = texel * ShadowFilterReachTexels(taps) * std::sqrt(2.0f) * 0.9f;
+		for (u32 sample = 0; sample < 40; ++sample) {
+			const f32 depth = uniform(depths.x, depths.y);
+			Vec2 across(uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f));
+			if (sample % 2 == 0) {
+				(sample % 4 == 0 ? across.x : across.y) = uniform(0.0f, 1.0f) < 0.5f ? -1.0f : 1.0f;
+			}
+			const Vec3 receiver = (inverseView * Vec4(across.x * tanHalf * depth, across.y * tanHalf * depth, depth, 1.0f)).XYZ();
+			const Vec3 toLight = directional ? light.XYZ() : (lamp - receiver).Normalized();
+			const Vec3 normal = onSphere();
+			const f32 facing = Math::Clamp(Vec3::Dot(normal, toLight), 0.0f, 1.0f);
+			const f32 sinTheta = std::sqrt(1.0f - facing * facing);
+			const Vec3 lookup = receiver + normal * ((texel * normalBias + normalOffset) * sinTheta);
+			const f32 along = sample % 3 == 0 ? 0.0f : uniform(0.0f, 1.0f);
+			const Vec3 caster = (directional ? lookup + toLight * (300.0f * along) : lookup + (lamp - lookup) * along) +
+								onSphere() * (tapReach * uniform(0.0f, 1.0f));
+			ASSERT_TRUE(Holds(volume, caster)) << "config " << config << " sample " << sample;
+			widened += Holds(texelOnly, caster) ? 0u : 1u;
+			++checked;
+		}
+	}
+	EXPECT_EQ(checked, 200u * 40u);
+	EXPECT_GT(widened, 300u);
 }
 
 TEST(ShadowCasterCullingTest, BlendBandReachesNextCascade) {

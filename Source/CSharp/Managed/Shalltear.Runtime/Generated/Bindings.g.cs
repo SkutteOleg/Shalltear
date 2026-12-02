@@ -928,6 +928,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, float, int> lightSetShadowBias;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, float*, int> lightGetShadowNormalBias;
 	public delegate* unmanaged<ulong, float, int> lightSetShadowNormalBias;
+	public delegate* unmanaged[SuppressGCTransition]<ulong, float*, int> lightGetShadowNormalOffset;
+	public delegate* unmanaged<ulong, float, int> lightSetShadowNormalOffset;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, float*, int> lightGetShadowNearPlane;
 	public delegate* unmanaged<ulong, float, int> lightSetShadowNearPlane;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, float*, int> lightGetShadowCasterBias;
@@ -4402,7 +4404,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x68a22151f0a0d118;
+	internal const ulong LAYOUT_HASH = 0x29482a480d76bd6e;
 
 	internal static SltBindings table;
 

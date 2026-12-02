@@ -269,6 +269,30 @@ public unsafe partial class Light {
 		}
 	}
 
+	/// <summary>Normal offset in meters, added to ShadowNormalBias (texels).</summary>
+	public float ShadowNormalOffset {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Light.ShadowNormalOffset");
+			}
+			float result;
+			int status = Bindings.table.lightGetShadowNormalOffset(_id, &result);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Light.ShadowNormalOffset");
+			}
+			return result;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Light.ShadowNormalOffset");
+			}
+			int status = Bindings.table.lightSetShadowNormalOffset(_id, value);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Light.ShadowNormalOffset");
+			}
+		}
+	}
+
 	/// <summary>Near plane of a point/spot light's shadow.</summary>
 	public float ShadowNearPlane {
 		get {

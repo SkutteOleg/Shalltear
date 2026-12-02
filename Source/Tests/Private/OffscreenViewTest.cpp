@@ -5362,6 +5362,8 @@ namespace {
 		Mat4 inverseViewProjection;
 		Vec3 eye;
 		Vec3 travel;
+		Vec3 lamp;
+		bool fromLamp = false;
 	};
 
 	LitSide MeasureLitSide(const FacetedFrames& frames, const Vec3& center) {
@@ -5380,7 +5382,7 @@ namespace {
 					continue;
 				}
 				const Vec3 normal = offset + ray * (-along - std::sqrt(discriminant));
-				if (Vec3::Dot(normal, frames.travel) >= 0.0f) {
+				if (Vec3::Dot(normal, frames.fromLamp ? center + normal - frames.lamp : frames.travel) >= 0.0f) {
 					continue;
 				}
 				const size_t texel = (static_cast<size_t>(y) * frames.size.x + x) * 4;
@@ -5505,6 +5507,381 @@ TEST_F(ShadowViewFixture, ObjectShadowNormalOffsetLightsGrazingFacets) {
 	const LitSide coarseOffset = MeasureLitSide(frames, centers[1]);
 	EXPECT_GT(coarseBare.shadowed, 200u);
 	EXPECT_LT(coarseOffset.shadowed * 20, coarseBare.shadowed) << coarseOffset.shadowed << " -> " << coarseBare.shadowed;
+
+	release();
+}
+
+namespace {
+
+	void AimAtTerminator(FacetedFrames& frames, const Vec3& center, Mat4& view, Mat4& projection) {
+		const Vec3 travel = frames.fromLamp ? (center - frames.lamp).Normalized() : frames.travel;
+		const Vec3 side = Vec3::Cross(travel, Vec3::Up()).Normalized();
+		frames.eye = center + (side - travel * 0.35f).Normalized() * 2.5f;
+		view = Mat4::LookAt(frames.eye, center);
+		projection = Mat4::PerspectiveReverseZ(30.0f, 1.0f, 0.1f, 500.0f);
+		frames.inverseViewProjection = (projection * view).Inverse();
+	}
+
+	void RenderFacets(ViewTargetId target, const FacetedFrames& frames, const Mat4& view, const Mat4& projection, Vector<u8>& pixels,
+					  Vec2I& size) {
+		ViewDesc desc;
+		desc.view = view;
+		desc.projection = projection;
+		desc.cameraPosition = frames.eye;
+		desc.clearColor = Color::Black();
+		RenderSystem::SubmitView(target, desc);
+		RenderSystem::RenderAll();
+		ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, pixels, size));
+	}
+
+	Handle<Light> AddFacetLamp(Handle<Scene> scene, LightType type, const Vec3& position, const Vec3& target) {
+		Handle<SceneObject> lampObject = SceneSystem::CreateObject("Lamp", scene);
+		lampObject->SetLocalPosition(position);
+		lampObject->SetLocalRotation(Quat::LookRotation((target - position).Normalized()));
+		Handle<Light> lamp = lampObject->AddComponent<Light>();
+		lamp->SetLightType(type);
+		lamp->SetSpotAngleDeg(90.0f);
+		lamp->SetInnerSpotAngleDeg(80.0f);
+		lamp->SetRange(10.0f);
+		lamp->SetIntensity(3.0f);
+		lamp->SetCastShadows(true);
+		return lamp;
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, SpotNormalOffsetLightsGrazingFacets) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) { profile.shadowAtlasSize = 2048; });
+	MeshAsset* faceted = MakeFacetedSphere(8);
+	Handle<Scene> scene = SceneSystem::CreateScene("SpotNormalOffset");
+	const Vec3 center(0.0f, 1.5f, 0.0f);
+	Handle<SceneObject> ball = SceneSystem::CreateObject("Ball", scene);
+	ball->SetLocalPosition(center);
+	ball->AddComponent<MeshRenderer>()->SetMesh(Handle<MeshAsset>(faceted));
+	FacetedFrames frames;
+	frames.fromLamp = true;
+	frames.lamp = center + Vec3(-0.5f, 0.8f, -0.7f);
+	const Handle<Light> lamp = AddFacetLamp(scene, LightType::Spot, frames.lamp, center);
+	SceneSystem::EndFrame();
+
+	ViewTargetId target = RenderSystem::CreateViewTarget({320, 320});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Mat4 view;
+	Mat4 projection;
+	AimAtTerminator(frames, center, view, projection);
+	auto render = [&](Vector<u8>& pixels) { RenderFacets(target, frames, view, projection, pixels, frames.size); };
+	auto release = [&] {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		SceneSystem::EndFrame();
+		faceted->NotifyUnloaded();
+		Delete(faceted);
+	};
+
+	lamp->SetCastShadows(false);
+	ASSERT_NO_FATAL_FAILURE(render(frames.unshadowed));
+	lamp->SetIntensity(0.0f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.ambient));
+	lamp->SetIntensity(3.0f);
+	lamp->SetCastShadows(true);
+
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 1u);
+	const LitSide bare = MeasureLitSide(frames, center);
+	const Vector<u8> bareFrame = frames.shadowed;
+
+	constexpr f32 OFFSET = 0.02f;
+	lamp->SetShadowNormalOffset(OFFSET);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	const LitSide offset = MeasureLitSide(frames, center);
+	EXPECT_GT(bare.texels, 4000u);
+	EXPECT_GT(bare.shadowed, 200u);
+	EXPECT_LT(offset.shadowed * 20, bare.shadowed) << offset.shadowed << " -> " << bare.shadowed;
+
+	lamp->SetShadowNormalOffset(-1.0f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	EXPECT_EQ(frames.shadowed, bareFrame);
+
+	UseProfile([](GraphicsProfile& profile) { profile.shadowAtlasSize = 1024; });
+	lamp->SetShadowNormalOffset(0.0f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	const LitSide coarseBare = MeasureLitSide(frames, center);
+	lamp->SetShadowNormalOffset(OFFSET);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	const LitSide coarseOffset = MeasureLitSide(frames, center);
+	EXPECT_GT(coarseBare.shadowed, 200u);
+	EXPECT_LT(coarseOffset.shadowed * 20, coarseBare.shadowed) << coarseOffset.shadowed << " -> " << coarseBare.shadowed;
+
+	release();
+}
+
+TEST_F(ShadowViewFixture, PointNormalOffsetLightsGrazingFacets) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) { profile.shadowAtlasSize = 4096; });
+	MeshAsset* faceted = MakeFacetedSphere(8);
+	Handle<Scene> scene = SceneSystem::CreateScene("PointNormalOffset");
+	FacetedFrames frames;
+	frames.fromLamp = true;
+	frames.lamp = Vec3(0.0f, 2.0f, 0.0f);
+	const Vec3 center = frames.lamp + Vec3(0.0f, 0.0f, 1.2f);
+	Handle<SceneObject> ball = SceneSystem::CreateObject("Ball", scene);
+	ball->SetLocalPosition(center);
+	ball->AddComponent<MeshRenderer>()->SetMesh(Handle<MeshAsset>(faceted));
+	const Handle<Light> lamp = AddFacetLamp(scene, LightType::Point, frames.lamp, center);
+	SceneSystem::EndFrame();
+
+	ViewTargetId target = RenderSystem::CreateViewTarget({320, 320});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Mat4 view;
+	Mat4 projection;
+	AimAtTerminator(frames, center, view, projection);
+	auto render = [&](Vector<u8>& pixels) { RenderFacets(target, frames, view, projection, pixels, frames.size); };
+	auto release = [&] {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		SceneSystem::EndFrame();
+		faceted->NotifyUnloaded();
+		Delete(faceted);
+	};
+
+	lamp->SetCastShadows(false);
+	ASSERT_NO_FATAL_FAILURE(render(frames.unshadowed));
+	lamp->SetIntensity(0.0f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.ambient));
+	lamp->SetIntensity(3.0f);
+	lamp->SetCastShadows(true);
+
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 6u);
+	const LitSide bare = MeasureLitSide(frames, center);
+	lamp->SetShadowNormalOffset(0.02f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	const LitSide offset = MeasureLitSide(frames, center);
+	EXPECT_GT(bare.texels, 4000u);
+	EXPECT_GT(bare.shadowed, 60u);
+	EXPECT_LT(offset.shadowed * 20, bare.shadowed) << offset.shadowed << " -> " << bare.shadowed;
+
+	release();
+}
+
+namespace {
+
+	struct FloorMask {
+		Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+		Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	};
+
+	void MaskFloor(const Vector<u8>& unshadowed, const Vector<u8>& ambient, const Vector<u8>& shadowed, FloorMask& out) {
+		const size_t count = unshadowed.size() / 4;
+		out.shadowed.assign(count, 0);
+		out.lit.assign(count, 0);
+		for (size_t i = 0; i < count; ++i) {
+			f32 light = 0.0f;
+			f32 received = 0.0f;
+			for (size_t channel = 0; channel < 3; ++channel) {
+				const f32 base = sRGBToLinear(ambient[i * 4 + channel]);
+				light += sRGBToLinear(unshadowed[i * 4 + channel]) - base;
+				received += sRGBToLinear(shadowed[i * 4 + channel]) - base;
+			}
+			out.lit[i] = light > 0.03f ? 1 : 0;
+			out.shadowed[i] = received < 0.5f * light ? 1 : 0;
+		}
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, PointOffsetShadowMatchesSpotAcrossSeam) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) { profile.shadowAtlasSize = 4096; });
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("PointSeam");
+	Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", scene);
+	ground->SetLocalPosition(Vec3(0.0f, 0.9f, 0.0f));
+	ground->SetLocalScale(Vec3(4.0f, 0.2f, 4.0f));
+	ground->AddComponent<MeshRenderer>()->SetMesh(cube);
+	Handle<SceneObject> shelf = SceneSystem::CreateObject("Shelf", scene);
+	shelf->SetLocalPosition(Vec3(0.1035f, 1.1f, 0.03f));
+	shelf->SetLocalScale(Vec3(0.107f, 0.01f, 0.18f));
+	shelf->AddComponent<MeshRenderer>()->SetMesh(cube);
+	const Vec3 lampPosition(0.0f, 1.25f, 0.0f);
+	const Handle<Light> lamp = AddFacetLamp(scene, LightType::Point, lampPosition, Vec3(0.25f, 1.0f, 0.05f));
+	lamp->SetShadowBias(0.0f);
+	lamp->SetShadowNormalBias(0.0f);
+	lamp->SetShadowNormalOffset(0.05f);
+	lamp->SetShadowNearPlane(0.02f);
+	SceneSystem::EndFrame();
+
+	ViewTargetId target = RenderSystem::CreateViewTarget({320, 320});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	FacetedFrames frames;
+	frames.eye = Vec3(0.25f, 1.6f, -0.12f);
+	const Mat4 view = Mat4::LookAt(frames.eye, Vec3(0.25f, 1.0f, 0.05f));
+	const Mat4 projection = Mat4::PerspectiveReverseZ(50.0f, 1.0f, 0.05f, 50.0f);
+	frames.inverseViewProjection = (projection * view).Inverse();
+	auto render = [&](Vector<u8>& pixels) { RenderFacets(target, frames, view, projection, pixels, frames.size); };
+	auto release = [&] {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		SceneSystem::EndFrame();
+		AssetDatabase::UnloadAsset(meshAsset);
+	};
+
+	FloorMask masks[2];
+	for (u32 i = 0; i < 2; ++i) {
+		lamp->SetLightType(i == 0 ? LightType::Point : LightType::Spot);
+		lamp->SetCastShadows(false);
+		ASSERT_NO_FATAL_FAILURE(render(frames.unshadowed));
+		lamp->SetIntensity(0.0f);
+		ASSERT_NO_FATAL_FAILURE(render(frames.ambient));
+		lamp->SetIntensity(3.0f);
+		lamp->SetCastShadows(true);
+		ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+		if (RenderSystem::GetStats().shadowLights == 0) {
+			release();
+			GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+		}
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, i == 0 ? 6u : 1u);
+		MaskFloor(frames.unshadowed, frames.ambient, frames.shadowed, masks[i]);
+	}
+
+	u32 compared = 0;
+	u32 shadowed = 0;
+	u32 differing = 0;
+	for (i32 y = 3; y < frames.size.y - 3; ++y) {
+		for (i32 x = 3; x < frames.size.x - 3; ++x) {
+			const f32 ndcX = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(frames.size.x) * 2.0f - 1.0f;
+			const f32 ndcY = 1.0f - (static_cast<f32>(y) + 0.5f) / static_cast<f32>(frames.size.y) * 2.0f;
+			const Vec4 through = frames.inverseViewProjection * Vec4(ndcX, ndcY, 0.5f, 1.0f);
+			const Vec3 ray = Vec3(through.x, through.y, through.z) * (1.0f / through.w) - frames.eye;
+			const Vec3 floor = frames.eye + ray * ((1.0f - frames.eye.y) / ray.y);
+			if (floor.x < 0.18f || floor.x > 0.32f || floor.z < -0.15f || floor.z > 0.25f) {
+				continue;
+			}
+			bool edge = false;
+			for (i32 dy = -3; dy <= 3 && !edge; ++dy) {
+				for (i32 dx = -3; dx <= 3 && !edge; ++dx) {
+					const size_t near = static_cast<size_t>(y + dy) * frames.size.x + (x + dx);
+					edge = masks[1].shadowed[near] != masks[1].shadowed[static_cast<size_t>(y) * frames.size.x + x];
+				}
+			}
+			const size_t at = static_cast<size_t>(y) * frames.size.x + x;
+			if (edge || !masks[0].lit[at] || !masks[1].lit[at]) {
+				continue;
+			}
+			++compared;
+			shadowed += masks[1].shadowed[at];
+			differing += masks[0].shadowed[at] != masks[1].shadowed[at] ? 1u : 0u;
+		}
+	}
+	EXPECT_GT(compared, 4000u);
+	EXPECT_GT(shadowed, 1000u);
+	EXPECT_GT(compared - shadowed, 1000u);
+	EXPECT_LE(differing, 20u);
+
+	release();
+}
+
+TEST_F(ShadowViewFixture, SunNormalOffsetLightsGrazingFacets) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		profile.shadowDistance = 8.0f;
+		profile.shadowCascades = 1;
+		profile.shadowAtlasSize = 4096;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	MeshAsset* faceted = MakeFacetedSphere(8);
+	Handle<Scene> scene = SceneSystem::CreateScene("SunNormalOffset");
+	const Handle<SceneObject> sunObject = BuildHeroGround(scene, cube);
+	const Handle<Light> sun = sunObject->GetComponent<Light>();
+
+	FacetedFrames frames;
+	frames.travel = sunObject->TransformDirection(Vec3::Forward()).Normalized();
+	const Vec3 side = Vec3::Cross(frames.travel, Vec3::Up()).Normalized();
+	const Vec3 over = Vec3::Cross(side, frames.travel).Normalized();
+	const Vec3 middle(0.0f, 1.5f, 0.0f);
+	const Vec3 centers[2] = {middle - side * 0.9f, middle + side * 0.9f};
+	for (u32 i = 0; i < 2; ++i) {
+		Handle<SceneObject> ball = SceneSystem::CreateObject("Ball", scene);
+		ball->SetLocalPosition(centers[i]);
+		ball->AddComponent<MeshRenderer>()->SetMesh(Handle<MeshAsset>(faceted));
+		if (i == 1) {
+			ball->AddComponent<ObjectShadow>();
+		}
+	}
+	SceneSystem::EndFrame();
+
+	ViewTargetId target = RenderSystem::CreateViewTarget({640, 320});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	frames.eye = middle + (over - frames.travel * 0.35f).Normalized() * 4.0f;
+	const Mat4 view = Mat4::LookAt(frames.eye, middle);
+	const Mat4 projection = Mat4::PerspectiveReverseZ(30.0f, 2.0f, 0.1f, 500.0f);
+	frames.inverseViewProjection = (projection * view).Inverse();
+	auto render = [&](Vector<u8>& pixels) { RenderFacets(target, frames, view, projection, pixels, frames.size); };
+	auto release = [&] {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		SceneSystem::EndFrame();
+		faceted->NotifyUnloaded();
+		Delete(faceted);
+		AssetDatabase::UnloadAsset(meshAsset);
+	};
+
+	sun->SetCastShadows(false);
+	ASSERT_NO_FATAL_FAILURE(render(frames.unshadowed));
+	const f32 intensity = sun->GetIntensity();
+	sun->SetIntensity(0.0f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.ambient));
+	sun->SetIntensity(intensity);
+	sun->SetCastShadows(true);
+
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 2u);
+	LitSide bare[2];
+	LitSide offset[2];
+	for (u32 i = 0; i < 2; ++i) {
+		bare[i] = MeasureLitSide(frames, centers[i]);
+	}
+	sun->SetShadowNormalOffset(0.02f);
+	ASSERT_NO_FATAL_FAILURE(render(frames.shadowed));
+	for (u32 i = 0; i < 2; ++i) {
+		offset[i] = MeasureLitSide(frames, centers[i]);
+		EXPECT_GT(bare[i].texels, 4000u) << i;
+		EXPECT_GT(bare[i].shadowed, 200u) << i;
+		EXPECT_LT(offset[i].shadowed * 20, bare[i].shadowed) << i << ": " << offset[i].shadowed << " -> " << bare[i].shadowed;
+	}
 
 	release();
 }

@@ -112,6 +112,7 @@ static class RenderingTests {
 		Check.Equal(LightType.Directional, light.LightType);
 		Check.Equal(Light.DEFAULT_SHADOW_NEAR_PLANE, light.ShadowNearPlane);
 		Check.True(Light.MIN_SHADOW_NEAR_PLANE < Light.DEFAULT_SHADOW_NEAR_PLANE, "near plane bounds");
+		Check.Equal(0f, light.ShadowNormalOffset);
 		ulong cookieId = BindingProbe.MakeAsset("TextureAsset");
 		Texture cookie = ObjectCache.Find<Texture>(cookieId)!;
 		light.LightType = LightType.Spot;
@@ -124,6 +125,7 @@ static class RenderingTests {
 		light.ShadowStrength = 0.5f;
 		light.ShadowBias = 2f;
 		light.ShadowNormalBias = 0.5f;
+		light.ShadowNormalOffset = 0.015f;
 		light.ShadowNearPlane = 0.3f;
 		light.ShadowCasterBias = 1.5f;
 		light.ShadowCasterSlopeBias = 2.5f;
@@ -142,6 +144,7 @@ static class RenderingTests {
 		Check.Equal(0.5f, light.ShadowStrength);
 		Check.Equal(2f, light.ShadowBias);
 		Check.Equal(0.5f, light.ShadowNormalBias);
+		Check.Equal(0.015f, light.ShadowNormalOffset);
 		Check.Equal(0.3f, light.ShadowNearPlane);
 		Check.Equal(1.5f, light.ShadowCasterBias);
 		Check.Equal(2.5f, light.ShadowCasterSlopeBias);

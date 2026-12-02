@@ -43,6 +43,9 @@ namespace Shalltear::GraphicsInternal {
 
 	SHALLTEAR_CORE_API f32 ShadowReceiverMarginTexels(u32 pcfTaps, f32 normalBias);
 
+	// in meters, normalBias in texels
+	SHALLTEAR_CORE_API f32 ShadowReceiverMargin(u32 pcfTaps, f32 texelSize, f32 normalBias, f32 normalOffset);
+
 	// light xyz = direction toward light (w = 0) or position (w = 1)
 	SHALLTEAR_CORE_API CullVolume BuildCasterVolume(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
 													Vec2 receiverDepths, const Vec4& light, f32 margin);

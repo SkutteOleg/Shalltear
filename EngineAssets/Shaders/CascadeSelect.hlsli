@@ -3,7 +3,7 @@
 
 #include "ShalltearCommon.hlsli"
 
-#define SHALLTEAR_SHADOW_MAP_STRIDE 96
+#define SHALLTEAR_SHADOW_MAP_STRIDE 112
 #define SHALLTEAR_SHADOW_MAP_FAR_OFFSET 80
 
 float ShalltearCascadeFar(uint index) {

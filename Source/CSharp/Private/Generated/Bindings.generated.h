@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x68a22151f0a0d118ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x5aa7a9f3f526109cull
+#define SLT_BRIDGE_LAYOUT_HASH 0x29482a480d76bd6eull
+#define SLT_BINDINGS_INPUT_DIGEST 0xdc2cb29e8bbcf34bull
 
 typedef struct SltString SltString;
 
@@ -980,6 +980,8 @@ typedef struct SltBindings {
 	int32_t (*lightSetShadowBias)(uint64_t self, float shadowBias);
 	int32_t (*lightGetShadowNormalBias)(uint64_t self, float* outResult);
 	int32_t (*lightSetShadowNormalBias)(uint64_t self, float shadowNormalBias);
+	int32_t (*lightGetShadowNormalOffset)(uint64_t self, float* outResult);
+	int32_t (*lightSetShadowNormalOffset)(uint64_t self, float shadowNormalOffset);
 	int32_t (*lightGetShadowNearPlane)(uint64_t self, float* outResult);
 	int32_t (*lightSetShadowNearPlane)(uint64_t self, float shadowNearPlane);
 	int32_t (*lightGetShadowCasterBias)(uint64_t self, float* outResult);

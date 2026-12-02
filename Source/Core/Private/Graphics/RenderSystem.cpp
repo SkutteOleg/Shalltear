@@ -361,8 +361,12 @@ namespace Shalltear {
 			f32 worldTexelSize = 0.0f;
 			f32 depthBias = 0.0f;
 			f32 normalBias = 0.0f;
+			f32 normalOffset = 0.0f;
+			f32 normalOffsetPad0 = 0.0f;
+			f32 normalOffsetPad1 = 0.0f;
+			f32 normalOffsetPad2 = 0.0f;
 		};
-		static_assert(sizeof(GPUShadowMap) == 96, "must match SHALLTEAR_SHADOW_MAP_STRIDE");
+		static_assert(sizeof(GPUShadowMap) == 112, "must match SHALLTEAR_SHADOW_MAP_STRIDE");
 		static_assert(offsetof(GPUShadowMap, farDepth) == 80, "must match SHALLTEAR_SHADOW_MAP_FAR_OFFSET");
 
 		constexpr u32 MAX_MATERIAL_BLOCK_BYTES = 1024;
@@ -4059,6 +4063,7 @@ namespace Shalltear {
 				candidate.shadowStrength = Math::Clamp(light->GetShadowStrength(), 0.0f, 1.0f);
 				candidate.shadowBias = Math::Max(light->GetShadowBias(), 0.0f);
 				candidate.shadowNormalBias = Math::Max(light->GetShadowNormalBias(), 0.0f);
+				candidate.shadowNormalOffset = Math::Max(light->GetShadowNormalOffset(), 0.0f);
 				candidate.shadowNearPlane = light->GetShadowNearPlane();
 				candidate.shadowCasterBias = Vec2(Math::Max(light->GetShadowCasterBias(), 0.0f),
 												  Math::Max(light->GetShadowCasterSlopeBias(), 0.0f));
@@ -4630,13 +4635,14 @@ namespace Shalltear {
 					allocation.mapCount = cascadeCount;
 					allocation.strength = candidates[casterIndex].shadowStrength;
 					const Vec4 towardLight(-candidates[casterIndex].direction, 0.0f);
-					const f32 marginTexels = GraphicsInternal::ShadowReceiverMarginTexels(
-						state.shadowPcfTaps, candidates[casterIndex].shadowNormalBias);
 					for (u32 i = 0; i < cascadeCount; ++i) {
 						const GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
+						const f32 margin = GraphicsInternal::ShadowReceiverMargin(
+							state.shadowPcfTaps, cascade.worldTexelSize, candidates[casterIndex].shadowNormalBias,
+							candidates[casterIndex].shadowNormalOffset);
 						volumes.push_back(GraphicsInternal::BuildCasterVolume(
 							cascade.viewProjection, fitView, fitProjection, GraphicsInternal::CascadeReceiverDepths(splits, i),
-							towardLight, cascade.worldTexelSize * marginTexels));
+							towardLight, margin));
 						volumes.back().layerMask = candidates[casterIndex].shadowLayerMask;
 						++mapCount;
 					}
@@ -4664,6 +4670,7 @@ namespace Shalltear {
 				request.strength = candidate.shadowStrength;
 				request.depthBias = candidate.shadowBias;
 				request.normalBias = candidate.shadowNormalBias;
+				request.normalOffset = candidate.shadowNormalOffset;
 				request.nearPlane = candidate.shadowNearPlane;
 				request.casterBias = candidate.shadowCasterBias;
 				request.layerMask = candidate.shadowLayerMask;
@@ -4687,7 +4694,7 @@ namespace Shalltear {
 			state.punctualAllocator.Reset(punctualAtlasSize);
 			state.punctualViews.clear();
 			RectI punctualTiles[GraphicsInternal::MAX_SHADOW_MAPS];
-			Vec2 punctualBias[GraphicsInternal::MAX_SHADOW_MAPS];
+			Vec3 punctualBias[GraphicsInternal::MAX_SHADOW_MAPS];
 			Vec2 casterBias[GraphicsInternal::MAX_SHADOW_MAPS];
 			for (u32 i = 0; i < mapCount; ++i) {
 				casterBias[i] = candidates[casterIndex].shadowCasterBias;
@@ -4712,7 +4719,7 @@ namespace Shalltear {
 					const GraphicsInternal::CascadeView fitted = GraphicsInternal::BuildObjectShadowView(
 						sun.direction, pick.bounds.Center(), radius, marginTexels, 2.0f * objectReach, static_cast<u32>(tile.size.x));
 					punctualTiles[mapCount] = tile;
-					punctualBias[mapCount] = Vec2(sun.shadowBias, sun.shadowNormalBias + pick.normalOffset / fitted.worldTexelSize);
+					punctualBias[mapCount] = Vec3(sun.shadowBias, sun.shadowNormalBias, sun.shadowNormalOffset + pick.normalOffset);
 					casterBias[mapCount] = sun.shadowCasterBias;
 					// absolute texel size (not per unit distance)
 					state.punctualViews.push_back({fitted.viewProjection, fitted.view, fitted.projection, fitted.worldTexelSize});
@@ -4751,7 +4758,6 @@ namespace Shalltear {
 				}
 				const f32 lightDepth = Vec3::Dot(forward, request.position) + view(2, 3);
 				const f32 depthReach = request.range * forward.Length();
-				const f32 marginTexels = GraphicsInternal::ShadowReceiverMarginTexels(state.shadowPcfTaps, request.normalBias);
 				for (u32 face = 0; face < wanted; ++face) {
 					const GraphicsInternal::PunctualView built =
 						request.type == LightType::Point
@@ -4761,12 +4767,14 @@ namespace Shalltear {
 							: GraphicsInternal::BuildSpotView(request.position, request.direction, request.outerAngleDeg,
 															  request.range, static_cast<u32>(granted[face].size.x), request.nearPlane);
 					punctualTiles[mapCount] = granted[face];
-					punctualBias[mapCount] = Vec2(request.depthBias, request.normalBias);
+					punctualBias[mapCount] = Vec3(request.depthBias, request.normalBias, request.normalOffset);
 					casterBias[mapCount] = request.casterBias;
 					state.punctualViews.push_back(built);
+					const f32 margin = GraphicsInternal::ShadowReceiverMargin(
+						state.shadowPcfTaps, built.worldTexelSizePerUnit * request.range, request.normalBias, request.normalOffset);
 					volumes.push_back(GraphicsInternal::BuildCasterVolume(
 						built.viewProjection, view, projection, Vec2(lightDepth - depthReach, lightDepth + depthReach),
-						Vec4(request.position, 1.0f), built.worldTexelSizePerUnit * request.range * marginTexels));
+						Vec4(request.position, 1.0f), margin));
 					volumes.back().layerMask = request.layerMask;
 					++mapCount;
 				}
@@ -4809,7 +4817,7 @@ namespace Shalltear {
 			GPUShadowMap* records = static_cast<GPUShadowMap*>(mapAllocation.cpu);
 
 			auto writeRecord = [&cameraPosition](GPUShadowMap& record, const Mat4& mapView, const Mat4& mapProjection, const RectI& tile,
-												 u32 size, f32 texel, f32 farDepth, f32 depthBias, f32 normalBias) {
+												 u32 size, f32 texel, f32 farDepth, const Vec3& bias) {
 				record = GPUShadowMap{};
 				record.cameraToAtlas = GraphicsInternal::CascadeAtlasMatrix(
 					GraphicsInternal::RelativeViewProjection(mapView, mapProjection, cameraPosition), tile, size);
@@ -4820,8 +4828,9 @@ namespace Shalltear {
 									   static_cast<f32>(tile.Bottom()) / static_cast<f32>(size) - inset);
 				record.farDepth = farDepth;
 				record.worldTexelSize = texel;
-				record.depthBias = depthBias;
-				record.normalBias = normalBias;
+				record.depthBias = bias.x;
+				record.normalBias = bias.y;
+				record.normalOffset = bias.z;
 			};
 
 			const GraphicsInternal::LightCandidate* caster =
@@ -4830,13 +4839,12 @@ namespace Shalltear {
 				writeRecord(records[i], state.cascadeViews[i].view, state.cascadeViews[i].projection,
 							GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount), atlasSize,
 							state.cascadeViews[i].worldTexelSize, state.cascadeViews[i].farDepth,
-							caster->shadowBias, caster->shadowNormalBias);
+							Vec3(caster->shadowBias, caster->shadowNormalBias, caster->shadowNormalOffset));
 			}
 			for (u32 i = 0; i < state.punctualViews.size(); ++i) {
 				const u32 slot = firstPunctualMap + i;
 				writeRecord(records[slot], state.punctualViews[i].view, state.punctualViews[i].projection, punctualTiles[slot],
-							punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f,
-							punctualBias[slot].x, punctualBias[slot].y);
+							punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f, punctualBias[slot]);
 			}
 
 			u32 drawCalls = 0;

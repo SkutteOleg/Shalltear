@@ -181,6 +181,22 @@
 			"csharp": { "member": "ShadowNormalBias", "kind": "setter" }
 		},
 		{
+			"id": "GetShadowNormalOffset",
+			"cpp": "self->GetShadowNormalOffset()",
+			"returns": "f32",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "ShadowNormalOffset", "kind": "getter" },
+			"doc": "Normal offset in meters, added to ShadowNormalBias (texels)."
+		},
+		{
+			"id": "SetShadowNormalOffset",
+			"cpp": "self->SetShadowNormalOffset(shadowNormalOffset)",
+			"returns": "void",
+			"params": [{ "name": "shadowNormalOffset", "type": "f32" }],
+			"csharp": { "member": "ShadowNormalOffset", "kind": "setter" }
+		},
+		{
 			"id": "GetShadowNearPlane",
 			"cpp": "self->GetShadowNearPlane()",
 			"returns": "f32",

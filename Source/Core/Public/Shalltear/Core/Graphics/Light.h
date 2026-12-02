@@ -38,6 +38,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_shadowStrength, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(_shadowBias, SLT_RANGE(0.0f, 4.0f))
 		SLT_REFLECT_FIELD(_shadowNormalBias, SLT_RANGE(0.0f, 4.0f))
+		SLT_REFLECT_FIELD(_shadowNormalOffset, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(_shadowNearPlane, SLT_RANGE(MIN_SHADOW_NEAR_PLANE, 10.0f))
 		SLT_REFLECT_FIELD(_shadowCasterBias, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(_shadowCasterSlopeBias, SLT_RANGE(0.0f, 10.0f))
@@ -84,6 +85,10 @@ namespace Shalltear {
 		f32 GetShadowNormalBias() const { return _shadowNormalBias; }
 		void SetShadowNormalBias(f32 bias) { _shadowNormalBias = bias; }
 
+		// meters along receiver normal, added to normal bias (texels)
+		f32 GetShadowNormalOffset() const { return _shadowNormalOffset; }
+		void SetShadowNormalOffset(f32 offset) { _shadowNormalOffset = offset; }
+
 		// point/spot only
 		f32 GetShadowNearPlane() const { return _shadowNearPlane; }
 		void SetShadowNearPlane(f32 nearPlane) { _shadowNearPlane = nearPlane; }
@@ -124,6 +129,7 @@ namespace Shalltear {
 		f32 _shadowStrength = 1.0f;
 		f32 _shadowBias = 1.0f;
 		f32 _shadowNormalBias = 1.0f;
+		f32 _shadowNormalOffset = 0.0f;
 		f32 _shadowNearPlane = DEFAULT_SHADOW_NEAR_PLANE;
 		f32 _shadowCasterBias = 0.0f;
 		f32 _shadowCasterSlopeBias = 0.0f;
