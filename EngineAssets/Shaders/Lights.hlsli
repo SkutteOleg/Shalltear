@@ -7,7 +7,7 @@
 #include "TextureTable.hlsli"
 
 struct ShalltearLight {
-	float3 position;
+	float3 positionRWS;
 	float invRangeSquared;
 	float3 color;
 	float spotScale;
@@ -43,13 +43,13 @@ struct ShalltearLightCookie {
 #define SHALLTEAR_COOKIE_ORTHOGRAPHIC 0u
 #define SHALLTEAR_COOKIE_PERSPECTIVE 1u
 
-float3 ShalltearLightCookieColor(ShalltearLight light, float3 positionWS, float3 positionDdx, float3 positionDdy) {
+float3 ShalltearLightCookieColor(ShalltearLight light, float3 positionRWS, float3 positionDdx, float3 positionDdy) {
 	if ((light.info & SHALLTEAR_LIGHT_FLAG_COOKIE) == 0) {
 		return float3(1.0, 1.0, 1.0);
 	}
 	ShalltearLightCookie cookie =
 		vk::RawBufferLoad<ShalltearLightCookie>(sltLightAddress + uint64_t(light.info >> 16) * SHALLTEAR_LIGHT_STRIDE, 16);
-	float4 position = float4(positionWS, 1.0);
+	float4 position = float4(positionRWS, 1.0);
 	float3 h = float3(dot(cookie.row0, position), dot(cookie.row1, position), dot(cookie.row2, position));
 	float3 hDdx = float3(dot(cookie.row0.xyz, positionDdx), dot(cookie.row1.xyz, positionDdx), dot(cookie.row2.xyz, positionDdx));
 	float3 hDdy = float3(dot(cookie.row0.xyz, positionDdy), dot(cookie.row1.xyz, positionDdy), dot(cookie.row2.xyz, positionDdy));
@@ -75,8 +75,8 @@ ShalltearLightSample ShalltearSampleDirectional(ShalltearLight light) {
 }
 
 // attenuation 0. Not a branch so walk should stay uniform
-ShalltearLightSample ShalltearSamplePunctual(ShalltearLight light, float3 positionWS) {
-	float3 toSurface = positionWS - light.position;
+ShalltearLightSample ShalltearSamplePunctual(ShalltearLight light, float3 positionRWS) {
+	float3 toSurface = positionRWS - light.positionRWS;
 	float distanceSquared = dot(toSurface, toSurface);
 	float3 fromLight = toSurface * rsqrt(max(distanceSquared, 1e-10));
 
@@ -114,8 +114,12 @@ uint ShalltearClusterLight(uint2 entry, uint slot) {
 	return vk::RawBufferLoad<uint>(indices + uint64_t(entry.x + slot) * 4, 4);
 }
 
+float ShalltearViewDepthRWS(float3 positionRWS) {
+	return dot(sltViewForwardRow, float4(positionRWS, 1.0));
+}
+
 float ShalltearViewDepth(float3 positionWS) {
-	return dot(sltViewForwardRow, float4(positionWS, 1.0));
+	return ShalltearViewDepthRWS(positionWS - sltCameraPosition);
 }
 
 #endif

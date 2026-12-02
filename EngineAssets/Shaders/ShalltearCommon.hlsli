@@ -126,7 +126,7 @@ float3 ShalltearTransformNormal(float4 column0, float4 column1, float4 column2, 
 	float sltPunctualLightCount;
 	uint64_t sltLightAddress;
 	uint64_t sltClusterAddress;
-	float4 sltViewForwardRow;
+	float4 sltViewForwardRow; // applied to float4(positionRWS, 1)
 	uint3 sltClusterDims;
 	uint sltClusterPad;
 	float2 sltClusterTileScale; // pixels2tile
@@ -149,6 +149,7 @@ float3 ShalltearTransformNormal(float4 column0, float4 column1, float4 column2, 
 	uint64_t sltDecalAddress;
 	// positive exponent, negative exponent, bleed reduction
 	float4 sltShadowMoments;
+	float4 sltCameraClipPosition;
 };
 
 #include "ViewData.hlsli"
@@ -196,12 +197,26 @@ float4 ShalltearExpose(float4 color, uint blend) {
 	return float4(ShalltearExpose(color.rgb), color.a);
 }
 
+// positionRWS is positionWS minus sltCameraPosition
+float3 ShalltearTransformPositionRWS(ShalltearPerDraw draw, float3 position) {
+	precise float3 translation = draw.world3.xyz - sltCameraPosition;
+	return draw.world0.xyz * position.x + draw.world1.xyz * position.y + draw.world2.xyz * position.z + translation;
+}
+
+float4 ShalltearClipFromRWS(float3 positionRWS) {
+	return mul(sltViewProjection, float4(positionRWS, 0.0)) + sltCameraClipPosition;
+}
+
 // orthographic rays are parallel. This is camera's backward axis
-float3 ShalltearViewDirection(float3 positionWS) {
+float3 ShalltearViewDirectionRWS(float3 positionRWS) {
 	if (ShalltearProjectionParameters().z != 0.0) {
 		return -normalize(ShalltearViewMatrix()[2].xyz);
 	}
-	return normalize(sltCameraPosition - positionWS);
+	return normalize(-positionRWS);
+}
+
+float3 ShalltearViewDirection(float3 positionWS) {
+	return ShalltearViewDirectionRWS(positionWS - sltCameraPosition);
 }
 
 [[vk::binding(6, 0)]] Texture2D<float> sltAmbientOcclusion;

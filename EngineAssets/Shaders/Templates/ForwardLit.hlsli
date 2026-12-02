@@ -31,9 +31,10 @@ float4 PSMain(ShalltearVaryings input, bool isFrontFace : SV_IsFrontFace) : SV_T
 	uint drawFlags = ShalltearLoadDrawFlags(drawAddress);
 	float receivesShadows = (drawFlags & SHALLTEAR_DRAW_RECEIVES_SHADOWS) != 0 ? 1.0 : 0.0;
 	uint drawLayers = (drawFlags >> SHALLTEAR_DRAW_LAYERS_SHIFT) & 0xFFu;
-	ShalltearApplyDecals(surfaceInput, surface, normalWS, drawLayers, ddx(surfaceInput.positionWS), ddy(surfaceInput.positionWS));
+	ShalltearApplyDecals(surfaceInput, input.positionRWS, surface, normalWS, drawLayers, ddx(input.positionRWS), ddy(input.positionRWS));
 
-	float4 color = float4(ShalltearShadeSurface(surfaceInput, surface, normalWS, receivesShadows, drawLayers) + surface.emissive, surface.alpha);
+	float4 color = float4(ShalltearShadeSurfaceRWS(surfaceInput, input.positionRWS, surface, normalWS, receivesShadows, drawLayers) + surface.emissive,
+						  surface.alpha);
 	uint blend = ShalltearLoadDrawBlend(drawAddress);
 	return ShalltearExpose(ShalltearApplyFog(color, surfaceInput.positionWS, blend), blend);
 }

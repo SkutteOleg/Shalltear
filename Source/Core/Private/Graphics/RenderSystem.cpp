@@ -52,6 +52,7 @@
 #include "Graphics/EnvironmentIBL.h"
 #include "Graphics/Exposure.h"
 #include "Shalltear/Core/Graphics/CubeFace.h"
+#include "Graphics/CameraRelative.h"
 #include "Graphics/CameraViewport.h"
 #include "Graphics/DeviceContent.h"
 #include "Graphics/FrameCapture.h"
@@ -213,7 +214,7 @@ namespace Shalltear {
 		const u8 _FRAME_STAGE_OWNER = 0;
 
 		struct GPULight {
-			Vec3 position;
+			Vec3 relativePosition;
 			f32 invRangeSquared = 0.0f;
 			Vec3 color;
 			f32 spotScale = 0.0f;
@@ -297,8 +298,15 @@ namespace Shalltear {
 			u64 viewDataAddress = 0;
 			u64 decalAddress = 0;
 			Vec4 shadowMoments;
+			Vec4 cameraClipPosition;
 		};
-		static_assert(sizeof(GPUViewUniforms) == 256);
+		static_assert(sizeof(GPUViewUniforms) == 272);
+
+		void SetViewTransform(GPUViewUniforms& uniforms, const Mat4& view, const Mat4& projection, const Vec3& cameraPosition) {
+			uniforms.viewProjection = projection * view;
+			uniforms.cameraPosition = cameraPosition;
+			uniforms.cameraClipPosition = GraphicsInternal::ClipPositionOf(view, projection, cameraPosition);
+		}
 
 		struct GPUViewData {
 			Mat4 view;
@@ -347,7 +355,7 @@ namespace Shalltear {
 		static_assert(sizeof(GPUReflectionProbe) == 48, "must match SHALLTEAR_PROBE_STRIDE");
 
 		struct GPUShadowMap {
-			Mat4 worldToAtlas;
+			Mat4 cameraToAtlas;
 			Vec4 uvBounds;
 			f32 farDepth = 0.0f;
 			f32 worldTexelSize = 0.0f;
@@ -4080,7 +4088,8 @@ namespace Shalltear {
 			return image == RHI::TABLE_NONE || slot == RHI::TABLE_NONE ? RHI::TABLE_NONE : image | (slot << TABLE_SAMPLER_SHIFT);
 		}
 
-		bool PackLightCookie(RenderState& state, const GraphicsInternal::LightCandidate& candidate, GPULightCookie& out) {
+		bool PackLightCookie(RenderState& state, const GraphicsInternal::LightCandidate& candidate, const Vec3& cameraPosition,
+							 GPULightCookie& out) {
 			const TextureAsset* cookie = candidate.cookie;
 			if (!cookie || !cookie->texture.IsValid()) {
 				return false;
@@ -4103,7 +4112,7 @@ namespace Shalltear {
 			out = GPULightCookie{};
 			out.entry = entry;
 
-			const Vec3& origin = candidate.position;
+			const Vec3 origin = candidate.position - cameraPosition;
 			const Vec3& right = candidate.right;
 			const Vec3& up = candidate.up;
 			const Vec3& forward = candidate.direction;
@@ -4176,11 +4185,13 @@ namespace Shalltear {
 					continue;
 				}
 				const Mat4 decalToWorld = owner->GetWorldMatrix() * Mat4::Translation(decal->GetPivot()) * Mat4::Scale(decal->GetSize());
-				Mat4 worldToDecal;
-				if (!decalToWorld.TryInvert(worldToDecal)) {
+				const Vec3 center = decalToWorld.TransformPoint(Vec3());
+				Mat4 decalToCamera = decalToWorld;
+				decalToCamera.SetColumn(3, Vec4(center - cameraPosition, 1.0f));
+				Mat4 cameraToDecal;
+				if (!decalToCamera.TryInvert(cameraToDecal)) {
 					continue;
 				}
-				const Vec3 center = decalToWorld.TransformPoint(Vec3());
 				f32 radius = 0.0f;
 				for (const Vec3& corner : {Vec3(0.5f, 0.5f, 0.5f), Vec3(-0.5f, 0.5f, 0.5f), Vec3(0.5f, -0.5f, 0.5f), Vec3(-0.5f, -0.5f, 0.5f)}) {
 					radius = Math::Max(radius, decalToWorld.TransformVector(corner).Length());
@@ -4199,7 +4210,7 @@ namespace Shalltear {
 				candidate.bound = {center, radius};
 				GPUDecal& record = candidate.record;
 				for (u32 row = 0; row < 3; ++row) {
-					record.rows[row] = Vec4(worldToDecal(row, 0), worldToDecal(row, 1), worldToDecal(row, 2), worldToDecal(row, 3));
+					record.rows[row] = Vec4(cameraToDecal(row, 0), cameraToDecal(row, 1), cameraToDecal(row, 2), cameraToDecal(row, 3));
 				}
 				const Vec2 tiling = decal->GetTiling();
 				const Vec2 offset = decal->GetOffset();
@@ -4797,10 +4808,11 @@ namespace Shalltear {
 			}
 			GPUShadowMap* records = static_cast<GPUShadowMap*>(mapAllocation.cpu);
 
-			auto writeRecord = [](GPUShadowMap& record, const Mat4& viewProjection, const RectI& tile,
-								  u32 size, f32 texel, f32 farDepth, f32 depthBias, f32 normalBias) {
+			auto writeRecord = [&cameraPosition](GPUShadowMap& record, const Mat4& mapView, const Mat4& mapProjection, const RectI& tile,
+												 u32 size, f32 texel, f32 farDepth, f32 depthBias, f32 normalBias) {
 				record = GPUShadowMap{};
-				record.worldToAtlas = GraphicsInternal::CascadeAtlasMatrix(viewProjection, tile, size);
+				record.cameraToAtlas = GraphicsInternal::CascadeAtlasMatrix(
+					GraphicsInternal::RelativeViewProjection(mapView, mapProjection, cameraPosition), tile, size);
 				const f32 inset = 0.5f / static_cast<f32>(size);
 				record.uvBounds = Vec4(static_cast<f32>(tile.Left()) / static_cast<f32>(size) + inset,
 									   static_cast<f32>(tile.Top()) / static_cast<f32>(size) + inset,
@@ -4815,14 +4827,14 @@ namespace Shalltear {
 			const GraphicsInternal::LightCandidate* caster =
 				casterIndex < candidateCount ? &candidates[casterIndex] : nullptr;
 			for (u32 i = 0; i < cascadeCount; ++i) {
-				writeRecord(records[i], state.cascadeViews[i].viewProjection,
+				writeRecord(records[i], state.cascadeViews[i].view, state.cascadeViews[i].projection,
 							GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount), atlasSize,
 							state.cascadeViews[i].worldTexelSize, state.cascadeViews[i].farDepth,
 							caster->shadowBias, caster->shadowNormalBias);
 			}
 			for (u32 i = 0; i < state.punctualViews.size(); ++i) {
 				const u32 slot = firstPunctualMap + i;
-				writeRecord(records[slot], state.punctualViews[i].viewProjection, punctualTiles[slot],
+				writeRecord(records[slot], state.punctualViews[i].view, state.punctualViews[i].projection, punctualTiles[slot],
 							punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f,
 							punctualBias[slot].x, punctualBias[slot].y);
 			}
@@ -4831,8 +4843,8 @@ namespace Shalltear {
 			const u64 casterViewData = WriteViewData(device, view, projection, Vec2I(static_cast<i32>(atlasSize), static_cast<i32>(atlasSize)));
 			auto drawMap = [&](u32 map, const RectI& tile, u32 samples) {
 				const bool cascade = map < cascadeCount;
-				const Mat4& mapViewProjection = cascade ? state.cascadeViews[map].viewProjection
-														: state.punctualViews[map - firstPunctualMap].viewProjection;
+				const Mat4& mapView = cascade ? state.cascadeViews[map].view : state.punctualViews[map - firstPunctualMap].view;
+				const Mat4& mapProjection = cascade ? state.cascadeViews[map].projection : state.punctualViews[map - firstPunctualMap].projection;
 				cmd.SetViewportScissor(tile);
 
 				RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
@@ -4840,8 +4852,7 @@ namespace Shalltear {
 					return false;
 				}
 				GPUViewUniforms casterUniforms;
-				casterUniforms.viewProjection = mapViewProjection;
-				casterUniforms.cameraPosition = cameraPosition;
+				SetViewTransform(casterUniforms, mapView, mapProjection, cameraPosition);
 				casterUniforms.viewDataAddress = casterViewData;
 				std::memcpy(viewAllocation.cpu, &casterUniforms, sizeof(GPUViewUniforms));
 
@@ -4995,8 +5006,7 @@ namespace Shalltear {
 				return 0;
 			}
 			GPUViewUniforms prepassUniforms;
-			prepassUniforms.viewProjection = viewProjection;
-			prepassUniforms.cameraPosition = cameraPosition;
+			SetViewTransform(prepassUniforms, view, projection, cameraPosition);
 			prepassUniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
 			std::memcpy(viewAllocation.cpu, &prepassUniforms, sizeof(GPUViewUniforms));
 
@@ -5075,8 +5085,7 @@ namespace Shalltear {
 				return 0;
 			}
 			GPUViewUniforms maskUniforms;
-			maskUniforms.viewProjection = viewProjection;
-			maskUniforms.cameraPosition = pending.cameraPosition;
+			SetViewTransform(maskUniforms, pending.view, pending.projection, pending.cameraPosition);
 			maskUniforms.viewDataAddress = WriteViewData(device, pending.view, pending.projection, extent);
 			std::memcpy(viewAllocation.cpu, &maskUniforms, sizeof(GPUViewUniforms));
 
@@ -5278,7 +5287,6 @@ namespace Shalltear {
 			RHI::Device& device = *state.device;
 			objects.clear();
 			const Mat4 projection = PickProjection(pending.projection, pixel, extent);
-			const Mat4 viewProjection = projection * pending.view;
 			const GraphicsInternal::CullVolume frustum(Frustum::FromMatrix(pending.projection * pending.view));
 			const ExtractedDraws extracted =
 				ExtractDrawList(arena, DrawListUse::View, pending.kind, {state.viewScenes.data() + pending.firstScene, pending.sceneCount}, {&frustum, 1},
@@ -5306,8 +5314,7 @@ namespace Shalltear {
 				return 0;
 			}
 			GPUViewUniforms pickUniforms;
-			pickUniforms.viewProjection = viewProjection;
-			pickUniforms.cameraPosition = pending.cameraPosition;
+			SetViewTransform(pickUniforms, pending.view, projection, pending.cameraPosition);
 			pickUniforms.viewDataAddress = WriteViewData(device, pending.view, projection, Vec2I(1, 1));
 			std::memcpy(viewAllocation.cpu, &pickUniforms, sizeof(GPUViewUniforms));
 
@@ -5393,8 +5400,7 @@ namespace Shalltear {
 			RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
 			if (viewAllocation.IsValid()) {
 				GPUViewUniforms uniforms;
-				uniforms.viewProjection = projection * view;
-				uniforms.cameraPosition = cameraPosition;
+				SetViewTransform(uniforms, view, projection, cameraPosition);
 				uniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
 				std::memcpy(viewAllocation.cpu, &uniforms, sizeof(GPUViewUniforms));
 				ProceduralDepthView itemView;
@@ -5579,10 +5585,9 @@ namespace Shalltear {
 			}
 
 			GPUViewUniforms viewUniforms;
-			viewUniforms.viewProjection = viewProjection;
-			viewUniforms.cameraPosition = cameraPosition;
+			SetViewTransform(viewUniforms, view, projection, cameraPosition);
 			viewUniforms.ambientColor = DefaultAmbient;
-			viewUniforms.viewForwardRow = Vec4(view(2, 0), view(2, 1), view(2, 2), view(2, 3));
+			viewUniforms.viewForwardRow = Vec4(view(2, 0), view(2, 1), view(2, 2), GraphicsInternal::ViewPositionOf(view, cameraPosition).z);
 			viewUniforms.directionalLightCount = static_cast<f32>(directionalCount);
 			viewUniforms.punctualLightCount = static_cast<f32>(lightCount - directionalCount);
 
@@ -5611,12 +5616,12 @@ namespace Shalltear {
 						record = GPULight{};
 						record.info = LightInfo(candidate);
 						GPULightCookie cookie;
-						if (candidate.cookie && PackLightCookie(state, candidate, cookie)) {
+						if (candidate.cookie && PackLightCookie(state, candidate, cameraPosition, cookie)) {
 							std::memcpy(&records[nextExtension], &cookie, sizeof(cookie));
 							record.info |= LIGHT_FLAG_COOKIE | (nextExtension << LIGHT_EXTENSION_SHIFT);
 							++nextExtension;
 						}
-						record.position = candidate.position;
+						record.relativePosition = candidate.position - cameraPosition;
 						if (candidate.range > 0.0f) {
 							record.invRangeSquared = 1.0f / (candidate.range * candidate.range);
 						}
@@ -8007,7 +8012,7 @@ namespace Shalltear {
 				RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
 				if (viewAllocation.IsValid()) {
 					GPUViewUniforms uniforms{};
-					uniforms.viewProjection = projection * view;
+					SetViewTransform(uniforms, view, projection, Vec3{});
 					uniforms.renderExtentInverseX = 1.0f / static_cast<f32>(capture.faceSize);
 					uniforms.renderExtentInverseY = uniforms.renderExtentInverseX;
 					uniforms.viewDataAddress = WriteViewData(device, view, projection, extent);

@@ -26,7 +26,7 @@
 
 struct ShalltearVaryings {
 	float4 positionCS : SV_Position;
-	float3 positionWS : TEXCOORD0;
+	float3 positionRWS : TEXCOORD0;
 	float3 normalWS : TEXCOORD1;
 	float4 tangentWS : TEXCOORD2;
 	centroid float2 uv : TEXCOORD3;
@@ -77,9 +77,8 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 #endif
 #endif
 
-	float4 positionWS = ShalltearTransformPosition(draw, vertex.position);
-	output.positionWS = positionWS.xyz;
-	output.positionCS = mul(sltViewProjection, positionWS);
+	output.positionRWS = ShalltearTransformPositionRWS(draw, vertex.position);
+	output.positionCS = ShalltearClipFromRWS(output.positionRWS);
 	output.normalWS = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.normal);
 	// w = sign, flipped when the draw mirrors
 	output.tangentWS.xyz = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.tangent.xyz);
@@ -90,8 +89,8 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 }
 
 ShalltearSurfaceInput ShalltearBuildPixelSurfaceInput(ShalltearVaryings input, bool isFrontFace) {
-	ShalltearSurfaceInput surfaceInput = ShalltearBuildSurfaceInput(input.positionCS, input.positionWS, input.normalWS, input.tangentWS,
-																	input.uv, input.color, ShalltearVaryingsDrawAddress(input));
+	ShalltearSurfaceInput surfaceInput = ShalltearBuildSurfaceInputRWS(input.positionCS, input.positionRWS, input.normalWS, input.tangentWS,
+																	   input.uv, input.color, ShalltearVaryingsDrawAddress(input));
 	surfaceInput.isFrontFace = isFrontFace;
 #if SHALLTEAR_INTERPOLATORS_LINEAR > 0
 	[unroll] for (uint linearSlot = 0; linearSlot < SHALLTEAR_INTERPOLATORS_LINEAR; ++linearSlot) {

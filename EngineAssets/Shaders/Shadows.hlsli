@@ -37,19 +37,19 @@ ShalltearShadowMap ShalltearLoadShadowMap(uint index) {
 #define SHALLTEAR_SHADOW_MAX_SLOPE 10.0
 
 // both offsets in texels of this map -> applied before projection
-float3 ShalltearShadowBiasedPosition(ShalltearShadowMap map, float texelSize, float3 positionWS,
+float3 ShalltearShadowBiasedPosition(ShalltearShadowMap map, float texelSize, float3 positionRWS,
 									 float3 normalWS, float3 lightDirection) {
 	float NoL = saturate(dot(normalWS, -lightDirection));
 	float sinTheta = sqrt(saturate(1.0 - NoL * NoL));
 
 	float3 offset = normalWS * (texelSize * map.normalBias * sinTheta);
 	offset -= lightDirection * (texelSize * map.depthBias);
-	return positionWS + offset;
+	return positionRWS + offset;
 }
 
-float3 ShalltearShadowProject(ShalltearShadowMap map, float3 positionWS) {
-	float4 projected = map.column0 * positionWS.x + map.column1 * positionWS.y +
-					   map.column2 * positionWS.z + map.column3;
+float3 ShalltearShadowProject(ShalltearShadowMap map, float3 positionRWS) {
+	float4 projected = map.column0 * positionRWS.x + map.column1 * positionRWS.y +
+					   map.column2 * positionRWS.z + map.column3;
 	return projected.xyz / max(projected.w, 1e-6);
 }
 
@@ -116,10 +116,10 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 	return sum;
 }
 
-float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelSize, float3 positionWS,
+float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelSize, float3 positionRWS,
 							   float3 positionDdx, float3 positionDdy, float3 normalWS, float3 lightDirection, bool tileOnly = false) {
 	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
-	float3 biased = ShalltearShadowBiasedPosition(map, texelSize, positionWS, normalWS, lightDirection);
+	float3 biased = ShalltearShadowBiasedPosition(map, texelSize, positionRWS, normalWS, lightDirection);
 	float3 projected = ShalltearShadowProject(map, biased);
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
@@ -152,9 +152,9 @@ float4 ShalltearLoadMoments(float2 uv) {
 	return lerp(top, bottom, weight.y);
 }
 
-float ShalltearSampleCascadeMoments(uint index, float3 positionWS, float3 normalWS, float3 lightDirection) {
+float ShalltearSampleCascadeMoments(uint index, float3 positionRWS, float3 normalWS, float3 lightDirection) {
 	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
-	float3 biased = ShalltearShadowBiasedPosition(map, map.worldTexelSize, positionWS, normalWS, lightDirection);
+	float3 biased = ShalltearShadowBiasedPosition(map, map.worldTexelSize, positionRWS, normalWS, lightDirection);
 	float3 projected = ShalltearShadowProject(map, biased);
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
@@ -167,26 +167,26 @@ float ShalltearSampleCascadeMoments(uint index, float3 positionWS, float3 normal
 	return min(ShalltearMomentBound(moments.xy, warped.x, scale.x * scale.x), ShalltearMomentBound(moments.zw, warped.y, scale.y * scale.y));
 }
 
-float ShalltearSampleCascade(uint index, float3 positionWS, float3 positionDdx, float3 positionDdy,
+float ShalltearSampleCascade(uint index, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 							 float3 normalWS, float3 lightDirection) {
 	if (gShalltearShadowMoments) {
-		return ShalltearSampleCascadeMoments(index, positionWS, normalWS, lightDirection);
+		return ShalltearSampleCascadeMoments(index, positionRWS, normalWS, lightDirection);
 	}
 	float texel = ShalltearLoadShadowMap(index).worldTexelSize;
-	return ShalltearSampleShadowMap(sltShadowAtlas, index, texel, positionWS, positionDdx, positionDdy, normalWS, lightDirection);
+	return ShalltearSampleShadowMap(sltShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS, lightDirection);
 }
 
 #define SHALLTEAR_CASCADE_BLEND_FRACTION 0.1
 
-float ShalltearObjectShadow(uint index, float3 positionWS, float3 positionDdx, float3 positionDdy,
+float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 							float3 normalWS, float3 lightDirection) {
 	float texel = ShalltearLoadShadowMap(index).worldTexelSize;
-	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionWS, positionDdx, positionDdy, normalWS,
+	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS,
 									lightDirection, true);
 }
 
 // must match shadowCount packing in RenderSystem.cpp
-float ShalltearDirectionalShadow(uint firstMap, uint packed, float3 positionWS, float3 positionDdx, float3 positionDdy,
+float ShalltearDirectionalShadow(uint firstMap, uint packed, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 								 float3 normalWS, float3 lightDirection, float viewDepth) {
 	uint count = packed & 0xFFu;
 	if (sltShadowMapAddress == 0 || count == 0) {
@@ -197,20 +197,20 @@ float ShalltearDirectionalShadow(uint firstMap, uint packed, float3 positionWS, 
 		return 1.0;
 	}
 
-	float shadow = ShalltearSampleCascade(firstMap + cascade, positionWS, positionDdx, positionDdy, normalWS, lightDirection);
+	float shadow = ShalltearSampleCascade(firstMap + cascade, positionRWS, positionDdx, positionDdy, normalWS, lightDirection);
 
 	float cascadeFar = ShalltearCascadeFar(firstMap + cascade);
 	float cascadeNear = cascade == 0 ? 0.0 : ShalltearCascadeFar(firstMap + cascade - 1);
 	float band = (cascadeFar - cascadeNear) * SHALLTEAR_CASCADE_BLEND_FRACTION;
 	if (cascade + 1 < count && band > 0.0 && viewDepth > cascadeFar - band) {
 		float blend = saturate((viewDepth - (cascadeFar - band)) / band);
-		shadow = lerp(shadow, ShalltearSampleCascade(firstMap + cascade + 1, positionWS, positionDdx, positionDdy, normalWS, lightDirection), blend);
+		shadow = lerp(shadow, ShalltearSampleCascade(firstMap + cascade + 1, positionRWS, positionDdx, positionDdy, normalWS, lightDirection), blend);
 	}
 
 	uint objectFirst = packed >> 16;
 	uint objectCount = (packed >> 8) & 0xFFu;
 	[loop] for (uint i = 0; i < objectCount; ++i) {
-		shadow *= ShalltearObjectShadow(objectFirst + i, positionWS, positionDdx, positionDdy, normalWS, lightDirection);
+		shadow *= ShalltearObjectShadow(objectFirst + i, positionRWS, positionDdx, positionDdy, normalWS, lightDirection);
 	}
 
 	float fadeRange = max(sltShadowFadeEnd - sltShadowFadeStart, 1e-4);
@@ -229,12 +229,12 @@ uint ShalltearPointFaceOf(float3 fromLight) {
 	return fromLight.z >= 0.0 ? 4 : 5;
 }
 
-float ShalltearPunctualShadow(uint firstMap, uint count, float3 lightPosition, float3 positionWS,
+float ShalltearPunctualShadow(uint firstMap, uint count, float3 lightPositionRWS, float3 positionRWS,
 							  float3 positionDdx, float3 positionDdy, float3 normalWS) {
 	if (sltShadowMapAddress == 0 || count == 0) {
 		return 1.0;
 	}
-	float3 toSurface = positionWS - lightPosition;
+	float3 toSurface = positionRWS - lightPositionRWS;
 	float distanceToLight = max(length(toSurface), 1e-4);
 	float3 fromLight = toSurface / distanceToLight;
 	uint face = count > 1 ? ShalltearPointFaceOf(fromLight) : 0;
@@ -242,7 +242,7 @@ float ShalltearPunctualShadow(uint firstMap, uint count, float3 lightPosition, f
 	// scales with receiver distance
 	uint index = firstMap + min(face, count - 1);
 	float texel = ShalltearLoadShadowMap(index).worldTexelSize * distanceToLight;
-	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionWS, positionDdx, positionDdy, normalWS, fromLight);
+	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS, fromLight);
 }
 
 #endif

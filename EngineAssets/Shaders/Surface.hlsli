@@ -97,15 +97,15 @@ float4x4 ShalltearDrawWorldToObject(ShalltearPerDraw draw) {
 					float4(draw.normalMatrix2.xyz, -dot(draw.normalMatrix2.xyz, translation)), float4(0.0, 0.0, 0.0, 1.0));
 }
 
-ShalltearSurfaceInput ShalltearBuildSurfaceInput(float4 positionCS, float3 positionWS, float3 normalWS, float4 tangentWS, float2 uv,
-												  float4 color, uint64_t drawAddress) {
+ShalltearSurfaceInput ShalltearBuildSurfaceInputRWS(float4 positionCS, float3 positionRWS, float3 normalWS, float4 tangentWS, float2 uv,
+													 float4 color, uint64_t drawAddress) {
 	ShalltearSurfaceInput input;
-	input.positionWS = positionWS;
+	input.positionWS = positionRWS + sltCameraPosition;
 	input.normalWS = normalize(normalWS);
 	input.tangentWS = tangentWS;
 	input.uv = uv;
 	input.color = color;
-	input.viewDirectionWS = ShalltearViewDirection(positionWS);
+	input.viewDirectionWS = ShalltearViewDirectionRWS(positionRWS);
 	input.positionSS = positionCS.xy;
 	input.isFrontFace = true;
 
@@ -115,6 +115,14 @@ ShalltearSurfaceInput ShalltearBuildSurfaceInput(float4 positionCS, float3 posit
 	[unroll] for (uint slot = 0; slot < SHALLTEAR_MAX_CUSTOM_INTERPOLATORS; ++slot) {
 		input.interpolators[slot] = float4(0.0, 0.0, 0.0, 0.0);
 	}
+	return input;
+}
+
+ShalltearSurfaceInput ShalltearBuildSurfaceInput(float4 positionCS, float3 positionWS, float3 normalWS, float4 tangentWS, float2 uv,
+												  float4 color, uint64_t drawAddress) {
+	ShalltearSurfaceInput input =
+		ShalltearBuildSurfaceInputRWS(positionCS, positionWS - sltCameraPosition, normalWS, tangentWS, uv, color, drawAddress);
+	input.positionWS = positionWS;
 	return input;
 }
 

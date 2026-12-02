@@ -17,10 +17,11 @@ float3 ShalltearIntegrateLight(ShalltearSurfaceInput surfaceInput, ShalltearSurf
 #endif
 }
 
-float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurface surface, float3 normalWS, float receivesShadows, uint drawLayers) {
+float3 ShalltearShadeSurfaceRWS(ShalltearSurfaceInput surfaceInput, float3 positionRWS, ShalltearSurface surface, float3 normalWS,
+								float receivesShadows, uint drawLayers) {
 	// walks diverge
-	float3 positionDdx = ddx(surfaceInput.positionWS);
-	float3 positionDdy = ddy(surfaceInput.positionWS);
+	float3 positionDdx = ddx(positionRWS);
+	float3 positionDdy = ddy(positionRWS);
 
 	surface.occlusion *= ShalltearScreenSpaceOcclusion(surfaceInput.positionSS);
 
@@ -30,7 +31,7 @@ float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurfac
 					  ShalltearIndirectSpecular(surface, reflectionWS, NoV, surfaceInput.positionWS);
 
 	// directional lights -> punctual ones through the froxel
-	float viewDepth = ShalltearViewDepth(surfaceInput.positionWS);
+	float viewDepth = ShalltearViewDepthRWS(positionRWS);
 	uint directionalCount = (uint)sltDirectionalLightCount;
 	for (uint d = 0; d < directionalCount; ++d) {
 		ShalltearLight directional = ShalltearLoadLight(d);
@@ -38,9 +39,9 @@ float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurfac
 			continue;
 		}
 		ShalltearLightSample sample = ShalltearSampleDirectional(directional);
-		sample.color *= ShalltearLightCookieColor(directional, surfaceInput.positionWS, positionDdx, positionDdy);
-		sample.shadow = lerp(1.0, ShalltearDirectionalShadow(directional.shadowIndex, directional.shadowCount, surfaceInput.positionWS, positionDdx,
-															 positionDdy, surfaceInput.normalWS, directional.direction, viewDepth),
+		sample.color *= ShalltearLightCookieColor(directional, positionRWS, positionDdx, positionDdy);
+		sample.shadow = lerp(1.0, ShalltearDirectionalShadow(directional.shadowIndex, directional.shadowCount, positionRWS, positionDdx, positionDdy,
+															 surfaceInput.normalWS, directional.direction, viewDepth),
 							 receivesShadows * directional.shadowStrength);
 		sample.attenuation *= sample.shadow;
 		lighting += ShalltearIntegrateLight(surfaceInput, surface, normalWS, sample);
@@ -55,11 +56,11 @@ float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurfac
 			if (!ShalltearLightReaches(light, drawLayers)) {
 				continue;
 			}
-			ShalltearLightSample sample = ShalltearSamplePunctual(light, surfaceInput.positionWS);
-			sample.color *= ShalltearLightCookieColor(light, surfaceInput.positionWS, positionDdx, positionDdy);
+			ShalltearLightSample sample = ShalltearSamplePunctual(light, positionRWS);
+			sample.color *= ShalltearLightCookieColor(light, positionRWS, positionDdx, positionDdy);
 			if (light.shadowCount > 0) {
-				sample.shadow = lerp(1.0, ShalltearPunctualShadow(light.shadowIndex, light.shadowCount, light.position, surfaceInput.positionWS,
-																  positionDdx, positionDdy, surfaceInput.normalWS),
+				sample.shadow = lerp(1.0, ShalltearPunctualShadow(light.shadowIndex, light.shadowCount, light.positionRWS, positionRWS, positionDdx,
+																  positionDdy, surfaceInput.normalWS),
 									 receivesShadows * light.shadowStrength);
 				sample.attenuation *= sample.shadow;
 			}
@@ -67,6 +68,10 @@ float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurfac
 		}
 	}
 	return lighting;
+}
+
+float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurface surface, float3 normalWS, float receivesShadows, uint drawLayers) {
+	return ShalltearShadeSurfaceRWS(surfaceInput, surfaceInput.positionWS - sltCameraPosition, surface, normalWS, receivesShadows, drawLayers);
 }
 
 float3 ShalltearShadeSurface(ShalltearSurfaceInput surfaceInput, ShalltearSurface surface, float3 normalWS, float receivesShadows) {

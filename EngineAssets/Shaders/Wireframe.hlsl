@@ -29,12 +29,12 @@ float ShalltearWireSrgbToLinearChannel(float c) {
 VSOutput VSMain(uint vertexId : SV_VertexID) {
 	ShalltearPerDraw draw = ShalltearLoadPerDraw(gWire.draw.drawAddress);
 	ShalltearVertex vertex = ShalltearLoadVertex(draw.vertexAddress, vertexId);
-	float4 worldPosition = ShalltearTransformPosition(draw, vertex.position);
+	float3 positionRWS = ShalltearTransformPositionRWS(draw, vertex.position);
 
 	float4 srgb = ShalltearUnpackColor(gWire.color);
 
 	VSOutput output;
-	output.positionCS = mul(sltViewProjection, worldPosition);
+	output.positionCS = ShalltearClipFromRWS(positionRWS);
 	output.color = float4(ShalltearWireSrgbToLinearChannel(srgb.r),
 						  ShalltearWireSrgbToLinearChannel(srgb.g),
 						  ShalltearWireSrgbToLinearChannel(srgb.b),
