@@ -65,6 +65,8 @@ namespace Shalltear::RHI {
 			case Format::BC7Unorm:
 			case Format::BC7SRGB:
 			case Format::BC6HUFloat:
+			case Format::ASTC4x4Unorm:
+			case Format::ASTC4x4SRGB:
 				return ((width + 3u) / 4u) * 16u;
 			case Format::R8Unorm:
 				return width;
@@ -75,6 +77,7 @@ namespace Shalltear::RHI {
 			case Format::RG16Float:
 			case Format::R32Uint:
 			case Format::D32Float:
+			case Format::E5B9G9R9UFloat:
 				return width * 4u;
 			case Format::RGBA16Float:
 				return width * 8u;

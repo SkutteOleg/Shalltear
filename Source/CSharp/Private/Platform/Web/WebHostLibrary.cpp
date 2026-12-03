@@ -15,4 +15,12 @@ namespace Shalltear::CSharpImpl {
 		return ".wasm";
 	}
 
+	str GetPlayerLibraryName() {
+		return {};
+	}
+
+	str FindPlayerLibrary(const str&) {
+		return {};
+	}
+
 } // namespace Shalltear::CSharpImpl

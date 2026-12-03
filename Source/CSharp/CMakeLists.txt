@@ -204,6 +204,9 @@ endif()
 
 file(GLOB_RECURSE CSHARP_SOURCES "Private/*.cpp" "Private/*.h")
 shalltear_select_platform_sources(CSHARP_SOURCES)
+if(EMSCRIPTEN)
+	list(FILTER CSHARP_SOURCES EXCLUDE REGEX "/Private/Platform/Posix/")
+endif()
 
 shalltear_add_package(CSharp SOURCES ${CSHARP_SOURCES})
 

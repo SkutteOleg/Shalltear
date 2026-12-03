@@ -22,6 +22,9 @@ namespace Shalltear::AudioImpl::DevicePlatform {
 		config.periodSizeInMilliseconds = std::max(config.periodSizeInMilliseconds, WEB_MIN_PERIOD_MS);
 	}
 
+	void ReadPeriod(const ma_device&, u32&, u32&) {
+	}
+
 	void LockFormat(ma_device&) {
 	}
 

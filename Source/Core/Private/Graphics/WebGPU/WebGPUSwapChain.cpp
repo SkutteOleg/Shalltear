@@ -287,4 +287,14 @@ namespace Shalltear::RHI {
 		return _impl->vsync;
 	}
 
+	SurfaceRotation SwapChain::GetRotation() const {
+		return _impl->rotation;
+	}
+
+	void SwapChain::SimulateRotation(SurfaceRotation rotation) {
+		_impl->simulatedRotation = rotation;
+		_impl->rotation = rotation;
+		_impl->needsRecreate = true;
+	}
+
 } // namespace Shalltear::RHI

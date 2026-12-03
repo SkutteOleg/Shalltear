@@ -31,12 +31,34 @@ namespace Shalltear::Platform {
 		return "/app/player";
 	}
 
+	str GetUserHomeDirectory() {
+		return "/persist";
+	}
+
+	str GetUserLanguage() {
+		return {};
+	}
+
 	str GetUserDataDirectory() {
 		return "/persist";
 	}
 
 	str GetUserPicturesDirectory() {
 		return "/persist/Pictures";
+	}
+
+	bool HasSystemLog() {
+		return false;
+	}
+
+	void WriteSystemLog(LogLevel, std::string_view) {
+	}
+
+	void WriteFatalSystemLog(std::string_view) {
+	}
+
+	i32 GetThreadId() {
+		return 1;
 	}
 
 	bool RunProcessCapture(const str&, std::span<const str>, str& outOutput, i32& outExitCode) {

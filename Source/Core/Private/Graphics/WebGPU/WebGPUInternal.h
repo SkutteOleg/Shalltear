@@ -399,6 +399,8 @@ namespace Shalltear::RHI {
 		WGPUTextureFormat wgpuFormat = WGPUTextureFormat_Undefined;
 		Vec2I size{};
 		bool vsync = true;
+		SurfaceRotation rotation = SurfaceRotation::None;
+		SurfaceRotation simulatedRotation = SurfaceRotation::None;
 		bool configured = false;
 		bool needsRecreate = false;
 		bool acquiredThisFrame = false;
@@ -420,6 +422,7 @@ namespace Shalltear::RHI {
 		bool validation = false;
 		bool headless = false;
 		bool textureCompressionBC = false;
+		bool textureCompressionASTC = false;
 		bool float32Filterable = false;
 		bool lost = false;
 		bool lossSimulated = false;

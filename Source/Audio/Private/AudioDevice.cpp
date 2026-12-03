@@ -244,7 +244,7 @@ namespace Shalltear {
 		}
 
 		bool AudioDevice::IsCallbackActive() const {
-			if (!_backend || !_backend->deviceReady) {
+			if (!_backend || !_backend->deviceReady || _suspended) {
 				return false;
 			}
 			return _backend->kind == AudioBackendKind::System ? DevicePlatform::IsCallbackActive(_backend->device) : true;

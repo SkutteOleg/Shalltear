@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <format>
 
 namespace Shalltear::RHI {
 
@@ -47,6 +48,12 @@ namespace Shalltear::RHI {
 			return WGPUTextureFormat_BC6HRGBUfloat;
 		case Format::RGBA32Float:
 			return WGPUTextureFormat_RGBA32Float;
+		case Format::ASTC4x4Unorm:
+			return WGPUTextureFormat_ASTC4x4Unorm;
+		case Format::ASTC4x4SRGB:
+			return WGPUTextureFormat_ASTC4x4UnormSrgb;
+		case Format::E5B9G9R9UFloat:
+			return WGPUTextureFormat_RGB9E5Ufloat;
 		default:
 			return WGPUTextureFormat_Undefined;
 		}
@@ -82,6 +89,12 @@ namespace Shalltear::RHI {
 			return Format::BC6HUFloat;
 		case WGPUTextureFormat_RGBA32Float:
 			return Format::RGBA32Float;
+		case WGPUTextureFormat_ASTC4x4Unorm:
+			return Format::ASTC4x4Unorm;
+		case WGPUTextureFormat_ASTC4x4UnormSrgb:
+			return Format::ASTC4x4SRGB;
+		case WGPUTextureFormat_RGB9E5Ufloat:
+			return Format::E5B9G9R9UFloat;
 		default:
 			return Format::Unknown;
 		}
@@ -494,6 +507,7 @@ namespace Shalltear::RHI {
 			queue = wgpu.wgpuDeviceGetQueue(device);
 			wgpu.wgpuDeviceGetLimits(device, &limits);
 			textureCompressionBC = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_TextureCompressionBC) != 0;
+			textureCompressionASTC = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_TextureCompressionASTC) != 0;
 			float32Filterable = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_Float32Filterable) != 0;
 			if (!rebuild) {
 				AdapterInfo adInfo;
@@ -504,8 +518,8 @@ namespace Shalltear::RHI {
 				adapters.push_back(std::move(adInfo));
 				selectedAdapter = 0;
 			}
-			SLT_LOG_INFO("Graphics", "WebGPU device ready (preinitialized): '{}' (BC={}, float32Filter={})",
-						 adapters.empty() ? str("WebGPU") : adapters[0].name, textureCompressionBC, float32Filterable);
+			SLT_LOG_INFO("Graphics", "WebGPU device ready (preinitialized): '{}' (BC={}, ASTC={}, float32Filter={})",
+						 adapters.empty() ? str("WebGPU") : adapters[0].name, textureCompressionBC, textureCompressionASTC, float32Filterable);
 			return true;
 		}
 
@@ -566,6 +580,9 @@ namespace Shalltear::RHI {
 		if (wgpu.wgpuAdapterHasFeature(adapter, WGPUFeatureName_TextureCompressionBC)) {
 			wantedFeatures.push_back(WGPUFeatureName_TextureCompressionBC);
 		}
+		if (wgpu.wgpuAdapterHasFeature(adapter, WGPUFeatureName_TextureCompressionASTC)) {
+			wantedFeatures.push_back(WGPUFeatureName_TextureCompressionASTC);
+		}
 		if (wgpu.wgpuAdapterHasFeature(adapter, WGPUFeatureName_Float32Filterable)) {
 			wantedFeatures.push_back(WGPUFeatureName_Float32Filterable);
 		}
@@ -609,10 +626,11 @@ namespace Shalltear::RHI {
 		queue = wgpu.wgpuDeviceGetQueue(device);
 		wgpu.wgpuDeviceGetLimits(device, &limits);
 		textureCompressionBC = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_TextureCompressionBC) != 0;
+		textureCompressionASTC = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_TextureCompressionASTC) != 0;
 		float32Filterable = wgpu.wgpuDeviceHasFeature(device, WGPUFeatureName_Float32Filterable) != 0;
 
-		SLT_LOG_INFO("Graphics", "WebGPU device ready: '{}' (BC={}, float32Filter={})",
-					 adapters.empty() ? str("WebGPU") : adapters[0].name, textureCompressionBC, float32Filterable);
+		SLT_LOG_INFO("Graphics", "WebGPU device ready: '{}' (BC={}, ASTC={}, float32Filter={})",
+					 adapters.empty() ? str("WebGPU") : adapters[0].name, textureCompressionBC, textureCompressionASTC, float32Filterable);
 		return true;
 	}
 
@@ -958,13 +976,65 @@ namespace Shalltear::RHI {
 	}
 
 	u32 Device::GetSupportedSampleCounts(Format format, TextureUsage) const {
-		if (format == Format::Unknown || IsBlockCompressed(format)) {
+		if (format == Format::Unknown || IsBlockCompressed(format) || format == Format::E5B9G9R9UFloat) {
 			return 1u;
 		}
 		if (format == Format::RGBA32Float) {
 			return 1u;
 		}
 		return 1u | 4u;
+	}
+
+	bool Device::SupportsFormat(Format format, TextureUsage usage) const {
+		const DeviceImpl* impl = _impl;
+		if (format == Format::Unknown || !impl || !impl->device) {
+			return false;
+		}
+		if (ToWGPUFormat(format) == WGPUTextureFormat_Undefined) {
+			return false;
+		}
+		if (IsDepthFormat(format)) {
+			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+		}
+		if (HasFlag(usage, TextureUsage::DepthStencil)) {
+			return false;
+		}
+		if (IsASTC(format)) {
+			return impl->textureCompressionASTC && !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+		}
+		if (IsBlockCompressed(format)) {
+			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+		}
+		if (format == Format::E5B9G9R9UFloat) {
+			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+		}
+		if (IsSRGB(format) && HasFlag(usage, TextureUsage::Storage)) {
+			return false;
+		}
+		return true;
+	}
+
+	str Device::BuildReport() const {
+		const DeviceImpl& impl = *_impl;
+		str out;
+		if (!impl.device) {
+			return out;
+		}
+		const AdapterInfo& adapter = GetSelectedAdapter();
+		out += std::format("device '{}': WebGPU, vendor {:#06x}, device {:#06x}\n", adapter.name.empty() ? str("WebGPU") : adapter.name,
+						   adapter.vendorId, adapter.deviceId);
+		auto row = [&out](std::string_view kind, std::string_view name, bool present) {
+			out += std::format("{} {}: {}\n", kind, name, present ? "yes" : "no");
+		};
+		auto limit = [&out](std::string_view name, u64 value) { out += std::format("limit {}: {}\n", name, value); };
+		row("optional", "textureCompressionBC", impl.textureCompressionBC);
+		row("optional", "textureCompressionASTC_LDR", impl.textureCompressionASTC);
+		row("optional", "float32Filterable", impl.float32Filterable);
+		limit("maxTextureDimension2D", impl.limits.maxTextureDimension2D);
+		limit("maxColorAttachments", impl.limits.maxColorAttachments);
+		limit("maxComputeWorkgroupSizeX", impl.limits.maxComputeWorkgroupSizeX);
+		limit("maxStorageBufferBindingSize", impl.limits.maxStorageBufferBindingSize);
+		return out;
 	}
 
 	VideoMemoryInfo Device::GetVideoMemoryInfo() const {
@@ -1002,6 +1072,15 @@ namespace Shalltear::RHI {
 
 		for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
 			impl->DrainFrameReadbacks(impl->frames[i], true);
+		}
+	}
+
+	void Device::FreeDestroyedResources() {
+		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
+		SLT_CORE_ASSERT_MSG(!_impl->inFrame, "FreeDestroyedResources inside a frame");
+		WaitIdle();
+		for (FrameContext& frame : _impl->frames) {
+			_impl->FlushDeletionQueue(frame.deletionQueue);
 		}
 	}
 

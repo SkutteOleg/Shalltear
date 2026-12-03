@@ -183,6 +183,14 @@ namespace Shalltear::Platform {
 		return false;
 	}
 
+	bool SupportsBackgroundThreads() {
+		return true;
+	}
+
+	u32 GetMaxJobWorkerCount() {
+		return 0;
+	}
+
 	bool IsExternallyPaced() {
 		return false;
 	}
