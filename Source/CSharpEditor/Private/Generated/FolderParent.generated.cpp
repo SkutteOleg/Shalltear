@@ -6,6 +6,28 @@
 #include "EditorBindings.generated.h"
 #include "Shalltear/Editor/SceneAnnotations.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::FolderParent> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::FolderParent::kind), decltype(::Shalltear::FolderParent::id)>;
+		static ::Shalltear::FolderParent Read(u64 slot) {
+			::Shalltear::FolderParent value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.kind);
+			ReadStructField(source, 8, value.id);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::FolderParent& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.kind);
+			WriteStructField(destination, 8, value.id);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::FolderParentKind) == sizeof(uint8_t));
@@ -25,9 +47,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::LabelColor::Pink) == 8);
 	static_assert(static_cast<int64_t>(::Shalltear::LabelColor::Count) == 9);
 
-	static_assert(sizeof(::Shalltear::FolderParent) == 16 && std::is_trivially_copyable_v<::Shalltear::FolderParent>);
-	static_assert(offsetof(::Shalltear::FolderParent, kind) == 0);
-	static_assert(offsetof(::Shalltear::FolderParent, id) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::FolderParent>);
+	static_assert(Slots::WireStruct<::Shalltear::FolderParent>::CUSTOM || sizeof(::Shalltear::FolderParent) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::FolderParent>::CUSTOM || offsetof(::Shalltear::FolderParent, kind) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::FolderParent>::CUSTOM || offsetof(::Shalltear::FolderParent, id) == 8);
 
 	namespace {
 

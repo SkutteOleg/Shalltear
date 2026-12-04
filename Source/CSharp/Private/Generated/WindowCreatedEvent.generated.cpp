@@ -6,10 +6,31 @@
 #include "Shalltear/Core/Window/WindowEvents.h"
 #include "Shalltear/Core/Window/Window.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::WindowDestroyedEvent> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::WindowDestroyedEvent::windowId)>;
+		static ::Shalltear::WindowDestroyedEvent Read(u64 slot) {
+			::Shalltear::WindowDestroyedEvent value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.windowId);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::WindowDestroyedEvent& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 8);
+			WriteStructField(destination, 0, value.windowId);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::WindowDestroyedEvent) == 8 && std::is_trivially_copyable_v<::Shalltear::WindowDestroyedEvent>);
-	static_assert(offsetof(::Shalltear::WindowDestroyedEvent, windowId) == 0);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::WindowDestroyedEvent>);
+	static_assert(Slots::WireStruct<::Shalltear::WindowDestroyedEvent>::CUSTOM || sizeof(::Shalltear::WindowDestroyedEvent) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::WindowDestroyedEvent>::CUSTOM || offsetof(::Shalltear::WindowDestroyedEvent, windowId) == 0);
 
 	namespace {
 

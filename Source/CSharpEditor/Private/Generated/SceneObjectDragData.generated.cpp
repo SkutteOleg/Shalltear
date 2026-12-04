@@ -6,19 +6,80 @@
 #include "EditorBindings.generated.h"
 #include "Shalltear/Editor/EditorDragData.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::AssetDragData> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::AssetDragData::guid), decltype(::Shalltear::AssetDragData::assetTypeHash)>;
+		static ::Shalltear::AssetDragData Read(u64 slot) {
+			::Shalltear::AssetDragData value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.guid);
+			ReadStructField(source, 16, value.assetTypeHash);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::AssetDragData& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.guid);
+			WriteStructField(destination, 16, value.assetTypeHash);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::SceneFolderDragData> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::SceneFolderDragData::sceneId), decltype(::Shalltear::SceneFolderDragData::folderId)>;
+		static ::Shalltear::SceneFolderDragData Read(u64 slot) {
+			::Shalltear::SceneFolderDragData value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.sceneId);
+			ReadStructField(source, 8, value.folderId);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::SceneFolderDragData& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.sceneId);
+			WriteStructField(destination, 8, value.folderId);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::GraphBlackboardDragData> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::GraphBlackboardDragData::board), decltype(::Shalltear::GraphBlackboardDragData::item)>;
+		static ::Shalltear::GraphBlackboardDragData Read(u64 slot) {
+			::Shalltear::GraphBlackboardDragData value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.board);
+			ReadStructField(source, 8, value.item);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::GraphBlackboardDragData& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.board);
+			WriteStructField(destination, 8, value.item);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::AssetDragData) == 24 && std::is_trivially_copyable_v<::Shalltear::AssetDragData>);
-	static_assert(offsetof(::Shalltear::AssetDragData, guid) == 0);
-	static_assert(offsetof(::Shalltear::AssetDragData, assetTypeHash) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::AssetDragData>);
+	static_assert(Slots::WireStruct<::Shalltear::AssetDragData>::CUSTOM || sizeof(::Shalltear::AssetDragData) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::AssetDragData>::CUSTOM || offsetof(::Shalltear::AssetDragData, guid) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::AssetDragData>::CUSTOM || offsetof(::Shalltear::AssetDragData, assetTypeHash) == 16);
 
-	static_assert(sizeof(::Shalltear::SceneFolderDragData) == 16 && std::is_trivially_copyable_v<::Shalltear::SceneFolderDragData>);
-	static_assert(offsetof(::Shalltear::SceneFolderDragData, sceneId) == 0);
-	static_assert(offsetof(::Shalltear::SceneFolderDragData, folderId) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::SceneFolderDragData>);
+	static_assert(Slots::WireStruct<::Shalltear::SceneFolderDragData>::CUSTOM || sizeof(::Shalltear::SceneFolderDragData) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::SceneFolderDragData>::CUSTOM || offsetof(::Shalltear::SceneFolderDragData, sceneId) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::SceneFolderDragData>::CUSTOM || offsetof(::Shalltear::SceneFolderDragData, folderId) == 8);
 
-	static_assert(sizeof(::Shalltear::GraphBlackboardDragData) == 16 && std::is_trivially_copyable_v<::Shalltear::GraphBlackboardDragData>);
-	static_assert(offsetof(::Shalltear::GraphBlackboardDragData, board) == 0);
-	static_assert(offsetof(::Shalltear::GraphBlackboardDragData, item) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::GraphBlackboardDragData>);
+	static_assert(Slots::WireStruct<::Shalltear::GraphBlackboardDragData>::CUSTOM || sizeof(::Shalltear::GraphBlackboardDragData) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::GraphBlackboardDragData>::CUSTOM || offsetof(::Shalltear::GraphBlackboardDragData, board) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::GraphBlackboardDragData>::CUSTOM || offsetof(::Shalltear::GraphBlackboardDragData, item) == 8);
 
 	namespace {
 

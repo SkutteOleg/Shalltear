@@ -8,6 +8,78 @@
 #include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/Window/Window.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::GraphicsStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::GraphicsStats::vramUsedBytes), decltype(::Shalltear::GraphicsStats::vramBudgetBytes), decltype(::Shalltear::GraphicsStats::liveBuffers), decltype(::Shalltear::GraphicsStats::liveTextures), decltype(::Shalltear::GraphicsStats::liveSamplers), decltype(::Shalltear::GraphicsStats::livePipelines), decltype(::Shalltear::GraphicsStats::drawCalls), decltype(::Shalltear::GraphicsStats::triangles), decltype(::Shalltear::GraphicsStats::lightsBinned), decltype(::Shalltear::GraphicsStats::lightsDropped), decltype(::Shalltear::GraphicsStats::clusterLightsDropped), decltype(::Shalltear::GraphicsStats::shadowMapsRendered), decltype(::Shalltear::GraphicsStats::shadowLights), decltype(::Shalltear::GraphicsStats::shadowLightsDropped), decltype(::Shalltear::GraphicsStats::proceduralDrawn), decltype(::Shalltear::GraphicsStats::proceduralCulled), decltype(::Shalltear::GraphicsStats::drawCallsSaved), decltype(::Shalltear::GraphicsStats::extractionLanes)>;
+		static ::Shalltear::GraphicsStats Read(u64 slot) {
+			::Shalltear::GraphicsStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.vramUsedBytes);
+			ReadStructField(source, 8, value.vramBudgetBytes);
+			ReadStructField(source, 16, value.liveBuffers);
+			ReadStructField(source, 20, value.liveTextures);
+			ReadStructField(source, 24, value.liveSamplers);
+			ReadStructField(source, 28, value.livePipelines);
+			ReadStructField(source, 32, value.drawCalls);
+			ReadStructField(source, 36, value.triangles);
+			ReadStructField(source, 40, value.lightsBinned);
+			ReadStructField(source, 44, value.lightsDropped);
+			ReadStructField(source, 48, value.clusterLightsDropped);
+			ReadStructField(source, 52, value.shadowMapsRendered);
+			ReadStructField(source, 56, value.shadowLights);
+			ReadStructField(source, 60, value.shadowLightsDropped);
+			ReadStructField(source, 64, value.proceduralDrawn);
+			ReadStructField(source, 68, value.proceduralCulled);
+			ReadStructField(source, 72, value.drawCallsSaved);
+			ReadStructField(source, 76, value.extractionLanes);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::GraphicsStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 80);
+			WriteStructField(destination, 0, value.vramUsedBytes);
+			WriteStructField(destination, 8, value.vramBudgetBytes);
+			WriteStructField(destination, 16, value.liveBuffers);
+			WriteStructField(destination, 20, value.liveTextures);
+			WriteStructField(destination, 24, value.liveSamplers);
+			WriteStructField(destination, 28, value.livePipelines);
+			WriteStructField(destination, 32, value.drawCalls);
+			WriteStructField(destination, 36, value.triangles);
+			WriteStructField(destination, 40, value.lightsBinned);
+			WriteStructField(destination, 44, value.lightsDropped);
+			WriteStructField(destination, 48, value.clusterLightsDropped);
+			WriteStructField(destination, 52, value.shadowMapsRendered);
+			WriteStructField(destination, 56, value.shadowLights);
+			WriteStructField(destination, 60, value.shadowLightsDropped);
+			WriteStructField(destination, 64, value.proceduralDrawn);
+			WriteStructField(destination, 68, value.proceduralCulled);
+			WriteStructField(destination, 72, value.drawCallsSaved);
+			WriteStructField(destination, 76, value.extractionLanes);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::ViewPick> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::ViewPick::pixel), decltype(::Shalltear::ViewPick::tag)>;
+		static ::Shalltear::ViewPick Read(u64 slot) {
+			::Shalltear::ViewPick value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.pixel);
+			ReadStructField(source, 8, value.tag);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::ViewPick& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.pixel);
+			WriteStructField(destination, 8, value.tag);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::ViewFill) == sizeof(uint8_t));
@@ -26,34 +98,36 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::DebugOverlay::DirectionalAtlas) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::DebugOverlay::PunctualAtlas) == 2);
 
-	static_assert(sizeof(::Shalltear::GraphicsStats) == 80 && std::is_trivially_copyable_v<::Shalltear::GraphicsStats>);
-	static_assert(offsetof(::Shalltear::GraphicsStats, vramUsedBytes) == 0);
-	static_assert(offsetof(::Shalltear::GraphicsStats, vramBudgetBytes) == 8);
-	static_assert(offsetof(::Shalltear::GraphicsStats, liveBuffers) == 16);
-	static_assert(offsetof(::Shalltear::GraphicsStats, liveTextures) == 20);
-	static_assert(offsetof(::Shalltear::GraphicsStats, liveSamplers) == 24);
-	static_assert(offsetof(::Shalltear::GraphicsStats, livePipelines) == 28);
-	static_assert(offsetof(::Shalltear::GraphicsStats, drawCalls) == 32);
-	static_assert(offsetof(::Shalltear::GraphicsStats, triangles) == 36);
-	static_assert(offsetof(::Shalltear::GraphicsStats, lightsBinned) == 40);
-	static_assert(offsetof(::Shalltear::GraphicsStats, lightsDropped) == 44);
-	static_assert(offsetof(::Shalltear::GraphicsStats, clusterLightsDropped) == 48);
-	static_assert(offsetof(::Shalltear::GraphicsStats, shadowMapsRendered) == 52);
-	static_assert(offsetof(::Shalltear::GraphicsStats, shadowLights) == 56);
-	static_assert(offsetof(::Shalltear::GraphicsStats, shadowLightsDropped) == 60);
-	static_assert(offsetof(::Shalltear::GraphicsStats, proceduralDrawn) == 64);
-	static_assert(offsetof(::Shalltear::GraphicsStats, proceduralCulled) == 68);
-	static_assert(offsetof(::Shalltear::GraphicsStats, drawCallsSaved) == 72);
-	static_assert(offsetof(::Shalltear::GraphicsStats, extractionLanes) == 76);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::GraphicsStats>);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || sizeof(::Shalltear::GraphicsStats) == 80);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, vramUsedBytes) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, vramBudgetBytes) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, liveBuffers) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, liveTextures) == 20);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, liveSamplers) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, livePipelines) == 28);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, drawCalls) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, triangles) == 36);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, lightsBinned) == 40);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, lightsDropped) == 44);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, clusterLightsDropped) == 48);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, shadowMapsRendered) == 52);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, shadowLights) == 56);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, shadowLightsDropped) == 60);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, proceduralDrawn) == 64);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, proceduralCulled) == 68);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, drawCallsSaved) == 72);
+	static_assert(Slots::WireStruct<::Shalltear::GraphicsStats>::CUSTOM || offsetof(::Shalltear::GraphicsStats, extractionLanes) == 76);
 
 	static_assert(sizeof(::Shalltear::DebugLine) == 28 && std::is_trivially_copyable_v<::Shalltear::DebugLine>);
 	static_assert(offsetof(::Shalltear::DebugLine, a) == 0);
 	static_assert(offsetof(::Shalltear::DebugLine, b) == 12);
 	static_assert(offsetof(::Shalltear::DebugLine, color) == 24);
 
-	static_assert(sizeof(::Shalltear::ViewPick) == 16 && std::is_trivially_copyable_v<::Shalltear::ViewPick>);
-	static_assert(offsetof(::Shalltear::ViewPick, pixel) == 0);
-	static_assert(offsetof(::Shalltear::ViewPick, tag) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::ViewPick>);
+	static_assert(Slots::WireStruct<::Shalltear::ViewPick>::CUSTOM || sizeof(::Shalltear::ViewPick) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::ViewPick>::CUSTOM || offsetof(::Shalltear::ViewPick, pixel) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::ViewPick>::CUSTOM || offsetof(::Shalltear::ViewPick, tag) == 8);
 
 	namespace {
 

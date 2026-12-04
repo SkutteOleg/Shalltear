@@ -6,6 +6,32 @@
 #include "Shalltear/Core/Graphics/ShaderCompileQueue.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::ShaderCompileStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::ShaderCompileStats::submitted), decltype(::Shalltear::ShaderCompileStats::finished), decltype(::Shalltear::ShaderCompileStats::compilesOnCompileThreads), decltype(::Shalltear::ShaderCompileStats::compilesElsewhere)>;
+		static ::Shalltear::ShaderCompileStats Read(u64 slot) {
+			::Shalltear::ShaderCompileStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.submitted);
+			ReadStructField(source, 8, value.finished);
+			ReadStructField(source, 16, value.compilesOnCompileThreads);
+			ReadStructField(source, 24, value.compilesElsewhere);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::ShaderCompileStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 32);
+			WriteStructField(destination, 0, value.submitted);
+			WriteStructField(destination, 8, value.finished);
+			WriteStructField(destination, 16, value.compilesOnCompileThreads);
+			WriteStructField(destination, 24, value.compilesElsewhere);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::ShaderCompileStatus) == sizeof(uint8_t));
@@ -14,11 +40,12 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderCompileStatus::Failed) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderCompileStatus::Unknown) == 3);
 
-	static_assert(sizeof(::Shalltear::ShaderCompileStats) == 32 && std::is_trivially_copyable_v<::Shalltear::ShaderCompileStats>);
-	static_assert(offsetof(::Shalltear::ShaderCompileStats, submitted) == 0);
-	static_assert(offsetof(::Shalltear::ShaderCompileStats, finished) == 8);
-	static_assert(offsetof(::Shalltear::ShaderCompileStats, compilesOnCompileThreads) == 16);
-	static_assert(offsetof(::Shalltear::ShaderCompileStats, compilesElsewhere) == 24);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::ShaderCompileStats>);
+	static_assert(Slots::WireStruct<::Shalltear::ShaderCompileStats>::CUSTOM || sizeof(::Shalltear::ShaderCompileStats) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::ShaderCompileStats>::CUSTOM || offsetof(::Shalltear::ShaderCompileStats, submitted) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::ShaderCompileStats>::CUSTOM || offsetof(::Shalltear::ShaderCompileStats, finished) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::ShaderCompileStats>::CUSTOM || offsetof(::Shalltear::ShaderCompileStats, compilesOnCompileThreads) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::ShaderCompileStats>::CUSTOM || offsetof(::Shalltear::ShaderCompileStats, compilesElsewhere) == 24);
 
 	namespace {
 

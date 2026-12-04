@@ -6,10 +6,31 @@
 #include "AudioBindings.generated.h"
 #include "Shalltear/Audio/AudioTime.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::AudioTime> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::AudioTime::frames)>;
+		static ::Shalltear::AudioTime Read(u64 slot) {
+			::Shalltear::AudioTime value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.frames);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::AudioTime& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 8);
+			WriteStructField(destination, 0, value.frames);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::AudioTime) == 8 && std::is_trivially_copyable_v<::Shalltear::AudioTime>);
-	static_assert(offsetof(::Shalltear::AudioTime, frames) == 0);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::AudioTime>);
+	static_assert(Slots::WireStruct<::Shalltear::AudioTime>::CUSTOM || sizeof(::Shalltear::AudioTime) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::AudioTime>::CUSTOM || offsetof(::Shalltear::AudioTime, frames) == 0);
 
 	namespace {
 

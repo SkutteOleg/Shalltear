@@ -994,22 +994,19 @@ namespace Shalltear::RHI {
 			return false;
 		}
 		if (IsDepthFormat(format)) {
-			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+			return !HasFlag(usage, TextureUsage::RenderTarget);
 		}
 		if (HasFlag(usage, TextureUsage::DepthStencil)) {
 			return false;
 		}
 		if (IsASTC(format)) {
-			return impl->textureCompressionASTC && !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+			return impl->textureCompressionASTC && !HasFlag(usage, TextureUsage::RenderTarget);
 		}
 		if (IsBlockCompressed(format)) {
-			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
+			return !HasFlag(usage, TextureUsage::RenderTarget);
 		}
 		if (format == Format::E5B9G9R9UFloat) {
-			return !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::Storage);
-		}
-		if (IsSRGB(format) && HasFlag(usage, TextureUsage::Storage)) {
-			return false;
+			return !HasFlag(usage, TextureUsage::RenderTarget);
 		}
 		return true;
 	}
@@ -1021,8 +1018,8 @@ namespace Shalltear::RHI {
 			return out;
 		}
 		const AdapterInfo& adapter = GetSelectedAdapter();
-		out += std::format("device '{}': WebGPU, vendor {:#06x}, device {:#06x}\n", adapter.name.empty() ? str("WebGPU") : adapter.name,
-						   adapter.vendorId, adapter.deviceId);
+		out += std::format("device '{}': WebGPU ({})\n", adapter.name.empty() ? str("WebGPU") : adapter.name,
+						   adapter.discrete ? "discrete" : "integrated");
 		auto row = [&out](std::string_view kind, std::string_view name, bool present) {
 			out += std::format("{} {}: {}\n", kind, name, present ? "yes" : "no");
 		};

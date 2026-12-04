@@ -6,10 +6,31 @@
 #include "Shalltear/Core/Scene/SceneEvents.h"
 #include "Shalltear/Core/Scene/Scene.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::SceneUnloadedEvent> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::SceneUnloadedEvent::sceneId)>;
+		static ::Shalltear::SceneUnloadedEvent Read(u64 slot) {
+			::Shalltear::SceneUnloadedEvent value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.sceneId);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::SceneUnloadedEvent& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 8);
+			WriteStructField(destination, 0, value.sceneId);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::SceneUnloadedEvent) == 8 && std::is_trivially_copyable_v<::Shalltear::SceneUnloadedEvent>);
-	static_assert(offsetof(::Shalltear::SceneUnloadedEvent, sceneId) == 0);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::SceneUnloadedEvent>);
+	static_assert(Slots::WireStruct<::Shalltear::SceneUnloadedEvent>::CUSTOM || sizeof(::Shalltear::SceneUnloadedEvent) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::SceneUnloadedEvent>::CUSTOM || offsetof(::Shalltear::SceneUnloadedEvent, sceneId) == 0);
 
 	namespace {
 

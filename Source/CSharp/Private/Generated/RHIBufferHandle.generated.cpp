@@ -5,6 +5,44 @@
 
 #include "Shalltear/Core/Graphics/RHITypes.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::RHI::TransientSet> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::RHI::TransientSet::opaque)>;
+		static ::Shalltear::RHI::TransientSet Read(u64 slot) {
+			::Shalltear::RHI::TransientSet value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.opaque);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::RHI::TransientSet& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 8);
+			WriteStructField(destination, 0, value.opaque);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::RHI::VideoMemoryInfo> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::RHI::VideoMemoryInfo::usedBytes), decltype(::Shalltear::RHI::VideoMemoryInfo::budgetBytes)>;
+		static ::Shalltear::RHI::VideoMemoryInfo Read(u64 slot) {
+			::Shalltear::RHI::VideoMemoryInfo value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.usedBytes);
+			ReadStructField(source, 8, value.budgetBytes);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::RHI::VideoMemoryInfo& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.usedBytes);
+			WriteStructField(destination, 8, value.budgetBytes);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::RHI::ResourceState) == sizeof(uint8_t));
@@ -173,8 +211,9 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::RHI::PipelineHandle, index) == 0);
 	static_assert(offsetof(::Shalltear::RHI::PipelineHandle, generation) == 4);
 
-	static_assert(sizeof(::Shalltear::RHI::TransientSet) == 8 && std::is_trivially_copyable_v<::Shalltear::RHI::TransientSet>);
-	static_assert(offsetof(::Shalltear::RHI::TransientSet, opaque) == 0);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::RHI::TransientSet>);
+	static_assert(Slots::WireStruct<::Shalltear::RHI::TransientSet>::CUSTOM || sizeof(::Shalltear::RHI::TransientSet) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::RHI::TransientSet>::CUSTOM || offsetof(::Shalltear::RHI::TransientSet, opaque) == 0);
 
 	static_assert(sizeof(::Shalltear::RHI::SamplerHandle) == 8 && std::is_trivially_copyable_v<::Shalltear::RHI::SamplerHandle>);
 	static_assert(offsetof(::Shalltear::RHI::SamplerHandle, index) == 0);
@@ -185,9 +224,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::RHI::DeviceDesc, forceAdapterIndex) == 4);
 	static_assert(offsetof(::Shalltear::RHI::DeviceDesc, headless) == 8);
 
-	static_assert(sizeof(::Shalltear::RHI::VideoMemoryInfo) == 16 && std::is_trivially_copyable_v<::Shalltear::RHI::VideoMemoryInfo>);
-	static_assert(offsetof(::Shalltear::RHI::VideoMemoryInfo, usedBytes) == 0);
-	static_assert(offsetof(::Shalltear::RHI::VideoMemoryInfo, budgetBytes) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::RHI::VideoMemoryInfo>);
+	static_assert(Slots::WireStruct<::Shalltear::RHI::VideoMemoryInfo>::CUSTOM || sizeof(::Shalltear::RHI::VideoMemoryInfo) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::RHI::VideoMemoryInfo>::CUSTOM || offsetof(::Shalltear::RHI::VideoMemoryInfo, usedBytes) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::RHI::VideoMemoryInfo>::CUSTOM || offsetof(::Shalltear::RHI::VideoMemoryInfo, budgetBytes) == 8);
 
 	static_assert(sizeof(::Shalltear::RHI::DescriptorBindingDesc) == 12 && std::is_trivially_copyable_v<::Shalltear::RHI::DescriptorBindingDesc>);
 	static_assert(offsetof(::Shalltear::RHI::DescriptorBindingDesc, set) == 0);

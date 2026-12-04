@@ -6,12 +6,37 @@
 #include "EditorBindings.generated.h"
 #include "Shalltear/Editor/PlayModeController.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::SceneRowKey> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::SceneRowKey::localId), decltype(::Shalltear::SceneRowKey::prefabKey), decltype(::Shalltear::SceneRowKey::ordinal)>;
+		static ::Shalltear::SceneRowKey Read(u64 slot) {
+			::Shalltear::SceneRowKey value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.localId);
+			ReadStructField(source, 8, value.prefabKey);
+			ReadStructField(source, 16, value.ordinal);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::SceneRowKey& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.localId);
+			WriteStructField(destination, 8, value.prefabKey);
+			WriteStructField(destination, 16, value.ordinal);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::SceneRowKey) == 24 && std::is_trivially_copyable_v<::Shalltear::SceneRowKey>);
-	static_assert(offsetof(::Shalltear::SceneRowKey, localId) == 0);
-	static_assert(offsetof(::Shalltear::SceneRowKey, prefabKey) == 8);
-	static_assert(offsetof(::Shalltear::SceneRowKey, ordinal) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::SceneRowKey>);
+	static_assert(Slots::WireStruct<::Shalltear::SceneRowKey>::CUSTOM || sizeof(::Shalltear::SceneRowKey) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::SceneRowKey>::CUSTOM || offsetof(::Shalltear::SceneRowKey, localId) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::SceneRowKey>::CUSTOM || offsetof(::Shalltear::SceneRowKey, prefabKey) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::SceneRowKey>::CUSTOM || offsetof(::Shalltear::SceneRowKey, ordinal) == 16);
 
 	namespace {
 

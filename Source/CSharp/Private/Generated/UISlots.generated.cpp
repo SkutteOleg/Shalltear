@@ -18,6 +18,112 @@
 #include <limits>
 #include <string_view>
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::UI::LayoutStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UI::LayoutStats::measureCalls), decltype(::Shalltear::UI::LayoutStats::measureWork), decltype(::Shalltear::UI::LayoutStats::arrangeCalls), decltype(::Shalltear::UI::LayoutStats::arrangeWork), decltype(::Shalltear::UI::LayoutStats::passes)>;
+		static ::Shalltear::UI::LayoutStats Read(u64 slot) {
+			::Shalltear::UI::LayoutStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.measureCalls);
+			ReadStructField(source, 8, value.measureWork);
+			ReadStructField(source, 16, value.arrangeCalls);
+			ReadStructField(source, 24, value.arrangeWork);
+			ReadStructField(source, 32, value.passes);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UI::LayoutStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 40);
+			WriteStructField(destination, 0, value.measureCalls);
+			WriteStructField(destination, 8, value.measureWork);
+			WriteStructField(destination, 16, value.arrangeCalls);
+			WriteStructField(destination, 24, value.arrangeWork);
+			WriteStructField(destination, 32, value.passes);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::UI::PaintStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UI::PaintStats::elementsVisited), decltype(::Shalltear::UI::PaintStats::elementsPainted), decltype(::Shalltear::UI::PaintStats::scopesWalked), decltype(::Shalltear::UI::PaintStats::scopesSorted)>;
+		static ::Shalltear::UI::PaintStats Read(u64 slot) {
+			::Shalltear::UI::PaintStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.elementsVisited);
+			ReadStructField(source, 8, value.elementsPainted);
+			ReadStructField(source, 16, value.scopesWalked);
+			ReadStructField(source, 24, value.scopesSorted);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UI::PaintStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 32);
+			WriteStructField(destination, 0, value.elementsVisited);
+			WriteStructField(destination, 8, value.elementsPainted);
+			WriteStructField(destination, 16, value.scopesWalked);
+			WriteStructField(destination, 24, value.scopesSorted);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::UI::TreeStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UI::TreeStats::linkOps), decltype(::Shalltear::UI::TreeStats::linkWork)>;
+		static ::Shalltear::UI::TreeStats Read(u64 slot) {
+			::Shalltear::UI::TreeStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.linkOps);
+			ReadStructField(source, 8, value.linkWork);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UI::TreeStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.linkOps);
+			WriteStructField(destination, 8, value.linkWork);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::UI::StyleStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UI::StyleStats::recalcs), decltype(::Shalltear::UI::StyleStats::ruleTests)>;
+		static ::Shalltear::UI::StyleStats Read(u64 slot) {
+			::Shalltear::UI::StyleStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.recalcs);
+			ReadStructField(source, 8, value.ruleTests);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UI::StyleStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.recalcs);
+			WriteStructField(destination, 8, value.ruleTests);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::UI::TextStats> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UI::TextStats::walks), decltype(::Shalltear::UI::TextStats::glyphsResolved), decltype(::Shalltear::UI::TextStats::runsBuilt)>;
+		static ::Shalltear::UI::TextStats Read(u64 slot) {
+			::Shalltear::UI::TextStats value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.walks);
+			ReadStructField(source, 8, value.glyphsResolved);
+			ReadStructField(source, 16, value.runsBuilt);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UI::TextStats& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.walks);
+			WriteStructField(destination, 8, value.glyphsResolved);
+			WriteStructField(destination, 16, value.runsBuilt);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::UI::PopupFlags) == sizeof(uint8_t));
@@ -208,26 +314,30 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::LayoutData, borderBox) == 44);
 	static_assert(offsetof(::Shalltear::UI::LayoutData, marginBox) == 60);
 
-	static_assert(sizeof(::Shalltear::UI::LayoutStats) == 40 && std::is_trivially_copyable_v<::Shalltear::UI::LayoutStats>);
-	static_assert(offsetof(::Shalltear::UI::LayoutStats, measureCalls) == 0);
-	static_assert(offsetof(::Shalltear::UI::LayoutStats, measureWork) == 8);
-	static_assert(offsetof(::Shalltear::UI::LayoutStats, arrangeCalls) == 16);
-	static_assert(offsetof(::Shalltear::UI::LayoutStats, arrangeWork) == 24);
-	static_assert(offsetof(::Shalltear::UI::LayoutStats, passes) == 32);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UI::LayoutStats>);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || sizeof(::Shalltear::UI::LayoutStats) == 40);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || offsetof(::Shalltear::UI::LayoutStats, measureCalls) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || offsetof(::Shalltear::UI::LayoutStats, measureWork) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || offsetof(::Shalltear::UI::LayoutStats, arrangeCalls) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || offsetof(::Shalltear::UI::LayoutStats, arrangeWork) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::UI::LayoutStats>::CUSTOM || offsetof(::Shalltear::UI::LayoutStats, passes) == 32);
 
-	static_assert(sizeof(::Shalltear::UI::PaintStats) == 32 && std::is_trivially_copyable_v<::Shalltear::UI::PaintStats>);
-	static_assert(offsetof(::Shalltear::UI::PaintStats, elementsVisited) == 0);
-	static_assert(offsetof(::Shalltear::UI::PaintStats, elementsPainted) == 8);
-	static_assert(offsetof(::Shalltear::UI::PaintStats, scopesWalked) == 16);
-	static_assert(offsetof(::Shalltear::UI::PaintStats, scopesSorted) == 24);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UI::PaintStats>);
+	static_assert(Slots::WireStruct<::Shalltear::UI::PaintStats>::CUSTOM || sizeof(::Shalltear::UI::PaintStats) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::UI::PaintStats>::CUSTOM || offsetof(::Shalltear::UI::PaintStats, elementsVisited) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UI::PaintStats>::CUSTOM || offsetof(::Shalltear::UI::PaintStats, elementsPainted) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::UI::PaintStats>::CUSTOM || offsetof(::Shalltear::UI::PaintStats, scopesWalked) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::UI::PaintStats>::CUSTOM || offsetof(::Shalltear::UI::PaintStats, scopesSorted) == 24);
 
-	static_assert(sizeof(::Shalltear::UI::TreeStats) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::TreeStats>);
-	static_assert(offsetof(::Shalltear::UI::TreeStats, linkOps) == 0);
-	static_assert(offsetof(::Shalltear::UI::TreeStats, linkWork) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UI::TreeStats>);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TreeStats>::CUSTOM || sizeof(::Shalltear::UI::TreeStats) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TreeStats>::CUSTOM || offsetof(::Shalltear::UI::TreeStats, linkOps) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TreeStats>::CUSTOM || offsetof(::Shalltear::UI::TreeStats, linkWork) == 8);
 
-	static_assert(sizeof(::Shalltear::UI::StyleStats) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::StyleStats>);
-	static_assert(offsetof(::Shalltear::UI::StyleStats, recalcs) == 0);
-	static_assert(offsetof(::Shalltear::UI::StyleStats, ruleTests) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UI::StyleStats>);
+	static_assert(Slots::WireStruct<::Shalltear::UI::StyleStats>::CUSTOM || sizeof(::Shalltear::UI::StyleStats) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::UI::StyleStats>::CUSTOM || offsetof(::Shalltear::UI::StyleStats, recalcs) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UI::StyleStats>::CUSTOM || offsetof(::Shalltear::UI::StyleStats, ruleTests) == 8);
 
 	static_assert(sizeof(::Shalltear::UI::DockDropTarget) == 8 && std::is_trivially_copyable_v<::Shalltear::UI::DockDropTarget>);
 	static_assert(offsetof(::Shalltear::UI::DockDropTarget, node) == 0);
@@ -251,10 +361,11 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, entries) == 20);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, full) == 24);
 
-	static_assert(sizeof(::Shalltear::UI::TextStats) == 24 && std::is_trivially_copyable_v<::Shalltear::UI::TextStats>);
-	static_assert(offsetof(::Shalltear::UI::TextStats, walks) == 0);
-	static_assert(offsetof(::Shalltear::UI::TextStats, glyphsResolved) == 8);
-	static_assert(offsetof(::Shalltear::UI::TextStats, runsBuilt) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UI::TextStats>);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TextStats>::CUSTOM || sizeof(::Shalltear::UI::TextStats) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TextStats>::CUSTOM || offsetof(::Shalltear::UI::TextStats, walks) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TextStats>::CUSTOM || offsetof(::Shalltear::UI::TextStats, glyphsResolved) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::UI::TextStats>::CUSTOM || offsetof(::Shalltear::UI::TextStats, runsBuilt) == 16);
 
 	static_assert(sizeof(::Shalltear::UI::Radii) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::Radii>);
 	static_assert(offsetof(::Shalltear::UI::Radii, topLeft) == 0);

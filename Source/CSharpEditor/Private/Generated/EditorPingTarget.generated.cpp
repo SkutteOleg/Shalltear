@@ -6,6 +6,62 @@
 #include "EditorBindings.generated.h"
 #include "Shalltear/Editor/EditorEvents.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::EditorPingTarget> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::EditorPingTarget::asset), decltype(::Shalltear::EditorPingTarget::object)>;
+		static ::Shalltear::EditorPingTarget Read(u64 slot) {
+			::Shalltear::EditorPingTarget value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.asset);
+			ReadStructField(source, 16, value.object);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::EditorPingTarget& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.asset);
+			WriteStructField(destination, 16, value.object);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::EditorIdRemap> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::EditorIdRemap::oldId), decltype(::Shalltear::EditorIdRemap::newId)>;
+		static ::Shalltear::EditorIdRemap Read(u64 slot) {
+			::Shalltear::EditorIdRemap value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.oldId);
+			ReadStructField(source, 8, value.newId);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::EditorIdRemap& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.oldId);
+			WriteStructField(destination, 8, value.newId);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::EditorFollowRequestedEvent> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::EditorFollowRequestedEvent::object)>;
+		static ::Shalltear::EditorFollowRequestedEvent Read(u64 slot) {
+			::Shalltear::EditorFollowRequestedEvent value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.object);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::EditorFollowRequestedEvent& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 8);
+			WriteStructField(destination, 0, value.object);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::PlayModeState) == sizeof(uint8_t));
@@ -13,13 +69,15 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::PlayModeState::Playing) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::PlayModeState::Paused) == 2);
 
-	static_assert(sizeof(::Shalltear::EditorPingTarget) == 24 && std::is_trivially_copyable_v<::Shalltear::EditorPingTarget>);
-	static_assert(offsetof(::Shalltear::EditorPingTarget, asset) == 0);
-	static_assert(offsetof(::Shalltear::EditorPingTarget, object) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::EditorPingTarget>);
+	static_assert(Slots::WireStruct<::Shalltear::EditorPingTarget>::CUSTOM || sizeof(::Shalltear::EditorPingTarget) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::EditorPingTarget>::CUSTOM || offsetof(::Shalltear::EditorPingTarget, asset) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::EditorPingTarget>::CUSTOM || offsetof(::Shalltear::EditorPingTarget, object) == 16);
 
-	static_assert(sizeof(::Shalltear::EditorIdRemap) == 16 && std::is_trivially_copyable_v<::Shalltear::EditorIdRemap>);
-	static_assert(offsetof(::Shalltear::EditorIdRemap, oldId) == 0);
-	static_assert(offsetof(::Shalltear::EditorIdRemap, newId) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::EditorIdRemap>);
+	static_assert(Slots::WireStruct<::Shalltear::EditorIdRemap>::CUSTOM || sizeof(::Shalltear::EditorIdRemap) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::EditorIdRemap>::CUSTOM || offsetof(::Shalltear::EditorIdRemap, oldId) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::EditorIdRemap>::CUSTOM || offsetof(::Shalltear::EditorIdRemap, newId) == 8);
 
 	static_assert(sizeof(::Shalltear::EditorPlayModeChangedEvent) == 1 && std::is_trivially_copyable_v<::Shalltear::EditorPlayModeChangedEvent>);
 	static_assert(offsetof(::Shalltear::EditorPlayModeChangedEvent, state) == 0);
@@ -27,8 +85,9 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(sizeof(::Shalltear::EditorPingRequestedEvent) == 24 && std::is_trivially_copyable_v<::Shalltear::EditorPingRequestedEvent>);
 	static_assert(offsetof(::Shalltear::EditorPingRequestedEvent, target) == 0);
 
-	static_assert(sizeof(::Shalltear::EditorFollowRequestedEvent) == 8 && std::is_trivially_copyable_v<::Shalltear::EditorFollowRequestedEvent>);
-	static_assert(offsetof(::Shalltear::EditorFollowRequestedEvent, object) == 0);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::EditorFollowRequestedEvent>);
+	static_assert(Slots::WireStruct<::Shalltear::EditorFollowRequestedEvent>::CUSTOM || sizeof(::Shalltear::EditorFollowRequestedEvent) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::EditorFollowRequestedEvent>::CUSTOM || offsetof(::Shalltear::EditorFollowRequestedEvent, object) == 0);
 
 	static_assert(sizeof(::Shalltear::EditorCompileStateChangedEvent) == 12 && std::is_trivially_copyable_v<::Shalltear::EditorCompileStateChangedEvent>);
 	static_assert(offsetof(::Shalltear::EditorCompileStateChangedEvent, state) == 0);

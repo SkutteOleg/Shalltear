@@ -8,6 +8,32 @@
 #include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Core/UI/Context.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::UIDebugOps::Row> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::UIDebugOps::Row::element), decltype(::Shalltear::UIDebugOps::Row::depth), decltype(::Shalltear::UIDebugOps::Row::childCount), decltype(::Shalltear::UIDebugOps::Row::key)>;
+		static ::Shalltear::UIDebugOps::Row Read(u64 slot) {
+			::Shalltear::UIDebugOps::Row value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.element);
+			ReadStructField(source, 12, value.depth);
+			ReadStructField(source, 16, value.childCount);
+			ReadStructField(source, 24, value.key);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::UIDebugOps::Row& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 32);
+			WriteStructField(destination, 0, value.element);
+			WriteStructField(destination, 12, value.depth);
+			WriteStructField(destination, 16, value.childCount);
+			WriteStructField(destination, 24, value.key);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::UIDebugOps::Target::Kind) == sizeof(uint8_t));
@@ -76,11 +102,12 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UIDebugOps::TextOverlayStats, boxes) == 4);
 	static_assert(offsetof(::Shalltear::UIDebugOps::TextOverlayStats, wordlessRuns) == 8);
 
-	static_assert(sizeof(::Shalltear::UIDebugOps::Row) == 32 && std::is_trivially_copyable_v<::Shalltear::UIDebugOps::Row>);
-	static_assert(offsetof(::Shalltear::UIDebugOps::Row, element) == 0);
-	static_assert(offsetof(::Shalltear::UIDebugOps::Row, depth) == 12);
-	static_assert(offsetof(::Shalltear::UIDebugOps::Row, childCount) == 16);
-	static_assert(offsetof(::Shalltear::UIDebugOps::Row, key) == 24);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::UIDebugOps::Row>);
+	static_assert(Slots::WireStruct<::Shalltear::UIDebugOps::Row>::CUSTOM || sizeof(::Shalltear::UIDebugOps::Row) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::UIDebugOps::Row>::CUSTOM || offsetof(::Shalltear::UIDebugOps::Row, element) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::UIDebugOps::Row>::CUSTOM || offsetof(::Shalltear::UIDebugOps::Row, depth) == 12);
+	static_assert(Slots::WireStruct<::Shalltear::UIDebugOps::Row>::CUSTOM || offsetof(::Shalltear::UIDebugOps::Row, childCount) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::UIDebugOps::Row>::CUSTOM || offsetof(::Shalltear::UIDebugOps::Row, key) == 24);
 
 	static_assert(sizeof(::Shalltear::UIDebugOps::HighlightBand) == 32 && std::is_trivially_copyable_v<::Shalltear::UIDebugOps::HighlightBand>);
 	static_assert(offsetof(::Shalltear::UIDebugOps::HighlightBand, box) == 0);

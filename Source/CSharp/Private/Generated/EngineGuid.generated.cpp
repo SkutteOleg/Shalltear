@@ -5,11 +5,34 @@
 
 #include "Shalltear/Core/Types.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::Guid> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::Guid::low), decltype(::Shalltear::Guid::high)>;
+		static ::Shalltear::Guid Read(u64 slot) {
+			::Shalltear::Guid value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.low);
+			ReadStructField(source, 8, value.high);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::Guid& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.low);
+			WriteStructField(destination, 8, value.high);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::Guid) == 16 && std::is_trivially_copyable_v<::Shalltear::Guid>);
-	static_assert(offsetof(::Shalltear::Guid, low) == 0);
-	static_assert(offsetof(::Shalltear::Guid, high) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::Guid>);
+	static_assert(Slots::WireStruct<::Shalltear::Guid>::CUSTOM || sizeof(::Shalltear::Guid) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::Guid>::CUSTOM || offsetof(::Shalltear::Guid, low) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::Guid>::CUSTOM || offsetof(::Shalltear::Guid, high) == 8);
 
 	namespace {
 

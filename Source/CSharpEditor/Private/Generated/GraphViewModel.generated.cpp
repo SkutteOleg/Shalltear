@@ -12,6 +12,74 @@
 #include "Shalltear/Core/UI/UITypes.h"
 #include "Shalltear/Core/UI/RenderList.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::GraphPortRef> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::GraphPortRef::node), decltype(::Shalltear::GraphPortRef::side), decltype(::Shalltear::GraphPortRef::port)>;
+		static ::Shalltear::GraphPortRef Read(u64 slot) {
+			::Shalltear::GraphPortRef value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.node);
+			ReadStructField(source, 8, value.side);
+			ReadStructField(source, 12, value.port);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::GraphPortRef& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.node);
+			WriteStructField(destination, 8, value.side);
+			WriteStructField(destination, 12, value.port);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::GraphWireDesc> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::GraphWireDesc::id), decltype(::Shalltear::GraphWireDesc::style), decltype(::Shalltear::GraphWireDesc::from), decltype(::Shalltear::GraphWireDesc::to), decltype(::Shalltear::GraphWireDesc::fan), decltype(::Shalltear::GraphWireDesc::color)>;
+		static ::Shalltear::GraphWireDesc Read(u64 slot) {
+			::Shalltear::GraphWireDesc value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.id);
+			ReadStructField(source, 8, value.style);
+			ReadStructField(source, 16, value.from);
+			ReadStructField(source, 32, value.to);
+			ReadStructField(source, 48, value.fan);
+			ReadStructField(source, 52, value.color);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::GraphWireDesc& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 56);
+			WriteStructField(destination, 0, value.id);
+			WriteStructField(destination, 8, value.style);
+			WriteStructField(destination, 16, value.from);
+			WriteStructField(destination, 32, value.to);
+			WriteStructField(destination, 48, value.fan);
+			WriteStructField(destination, 52, value.color);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::GraphItem> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::GraphItem::kind), decltype(::Shalltear::GraphItem::id)>;
+		static ::Shalltear::GraphItem Read(u64 slot) {
+			::Shalltear::GraphItem value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.kind);
+			ReadStructField(source, 8, value.id);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::GraphItem& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.kind);
+			WriteStructField(destination, 8, value.id);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::GraphWireStyle) == sizeof(uint8_t));
@@ -51,22 +119,25 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::GraphNodePreview::Expanded) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::GraphNodePreview::Collapsed) == 2);
 
-	static_assert(sizeof(::Shalltear::GraphPortRef) == 16 && std::is_trivially_copyable_v<::Shalltear::GraphPortRef>);
-	static_assert(offsetof(::Shalltear::GraphPortRef, node) == 0);
-	static_assert(offsetof(::Shalltear::GraphPortRef, side) == 8);
-	static_assert(offsetof(::Shalltear::GraphPortRef, port) == 12);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::GraphPortRef>);
+	static_assert(Slots::WireStruct<::Shalltear::GraphPortRef>::CUSTOM || sizeof(::Shalltear::GraphPortRef) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::GraphPortRef>::CUSTOM || offsetof(::Shalltear::GraphPortRef, node) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::GraphPortRef>::CUSTOM || offsetof(::Shalltear::GraphPortRef, side) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::GraphPortRef>::CUSTOM || offsetof(::Shalltear::GraphPortRef, port) == 12);
 
-	static_assert(sizeof(::Shalltear::GraphWireDesc) == 56 && std::is_trivially_copyable_v<::Shalltear::GraphWireDesc>);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, id) == 0);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, style) == 8);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, from) == 16);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, to) == 32);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, fan) == 48);
-	static_assert(offsetof(::Shalltear::GraphWireDesc, color) == 52);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::GraphWireDesc>);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || sizeof(::Shalltear::GraphWireDesc) == 56);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, id) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, style) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, from) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, to) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, fan) == 48);
+	static_assert(Slots::WireStruct<::Shalltear::GraphWireDesc>::CUSTOM || offsetof(::Shalltear::GraphWireDesc, color) == 52);
 
-	static_assert(sizeof(::Shalltear::GraphItem) == 16 && std::is_trivially_copyable_v<::Shalltear::GraphItem>);
-	static_assert(offsetof(::Shalltear::GraphItem, kind) == 0);
-	static_assert(offsetof(::Shalltear::GraphItem, id) == 8);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::GraphItem>);
+	static_assert(Slots::WireStruct<::Shalltear::GraphItem>::CUSTOM || sizeof(::Shalltear::GraphItem) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::GraphItem>::CUSTOM || offsetof(::Shalltear::GraphItem, kind) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::GraphItem>::CUSTOM || offsetof(::Shalltear::GraphItem, id) == 8);
 
 	static_assert(sizeof(::Shalltear::GraphCanvasDesc) == 12 && std::is_trivially_copyable_v<::Shalltear::GraphCanvasDesc>);
 	static_assert(offsetof(::Shalltear::GraphCanvasDesc, minZoom) == 0);

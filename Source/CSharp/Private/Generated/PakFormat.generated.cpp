@@ -8,6 +8,138 @@
 #include <limits>
 #include <string_view>
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::PakSection> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PakSection::fourcc), decltype(::Shalltear::PakSection::flags), decltype(::Shalltear::PakSection::offset), decltype(::Shalltear::PakSection::size), decltype(::Shalltear::PakSection::elemCount), decltype(::Shalltear::PakSection::elemStride)>;
+		static ::Shalltear::PakSection Read(u64 slot) {
+			::Shalltear::PakSection value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.fourcc);
+			ReadStructField(source, 4, value.flags);
+			ReadStructField(source, 8, value.offset);
+			ReadStructField(source, 16, value.size);
+			ReadStructField(source, 24, value.elemCount);
+			ReadStructField(source, 28, value.elemStride);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PakSection& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 32);
+			WriteStructField(destination, 0, value.fourcc);
+			WriteStructField(destination, 4, value.flags);
+			WriteStructField(destination, 8, value.offset);
+			WriteStructField(destination, 16, value.size);
+			WriteStructField(destination, 24, value.elemCount);
+			WriteStructField(destination, 28, value.elemStride);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::PakTypeEntry> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PakTypeEntry::typeNameHash), decltype(::Shalltear::PakTypeEntry::recordVersion), decltype(::Shalltear::PakTypeEntry::flags), decltype(::Shalltear::PakTypeEntry::descStride), decltype(::Shalltear::PakTypeEntry::layoutHash)>;
+		static ::Shalltear::PakTypeEntry Read(u64 slot) {
+			::Shalltear::PakTypeEntry value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.typeNameHash);
+			ReadStructField(source, 8, value.recordVersion);
+			ReadStructField(source, 10, value.flags);
+			ReadStructField(source, 12, value.descStride);
+			ReadStructField(source, 16, value.layoutHash);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PakTypeEntry& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.typeNameHash);
+			WriteStructField(destination, 8, value.recordVersion);
+			WriteStructField(destination, 10, value.flags);
+			WriteStructField(destination, 12, value.descStride);
+			WriteStructField(destination, 16, value.layoutHash);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::PakAssetEntry> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PakAssetEntry::guid), decltype(::Shalltear::PakAssetEntry::descOffset), decltype(::Shalltear::PakAssetEntry::descSize), decltype(::Shalltear::PakAssetEntry::regionIndex), decltype(::Shalltear::PakAssetEntry::typeIndex), decltype(::Shalltear::PakAssetEntry::flags), decltype(::Shalltear::PakAssetEntry::reserved)>;
+		static ::Shalltear::PakAssetEntry Read(u64 slot) {
+			::Shalltear::PakAssetEntry value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.guid);
+			ReadStructField(source, 16, value.descOffset);
+			ReadStructField(source, 20, value.descSize);
+			ReadStructField(source, 24, value.regionIndex);
+			ReadStructField(source, 28, value.typeIndex);
+			ReadStructField(source, 30, value.flags);
+			ReadStructField(source, 32, value.reserved);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PakAssetEntry& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 40);
+			WriteStructField(destination, 0, value.guid);
+			WriteStructField(destination, 16, value.descOffset);
+			WriteStructField(destination, 20, value.descSize);
+			WriteStructField(destination, 24, value.regionIndex);
+			WriteStructField(destination, 28, value.typeIndex);
+			WriteStructField(destination, 30, value.flags);
+			WriteStructField(destination, 32, value.reserved);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::PakRegion> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PakRegion::sizeRaw), decltype(::Shalltear::PakRegion::firstPage), decltype(::Shalltear::PakRegion::pageCount), decltype(::Shalltear::PakRegion::alignment), decltype(::Shalltear::PakRegion::codec), decltype(::Shalltear::PakRegion::residency), decltype(::Shalltear::PakRegion::flags), decltype(::Shalltear::PakRegion::pad)>;
+		static ::Shalltear::PakRegion Read(u64 slot) {
+			::Shalltear::PakRegion value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.sizeRaw);
+			ReadStructField(source, 8, value.firstPage);
+			ReadStructField(source, 12, value.pageCount);
+			ReadStructField(source, 16, value.alignment);
+			ReadStructField(source, 20, value.codec);
+			ReadStructField(source, 21, value.residency);
+			ReadStructField(source, 22, value.flags);
+			ReadStructField(source, 23, value.pad);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PakRegion& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.sizeRaw);
+			WriteStructField(destination, 8, value.firstPage);
+			WriteStructField(destination, 12, value.pageCount);
+			WriteStructField(destination, 16, value.alignment);
+			WriteStructField(destination, 20, value.codec);
+			WriteStructField(destination, 21, value.residency);
+			WriteStructField(destination, 22, value.flags);
+			WriteStructField(destination, 23, value.pad);
+		}
+	};
+
+	template <>
+	struct WireStruct<::Shalltear::PakPage> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PakPage::offset), decltype(::Shalltear::PakPage::sizeComp), decltype(::Shalltear::PakPage::sizeRaw)>;
+		static ::Shalltear::PakPage Read(u64 slot) {
+			::Shalltear::PakPage value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.offset);
+			ReadStructField(source, 8, value.sizeComp);
+			ReadStructField(source, 12, value.sizeRaw);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PakPage& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 16);
+			WriteStructField(destination, 0, value.offset);
+			WriteStructField(destination, 8, value.sizeComp);
+			WriteStructField(destination, 12, value.sizeRaw);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::PakDocumentKind) == sizeof(uint32_t));
@@ -52,44 +184,49 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::PakRefKind::Weak) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::PakRefKind::EditorOnly) == 3);
 
-	static_assert(sizeof(::Shalltear::PakSection) == 32 && std::is_trivially_copyable_v<::Shalltear::PakSection>);
-	static_assert(offsetof(::Shalltear::PakSection, fourcc) == 0);
-	static_assert(offsetof(::Shalltear::PakSection, flags) == 4);
-	static_assert(offsetof(::Shalltear::PakSection, offset) == 8);
-	static_assert(offsetof(::Shalltear::PakSection, size) == 16);
-	static_assert(offsetof(::Shalltear::PakSection, elemCount) == 24);
-	static_assert(offsetof(::Shalltear::PakSection, elemStride) == 28);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PakSection>);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || sizeof(::Shalltear::PakSection) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, fourcc) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, flags) == 4);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, offset) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, size) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, elemCount) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::PakSection>::CUSTOM || offsetof(::Shalltear::PakSection, elemStride) == 28);
 
-	static_assert(sizeof(::Shalltear::PakTypeEntry) == 24 && std::is_trivially_copyable_v<::Shalltear::PakTypeEntry>);
-	static_assert(offsetof(::Shalltear::PakTypeEntry, typeNameHash) == 0);
-	static_assert(offsetof(::Shalltear::PakTypeEntry, recordVersion) == 8);
-	static_assert(offsetof(::Shalltear::PakTypeEntry, flags) == 10);
-	static_assert(offsetof(::Shalltear::PakTypeEntry, descStride) == 12);
-	static_assert(offsetof(::Shalltear::PakTypeEntry, layoutHash) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PakTypeEntry>);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || sizeof(::Shalltear::PakTypeEntry) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || offsetof(::Shalltear::PakTypeEntry, typeNameHash) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || offsetof(::Shalltear::PakTypeEntry, recordVersion) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || offsetof(::Shalltear::PakTypeEntry, flags) == 10);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || offsetof(::Shalltear::PakTypeEntry, descStride) == 12);
+	static_assert(Slots::WireStruct<::Shalltear::PakTypeEntry>::CUSTOM || offsetof(::Shalltear::PakTypeEntry, layoutHash) == 16);
 
-	static_assert(sizeof(::Shalltear::PakAssetEntry) == 40 && std::is_trivially_copyable_v<::Shalltear::PakAssetEntry>);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, guid) == 0);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, descOffset) == 16);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, descSize) == 20);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, regionIndex) == 24);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, typeIndex) == 28);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, flags) == 30);
-	static_assert(offsetof(::Shalltear::PakAssetEntry, reserved) == 32);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PakAssetEntry>);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || sizeof(::Shalltear::PakAssetEntry) == 40);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, guid) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, descOffset) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, descSize) == 20);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, regionIndex) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, typeIndex) == 28);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, flags) == 30);
+	static_assert(Slots::WireStruct<::Shalltear::PakAssetEntry>::CUSTOM || offsetof(::Shalltear::PakAssetEntry, reserved) == 32);
 
-	static_assert(sizeof(::Shalltear::PakRegion) == 24 && std::is_trivially_copyable_v<::Shalltear::PakRegion>);
-	static_assert(offsetof(::Shalltear::PakRegion, sizeRaw) == 0);
-	static_assert(offsetof(::Shalltear::PakRegion, firstPage) == 8);
-	static_assert(offsetof(::Shalltear::PakRegion, pageCount) == 12);
-	static_assert(offsetof(::Shalltear::PakRegion, alignment) == 16);
-	static_assert(offsetof(::Shalltear::PakRegion, codec) == 20);
-	static_assert(offsetof(::Shalltear::PakRegion, residency) == 21);
-	static_assert(offsetof(::Shalltear::PakRegion, flags) == 22);
-	static_assert(offsetof(::Shalltear::PakRegion, pad) == 23);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PakRegion>);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || sizeof(::Shalltear::PakRegion) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, sizeRaw) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, firstPage) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, pageCount) == 12);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, alignment) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, codec) == 20);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, residency) == 21);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, flags) == 22);
+	static_assert(Slots::WireStruct<::Shalltear::PakRegion>::CUSTOM || offsetof(::Shalltear::PakRegion, pad) == 23);
 
-	static_assert(sizeof(::Shalltear::PakPage) == 16 && std::is_trivially_copyable_v<::Shalltear::PakPage>);
-	static_assert(offsetof(::Shalltear::PakPage, offset) == 0);
-	static_assert(offsetof(::Shalltear::PakPage, sizeComp) == 8);
-	static_assert(offsetof(::Shalltear::PakPage, sizeRaw) == 12);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PakPage>);
+	static_assert(Slots::WireStruct<::Shalltear::PakPage>::CUSTOM || sizeof(::Shalltear::PakPage) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::PakPage>::CUSTOM || offsetof(::Shalltear::PakPage, offset) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PakPage>::CUSTOM || offsetof(::Shalltear::PakPage, sizeComp) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::PakPage>::CUSTOM || offsetof(::Shalltear::PakPage, sizeRaw) == 12);
 
 	static_assert(sizeof(::Shalltear::PakDepEdge) == 8 && std::is_trivially_copyable_v<::Shalltear::PakDepEdge>);
 	static_assert(offsetof(::Shalltear::PakDepEdge, targetAsset) == 0);

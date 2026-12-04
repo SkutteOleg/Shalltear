@@ -1034,6 +1034,30 @@ def render_native_area(area):
 		out += ["#include <limits>", "#include <string_view>", ""]
 	if area.test:
 		out += ["#ifdef SLT_CSHARP_TEST_HOOKS", ""]
+	wire_structs = [declared for declared in area.structs if declared.cpp and any(field.type == "u64" for field in declared.fields)]
+	if wire_structs:
+		out += ["namespace Shalltear::CSharpImpl::Slots {", ""]
+		for declared in wire_structs:
+			field_types = ", ".join(f"decltype({declared.cpp}::{field.cpp})" for field in declared.fields)
+			out += [
+				"\ttemplate <>",
+				f"\tstruct WireStruct<{declared.cpp}> {{",
+				f"\t\tstatic constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<{field_types}>;",
+				f"\t\tstatic {declared.cpp} Read(u64 slot) {{",
+				f"\t\t\t{declared.cpp} value{{}};",
+				"\t\t\tconst u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));",
+			]
+			out += [f"\t\t\tReadStructField(source, {field.offset}, value.{field.cpp});" for field in declared.fields]
+			out += [
+				"\t\t\treturn value;",
+				"\t\t}",
+				f"\t\tstatic void Write(u64 slot, const {declared.cpp}& value) {{",
+				"\t\t\tu8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));",
+				f"\t\t\tstd::memset(destination, 0, {declared.size});",
+			]
+			out += [f"\t\t\tWriteStructField(destination, {field.offset}, value.{field.cpp});" for field in declared.fields]
+			out += ["\t\t}", "\t};", ""]
+		out += ["} // namespace Shalltear::CSharpImpl::Slots", ""]
 	out += ["namespace Shalltear::CSharpImpl::Generated {", ""]
 	if area.prelude:
 		out += ["\tnamespace {", ""] + ["\t\t" + line if line else "" for line in area.prelude] + ["", "\t} // anonymous namespace", ""]
@@ -1045,8 +1069,14 @@ def render_native_area(area):
 	for declared in area.structs:
 		if not declared.cpp:
 			continue
-		out.append(f"\tstatic_assert(sizeof({declared.cpp}) == {declared.size} && std::is_trivially_copyable_v<{declared.cpp}>);")
-		out += [f"\tstatic_assert(offsetof({declared.cpp}, {field.cpp}) == {field.offset});" for field in declared.fields]
+		if declared in wire_structs:
+			out.append(f"\tstatic_assert(std::is_trivially_copyable_v<{declared.cpp}>);")
+			out.append(f"\tstatic_assert(Slots::WireStruct<{declared.cpp}>::CUSTOM || sizeof({declared.cpp}) == {declared.size});")
+			out += [f"\tstatic_assert(Slots::WireStruct<{declared.cpp}>::CUSTOM || offsetof({declared.cpp}, {field.cpp}) == {field.offset});"
+					for field in declared.fields]
+		else:
+			out.append(f"\tstatic_assert(sizeof({declared.cpp}) == {declared.size} && std::is_trivially_copyable_v<{declared.cpp}>);")
+			out += [f"\tstatic_assert(offsetof({declared.cpp}, {field.cpp}) == {field.offset});" for field in declared.fields]
 		out.append("")
 	out += [f"\t{constant_assert(declared)}" for declared in area.constants] + ([""] if area.constants else [])
 	out += ["\tnamespace {", ""]

@@ -10,6 +10,7 @@
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <format>
 #include <functional>
@@ -85,16 +86,53 @@ namespace Shalltear::CSharpImpl::Slots {
 		Text(slots, KeepText(path.ToString()));
 	}
 
+	template <typename... Fields>
+	inline constexpr bool ANY_POINTER = (std::is_pointer_v<Fields> || ...);
+
+	template <typename Field>
+	void ReadStructField(const u8* source, size_t offset, Field& field) {
+		if constexpr (std::is_pointer_v<Field>) {
+			u64 address = 0;
+			std::memcpy(&address, source + offset, sizeof(address));
+			field = reinterpret_cast<Field>(static_cast<uintptr_t>(address));
+		} else {
+			std::memcpy(static_cast<void*>(&field), source + offset, sizeof(field));
+		}
+	}
+
+	template <typename Field>
+	void WriteStructField(u8* destination, size_t offset, const Field& field) {
+		if constexpr (std::is_pointer_v<Field>) {
+			const u64 address = static_cast<u64>(reinterpret_cast<uintptr_t>(field));
+			std::memcpy(destination + offset, &address, sizeof(address));
+		} else {
+			std::memcpy(destination + offset, static_cast<const void*>(&field), sizeof(field));
+		}
+	}
+
+	template <typename T>
+	struct WireStruct {
+		static constexpr bool CUSTOM = false;
+	};
+
 	template <typename T>
 	T Struct(u64 slot) {
-		T value;
-		std::memcpy(static_cast<void*>(&value), reinterpret_cast<const void*>(static_cast<uintptr_t>(slot)), sizeof(T));
-		return value;
+		if constexpr (WireStruct<T>::CUSTOM) {
+			return WireStruct<T>::Read(slot);
+		} else {
+			T value;
+			std::memcpy(static_cast<void*>(&value), reinterpret_cast<const void*>(static_cast<uintptr_t>(slot)), sizeof(T));
+			return value;
+		}
 	}
 
 	template <typename T>
 	void StructOut(u64 slot, const T& value) {
-		std::memcpy(reinterpret_cast<void*>(static_cast<uintptr_t>(slot)), static_cast<const void*>(&value), sizeof(T));
+		if constexpr (WireStruct<T>::CUSTOM) {
+			WireStruct<T>::Write(slot, value);
+		} else {
+			std::memcpy(reinterpret_cast<void*>(static_cast<uintptr_t>(slot)), static_cast<const void*>(&value), sizeof(T));
+		}
 	}
 
 	template <typename T>

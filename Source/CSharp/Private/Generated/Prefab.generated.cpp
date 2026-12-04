@@ -6,15 +6,38 @@
 #include "Shalltear/Core/Scene/Prefab.h"
 #include "Shalltear/Core/Types.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::PrefabFileRef> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::PrefabFileRef::file), decltype(::Shalltear::PrefabFileRef::localId)>;
+		static ::Shalltear::PrefabFileRef Read(u64 slot) {
+			::Shalltear::PrefabFileRef value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.file);
+			ReadStructField(source, 16, value.localId);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::PrefabFileRef& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.file);
+			WriteStructField(destination, 16, value.localId);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::PrefabKind) == sizeof(uint8_t));
 	static_assert(static_cast<int64_t>(::Shalltear::PrefabKind::Regular) == 0);
 	static_assert(static_cast<int64_t>(::Shalltear::PrefabKind::Model) == 1);
 
-	static_assert(sizeof(::Shalltear::PrefabFileRef) == 24 && std::is_trivially_copyable_v<::Shalltear::PrefabFileRef>);
-	static_assert(offsetof(::Shalltear::PrefabFileRef, file) == 0);
-	static_assert(offsetof(::Shalltear::PrefabFileRef, localId) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::PrefabFileRef>);
+	static_assert(Slots::WireStruct<::Shalltear::PrefabFileRef>::CUSTOM || sizeof(::Shalltear::PrefabFileRef) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::PrefabFileRef>::CUSTOM || offsetof(::Shalltear::PrefabFileRef, file) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::PrefabFileRef>::CUSTOM || offsetof(::Shalltear::PrefabFileRef, localId) == 16);
 
 	namespace {
 

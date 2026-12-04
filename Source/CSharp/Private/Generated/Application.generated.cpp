@@ -5,12 +5,37 @@
 
 #include "Shalltear/Core/Application.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::NativeApplicationHandle> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::NativeApplicationHandle::javaVM), decltype(::Shalltear::NativeApplicationHandle::activity), decltype(::Shalltear::NativeApplicationHandle::classLoader)>;
+		static ::Shalltear::NativeApplicationHandle Read(u64 slot) {
+			::Shalltear::NativeApplicationHandle value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.javaVM);
+			ReadStructField(source, 8, value.activity);
+			ReadStructField(source, 16, value.classLoader);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::NativeApplicationHandle& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.javaVM);
+			WriteStructField(destination, 8, value.activity);
+			WriteStructField(destination, 16, value.classLoader);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::NativeApplicationHandle) == 24 && std::is_trivially_copyable_v<::Shalltear::NativeApplicationHandle>);
-	static_assert(offsetof(::Shalltear::NativeApplicationHandle, javaVM) == 0);
-	static_assert(offsetof(::Shalltear::NativeApplicationHandle, activity) == 8);
-	static_assert(offsetof(::Shalltear::NativeApplicationHandle, classLoader) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::NativeApplicationHandle>);
+	static_assert(Slots::WireStruct<::Shalltear::NativeApplicationHandle>::CUSTOM || sizeof(::Shalltear::NativeApplicationHandle) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::NativeApplicationHandle>::CUSTOM || offsetof(::Shalltear::NativeApplicationHandle, javaVM) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::NativeApplicationHandle>::CUSTOM || offsetof(::Shalltear::NativeApplicationHandle, activity) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::NativeApplicationHandle>::CUSTOM || offsetof(::Shalltear::NativeApplicationHandle, classLoader) == 16);
 
 	namespace {
 

@@ -6,6 +6,32 @@
 #include "AudioBindings.generated.h"
 #include "Shalltear/Audio/AudioSpatializer.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::AudioBlock> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::AudioBlock::data), decltype(::Shalltear::AudioBlock::channels), decltype(::Shalltear::AudioBlock::frames), decltype(::Shalltear::AudioBlock::stride)>;
+		static ::Shalltear::AudioBlock Read(u64 slot) {
+			::Shalltear::AudioBlock value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.data);
+			ReadStructField(source, 8, value.channels);
+			ReadStructField(source, 12, value.frames);
+			ReadStructField(source, 16, value.stride);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::AudioBlock& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 24);
+			WriteStructField(destination, 0, value.data);
+			WriteStructField(destination, 8, value.channels);
+			WriteStructField(destination, 12, value.frames);
+			WriteStructField(destination, 16, value.stride);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(sizeof(::Shalltear::AudioSpeaker) == sizeof(uint8_t));
@@ -27,11 +53,12 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::AudioSpatialParams, occlusion) == 16);
 	static_assert(offsetof(::Shalltear::AudioSpatialParams, distanceAttenuation) == 20);
 
-	static_assert(sizeof(::Shalltear::AudioBlock) == 24 && std::is_trivially_copyable_v<::Shalltear::AudioBlock>);
-	static_assert(offsetof(::Shalltear::AudioBlock, data) == 0);
-	static_assert(offsetof(::Shalltear::AudioBlock, channels) == 8);
-	static_assert(offsetof(::Shalltear::AudioBlock, frames) == 12);
-	static_assert(offsetof(::Shalltear::AudioBlock, stride) == 16);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::AudioBlock>);
+	static_assert(Slots::WireStruct<::Shalltear::AudioBlock>::CUSTOM || sizeof(::Shalltear::AudioBlock) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::AudioBlock>::CUSTOM || offsetof(::Shalltear::AudioBlock, data) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::AudioBlock>::CUSTOM || offsetof(::Shalltear::AudioBlock, channels) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::AudioBlock>::CUSTOM || offsetof(::Shalltear::AudioBlock, frames) == 12);
+	static_assert(Slots::WireStruct<::Shalltear::AudioBlock>::CUSTOM || offsetof(::Shalltear::AudioBlock, stride) == 16);
 
 	namespace {
 

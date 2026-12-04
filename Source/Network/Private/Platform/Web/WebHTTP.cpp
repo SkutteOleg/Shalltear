@@ -4,7 +4,6 @@
 
 #include <cstring>
 #include <memory>
-#include <string>
 #include <vector>
 
 #include <emscripten/fetch.h>
@@ -31,7 +30,7 @@ namespace Shalltear::Net::HTTPBackend {
 			if (length == 0) {
 				return;
 			}
-			std::string raw(length + 1, '\0');
+			str raw(length + 1, '\0');
 			emscripten_fetch_get_response_headers(fetch, raw.data(), raw.size());
 			char** unpacked = emscripten_fetch_unpack_response_headers(raw.c_str());
 			if (!unpacked) {

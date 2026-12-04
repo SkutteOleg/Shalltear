@@ -5,19 +5,58 @@
 
 #include "Shalltear/Core/Time.h"
 
+namespace Shalltear::CSharpImpl::Slots {
+
+	template <>
+	struct WireStruct<::Shalltear::FrameTime> {
+		static constexpr bool CUSTOM = sizeof(void*) < 8 && ANY_POINTER<decltype(::Shalltear::FrameTime::deltaTime), decltype(::Shalltear::FrameTime::unscaledDeltaTime), decltype(::Shalltear::FrameTime::fixedDeltaTime), decltype(::Shalltear::FrameTime::maximumDeltaTime), decltype(::Shalltear::FrameTime::time), decltype(::Shalltear::FrameTime::unscaledTime), decltype(::Shalltear::FrameTime::timeScale), decltype(::Shalltear::FrameTime::fixedAlpha), decltype(::Shalltear::FrameTime::frameCount), decltype(::Shalltear::FrameTime::inFixedTimeStep)>;
+		static ::Shalltear::FrameTime Read(u64 slot) {
+			::Shalltear::FrameTime value{};
+			const u8* source = reinterpret_cast<const u8*>(static_cast<uintptr_t>(slot));
+			ReadStructField(source, 0, value.deltaTime);
+			ReadStructField(source, 4, value.unscaledDeltaTime);
+			ReadStructField(source, 8, value.fixedDeltaTime);
+			ReadStructField(source, 12, value.maximumDeltaTime);
+			ReadStructField(source, 16, value.time);
+			ReadStructField(source, 24, value.unscaledTime);
+			ReadStructField(source, 32, value.timeScale);
+			ReadStructField(source, 36, value.fixedAlpha);
+			ReadStructField(source, 40, value.frameCount);
+			ReadStructField(source, 48, value.inFixedTimeStep);
+			return value;
+		}
+		static void Write(u64 slot, const ::Shalltear::FrameTime& value) {
+			u8* destination = reinterpret_cast<u8*>(static_cast<uintptr_t>(slot));
+			std::memset(destination, 0, 56);
+			WriteStructField(destination, 0, value.deltaTime);
+			WriteStructField(destination, 4, value.unscaledDeltaTime);
+			WriteStructField(destination, 8, value.fixedDeltaTime);
+			WriteStructField(destination, 12, value.maximumDeltaTime);
+			WriteStructField(destination, 16, value.time);
+			WriteStructField(destination, 24, value.unscaledTime);
+			WriteStructField(destination, 32, value.timeScale);
+			WriteStructField(destination, 36, value.fixedAlpha);
+			WriteStructField(destination, 40, value.frameCount);
+			WriteStructField(destination, 48, value.inFixedTimeStep);
+		}
+	};
+
+} // namespace Shalltear::CSharpImpl::Slots
+
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::FrameTime) == 56 && std::is_trivially_copyable_v<::Shalltear::FrameTime>);
-	static_assert(offsetof(::Shalltear::FrameTime, deltaTime) == 0);
-	static_assert(offsetof(::Shalltear::FrameTime, unscaledDeltaTime) == 4);
-	static_assert(offsetof(::Shalltear::FrameTime, fixedDeltaTime) == 8);
-	static_assert(offsetof(::Shalltear::FrameTime, maximumDeltaTime) == 12);
-	static_assert(offsetof(::Shalltear::FrameTime, time) == 16);
-	static_assert(offsetof(::Shalltear::FrameTime, unscaledTime) == 24);
-	static_assert(offsetof(::Shalltear::FrameTime, timeScale) == 32);
-	static_assert(offsetof(::Shalltear::FrameTime, fixedAlpha) == 36);
-	static_assert(offsetof(::Shalltear::FrameTime, frameCount) == 40);
-	static_assert(offsetof(::Shalltear::FrameTime, inFixedTimeStep) == 48);
+	static_assert(std::is_trivially_copyable_v<::Shalltear::FrameTime>);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || sizeof(::Shalltear::FrameTime) == 56);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, deltaTime) == 0);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, unscaledDeltaTime) == 4);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, fixedDeltaTime) == 8);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, maximumDeltaTime) == 12);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, time) == 16);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, unscaledTime) == 24);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, timeScale) == 32);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, fixedAlpha) == 36);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, frameCount) == 40);
+	static_assert(Slots::WireStruct<::Shalltear::FrameTime>::CUSTOM || offsetof(::Shalltear::FrameTime, inFixedTimeStep) == 48);
 
 	namespace {
 
