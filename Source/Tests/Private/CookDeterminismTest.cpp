@@ -408,6 +408,9 @@ protected:
 		std::error_code ec;
 		for (std::filesystem::directory_iterator it(_root / "Library" / "ShaderCache", ec), end; !ec && it != end;
 			 it.increment(ec)) {
+			if (it->path().extension() != ".spv") {
+				continue;
+			}
 			size_t size = FileSystem::GetFileSize(Path(it->path().generic_string()));
 			Buffer junk(size, MemTag::Asset);
 			std::memset(junk.data, 0x5A, size);

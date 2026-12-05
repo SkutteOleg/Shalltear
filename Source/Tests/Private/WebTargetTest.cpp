@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Checkout.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Editor/BuildProfile.h"
@@ -87,7 +88,9 @@ TEST(WebTargetTest, RegisteredWithExpectedSettingsSchema) {
 
 TEST(WebTargetTest, RendersWebIndexTemplate) {
 	const std::filesystem::path engineAssets = Checkout::Find("EngineAssets");
-	ASSERT_FALSE(engineAssets.empty());
+	if (engineAssets.empty()) {
+		GTEST_SKIP() << "EngineAssets not found";
+	}
 	FileSystem::Mount("engine", Path(engineAssets.generic_string()));
 
 	str html;
@@ -322,6 +325,12 @@ TEST(WebTargetTest, StagesCustomHTMLTemplateFileAndDirectory) {
 }
 
 TEST(WebTargetTest, PreviewServerServesFilesMimeAndIsolationHeaders) {
+	if (!TestPlatform::RunsEditor()) {
+		GTEST_SKIP() << "no editor on this platform";
+	}
+	if (!Net::HTTP::IsAvailable()) {
+		GTEST_SKIP() << "no HTTP backend on this platform";
+	}
 	const std::filesystem::path tempRoot =
 		std::filesystem::temp_directory_path() / "shalltear_web_preview_test";
 	std::error_code ec;

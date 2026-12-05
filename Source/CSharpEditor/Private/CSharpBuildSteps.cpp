@@ -520,17 +520,20 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				AppendExtraConfigureArg(context, "-DSHALLTEAR_HEADER_BINDER_DLL=", "-DSHALLTEAR_HEADER_BINDER_DLL=" + QuoteCommandArgument(headerBinder));
 			}
 
-			str commandLine = std::format("{} -S {} -B {} -G Ninja -DCMAKE_BUILD_TYPE={}", QuoteCommandArgument(toolchain.cmake.path),
+			str commandLine = std::format("{} -S {} -B {} -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE={}", QuoteCommandArgument(toolchain.cmake.path),
 										  QuoteCommandArgument(context.projectRoot), QuoteCommandArgument(context.intermediateDir), context.configuration);
 			if (toolchain.sdkCompilerTarget != WebTriple) {
 				commandLine += " -DCMAKE_CXX_COMPILER=" + QuoteCommandArgument(toolchain.compiler.path);
 			}
 			commandLine += " -DCMAKE_MAKE_PROGRAM=" + QuoteCommandArgument(toolchain.ninja.path);
-			commandLine += " -DShalltear_ROOT=" + QuoteCommandArgument(context.sdkRoot);
+			commandLine += " -UShalltear_DIR -DShalltear_ROOT=" + QuoteCommandArgument(context.sdkRoot);
 			if (!toolchain.sdkToolchainFile.empty()) {
 				commandLine += " -DCMAKE_TOOLCHAIN_FILE=" + QuoteCommandArgument(toolchain.sdkToolchainFile);
 			}
 			commandLine += " -DSHALLTEAR_PROJECT_ROOT=" + QuoteCommandArgument(context.projectRoot);
+			for (const str& definition : context.configureDefinitions) {
+				commandLine += " " + QuoteCommandArgument("-D" + definition);
+			}
 			commandLine += " -DSHALLTEAR_EXPECT_ENGINE_IDENTITY=" + QuoteCommandArgument(CppToolchain::GetEngineIdentity());
 			commandLine += " -DSHALLTEAR_PLAYER_TARGET=" + QuoteCommandArgument(str(context.target->GetId()));
 			commandLine += " -DSHALLTEAR_PLAYER_ENTRY=" + QuoteCommandArgument(context.entrySource);
