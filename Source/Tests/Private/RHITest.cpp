@@ -225,12 +225,20 @@ namespace {
 TEST_F(RHIFixture, SelectsAnAdapterAndReportsIt) {
 	EXPECT_FALSE(_device->GetAdapters().empty());
 	EXPECT_FALSE(_device->GetSelectedAdapter().name.empty());
+#ifdef SHALLTEAR_RHI_WEBGPU
+	EXPECT_GE(_device->GetSelectedAdapter().apiVersion, 1u);
+#else
 	EXPECT_GE(_device->GetSelectedAdapter().apiVersion, 0x00403000u);
+#endif
 }
 
 TEST_F(RHIFixture, VideoMemoryQueryAnswers) {
+#ifdef SHALLTEAR_RHI_WEBGPU
+	GTEST_SKIP() << "WebGPU does not expose video memory budgets";
+#else
 	RHI::VideoMemoryInfo info = _device->GetVideoMemoryInfo();
 	EXPECT_GT(info.budgetBytes, 0u);
+#endif
 }
 
 TEST_F(RHIFixture, HandleRecyclingBumpsGenerations) {

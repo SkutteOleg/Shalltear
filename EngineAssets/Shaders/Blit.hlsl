@@ -2,6 +2,8 @@
 #pragma shalltear_depth off
 #pragma shalltear_cull off
 
+#include "ShalltearBufferAccess.hlsli"
+
 [[vk::binding(0, 1)]] Texture2D sltSource;
 [[vk::binding(1, 1)]] SamplerState sltSourceSampler;
 
@@ -10,7 +12,7 @@ struct ShalltearBlitPush {
 	uint turns;
 };
 
-[[vk::push_constant]] ShalltearBlitPush gBlit;
+SLT_PUSH_CONSTANT(ShalltearBlitPush, gBlit)
 
 struct VSOutput {
 	float4 positionCS : SV_Position;

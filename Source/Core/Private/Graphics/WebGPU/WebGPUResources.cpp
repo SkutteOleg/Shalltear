@@ -4,6 +4,7 @@
 #include "Graphics/WebGPU/WebGPUPlatform.h"
 
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
+#include "Shalltear/Core/Profiler.h"
 
 #include <algorithm>
 #include <cstring>
@@ -692,6 +693,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 
+		SLT_PROFILE_ZONE("RHI.ImmediateSubmit");
 		WGPUCommandEncoderDescriptor encDesc{};
 		WGPUCommandEncoder enc = impl->wgpu.wgpuDeviceCreateCommandEncoder(impl->device, &encDesc);
 		impl->CmdGenerateMips(enc, *resource);
@@ -737,6 +739,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 
+		SLT_PROFILE_ZONE("RHI.ImmediateSubmit");
 		WGPUCommandEncoderDescriptor encDesc{};
 		WGPUCommandEncoder enc = impl->wgpu.wgpuDeviceCreateCommandEncoder(impl->device, &encDesc);
 		WGPUTexelCopyTextureInfo srcInfo{};
@@ -819,6 +822,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 
+		SLT_PROFILE_ZONE("RHI.ImmediateSubmit");
 		WGPUCommandEncoderDescriptor encDesc{};
 		WGPUCommandEncoder enc = impl->wgpu.wgpuDeviceCreateCommandEncoder(impl->device, &encDesc);
 		impl->wgpu.wgpuCommandEncoderCopyBufferToBuffer(enc, srcBuf, alignedOffset, staging, 0, copySize);

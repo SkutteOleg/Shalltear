@@ -1,3 +1,4 @@
+#include "Graphics/CommandAudit.h"
 #include "Graphics/WebGPU/WebGPUInternal.h"
 
 #include <algorithm>
@@ -6,6 +7,8 @@
 namespace Shalltear::RHI {
 
 	namespace {
+
+		CommandAudit* _audit = nullptr;
 
 		void BindSet3ForPass(DeviceImpl& d, CommandListImpl& cmd, const PipelineResource& pipeline) {
 			if (!pipeline.bindsTable) {
@@ -90,6 +93,10 @@ namespace Shalltear::RHI {
 
 	} // anonymous namespace
 
+	void SetCommandAudit(CommandAudit* audit) {
+		_audit = audit;
+	}
+
 	void DeviceImpl::CloseActiveComputePass(CommandListImpl& cmd) {
 		if (cmd.computePass) {
 			wgpu.wgpuComputePassEncoderEnd(cmd.computePass);
@@ -146,6 +153,9 @@ namespace Shalltear::RHI {
 	void CommandList::BeginRenderPass(const RenderPassDesc& desc) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(!_impl->inRenderPass, "BeginRenderPass while a pass is open");
+		if (_audit) {
+			_audit->BeginRenderPass(desc);
+		}
 		d.CloseActiveComputePass(*_impl);
 
 		WGPURenderPassColorAttachment colorInfos[MAX_COLOR_ATTACHMENTS]{};
@@ -711,6 +721,9 @@ namespace Shalltear::RHI {
 	void CommandList::ResolveTexture(TextureHandle src, TextureHandle dst) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(!_impl->inRenderPass, "a resolve is illegal inside a render pass");
+		if (_audit) {
+			_audit->Resolve(src, dst);
+		}
 		d.CloseActiveComputePass(*_impl);
 		TextureResource* srcRes = d.textures.Resolve(src);
 		TextureResource* dstRes = d.textures.Resolve(dst);
@@ -738,6 +751,9 @@ namespace Shalltear::RHI {
 
 	void CommandList::Breadcrumb(const char* name) {
 		DeviceImpl& d = *_impl->device;
+		if (_audit) {
+			_audit->Breadcrumb(name);
+		}
 		if (d.lost || !_impl->encoder || !name || _impl->inRenderPass || _impl->computePass) {
 			return;
 		}
