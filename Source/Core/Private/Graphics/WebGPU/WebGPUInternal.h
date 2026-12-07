@@ -41,6 +41,16 @@ namespace Shalltear::RHI {
 	inline constexpr u32 SET3_TABLE_COLOR_BINDING = 5;
 	inline constexpr u32 SET3_TABLE_DATA_BINDING = 6;
 	inline constexpr u32 SET3_TABLE_CUBE_BINDING = 7;
+	// entry bits must match TextureTable.hlsli's WGSL column
+	inline constexpr u32 TABLE_LAYER_MASK = 0x7FFFFu;
+	inline constexpr u32 TABLE_DATA_BIT = 0x80000u;
+	inline constexpr u32 TABLE_COLOR = 0;
+	inline constexpr u32 TABLE_DATA = 1;
+	inline constexpr u32 TABLE_CUBE = 2;
+	inline constexpr u32 TABLE_ARRAYS = 3;
+	inline constexpr u32 TABLE_LAYER_SIZE = 1024;
+	inline constexpr u32 TABLE_LAYER_MIPS = 11;
+	inline constexpr u32 CUBE_FACES = 6;
 	inline constexpr u32 NO_LAYOUT = ~0u;
 	inline constexpr u32 NO_SLOT = ~0u;
 
@@ -81,6 +91,11 @@ namespace Shalltear::RHI {
 		TextureDimension dimension = TextureDimension::Texture2D;
 		TextureSwizzle swizzle = TextureSwizzle::Identity;
 		u32 tableIndex = TABLE_NONE;
+		u32 tableArray = 0;
+		u32 tableLayer = 0;
+		u32 contentVersion = 0;
+		u32 tableVersion = 0;
+		bool tableFilled = false;
 		ResourceState state = ResourceState::Undefined;
 	};
 
@@ -235,6 +250,11 @@ namespace Shalltear::RHI {
 		u64 used = 0;
 	};
 
+	struct TableLayer {
+		u32 array = 0;
+		u32 layer = 0;
+	};
+
 	struct DeletionQueue {
 		Vector<WGPUBuffer> buffers{GetMemoryResource(MemTag::Graphics)};
 		Vector<HeapRange> ranges{GetMemoryResource(MemTag::Graphics)};
@@ -246,10 +266,11 @@ namespace Shalltear::RHI {
 		Vector<WGPUComputePipeline> computePipelines{GetMemoryResource(MemTag::Graphics)};
 		Vector<WGPUPipelineLayout> layouts{GetMemoryResource(MemTag::Graphics)};
 		Vector<WGPUShaderModule> modules{GetMemoryResource(MemTag::Graphics)};
+		Vector<TableLayer> tableLayers{GetMemoryResource(MemTag::Graphics)};
 
 		bool IsEmpty() const {
 			return buffers.empty() && ranges.empty() && memory.empty() && textures.empty() && views.empty() && samplers.empty() &&
-				   renderPipelines.empty() && computePipelines.empty() && layouts.empty() && modules.empty();
+				   renderPipelines.empty() && computePipelines.empty() && layouts.empty() && modules.empty() && tableLayers.empty();
 		}
 	};
 
@@ -294,6 +315,7 @@ namespace Shalltear::RHI {
 		Vector<TransientRecord> records{GetMemoryResource(MemTag::Graphics)};
 		Vector<StagingPage> staging{GetMemoryResource(MemTag::Graphics)};
 		Vector<ReadbackCopy> readbacks{GetMemoryResource(MemTag::Graphics)};
+		HashMap<u64, u32> recordByKey{GetMemoryResource(MemTag::Graphics)};
 		WGPUFuture workDone{};
 		bool pending = false;
 	};
@@ -308,6 +330,27 @@ namespace Shalltear::RHI {
 		bool configured = false;
 		TextureHandle image;
 		bool acquired = false;
+	};
+
+	struct TableArray {
+		WGPUTexture texture = nullptr;
+		WGPUTextureView view = nullptr;
+		// cubes (not layers) for cube array
+		u32 capacity = 0;
+		u32 used = 0;
+		Vector<u32> freeLayers{GetMemoryResource(MemTag::Graphics)};
+		bool fullWarned = false;
+	};
+
+	struct UnwrittenTexture {
+		WGPUTexture texture = nullptr;
+		WGPUTextureView view = nullptr;
+	};
+
+	enum class BlitKind : u8 {
+		Mip = 0,
+		Table,
+		TableGreenFromAlpha,
 	};
 
 	struct DeviceImpl {
@@ -372,16 +415,19 @@ namespace Shalltear::RHI {
 		HashMap<u64, CachedGroup> groupCache{GetMemoryResource(MemTag::Graphics)};
 		HashMap<u64, WGPUBindGroup> set3Groups{GetMemoryResource(MemTag::Graphics)};
 
-		WGPUTexture tableTextures[3] = {};
-		WGPUTextureView tableViews[3] = {};
+		TableArray tableArrays[TABLE_ARRAYS];
 		WGPUSampler tableRepeat = nullptr;
 		WGPUSampler tableClamp = nullptr;
 
-		WGPUBindGroupLayout mipLayout = nullptr;
-		WGPUPipelineLayout mipPipelineLayout = nullptr;
-		WGPUShaderModule mipModule = nullptr;
-		WGPUSampler mipSampler = nullptr;
-		HashMap<u32, WGPURenderPipeline> mipPipelines{GetMemoryResource(MemTag::Graphics)};
+		HashMap<u32, UnwrittenTexture> unwrittenTextures{GetMemoryResource(MemTag::Graphics)};
+		WGPUSampler unwrittenSamplers[3] = {};
+		WGPUBuffer unwrittenBuffer = nullptr;
+
+		WGPUBindGroupLayout blitLayout = nullptr;
+		WGPUPipelineLayout blitPipelineLayout = nullptr;
+		WGPUShaderModule blitModule = nullptr;
+		WGPUSampler blitSampler = nullptr;
+		HashMap<u32, WGPURenderPipeline> blitPipelines{GetMemoryResource(MemTag::Graphics)};
 
 		FrameContext frames[FRAMES_IN_FLIGHT];
 		u32 frameIndex = 0;
@@ -401,6 +447,7 @@ namespace Shalltear::RHI {
 		bool RestoreObjects();
 		void MarkLost(const char* reason);
 
+		bool SupportsTextureFormat(Format format, TextureUsage usage) const;
 		bool CreateBufferObject(BufferResource& resource, const char* debugName);
 		bool CreateTextureObjects(TextureResource& resource, const char* debugName);
 		bool CreateSamplerObject(SamplerResource& resource);
@@ -435,10 +482,18 @@ namespace Shalltear::RHI {
 		void DropCachedGroupsReferencing(u64 object);
 		void TrimGroupCache();
 		void ClearGroupCaches();
+		void ReleaseSet3Groups();
+		bool UnwrittenEntry(const ShaderBinding& binding, WGPUBindGroupEntry& entry);
+		void ReleaseUnwrittenObjects();
 		bool CreateTableObjects();
 		void ReleaseTableObjects();
 		bool IsTableBinding(const ShaderBinding& binding) const;
 		bool TableEntry(u32 binding, WGPUBindGroupEntry& entry) const;
+		bool CreateTableArray(u32 array, u32 capacity, WGPUTexture& outTexture, WGPUTextureView& outView);
+		bool GrowTableArray(u32 array);
+		bool AcquireTableLayer(u32 array, u32& outLayer);
+		u32 TableIndexOf(TextureResource& resource);
+		void FillTableLayer(TextureResource& resource);
 
 		bool CreateSurface(SwapChainImpl& chain);
 		void ConfigureSurface(SwapChainImpl& chain);
@@ -449,7 +504,9 @@ namespace Shalltear::RHI {
 		static FrameSync SyncFrame(std::span<SwapChain* const> presented);
 
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);
-		WGPURenderPipeline MipPipeline(WGPUTextureFormat format);
+		bool EnsureBlitObjects();
+		WGPURenderPipeline BlitPipeline(WGPUTextureFormat format, BlitKind kind);
+		void EncodeBlit(WGPUCommandEncoder encoder, WGPURenderPipeline pipeline, WGPUTextureView source, WGPUTextureView target);
 		void EncodeMips(WGPUCommandEncoder encoder, TextureResource& resource);
 
 		WGPUCommandEncoder BeginImmediate();
@@ -459,6 +516,7 @@ namespace Shalltear::RHI {
 
 		void PushErrorScope(bool always = false);
 		bool PopErrorScope(const char* what, std::string_view name, bool always = false);
+		WGPUErrorType PopScope(str& outMessage);
 	};
 
 #define SLT_RHI_ASSERT_MAIN_THREAD(impl) \
@@ -482,6 +540,7 @@ namespace Shalltear::RHI {
 		// test hook: extra feature for next Device::Create to require
 		void RequireFeatureForTest(WGPUFeatureName feature);
 		u64 GetHeapCapacity(const Device& device);
+		u32 GetTableCapacity(const Device& device, u32 array);
 		u32 GetPipelineVariantCount(const Device& device, PipelineHandle pipeline);
 		bool GrowHeapForTest(Device& device, u64 capacity);
 	} // namespace WebGPUInternal

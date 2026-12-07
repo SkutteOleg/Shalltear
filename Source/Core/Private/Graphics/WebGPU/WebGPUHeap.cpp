@@ -123,7 +123,7 @@ namespace Shalltear::RHI {
 		SubmitImmediate(encoder, false);
 		DropBuffer(old);
 		DropCachedGroupsReferencing(reinterpret_cast<u64>(old));
-		set3Groups.clear();
+		ReleaseSet3Groups();
 
 		heap = grown;
 		++heapGeneration;

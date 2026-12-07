@@ -201,7 +201,7 @@ TEST_F(MaterialReadbackFixture, TableKindsIndexApart) {
 	RHI::Device* device = RenderSystem::GetDevice();
 	RHI::TextureDesc flat;
 	flat.size = {4, 4};
-	flat.format = RHI::Format::RGBA8Unorm;
+	flat.format = RHI::Format::RGBA8SRGB;
 	flat.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
 	RHI::TextureDesc cube = flat;
 	cube.cube = true;

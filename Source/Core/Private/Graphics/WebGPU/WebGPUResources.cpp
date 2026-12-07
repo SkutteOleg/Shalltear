@@ -10,7 +10,7 @@ namespace Shalltear::RHI {
 
 	namespace {
 
-		constexpr std::string_view MipShader = R"(@group(0) @binding(0) var source : texture_2d<f32>;
+		constexpr std::string_view BlitShader = R"(@group(0) @binding(0) var source : texture_2d<f32>;
 @group(0) @binding(1) var linearClamp : sampler;
 struct Varyings {
 	@builtin(position) position : vec4f,
@@ -23,10 +23,29 @@ struct Varyings {
 	out.uv = uv;
 	return out;
 }
-@fragment fn PSMain(input : Varyings) -> @location(0) vec4f {
+@fragment fn PSMip(input : Varyings) -> @location(0) vec4f {
 	return textureSampleLevel(source, linearClamp, input.uv, 0.0);
 }
+@fragment fn PSTable(input : Varyings) -> @location(0) vec4f {
+	return textureSample(source, linearClamp, input.uv);
+}
+@fragment fn PSTableGreenFromAlpha(input : Varyings) -> @location(0) vec4f {
+	let texel = textureSample(source, linearClamp, input.uv);
+	return vec4f(texel.r, texel.a, 0.0, 1.0);
+}
 )";
+
+		const char* BlitEntry(BlitKind kind) {
+			switch (kind) {
+			case BlitKind::Table:
+				return "PSTable";
+			case BlitKind::TableGreenFromAlpha:
+				return "PSTableGreenFromAlpha";
+			case BlitKind::Mip:
+				break;
+			}
+			return "PSMip";
+		}
 
 		WGPUTextureViewDimension ToViewDimension(TextureDimension dimension) {
 			switch (dimension) {
@@ -434,6 +453,9 @@ struct Varyings {
 		if (resource->texture) {
 			queue.textures.push_back(resource->texture);
 		}
+		if (resource->tableIndex != TABLE_NONE) {
+			queue.tableLayers.push_back({resource->tableArray, resource->tableLayer});
+		}
 		*resource = TextureResource{};
 		impl->textures.Release(handle.index);
 	}
@@ -571,6 +593,9 @@ struct Varyings {
 		for (WGPUShaderModule module : queue.modules) {
 			wgpuShaderModuleRelease(module);
 		}
+		for (const TableLayer& freed : queue.tableLayers) {
+			tableArrays[freed.array].freeLayers.push_back(freed.layer);
+		}
 		queue = DeletionQueue{};
 	}
 
@@ -641,6 +666,7 @@ struct Varyings {
 		const WGPUExtent3D extent{copy.width, copy.height, volume ? resource->depth : 1};
 		wgpuQueueWriteTexture(impl->queue, &destination, data.data(), data.size(), &layout, &extent);
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel) {
@@ -668,92 +694,110 @@ struct Varyings {
 		const WGPUExtent3D extent{static_cast<u32>(region.size.x), static_cast<u32>(region.size.y), 1};
 		wgpuQueueWriteTexture(impl->queue, &destination, data.data(), data.size(), &layout, &extent);
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
-	WGPURenderPipeline DeviceImpl::MipPipeline(WGPUTextureFormat format) {
-		if (auto found = mipPipelines.find(static_cast<u32>(format)); found != mipPipelines.end()) {
+	bool DeviceImpl::EnsureBlitObjects() {
+		if (blitModule) {
+			return blitLayout && blitPipelineLayout && blitSampler;
+		}
+		WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
+		source.code = ToStringView(BlitShader);
+		WGPUShaderModuleDescriptor moduleDesc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
+		moduleDesc.nextInChain = &source.chain;
+		moduleDesc.label = ToStringView("Blit");
+		blitModule = wgpuDeviceCreateShaderModule(device, &moduleDesc);
+
+		WGPUBindGroupLayoutEntry entries[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+		entries[0].binding = 0;
+		entries[0].visibility = WGPUShaderStage_Fragment;
+		entries[0].texture.sampleType = WGPUTextureSampleType_Float;
+		entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+		entries[1].binding = 1;
+		entries[1].visibility = WGPUShaderStage_Fragment;
+		entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+		WGPUBindGroupLayoutDescriptor layoutDesc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+		layoutDesc.entryCount = 2;
+		layoutDesc.entries = entries;
+		blitLayout = wgpuDeviceCreateBindGroupLayout(device, &layoutDesc);
+		WGPUPipelineLayoutDescriptor pipelineLayoutDesc = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+		pipelineLayoutDesc.bindGroupLayoutCount = 1;
+		pipelineLayoutDesc.bindGroupLayouts = &blitLayout;
+		blitPipelineLayout = wgpuDeviceCreatePipelineLayout(device, &pipelineLayoutDesc);
+
+		WGPUSamplerDescriptor samplerDesc = WGPU_SAMPLER_DESCRIPTOR_INIT;
+		samplerDesc.magFilter = WGPUFilterMode_Linear;
+		samplerDesc.minFilter = WGPUFilterMode_Linear;
+		samplerDesc.mipmapFilter = WGPUMipmapFilterMode_Linear;
+		blitSampler = wgpuDeviceCreateSampler(device, &samplerDesc);
+		return blitModule && blitLayout && blitPipelineLayout && blitSampler;
+	}
+
+	WGPURenderPipeline DeviceImpl::BlitPipeline(WGPUTextureFormat format, BlitKind kind) {
+		const u32 key = static_cast<u32>(format) | (static_cast<u32>(kind) << 24);
+		if (auto found = blitPipelines.find(key); found != blitPipelines.end()) {
 			return found->second;
 		}
-		if (!mipModule) {
-			WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
-			source.code = ToStringView(MipShader);
-			WGPUShaderModuleDescriptor moduleDesc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
-			moduleDesc.nextInChain = &source.chain;
-			moduleDesc.label = ToStringView("MipChain");
-			mipModule = wgpuDeviceCreateShaderModule(device, &moduleDesc);
-
-			WGPUBindGroupLayoutEntry entries[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
-			entries[0].binding = 0;
-			entries[0].visibility = WGPUShaderStage_Fragment;
-			entries[0].texture.sampleType = WGPUTextureSampleType_Float;
-			entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
-			entries[1].binding = 1;
-			entries[1].visibility = WGPUShaderStage_Fragment;
-			entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
-			WGPUBindGroupLayoutDescriptor layoutDesc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
-			layoutDesc.entryCount = 2;
-			layoutDesc.entries = entries;
-			mipLayout = wgpuDeviceCreateBindGroupLayout(device, &layoutDesc);
-			WGPUPipelineLayoutDescriptor pipelineLayoutDesc = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
-			pipelineLayoutDesc.bindGroupLayoutCount = 1;
-			pipelineLayoutDesc.bindGroupLayouts = &mipLayout;
-			mipPipelineLayout = wgpuDeviceCreatePipelineLayout(device, &pipelineLayoutDesc);
-
-			WGPUSamplerDescriptor samplerDesc = WGPU_SAMPLER_DESCRIPTOR_INIT;
-			samplerDesc.magFilter = WGPUFilterMode_Linear;
-			samplerDesc.minFilter = WGPUFilterMode_Linear;
-			mipSampler = wgpuDeviceCreateSampler(device, &samplerDesc);
+		if (!EnsureBlitObjects()) {
+			return nullptr;
 		}
 		WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
 		target.format = format;
 		WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
-		fragment.module = mipModule;
-		fragment.entryPoint = ToStringView("PSMain");
+		fragment.module = blitModule;
+		fragment.entryPoint = ToStringView(BlitEntry(kind));
 		fragment.targetCount = 1;
 		fragment.targets = &target;
 		WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-		desc.label = ToStringView("MipChain");
-		desc.layout = mipPipelineLayout;
-		desc.vertex.module = mipModule;
+		desc.label = ToStringView("Blit");
+		desc.layout = blitPipelineLayout;
+		desc.vertex.module = blitModule;
 		desc.vertex.entryPoint = ToStringView("VSMain");
 		desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
 		desc.primitive.cullMode = WGPUCullMode_None;
 		desc.multisample.count = 1;
 		desc.fragment = &fragment;
 		WGPURenderPipeline pipeline = wgpuDeviceCreateRenderPipeline(device, &desc);
-		mipPipelines.emplace(static_cast<u32>(format), pipeline);
+		blitPipelines.emplace(key, pipeline);
 		return pipeline;
 	}
 
+	void DeviceImpl::EncodeBlit(WGPUCommandEncoder encoder, WGPURenderPipeline pipeline, WGPUTextureView source, WGPUTextureView target) {
+		WGPUBindGroupEntry entries[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+		entries[0].binding = 0;
+		entries[0].textureView = source;
+		entries[1].binding = 1;
+		entries[1].sampler = blitSampler;
+		WGPUBindGroupDescriptor groupDesc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+		groupDesc.layout = blitLayout;
+		groupDesc.entryCount = 2;
+		groupDesc.entries = entries;
+		WGPUBindGroup group = wgpuDeviceCreateBindGroup(device, &groupDesc);
+
+		WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+		attachment.view = target;
+		attachment.loadOp = WGPULoadOp_Clear;
+		attachment.storeOp = WGPUStoreOp_Store;
+		WGPURenderPassDescriptor passDesc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+		passDesc.colorAttachmentCount = 1;
+		passDesc.colorAttachments = &attachment;
+		WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &passDesc);
+		wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+		wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
+		wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+		wgpuRenderPassEncoderEnd(pass);
+		wgpuRenderPassEncoderRelease(pass);
+		wgpuBindGroupRelease(group);
+	}
+
 	void DeviceImpl::EncodeMips(WGPUCommandEncoder encoder, TextureResource& resource) {
-		WGPURenderPipeline pipeline = MipPipeline(ToWebGPUFormat(resource.format));
+		WGPURenderPipeline pipeline = BlitPipeline(ToWebGPUFormat(resource.format), BlitKind::Mip);
+		if (!pipeline) {
+			return;
+		}
 		for (u32 layer = 0; layer < resource.arrayLayers; ++layer) {
 			for (u32 level = 1; level < resource.mipLevels; ++level) {
-				WGPUBindGroupEntry entries[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
-				entries[0].binding = 0;
-				entries[0].textureView = LevelView(resource, level - 1, layer);
-				entries[1].binding = 1;
-				entries[1].sampler = mipSampler;
-				WGPUBindGroupDescriptor groupDesc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-				groupDesc.layout = mipLayout;
-				groupDesc.entryCount = 2;
-				groupDesc.entries = entries;
-				WGPUBindGroup group = wgpuDeviceCreateBindGroup(device, &groupDesc);
-
-				WGPURenderPassColorAttachment attachment = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
-				attachment.view = LevelView(resource, level, layer);
-				attachment.loadOp = WGPULoadOp_Clear;
-				attachment.storeOp = WGPUStoreOp_Store;
-				WGPURenderPassDescriptor passDesc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
-				passDesc.colorAttachmentCount = 1;
-				passDesc.colorAttachments = &attachment;
-				WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &passDesc);
-				wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-				wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
-				wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-				wgpuRenderPassEncoderEnd(pass);
-				wgpuRenderPassEncoderRelease(pass);
-				wgpuBindGroupRelease(group);
+				EncodeBlit(encoder, pipeline, LevelView(resource, level - 1, layer), LevelView(resource, level, layer));
 			}
 		}
 		resource.state = ResourceState::ShaderResource;
@@ -785,6 +829,7 @@ struct Varyings {
 			impl->SubmitImmediate(encoder, false);
 		}
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void Device::ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel, u32 layer) {

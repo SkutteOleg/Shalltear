@@ -288,6 +288,7 @@ namespace Shalltear::RHI {
 			SLT_CORE_ASSERT_MSG(attachment.mip < resource->mipLevels, "color attachment mip has no view (out of range)");
 			_impl->passColorFormats[_impl->passColorCount++] = resource->format;
 			_impl->passSamples = resource->samples;
+			++resource->contentVersion;
 			WGPURenderPassColorAttachment& color = colors[colorCount++];
 			color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
 			color.view = d.LevelView(*resource, attachment.mip, attachment.layer);
@@ -312,6 +313,7 @@ namespace Shalltear::RHI {
 			}
 			SLT_CORE_ASSERT_MSG(target->state == ResourceState::RenderTarget, "resolve attachment must be in RenderTarget state");
 			color.resolveTarget = d.LevelView(*target, 0, 0);
+			++target->contentVersion;
 		}
 
 		WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
@@ -657,6 +659,7 @@ namespace Shalltear::RHI {
 		to.texture = dstResource->texture;
 		to.mipLevel = mipLevel;
 		CopyRows(*_impl, from, to, blocksX * block, blocksY, blocksX * FormatBlockBytes(dstResource->format), block, true);
+		++dstResource->contentVersion;
 	}
 
 	void CommandList::CopyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mipLevel, u32 layer) {
@@ -738,6 +741,7 @@ namespace Shalltear::RHI {
 		if (!d.lost && _impl->encoder) {
 			d.EndComputePass(*_impl);
 			d.EncodeMips(_impl->encoder, *resource);
+			++resource->contentVersion;
 		}
 		resource->state = ResourceState::ShaderResource;
 	}
@@ -777,6 +781,7 @@ namespace Shalltear::RHI {
 		WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(_impl->encoder, &desc);
 		wgpuRenderPassEncoderEnd(pass);
 		wgpuRenderPassEncoderRelease(pass);
+		++dstResource->contentVersion;
 	}
 
 	void CommandList::Breadcrumb(const char* name) {

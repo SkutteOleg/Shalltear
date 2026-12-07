@@ -139,6 +139,49 @@ namespace Shalltear::RHI {
 			return name.empty() ? str("WebGPU adapter") : name;
 		}
 
+		const char* FormatLabel(Format format) {
+			switch (format) {
+			case Format::R8Unorm:
+				return "R8Unorm";
+			case Format::RGBA8Unorm:
+				return "RGBA8Unorm";
+			case Format::RGBA8SRGB:
+				return "RGBA8SRGB";
+			case Format::BGRA8Unorm:
+				return "BGRA8Unorm";
+			case Format::BGRA8SRGB:
+				return "BGRA8SRGB";
+			case Format::RGBA16Float:
+				return "RGBA16Float";
+			case Format::RG16Float:
+				return "RG16Float";
+			case Format::R32Uint:
+				return "R32Uint";
+			case Format::D32Float:
+				return "D32Float";
+			case Format::BC5Unorm:
+				return "BC5Unorm";
+			case Format::BC7Unorm:
+				return "BC7Unorm";
+			case Format::BC7SRGB:
+				return "BC7SRGB";
+			case Format::BC6HUFloat:
+				return "BC6HUFloat";
+			case Format::RGBA32Float:
+				return "RGBA32Float";
+			case Format::ASTC4x4Unorm:
+				return "ASTC4x4Unorm";
+			case Format::ASTC4x4SRGB:
+				return "ASTC4x4SRGB";
+			case Format::E5B9G9R9UFloat:
+				return "E5B9G9R9UFloat";
+			case Format::Unknown:
+			case Format::Count:
+				break;
+			}
+			return "?";
+		}
+
 	} // anonymous namespace
 
 	WGPUStringView ToStringView(std::string_view text) {
@@ -209,10 +252,7 @@ namespace Shalltear::RHI {
 		}
 	}
 
-	bool DeviceImpl::PopErrorScope(const char* what, std::string_view name, bool always) {
-		if (!device || lost || !(always || SCOPE_EVERY_CREATION)) {
-			return true;
-		}
+	WGPUErrorType DeviceImpl::PopScope(str& outMessage) {
 		struct Popped {
 			WGPUErrorType type = WGPUErrorType_NoError;
 			str message;
@@ -226,8 +266,17 @@ namespace Shalltear::RHI {
 		};
 		callback.userdata1 = &popped;
 		Wait(wgpuDevicePopErrorScope(device, callback));
-		if (popped.type != WGPUErrorType_NoError) {
-			SLT_LOG_ERROR("Graphics", "{} failed ('{}'): {}", what, name, popped.message);
+		outMessage = std::move(popped.message);
+		return popped.type;
+	}
+
+	bool DeviceImpl::PopErrorScope(const char* what, std::string_view name, bool always) {
+		if (!device || lost || !(always || SCOPE_EVERY_CREATION)) {
+			return true;
+		}
+		str message;
+		if (PopScope(message) != WGPUErrorType_NoError) {
+			SLT_LOG_ERROR("Graphics", "{} failed ('{}'): {}", what, name, message);
 			return false;
 		}
 		return true;
@@ -372,6 +421,17 @@ namespace Shalltear::RHI {
 
 		if (!rebuild) {
 			SLT_LOG_INFO("Graphics", "Selected adapter: '{}' ({})", described.name, APIName(backendType));
+			str lacking;
+			for (u32 index = 1; index < static_cast<u32>(Format::Count); ++index) {
+				const Format format = static_cast<Format>(index);
+				if (!SupportsTextureFormat(format, TextureUsage::Sampled)) {
+					lacking += lacking.empty() ? "" : ", ";
+					lacking += FormatLabel(format);
+				}
+			}
+			if (!lacking.empty()) {
+				SLT_LOG_INFO("Graphics", "texture formats this device lacks: {}", lacking);
+			}
 		}
 		return true;
 	}
@@ -475,26 +535,27 @@ namespace Shalltear::RHI {
 		emptyGroup = nullptr;
 		emptyLayout = nullptr;
 		ReleaseTableObjects();
-		for (auto& [format, pipeline] : mipPipelines) {
+		ReleaseUnwrittenObjects();
+		for (auto& [key, pipeline] : blitPipelines) {
 			wgpuRenderPipelineRelease(pipeline);
 		}
-		mipPipelines.clear();
-		if (mipPipelineLayout) {
-			wgpuPipelineLayoutRelease(mipPipelineLayout);
+		blitPipelines.clear();
+		if (blitPipelineLayout) {
+			wgpuPipelineLayoutRelease(blitPipelineLayout);
 		}
-		if (mipLayout) {
-			wgpuBindGroupLayoutRelease(mipLayout);
+		if (blitLayout) {
+			wgpuBindGroupLayoutRelease(blitLayout);
 		}
-		if (mipModule) {
-			wgpuShaderModuleRelease(mipModule);
+		if (blitModule) {
+			wgpuShaderModuleRelease(blitModule);
 		}
-		if (mipSampler) {
-			wgpuSamplerRelease(mipSampler);
+		if (blitSampler) {
+			wgpuSamplerRelease(blitSampler);
 		}
-		mipPipelineLayout = nullptr;
-		mipLayout = nullptr;
-		mipModule = nullptr;
-		mipSampler = nullptr;
+		blitPipelineLayout = nullptr;
+		blitLayout = nullptr;
+		blitModule = nullptr;
+		blitSampler = nullptr;
 
 		for (SlotPage& page : slotPages) {
 			wgpuBufferDestroy(page.buffer);
@@ -597,6 +658,7 @@ namespace Shalltear::RHI {
 				rebuildFailure = "texture creation failed";
 				return false;
 			}
+			slot.resource.tableFilled = false;
 		}
 		for (auto& slot : samplers.slots) {
 			if (slot.alive && !CreateSamplerObject(slot.resource)) {
@@ -796,12 +858,15 @@ namespace Shalltear::RHI {
 	}
 
 	bool Device::SupportsFormat(Format format, TextureUsage usage) const {
-		const DeviceImpl* impl = _impl;
+		return _impl->SupportsTextureFormat(format, usage);
+	}
+
+	bool DeviceImpl::SupportsTextureFormat(Format format, TextureUsage usage) const {
 		if (ToWebGPUFormat(format) == WGPUTextureFormat_Undefined) {
 			return false;
 		}
 		if (IsBlockCompressed(format)) {
-			const bool present = IsASTC(format) ? impl->compressionASTC : impl->compressionBC;
+			const bool present = IsASTC(format) ? compressionASTC : compressionBC;
 			return present && !HasFlag(usage, TextureUsage::RenderTarget) && !HasFlag(usage, TextureUsage::DepthStencil);
 		}
 		if (HasFlag(usage, TextureUsage::DepthStencil) && !IsDepthFormat(format)) {

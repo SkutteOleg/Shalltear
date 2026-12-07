@@ -576,15 +576,131 @@ namespace Shalltear::RHI {
 		}
 	}
 
+	void DeviceImpl::ReleaseSet3Groups() {
+		for (auto& [key, group] : set3Groups) {
+			wgpuBindGroupRelease(group);
+		}
+		set3Groups.clear();
+		// freed group's address may be reused
+		for (FrameContext& frame : frames) {
+			frame.commandListImpl.appliedGroups[TABLE_SET] = nullptr;
+		}
+	}
+
 	void DeviceImpl::ClearGroupCaches() {
 		for (auto& [key, cached] : groupCache) {
 			wgpuBindGroupRelease(cached.group);
 		}
 		groupCache.clear();
-		for (auto& [key, group] : set3Groups) {
-			wgpuBindGroupRelease(group);
+		ReleaseSet3Groups();
+	}
+
+	bool DeviceImpl::UnwrittenEntry(const ShaderBinding& binding, WGPUBindGroupEntry& entry) {
+		switch (binding.kind) {
+		case BindingKind::UniformBuffer:
+		case BindingKind::StorageBuffer:
+		case BindingKind::ReadOnlyStorageBuffer: {
+			constexpr u64 UNWRITTEN_BUFFER_SIZE = 64ull << 10;
+			if (!unwrittenBuffer) {
+				WGPUBufferDescriptor desc = WGPU_BUFFER_DESCRIPTOR_INIT;
+				desc.label = ToStringView("UnwrittenBinding");
+				desc.size = UNWRITTEN_BUFFER_SIZE;
+				desc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_Storage;
+				unwrittenBuffer = wgpuDeviceCreateBuffer(device, &desc);
+			}
+			entry.buffer = unwrittenBuffer;
+			entry.offset = 0;
+			entry.size = UNWRITTEN_BUFFER_SIZE;
+			if (binding.kind == BindingKind::UniformBuffer) {
+				entry.size = std::min<u64>(entry.size, limits.maxUniformBufferBindingSize);
+			}
+			return unwrittenBuffer != nullptr;
 		}
-		set3Groups.clear();
+		case BindingKind::Sampler: {
+			u32 index = 0;
+			if (binding.samplerType == WGPUSamplerBindingType_Comparison) {
+				index = 2;
+			} else if (binding.samplerType == WGPUSamplerBindingType_NonFiltering) {
+				index = 1;
+			}
+			if (!unwrittenSamplers[index]) {
+				WGPUSamplerDescriptor desc = WGPU_SAMPLER_DESCRIPTOR_INIT;
+				if (index != 1) {
+					desc.magFilter = WGPUFilterMode_Linear;
+					desc.minFilter = WGPUFilterMode_Linear;
+				}
+				if (index == 2) {
+					desc.compare = WGPUCompareFunction_Less;
+				}
+				unwrittenSamplers[index] = wgpuDeviceCreateSampler(device, &desc);
+			}
+			entry.sampler = unwrittenSamplers[index];
+			return entry.sampler != nullptr;
+		}
+		case BindingKind::Texture:
+			break;
+		}
+		const u32 key = static_cast<u32>(binding.viewDimension) | (static_cast<u32>(binding.sampleType) << 8) | (binding.multisampled ? 1u << 16 : 0u);
+		if (auto found = unwrittenTextures.find(key); found != unwrittenTextures.end()) {
+			entry.textureView = found->second.view;
+			return entry.textureView != nullptr;
+		}
+		const bool cube = binding.viewDimension == WGPUTextureViewDimension_Cube || binding.viewDimension == WGPUTextureViewDimension_CubeArray;
+		WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+		desc.label = ToStringView("UnwrittenBinding");
+		desc.usage = WGPUTextureUsage_TextureBinding | (binding.multisampled ? WGPUTextureUsage_RenderAttachment : WGPUTextureUsage_None);
+		desc.dimension = binding.viewDimension == WGPUTextureViewDimension_3D ? WGPUTextureDimension_3D : WGPUTextureDimension_2D;
+		desc.size = {1, 1, cube ? CUBE_FACES : 1};
+		desc.sampleCount = binding.multisampled ? 4 : 1;
+		switch (binding.sampleType) {
+		case WGPUTextureSampleType_Depth:
+			desc.format = WGPUTextureFormat_Depth32Float;
+			break;
+		case WGPUTextureSampleType_Uint:
+			desc.format = WGPUTextureFormat_R32Uint;
+			break;
+		case WGPUTextureSampleType_Sint:
+			desc.format = WGPUTextureFormat_R32Sint;
+			break;
+		default:
+			desc.format = WGPUTextureFormat_RGBA8Unorm;
+			break;
+		}
+		UnwrittenTexture made;
+		made.texture = wgpuDeviceCreateTexture(device, &desc);
+		if (made.texture) {
+			WGPUTextureViewDescriptor viewDesc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+			viewDesc.dimension = binding.viewDimension == WGPUTextureViewDimension_Undefined ? WGPUTextureViewDimension_2D : binding.viewDimension;
+			viewDesc.arrayLayerCount = desc.size.depthOrArrayLayers;
+			made.view = wgpuTextureCreateView(made.texture, &viewDesc);
+		}
+		unwrittenTextures.emplace(key, made);
+		entry.textureView = made.view;
+		return entry.textureView != nullptr;
+	}
+
+	void DeviceImpl::ReleaseUnwrittenObjects() {
+		for (auto& [key, made] : unwrittenTextures) {
+			if (made.view) {
+				wgpuTextureViewRelease(made.view);
+			}
+			if (made.texture) {
+				wgpuTextureDestroy(made.texture);
+				wgpuTextureRelease(made.texture);
+			}
+		}
+		unwrittenTextures.clear();
+		for (WGPUSampler& sampler : unwrittenSamplers) {
+			if (sampler) {
+				wgpuSamplerRelease(sampler);
+			}
+			sampler = nullptr;
+		}
+		if (unwrittenBuffer) {
+			wgpuBufferDestroy(unwrittenBuffer);
+			wgpuBufferRelease(unwrittenBuffer);
+		}
+		unwrittenBuffer = nullptr;
 	}
 
 	void DeviceImpl::TrimGroupCache() {
@@ -600,16 +716,6 @@ namespace Shalltear::RHI {
 				++it;
 			}
 		}
-	}
-
-	u32 Device::GetTableIndex(TextureHandle) {
-		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
-		return TABLE_NONE;
-	}
-
-	u32 Device::GetTableIndex(SamplerHandle) {
-		SLT_RHI_ASSERT_MAIN_THREAD(_impl);
-		return TABLE_NONE;
 	}
 
 	TransientSetWriter Device::CreateTransientSet(PipelineHandle pipeline, u32 setIndex) {
@@ -782,6 +888,7 @@ namespace Shalltear::RHI {
 			}
 		}
 		frame.records.clear();
+		frame.recordByKey.clear();
 	}
 
 	TransientSet TransientSetWriter::Commit() {
@@ -864,7 +971,8 @@ namespace Shalltear::RHI {
 				}
 				u64 size = staged.b == WHOLE_BUFFER ? buffer->size - std::min(buffer->size, staged.a) : staged.b;
 				if (slot->kind == BindingKind::UniformBuffer) {
-					size = std::min<u64>(size, impl.limits.maxUniformBufferBindingSize);
+					// binding must cover WGSL's uniform struct, rounded up to 16 B
+					size = std::min<u64>(AlignUp(size, 16), impl.limits.maxUniformBufferBindingSize);
 					out.entry.offset = 0;
 					out.dynamicOffset = static_cast<u32>(base + staged.a);
 				} else {
@@ -918,8 +1026,18 @@ namespace Shalltear::RHI {
 					match = resolved[i].entry.binding == binding.binding ? &resolved[i] : nullptr;
 				}
 				if (!match) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} isn't written ('{}')", binding.binding, _setIndex, pipeline.debugName);
-					return {};
+					WGPUBindGroupEntry unwritten = WGPU_BIND_GROUP_ENTRY_INIT;
+					unwritten.binding = binding.binding;
+					if (!impl.UnwrittenEntry(binding, unwritten)) {
+						SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} isn't written ('{}')", binding.binding, _setIndex,
+									  pipeline.debugName);
+						return {};
+					}
+					record.entries[record.entryCount++] = unwritten;
+					if (binding.dynamicOffset && record.dynamicCount < MAX_DYNAMIC_OFFSETS) {
+						record.dynamicOffsets[record.dynamicCount++] = 0;
+					}
+					continue;
 				}
 				if (match->heap) {
 					record.heapEntries |= 1u << record.entryCount;
@@ -934,9 +1052,35 @@ namespace Shalltear::RHI {
 				return {};
 			}
 		}
+		u64 key = 1469598103934665603ull;
+		auto mix = [&key](u64 value) {
+			key ^= value;
+			key *= 1099511628211ull;
+		};
+		mix(record.setIndex);
+		mix(record.layoutIndex);
+		mix(reinterpret_cast<u64>(record.group));
+		for (u32 i = 0; i < record.dynamicCount; ++i) {
+			mix(record.dynamicOffsets[i]);
+		}
+		for (u32 i = 0; i < record.baseCount; ++i) {
+			mix((static_cast<u64>(record.bases[i].word) << 32) | record.bases[i].offset);
+		}
+		if (auto found = frame.recordByKey.find(key); found != frame.recordByKey.end()) {
+			const TransientRecord& earlier = frame.records[found->second];
+			const bool same = earlier.setIndex == record.setIndex && earlier.layoutIndex == record.layoutIndex && earlier.group == record.group &&
+							  earlier.dynamicCount == record.dynamicCount && earlier.baseCount == record.baseCount &&
+							  std::equal(record.dynamicOffsets, record.dynamicOffsets + record.dynamicCount, earlier.dynamicOffsets) &&
+							  std::equal(record.bases, record.bases + record.baseCount, earlier.bases,
+										 [](const TransientRecord::Base& a, const TransientRecord::Base& b) { return a.word == b.word && a.offset == b.offset; });
+			if (same) {
+				return TransientSet{static_cast<u64>(found->second) + 1};
+			}
+		}
 		if (record.group) {
 			wgpuBindGroupAddRef(record.group);
 		}
+		frame.recordByKey.emplace(key, static_cast<u32>(frame.records.size()));
 		frame.records.push_back(record);
 		return TransientSet{static_cast<u64>(frame.records.size())};
 	}
