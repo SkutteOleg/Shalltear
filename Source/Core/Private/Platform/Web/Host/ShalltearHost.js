@@ -40,6 +40,62 @@ addToLibrary({
 	ShalltearHostShowEnded__proxy: "sync",
 	ShalltearHostShowEnded: (code) => Module["shalltearPage"]?.ended(code),
 
+	ShalltearHostRequest__proxy: "async",
+	ShalltearHostRequest: (kind) => {
+		Module["shalltearPage"]?.request(kind, "");
+	},
+
+	// sync: text read before caller frees it
+	ShalltearHostRequestText__proxy: "sync",
+	ShalltearHostRequestText__deps: ["$UTF8ToString"],
+	ShalltearHostRequestText: (kind, text) => Module["shalltearPage"]?.request(kind, UTF8ToString(text)) ?? 0,
+
+	ShalltearHostSetCursor__proxy: "async",
+	ShalltearHostSetCursor: (index) => Module["shalltearPage"]?.setCursor(index),
+
+	ShalltearHostSetTitle__proxy: "sync",
+	ShalltearHostSetTitle__deps: ["$UTF8ToString"],
+	ShalltearHostSetTitle: (text) => {
+		document.title = UTF8ToString(text);
+	},
+
+	// malloc'd copy freed by caller, or 0
+	ShalltearHostPastedText__proxy: "sync",
+	ShalltearHostPastedText__deps: ["$stringToNewUTF8"],
+	ShalltearHostPastedText: () => {
+		const text = Module["shalltearPage"]?.pastedText();
+		return text == null ? 0 : stringToNewUTF8(text);
+	},
+
+	// status: 0 until answered, then a malloc'd copy or -1
+	ShalltearHostReadClipboard__proxy: "async",
+	ShalltearHostReadClipboard__deps: ["$stringToNewUTF8"],
+	ShalltearHostReadClipboard: (status) => {
+		const answer = (value) => {
+			const word = new Int32Array(wasmMemory.buffer, status, 1);
+			Atomics.store(word, 0, value);
+			Atomics.notify(word, 0);
+		};
+		const read = Module["shalltearPage"]?.readClipboard();
+		if (!read) {
+			answer(-1);
+			return;
+		}
+		read.then((text) => answer(stringToNewUTF8(text)), () => answer(-1));
+	},
+
+	ShalltearHostHasAPI__proxy: "sync",
+	ShalltearHostHasAPI: (kind) => (Module["shalltearPage"]?.hasAPI(kind) ? 1 : 0),
+
+	ShalltearHostKeepAwake__proxy: "async",
+	ShalltearHostKeepAwake: (on) => Module["shalltearPage"]?.keepAwake(on !== 0),
+
+	ShalltearHostVibrate__proxy: "async",
+	ShalltearHostVibrate: (milliseconds) => Module["shalltearPage"]?.vibrate(milliseconds),
+
+	ShalltearHostSensors__proxy: "async",
+	ShalltearHostSensors: (on, slots) => Module["shalltearPage"]?.sensors(on !== 0, slots),
+
 	ShalltearHostAwaitFrame__async: "auto",
 	ShalltearHostAwaitFrame: (timeout) => new Promise((resolve) => {
 		let timer = 0;

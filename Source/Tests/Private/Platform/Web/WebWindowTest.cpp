@@ -16,6 +16,9 @@
 #include "Shalltear/Core/Window/WindowEvents.h"
 #include "Shalltear/Core/Window/WindowSystem.h"
 
+#include <chrono>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include <emscripten/html5.h>
@@ -28,6 +31,17 @@ void ShalltearTestsPostScaled(u32 kind, i32 first, i32 second, f32 axis);
 void ShalltearTestsRepostSize();
 void ShalltearTestsRepostFocus();
 f64 ShalltearTestsSnapRate(f64 rate);
+void ShalltearTestsInstallStandIns(i32 refusals, i32 missing);
+void ShalltearTestsRemoveStandIns();
+void ShalltearTestsSetClipboard(const char* text);
+void ShalltearTestsPressKey();
+void ShalltearTestsClick();
+void ShalltearTestsPaste(const char* text);
+void ShalltearTestsReleaseLock();
+void ShalltearTestsLeaveFullscreen();
+i32 ShalltearTestsCanvasCursor(char* buffer, i32 size);
+i32 ShalltearTestsPageTitle(char* buffer, i32 size);
+i32 ShalltearTestsStandInCalls(char* buffer, i32 size);
 }
 
 namespace {
@@ -55,6 +69,28 @@ namespace {
 		void OnState(const WindowStateEvent& event) { states.push_back(event.state); }
 	};
 
+	str PageText(i32 (*read)(char*, i32)) {
+		char buffer[512];
+		return read(buffer, static_cast<i32>(sizeof(buffer))) > 0 ? str(buffer) : str();
+	}
+
+	str StandInCalls() {
+		return PageText(&ShalltearTestsStandInCalls);
+	}
+
+	template <typename Done>
+	bool PumpUntil(Done done) {
+		const auto start = std::chrono::steady_clock::now();
+		while (std::chrono::steady_clock::now() - start < std::chrono::seconds(3)) {
+			WindowSystem::PumpEvents();
+			if (done()) {
+				return true;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		return false;
+	}
+
 	Vec2I CanvasSize() {
 		int width = 0;
 		int height = 0;
@@ -75,6 +111,7 @@ namespace {
 		}
 
 		void TearDown() override {
+			ShalltearTestsRemoveStandIns();
 			ShalltearTestsRepostSize();
 			ShalltearTestsRepostFocus();
 			ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::Visibility), 1, 0);
@@ -246,6 +283,146 @@ TEST_F(WebWindowTest, HiddenPageMinimizesTheWindow) {
 	EXPECT_FALSE(_window->IsMinimized());
 	EXPECT_TRUE(_window->IsVisible());
 	EXPECT_EQ(log->states, (std::vector<WindowState>{WindowState::Minimized, WindowState::Normal}));
+}
+
+TEST_F(WebWindowTest, FullscreenRequestWaitsForAUserAction) {
+	ASSERT_TRUE(_window.IsValid());
+	ShalltearTestsInstallStandIns(1, 0);
+	auto log = MakeShared<WindowLog>();
+	log->Subscribe();
+	WindowPlacement placement = _window->GetPlacement();
+	placement.state = WindowState::Fullscreen;
+	_window->SetPlacement(placement);
+	ASSERT_TRUE(PumpUntil([&] { return _log.Delivered().Count("fullscreen waits for the next key press/click") == 1; })) << StandInCalls();
+	EXPECT_EQ(StandInCalls(), "requestFullscreen");
+	EXPECT_EQ(_window->GetPlacement().state, WindowState::Normal);
+	EXPECT_TRUE(log->states.empty());
+
+	ShalltearTestsPressKey();
+	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Fullscreen; })) << StandInCalls();
+	EXPECT_EQ(StandInCalls(), "requestFullscreen,requestFullscreen");
+	EXPECT_EQ(log->states, (std::vector<WindowState>{WindowState::Fullscreen}));
+
+	placement.state = WindowState::Normal;
+	_window->SetPlacement(placement);
+	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Normal; }));
+	EXPECT_EQ(StandInCalls(), "requestFullscreen,requestFullscreen,exitFullscreen");
+	EXPECT_EQ(log->states, (std::vector<WindowState>{WindowState::Fullscreen, WindowState::Normal}));
+}
+
+TEST_F(WebWindowTest, FullscreenRecordChangesState) {
+	ASSERT_TRUE(_window.IsValid());
+	ShalltearTestsInstallStandIns(0, 0);
+	auto log = MakeShared<WindowLog>();
+	log->Subscribe();
+	const u32 fullscreen = static_cast<u32>(Web::RecordKind::Fullscreen);
+	const u32 visibility = static_cast<u32>(Web::RecordKind::Visibility);
+	ShalltearTestsPostRecord(fullscreen, 1, 0);
+	WindowSystem::PumpEvents();
+	EXPECT_EQ(_window->GetPlacement().state, WindowState::Fullscreen);
+	ShalltearTestsPostRecord(visibility, 0, 0);
+	WindowSystem::PumpEvents();
+	ShalltearTestsPostRecord(visibility, 1, 0);
+	WindowSystem::PumpEvents();
+	EXPECT_EQ(_window->GetPlacement().state, WindowState::Fullscreen);
+	ShalltearTestsPostRecord(fullscreen, 0, 0);
+	WindowSystem::PumpEvents();
+	EXPECT_EQ(_window->GetPlacement().state, WindowState::Normal);
+	EXPECT_EQ(log->states, (std::vector<WindowState>{WindowState::Fullscreen, WindowState::Minimized, WindowState::Fullscreen, WindowState::Normal}));
+
+	WindowPlacement placement = _window->GetPlacement();
+	placement.state = WindowState::Fullscreen;
+	_window->SetPlacement(placement);
+	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Fullscreen; })) << StandInCalls();
+	ShalltearTestsLeaveFullscreen();
+	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Normal; }));
+	_window->SetPlacement(placement);
+	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Fullscreen; })) << StandInCalls();
+	EXPECT_EQ(StandInCalls(), "requestFullscreen,requestFullscreen");
+}
+
+TEST_F(WebWindowTest, LockLostRestoresTheCursorMode) {
+	ASSERT_TRUE(_window.IsValid());
+	ShalltearTestsInstallStandIns(0, 0);
+	ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::Focus), 1, 0);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(_window->IsFocused());
+	auto log = MakeShared<WindowLog>();
+	log->Subscribe();
+
+	_window->SetCursorMode(CursorMode::Locked);
+	ASSERT_TRUE(PumpUntil([&] { return StandInCalls() == "requestPointerLock"; })) << StandInCalls();
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(_window->IsFocused());
+
+	ShalltearTestsReleaseLock();
+	ASSERT_TRUE(PumpUntil([&] { return !_window->IsFocused(); }));
+	EXPECT_EQ(_window->GetCursorMode(), CursorMode::Locked);
+	EXPECT_EQ(log->focus, (std::vector<bool>{false}));
+	EXPECT_EQ(_log.Delivered().Count("the browser released the pointer lock"), 1u);
+
+	ShalltearTestsClick();
+	ASSERT_TRUE(PumpUntil([&] { return _window->IsFocused(); })) << StandInCalls();
+	EXPECT_EQ(StandInCalls(), "requestPointerLock,requestPointerLock");
+	EXPECT_EQ(log->focus, (std::vector<bool>{false, true}));
+
+	_window->SetCursorMode(CursorMode::Normal);
+	ASSERT_TRUE(PumpUntil([&] { return StandInCalls() == "requestPointerLock,requestPointerLock,exitPointerLock"; })) << StandInCalls();
+	ShalltearTestsClick();
+	PumpUntil([] { return false; });
+	EXPECT_EQ(StandInCalls(), "requestPointerLock,requestPointerLock,exitPointerLock");
+	EXPECT_TRUE(_window->IsFocused());
+}
+
+TEST_F(WebWindowTest, PasteWithinTwoSecondsAnswersTheClipboard) {
+	ASSERT_TRUE(_window.IsValid());
+	ShalltearTestsInstallStandIns(0, 0);
+	ShalltearTestsSetClipboard("from the clipboard API");
+	ShalltearTestsPaste("from a paste");
+	EXPECT_EQ(WindowSystem::GetClipboardText(), "from a paste");
+	EXPECT_EQ(StandInCalls(), "");
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+	EXPECT_EQ(WindowSystem::GetClipboardText(), "from the clipboard API");
+	EXPECT_EQ(StandInCalls(), "readText");
+
+	EXPECT_TRUE(WindowSystem::SetClipboardText("written by the game"));
+	ASSERT_TRUE(PumpUntil([&] { return StandInCalls() == "readText,writeText"; })) << StandInCalls();
+	EXPECT_EQ(WindowSystem::GetClipboardText(), "written by the game");
+}
+
+TEST_F(WebWindowTest, CursorShapeSetsTheCanvasCursor) {
+	ASSERT_TRUE(_window.IsValid());
+	const std::pair<SystemCursor, const char*> shapes[] = {
+		{SystemCursor::IBeam, "text"},
+		{SystemCursor::Crosshair, "crosshair"},
+		{SystemCursor::Hand, "pointer"},
+		{SystemCursor::ResizeEW, "ew-resize"},
+		{SystemCursor::ResizeNS, "ns-resize"},
+		{SystemCursor::ResizeNWSE, "nwse-resize"},
+		{SystemCursor::ResizeNESW, "nesw-resize"},
+		{SystemCursor::ResizeAll, "move"},
+		{SystemCursor::NotAllowed, "not-allowed"},
+		{SystemCursor::Arrow, "default"},
+	};
+	for (const auto& [cursor, css] : shapes) {
+		_window->SetCursor(cursor);
+		EXPECT_TRUE(PumpUntil([&] { return PageText(&ShalltearTestsCanvasCursor) == css; })) << css;
+	}
+	_window->SetCursorMode(CursorMode::Hidden);
+	EXPECT_TRUE(PumpUntil([] { return PageText(&ShalltearTestsCanvasCursor) == "none"; }));
+	_window->SetCursorMode(CursorMode::Normal);
+	EXPECT_TRUE(PumpUntil([] { return PageText(&ShalltearTestsCanvasCursor) == "default"; }));
+}
+
+TEST_F(WebWindowTest, TitleReachesThePage) {
+	ASSERT_TRUE(_window.IsValid());
+	const str before = PageText(&ShalltearTestsPageTitle);
+	_window->SetTitle("A title from the game");
+	EXPECT_EQ(PageText(&ShalltearTestsPageTitle), "A title from the game");
+	EXPECT_EQ(_window->GetTitle(), "A title from the game");
+	_window->SetTitle(before);
+	EXPECT_EQ(PageText(&ShalltearTestsPageTitle), before);
 }
 
 TEST(WebWindowRefreshTest, MeasuredRateSnapsToACommonRate) {

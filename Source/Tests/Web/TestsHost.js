@@ -10,6 +10,9 @@ addToLibrary({
 	ShalltearTestsPostRecord__proxy: "sync",
 	ShalltearTestsPostRecord: (kind, first, second) => Module["shalltearPage"].post({ kind, values: [first, second] }),
 
+	ShalltearTestsPostValues__proxy: "sync",
+	ShalltearTestsPostValues: (kind, first, second, third, fourth) => Module["shalltearPage"].post({ kind, values: [first, second, third, fourth] }),
+
 	ShalltearTestsPostScaled__proxy: "sync",
 	ShalltearTestsPostScaled: (kind, first, second, axis) => Module["shalltearPage"].post({ kind, values: [first, second], axes: [axis] }),
 
@@ -114,6 +117,187 @@ addToLibrary({
 
 	ShalltearTestsReloaded__proxy: "sync",
 	ShalltearTestsReloaded: () => (new URLSearchParams(location.search).get("reload") === "1" ? 1 : 0),
+
+	$shalltearTestsStandIn: null,
+	ShalltearTestsInstallStandIns__proxy: "sync",
+	ShalltearTestsInstallStandIns__deps: ["$shalltearTestsStandIn"],
+	ShalltearTestsInstallStandIns: (refusals, missing) => {
+		const state = { calls: [], refusals, fullscreen: null, lock: null, clipboard: "", saved: [] };
+		const replace = (target, name, descriptor) => {
+			state.saved.push([target, name, Object.getOwnPropertyDescriptor(target, name)]);
+			Object.defineProperty(target, name, { configurable: true, writable: true, ...descriptor });
+		};
+		const allowed = (name) => {
+			state.calls.push(name);
+			if (state.refusals > 0) {
+				state.refusals--;
+				return false;
+			}
+			return true;
+		};
+		const refusal = () => Promise.reject(new DOMException("refused", "NotAllowedError"));
+		replace(Element.prototype, "requestFullscreen", {
+			value: function () {
+				if (!allowed("requestFullscreen")) {
+					return refusal();
+				}
+				state.fullscreen = this;
+				document.dispatchEvent(new Event("fullscreenchange"));
+				return Promise.resolve();
+			},
+		});
+		replace(document, "exitFullscreen", {
+			value: () => {
+				state.calls.push("exitFullscreen");
+				state.fullscreen = null;
+				document.dispatchEvent(new Event("fullscreenchange"));
+				return Promise.resolve();
+			},
+		});
+		replace(Element.prototype, "requestPointerLock", {
+			value: function () {
+				if (!allowed("requestPointerLock")) {
+					return refusal();
+				}
+				state.lock = this;
+				document.dispatchEvent(new Event("pointerlockchange"));
+				return Promise.resolve();
+			},
+		});
+		replace(document, "exitPointerLock", {
+			value: () => {
+				state.calls.push("exitPointerLock");
+				state.lock = null;
+				document.dispatchEvent(new Event("pointerlockchange"));
+			},
+		});
+		Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => state.fullscreen });
+		Object.defineProperty(document, "pointerLockElement", { configurable: true, get: () => state.lock });
+		replace(navigator, "clipboard", {
+			value: {
+				writeText: (text) => {
+					if (!allowed("writeText")) {
+						return refusal();
+					}
+					state.clipboard = text;
+					return Promise.resolve();
+				},
+				readText: () => {
+					state.calls.push("readText");
+					return Promise.resolve(state.clipboard);
+				},
+			},
+		});
+		replace(window, "open", {
+			value: (url) => {
+				state.calls.push(`open ${url}`);
+				return {};
+			},
+		});
+		if (missing) {
+			replace(navigator, "vibrate", { value: undefined });
+			replace(navigator, "wakeLock", { value: undefined });
+			replace(self, "DeviceMotionEvent", { value: undefined });
+		} else {
+			replace(navigator, "vibrate", {
+				value: (milliseconds) => {
+					state.calls.push(`vibrate ${milliseconds}`);
+					return true;
+				},
+			});
+			replace(navigator, "wakeLock", {
+				value: {
+					request: () => {
+						state.calls.push("wakeLock");
+						return Promise.resolve({ release: () => Promise.resolve(), addEventListener: () => {} });
+					},
+				},
+			});
+		}
+		shalltearTestsStandIn = state;
+	},
+
+	ShalltearTestsRemoveStandIns__proxy: "sync",
+	ShalltearTestsRemoveStandIns__deps: ["$shalltearTestsStandIn"],
+	ShalltearTestsRemoveStandIns: () => {
+		const state = shalltearTestsStandIn;
+		if (!state) {
+			return;
+		}
+		delete document.fullscreenElement;
+		delete document.pointerLockElement;
+		for (const [target, name, descriptor] of state.saved.reverse()) {
+			if (descriptor) {
+				Object.defineProperty(target, name, descriptor);
+			} else {
+				delete target[name];
+			}
+		}
+		shalltearTestsStandIn = null;
+	},
+
+	ShalltearTestsSetClipboard__proxy: "sync",
+	ShalltearTestsSetClipboard__deps: ["$shalltearTestsStandIn", "$UTF8ToString"],
+	ShalltearTestsSetClipboard: (text) => {
+		if (shalltearTestsStandIn) {
+			shalltearTestsStandIn.clipboard = UTF8ToString(text);
+		}
+	},
+
+	ShalltearTestsPressKey__proxy: "sync",
+	ShalltearTestsPressKey: () => {
+		document.querySelector("#canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true }));
+	},
+
+	ShalltearTestsClick__proxy: "sync",
+	ShalltearTestsClick: () => {
+		document.querySelector("#canvas").dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+	},
+
+	ShalltearTestsPaste__proxy: "sync",
+	ShalltearTestsPaste__deps: ["$UTF8ToString"],
+	ShalltearTestsPaste: (text) => {
+		const data = new DataTransfer();
+		data.setData("text/plain", UTF8ToString(text));
+		document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, dataType: "text/plain", data: UTF8ToString(text), bubbles: true }));
+	},
+
+	ShalltearTestsReleaseLock__proxy: "sync",
+	ShalltearTestsReleaseLock__deps: ["$shalltearTestsStandIn"],
+	ShalltearTestsReleaseLock: () => {
+		shalltearTestsStandIn.lock = null;
+		document.dispatchEvent(new Event("pointerlockchange"));
+	},
+
+	ShalltearTestsLeaveFullscreen__proxy: "sync",
+	ShalltearTestsLeaveFullscreen__deps: ["$shalltearTestsStandIn"],
+	ShalltearTestsLeaveFullscreen: () => {
+		shalltearTestsStandIn.fullscreen = null;
+		document.dispatchEvent(new Event("fullscreenchange"));
+	},
+
+	ShalltearTestsCanvasCursor__proxy: "sync",
+	ShalltearTestsCanvasCursor__deps: ["$stringToUTF8", "$lengthBytesUTF8"],
+	ShalltearTestsCanvasCursor: (buffer, size) => {
+		const cursor = document.querySelector("#canvas").style.cursor;
+		stringToUTF8(cursor, buffer, size);
+		return lengthBytesUTF8(cursor);
+	},
+
+	ShalltearTestsPageTitle__proxy: "sync",
+	ShalltearTestsPageTitle__deps: ["$stringToUTF8", "$lengthBytesUTF8"],
+	ShalltearTestsPageTitle: (buffer, size) => {
+		stringToUTF8(document.title, buffer, size);
+		return lengthBytesUTF8(document.title);
+	},
+
+	ShalltearTestsStandInCalls__proxy: "sync",
+	ShalltearTestsStandInCalls__deps: ["$shalltearTestsStandIn", "$stringToUTF8", "$lengthBytesUTF8"],
+	ShalltearTestsStandInCalls: (buffer, size) => {
+		const calls = shalltearTestsStandIn?.calls.join(",") ?? "";
+		stringToUTF8(calls, buffer, size);
+		return lengthBytesUTF8(calls);
+	},
 
 	ShalltearTestsPagePrinted__proxy: "sync",
 	ShalltearTestsPagePrinted__deps: ["$UTF8ToString"],

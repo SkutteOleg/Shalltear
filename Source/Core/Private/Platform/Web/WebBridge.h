@@ -17,6 +17,24 @@ namespace Shalltear::Web {
 		Size = 4,
 		// values[0]: hertz, snapped to a common rate
 		Refresh = 5,
+		// values[0]: 1 while the canvas's container is the fullscreen element
+		Fullscreen = 6,
+		// values[0]: 1 while the pointer is locked to the canvas
+		PointerLock = 7,
+		// values: left, top, right, bottom in device px
+		Insets = 8,
+		// values[0]: PageRequest left pending until a key press/click
+		Refused = 9,
+	};
+
+	// must match ShalltearPage.js's constants
+	enum class PageRequest : i32 {
+		EnterFullscreen = 1,
+		ExitFullscreen = 2,
+		LockPointer = 3,
+		UnlockPointer = 4,
+		WriteClipboard = 5,
+		OpenURL = 6,
 	};
 
 	// must match ShalltearPage.js's constants

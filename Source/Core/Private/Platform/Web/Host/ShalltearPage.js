@@ -15,10 +15,29 @@ if (ENVIRONMENT_IS_WEB) {
 		const KIND_POINTER_MOVE = 3;
 		const KIND_SIZE = 4;
 		const KIND_REFRESH = 5;
+		const KIND_FULLSCREEN = 6;
+		const KIND_POINTER_LOCK = 7;
+		const KIND_INSETS = 8;
+		const KIND_REFUSED = 9;
 		const CAUSE_VISIBILITY_CHANGE = 0;
 		const CAUSE_PAGE_TRANSITION = 1;
+		const ENTER_FULLSCREEN = 1;
+		const EXIT_FULLSCREEN = 2;
+		const LOCK_POINTER = 3;
+		const UNLOCK_POINTER = 4;
+		const WRITE_CLIPBOARD = 5;
+		const OPEN_URL = 6;
+		// must match WebServices.cpp's PageAPI
+		const API_VIBRATE = 1;
+		const API_ACCELEROMETER = 2;
+		const API_GYROSCOPE = 3;
+		const API_WAKE_LOCK = 4;
 		// must match WebWindow.cpp + Web.cmake's hand-over
 		const CANVAS = "#canvas";
+		// must match SystemCursor's order
+		const CURSORS = ["default", "text", "crosshair", "pointer", "ew-resize", "ns-resize", "nwse-resize", "nesw-resize", "move", "not-allowed"];
+		const PASTE_MS = 2000;
+		const RADIANS_PER_DEGREE = Math.PI / 180;
 
 		const REFRESH_FRAMES = 30;
 		const COMMON_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 360, 480, 500];
@@ -44,6 +63,15 @@ if (ENVIRONMENT_IS_WEB) {
 		let canvas = null;
 		let posted = null;
 		let measuring = 0;
+		const pending = new Map();
+		let lockWanted = false;
+		let pasted = null;
+		let wake = null;
+		let wakeWanted = false;
+		let motion = null;
+		const motionSeen = { acceleration: false, rotation: false };
+		let insetProbe = null;
+		let postedInsets = null;
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -117,6 +145,231 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
+		function slotOf(kind) {
+			if (kind === ENTER_FULLSCREEN || kind === EXIT_FULLSCREEN) {
+				return "fullscreen";
+			}
+			if (kind === LOCK_POINTER || kind === UNLOCK_POINTER) {
+				return "lock";
+			}
+			return kind === WRITE_CLIPBOARD ? "clipboard" : "open";
+		}
+
+		function lockPointer() {
+			if (!canvas?.requestPointerLock) {
+				return false;
+			}
+			if (document.pointerLockElement === canvas) {
+				return true;
+			}
+			const ask = (options) => {
+				try {
+					return Promise.resolve(canvas.requestPointerLock(options));
+				} catch (error) {
+					return Promise.reject(error);
+				}
+			};
+			// raw movement where offered, else a plain lock
+			return ask({ unadjustedMovement: true }).then(() => true, (error) => {
+				if (error?.name !== "NotSupportedError") {
+					return false;
+				}
+				return ask().then(() => true, () => false);
+			});
+		}
+
+		function attempt(request) {
+			switch (request.kind) {
+			case ENTER_FULLSCREEN: {
+				const container = canvas?.parentElement;
+				if (!container?.requestFullscreen) {
+					return true;
+				}
+				if (document.fullscreenElement?.contains(canvas)) {
+					return true;
+				}
+				return container.requestFullscreen().then(() => true, () => false);
+			}
+			case EXIT_FULLSCREEN:
+				if (!document.fullscreenElement) {
+					return true;
+				}
+				return document.exitFullscreen().then(() => true, () => true);
+			case LOCK_POINTER:
+				return lockPointer();
+			case UNLOCK_POINTER:
+				if (document.pointerLockElement === canvas) {
+					document.exitPointerLock();
+				}
+				return true;
+			case WRITE_CLIPBOARD:
+				if (!navigator.clipboard?.writeText) {
+					return true;
+				}
+				return navigator.clipboard.writeText(request.text).then(() => true, () => false);
+			case OPEN_URL: {
+				const opened = window.open(request.text, "_blank");
+				if (opened) {
+					opened.opener = null;
+				}
+				return opened !== null;
+			}
+			}
+			return true;
+		}
+
+		function refuse(request) {
+			if (stopped) {
+				return;
+			}
+			pending.set(slotOf(request.kind), request);
+			post({ kind: KIND_REFUSED, values: [request.kind] });
+		}
+
+		function perform(request) {
+			pending.delete(slotOf(request.kind));
+			let result = false;
+			try {
+				result = attempt(request);
+			} catch {
+				result = false;
+			}
+			Promise.resolve(result).then((done) => !done && refuse(request), () => refuse(request));
+		}
+
+		function request(kind, text) {
+			if (stopped) {
+				return 0;
+			}
+			if (kind === LOCK_POINTER || kind === UNLOCK_POINTER) {
+				lockWanted = kind === LOCK_POINTER;
+			}
+			perform({ kind, text });
+			return kind === WRITE_CLIPBOARD && !navigator.clipboard?.writeText ? 0 : 1;
+		}
+
+		// refused requests retried inside next key press/click
+		function performPending() {
+			for (const waiting of [...pending.values()]) {
+				perform(waiting);
+			}
+		}
+
+		function setCursor(index) {
+			if (canvas) {
+				canvas.style.cursor = CURSORS[index] ?? "none";
+			}
+		}
+
+		function pastedText() {
+			return pasted && performance.now() - pasted.time <= PASTE_MS ? pasted.text : null;
+		}
+
+		function readClipboard() {
+			return navigator.clipboard?.readText?.() ?? null;
+		}
+
+		function acquireWake() {
+			if (!wakeWanted || wake || document.visibilityState !== "visible" || !navigator.wakeLock?.request) {
+				return;
+			}
+			navigator.wakeLock.request("screen").then((sentinel) => {
+				if (!wakeWanted) {
+					sentinel.release().catch(() => {});
+					return;
+				}
+				wake = sentinel;
+				sentinel.addEventListener("release", () => {
+					if (wake === sentinel) {
+						wake = null;
+					}
+				});
+			}, () => {});
+		}
+
+		function keepAwake(on) {
+			wakeWanted = on;
+			if (on) {
+				acquireWake();
+			} else if (wake) {
+				wake.release().catch(() => {});
+				wake = null;
+			}
+		}
+
+		function hasAPI(kind) {
+			switch (kind) {
+			case API_VIBRATE:
+				return typeof navigator.vibrate === "function";
+			case API_ACCELEROMETER:
+				return typeof DeviceMotionEvent !== "undefined" && motionSeen.acceleration;
+			case API_GYROSCOPE:
+				return typeof DeviceMotionEvent !== "undefined" && motionSeen.rotation;
+			case API_WAKE_LOCK:
+				return typeof navigator.wakeLock?.request === "function";
+			}
+			return false;
+		}
+
+		function vibrate(milliseconds) {
+			if (typeof navigator.vibrate === "function") {
+				navigator.vibrate(milliseconds);
+			}
+		}
+
+		function noteMotion(event) {
+			motionSeen.acceleration ||= event.accelerationIncludingGravity?.x != null;
+			motionSeen.rotation ||= event.rotationRate?.alpha != null;
+		}
+
+		// slots: a sequence word (odd while written), then 6 floats
+		function sensors(on, slots) {
+			if (motion) {
+				window.removeEventListener("devicemotion", motion);
+				motion = null;
+			}
+			if (!on || typeof DeviceMotionEvent === "undefined") {
+				return;
+			}
+			motion = (event) => {
+				const gravity = event.accelerationIncludingGravity;
+				const rate = event.rotationRate;
+				const sequence = new Int32Array(wasmMemory.buffer, slots, 1);
+				const values = new Float32Array(wasmMemory.buffer, slots + 4, 6);
+				Atomics.add(sequence, 0, 1);
+				values[0] = gravity?.x ?? 0;
+				values[1] = gravity?.y ?? 0;
+				values[2] = gravity?.z ?? 0;
+				values[3] = (rate?.beta ?? 0) * RADIANS_PER_DEGREE;
+				values[4] = (rate?.gamma ?? 0) * RADIANS_PER_DEGREE;
+				values[5] = (rate?.alpha ?? 0) * RADIANS_PER_DEGREE;
+				Atomics.add(sequence, 0, 1);
+			};
+			window.addEventListener("devicemotion", motion);
+		}
+
+		function measureInsets() {
+			if (!canvas) {
+				return;
+			}
+			if (!insetProbe) {
+				insetProbe = document.createElement("div");
+				insetProbe.style.cssText = "position: fixed; visibility: hidden; pointer-events: none; " +
+					"padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+				document.body.appendChild(insetProbe);
+			}
+			const style = getComputedStyle(insetProbe);
+			const rect = canvas.getBoundingClientRect();
+			const ratio = window.devicePixelRatio || 1;
+			const inset = (safe, offset) => Math.round(Math.max(0, (parseFloat(safe) || 0) - offset) * ratio);
+			const values = [inset(style.paddingLeft, rect.left), inset(style.paddingTop, rect.top),
+				inset(style.paddingRight, window.innerWidth - rect.right), inset(style.paddingBottom, window.innerHeight - rect.bottom)];
+			if (!postedInsets || values.some((value, index) => value !== postedInsets[index])) {
+				postedInsets = values;
+				post({ kind: KIND_INSETS, values });
+			}
+		}
+
 		function canvasSize(entry) {
 			const ratio = window.devicePixelRatio || 1;
 			const exact = entry?.devicePixelContentBoxSize?.[0];
@@ -135,6 +388,7 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 			posted = size;
 			post({ kind: KIND_SIZE, values: [size[0], size[1]], axes: [size[2]] });
+			measureInsets();
 		}
 
 		function snapRate(rate) {
@@ -225,10 +479,32 @@ if (ENVIRONMENT_IS_WEB) {
 				setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE, event);
 				if (document.visibilityState !== "visible") {
 					writeBackUserData();
-				} else if (canvas) {
-					measureRefresh();
+				} else {
+					acquireWake();
+					if (canvas) {
+						measureRefresh();
+					}
 				}
 			});
+			document.addEventListener("fullscreenchange", (event) => {
+				const shown = document.fullscreenElement?.contains(canvas) ?? false;
+				post({ kind: KIND_FULLSCREEN, values: [shown ? 1 : 0], time: now(event) });
+			});
+			document.addEventListener("pointerlockchange", (event) => {
+				const locked = canvas !== null && document.pointerLockElement === canvas;
+				post({ kind: KIND_POINTER_LOCK, values: [locked ? 1 : 0], time: now(event) });
+				// lock released by browser asked again at next key press/click
+				if (!locked && lockWanted) {
+					pending.set("lock", { kind: LOCK_POINTER, text: "" });
+				}
+			});
+			document.addEventListener("pointerlockerror", () => lockWanted && refuse({ kind: LOCK_POINTER, text: "" }));
+			window.addEventListener("keydown", performPending, true);
+			window.addEventListener("pointerdown", performPending, true);
+			document.addEventListener("paste", (event) => {
+				pasted = { text: event.clipboardData?.getData("text/plain") ?? "", time: performance.now() };
+			});
+			window.addEventListener("devicemotion", noteMotion, { passive: true });
 			window.addEventListener("pagehide", (event) => {
 				setVisible(false, CAUSE_PAGE_TRANSITION, event);
 				writeBackUserData();
@@ -373,6 +649,7 @@ if (ENVIRONMENT_IS_WEB) {
 			post, check, ended, failed, snapRate, pending: () => backlog.length, writtenBack: () => writtenBack,
 			postSize: () => canvas && postSize(null, true), measureRefresh,
 			postFocus: () => post({ kind: KIND_FOCUS, values: [focused ? 1 : 0] }),
+			request, setCursor, pastedText, readClipboard, keepAwake, hasAPI, vibrate, sensors,
 		};
 	})();
 }

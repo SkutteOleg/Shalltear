@@ -11,9 +11,23 @@
 #include "Shalltear/Core/NativeWindow.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
+#include "Platform/Services.h"
+
 #include <array>
+#include <atomic>
+#include <cstdlib>
 
 #include <emscripten/html5.h>
+#include <emscripten/threading.h>
+
+extern "C" {
+void ShalltearHostRequest(Shalltear::i32 kind);
+Shalltear::i32 ShalltearHostRequestText(Shalltear::i32 kind, const char* text);
+void ShalltearHostSetCursor(Shalltear::i32 index);
+void ShalltearHostSetTitle(const char* title);
+char* ShalltearHostPastedText();
+void ShalltearHostReadClipboard(Shalltear::i32* status);
+}
 
 namespace Shalltear {
 
@@ -24,6 +38,8 @@ namespace Shalltear {
 		Vec2I renderSize{};
 		bool focused = false;
 		bool vsyncHint = true;
+		bool fullscreenWanted = false;
+		i32 shownCursor = -2;
 		SystemCursor cursor = SystemCursor::Arrow;
 		CursorMode cursorMode = CursorMode::Normal;
 	};
@@ -32,6 +48,8 @@ namespace Shalltear {
 
 		constexpr u64 DISPLAY_ID = 1;
 		constexpr size_t DRAIN_BATCH = 64;
+		constexpr f64 CLIPBOARD_WAIT_MS = 5000.0;
+		constexpr i32 HIDDEN_CURSOR = -1;
 		// must match ShalltearPage.js + Web.cmake's hand-over
 		constexpr const char* CANVAS_SELECTOR = "#canvas";
 		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
@@ -39,6 +57,45 @@ namespace Shalltear {
 		Vec2I _pageSizePx{};
 		bool _hidden = false;
 		bool _pageFocused = false;
+		bool _fullscreen = false;
+		bool _lockLost = false;
+		u32 _refusalsLogged = 0;
+		constinit std::atomic<i32> _clipboardAnswer{0};
+
+		static_assert(static_cast<size_t>(SystemCursor::Count) == 10, "update ShalltearPage.js's CURSORS");
+
+		bool IsLockMode(CursorMode mode) {
+			return mode == CursorMode::Locked || mode == CursorMode::Wrapped;
+		}
+
+		WindowState CurrentState() {
+			if (_hidden) {
+				return WindowState::Minimized;
+			}
+			return _fullscreen ? WindowState::Fullscreen : WindowState::Normal;
+		}
+
+		void PublishState(WindowState before) {
+			const WindowState now = CurrentState();
+			if (_window && now != before) {
+				WindowEvents::StateChanged.Publish(EventBus::GetGlobal(), WindowStateEvent{_window->self, now});
+			}
+		}
+
+		void ShowCursor(Window::Impl& impl) {
+			const i32 shown = impl.cursorMode == CursorMode::Hidden ? HIDDEN_CURSOR : static_cast<i32>(impl.cursor);
+			if (shown != impl.shownCursor) {
+				impl.shownCursor = shown;
+				ShalltearHostSetCursor(shown);
+			}
+		}
+
+		constexpr u32 CLIPBOARD_FAILED = 0xFFFFFFFFu;
+
+		char* TakeClipboardAnswer() {
+			const u32 answer = static_cast<u32>(_clipboardAnswer.exchange(0));
+			return answer == 0 || answer == CLIPBOARD_FAILED ? nullptr : reinterpret_cast<char*>(static_cast<uintptr_t>(answer));
+		}
 
 		bool IsSize(Vec2I sizePx) {
 			return sizePx.x > 0 && sizePx.y > 0;
@@ -119,6 +176,7 @@ namespace Shalltear {
 			if (visible == !_hidden) {
 				return;
 			}
+			const WindowState before = CurrentState();
 			_hidden = !visible;
 			WindowInternal::GetState().suspended = _hidden;
 			EventBus& bus = EventBus::GetGlobal();
@@ -129,9 +187,58 @@ namespace Shalltear {
 				SLT_LOG_INFO("Application", "{}", transition ? "page hidden by a navigation" : "page hidden");
 				ApplicationEvents::Suspending.Publish(bus, ApplicationSuspendingEvent{});
 			}
-			if (_window) {
-				WindowEvents::StateChanged.Publish(bus, WindowStateEvent{_window->self, visible ? WindowState::Normal : WindowState::Minimized});
+			PublishState(before);
+		}
+
+		void HandleFullscreen(const Web::Record& record) {
+			const bool shown = record.values[0] != 0;
+			if (shown == _fullscreen) {
+				return;
 			}
+			const WindowState before = CurrentState();
+			_fullscreen = shown;
+			// request cancelled by browser's exit (Escape) too
+			if (_window) {
+				_window->fullscreenWanted = shown;
+			}
+			SLT_LOG_INFO("Platform", "{}", shown ? "the page went fullscreen" : "the page left fullscreen");
+			PublishState(before);
+		}
+
+		void HandlePointerLock(const Web::Record& record) {
+			const bool locked = record.values[0] != 0;
+			const bool wanted = _window && IsLockMode(_window->cursorMode);
+			InputInternal::SetRawDeltaActive(locked);
+			if (!locked && wanted && !_lockLost) {
+				SLT_LOG_INFO("Platform", "the browser released the pointer lock (locked again at the next key press/click)");
+			}
+			_lockLost = wanted && !locked;
+		}
+
+		void HandleRefused(const Web::Record& record) {
+			const i32 request = record.values[0];
+			if (request <= 0 || request >= 32 || (_refusalsLogged & (1u << request)) != 0) {
+				return;
+			}
+			_refusalsLogged |= 1u << request;
+			std::string_view what = "a request";
+			switch (static_cast<Web::PageRequest>(request)) {
+			case Web::PageRequest::EnterFullscreen:
+			case Web::PageRequest::ExitFullscreen:
+				what = "fullscreen";
+				break;
+			case Web::PageRequest::LockPointer:
+			case Web::PageRequest::UnlockPointer:
+				what = "the pointer lock";
+				break;
+			case Web::PageRequest::WriteClipboard:
+				what = "a clipboard write";
+				break;
+			case Web::PageRequest::OpenURL:
+				what = "opening a link";
+				break;
+			}
+			SLT_LOG_INFO("Platform", "{} waits for the next key press/click (browsers require a user action)", what);
 		}
 
 		void HandleRecord(const Web::Record& record) {
@@ -142,6 +249,18 @@ namespace Shalltear {
 			case Web::RecordKind::Focus:
 				_pageFocused = record.values[0] != 0;
 				SLT_LOG_INFO("Application", "page focus {}", _pageFocused ? "gained" : "lost");
+				break;
+			case Web::RecordKind::Fullscreen:
+				HandleFullscreen(record);
+				break;
+			case Web::RecordKind::PointerLock:
+				HandlePointerLock(record);
+				break;
+			case Web::RecordKind::Insets:
+				Platform::Services::PostInsets({record.values[0], record.values[1], record.values[2], record.values[3]});
+				break;
+			case Web::RecordKind::Refused:
+				HandleRefused(record);
 				break;
 			case Web::RecordKind::Size:
 			case Web::RecordKind::Refresh:
@@ -192,8 +311,11 @@ namespace Shalltear::WindowBackend {
 		impl->self = Handle<Window>(&window);
 		impl->title = desc.title;
 		impl->sizePx = sizePx;
+		impl->fullscreenWanted = _fullscreen;
 		WindowInternalAccess::GetImpl(window) = impl;
 		_window = impl;
+		_lockLost = false;
+		_refusalsLogged = 0;
 		emscripten_set_canvas_element_size(CANVAS_SELECTOR, sizePx.x, sizePx.y);
 		SetBounds(sizePx);
 		return true;
@@ -204,8 +326,15 @@ namespace Shalltear::WindowBackend {
 		if (!impl) {
 			return;
 		}
+		if (impl->fullscreenWanted) {
+			ShalltearHostRequest(static_cast<i32>(Web::PageRequest::ExitFullscreen));
+		}
+		if (IsLockMode(impl->cursorMode)) {
+			ShalltearHostRequest(static_cast<i32>(Web::PageRequest::UnlockPointer));
+		}
 		if (_window == impl) {
 			_window = nullptr;
+			_lockLost = false;
 		}
 		WindowInternalAccess::GetImpl(window) = nullptr;
 		Delete(impl);
@@ -231,9 +360,10 @@ namespace Shalltear::WindowBackend {
 		if (size.kind == Web::RecordKind::Size) {
 			HandleSize(size);
 		}
-		// focus may arrive before window creation
-		if (_window && _window->focused != _pageFocused) {
-			SetFocus(_pageFocused);
+		// focus may arrive before window creation, lost lock treated as lost focus
+		const bool focused = _pageFocused && !_lockLost;
+		if (_window && _window->focused != focused) {
+			SetFocus(focused);
 		}
 	}
 
@@ -266,12 +396,31 @@ namespace Shalltear::WindowBackend {
 		return {};
 	}
 
-	bool SetClipboardText(std::string_view) {
-		return false;
+	bool SetClipboardText(std::string_view utf8) {
+		const str text(utf8);
+		return ShalltearHostRequestText(static_cast<i32>(Web::PageRequest::WriteClipboard), text.c_str()) != 0;
 	}
 
 	str GetClipboardText() {
-		return {};
+		if (char* pasted = ShalltearHostPastedText()) {
+			str text(pasted);
+			std::free(pasted);
+			return text;
+		}
+		// a late answer of an earlier read
+		std::free(TakeClipboardAnswer());
+		ShalltearHostReadClipboard(reinterpret_cast<i32*>(&_clipboardAnswer));
+		const f64 deadline = emscripten_get_now() + CLIPBOARD_WAIT_MS;
+		for (f64 left = CLIPBOARD_WAIT_MS; _clipboardAnswer.load() == 0 && left > 0.0; left = deadline - emscripten_get_now()) {
+			emscripten_futex_wait(reinterpret_cast<volatile void*>(&_clipboardAnswer), 0, left);
+		}
+		char* answer = TakeClipboardAnswer();
+		if (!answer) {
+			return {};
+		}
+		str text(answer);
+		std::free(answer);
+		return text;
 	}
 
 } // namespace Shalltear::WindowBackend
@@ -313,10 +462,21 @@ namespace Shalltear {
 	}
 
 	WindowPlacement Window::GetPlacement() const {
-		return {};
+		WindowPlacement placement;
+		if (_impl) {
+			placement.clientSize = _impl->sizePx;
+			placement.state = CurrentState();
+		}
+		return placement;
 	}
 
-	void Window::SetPlacement(const WindowPlacement&) {
+	void Window::SetPlacement(const WindowPlacement& placement) {
+		const bool wanted = placement.state == WindowState::Fullscreen;
+		if (!_impl || wanted == _impl->fullscreenWanted) {
+			return;
+		}
+		_impl->fullscreenWanted = wanted;
+		ShalltearHostRequest(static_cast<i32>(wanted ? Web::PageRequest::EnterFullscreen : Web::PageRequest::ExitFullscreen));
 	}
 
 	void Window::Show() {
@@ -354,9 +514,11 @@ namespace Shalltear {
 	}
 
 	void Window::SetTitle(std::string_view title) {
-		if (_impl) {
-			_impl->title = str(title);
+		if (!_impl) {
+			return;
 		}
+		_impl->title = str(title);
+		ShalltearHostSetTitle(_impl->title.c_str());
 	}
 
 	void Window::SetIcon(std::span<const WindowIconImage>) {
@@ -371,9 +533,11 @@ namespace Shalltear {
 	}
 
 	void Window::SetCursor(SystemCursor cursor) {
-		if (_impl) {
-			_impl->cursor = cursor;
+		if (!_impl || cursor >= SystemCursor::Count) {
+			return;
 		}
+		_impl->cursor = cursor;
+		ShowCursor(*_impl);
 	}
 
 	SystemCursor Window::GetCursor() const {
@@ -381,9 +545,16 @@ namespace Shalltear {
 	}
 
 	void Window::SetCursorMode(CursorMode mode) {
-		if (_impl) {
-			_impl->cursorMode = mode;
+		if (!_impl || _impl->cursorMode == mode) {
+			return;
 		}
+		const bool locked = IsLockMode(_impl->cursorMode);
+		_impl->cursorMode = mode;
+		if (IsLockMode(mode) != locked) {
+			_lockLost = false;
+			ShalltearHostRequest(static_cast<i32>(locked ? Web::PageRequest::UnlockPointer : Web::PageRequest::LockPointer));
+		}
+		ShowCursor(*_impl);
 	}
 
 	CursorMode Window::GetCursorMode() const {
