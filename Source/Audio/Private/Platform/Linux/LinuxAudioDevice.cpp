@@ -10,6 +10,13 @@ namespace Shalltear::AudioImpl::DevicePlatform {
 		return SYSTEM_BACKENDS;
 	}
 
+	ma_backend GetNullBackend() {
+		return ma_backend_null;
+	}
+
+	void ConfigureContext(ma_context_config&, AudioBackendKind) {
+	}
+
 	void ConfigureDevice(ma_device_config&) {
 	}
 

@@ -138,7 +138,7 @@ namespace Shalltear {
 
 			const ma_allocation_callbacks callbacks = MakeMiniaudioAllocationCallbacks();
 			const std::span<const ma_backend> systemBackends = DevicePlatform::GetSystemBackends();
-			const ma_backend nullBackend = ma_backend_null;
+			const ma_backend nullBackend = DevicePlatform::GetNullBackend();
 			const ma_backend* backends = kind == AudioBackendKind::System ? systemBackends.data() : &nullBackend;
 			const ma_uint32 backendCount = kind == AudioBackendKind::System ? static_cast<ma_uint32>(systemBackends.size()) : 1;
 			const char* backendName = kind == AudioBackendKind::System ? ma_get_backend_name(backends[0]) : "null";
@@ -152,6 +152,7 @@ namespace Shalltear {
 			ma_context_config contextConfig = ma_context_config_init();
 			contextConfig.pLog = backend->logReady ? &backend->log : nullptr;
 			contextConfig.allocationCallbacks = callbacks;
+			DevicePlatform::ConfigureContext(contextConfig, kind);
 			result = ma_context_init(backends, backendCount, &contextConfig, &backend->context);
 			if (result != MA_SUCCESS) {
 				SLT_LOG_WARN("Audio", "the {} backend couldn't create a context: {}", backendName, ma_result_description(result));

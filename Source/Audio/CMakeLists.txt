@@ -29,6 +29,8 @@ elseif(ANDROID)
 	target_link_libraries(Audio PRIVATE aaudio)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
+elseif(EMSCRIPTEN)
+	target_compile_definitions(Audio PRIVATE MA_ENABLE_CUSTOM)
 endif()
 target_compile_definitions(Audio PRIVATE
 	MA_ENABLE_ONLY_SPECIFIC_BACKENDS
