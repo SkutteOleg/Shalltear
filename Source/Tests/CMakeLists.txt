@@ -211,10 +211,11 @@ endif()
 if(EMSCRIPTEN)
     # exit code posted by page, files packed by Scripts/web_run.py
     target_link_options(ShalltearTests PRIVATE -sEXIT_RUNTIME -sFORCE_FILESYSTEM
-        "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js"
+        --pre-js=${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js
+        --pre-js=${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsConsole.js
         --js-library=${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsHost.js)
-    set_property(TARGET ShalltearTests APPEND PROPERTY LINK_DEPENDS
-        ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsHost.js)
+    set_property(TARGET ShalltearTests APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js
+        ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsConsole.js ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsHost.js)
     add_custom_command(TARGET ShalltearTests POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${CMAKE_CURRENT_SOURCE_DIR}/Web/index.html ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/index.html)

@@ -159,9 +159,10 @@ def pack_data(folder, checkout=ROOT_DIR, say=print, web_dir=WEB_DIR, versions_pa
 	return True
 
 
+# log=1: player's log lines + exit code posted back here
 def page_url(port, page, arguments):
-	query = urllib.parse.urlencode({"args": " ".join(arguments)}, quote_via=urllib.parse.quote) if arguments else ""
-	return f"http://127.0.0.1:{port}/{page}" + (f"?{query}" if query else "")
+	query = {"log": "1", "args": " ".join(arguments)} if arguments else {"log": "1"}
+	return f"http://127.0.0.1:{port}/{page}?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
 
 
 def launch_command(browser, kind, profile, url, headed):

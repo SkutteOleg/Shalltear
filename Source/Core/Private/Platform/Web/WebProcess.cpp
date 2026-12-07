@@ -3,10 +3,13 @@
 
 #include "Shalltear/Core/Types.h"
 
-#include <emscripten/emscripten.h>
 #include <unistd.h>
 
-extern "C" int ShalltearHostExecutablePath(char* buffer, int capacity);
+extern "C" {
+int ShalltearHostExecutablePath(char* buffer, int capacity);
+int ShalltearHostLanguage(char* buffer, int capacity);
+void ShalltearHostWriteLog(int level, const char* text, int length);
+}
 
 namespace Shalltear::Platform {
 
@@ -48,7 +51,9 @@ namespace Shalltear::Platform {
 	}
 
 	str GetUserLanguage() {
-		return "en";
+		char buffer[128];
+		const int length = ShalltearHostLanguage(buffer, static_cast<int>(sizeof(buffer)));
+		return length > 0 && length < static_cast<int>(sizeof(buffer)) ? str(buffer, static_cast<size_t>(length)) : str();
 	}
 
 	// console = system log (no console sink to double each line)
@@ -64,8 +69,7 @@ namespace Shalltear::Platform {
 	}
 
 	void WriteSystemLog(LogLevel level, std::string_view line) {
-		const bool problem = level == LogLevel::Fatal || level == LogLevel::Error || level == LogLevel::Warn;
-		emscripten_log(problem ? EM_LOG_ERROR : 0, "%.*s", static_cast<int>(line.size()), line.data());
+		ShalltearHostWriteLog(static_cast<int>(level), line.data(), static_cast<int>(line.size()));
 	}
 
 	void WriteFatalSystemLog(std::string_view line) {

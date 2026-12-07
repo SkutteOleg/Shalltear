@@ -10,6 +10,7 @@
 "use strict";
 (() => {
 	const query = new URLSearchParams(location.search);
+	const printed = [];
 	let pending = [];
 	let timer = 0;
 	let chain = Promise.resolve();
@@ -29,6 +30,10 @@
 	}
 
 	function line(text) {
+		printed.push(String(text));
+		if (printed.length > 256) {
+			printed.shift();
+		}
 		pending.push(String(text));
 		if (pending.length >= 256) {
 			flush();
@@ -63,6 +68,7 @@
 		printErr: line,
 		onExit: (code) => end("/exit", code),
 		onAbort: (what) => end("/abort", what),
+		printed: printed,
 	};
 	self.addEventListener("error", (event) => end("/abort", "error: " + event.message));
 	self.addEventListener("unhandledrejection", (event) => end("/abort", "rejection: " + (event.reason && event.reason.stack || event.reason)));

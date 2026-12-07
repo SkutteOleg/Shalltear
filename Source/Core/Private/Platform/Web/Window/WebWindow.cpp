@@ -1,9 +1,14 @@
 #include "Window/WindowInternal.h"
 
+#include "Platform/Posix/PosixSleep.h"
+#include "Platform/Web/WebBridge.h"
+
+#include "Shalltear/Core/Application.h"
+#include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/NativeWindow.h"
 
-#include <chrono>
-#include <thread>
+#include <array>
 
 namespace Shalltear {
 
@@ -20,7 +25,43 @@ namespace Shalltear {
 	namespace {
 
 		constexpr u64 DISPLAY_ID = 1;
+		constexpr size_t DRAIN_BATCH = 64;
 		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
+		bool _hidden = false;
+		bool _pageFocused = false;
+
+		void HandleVisibility(const Web::Record& record) {
+			const bool visible = record.values[0] != 0;
+			const bool transition = record.values[1] == static_cast<i32>(Web::VisibilityCause::PageTransition);
+			if (visible == !_hidden) {
+				return;
+			}
+			_hidden = !visible;
+			WindowInternal::GetState().suspended = _hidden;
+			EventBus& bus = EventBus::GetGlobal();
+			if (visible) {
+				SLT_LOG_INFO("Application", "{}", transition ? "page shown from the back/forward cache" : "page shown");
+				ApplicationEvents::Resumed.Publish(bus, ApplicationResumedEvent{});
+			} else {
+				SLT_LOG_INFO("Application", "{}", transition ? "page hidden by a navigation" : "page hidden");
+				ApplicationEvents::Suspending.Publish(bus, ApplicationSuspendingEvent{});
+			}
+		}
+
+		void HandleRecord(const Web::Record& record) {
+			switch (record.kind) {
+			case Web::RecordKind::Visibility:
+				HandleVisibility(record);
+				break;
+			case Web::RecordKind::Focus:
+				_pageFocused = record.values[0] != 0;
+				SLT_LOG_INFO("Application", "page focus {}", _pageFocused ? "gained" : "lost");
+				break;
+			case Web::RecordKind::PointerMove:
+			case Web::RecordKind::None:
+				break;
+			}
+		}
 
 	} // anonymous namespace
 
@@ -48,15 +89,25 @@ namespace Shalltear::WindowBackend {
 	}
 
 	void Pump() {
+		std::array<Web::Record, DRAIN_BATCH> batch;
+		for (u32 drained = 0; drained < Web::RING_CAPACITY; drained += DRAIN_BATCH) {
+			const size_t count = Web::GetRing().Drain(batch);
+			for (size_t i = 0; i < count; ++i) {
+				HandleRecord(batch[i]);
+			}
+			if (count < batch.size()) {
+				break;
+			}
+		}
 	}
 
 	void Wait(f64 timeoutSeconds) {
-		Sleep(timeoutSeconds);
+		Web::GetRing().Wait(timeoutSeconds);
 	}
 
 	void Sleep(f64 seconds) {
 		if (seconds > 0.0) {
-			std::this_thread::sleep_for(std::chrono::duration<f64>(seconds));
+			Platform::SleepFor(seconds);
 		}
 	}
 

@@ -177,6 +177,7 @@ class PageTest(unittest.TestCase):
 		self.assertIn('headers {"Cross-Origin-Embedder-Policy": "require-corp", "Cross-Origin-Opener-Policy": "same-origin"}',
 					  runner.lines)
 		self.assertIn("args=--frames%20120", stand_in.visits()[0]["url"])
+		self.assertIn("log=1", stand_in.visits()[0]["url"])
 
 	def test_a_timeout_ends_the_browser(self):
 		stand_in = StandIn(page="hang", script=None)
