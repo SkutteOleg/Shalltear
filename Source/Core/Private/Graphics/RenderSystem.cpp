@@ -923,6 +923,7 @@ namespace Shalltear {
 			static constexpr u32 FALLBACK_KINDS = static_cast<u32>(ShaderTextureFallback::Gray) + 1;
 			RHI::TextureHandle fallbackTextures[FALLBACK_DIMENSIONS][FALLBACK_KINDS];
 			Vector<u64> dimensionMismatchesWarned{GetMemoryResource(MemTag::Graphics)};
+			bool solidViewsWarned = false;
 			bool fallbackRefused[FALLBACK_DIMENSIONS][FALLBACK_KINDS] = {};
 			RHI::SamplerHandle repeatSampler;
 			RHI::SamplerHandle clampSampler;
@@ -10363,6 +10364,13 @@ namespace Shalltear {
 		}
 		pending.clearColor = desc.clearColor;
 		pending.fill = desc.fill;
+		if (pending.fill != ViewFill::Solid && !state.device->SupportsFillMode(RHI::FillMode::Wireframe)) {
+			if (!state.solidViewsWarned) {
+				state.solidViewsWarned = true;
+				SLT_LOG_WARN("Graphics", "SubmitView: this device has no wireframe fill (drawn solid)");
+			}
+			pending.fill = ViewFill::Solid;
+		}
 		pending.wireColor = desc.wireColor;
 		pending.debugView = desc.debugView;
 		pending.debugOverlay = desc.debugOverlay;

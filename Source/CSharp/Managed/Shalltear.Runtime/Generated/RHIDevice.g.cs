@@ -110,6 +110,21 @@ public unsafe partial class RHIDevice {
 		return slots[3] != 0;
 	}
 
+	/// <summary>Whether a pipeline can draw with fill.</summary>
+	public bool SupportsFillMode(RHIFillMode fill) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.SupportsFillMode");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)(byte)fill;
+		int status = Bindings.table.rhiDeviceSupportsFillMode(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.SupportsFillMode");
+		}
+		return slots[2] != 0;
+	}
+
 	/// <summary>1 line per required/optional feature and per limit used to size tables.</summary>
 	public string BuildReport() {
 		if (Bridge.OffMainThread) {

@@ -1401,6 +1401,10 @@ namespace Shalltear::RHI {
 		return impl->fi.vkGetPhysicalDeviceImageFormatProperties2(impl->physicalDevice, &info, &properties) == VK_SUCCESS;
 	}
 
+	bool Device::SupportsFillMode(FillMode fill) const {
+		return fill == FillMode::Solid || _impl->fillModeNonSolid;
+	}
+
 	str Device::BuildReport() const {
 		const DeviceImpl& impl = *_impl;
 		str out;

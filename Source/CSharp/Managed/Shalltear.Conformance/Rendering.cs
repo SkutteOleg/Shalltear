@@ -28,6 +28,16 @@ static class RenderingProbe {
 	}
 
 	[ConformanceTest]
+	internal static void AnswersFillModes() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		BindingProbe.Record("solid " + device.SupportsFillMode(RHIFillMode.Solid) + " wireframe " + device.SupportsFillMode(RHIFillMode.Wireframe));
+	}
+
+	[ConformanceTest]
 	internal static void DrawsLines() {
 		DebugLines.Draw(Vec3.Zero, new Vec3(1f, 2f, 3f), Color.Red);
 		DebugLines.DrawRay(Vec3.Zero, Vec3.Up, Color.Green, 0.5f, false);

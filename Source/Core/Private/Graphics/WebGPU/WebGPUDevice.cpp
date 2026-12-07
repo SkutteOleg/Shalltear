@@ -861,6 +861,10 @@ namespace Shalltear::RHI {
 		return _impl->SupportsTextureFormat(format, usage);
 	}
 
+	bool Device::SupportsFillMode(FillMode fill) const {
+		return fill == FillMode::Solid;
+	}
+
 	bool DeviceImpl::SupportsTextureFormat(Format format, TextureUsage usage) const {
 		if (ToWebGPUFormat(format) == WGPUTextureFormat_Undefined) {
 			return false;

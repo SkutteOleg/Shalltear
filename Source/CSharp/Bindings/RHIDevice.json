@@ -73,6 +73,14 @@
 			"doc": "Whether a 2D texture of format can be created with usage."
 		},
 		{
+			"id": "SupportsFillMode",
+			"cpp": "self->SupportsFillMode(fill)",
+			"returns": "bool",
+			"params": [{ "name": "fill", "type": "RHIFillMode" }],
+			"csharp": { "member": "SupportsFillMode", "kind": "method" },
+			"doc": "Whether a pipeline can draw with fill."
+		},
+		{
 			"id": "BuildReport",
 			"cpp": "self->BuildReport()",
 			"returns": "string",

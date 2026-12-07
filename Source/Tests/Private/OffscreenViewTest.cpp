@@ -1122,6 +1122,9 @@ TEST_F(OffscreenViewFixture, WireframeDrawsEdgesInsteadOfTheSurface) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
+	if (!RenderSystem::GetDevice()->SupportsFillMode(RHI::FillMode::Wireframe)) {
+		GTEST_SKIP() << "this device has no wireframe fill";
+	}
 	Handle<Scene> level = SceneSystem::CreateScene("Level");
 	if (!AddTurnedCube(level)) {
 		GTEST_SKIP();
@@ -1148,9 +1151,43 @@ TEST_F(OffscreenViewFixture, WireframeDrawsEdgesInsteadOfTheSurface) {
 	SceneSystem::UnloadScene(level);
 }
 
+TEST_F(OffscreenViewFixture, WireframeViewDrawsSolidWithoutWireFill) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (RenderSystem::GetDevice()->SupportsFillMode(RHI::FillMode::Wireframe)) {
+		GTEST_SKIP() << "this device has wireframe fill";
+	}
+	Handle<Scene> level = SceneSystem::CreateScene("Level");
+	if (!AddTurnedCube(level)) {
+		GTEST_SKIP();
+	}
+	SceneSystem::EndFrame();
+
+	ViewTargetId target = RenderSystem::CreateViewTarget({128, 128});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+
+	Vector<u8> shaded{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderFill(target, ViewFill::Solid, shaded, size));
+	ASSERT_GT(CountLit(shaded, size), 1000u);
+
+	for (ViewFill fill : {ViewFill::Wireframe, ViewFill::SolidAndWireframe}) {
+		Vector<u8> drawn{GetMemoryResource(MemTag::Graphics)};
+		ASSERT_TRUE(RenderFill(target, fill, drawn, size));
+		EXPECT_TRUE(drawn == shaded) << "fill " << static_cast<u32>(fill);
+	}
+
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(level);
+}
+
 TEST_F(OffscreenViewFixture, ShadedWireframeOverSurface) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (!RenderSystem::GetDevice()->SupportsFillMode(RHI::FillMode::Wireframe)) {
+		GTEST_SKIP() << "this device has no wireframe fill";
 	}
 	Handle<Scene> level = SceneSystem::CreateScene("Level");
 	if (!AddTurnedCube(level)) {
@@ -1281,6 +1318,9 @@ TEST_F(OffscreenViewFixture, MirroredCubeMatchesUnmirrored) {
 TEST_F(OffscreenViewFixture, WirePassIndexesPerDraw) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (!RenderSystem::GetDevice()->SupportsFillMode(RHI::FillMode::Wireframe)) {
+		GTEST_SKIP() << "this device has no wireframe fill";
 	}
 	Handle<Scene> level = SceneSystem::CreateScene("Level");
 	if (!AddCube(level, -1.6f).IsValid() || !AddCube(level, 1.6f).IsValid()) {

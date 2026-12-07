@@ -80,6 +80,16 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHIDeviceSupportsFillMode(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::FillMode fill = static_cast<::Shalltear::RHI::FillMode>(static_cast<uint8_t>(arguments[1]));
+				results[0] = (self->SupportsFillMode(fill)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHIDeviceBuildReport(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
@@ -532,6 +542,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiDeviceGetSupportedSampleCounts = &RHIDeviceGetSupportedSampleCounts;
 		table.rhiDeviceFreeDestroyedResources = &RHIDeviceFreeDestroyedResources;
 		table.rhiDeviceSupportsFormat = &RHIDeviceSupportsFormat;
+		table.rhiDeviceSupportsFillMode = &RHIDeviceSupportsFillMode;
 		table.rhiDeviceBuildReport = &RHIDeviceBuildReport;
 		table.rhiDeviceCreateBufferResource = &RHIDeviceCreateBufferResource;
 		table.rhiDeviceCreateTextureResource = &RHIDeviceCreateTextureResource;

@@ -1805,6 +1805,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetSupportedSampleCounts;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceFreeDestroyedResources;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceSupportsFormat;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceSupportsFillMode;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceBuildReport;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceCreateBufferResource;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceCreateTextureResource;
@@ -4413,7 +4414,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x47dc009a2bbeb0c7;
+	internal const ulong LAYOUT_HASH = 0x2ef772bc5405ab38;
 
 	internal static SltBindings table;
 

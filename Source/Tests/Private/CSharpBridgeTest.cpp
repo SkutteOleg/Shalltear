@@ -10,6 +10,7 @@
 #include "Shalltear/Core/Asset/DataAsset.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Profiler.h"
 #include "Shalltear/Core/Reflection.h"
@@ -553,6 +554,25 @@ TEST_F(CSharpRuntimeFixture, CamerasAreListed) {
 	EXPECT_EQ(Run("RenderingProbe.ListsCameras", message), SLT_OK) << message;
 	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"cameras 1 then 0"}));
 	SceneSystem::Terminate();
+	RenderSystem::Terminate();
+	WindowSystem::Terminate();
+}
+
+TEST_F(CSharpRuntimeFixture, FillModesCross) {
+	WindowSystem::Initialize();
+	RenderSystem::Initialize();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		RenderSystem::Terminate();
+		WindowSystem::Terminate();
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	EXPECT_EQ(Run("RenderingProbe.AnswersFillModes", message), SLT_OK) << message;
+	const bool wire = RenderSystem::GetDevice()->SupportsFillMode(RHI::FillMode::Wireframe);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{wire ? "solid True wireframe True" : "solid True wireframe False"}));
 	RenderSystem::Terminate();
 	WindowSystem::Terminate();
 }
