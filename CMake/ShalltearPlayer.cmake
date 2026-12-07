@@ -246,14 +246,12 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		# lib prefix needed by Android's loader
 		set_target_properties(${playerTarget} PROPERTIES OUTPUT_NAME "ShalltearPlayer" PREFIX "lib" SUFFIX ".so")
 		set(playerExports "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/PlayerExports.map")
-		file(GENERATE OUTPUT "${playerExports}" CONTENT "{\n\tglobal: JNI_OnLoad; ShalltearRegisterCoreExtensions;\n\tlocal: *;\n};\n")
-		# no ShalltearRegisterCoreExtensions in a game without extensions
-		target_link_options(${playerTarget} PRIVATE "-Wl,-u,JNI_OnLoad" "-Wl,--version-script=${playerExports}" "-Wl,--undefined-version")
+		file(GENERATE OUTPUT "${playerExports}" CONTENT "{\n\tglobal: JNI_OnLoad;\n\tlocal: *;\n};\n")
+		target_link_options(${playerTarget} PRIVATE "-Wl,-u,JNI_OnLoad" "-Wl,--version-script=${playerExports}")
 		set_property(TARGET ${playerTarget} APPEND PROPERTY LINK_DEPENDS "${playerExports}")
 	elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		set_target_properties(${playerTarget} PROPERTIES SUFFIX ".${CMAKE_SYSTEM_PROCESSOR}")
-		# looked up by name at boot (BootManifest.cpp)
-		target_link_options(${playerTarget} PRIVATE -static-libstdc++ "-Wl,--export-dynamic-symbol=ShalltearRegisterCoreExtensions")
+		target_link_options(${playerTarget} PRIVATE -static-libstdc++)
 		target_link_libraries(${playerTarget} PRIVATE -l:libc++abi.a)
 		if(SHALLTEAR_PLAYER_DEBUG_SYMBOLS)
 			add_custom_command(TARGET ${playerTarget} POST_BUILD

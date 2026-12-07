@@ -3,7 +3,6 @@
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Log.h"
-#include "Shalltear/Core/Module/ModuleAPI.h"
 #include "Shalltear/Core/Module/ModuleEvents.h"
 #include "Shalltear/Core/Module/ModuleSystem.h"
 #include "Shalltear/Core/Scene/Scene.h"
@@ -11,6 +10,9 @@
 #include "Shalltear/Core/Serialization/JSON.h"
 
 #include <format>
+
+// null for a game without extensions
+extern "C" __attribute__((weak)) void ShalltearRegisterCoreExtensions(const void* owner);
 
 namespace Shalltear {
 
@@ -31,11 +33,8 @@ namespace Shalltear {
 	}
 
 	void RegisterGameCoreExtensions() {
-		void* image = ModuleSystem::GetExecutableImage();
-		auto entry = reinterpret_cast<CoreExtensionRegisterFn>(
-			ModuleSystem::FindSymbol(image, SLT_CORE_EXTENSION_REGISTER_SYMBOL));
-		if (entry) {
-			entry(image);
+		if (ShalltearRegisterCoreExtensions) {
+			ShalltearRegisterCoreExtensions(ModuleSystem::GetExecutableImage());
 		}
 		ModuleEvents::ExtensionsRegistered.Publish(EventBus::GetGlobal(), {});
 	}
