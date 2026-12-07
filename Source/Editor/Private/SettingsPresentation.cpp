@@ -424,6 +424,12 @@ namespace Shalltear {
 			toolsFolder.tooltip = "Web tools at their required versions, laid out as a checkout's External/Prebuilt/web. Empty uses downloaded tools/the checkout.";
 			toolsFolder.keywords = "web emscripten node tint folder";
 			RegisterField("Editor/Web", "toolsFolder", std::move(toolsFolder));
+
+			SettingsFieldPresentation device;
+			device.label = "Device";
+			device.tooltip = "Where Build And Run opens the page: browser (this computer's) or chrome:<serial> (Chrome on a phone over USB).";
+			device.keywords = "web browser chrome phone device run";
+			RegisterField("Editor/Web", "device", std::move(device));
 		}
 
 		{

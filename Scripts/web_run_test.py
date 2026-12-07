@@ -366,6 +366,21 @@ class ServerTest(unittest.TestCase):
 		self.assertEqual(code, 0)
 		self.assertIn(b'headers {"Cross-Origin-Embedder-Policy": null, "Cross-Origin-Opener-Policy": null}', stand_in.log.read_bytes())
 
+	def test_a_leveled_log_line_reaches_the_reader_as_its_text(self):
+		self.assertEqual(web_run.without_level("info [ RUN      ] A.B"), "[ RUN      ] A.B")
+		self.assertEqual(web_run.without_level("warn [Game] careful"), "[Game] careful")
+		self.assertEqual(web_run.without_level("[ RUN      ] A.B"), "[ RUN      ] A.B")
+		self.assertEqual(web_run.without_level("information is plain"), "information is plain")
+		self.assertEqual(web_run.without_level("error"), "error")
+		sink = web_run.Sink()
+		root = Path(tempfile.mkdtemp())
+		server = web_run.serve(root, sink)
+		self.addCleanup(server.server_close)
+		self.addCleanup(server.shutdown)
+		urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/log", data=b"info first\nfatal second",
+													  method="POST")).read()
+		self.assertEqual(sink.events.get(timeout=5), ("lines", "first\nsecond"))
+
 
 class DataTest(unittest.TestCase):
 

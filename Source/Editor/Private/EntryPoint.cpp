@@ -33,6 +33,7 @@
 #include "Android/AndroidRun.h"
 #include "Android/AndroidToolsFlow.h"
 #include "Web/WebShaderTranslator.h"
+#include "Web/WebRun.h"
 #include "Web/WebToolsFlow.h"
 
 #include <cstring>
@@ -127,6 +128,7 @@ namespace Shalltear {
 		Shalltear::EditorIcons::Shutdown();
 		Shalltear::AndroidToolsFlow::Shutdown();
 		Shalltear::WebToolsFlow::Shutdown();
+		Shalltear::WebRun::Shutdown();
 		Shalltear::AndroidKeyFlow::Shutdown();
 		Shalltear::AndroidRun::Shutdown();
 		Shalltear::ComponentMenu::Shutdown();

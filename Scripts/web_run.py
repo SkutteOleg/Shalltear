@@ -335,6 +335,7 @@ SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
 ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once", defaults=(True, None, None))
+LOG_LEVELS = ("trace", "debug", "info", "warn", "error", "fatal")
 SESSION_TAG = b'<script src="/test/session.js"></script>'
 
 
@@ -342,6 +343,12 @@ class Sink:
 
 	def __init__(self):
 		self.events = queue.Queue()
+
+
+# page log lines: "<level> <text>", plain from suite page + loader
+def without_level(line):
+	word, _, rest = line.partition(" ")
+	return rest if word in LOG_LEVELS and rest else line
 
 
 def serve(root, sink, port=0, files=None, session=None, options=ServerOptions()):
@@ -508,7 +515,7 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 				(Path(files) / name).write_bytes(data)
 				sink.events.put(("lines", f"[web_run] wrote {Path(files) / name} ({len(data)} B)"))
 			elif self.path == "/log":
-				sink.events.put(("lines", body))
+				sink.events.put(("lines", "\n".join(without_level(line) for line in body.split("\n"))))
 			elif self.path == "/exit":
 				try:
 					sink.events.put(("exit", int(body.strip())))

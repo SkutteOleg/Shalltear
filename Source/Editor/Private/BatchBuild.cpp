@@ -217,7 +217,7 @@ namespace Shalltear {
 				return runner->RunToEnd(projectPath, it->profile, it->outputPath, options.runSerial, options.frames);
 			}
 		}
-		SLT_LOG_FATAL("Build", "--run is for device targets (Android). Start a desktop build's player from its output folder.");
+		SLT_LOG_FATAL("Build", "--run is for device targets (Android/Web). Start a desktop build's player from its output folder.");
 		return 2;
 	}
 

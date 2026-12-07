@@ -113,12 +113,15 @@ namespace Shalltear {
 			SLT_REFLECT_VALUE(WebPreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
 			SLT_REFLECT_FIELD(toolsFolder)
+			SLT_REFLECT_FIELD(device)
 			SLT_END_REFLECT()
 
 			str toolsFolder;
+			str device;
 		};
 
 		static WebPreferences ReadWebPreferences();
+		static void WriteWebPreferences(const WebPreferences& preferences);
 
 		struct PlayPreferences {
 			SLT_REFLECT_VALUE(PlayPreferences)

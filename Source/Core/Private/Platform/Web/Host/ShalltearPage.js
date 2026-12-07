@@ -67,7 +67,8 @@ if (ENVIRONMENT_IS_WEB) {
 		const COMMON_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 360, 480, 500];
 		const BACKLOG_RETRY_MS = 10;
 		const LOG_BATCH_MS = 50;
-		const LOG_BATCH_LINES = 256;
+		const LOG_BATCH_LINES = 100;
+		const LOG_LEVELS = ["trace", "debug", "info", "warn", "error", "fatal"];
 		const USER_DATA = "/user";
 
 		const query = new URLSearchParams(location.search);
@@ -878,8 +879,13 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
-		function report(text) {
-			lines.push(String(text));
+		function report(text, level) {
+			let line = String(text);
+			if (line.charCodeAt(0) === 1) {
+				level = Number(line[1]);
+				line = line.slice(2);
+			}
+			lines.push(`${LOG_LEVELS[level] ?? "info"} ${line}`);
 			if (lines.length >= LOG_BATCH_LINES) {
 				flushLines();
 			} else {
@@ -943,8 +949,8 @@ if (ENVIRONMENT_IS_WEB) {
 		}
 		if (query.get("log") === "1" && !Module["print"] && !Module["printErr"]) {
 			forwarding = true;
-			Module["print"] = report;
-			Module["printErr"] = report;
+			Module["print"] = (text) => report(text, 2);
+			Module["printErr"] = (text) => report(text, 4);
 		}
 		const pageAbort = Module["onAbort"];
 		Module["onAbort"] = (what) => {

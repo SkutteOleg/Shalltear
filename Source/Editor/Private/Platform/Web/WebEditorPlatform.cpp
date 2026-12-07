@@ -64,6 +64,27 @@ namespace Shalltear::EditorPlatform {
 		return false;
 	}
 
+	bool ListenLocal(u16, i64&, u16&, str& outError) {
+		outError = "this platform's editor serves no pages";
+		return false;
+	}
+
+	bool AcceptLocal(i64, i64&, u32) {
+		return false;
+	}
+
+	SocketRead ReceiveLocal(i64, char*, u32, u32, u32& outCount) {
+		outCount = 0;
+		return SocketRead::Closed;
+	}
+
+	bool SendLocal(i64, std::string_view) {
+		return false;
+	}
+
+	void CloseLocal(i64) {
+	}
+
 	std::string_view GetSharedLibrarySuffix() {
 		return ".wasm";
 	}

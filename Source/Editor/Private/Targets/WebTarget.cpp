@@ -10,6 +10,7 @@
 #include "BuildIssueActions.h"
 #include "Platform/EditorPlatform.h"
 #include "Web/WebPage.h"
+#include "Web/WebRun.h"
 #include "Web/WebSteps.h"
 #include "Web/WebToolchain.h"
 #include "Web/WebToolsFlow.h"
@@ -153,6 +154,10 @@ namespace Shalltear {
 		}
 		return std::format("{} {} {} --log {}", QuoteCommandArgument(python), QuoteCommandArgument(checkout + "/Scripts/web_run.py"),
 						   QuoteCommandArgument(context.stagingDir), QuoteCommandArgument(context.intermediateDir + "/web.log"));
+	}
+
+	const IBuildDeviceRunner* WebTarget::GetDeviceRunner() const {
+		return &WebRun::GetDeviceRunner();
 	}
 
 	void WebTarget::RegisterSteps() {

@@ -61,7 +61,19 @@ namespace Shalltear::EditorPlatform {
 	// system directory's copy (a shell's PATH may have another)
 	SHALLTEAR_EDITOR_API str FindSystemTool(std::string_view name);
 	// false with no listener on 127.0.0.1:port, reply read until timeoutMs
-	bool ProbeLocalPort(u16 port, std::string_view request, str& reply, u32 timeoutMs);
+	SHALLTEAR_EDITOR_API bool ProbeLocalPort(u16 port, std::string_view request, str& reply, u32 timeoutMs);
+
+	enum class SocketRead : u8 {
+		Data,
+		Timeout,
+		Closed
+	};
+
+	bool ListenLocal(u16 port, i64& outListener, u16& outPort, str& outError);
+	bool AcceptLocal(i64 listener, i64& outClient, u32 timeoutMs);
+	SocketRead ReceiveLocal(i64 socket, char* buffer, u32 capacity, u32 timeoutMs, u32& outCount);
+	bool SendLocal(i64 socket, std::string_view bytes);
+	void CloseLocal(i64 socket);
 	std::string_view GetSharedLibrarySuffix();
 	char GetSearchPathSeparator();
 	bool FileNamesFoldCase();

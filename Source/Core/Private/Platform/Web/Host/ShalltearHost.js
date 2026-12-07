@@ -33,7 +33,8 @@ addToLibrary({
 		const line = UTF8ToString(text, length);
 		console[level >= 4 ? "error" : level === 3 ? "warn" : level === 2 ? "info" : "debug"](line);
 		if (Module["print"]) {
-			(level >= 3 ? err : out)(line);
+			// \u0001 + level, read back by ShalltearPage's log forwarding
+			(level >= 3 ? err : out)(`\u0001${level}${line}`);
 		}
 	},
 

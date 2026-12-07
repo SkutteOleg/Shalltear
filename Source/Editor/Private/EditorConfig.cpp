@@ -221,6 +221,15 @@ namespace Shalltear {
 		return live ? *live : WebPreferences{};
 	}
 
+	void EditorConfig::WriteWebPreferences(const WebPreferences& preferences) {
+		WebPreferences* live = WebCategory();
+		if (!live) {
+			return;
+		}
+		*live = preferences;
+		Settings::Save();
+	}
+
 	EditorConfig::PlayPreferences EditorConfig::ReadPlayPreferences() {
 		const PlayPreferences* live = PlayCategory();
 		return live ? *live : PlayPreferences{};

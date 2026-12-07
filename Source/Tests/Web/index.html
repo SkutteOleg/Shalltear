@@ -31,11 +31,12 @@
 	}
 
 	function line(text) {
-		printed.push(String(text));
+		const clean = String(text).charCodeAt(0) === 1 ? String(text).slice(2) : String(text);
+		printed.push(clean);
 		if (printed.length > 256) {
 			printed.shift();
 		}
-		pending.push(String(text));
+		pending.push(clean);
 		if (pending.length >= 256) {
 			flush();
 		} else if (!timer) {

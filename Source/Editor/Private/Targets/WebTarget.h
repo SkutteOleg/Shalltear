@@ -25,6 +25,7 @@ namespace Shalltear {
 		void Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override;
 		void ConfigurePipeline(BuildContext& context) const override;
 		str GetLaunchCommand(const BuildContext& context) const override;
+		const IBuildDeviceRunner* GetDeviceRunner() const override;
 
 		static void RegisterSteps();
 		static void RegisterIssueActions();
