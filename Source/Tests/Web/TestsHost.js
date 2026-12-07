@@ -72,6 +72,12 @@ addToLibrary({
 		}
 	},
 
+	ShalltearTestsWrittenBack__proxy: "sync",
+	ShalltearTestsWrittenBack: () => Module["shalltearPage"].writtenBack(),
+
+	ShalltearTestsReloaded__proxy: "sync",
+	ShalltearTestsReloaded: () => (new URLSearchParams(location.search).get("reload") === "1" ? 1 : 0),
+
 	ShalltearTestsPagePrinted__proxy: "sync",
 	ShalltearTestsPagePrinted__deps: ["$UTF8ToString"],
 	ShalltearTestsPagePrinted: (text) => (Module["printed"] ?? []).includes(UTF8ToString(text)) ? 1 : 0,

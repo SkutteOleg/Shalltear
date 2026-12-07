@@ -19,6 +19,7 @@ if (ENVIRONMENT_IS_WEB) {
 		const BACKLOG_RETRY_MS = 10;
 		const LOG_BATCH_MS = 50;
 		const LOG_BATCH_LINES = 256;
+		const USER_DATA = "/user";
 
 		const query = new URLSearchParams(location.search);
 		const backlog = [];
@@ -31,6 +32,9 @@ if (ENVIRONMENT_IS_WEB) {
 		let stopped = false;
 		let visible = true;
 		let focused = false;
+		let userData = null;
+		let persistAsked = false;
+		let writtenBack = 0;
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -104,10 +108,50 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
+		function mountUserData() {
+			FS.mkdir(USER_DATA);
+			userData = FS.mount(IDBFS, { autoPersist: true }, USER_DATA).mount;
+			// stamped 1 ms older when modified this ms (IDBFS diff by ms)
+			const loadLocalEntry = IDBFS.loadLocalEntry;
+			IDBFS.loadLocalEntry = (path, callback) => loadLocalEntry(path, (error, entry) => {
+				if (entry && entry.timestamp.getTime() >= Date.now()) {
+					entry.timestamp = new Date(Date.now() - 1);
+				}
+				callback(error, entry);
+			});
+			IDBFS.onAutoPersistStateChanged = (active) => {
+				if (active && !persistAsked) {
+					persistAsked = true;
+					navigator.storage?.persist?.().catch(() => {});
+				}
+				writtenBack += active ? 0 : 1;
+			};
+			addRunDependency("shalltear-user-data");
+			FS.syncfs(true, (error) => {
+				if (error) {
+					console.warn(`saved data couldn't be read: ${error}`);
+				}
+				removeRunDependency("shalltear-user-data");
+			});
+		}
+
+		function writeBackUserData() {
+			if (userData) {
+				IDBFS.queuePersist(userData);
+			}
+		}
+
 		function listen() {
-			document.addEventListener("visibilitychange", (event) =>
-				setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE, event));
-			window.addEventListener("pagehide", (event) => setVisible(false, CAUSE_PAGE_TRANSITION, event));
+			document.addEventListener("visibilitychange", (event) => {
+				setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE, event);
+				if (document.visibilityState !== "visible") {
+					writeBackUserData();
+				}
+			});
+			window.addEventListener("pagehide", (event) => {
+				setVisible(false, CAUSE_PAGE_TRANSITION, event);
+				writeBackUserData();
+			});
 			window.addEventListener("pageshow", (event) => {
 				if (event.persisted) {
 					setVisible(document.visibilityState === "visible", CAUSE_PAGE_TRANSITION, event);
@@ -237,11 +281,12 @@ if (ENVIRONMENT_IS_WEB) {
 				failed(event.error?.message ?? event.message);
 			}
 		});
+		Module["preRun"] = [].concat(Module["preRun"] ?? [], mountUserData);
 		const pageInitialized = Module["onRuntimeInitialized"];
 		Module["onRuntimeInitialized"] = () => {
 			attach();
 			pageInitialized?.();
 		};
-		Module["shalltearPage"] = { post, check, ended, failed, pending: () => backlog.length };
+		Module["shalltearPage"] = { post, check, ended, failed, pending: () => backlog.length, writtenBack: () => writtenBack };
 	})();
 }

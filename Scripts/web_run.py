@@ -159,9 +159,11 @@ def pack_data(folder, checkout=ROOT_DIR, say=print, web_dir=WEB_DIR, versions_pa
 	return True
 
 
-# log=1: player's log lines + exit code posted back here
-def page_url(port, page, arguments):
+# log=1: player's log + exit code posted, reload=1: 2nd run, same profile
+def page_url(port, page, arguments, reloaded=False):
 	query = {"log": "1", "args": " ".join(arguments)} if arguments else {"log": "1"}
+	if reloaded:
+		query["reload"] = "1"
 	return f"http://127.0.0.1:{port}/{page}?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
 
 
@@ -380,7 +382,7 @@ class PageRunner:
 		self.port = server.server_address[1]
 		profile = keep_profile or self.new_profile()
 		self.profile = profile
-		url = page_url(server.server_address[1], self.page, arguments)
+		url = page_url(server.server_address[1], self.page, arguments, reloaded)
 		reader, self.lines = run_suite.Reader(), []
 		code, killed, aborted = None, None, None
 		started = last_output = time.monotonic()
@@ -494,7 +496,13 @@ def main(argv=None):
 	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed)
 	started = time.monotonic()
 
-	if not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):
+	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):
+		if (folder / SUITE_SCRIPT).is_file():
+			try:
+				pack_data(folder)
+			except RunError as error:
+				print(error)
+				return 1
 		arguments = [part for part in args.args.split(" ") if part]
 		code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=runner.new_profile() if args.reload else None)
 		results = [code if killed is None else None]

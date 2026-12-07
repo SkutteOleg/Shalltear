@@ -213,6 +213,8 @@ class PageTest(unittest.TestCase):
 		self.assertEqual(code, 0)
 		first, second = stand_in.visits()
 		self.assertEqual(first["profile"], second["profile"])
+		self.assertNotIn("reload=1", first["url"])
+		self.assertIn("reload=1", second["url"])
 		self.assertEqual(first["url"].split("/")[2], second["url"].split("/")[2])
 		self.assertIn(b"visits 2", stand_in.log.read_bytes())
 

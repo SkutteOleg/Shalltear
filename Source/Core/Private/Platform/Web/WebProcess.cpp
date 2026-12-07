@@ -18,7 +18,7 @@ namespace Shalltear::Platform {
 		constexpr u32 JOB_WORKER_LIMIT = 8;
 
 		str& UserDataDirectory() {
-			static str directory;
+			static str directory = "/user";
 			return directory;
 		}
 

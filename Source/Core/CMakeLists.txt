@@ -28,7 +28,7 @@ elseif(EMSCRIPTEN)
     target_link_options(ShalltearCore INTERFACE "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$GL")
     set(sltHostLibrary ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/Host/ShalltearHost.js)
     set(sltHostPage ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/Host/ShalltearPage.js)
-    target_link_options(ShalltearCore INTERFACE
+    target_link_options(ShalltearCore INTERFACE -lidbfs.js
         $<BUILD_INTERFACE:--js-library=${sltHostLibrary}> $<BUILD_INTERFACE:--pre-js=${sltHostPage}>)
     set_property(TARGET ShalltearCore APPEND PROPERTY INTERFACE_LINK_DEPENDS
         $<BUILD_INTERFACE:${sltHostLibrary}> $<BUILD_INTERFACE:${sltHostPage}>)
