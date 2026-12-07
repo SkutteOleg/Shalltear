@@ -416,6 +416,29 @@ public unsafe partial class BuildContext {
 		}
 	}
 
+	public string DefaultCompressionMethod {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildContextGetDefaultCompressionMethod(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.DefaultCompressionMethod");
+			}
+			return SlotValues.Text(slots + 1);
+		}
+		set {
+			using UTF8Scratch valueText = new(value, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueText.Text.ptr;
+			slots[2] = (ulong)valueText.Text.length;
+			int status = EditorBindings.table.buildContextSetDefaultCompressionMethod(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildContext.DefaultCompressionMethod");
+			}
+		}
+	}
+
 	public string Configuration {
 		get {
 			ulong* slots = stackalloc ulong[3];

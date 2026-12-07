@@ -1097,6 +1097,7 @@ TEST_F(CSharpReloadTest, BuildContextCompilerChoiceCrosses) {
 	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
 	str message;
 	EXPECT_EQ(Run("EditorProbe.BuildContextTakesToolchainCompiler", message), SLT_OK) << message;
+	EXPECT_EQ(Run("EditorProbe.BuildContextTakesDefaultCompression", message), SLT_OK) << message;
 }
 
 TEST_F(CSharpReloadTest, PanelTypesEndAtUnload) {

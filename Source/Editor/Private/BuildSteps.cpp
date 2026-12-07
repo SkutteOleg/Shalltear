@@ -563,7 +563,8 @@ namespace Shalltear {
 
 			CookOps::PakWriteDesc desc;
 			desc.shipDebugNames = !ResolvedBool(context, "stripDebugNames");
-			desc.compression = ResolveCompression(ResolvedString(context, "compressionMethod"));
+			const str method = ResolvedString(context, "compressionMethod");
+			desc.compression = ResolveCompression(method.empty() || StringUtil::ToLower(method) == "default" ? context.defaultCompressionMethod : method);
 			desc.shaderTarget = context.target ? context.target->GetShaderTarget() : ShaderTarget::Spirv;
 
 			if (context.bootManifest.empty()) {

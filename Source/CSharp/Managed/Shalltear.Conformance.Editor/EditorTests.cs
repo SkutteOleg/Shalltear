@@ -26,6 +26,14 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void BuildContextTakesDefaultCompression() {
+		BuildContext context = new();
+		Check.Equal("", context.DefaultCompressionMethod);
+		context.DefaultCompressionMethod = "LZ4HC";
+		Check.Equal("LZ4HC", context.DefaultCompressionMethod);
+	}
+
+	[ConformanceTest]
 	internal static void BuildTargetAsksForTextureFamilies() {
 		using BuildTargetProxy target = new();
 		using ResolvedProfile profile = new();

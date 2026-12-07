@@ -245,6 +245,20 @@
 			"csharp": { "member": "UseEditorCompiler", "kind": "setter" }
 		},
 		{
+			"id": "GetDefaultCompressionMethod",
+			"cpp": "self->defaultCompressionMethod",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "DefaultCompressionMethod", "kind": "getter" }
+		},
+		{
+			"id": "SetDefaultCompressionMethod",
+			"cpp": "self->defaultCompressionMethod = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "DefaultCompressionMethod", "kind": "setter" }
+		},
+		{
 			"id": "GetConfiguration",
 			"cpp": "self->configuration",
 			"returns": "string",

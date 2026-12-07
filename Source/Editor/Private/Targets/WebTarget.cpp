@@ -136,6 +136,7 @@ namespace Shalltear {
 		context.entrySource = "PlayerMain.cpp";
 		context.windowedSubsystem = true;
 		context.useEditorCompiler = false;
+		context.defaultCompressionMethod = "LZ4HC";
 		context.defines.push_back("SLT_PLAYER");
 		const WebToolchain::Discovery tools = WebToolchain::DiscoverTools();
 		if (tools.IsComplete()) {

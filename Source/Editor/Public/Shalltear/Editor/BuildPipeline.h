@@ -81,6 +81,8 @@ namespace Shalltear {
 
 		bool useEditorCompiler = true;
 
+		str defaultCompressionMethod;
+
 		str configuration;
 
 		u32 buildNumber = 0;

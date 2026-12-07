@@ -168,8 +168,10 @@ TEST_F(WebTargetTest, ConfigureLeavesTheCompilerToTheToolchain) {
 	context.stagingDir = (root / "Builds" / "Page").generic_string();
 	context.intermediateDir = (root / "Library" / "Page").generic_string();
 	EXPECT_TRUE(context.useEditorCompiler);
+	EXPECT_TRUE(context.defaultCompressionMethod.empty());
 	target->ConfigurePipeline(context);
 	EXPECT_FALSE(context.useEditorCompiler);
+	EXPECT_EQ(context.defaultCompressionMethod, "LZ4HC");
 	EXPECT_EQ(context.entrySource, "PlayerMain.cpp");
 	ASSERT_EQ(context.defines.size(), 1u);
 	EXPECT_EQ(context.defines[0], "SLT_PLAYER");

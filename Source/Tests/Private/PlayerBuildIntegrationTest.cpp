@@ -2529,6 +2529,8 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 	EXPECT_NE(build.rebuildLog.find("older build(s) kept in Build"), str::npos) << build.rebuildLog;
+	const str report = ReadAllBytes(BuildPipeline::GetCookReportPath(build.project.generic_string(), "Page"));
+	EXPECT_NE(report.find("\"compression\": 2"), str::npos) << report;
 }
 
 TEST_F(PlayerBuildIntegrationTest, ShippingFolderHasNoSymbols) {
