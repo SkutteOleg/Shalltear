@@ -64,8 +64,8 @@ INSTALLED = {
 	"firefox": [Path(r"C:\Program Files\Mozilla Firefox\firefox.exe"), Path("/usr/bin/firefox")],
 }
 CHROMIUM_FLAGS = ["--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
-				  "--disable-component-update", "--disable-sync", "--mute-audio", "--disable-renderer-backgrounding",
-				  "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"]
+				  "--disable-component-update", "--disable-sync", "--mute-audio", "--autoplay-policy=no-user-gesture-required",
+				  "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"]
 CHROMIUM_FEATURES_OFF = ("CalculateNativeWinOcclusion",)
 # network service sandbox crashed on a separate desktop
 DESKTOP_FEATURES_OFF = ("NetworkServiceSandbox",)

@@ -19,6 +19,14 @@ addToLibrary({
 	ShalltearTestsRepostSize__proxy: "sync",
 	ShalltearTestsRepostSize: () => Module["shalltearPage"].postSize(),
 
+	ShalltearTestsAudioState__proxy: "sync",
+	ShalltearTestsAudioState: () => ["suspended", "running", "closed"].indexOf(Module["shalltearPage"].audioContext()?.state) + 1,
+
+	ShalltearTestsAudioSuspend__proxy: "sync",
+	ShalltearTestsAudioSuspend: () => {
+		Module["shalltearPage"].audioContext()?.suspend();
+	},
+
 	ShalltearTestsRepostFocus__proxy: "sync",
 	ShalltearTestsRepostFocus: () => Module["shalltearPage"].postFocus(),
 

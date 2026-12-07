@@ -103,6 +103,8 @@ if (ENVIRONMENT_IS_WEB) {
 		let textCount = 0;
 		let composingFrom = -1;
 		const keysDown = new Set();
+		let audioContext = null;
+		let audioWanted = false;
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -286,6 +288,24 @@ if (ENVIRONMENT_IS_WEB) {
 		function performPending() {
 			for (const waiting of [...pending.values()]) {
 				perform(waiting);
+			}
+			resumeAudio();
+		}
+
+		// audio context allowed to start only inside a user's action
+		function resumeAudio() {
+			if (audioContext && audioWanted && audioContext.state !== "closed") {
+				audioContext.resume().catch(() => {});
+			}
+		}
+
+		function setAudio(context, wanted) {
+			audioContext = context;
+			audioWanted = wanted;
+			if (wanted) {
+				resumeAudio();
+			} else if (context.state !== "closed") {
+				context.suspend().catch(() => {});
 			}
 		}
 
@@ -789,6 +809,8 @@ if (ENVIRONMENT_IS_WEB) {
 			document.addEventListener("pointerlockerror", () => lockWanted && refuse({ kind: LOCK_POINTER, text: "" }));
 			window.addEventListener("keydown", performPending, true);
 			window.addEventListener("pointerdown", performPending, true);
+			window.addEventListener("pointerup", resumeAudio, true);
+			window.addEventListener("touchend", resumeAudio, true);
 			window.addEventListener("keydown", onKey, true);
 			window.addEventListener("keyup", onKey, true);
 			document.addEventListener("paste", (event) => {
@@ -945,6 +967,7 @@ if (ENVIRONMENT_IS_WEB) {
 			postSize: () => canvas && postSize(null, true), measureRefresh,
 			postFocus: () => post({ kind: KIND_FOCUS, values: [focused ? 1 : 0] }),
 			request, setCursor, pastedText, readClipboard, keepAwake, hasAPI, vibrate, sensors, beginText, setTextState, endText,
+			setAudio, audioContext: () => audioContext,
 		};
 	})();
 }

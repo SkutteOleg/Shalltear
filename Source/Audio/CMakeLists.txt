@@ -31,6 +31,9 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
 elseif(EMSCRIPTEN)
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_CUSTOM)
+	set(sltAudioHost ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/WebAudioHost.js)
+	target_link_options(Audio INTERFACE -sAUDIO_WORKLET -sWASM_WORKERS $<BUILD_INTERFACE:--js-library=${sltAudioHost}>)
+	set_property(TARGET Audio APPEND PROPERTY INTERFACE_LINK_DEPENDS $<BUILD_INTERFACE:${sltAudioHost}>)
 endif()
 target_compile_definitions(Audio PRIVATE
 	MA_ENABLE_ONLY_SPECIFIC_BACKENDS
