@@ -1,5 +1,6 @@
 #include "Platform/Android/AndroidInput.h"
 
+#include "Input/GamepadFilters.h"
 #include "Input/InputInternal.h"
 
 #include <algorithm>
@@ -10,10 +11,6 @@ namespace Shalltear::Android {
 
 	namespace {
 
-		// must match WindowsGamepads.cpp
-		constexpr f32 LEFT_STICK_DEADZONE = 7849.0f / 32767.0f;
-		constexpr f32 RIGHT_STICK_DEADZONE = 8689.0f / 32767.0f;
-		constexpr f32 TRIGGER_THRESHOLD = 30.0f / 255.0f;
 		constexpr f32 HAT_THRESHOLD = 0.5f;
 
 		struct Pad {
@@ -58,24 +55,6 @@ namespace Shalltear::Android {
 			InputInternal::PushEvent(event);
 		}
 
-		void ApplyStickDeadzone(f32 rawX, f32 rawY, f32 deadzone, f32& outX, f32& outY) {
-			const f32 magnitude = std::sqrt(rawX * rawX + rawY * rawY);
-			if (magnitude <= deadzone) {
-				outX = 0.0f;
-				outY = 0.0f;
-				return;
-			}
-			const f32 clamped = magnitude > 1.0f ? 1.0f : magnitude;
-			const f32 normalized = (clamped - deadzone) / (1.0f - deadzone);
-			outX = (rawX / magnitude) * normalized;
-			outY = (rawY / magnitude) * normalized;
-		}
-
-		f32 ApplyTriggerThreshold(f32 raw) {
-			raw = std::clamp(raw, 0.0f, 1.0f);
-			return raw <= TRIGGER_THRESHOLD ? 0.0f : (raw - TRIGGER_THRESHOLD) / (1.0f - TRIGGER_THRESHOLD);
-		}
-
 		f32 Axis(const Pad& pad, PadAxis axis) {
 			return pad.axes[static_cast<size_t>(axis)];
 		}
@@ -91,14 +70,14 @@ namespace Shalltear::Android {
 
 			f32* axes = out.axes;
 			// Android +y is down
-			ApplyStickDeadzone(Axis(pad, PadAxis::LeftX), -Axis(pad, PadAxis::LeftY), LEFT_STICK_DEADZONE,
-							   axes[static_cast<size_t>(GamepadAxis::LeftX)], axes[static_cast<size_t>(GamepadAxis::LeftY)]);
-			ApplyStickDeadzone(Axis(pad, PadAxis::RightX), -Axis(pad, PadAxis::RightY), RIGHT_STICK_DEADZONE,
-							   axes[static_cast<size_t>(GamepadAxis::RightX)], axes[static_cast<size_t>(GamepadAxis::RightY)]);
+			InputInternal::ApplyStickDeadzone(Axis(pad, PadAxis::LeftX), -Axis(pad, PadAxis::LeftY), InputInternal::LEFT_STICK_DEADZONE,
+											  axes[static_cast<size_t>(GamepadAxis::LeftX)], axes[static_cast<size_t>(GamepadAxis::LeftY)]);
+			InputInternal::ApplyStickDeadzone(Axis(pad, PadAxis::RightX), -Axis(pad, PadAxis::RightY), InputInternal::RIGHT_STICK_DEADZONE,
+											  axes[static_cast<size_t>(GamepadAxis::RightX)], axes[static_cast<size_t>(GamepadAxis::RightY)]);
 			const f32 left = std::max(Axis(pad, PadAxis::LeftTrigger), pad.digitalTriggers[0] ? 1.0f : 0.0f);
 			const f32 right = std::max(Axis(pad, PadAxis::RightTrigger), pad.digitalTriggers[1] ? 1.0f : 0.0f);
-			axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] = ApplyTriggerThreshold(left);
-			axes[static_cast<size_t>(GamepadAxis::RightTrigger)] = ApplyTriggerThreshold(right);
+			axes[static_cast<size_t>(GamepadAxis::LeftTrigger)] = InputInternal::ApplyTriggerThreshold(left);
+			axes[static_cast<size_t>(GamepadAxis::RightTrigger)] = InputInternal::ApplyTriggerThreshold(right);
 		}
 
 	} // anonymous namespace

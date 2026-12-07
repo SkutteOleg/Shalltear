@@ -1,3 +1,4 @@
+#include "Input/GamepadFilters.h"
 #include "Input/InputInternal.h"
 
 #include "Shalltear/Core/Time.h"
@@ -19,11 +20,6 @@ namespace Shalltear::InputInternal {
 	namespace {
 
 		constexpr const char* DEVICE_DIRECTORY = "/dev/input";
-
-		// must match WindowsGamepads.cpp
-		constexpr f32 LEFT_STICK_DEADZONE = 7849.0f / 32767.0f;
-		constexpr f32 RIGHT_STICK_DEADZONE = 8689.0f / 32767.0f;
-		constexpr f32 TRIGGER_THRESHOLD = 30.0f / 255.0f;
 
 		constexpr u16 VENDOR_SONY = 0x054c;
 		constexpr u16 VENDOR_NINTENDO = 0x057e;
@@ -92,23 +88,6 @@ namespace Shalltear::InputInternal {
 			}
 			const f32 span = static_cast<f32>(range.maximum - range.minimum);
 			return std::fmin(1.0f, std::fmax(0.0f, static_cast<f32>(value - range.minimum) / span));
-		}
-
-		void ApplyStickDeadzone(f32 rawX, f32 rawY, f32 deadzone, f32& outX, f32& outY) {
-			const f32 magnitude = std::sqrt(rawX * rawX + rawY * rawY);
-			if (magnitude <= deadzone) {
-				outX = 0.0f;
-				outY = 0.0f;
-				return;
-			}
-			const f32 clamped = magnitude > 1.0f ? 1.0f : magnitude;
-			const f32 normalized = (clamped - deadzone) / (1.0f - deadzone);
-			outX = (rawX / magnitude) * normalized;
-			outY = (rawY / magnitude) * normalized;
-		}
-
-		f32 ApplyTriggerThreshold(f32 raw) {
-			return raw <= TRIGGER_THRESHOLD ? 0.0f : (raw - TRIGGER_THRESHOLD) / (1.0f - TRIGGER_THRESHOLD);
 		}
 
 		void PushConnectionEvent(u8 index, bool connected) {
