@@ -1,5 +1,6 @@
 #include "Graphics/Vulkan/VulkanInternal.h"
 
+#include "Graphics/RHIBackend.h"
 #include "Graphics/Vulkan/VulkanPlatform.h"
 
 #include "Shalltear/Core/Memory.h"
@@ -1701,6 +1702,10 @@ namespace Shalltear::RHI {
 		allocation.offset = offset;
 		allocation.cpu = block.mapped + offset;
 		return allocation;
+	}
+
+	ShaderTarget GetDeviceShaderTarget() {
+		return ShaderTarget::Spirv;
 	}
 
 } // namespace Shalltear::RHI

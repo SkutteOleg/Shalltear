@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "GraphicsFixtures.h"
+#include "TestPlatform.h"
 #include "ZoneProbe.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -457,6 +458,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(RenderGraphFrameFixture, UnreadSkinningCulled) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 #if defined(SHALLTEAR_CONFIG_RELEASE)
 	GTEST_SKIP() << "zones compiled out in Release";
 #else
@@ -495,6 +499,9 @@ TEST_F(RenderGraphFrameFixture, UnreadSkinningCulled) {
 }
 
 TEST_F(RenderGraphFrameFixture, SkinningPassRunsWhenViewReadsIt) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 #if defined(SHALLTEAR_CONFIG_RELEASE)
 	GTEST_SKIP() << "zones compiled out in Release";
 #else
@@ -570,6 +577,9 @@ TEST_F(RenderGraphFrameFixture, WorldViewDoesNotDeformIsolatedPartition) {
 }
 
 TEST_F(RenderGraphFrameFixture, FramesPassZonesFitProfilersSiteTable) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 #if defined(SHALLTEAR_CONFIG_RELEASE)
 	GTEST_SKIP() << "zones compiled out in Release";
 #else
@@ -691,6 +701,9 @@ TEST_F(RenderGraphFrameFixture, UnchangedFrameAsksPoolForNothingNew) {
 }
 
 TEST_F(RenderGraphFrameFixture, UnsubmittedViewReleasesChain) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

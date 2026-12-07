@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Graphics/Camera.h"
@@ -99,6 +101,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(CameraPassRowFixture, CameraRowSurvivesLaterPass) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -155,6 +160,9 @@ TEST_F(CameraPassRowFixture, CameraRowSurvivesLaterPass) {
 }
 
 TEST_F(CameraPassRowFixture, FrameLevelPointOnCameraRefused) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -210,6 +218,9 @@ TEST_F(CameraPassRowFixture, FrameLevelPointOnCameraRefused) {
 }
 
 TEST_F(CameraPassRowFixture, CullingMaskDropsUnnamedLayers) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -262,6 +273,9 @@ TEST_F(CameraPassRowFixture, CullingMaskDropsUnnamedLayers) {
 }
 
 TEST_F(CameraPassRowFixture, ColorRowReadsSkinnedScene) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -331,6 +345,9 @@ TEST_F(CameraPassRowFixture, ColorRowReadsSkinnedScene) {
 }
 
 TEST_F(CameraPassRowFixture, ColorRowReadsEarlierColorRow) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

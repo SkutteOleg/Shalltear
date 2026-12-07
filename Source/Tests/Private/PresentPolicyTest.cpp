@@ -271,6 +271,9 @@ namespace {
 } // namespace
 
 TEST_F(PresentSyncFixture, VSyncHintAppliesNextFrame) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -294,6 +297,9 @@ TEST_F(PresentSyncFixture, VSyncHintAppliesNextFrame) {
 }
 
 TEST_F(PresentSyncFixture, ProjectVSyncSkipsWindowsWithoutGame) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -314,6 +320,9 @@ TEST_F(PresentSyncFixture, ProjectVSyncSkipsWindowsWithoutGame) {
 }
 
 TEST_F(PresentSyncFixture, ProjectVSyncDrivesGameWindow) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -338,6 +347,9 @@ TEST_F(PresentSyncFixture, ProjectVSyncDrivesGameWindow) {
 }
 
 TEST_F(PresentSyncFixture, VSyncFramesHoldDisplayCadence) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -370,6 +382,9 @@ TEST_F(PresentSyncFixture, VSyncFramesHoldDisplayCadence) {
 }
 
 TEST_F(PresentSyncFixture, TwoWindowsShareOneRefresh) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

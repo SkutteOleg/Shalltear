@@ -36,6 +36,7 @@
 #include "Asset/ImportArtifact.h"
 #include "Asset/ImportArtifactStore.h"
 #include "FileAccessRecorder.h"
+#include "Graphics/RHIBackend.h"
 #include "Graphics/ShaderTranslatorsInternal.h"
 #include "Localization/LocalizationInternal.h"
 #include "Module/EngineStateTable.h"
@@ -1250,7 +1251,7 @@ namespace Shalltear {
 
 		namespace {
 			thread_local TextureFamily _importFamily = TextureFamily::Desktop;
-			thread_local ShaderTarget _importShaderTarget = ShaderTarget::Spirv;
+			thread_local ShaderTarget _importShaderTarget = RHI::GetDeviceShaderTarget();
 		} // anonymous namespace
 
 		TextureFamily GetImportTextureFamily() {

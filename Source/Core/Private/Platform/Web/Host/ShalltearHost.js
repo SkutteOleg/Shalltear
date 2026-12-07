@@ -6,6 +6,20 @@ addToLibrary({
 		return lengthBytesUTF8(thisProgram);
 	},
 
+	$shalltearWorkDone: null,
+	// Chrome's rejection after a lost GPU process, unhandled by emdawnwebgpu
+	ShalltearHostSettleWorkDone__deps: ["$shalltearWorkDone"],
+	ShalltearHostSettleWorkDone: () => {
+		const prototype = globalThis.GPUQueue?.prototype;
+		if (!prototype || shalltearWorkDone) {
+			return;
+		}
+		shalltearWorkDone = prototype.onSubmittedWorkDone;
+		prototype.onSubmittedWorkDone = function () {
+			return shalltearWorkDone.call(this).catch(() => {});
+		};
+	},
+
 	ShalltearHostLanguage__deps: ["$stringToUTF8", "$lengthBytesUTF8"],
 	ShalltearHostLanguage: (buffer, capacity) => {
 		const language = navigator.languages?.[0] ?? navigator.language ?? "";

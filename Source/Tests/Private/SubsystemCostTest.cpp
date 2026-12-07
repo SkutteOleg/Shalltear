@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "ProductLookup.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
@@ -711,6 +712,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(RenderCostFixture, MeshOutsideFrustumCostsNoDrawCall) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -786,6 +790,9 @@ TEST_F(RenderCostFixture, RendererZoneOncePerFrame) {
 }
 
 TEST_F(RenderCostFixture, SixtyUnchangedFramesRetainNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -908,6 +915,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(RenderCostFixture, FrameFreesWhatItAllocates) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -948,6 +958,9 @@ TEST_F(RenderCostFixture, FrameFreesWhatItAllocates) {
 }
 
 TEST_F(RenderCostFixture, DroppedWindowNotRendered) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

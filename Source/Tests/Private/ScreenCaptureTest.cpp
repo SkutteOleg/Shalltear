@@ -203,6 +203,9 @@ TEST_F(ScreenCaptureFixture, CameraCaptureWritesPNGLater) {
 }
 
 TEST_F(ScreenCaptureFixture, ImageUnloadDropsPendingCallback) {
+	if (!TestPlatform::LoadsModules()) {
+		GTEST_SKIP() << "no loadable modules on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -240,6 +243,9 @@ TEST_F(ScreenCaptureFixture, RefusesWhatCannotCapture) {
 #if !defined(SHALLTEAR_SHARED)
 
 TEST_F(ScreenCaptureFixture, WindowCaptureIsFrameAsShown) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

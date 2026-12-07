@@ -344,6 +344,9 @@ TEST_F(UISurfaceFixture, SurfacesRenderSeparately) {
 }
 
 TEST_F(UISurfaceFixture, WindowsUIDoesNotPaintIntoSurface) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

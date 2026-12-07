@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
@@ -90,6 +92,9 @@ namespace {
 			RegisterBuiltInPanels();
 			if (!RenderSystem::IsRenderingAvailable()) {
 				GTEST_SKIP() << "no Vulkan device available";
+			}
+			if (!TestPlatform::HasDisplay()) {
+				GTEST_SKIP() << "no display in this process";
 			}
 
 			WindowDesc desc;

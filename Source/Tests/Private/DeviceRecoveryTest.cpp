@@ -2,6 +2,7 @@
 
 #include "DeviceLossHarness.h"
 #include "ProductLookup.h"
+#include "TestPlatform.h"
 
 #include "Graphics/PresentPolicy.h"
 
@@ -166,6 +167,9 @@ namespace {
 class DeviceRecoverySceneTest : public DeviceRecoveryFixture, public ::testing::WithParamInterface<SkyMode> {};
 
 TEST_P(DeviceRecoverySceneTest, FrameMatchesAfterEachRebuild) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

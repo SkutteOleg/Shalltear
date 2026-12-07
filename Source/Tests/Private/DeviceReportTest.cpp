@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
@@ -58,6 +60,9 @@ TEST(DeviceReportTest, ListsEachRequiredFeature) {
 	if (!headless.device) {
 		GTEST_SKIP() << "no Vulkan ICD available";
 	}
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "a WebGPU device reports other features";
+	}
 	const Vector<str> lines = LinesOf(headless.device->BuildReport());
 	ASSERT_FALSE(lines.empty());
 	EXPECT_EQ(lines[0].rfind("device '", 0), 0u) << lines[0];
@@ -80,6 +85,9 @@ TEST(DeviceReportTest, NamesEachOptionalFeatureAndTableLimit) {
 	if (!headless.device) {
 		GTEST_SKIP() << "no Vulkan ICD available";
 	}
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "a WebGPU device reports other features";
+	}
 	const str report = headless.device->BuildReport();
 	for (const char* name : {"optional textureCompressionBC: ", "optional textureCompressionASTC_LDR: ", "optional fillModeNonSolid: ",
 							 "optional imageCubeArray: ", "optional texture table (runtime arrays updated after bind): ", "limit maxPushConstantsSize: ",
@@ -92,6 +100,9 @@ TEST(DeviceReportTest, ListsThePacingExtensions) {
 	HeadlessDevice headless;
 	if (!headless.device) {
 		GTEST_SKIP() << "no Vulkan ICD available";
+	}
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "a WebGPU device reports other features";
 	}
 	const str report = headless.device->BuildReport();
 	for (const char* name : {"optional desired present times: ", "listed VK_KHR_present_id: ", "listed VK_KHR_present_wait: ",

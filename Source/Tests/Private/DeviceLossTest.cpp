@@ -2,6 +2,7 @@
 
 #include "DeviceLossHarness.h"
 #include "GraphicsFixtures.h"
+#include "TestPlatform.h"
 
 #include "Graphics/DeviceLossPolicy.h"
 
@@ -653,6 +654,9 @@ TEST(DeviceLossTeardownTest, DeviceWithoutDriverTearsDown) {
 }
 
 TEST(DeviceLossSwapChainTest, WindowPresentsAfterRebuild) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	RHI::DeviceDesc deviceDesc;
 	RHI::Device* device = RHI::Device::Create(deviceDesc);
 	if (!device) {

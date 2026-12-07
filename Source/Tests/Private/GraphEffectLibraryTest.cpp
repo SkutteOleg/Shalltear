@@ -4,6 +4,7 @@
 #include "GraphDefinitions.h"
 #include "GraphEffect.h"
 #include "NodeShaderEditOps.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Editor/GraphDocument.h"
 
@@ -1674,6 +1675,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(GraphEffectLibraryFixture, EachShapePlacesParticlesWhereFormulaSays) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	const auto place = [&](std::string_view name, std::string_view settings, std::string_view in) {
 		BlockRun run;
 		const str block = std::format(R"({{"id":10,"def":"Block/PositionShape","settings":{},"in":{}}})", settings, in);
@@ -1823,6 +1827,9 @@ TEST_F(GraphEffectLibraryFixture, OtherSpaceShapeMovesWhole) {
 }
 
 TEST_F(GraphEffectLibraryFixture, EachForceChangesVelocityAsFormulaSays) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	constexpr f32 DELTA = 0.1f;
 	constexpr f32 MASS = 2.0f;
 	const str initialize = R"({"id":10,"def":"Block/SetAttribute","settings":{"Attribute":"velocity"},"in":{"Velocity":{"value":[1,2,3]}}},
@@ -2022,6 +2029,9 @@ TEST_F(GraphEffectLibraryFixture, EachCollisionShapeRespondsAsFormulaSays) {
 }
 
 TEST_F(GraphEffectLibraryFixture, CollisionAttributesAreWrittenAtContact) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	const str nodes = R"({"id":30,"def":"Attribute/GetAttribute","settings":{"Attribute":"collisionEventNormal"}},
 		{"id":31,"def":"Attribute/GetAttribute","settings":{"Attribute":"collisionEventPosition"}},
 		{"id":32,"def":"Attribute/GetAttribute","settings":{"Attribute":"hasCollisionEvent"}},
@@ -2258,6 +2268,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(GraphEffectLibraryFixture, SamplingOperatorsReadTexturesPortsHold) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture image;
 	const u8 rows[] = {255, 0, 0, 255, 0, 255, 0, 255};
 	image.Image(1, 2, rows);
@@ -2295,6 +2308,9 @@ TEST_F(GraphEffectLibraryFixture, SamplingOperatorsReadTexturesPortsHold) {
 }
 
 TEST_F(GraphEffectLibraryFixture, VectorFieldPushesAsFormulaSays) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture signedField;
 	signedField.Volume(2, [](f32, f32, f32) { return std::array<f32, 4>{2.0f, -1.0f, 0.5f, 1.0f}; });
 	LoadableTexture unsignedField;
@@ -2332,6 +2348,9 @@ TEST_F(GraphEffectLibraryFixture, VectorFieldPushesAsFormulaSays) {
 }
 
 TEST_F(GraphEffectLibraryFixture, AttractorPullsToSurface) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture plane;
 	PlanarField(plane);
 	const HeldTexture held[] = {{Guid::FromString(FieldGuid), &plane}};
@@ -2361,6 +2380,9 @@ TEST_F(GraphEffectLibraryFixture, AttractorPullsToSurface) {
 }
 
 TEST_F(GraphEffectLibraryFixture, FieldCollisionMeetsWhereMarchDoes) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture plane;
 	PlanarField(plane);
 	const HeldTexture held[] = {{Guid::FromString(FieldGuid), &plane}};
@@ -2393,6 +2415,9 @@ TEST_F(GraphEffectLibraryFixture, FieldCollisionMeetsWhereMarchDoes) {
 }
 
 TEST_F(GraphEffectLibraryFixture, FieldPlacesOnSurfaceOrVolume) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture sphere;
 	SphereField(sphere, 0.45f);
 	const HeldTexture held[] = {{Guid::FromString(FieldGuid), &sphere}};
@@ -2427,6 +2452,9 @@ TEST_F(GraphEffectLibraryFixture, FieldPlacesOnSurfaceOrVolume) {
 }
 
 TEST_F(GraphEffectLibraryFixture, SdfSampleReadsDistanceAndDirection) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	LoadableTexture plane;
 	PlanarField(plane);
 	const HeldTexture held[] = {{Guid::FromString(FieldGuid), &plane}};

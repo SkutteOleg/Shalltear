@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Graphics.h"
@@ -760,6 +762,9 @@ TEST_F(CameraDepthFixture, PassReadsPreviousFrameDepth) {
 }
 
 TEST_F(CameraDepthFixture, WindowCameraKeepsDepth) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	WindowDesc windowDesc;
 	windowDesc.title = "CameraDepthTest";
 	windowDesc.clientSize = {64, 64};

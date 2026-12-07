@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -176,6 +177,9 @@ TEST_F(UIRenderFixture, R8RegionUploadRoundTrips) {
 }
 
 TEST_F(UIRenderFixture, UIOnlyWindowRendersThroughOverlaySeam) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -229,6 +233,9 @@ TEST_F(UIRenderFixture, UIOnlyWindowRendersThroughOverlaySeam) {
 }
 
 TEST_F(UIRenderFixture, DockedUIRendersLayersAndTabs) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -2572,6 +2579,9 @@ TEST_F(UIRenderFixture, SubPixelRingCoversArea) {
 }
 
 TEST_F(UIRenderLogFixture, DestroyedTextureFallsBack) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

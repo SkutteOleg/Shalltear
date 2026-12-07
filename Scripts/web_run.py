@@ -65,6 +65,7 @@ CHROMIUM_FLAGS = ["--no-first-run", "--no-default-browser-check", "--disable-ext
 				  "--disable-component-update", "--disable-sync", "--mute-audio", "--disable-renderer-backgrounding",
 				  "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
 				  "--disable-features=CalculateNativeWinOcclusion"]
+SOFTWARE_ADAPTER_FLAGS = ["--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-unsafe-webgpu"]
 # animation frames for a window on a desktop nobody sees
 FIREFOX_PREFS = (("widget.windows.window_occlusion_tracking.enabled", "false"), ("browser.shell.checkDefaultBrowser", "false"),
 				 ("datareporting.policy.dataSubmissionEnabled", "false"), ("toolkit.telemetry.reportingpolicy.firstRun", "false"),
@@ -222,11 +223,12 @@ def page_url(port, page, arguments, reloaded=False):
 	return f"http://127.0.0.1:{port}/{page}?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
 
 
-def launch_command(browser, kind, profile, url, headed):
+def launch_command(browser, kind, profile, url, headed, software=False):
 	if kind == "firefox":
 		return browser + ([] if headed else ["-headless"]) + ["-no-remote", "-profile", str(profile), url]
 	if kind == "chromium":
-		return browser + ([] if headed else ["--headless=new"]) + [f"--user-data-dir={profile}"] + CHROMIUM_FLAGS + [url]
+		return (browser + ([] if headed else ["--headless=new"]) + [f"--user-data-dir={profile}"] + CHROMIUM_FLAGS +
+				(SOFTWARE_ADAPTER_FLAGS if software else []) + [url])
 	return browser + [f"--user-data-dir={profile}", url]
 
 
@@ -411,13 +413,14 @@ def end_browser(process, profile):
 
 class PageRunner:
 
-	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS):
+	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False):
 		self.folder = Path(folder)
 		self.page = page
 		self.browser = browser
 		self.kind = kind
 		self.profiles = Path(profiles)
 		self.headed = headed
+		self.software = software
 		self.poll = poll
 		self.counter = itertools.count(1)
 		self.lines = []
@@ -443,7 +446,7 @@ class PageRunner:
 		started = last_output = time.monotonic()
 		prepare_profile(self.kind, profile)
 		try:
-			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed), self.headed,
+			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed, self.software), self.headed,
 									f"ShalltearWeb-{profile.name}")
 		except (OSError, RunError):
 			server.shutdown()
@@ -530,6 +533,8 @@ def main(argv=None):
 	parser.add_argument("--headed", action="store_true",
 						help="give the browser a window (on Windows, on a separate desktop, never on the user's screen)")
 	parser.add_argument("--reload", action="store_true", help="open the page again on the same profile after it ends")
+	parser.add_argument("--software-adapter", action="store_true",
+						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
 						help=f"seconds a test (or a page with no output) may run before the browser is ended (default {DEFAULT_TIMEOUT})")
 	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/web.log)")
@@ -544,11 +549,14 @@ def main(argv=None):
 	except RunError as error:
 		print(error)
 		return 1
+	if args.software_adapter and kind != "chromium":
+		print(f"--software-adapter needs Chrome or Edge (not {Path(browser[0]).name})")
+		return 1
 	testing = (folder.parent if folder.name == "bin" else folder) / "Testing"
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
-	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed)
+	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed, software=args.software_adapter)
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

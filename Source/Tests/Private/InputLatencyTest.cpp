@@ -1692,6 +1692,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(SceneViewLatencyFixture, HoldingVDragsVertexOntoVertex) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1805,6 +1808,9 @@ TEST_F(SceneViewLatencyFixture, SameGestureWithoutVDoesNotSnap) {
 }
 
 TEST_F(SceneViewLatencyFixture, HoldingVMarksTheVertexOnScreen) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1884,6 +1890,9 @@ TEST_F(SceneViewLatencyFixture, HoldingVMarksTheVertexOnScreen) {
 }
 
 TEST_F(SceneViewLatencyFixture, VOutsideViewportMarksNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

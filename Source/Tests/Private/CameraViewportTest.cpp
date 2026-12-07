@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Graphics/CameraViewport.h"
 #include "Graphics/ShadowCascades.h"
 #include "Graphics/GraphicsSettings.h"
@@ -227,6 +229,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(CameraViewportFixture, WindowCameraFitsCascadesToVisibleDepth) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -254,6 +259,9 @@ TEST_F(CameraViewportFixture, WindowCameraFitsCascadesToVisibleDepth) {
 }
 
 TEST_F(CameraViewportFixture, StoppedCameraDepthFitIsDropped) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -290,6 +298,9 @@ TEST_F(CameraViewportFixture, StoppedCameraDepthFitIsDropped) {
 }
 
 TEST_F(CameraViewportFixture, SplitScreenFillsEachHalf) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -298,6 +309,9 @@ TEST_F(CameraViewportFixture, SplitScreenFillsEachHalf) {
 }
 
 TEST_F(CameraViewportFixture, SplitScreenAt4xFillsEachHalf) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(4);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -309,6 +323,9 @@ TEST_F(CameraViewportFixture, SplitScreenAt4xFillsEachHalf) {
 }
 
 TEST_F(CameraViewportFixture, AreaOutsideEveryRectIsBlack) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -330,6 +347,9 @@ TEST_F(CameraViewportFixture, AreaOutsideEveryRectIsBlack) {
 }
 
 TEST_F(CameraViewportFixture, HigherPriorityInsetReplacesItsRect) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -350,6 +370,9 @@ TEST_F(CameraViewportFixture, HigherPriorityInsetReplacesItsRect) {
 }
 
 TEST_F(CameraViewportFixture, PartialRectCostsOneDraw) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -371,6 +394,9 @@ TEST_F(CameraViewportFixture, PartialRectCostsOneDraw) {
 }
 
 TEST_F(CameraViewportFixture, EmptyRectDrawsNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -383,6 +409,9 @@ TEST_F(CameraViewportFixture, EmptyRectDrawsNothing) {
 }
 
 TEST_F(CameraViewportFixture, RectSetsTheAspect) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -547,6 +576,9 @@ TEST_F(CameraViewportFixture, SubmittedCameraDyingClearsTarget) {
 }
 
 TEST_F(CameraViewportFixture, SolidColorReplacesSky) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -568,6 +600,9 @@ TEST_F(CameraViewportFixture, SolidColorReplacesSky) {
 }
 
 TEST_F(CameraViewportFixture, StackedCameraDrawsNoBackground) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
@@ -590,6 +625,9 @@ TEST_F(CameraViewportFixture, StackedCameraDrawsNoBackground) {
 }
 
 TEST_F(CameraViewportFixture, InsetClearsByItsBackgroundType) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	InitializeAt(1);
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";

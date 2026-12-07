@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "ProductLookup.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
@@ -297,6 +298,9 @@ TEST_F(RenderExitCriterionFixture, TangentlessMeshLit) {
 }
 
 TEST_F(RenderExitCriterionFixture, TexturedLitGLTFMeshRendersFromScene) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -391,6 +395,9 @@ TEST_F(RenderExitCriterionFixture, TexturedLitGLTFMeshRendersFromScene) {
 }
 
 TEST_F(RenderExitCriterionFixture, CubePrimitiveShowsNearFaceNotInside) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -489,6 +496,9 @@ TEST_F(RenderExitCriterionFixture, GetCamerasAnswersWorldScenesEnabledCameras) {
 }
 
 TEST_F(RenderExitCriterionFixture, TargetlessCameraUsesPrimary) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -536,6 +546,9 @@ TEST_F(RenderExitCriterionFixture, TargetlessCameraUsesPrimary) {
 }
 
 TEST_F(RenderExitCriterionFixture, RenderSizeLetterboxes) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -588,6 +601,9 @@ TEST_F(RenderExitCriterionFixture, RenderAllWithoutCamerasIsNoOp) {
 }
 
 TEST_F(RenderExitCriterionFixture, IsolatedCameraRendersNoWindow) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

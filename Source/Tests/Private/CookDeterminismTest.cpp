@@ -424,6 +424,9 @@ protected:
 };
 
 TEST_F(CookShaderCacheFixture, WarmCacheSameSpirv) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (_engineAssets.empty()) {
 		GTEST_SKIP() << "EngineAssets not found";
 	}

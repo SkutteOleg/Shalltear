@@ -42,6 +42,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool RendersWithVulkan() {
+		return false;
+	}
+
 	bool HasUserHome() {
 		return false;
 	}

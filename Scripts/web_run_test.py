@@ -265,6 +265,17 @@ class SuiteTest(unittest.TestCase):
 		self.assertIn(b"[  FAILED  ] A.Fails", stand_in.log.read_bytes())
 
 
+class LaunchTest(unittest.TestCase):
+
+	def test_the_software_adapter_reaches_chrome_only(self):
+		chrome = web_run.launch_command(["chrome"], "chromium", "profile", "url", False, software=True)
+		self.assertEqual(chrome[-4:], web_run.SOFTWARE_ADAPTER_FLAGS + ["url"])
+		plain = web_run.launch_command(["chrome"], "chromium", "profile", "url", False)
+		firefox = web_run.launch_command(["firefox"], "firefox", "profile", "url", False, software=True)
+		for command in (plain, firefox):
+			self.assertFalse(set(web_run.SOFTWARE_ADAPTER_FLAGS) & set(command))
+
+
 class DataTest(unittest.TestCase):
 
 	def setUp(self):

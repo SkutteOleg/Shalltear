@@ -206,10 +206,15 @@ namespace {
 TEST_F(RHIFixture, SelectsAnAdapterAndReportsIt) {
 	EXPECT_FALSE(_device->GetAdapters().empty());
 	EXPECT_FALSE(_device->GetSelectedAdapter().name.empty());
-	EXPECT_GE(_device->GetSelectedAdapter().apiVersion, 0x00403000u);
+	if (TestPlatform::RendersWithVulkan()) {
+		EXPECT_GE(_device->GetSelectedAdapter().apiVersion, 0x00403000u);
+	}
 }
 
 TEST_F(RHIFixture, VideoMemoryQueryAnswers) {
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "a WebGPU device has no memory budget to report";
+	}
 	RHI::VideoMemoryInfo info = _device->GetVideoMemoryInfo();
 	EXPECT_GT(info.budgetBytes, 0u);
 }
@@ -1771,6 +1776,9 @@ TEST(RHIValidationTest, LoadedLayerIsLogged) {
 }
 
 TEST(RHISwapChainTest, CreateResizeDestroyAgainstHiddenWindow) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	RHI::DeviceDesc deviceDesc;
 	RHI::Device* device = RHI::Device::Create(deviceDesc);
 	if (!device) {

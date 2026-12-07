@@ -628,6 +628,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(ViewTargetSamplingFixture, PaintingANeverSubmittedTargetIsClean) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1407,6 +1410,9 @@ TEST_F(CreatedShaderFixture, CreatedShaderRendersWithMaterialsColor) {
 }
 
 TEST_F(CreatedShaderFixture, MixedMaterialBindsAndRenders) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1506,6 +1512,9 @@ TEST_F(CreatedShaderFixture, MixedMaterialBindsAndRenders) {
 }
 
 TEST_F(CreatedShaderFixture, BlockEditReloadsLayout) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1646,6 +1655,9 @@ namespace {
 } // namespace
 
 TEST_F(CreatedShaderFixture, CompilesOnlyUsedCombination) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1719,6 +1731,9 @@ TEST_F(CreatedShaderFixture, CompilesOnlyUsedCombination) {
 }
 
 TEST_F(CreatedShaderFixture, EditRecompilesUsedVariants) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -2540,6 +2555,9 @@ namespace {
 } // anonymous namespace
 
 TEST_F(ShadowViewFixture, BoundaryTexelUsesSplitCascade) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	constexpr f32 PROBE_SHADOW_DISTANCE = 40.0f;
 	constexpr u32 PROBE_CASCADES = 4;
 	constexpr f32 PROBE_NEAR = 0.1f;
@@ -3709,6 +3727,9 @@ TEST_F(ShadowViewFixture, AShadowedFrameLogsNoGraphicsError) {
 }
 
 TEST_F(CreatedShaderFixture, ResourcelessShaderDraws) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

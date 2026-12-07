@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #ifndef SHALLTEAR_SHARED
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/SpirvSplitAccess.h"
@@ -314,6 +316,9 @@ TEST(DeviceAddressAccessTest, FixtureKernelAccessesMembersOnly) {
 }
 
 TEST_F(EngineShaderSplitFixture, EngineShadersAccessMembersOnly) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
 	u32 shaders = 0;
 	u32 uiLoads = 0;
 	std::error_code ec;
