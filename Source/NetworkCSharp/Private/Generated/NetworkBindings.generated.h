@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_NETWORK_LAYOUT_HASH 0x690e97f7485e795aull
+#define SLT_NETWORK_LAYOUT_HASH 0x1be260c5271b0494ull
 
 typedef struct SltNetworkBindings {
 	int32_t (*netParseCertificateHash)(const uint64_t* arguments, uint64_t* results);
@@ -106,6 +106,25 @@ typedef struct SltNetworkBindings {
 	int32_t (*netUDPSocketClose)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*netUDPSocketGetError)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*netUDPSocketSetCallback)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketConnect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketIsAvailable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketGetState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketSendText)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketSendBytes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketReceive)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketClose)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketGetCloseCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketGetCloseReason)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketGetError)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketGetProtocol)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketSetCallback)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketNetWebSocketDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketNetWebSocketMessageDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketNetWebSocketMessageNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketMessageGetBytes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketMessageSetBytes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketMessageGetText)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*netWebSocketMessageSetText)(const uint64_t* arguments, uint64_t* results);
 } SltNetworkBindings;
 
 namespace Shalltear::CSharpImpl::Generated {

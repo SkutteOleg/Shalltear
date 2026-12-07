@@ -1,0 +1,39 @@
+{
+	"area": "NetWebSocketMessage",
+	"slots": true,
+	"include": [
+		"Shalltear/Network/WebSocket.h"
+	],
+	"class": "Shalltear.NetWebSocketMessage",
+	"instance": "NetWebSocketMessage",
+	"functions": [
+		{
+			"id": "GetBytes",
+			"cpp": "self->bytes",
+			"returns": "list<u8>",
+			"params": [],
+			"csharp": { "member": "Bytes", "kind": "getter" }
+		},
+		{
+			"id": "SetBytes",
+			"cpp": "self->bytes = Slots::ToVector<u8>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<u8>" }],
+			"csharp": { "member": "Bytes", "kind": "setter" }
+		},
+		{
+			"id": "GetText",
+			"cpp": "self->text",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Text", "kind": "getter" }
+		},
+		{
+			"id": "SetText",
+			"cpp": "self->text = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Text", "kind": "setter" }
+		}
+	]
+}

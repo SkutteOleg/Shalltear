@@ -1,0 +1,123 @@
+{
+	"area": "NetWebSocket",
+	"slots": true,
+	"include": [
+		"Shalltear/Network/WebSocket.h"
+	],
+	"class": "Shalltear.NetWebSocket",
+	"instance": "NetWebSocket",
+	"enums": [
+		{
+			"name": "NetWebSocketEvent",
+			"cpp": "::Shalltear::Net::WebSocketEvent",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Opened", "value": 0 },
+				{ "name": "Message", "value": 1 },
+				{ "name": "Closed", "value": 2 },
+				{ "name": "Failed", "value": 3 }
+			]
+		}
+	],
+	"natives": [
+		{ "name": "NetWebSocket", "cpp": "::Shalltear::Net::WebSocket", "owned": true },
+		{ "name": "NetWebSocketMessage", "cpp": "::Shalltear::Net::WebSocketMessage", "owned": true, "create": true }
+	],
+	"functions": [
+		{
+			"id": "Connect",
+			"cpp": "(::Shalltear::Net::WebSocket::Connect(url, std::span<const ::Shalltear::str>(Slots::ToVector<::Shalltear::str>(protocols)))).release()",
+			"returns": "NetWebSocket",
+			"params": [
+				{ "name": "url", "type": "string" },
+				{ "name": "protocols", "type": "list<string>" }
+			],
+			"csharp": { "member": "Connect", "kind": "method" },
+			"adopts": true,
+			"static": true
+		},
+		{
+			"id": "IsAvailable",
+			"cpp": "::Shalltear::Net::WebSocket::IsAvailable()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsAvailable", "kind": "method" },
+			"static": true
+		},
+		{
+			"id": "GetState",
+			"cpp": "self->GetState()",
+			"returns": "NetSocketState",
+			"params": [],
+			"csharp": { "member": "State", "kind": "getter" }
+		},
+		{
+			"id": "SendText",
+			"cpp": "self->SendText(text)",
+			"returns": "bool",
+			"params": [{ "name": "text", "type": "string" }],
+			"csharp": { "member": "SendText", "kind": "method" }
+		},
+		{
+			"id": "SendBytes",
+			"cpp": "self->SendBytes(bytes)",
+			"returns": "bool",
+			"params": [{ "name": "bytes", "type": "list<u8>" }],
+			"csharp": { "member": "SendBytes", "kind": "method" }
+		},
+		{
+			"id": "Receive",
+			"cpp": "self->Receive(*message)",
+			"returns": "bool",
+			"params": [{ "name": "message", "type": "NetWebSocketMessage" }],
+			"csharp": { "member": "Receive", "kind": "method" }
+		},
+		{
+			"id": "Close",
+			"cpp": "self->Close(code, reason)",
+			"returns": "void",
+			"params": [
+				{ "name": "code", "type": "u16" },
+				{ "name": "reason", "type": "string" }
+			],
+			"csharp": { "member": "Close", "kind": "method" }
+		},
+		{
+			"id": "GetCloseCode",
+			"cpp": "self->GetCloseCode()",
+			"returns": "u16",
+			"params": [],
+			"csharp": { "member": "CloseCode", "kind": "getter" }
+		},
+		{
+			"id": "GetCloseReason",
+			"cpp": "self->GetCloseReason()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "CloseReason", "kind": "getter" }
+		},
+		{
+			"id": "GetError",
+			"cpp": "self->GetError()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Error", "kind": "getter" }
+		},
+		{
+			"id": "GetProtocol",
+			"cpp": "self->GetProtocol()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Protocol", "kind": "getter" }
+		},
+		{
+			"id": "SetCallback",
+			"cpp": "self->SetCallback(callback)",
+			"returns": "void",
+			"params": [
+				{ "name": "callback", "type": "fn<void;NetWebSocketEvent>", "optional": true, "cpp": "std::function<void (Shalltear::Net::WebSocketEvent)>" }
+			],
+			"csharp": { "member": "SetCallback", "kind": "method" }
+		}
+	]
+}

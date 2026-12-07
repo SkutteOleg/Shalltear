@@ -109,12 +109,31 @@ internal unsafe struct SltNetworkBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> netUDPSocketClose;
 	public delegate* unmanaged<ulong*, ulong*, int> netUDPSocketGetError;
 	public delegate* unmanaged<ulong*, ulong*, int> netUDPSocketSetCallback;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketConnect;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketIsAvailable;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketGetState;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketSendText;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketSendBytes;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketReceive;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketClose;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketGetCloseCode;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketGetCloseReason;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketGetError;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketGetProtocol;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketSetCallback;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketNetWebSocketDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketNetWebSocketMessageDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketNetWebSocketMessageNew;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketMessageGetBytes;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketMessageSetBytes;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketMessageGetText;
+	public delegate* unmanaged<ulong*, ulong*, int> netWebSocketMessageSetText;
 }
 
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class NetworkBindings {
-	internal const ulong LAYOUT_HASH = 0x690e97f7485e795a;
+	internal const ulong LAYOUT_HASH = 0x1be260c5271b0494;
 
 	internal static SltNetworkBindings table;
 

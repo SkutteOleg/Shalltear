@@ -3,6 +3,7 @@
 """
 
 import argparse
+import base64
 import contextlib
 import fnmatch
 import hashlib
@@ -13,6 +14,7 @@ import os
 import queue
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -327,6 +329,8 @@ def start_browser(command, headed, desktop):
 
 
 # events in order: ("lines", text), ("exit", code), ("abort", reason)
+# RFC 6455's key suffix
+SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 
 
@@ -385,12 +389,65 @@ def serve(root, sink, port=0, files=None):
 					time.sleep(delay)
 				self.wfile.write(b"0\r\n\r\n")
 
+		def socket_frame(self, opcode, payload):
+			length = len(payload)
+			if length < 126:
+				head = struct.pack(">BB", 0x80 | opcode, length)
+			elif length <= 0xFFFF:
+				head = struct.pack(">BBH", 0x80 | opcode, 126, length)
+			else:
+				head = struct.pack(">BBQ", 0x80 | opcode, 127, length)
+			self.wfile.write(head + payload)
+			self.wfile.flush()
+
+		def socket_echo(self):
+			key = self.headers.get("Sec-WebSocket-Key", "")
+			accept = base64.b64encode(hashlib.sha1((key + SOCKET_GUID).encode()).digest()).decode()
+			self.send_response(101)
+			self.send_header("Upgrade", "websocket")
+			self.send_header("Connection", "Upgrade")
+			self.send_header("Sec-WebSocket-Accept", accept)
+			offered = self.headers.get("Sec-WebSocket-Protocol")
+			if offered:
+				self.send_header("Sec-WebSocket-Protocol", offered.split(",")[0].strip())
+			self.end_headers()
+			self.close_connection = True
+			message = bytearray()
+			kind = 1
+			with contextlib.suppress(ConnectionError, struct.error):
+				while True:
+					first, second = struct.unpack(">BB", self.rfile.read(2))
+					opcode = first & 0x0F
+					length = second & 0x7F
+					if length == 126:
+						length = struct.unpack(">H", self.rfile.read(2))[0]
+					elif length == 127:
+						length = struct.unpack(">Q", self.rfile.read(8))[0]
+					mask = self.rfile.read(4) if second & 0x80 else bytes(4)
+					payload = bytes(byte ^ mask[index % 4] for index, byte in enumerate(self.rfile.read(length)))
+					if opcode == 8:
+						self.socket_frame(8, payload[:2])
+						return
+					if opcode == 9:
+						self.socket_frame(10, payload)
+						continue
+					if opcode in (1, 2):
+						kind = opcode
+						message = bytearray()
+					if opcode in (0, 1, 2):
+						message += payload
+						if first & 0x80:
+							self.socket_frame(kind, bytes(message))
+
 		def do_GET(self):
 			if self.path.startswith("/test/echo"):
 				self.echo()
 				return
 			if self.path.startswith("/test/slow"):
 				self.slow()
+				return
+			if self.path.startswith("/test/socket") and self.headers.get("Upgrade", "").lower() == "websocket":
+				self.socket_echo()
 				return
 			name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or SUITE_PAGE
 			path = (root / name).resolve()

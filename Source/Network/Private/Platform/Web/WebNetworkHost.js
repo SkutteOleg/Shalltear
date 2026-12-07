@@ -107,4 +107,90 @@ addToLibrary({
 		}
 	},
 
+	// must match WebWebSocket.cpp's PageEvent
+	$shalltearSocketKinds: { opened: 1, text: 2, bytes: 3, closed: 4, failed: 5, maxMessage: 16777216 },
+
+	$shalltearSockets: {},
+
+	$shalltearSocketEvent__deps: ["ShalltearWebSocketEvent", "malloc"],
+	$shalltearSocketEvent: (id, kind, code, bytes) => {
+		const length = bytes?.length ?? 0;
+		let address = 0;
+		if (length > 0) {
+			address = _malloc(length);
+			new Uint8Array(wasmMemory.buffer, address, length).set(bytes);
+		}
+		_ShalltearWebSocketEvent(id, kind, code, address, length);
+	},
+
+	ShalltearHostSocketOpen__proxy: "sync",
+	ShalltearHostSocketOpen__deps: ["$shalltearSockets", "$shalltearSocketKinds", "$shalltearSocketEvent", "$UTF8ToString"],
+	ShalltearHostSocketOpen: (id, url, protocols) => {
+		const kinds = shalltearSocketKinds;
+		const offered = UTF8ToString(protocols).split(",").map((name) => name.trim()).filter((name) => name.length > 0);
+		let socket = null;
+		try {
+			socket = new WebSocket(UTF8ToString(url), offered);
+		} catch {
+			shalltearSocketEvent(id, kinds.failed, 0, null);
+			return;
+		}
+		socket.binaryType = "arraybuffer";
+		const entry = { socket, failed: false, tooBig: false };
+		shalltearSockets[id] = entry;
+		socket.onopen = () => shalltearSocketEvent(id, kinds.opened, 0, new TextEncoder().encode(socket.protocol));
+		socket.onmessage = (event) => {
+			const text = typeof event.data === "string";
+			const bytes = text ? new TextEncoder().encode(event.data) : new Uint8Array(event.data);
+			if (bytes.length > kinds.maxMessage) {
+				entry.tooBig = true;
+				socket.close(1009);
+				return;
+			}
+			shalltearSocketEvent(id, text ? kinds.text : kinds.bytes, 0, bytes);
+		};
+		socket.onerror = () => {
+			entry.failed = true;
+		};
+		socket.onclose = (event) => {
+			delete shalltearSockets[id];
+			if (entry.tooBig) {
+				shalltearSocketEvent(id, kinds.failed, 1009, null);
+			} else if (entry.failed || event.code === 1006) {
+				shalltearSocketEvent(id, kinds.failed, event.code, null);
+			} else {
+				shalltearSocketEvent(id, kinds.closed, event.code, new TextEncoder().encode(event.reason));
+			}
+		};
+	},
+
+	ShalltearHostSocketSend__proxy: "async",
+	ShalltearHostSocketSend__deps: ["$shalltearSockets", "free"],
+	ShalltearHostSocketSend: (id, bytes, length, text) => {
+		const socket = shalltearSockets[id]?.socket;
+		if (socket?.readyState === WebSocket.OPEN) {
+			const copy = new Uint8Array(wasmMemory.buffer, bytes, length).slice();
+			socket.send(text ? new TextDecoder().decode(copy) : copy);
+		}
+		_free(bytes);
+	},
+
+	ShalltearHostSocketClose__proxy: "async",
+	ShalltearHostSocketClose__deps: ["$shalltearSockets", "$UTF8ToString", "free"],
+	ShalltearHostSocketClose: (id, code, reason) => {
+		const text = reason ? UTF8ToString(reason) : "";
+		if (reason) {
+			_free(reason);
+		}
+		const socket = shalltearSockets[id]?.socket;
+		if (!socket) {
+			return;
+		}
+		try {
+			socket.close(code, text);
+		} catch {
+			// a code outside 1000 + 3000-4999 refused by browser
+			socket.close();
+		}
+	},
 });

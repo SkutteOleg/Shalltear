@@ -20,6 +20,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillNetTLSOptionsBindings(SltNetworkBindings& table);
 	void FillNetTLSStreamBindings(SltNetworkBindings& table);
 	void FillNetUDPSocketBindings(SltNetworkBindings& table);
+	void FillNetWebSocketBindings(SltNetworkBindings& table);
+	void FillNetWebSocketMessageBindings(SltNetworkBindings& table);
 
 	void FillNetworkTable(SltNetworkBindings& table) {
 		FillNetBindings(table);
@@ -34,6 +36,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillNetTLSOptionsBindings(table);
 		FillNetTLSStreamBindings(table);
 		FillNetUDPSocketBindings(table);
+		FillNetWebSocketBindings(table);
+		FillNetWebSocketMessageBindings(table);
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated
