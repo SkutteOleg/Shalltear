@@ -18,6 +18,7 @@ namespace Shalltear {
 		Path physSource;
 		u64 settingsHash = 0;
 		u32 importerVersion = 1;
+		u64 variant = 0;
 	};
 
 	struct ImportArtifactProduct {

@@ -1283,6 +1283,7 @@ namespace Shalltear {
 		}
 		ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey);
 		artifact.settingsHash = ImportArtifactHashFamily(artifact.settingsHash, family);
+		artifact.variant = ImportArtifactHashFamily(0, family);
 		if (Asset* cached = ImportArtifactStore::TryLoad(artifact)) {
 			return cached;
 		}

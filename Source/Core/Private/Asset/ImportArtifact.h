@@ -447,8 +447,11 @@ namespace Shalltear {
 		return Path("Library/Artifacts");
 	}
 
-	inline Path ImportArtifactPath(const Guid& guid) {
+	inline Path ImportArtifactPath(const Guid& guid, u64 variant = 0) {
 		str name = guid.ToString();
+		if (variant != 0) {
+			return ImportArtifactDirectory() / name.substr(0, 2) / std::format("{}.{:016x}.slart", name, variant);
+		}
 		return ImportArtifactDirectory() / name.substr(0, 2) / std::format("{}.slart", name);
 	}
 
@@ -537,7 +540,8 @@ namespace Shalltear {
 			}
 
 			ImportArtifactEntry entry;
-			entry.guid = Guid::FromString(file.stem().string());
+			const str stem = file.stem().string();
+			entry.guid = Guid::FromString(stem.substr(0, stem.find('.')));
 			entry.path = Path(file.generic_string());
 			entry.bytes = static_cast<u64>(fs::file_size(file, fileEc));
 			if (fileEc) {

@@ -139,7 +139,7 @@ namespace Shalltear {
 				return false;
 			}
 
-			out.path = ImportArtifactPath(request.guid);
+			out.path = ImportArtifactPath(request.guid, request.variant);
 			if (!FileSystem::Exists(out.path)) {
 				return false;
 			}
@@ -396,7 +396,7 @@ namespace Shalltear {
 		SourceStamp stamp = ReadSourceStamp(request.physSource);
 		u64 key = ImportArtifactComputeKey(sourceHash, request.settingsHash, request.importerVersion);
 
-		Path artifactPath = ImportArtifactPath(request.guid);
+		Path artifactPath = ImportArtifactPath(request.guid, request.variant);
 
 		if (FileSystem::Exists(artifactPath)) {
 			Buffer existing = FileSystem::ReadFile(artifactPath, MemTag::Asset);

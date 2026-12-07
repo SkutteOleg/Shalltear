@@ -627,6 +627,12 @@ TEST(ImportCacheEnvelopeTest, ArtifactPathShardsByGuid) {
 	EXPECT_NE(str::npos, path.find("/ab/ab12345678901234-000000000000cdef.slart"));
 }
 
+TEST(ImportCacheEnvelopeTest, VariantPathSharesTheAssetShard) {
+	str path = ImportArtifactPath(Guid{0xAB12345678901234ull, 0xCDEFull}, 0x2Au).ToString();
+	EXPECT_NE(str::npos, path.find("/ab/ab12345678901234-000000000000cdef.000000000000002a.slart"));
+	EXPECT_EQ(ImportArtifactPath(Guid{7, 0}, 0).ToString(), ImportArtifactPath(Guid{7, 0}).ToString());
+}
+
 TEST(ImportCacheEnvelopeTest, ArtifactPathIsStableForOneAsset) {
 	Guid a{7, 0};
 	Guid b{8, 0};
@@ -648,9 +654,11 @@ namespace {
 		int imports = 0;
 		u32 version = 1;
 		bool cheap = false;
+		bool families = false;
 
 		StringHash GetAssetType() const override { return StringHash("CachedAsset"); }
 		u32 GetImporterVersion() const override { return version; }
+		bool DependsOnTextureFamily() const override { return families; }
 		Asset* Import(const Path& sourcePath) override {
 			++imports;
 			if (!cheap) {
@@ -755,6 +763,33 @@ TEST_F(ImportCacheStoreFixture, WarmCacheSkipsImporter) {
 	EXPECT_EQ("project://Assets/note.cached", second->virtualPath);
 	EXPECT_EQ("the quick brown fox", static_cast<TextAsset*>(second)->content);
 	EXPECT_EQ(AssetLoadState::Loaded, second->GetLoadState());
+}
+
+TEST_F(ImportCacheStoreFixture, FamilyAndDesktopArtifactsCoexist) {
+	_importer.families = true;
+	WriteSource("project://Assets/note.cached", "the quick brown fox");
+	Asset* desktop = AssetDatabase::LoadAsset(Path("project://Assets/note.cached"));
+	ASSERT_NE(nullptr, desktop);
+	const Guid guid = desktop->assetId;
+	Asset* mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(nullptr, mobile);
+	Delete(mobile);
+	EXPECT_EQ(2, _importer.imports);
+
+	Restart();
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(Path("project://Assets/note.cached")));
+	mobile = AssetDatabase::ImportForTextureFamily(guid, TextureFamily::Mobile);
+	ASSERT_NE(nullptr, mobile);
+	EXPECT_EQ("the quick brown fox", static_cast<TextAsset*>(mobile)->content);
+	Delete(mobile);
+	EXPECT_EQ(2, _importer.imports);
+
+	Vector<ImportArtifactEntry> entries{GetMemoryResource(MemTag::Asset)};
+	ImportArtifactEnumerate(entries);
+	ASSERT_EQ(entries.size(), 2u);
+	EXPECT_EQ(entries[0].guid, guid);
+	EXPECT_EQ(entries[1].guid, guid);
 }
 
 TEST_F(ImportCacheStoreFixture, ArtifactRecordsSourceStamp) {
