@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{SHALLTEAR_TITLE}}</title>
+{{SHALLTEAR_HEAD}}
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #ddd; font: 16px system-ui, sans-serif; }
+.shalltear-container { position: fixed; inset: 0; }
+#canvas { display: block; width: 100%; height: 100%; }
+.shalltear-message { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 2em; text-align: center; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="shalltear-container"><canvas id="canvas"></canvas></div>
+<div id="shalltear-progress" class="shalltear-message">Loading...</div>
+<div id="shalltear-error" class="shalltear-message" hidden>The game stopped with an error: <span data-shalltear-text></span></div>
+<div id="shalltear-not-supported" class="shalltear-message" hidden>This browser can't run the game (<span data-shalltear-text></span>).</div>
+<div id="shalltear-ended" class="shalltear-message" hidden>The game has ended (exit code <span data-shalltear-text></span>). Reload the page to play again.</div>
+{{SHALLTEAR_BOOT}}
+</body>
+</html>

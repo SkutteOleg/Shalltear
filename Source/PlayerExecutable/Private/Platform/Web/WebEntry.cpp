@@ -1,5 +1,9 @@
 #include "PlayerEntry.h"
 
+extern "C" void ShalltearHostShowEnded(int code);
+
 int main(int argc, char* argv[]) {
-	return Shalltear::RunEntry(argc, argv);
+	const int code = Shalltear::RunEntry(argc, argv);
+	ShalltearHostShowEnded(code);
+	return code;
 }

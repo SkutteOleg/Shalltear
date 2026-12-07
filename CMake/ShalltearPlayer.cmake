@@ -239,7 +239,7 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	elseif(MINGW)
 		target_link_options(${playerTarget} PRIVATE -Wl,-s)
-	elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+	elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Android|Emscripten)$")
 		# Android's copy stripped at packaging, this one saved for symbols
 		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-s>)
 	endif()
@@ -261,6 +261,9 @@ function(_shalltear_add_player_impl MODULE_NAME)
 				COMMAND ${CMAKE_OBJCOPY} --strip-all "--add-gnu-debuglink=$<TARGET_FILE:${playerTarget}>.debug" "$<TARGET_FILE:${playerTarget}>"
 				VERBATIM)
 		endif()
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+		# called by name from page's boot script
+		target_link_options(${playerTarget} PRIVATE -sMODULARIZE -sEXPORT_NAME=ShalltearModule)
 	endif()
 
 	# whole archive around the game lib only
