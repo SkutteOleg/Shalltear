@@ -37,7 +37,10 @@ namespace Shalltear::WebPage {
 
 	SHALLTEAR_EDITOR_API bool HashFolder(const str& folder, str& outId, str& outError);
 
-	SHALLTEAR_EDITOR_API bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError);
+	SHALLTEAR_EDITOR_API bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError,
+										 bool keepPreviousBuilds = true);
+
+	SHALLTEAR_EDITOR_API bool StageTemplateAssets(const str& templateDir, const str& outputDir, str& outError);
 
 	SHALLTEAR_EDITOR_API str WithoutIncludeComments(std::string_view script);
 

@@ -116,7 +116,8 @@ namespace Shalltear::WebSteps {
 				}
 			}
 			str templateName;
-			const str page = WebTarget::ReadPageTemplate(context.projectRoot, Setting(context, "pageTemplate", ""), templateName);
+			str templateDir;
+			const str page = WebTarget::ReadPageTemplate(context.projectRoot, Setting(context, "pageTemplate", ""), templateName, &templateDir);
 			const str loader = FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/" + str(WebPage::LoaderScript)), MemTag::Editor);
 			const str worker = FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/" + str(WebPage::IsolationScript)), MemTag::Editor);
 			if (page.empty() || loader.empty() || worker.empty()) {
@@ -196,7 +197,8 @@ namespace Shalltear::WebSteps {
 
 			str id;
 			u32 older = 0;
-			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, older, error)) {
+			const bool keepPrevious = Setting(context, "keepPreviousBuilds", "false") == "true";
+			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, older, error, keepPrevious)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
@@ -237,6 +239,10 @@ namespace Shalltear::WebSteps {
 								 FileSystem::WriteTextFile(Path((output / "manifest.webmanifest").generic_string()), WebPage::Manifest(values.title, values.icons));
 			if (!written) {
 				context.AddIssue(BuildIssueSeverity::Error, "", "couldn't write the page into '" + context.stagingDir + "'");
+				return BuildStepStatus::Failed;
+			}
+			if (!templateDir.empty() && !WebPage::StageTemplateAssets(templateDir, context.stagingDir, error)) {
+				context.AddIssue(BuildIssueSeverity::Error, "pageTemplate", error);
 				return BuildStepStatus::Failed;
 			}
 

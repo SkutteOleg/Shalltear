@@ -73,7 +73,8 @@ namespace Shalltear {
 										 "BC for desktop GPUs, ASTC for phones (a page downloads only what its GPU reads)", "DesktopAndMobile");
 		families.enumValues = {str("DesktopAndMobile"), str("Desktop"), str("Mobile")};
 		out.push_back(std::move(families));
-		out.push_back(Desc("pageTemplate", BuildSettingType::Path, "Page Template", "HTML page of the project's (empty = engine's page)"));
+		out.push_back(Desc("pageTemplate", BuildSettingType::Path, "Page Template",
+						   "HTML file or folder with index.html (empty = engine's page)"));
 		BuildSettingDesc canvas = Desc("canvasSize", BuildSettingType::Enum, "Canvas Size",
 									   "fill the page, or keep the Player resolution's aspect with bars", "FillThePage");
 		canvas.enumValues = {str("FillThePage"), str("Fixed")};
@@ -86,6 +87,10 @@ namespace Shalltear {
 		out.push_back(Desc("browser", BuildSettingType::Path, "Browser For Build And Run", "program Build And Run opens (empty = system default)"));
 		out.push_back(Desc("copyDebugSymbols", BuildSettingType::Bool, "Copy Debug Symbols",
 						   "keep function names + write DWARF for a browser's debugger (a Debug configuration has both either way)", "false"));
+		out.push_back(Desc("aotCompile", BuildSettingType::Bool, "Optimize AOT (C#)",
+						   "optimize ahead-of-time WebAssembly C# code for speed (-O3) in Release builds (off = faster -O1 builds)", "true"));
+		out.push_back(Desc("keepPreviousBuilds", BuildSettingType::Bool, "Keep Previous Builds",
+						   "retain older Build/<hash> folders in the output directory", "false"));
 	}
 
 	void WebTarget::Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const {
@@ -199,7 +204,10 @@ namespace Shalltear {
 		return {};
 	}
 
-	str WebTarget::ReadPageTemplate(const str& projectRoot, const str& setting, str& outName) {
+	str WebTarget::ReadPageTemplate(const str& projectRoot, const str& setting, str& outName, str* outTemplateDir) {
+		if (outTemplateDir) {
+			outTemplateDir->clear();
+		}
 		if (setting.empty()) {
 			outName = "Default";
 			return FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/index.html"), MemTag::Editor);
@@ -207,6 +215,15 @@ namespace Shalltear {
 		outName = setting;
 		const std::filesystem::path path(setting);
 		const std::filesystem::path full = path.is_absolute() ? path : std::filesystem::path(projectRoot) / path;
+		std::error_code ec;
+		if (std::filesystem::is_directory(full, ec)) {
+			const std::filesystem::path indexFile = full / "index.html";
+			if (outTemplateDir) {
+				*outTemplateDir = full.generic_string();
+			}
+			outName = (path / "index.html").generic_string();
+			return FileSystem::Exists(Path(indexFile.generic_string())) ? FileSystem::ReadTextFile(Path(indexFile.generic_string()), MemTag::Editor) : str();
+		}
 		return FileSystem::Exists(Path(full.generic_string())) ? FileSystem::ReadTextFile(Path(full.generic_string()), MemTag::Editor) : str();
 	}
 

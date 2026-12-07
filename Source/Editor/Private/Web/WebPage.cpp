@@ -1,6 +1,7 @@
 #include "Web/WebPage.h"
 
 #include "Shalltear/Core/Serialization/JSON.h"
+#include "Shalltear/Core/StringUtil.h"
 #include "Shalltear/Editor/ChildProcess.h"
 
 #include <algorithm>
@@ -225,7 +226,7 @@ for (const file of process.argv.slice(2)) {
 		return true;
 	}
 
-	bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError) {
+	bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError, bool keepPreviousBuilds) {
 		if (!HashFolder(staging, outId, outError)) {
 			return false;
 		}
@@ -243,7 +244,74 @@ for (const file of process.argv.slice(2)) {
 		outOlder = 0;
 		for (fs::directory_iterator it(fs::path(builds), ec), end; !ec && it != end; it.increment(ec)) {
 			const str name = it->path().filename().generic_string();
-			outOlder += it->is_directory() && name != outId && !name.starts_with(".") ? 1u : 0u;
+			if (!it->is_directory() || name == outId || name.starts_with(".")) {
+				continue;
+			}
+			if (keepPreviousBuilds) {
+				++outOlder;
+			} else {
+				std::error_code removeEc;
+				fs::remove_all(it->path(), removeEc);
+			}
+		}
+		return true;
+	}
+
+	bool StageTemplateAssets(const str& templateDir, const str& outputDir, str& outError) {
+		if (templateDir.empty()) {
+			return true;
+		}
+		std::error_code ec;
+		const fs::path src = fs::weakly_canonical(fs::path(templateDir), ec);
+		if (ec || !fs::is_directory(src, ec)) {
+			outError = std::format("page template folder '{}' couldn't be opened", templateDir);
+			return false;
+		}
+		const fs::path dst = fs::weakly_canonical(fs::path(outputDir), ec);
+		if (ec) {
+			outError = std::format("output folder '{}' couldn't be resolved", outputDir);
+			return false;
+		}
+		const fs::path relOut = dst.lexically_relative(src);
+		if (dst == src || (!relOut.empty() && relOut.native()[0] != '.')) {
+			outError = std::format("output folder '{}' cannot be inside page template folder '{}'", outputDir, templateDir);
+			return false;
+		}
+		for (fs::recursive_directory_iterator it(src, ec), end; !ec && it != end; it.increment(ec)) {
+			std::error_code fileEc;
+			if (!it->is_regular_file(fileEc)) {
+				continue;
+			}
+			const fs::path rel = fs::relative(it->path(), src, fileEc);
+			if (fileEc || rel.empty()) {
+				continue;
+			}
+			const str ext = StringUtil::ToLower(rel.extension().generic_string());
+			if (ext == ".meta") {
+				continue;
+			}
+			const str firstSeg = StringUtil::ToLower(rel.begin()->generic_string());
+			if (firstSeg == "build") {
+				continue;
+			}
+			if (rel.parent_path().empty()) {
+				if (firstSeg == "index.html" || firstSeg == "_headers" || firstSeg == "manifest.webmanifest" ||
+					firstSeg == "isolation.js" || firstSeg == "favicon.png" || firstSeg == "icon-192.png" || firstSeg == "icon-512.png") {
+					continue;
+				}
+			}
+			const fs::path target = dst / rel;
+			fs::create_directories(target.parent_path(), fileEc);
+			fileEc.clear();
+			fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, fileEc);
+			if (fileEc) {
+				outError = std::format("couldn't copy template asset '{}' ({})", rel.generic_string(), fileEc.message());
+				return false;
+			}
+		}
+		if (ec) {
+			outError = std::format("couldn't enumerate page template folder '{}': {}", templateDir, ec.message());
+			return false;
 		}
 		return true;
 	}
