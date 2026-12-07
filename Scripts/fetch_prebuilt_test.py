@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import shutil
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -181,7 +182,7 @@ class DotNetPacksTest(unittest.TestCase):
 class AndroidFetchTest(unittest.TestCase):
 
 	EXE = ".exe" if fetch_prebuilt.HOST_IS_WINDOWS else ""
-	HOST = fetch_prebuilt.ANDROID_HOST
+	HOST = fetch_prebuilt.HOST
 	SYSROOT = f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot"
 	TOOL_MODE = 0o100755 << 16
 	LINK_MODE = 0o120777 << 16
@@ -436,6 +437,319 @@ class AndroidFetchTest(unittest.TestCase):
 			link = self.android / "ndk" / "30.0.100" / self.SYSROOT / "usr" / "lib" / "link.so"
 			self.assertTrue(link.is_symlink())
 			self.assertEqual(link.read_bytes(), b"stub")
+
+
+EMCC_STAND_IN = b"""import os
+import sys
+if sys.argv[1:] == ["--check"]:
+	folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
+	os.makedirs(folder, exist_ok=True)
+	with open(os.path.join(folder, "sanity.txt"), "w") as out:
+		out.write(os.environ["EM_CONFIG"] + "|" + os.environ["EMSDK_PYTHON"])
+	print("emcc 7.0.1", file=sys.stderr)
+"""
+
+
+class WebToolsTest(unittest.TestCase):
+
+	WINDOWS = fetch_prebuilt.HOST_IS_WINDOWS
+	EXE = ".exe" if WINDOWS else ""
+	HOST = fetch_prebuilt.HOST
+	COMMIT = "e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b"
+	TAG = "v20261203.214319"
+	NODE_TOP = "node-v24.19.0-win-x64" if WINDOWS else "node-v24.19.0-linux-x64"
+	NODE = "node.exe" if WINDOWS else "bin/node"
+	DAWN_TOP = f"Dawn-{COMMIT}-{'windows' if WINDOWS else 'ubuntu'}-latest-Release"
+	CHROME_TOP = "chrome-win64" if WINDOWS else "chrome-linux64"
+	TOOL = 0o755
+	DATA = 0o644
+
+	def setUp(self):
+		self.root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, self.root, True)
+		self.prebuilt = self.root / "Prebuilt"
+		self.web = self.prebuilt / "web"
+		self.archives = self.root / "archives"
+		self.archives.mkdir()
+		self.saved = (fetch_prebuilt.PREBUILT_DIR, fetch_prebuilt.WEB_VERSIONS_PATH, fetch_prebuilt.ARCHIVES_DIR)
+		fetch_prebuilt.PREBUILT_DIR = self.prebuilt
+		fetch_prebuilt.WEB_VERSIONS_PATH = self.root / "WebVersions.json"
+		fetch_prebuilt.ARCHIVES_DIR = None
+		python = mock.patch.object(fetch_prebuilt, "emscripten_python", lambda versions: sys.executable)
+		python.start()
+		self.addCleanup(python.stop)
+		self.emscripten_entries = [
+			(f"install/bin/clang{self.EXE}", b"compiler", self.TOOL),
+			(f"install/bin/wasm32-clang{self.EXE}", b"compiler", self.TOOL),
+			(f"install/bin/wasm-ld{self.EXE}", b"linker", self.TOOL),
+			(f"install/bin/lld{self.EXE}", b"linker", self.TOOL),
+			(f"install/bin/clangd{self.EXE}", b"language server", self.TOOL),
+			("install/emscripten/emcc.py", EMCC_STAND_IN, self.DATA),
+			("install/emscripten/cache/sysroot/lib/wasm32-emscripten/libc.a", b"library", self.DATA),
+			("install/emscripten/test/hello_world.c", b"test", self.DATA),
+			("install/emscripten/tools/test/kept.py", b"tool", self.DATA),
+			("install/lib/clang/24/include/stddef.h", b"header", self.DATA),
+			("install/share/doc.txt", b"doc", self.DATA),
+		]
+		self.write_versions()
+
+	def tearDown(self):
+		fetch_prebuilt.PREBUILT_DIR, fetch_prebuilt.WEB_VERSIONS_PATH, fetch_prebuilt.ARCHIVES_DIR = self.saved
+
+	def make_archive(self, name, entries, links=()):
+		path = self.archives / name
+		if name.endswith(".zip"):
+			with zipfile.ZipFile(path, "w") as zf:
+				for entry, data, mode in entries:
+					info = zipfile.ZipInfo(entry)
+					info.external_attr = (0o100000 | mode) << 16
+					zf.writestr(info, data)
+			return path
+		with tarfile.open(path, "w:" + name.rsplit(".", 1)[-1]) as tar:
+			for entry, data, mode in entries:
+				info = tarfile.TarInfo(entry)
+				info.size = len(data)
+				info.mode = mode
+				tar.addfile(info, io.BytesIO(data))
+			for entry, destination in links:
+				info = tarfile.TarInfo(entry)
+				info.type = tarfile.SYMTYPE
+				info.linkname = destination
+				tar.addfile(info)
+		return path
+
+	def entry(self, path, digest=None):
+		return {"url": path.as_uri(), "size": path.stat().st_size, "sha256": digest or hashlib.sha256(path.read_bytes()).hexdigest()}
+
+	def write_versions(self, emscripten_digest=None, emscripten_version="7.0.1", links=()):
+		suffix = ".zip" if self.WINDOWS else ".tar.xz"
+		emscripten = self.make_archive("wasm-binaries" + suffix, self.emscripten_entries, links)
+		node = self.make_archive(self.NODE_TOP + suffix, [
+			(f"{self.NODE_TOP}/{self.NODE}", b"node", self.TOOL),
+			(f"{self.NODE_TOP}/LICENSE", b"node license", self.DATA),
+			(f"{self.NODE_TOP}/README.md", b"readme", self.DATA),
+			(f"{self.NODE_TOP}/node_modules/npm/package.json", b"npm", self.DATA),
+		])
+		python = self.make_archive("python-3.13.3-0-win-amd64.zip", [("python.exe", b"python", self.TOOL), ("Lib/os.py", b"library", self.DATA)])
+		dawn = self.make_archive(self.DAWN_TOP + ".tar.gz", [
+			(f"{self.DAWN_TOP}/bin/tint{self.EXE}", b"tint", self.TOOL),
+			(f"{self.DAWN_TOP}/bin/tint_info{self.EXE}", b"info", self.TOOL),
+			(f"{self.DAWN_TOP}/lib/dawn.lib", b"library", self.DATA),
+			(f"{self.DAWN_TOP}/include/webgpu/webgpu.h", b"header", self.DATA),
+		])
+		bindings = self.make_archive(f"emdawnwebgpu_pkg-{self.TAG}.zip", [
+			("emdawnwebgpu_pkg/emdawnwebgpu.port.py", b"port", self.DATA),
+			("emdawnwebgpu_pkg/webgpu/include/webgpu/webgpu.h", b"header", self.DATA),
+			("emdawnwebgpu_pkg/webgpu/src/LICENSE", b"bindings license", self.DATA),
+		])
+		license = self.archives / "LICENSE"
+		license.write_bytes(b"dawn license")
+		chrome = self.make_archive(self.CHROME_TOP + ".zip", [
+			(f"{self.CHROME_TOP}/chrome{self.EXE}", b"browser", self.TOOL),
+			(f"{self.CHROME_TOP}/locales/en-US.pak", b"locale", self.DATA),
+		])
+		versions = {
+			"floor": {"read": "2026-11-28", "chrome": 137, "firefox": 153, "safari": 27},
+			"emscripten": {"version": emscripten_version, "commit": "9146b21a", "hosts": {self.HOST: self.entry(emscripten, emscripten_digest)}},
+			"node": {"version": "24.19.0", "hosts": {self.HOST: self.entry(node)}},
+			"python": {"version": "3.13.3", "hosts": {"windows": self.entry(python)}},
+			"dawn": {"tag": self.TAG, "commit": self.COMMIT, "hosts": {self.HOST: self.entry(dawn)}, "bindings": self.entry(bindings),
+					 "license": self.entry(license)},
+			"test": {"chrome": {"version": "158.0.8127.107", "hosts": {self.HOST: self.entry(chrome)}}},
+		}
+		fetch_prebuilt.WEB_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
+
+	def fetch(self):
+		with contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_web()
+
+	def fetch_test(self):
+		with contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_web_test()
+
+	def test_tools_land_under_their_versions(self):
+		self.fetch()
+		emscripten = self.web / "emscripten" / "7.0.1"
+		self.assertEqual((emscripten / "bin" / ("clang" + self.EXE)).read_bytes(), b"compiler")
+		self.assertEqual((emscripten / "emscripten" / "emcc.py").read_bytes(), EMCC_STAND_IN)
+		self.assertEqual((emscripten / "emscripten" / "cache" / "sysroot" / "lib" / "wasm32-emscripten" / "libc.a").read_bytes(), b"library")
+		self.assertEqual((emscripten / "lib" / "clang" / "24" / "include" / "stddef.h").read_bytes(), b"header")
+		self.assertEqual((self.web / "node" / "24.19.0" / self.NODE).read_bytes(), b"node")
+		self.assertEqual((self.web / "tint" / self.TAG / "bin" / ("tint" + self.EXE)).read_bytes(), b"tint")
+		self.assertEqual((self.web / "emdawnwebgpu" / self.TAG / "emdawnwebgpu.port.py").read_bytes(), b"port")
+		self.assertEqual((self.web / "emdawnwebgpu" / self.TAG / "webgpu" / "include" / "webgpu" / "webgpu.h").read_bytes(), b"header")
+		self.assertTrue(fetch_prebuilt.is_current(emscripten, "7.0.1"))
+		self.assertFalse((self.web / "chrome").exists())
+
+	def test_emscriptens_tests_and_compiler_copies_are_left_out(self):
+		self.fetch()
+		emscripten = self.web / "emscripten" / "7.0.1"
+		self.assertFalse((emscripten / "emscripten" / "test").exists())
+		self.assertTrue((emscripten / "emscripten" / "tools" / "test" / "kept.py").is_file())
+		self.assertTrue((emscripten / "bin" / ("wasm-ld" + self.EXE)).is_file())
+		self.assertFalse((emscripten / "bin" / ("clangd" + self.EXE)).exists())
+		for name in ("wasm32-clang", "lld"):
+			self.assertEqual((emscripten / "bin" / (name + self.EXE)).exists(), not self.WINDOWS, name)
+		self.assertFalse((emscripten / "share").exists())
+		self.assertFalse((emscripten / "install").exists())
+
+	def test_node_is_its_program_and_license(self):
+		self.fetch()
+		node = self.web / "node" / "24.19.0"
+		self.assertEqual((node / "LICENSE").read_bytes(), b"node license")
+		self.assertFalse((node / "README.md").exists())
+		self.assertFalse((node / "node_modules").exists())
+
+	def test_tint_is_the_only_file_of_dawns_archive(self):
+		self.fetch()
+		tint = self.web / "tint" / self.TAG
+		self.assertEqual((tint / "LICENSE").read_bytes(), b"dawn license")
+		self.assertFalse((tint / "lib").exists())
+		self.assertFalse((tint / "include").exists())
+		self.assertFalse((tint / "bin" / ("tint_info" + self.EXE)).exists())
+
+	def test_python_is_fetched_on_a_windows_host_only(self):
+		self.fetch()
+		python = self.web / "python" / "3.13.3"
+		if self.WINDOWS:
+			self.assertEqual((python / "python.exe").read_bytes(), b"python")
+			self.assertEqual((python / "Lib" / "os.py").read_bytes(), b"library")
+		else:
+			self.assertFalse((self.web / "python").exists())
+
+	def test_emscripten_config_has_relative_paths_and_no_cache(self):
+		self.fetch()
+		root = self.web / "emscripten" / "7.0.1"
+		folder = root / "emscripten"
+		config = {}
+		with mock.patch.dict(os.environ, {"EMSDK_PYTHON": "elsewhere"}):
+			exec((folder / ".emscripten").read_text(encoding="utf-8"), config)
+			self.assertEqual(os.environ["EMSDK_PYTHON"], sys.executable)
+		self.assertEqual(sorted(key for key in config if key.isupper()), ["BINARYEN_ROOT", "LLVM_ROOT", "NODE_JS"])
+		for key in ("BINARYEN_ROOT", "LLVM_ROOT", "NODE_JS"):
+			self.assertTrue(config[key].startswith("$CFGDIR"), key)
+		self.assertTrue((Path(config["LLVM_ROOT"].replace("$CFGDIR", str(folder))) / ("clang" + self.EXE)).is_file())
+		self.assertTrue((Path(config["BINARYEN_ROOT"].replace("$CFGDIR", str(folder))) / "bin").is_dir())
+		self.assertEqual(Path(config["NODE_JS"].replace("$CFGDIR", str(folder))).read_bytes(), b"node")
+		self.assertEqual(fetch_prebuilt.emscripten_config(root), folder / ".emscripten")
+		self.assertNotIn(b"\r", (folder / ".emscripten").read_bytes())
+
+	def test_check_registers_the_config_with_emscriptens_cache(self):
+		self.fetch()
+		root = self.web / "emscripten" / "7.0.1" / "emscripten"
+		self.assertEqual((root / "cache" / "sanity.txt").read_text(encoding="utf-8"), f"{root / '.emscripten'}|{sys.executable}")
+
+	def test_stale_sanity_file_is_replaced_and_libraries_stay(self):
+		self.fetch()
+		cache = self.web / "emscripten" / "7.0.1" / "emscripten" / "cache"
+		(cache / "sanity.txt").write_text("7.0.1|another root", encoding="utf-8")
+		self.fetch()
+		self.assertNotIn("another root", (cache / "sanity.txt").read_text(encoding="utf-8"))
+		self.assertEqual((cache / "sysroot" / "lib" / "wasm32-emscripten" / "libc.a").read_bytes(), b"library")
+
+	def test_failed_check_is_named(self):
+		self.emscripten_entries = [entry for entry in self.emscripten_entries if not entry[0].endswith("emcc.py")]
+		self.emscripten_entries.append(("install/emscripten/emcc.py", b"import sys\nprint('no clang')\nsys.exit(3)\n", self.DATA))
+		self.write_versions()
+		with self.assertRaisesRegex(RuntimeError, "Emscripten at .* failed its check \\(exit 3\\):\nno clang"):
+			self.fetch()
+
+	def test_wrong_hash_extracts_nothing(self):
+		self.write_versions(emscripten_digest=hashlib.sha256(b"another archive").hexdigest())
+		with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+			self.fetch()
+		self.assertFalse((self.web / "emscripten").exists())
+		self.assertFalse((self.web / "node").exists())
+
+	def test_second_run_downloads_nothing(self):
+		self.fetch()
+		self.fetch_test()
+		shutil.rmtree(self.archives)
+		self.fetch()
+		self.fetch_test()
+		self.assertTrue((self.web / "emscripten" / "7.0.1" / "emscripten" / "emcc.py").is_file())
+
+	def test_new_version_replaces_the_older_one(self):
+		self.fetch()
+		self.write_versions(emscripten_version="7.0.2")
+		self.fetch()
+		self.assertEqual(sorted(path.name for path in (self.web / "emscripten").iterdir()), ["7.0.2"])
+		self.assertTrue((self.web / "emscripten" / "7.0.2" / "emscripten" / ".emscripten").is_file())
+
+	def test_older_version_is_left_when_the_new_hash_is_wrong(self):
+		self.fetch()
+		self.write_versions(emscripten_digest=hashlib.sha256(b"another archive").hexdigest(), emscripten_version="7.0.2")
+		with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+			self.fetch()
+		self.assertTrue((self.web / "emscripten" / "7.0.1" / "emscripten" / "emcc.py").is_file())
+		self.assertFalse(fetch_prebuilt.is_current(self.web / "emscripten" / "7.0.2", "7.0.2"))
+
+	def test_archive_layout_change_is_named(self):
+		self.emscripten_entries = [entry for entry in self.emscripten_entries if not entry[0].endswith("emcc.py")]
+		self.write_versions()
+		with self.assertRaisesRegex(RuntimeError, "emscripten/emcc.py not found in the Emscripten archive"):
+			self.fetch()
+
+	def test_archives_are_kept_under_names_with_a_version(self):
+		kept = self.root / "kept"
+		kept.mkdir()
+		fetch_prebuilt.ARCHIVES_DIR = kept
+		self.fetch()
+		self.fetch_test()
+		suffix = ".zip" if self.WINDOWS else ".tar.xz"
+		self.assertTrue((kept / ("7.0.1-wasm-binaries" + suffix)).is_file())
+		self.assertTrue((kept / (self.NODE_TOP + suffix)).is_file())
+		self.assertTrue((kept / (self.DAWN_TOP + ".tar.gz")).is_file())
+		self.assertTrue((kept / f"dawn-{self.COMMIT}-LICENSE").is_file())
+		self.assertTrue((kept / f"158.0.8127.107-{self.CHROME_TOP}.zip").is_file())
+
+	def test_chrome_lands_under_its_version_without_the_tools(self):
+		self.fetch_test()
+		chrome = self.web / "chrome" / "158.0.8127.107"
+		self.assertEqual((chrome / ("chrome" + self.EXE)).read_bytes(), b"browser")
+		self.assertEqual((chrome / "locales" / "en-US.pak").read_bytes(), b"locale")
+		self.assertFalse((self.web / "emscripten").exists())
+
+	@unittest.skipUnless(fetch_prebuilt.HOST_IS_WINDOWS, "app package access exists on Windows only")
+	def test_chrome_folder_is_readable_by_app_packages_before_extraction(self):
+		calls = []
+		run = fetch_prebuilt.subprocess.run
+
+		def record(command, **options):
+			calls.append((command, any((self.web / "chrome").rglob("chrome.exe"))))
+			return run(command, **options)
+
+		with mock.patch.object(fetch_prebuilt.subprocess, "run", record):
+			self.fetch_test()
+		chrome = self.web / "chrome" / "158.0.8127.107"
+		self.assertEqual(calls, [(["icacls", str(chrome), "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "*S-1-15-2-2:(OI)(CI)(RX)"], False)])
+		listing = fetch_prebuilt.subprocess.run(["icacls", str(chrome / "chrome.exe")], capture_output=True, text=True).stdout
+		self.assertIn("APPLICATION PACKAGE AUTHORITY", listing)
+
+	def test_flags_reach_both_fetches(self):
+		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--web", "--web-test"]), contextlib.redirect_stdout(io.StringIO()):
+			self.assertEqual(fetch_prebuilt.main(), 0)
+		self.assertTrue((self.web / "emscripten" / "7.0.1" / "emscripten" / ".emscripten").is_file())
+		self.assertTrue((self.web / "chrome" / "158.0.8127.107" / ("chrome" + self.EXE)).is_file())
+
+	@unittest.skipIf(fetch_prebuilt.HOST_IS_WINDOWS, "Windows has no executable bit")
+	def test_tools_keep_the_archives_modes(self):
+		self.fetch()
+		self.fetch_test()
+		self.assertTrue(os.access(self.web / "emscripten" / "7.0.1" / "bin" / "clang", os.X_OK))
+		self.assertTrue(os.access(self.web / "node" / "24.19.0" / "bin" / "node", os.X_OK))
+		self.assertTrue(os.access(self.web / "tint" / self.TAG / "bin" / "tint", os.X_OK))
+		self.assertTrue(os.access(self.web / "chrome" / "158.0.8127.107" / "chrome", os.X_OK))
+		self.assertFalse(os.access(self.web / "emscripten" / "7.0.1" / "emscripten" / "emcc.py", os.X_OK))
+
+	@unittest.skipIf(fetch_prebuilt.HOST_IS_WINDOWS, "the Windows archive has no links")
+	def test_links_to_the_compiler_and_linker_are_kept(self):
+		self.write_versions(links=[("install/bin/clang++", "clang"), ("install/bin/wasm-ld2", "lld")])
+		self.fetch()
+		binaries = self.web / "emscripten" / "7.0.1" / "bin"
+		self.assertTrue((binaries / "clang++").is_symlink())
+		self.assertEqual((binaries / "clang++").read_bytes(), b"compiler")
+		self.assertEqual((binaries / "wasm-ld2").read_bytes(), b"linker")
 
 
 if __name__ == "__main__":

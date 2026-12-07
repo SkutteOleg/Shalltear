@@ -1,0 +1,92 @@
+{
+	"floor": {
+		"read": "2026-11-28",
+		"chrome": 137,
+		"firefox": 153,
+		"safari": 27
+	},
+	"emscripten": {
+		"version": "7.0.1",
+		"commit": "9146b21a8350e85c9934cf570f7a6ceb7470623b",
+		"hosts": {
+			"linux": {
+				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.tar.xz",
+				"size": 306625968,
+				"sha256": "aebab2ffa9b758d56db9e41adfacb0bf00f95800970c64f5e6a0ae7631066b5c"
+			},
+			"windows": {
+				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/win/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.zip",
+				"size": 708455295,
+				"sha256": "5a8913d76bd0f36ca575864236fc5049cd25a7cbe5d4d730b9814f50f8755a81"
+			}
+		}
+	},
+	"node": {
+		"version": "24.19.0",
+		"hosts": {
+			"linux": {
+				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz",
+				"size": 31633904,
+				"sha256": "14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647"
+			},
+			"windows": {
+				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-win-x64.zip",
+				"size": 37304352,
+				"sha256": "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73"
+			}
+		}
+	},
+	"python": {
+		"version": "3.13.3",
+		"hosts": {
+			"windows": {
+				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/python-3.13.3-0-win-amd64.zip",
+				"size": 29736374,
+				"sha256": "6fe7a540c6b8b185780467cf7495e884ee62316ec4abb19e1c735b8a77c62465"
+			}
+		}
+	},
+	"dawn": {
+		"tag": "v20261203.214319",
+		"commit": "e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b",
+		"hosts": {
+			"linux": {
+				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-ubuntu-latest-Release.tar.gz",
+				"size": 25727697,
+				"sha256": "dab45f4fff17e2c8192b5a91f8a722353222305021fc8c5f2504f3c6040afe3d"
+			},
+			"windows": {
+				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-windows-latest-Release.tar.gz",
+				"size": 109036154,
+				"sha256": "575d1cd412652da894021baf1e7eac8d838d91a66396357b8e2071f1601bbc1c"
+			}
+		},
+		"bindings": {
+			"url": "https://github.com/google/dawn/releases/download/v20261203.214319/emdawnwebgpu_pkg-v20261203.214319.zip",
+			"size": 134066,
+			"sha256": "af182b4f3bdbcf4779750946db83eb069a5f9a2461f6dbadd8f1eba662a00394"
+		},
+		"license": {
+			"url": "https://raw.githubusercontent.com/google/dawn/e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b/LICENSE",
+			"size": 12023,
+			"sha256": "1c43dfd13b306e5bac47839ea90cd1882249a75c92963ade400d4c1165e42228"
+		}
+	},
+	"test": {
+		"chrome": {
+			"version": "158.0.8127.107",
+			"hosts": {
+				"linux": {
+					"url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
+					"size": 208053173,
+					"sha256": "6cd5523dce2a8fe69e1578f36602afcee2ddda3d89ca8030abe25d60929353f7"
+				},
+				"windows": {
+					"url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/win64/chrome-win64.zip",
+					"size": 215816316,
+					"sha256": "d0a7815ae8a34213d3ebf1a212f012b19465d85d2d1518158e3fe27126214337"
+				}
+			}
+		}
+	}
+}

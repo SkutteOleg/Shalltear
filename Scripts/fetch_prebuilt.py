@@ -73,10 +73,16 @@ VULKANRT_SHA256 = "f8ba79303face4b72a2f302f1a46e8c918995b54fbf24c0c9fc6c3d3ef525
 
 DOTNET_PIN_PATH = ROOT_DIR / "Source" / "CSharp" / "DotNetPin.json"
 
+HOST = "windows" if HOST_IS_WINDOWS else "linux"
+
 ANDROID_VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "AndroidVersions.json"
 ANDROID_LICENSE_URL = "https://developer.android.com/studio/terms"
-ANDROID_HOST = "windows" if HOST_IS_WINDOWS else "linux"
 ANDROID_NDK_FILES = ("NOTICE", "NOTICE.toolchain", "source.properties")
+
+WEB_VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "WebVersions.json"
+# Windows zip copies of clang/wasm-ld (no links there) + clangd
+EMSCRIPTEN_UNUSED = frozenset(("clang-dxc.exe", "clangd", "clangd.exe", "lld.exe", "wasm32-clang.exe", "wasm32-clang++.exe",
+                               "wasm32-wasi-clang.exe", "wasm32-wasi-clang++.exe"))
 
 
 ARCHIVES_DIR = None
@@ -525,6 +531,20 @@ def archive_name(url: str) -> str:
     return f"{parts[-2]}-{name}" if len(parts) > 2 and parts[-3] == "sys-img" else name
 
 
+# names like wasm-binaries.zip have no version
+def keyed_archive_name(url: str, key: str) -> str:
+    name = archive_name(url)
+    return name if key in name else f"{key}-{name}"
+
+
+def url_stem(url: str) -> str:
+    name = archive_name(url)
+    for suffix in (".tar.gz", ".tar.xz", ".zip"):
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
+
 # wanted(name) -> path under target (None to skip)
 def extract_zip(archive: Path, target: Path, wanted) -> int:
     extracted = 0
@@ -557,6 +577,18 @@ def below_top_folder(name: str):
     return name.split("/", 1)[1] if "/" in name else None
 
 
+# kept(path below top) -> bool
+def extract_below(archive: Path, target: Path, top: str, kept=None) -> None:
+    if not archive.name.endswith(".zip"):
+        extract_tar(archive, target, top, kept)
+        return
+
+    def wanted(name: str):
+        relative = name[len(top):] if name.startswith(top) else None
+        return relative if relative and (kept is None or kept(relative)) else None
+    extract_zip(archive, target, wanted)
+
+
 def android_ndk_wanted(architectures):
     sysroot = f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot/"
     triples = tuple(f"{architecture}-linux-android" for architecture in architectures)
@@ -582,13 +614,14 @@ def android_layer_wanted(abis):
     return wanted
 
 
-def fetch_android_component(what: str, version: str, target: Path, entry: dict, extract, probe: str) -> None:
+def fetch_component(what: str, version: str, target: Path, entry: dict, extract, probe: str, key: str = None) -> None:
     if is_current(target, version):
         print(f"{what} {version} already fetched. Skipping")
         return
-    print(f"fetching {what} {version} ({entry['size'] // 1000000} MB)")
+    megabytes = entry["size"] // 1000000
+    print(f"fetching {what} {version} ({megabytes} MB)" if megabytes else f"fetching {what} {version}")
     with tempfile.TemporaryDirectory() as tmp:
-        archive = Path(tmp) / archive_name(entry["url"])
+        archive = Path(tmp) / (keyed_archive_name(entry["url"], key) if key else archive_name(entry["url"]))
         download_verified(entry["url"], entry["sha256"], archive)
         if target.exists():
             shutil.rmtree(target)
@@ -612,17 +645,17 @@ def fetch_android(jobs=None) -> None:
         extract_zip(archive, folder, below_top_folder)
 
     architectures = [android_pack.architecture(abi) for abi in versions["abis"]]
-    fetch_android_component("Android NDK sysroot", versions["ndk"]["version"], target / "ndk" / versions["ndk"]["version"],
-                            versions["ndk"]["hosts"][ANDROID_HOST],
-                            lambda archive, folder: extract_zip(archive, folder, android_ndk_wanted(architectures)),
-                            f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot/usr/include/android/api-level.h")
-    fetch_android_component("Android build-tools", versions["buildTools"]["version"], target / "build-tools" / versions["buildTools"]["version"],
-                            versions["buildTools"]["hosts"][ANDROID_HOST], all_below_top, "aapt2" + exe)
+    fetch_component("Android NDK sysroot", versions["ndk"]["version"], target / "ndk" / versions["ndk"]["version"],
+                    versions["ndk"]["hosts"][HOST],
+                    lambda archive, folder: extract_zip(archive, folder, android_ndk_wanted(architectures)),
+                    f"toolchains/llvm/prebuilt/{android_pack.HOST_TAG}/sysroot/usr/include/android/api-level.h")
+    fetch_component("Android build-tools", versions["buildTools"]["version"], target / "build-tools" / versions["buildTools"]["version"],
+                    versions["buildTools"]["hosts"][HOST], all_below_top, "aapt2" + exe)
     platform = versions["platform"]
-    fetch_android_component("Android platform", f"{platform['api']}r{platform['revision']}", target / "platforms" / f"android-{platform['api']}",
-                            platform, all_below_top, "android.jar")
-    fetch_android_component("Android platform-tools", versions["platformTools"]["version"], target / "platform-tools",
-                            versions["platformTools"]["hosts"][ANDROID_HOST], all_below_top, "adb" + exe)
+    fetch_component("Android platform", f"{platform['api']}r{platform['revision']}", target / "platforms" / f"android-{platform['api']}",
+                    platform, all_below_top, "android.jar")
+    fetch_component("Android platform-tools", versions["platformTools"]["version"], target / "platform-tools",
+                    versions["platformTools"]["hosts"][HOST], all_below_top, "adb" + exe)
 
     jdk = versions["jdk"]
 
@@ -632,17 +665,17 @@ def fetch_android(jobs=None) -> None:
         else:
             extract_tar(archive, folder, f"jdk-{jdk['version']}/")
 
-    fetch_android_component("Temurin JDK", jdk["version"], target / "jdk" / jdk["version"], jdk["hosts"][ANDROID_HOST],
-                            extract_jdk, "bin/javac" + exe)
+    fetch_component("Temurin JDK", jdk["version"], target / "jdk" / jdk["version"], jdk["hosts"][HOST],
+                    extract_jdk, "bin/javac" + exe)
 
     bundletool = versions["bundletool"]
-    fetch_android_component("bundletool", bundletool["version"], target / "bundletool", bundletool,
-                            lambda archive, folder: shutil.copyfile(archive, folder / archive.name),
-                            archive_name(bundletool["url"]))
+    fetch_component("bundletool", bundletool["version"], target / "bundletool", bundletool,
+                    lambda archive, folder: shutil.copyfile(archive, folder / archive.name),
+                    archive_name(bundletool["url"]))
     layer = versions["validationLayer"]
-    fetch_android_component("Vulkan validation layer", layer["version"], target / "validation-layer" / layer["version"], layer,
-                            lambda archive, folder: extract_zip(archive, folder, android_layer_wanted(versions["abis"])),
-                            f"{versions['abis'][0]}/libVkLayer_khronos_validation.so")
+    fetch_component("Vulkan validation layer", layer["version"], target / "validation-layer" / layer["version"], layer,
+                    lambda archive, folder: extract_zip(archive, folder, android_layer_wanted(versions["abis"])),
+                    f"{versions['abis'][0]}/libVkLayer_khronos_validation.so")
 
     write_android_license(versions, target)
 
@@ -672,11 +705,11 @@ def fetch_android_test() -> None:
         extract_zip(archive, folder, below_top_folder)
 
     emulator = test["emulator"]
-    fetch_android_component("Android emulator", emulator["version"], target / "emulator", emulator["hosts"][ANDROID_HOST],
-                            all_below_top, "emulator" + exe)
+    fetch_component("Android emulator", emulator["version"], target / "emulator", emulator["hosts"][HOST],
+                    all_below_top, "emulator" + exe)
     for image in test["systemImages"]:
-        fetch_android_component(f"Android system image {image['path']}", f"r{image['revision']}",
-                                target.joinpath(*image["path"].split(";")), image, all_below_top, "system.img")
+        fetch_component(f"Android system image {image['path']}", f"r{image['revision']}",
+                        target.joinpath(*image["path"].split(";")), image, all_below_top, "system.img")
     write_android_license(versions, target)
 
 
@@ -685,8 +718,121 @@ def fetch_android_gradle() -> None:
     gradle = versions.get("gradle")
     if not gradle:
         raise RuntimeError(f"{ANDROID_VERSIONS_PATH.name} has no gradle entry. Run python Scripts/update_android_versions.py")
-    fetch_android_component("Gradle", gradle["version"], PREBUILT_DIR / "android" / "gradle" / gradle["version"], gradle,
-                            lambda archive, folder: extract_zip(archive, folder, below_top_folder), "bin/gradle")
+    fetch_component("Gradle", gradle["version"], PREBUILT_DIR / "android" / "gradle" / gradle["version"], gradle,
+                    lambda archive, folder: extract_zip(archive, folder, below_top_folder), "bin/gradle")
+
+
+def emscripten_kept(relative: str) -> bool:
+    parts = relative.split("/")
+    if parts[0] == "bin":
+        return parts[-1] not in EMSCRIPTEN_UNUSED
+    if parts[0] == "emscripten":
+        return parts[1:2] != ["test"]
+    return parts[0] == "lib"
+
+
+# found by Emscripten next to emcc.py with no EM_CONFIG
+def emscripten_config(root: Path) -> Path:
+    return root / "emscripten" / ".emscripten"
+
+
+def write_emscripten_config(root: Path, node: Path) -> None:
+    config = emscripten_config(root)
+    node_path = os.path.relpath(node, config.parent).replace(os.sep, "/")
+    lines = (
+        "import os",
+        "import sys",
+        "LLVM_ROOT = '$CFGDIR/../bin'",
+        "BINARYEN_ROOT = '$CFGDIR/..'",
+        f"NODE_JS = '$CFGDIR/{node_path}'",
+        # Emscripten's launchers run python from EMSDK_PYTHON (else PATH)
+        "os.environ['EMSDK_PYTHON'] = sys.executable",
+    )
+    config.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+
+
+def fetch_web_component(what: str, folder: str, version: str, entry: dict, extract, probe: str, key: str = None) -> Path:
+    target = PREBUILT_DIR / "web" / folder / version
+    fetch_component(what, version, target, entry, extract, probe, key or version)
+    for other in target.parent.iterdir():
+        if other != target:
+            print(f"  removing {other}")
+            shutil.rmtree(other)
+    return target
+
+
+def fetch_web() -> None:
+    versions = json.loads(WEB_VERSIONS_PATH.read_text(encoding="utf-8"))
+    exe = ".exe" if HOST_IS_WINDOWS else ""
+
+    emscripten = versions["emscripten"]
+    emscripten_root = fetch_web_component("Emscripten", "emscripten", emscripten["version"], emscripten["hosts"][HOST],
+                                          lambda archive, folder: extract_below(archive, folder, "install/", emscripten_kept),
+                                          "emscripten/emcc.py")
+
+    node = versions["node"]
+    node_entry = node["hosts"][HOST]
+    node_program = "node.exe" if HOST_IS_WINDOWS else "bin/node"
+    node_root = fetch_web_component("Node.js", "node", node["version"], node_entry,
+                                    lambda archive, folder: extract_below(archive, folder, url_stem(node_entry["url"]) + "/",
+                                                                          lambda name: name in (node_program, "LICENSE")),
+                                    node_program)
+
+    python = versions["python"]
+    if HOST in python["hosts"]:
+        fetch_web_component("Python", "python", python["version"], python["hosts"][HOST],
+                            lambda archive, folder: extract_below(archive, folder, ""), "python.exe")
+
+    dawn = versions["dawn"]
+    dawn_entry = dawn["hosts"][HOST]
+    tint = "bin/tint" + exe
+
+    def extract_tint(archive, folder):
+        extract_below(archive, folder, url_stem(dawn_entry["url"]) + "/", lambda name: name == tint)
+        license = archive.with_name(keyed_archive_name(dawn["license"]["url"], "dawn-" + dawn["commit"]))
+        download_verified(dawn["license"]["url"], dawn["license"]["sha256"], license)
+        shutil.copyfile(license, folder / "LICENSE")
+
+    fetch_web_component("Tint", "tint", dawn["tag"], dawn_entry, extract_tint, tint, dawn["commit"])
+    fetch_web_component("Dawn's WebGPU bindings", "emdawnwebgpu", dawn["tag"], dawn["bindings"],
+                        lambda archive, folder: extract_below(archive, folder, "emdawnwebgpu_pkg/"), "emdawnwebgpu.port.py")
+
+    write_emscripten_config(emscripten_root, node_root / node_program)
+    check_emscripten(emscripten_root, emscripten_python(versions))
+
+
+def emscripten_python(versions: dict) -> str:
+    if HOST_IS_WINDOWS:
+        return str(PREBUILT_DIR / "web" / "python" / versions["python"]["version"] / "python.exe")
+    return sys.executable
+
+
+def check_emscripten(root: Path, python: str) -> None:
+    sanity = root / "emscripten" / "cache" / "sanity.txt"
+    # whole damn prebuilt cache wiped by Emscripten on stale sanity.txt
+    sanity.unlink(missing_ok=True)
+    env = dict(os.environ, EM_CONFIG=str(emscripten_config(root)), EMSDK_PYTHON=python)
+    result = subprocess.run([python, "-E", str(root / "emscripten" / "emcc.py"), "--check"], env=env, capture_output=True, text=True)
+    if result.returncode != 0 or not sanity.is_file():
+        raise RuntimeError(f"Emscripten at {root} failed its check (exit {result.returncode}):\n{result.stdout}{result.stderr}")
+    version = next((line for line in result.stderr.splitlines() if line.startswith("emcc")), "no version line")
+    print(f"Emscripten checked: {version}")
+
+
+def fetch_web_test() -> None:
+    versions = json.loads(WEB_VERSIONS_PATH.read_text(encoding="utf-8"))
+    chrome = versions["test"]["chrome"]
+    entry = chrome["hosts"][HOST]
+
+    def extract_chrome(archive, folder):
+        if HOST_IS_WINDOWS:
+            # Chrome's sandboxed processes need read access as app packages
+            subprocess.run(["icacls", str(folder), "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "*S-1-15-2-2:(OI)(CI)(RX)"],
+                           check=True, capture_output=True)
+        extract_below(archive, folder, url_stem(entry["url"]) + "/")
+
+    fetch_web_component("Chrome for Testing", "chrome", chrome["version"], entry, extract_chrome,
+                        "chrome.exe" if HOST_IS_WINDOWS else "chrome")
 
 
 def main() -> int:
@@ -706,6 +852,9 @@ def main() -> int:
                         help="also fetch Gradle for the Gradle build's artifact test (fetched by an editor at its 1st Gradle build)")
     parser.add_argument("--accept-android-sdk-license", action="store_true",
                         help=f"you read + accept the Android SDK license ({ANDROID_LICENSE_URL})")
+    parser.add_argument("--web", action="store_true",
+                        help="also fetch the Web tools (Emscripten, Node.js, Tint, Dawn's WebGPU bindings + Python on Windows)")
+    parser.add_argument("--web-test", action="store_true", help="also fetch Chrome for Testing (for suite runs in a checkout/CI)")
     parser.add_argument("--jobs", type=int, help="compile jobs for the Android target pack (1/2 of the cores if omitted)")
     parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
     args = parser.parse_args()
@@ -749,6 +898,10 @@ def main() -> int:
         fetch_android_test()
     if args.android_gradle:
         fetch_android_gradle()
+    if args.web:
+        fetch_web()
+    if args.web_test:
+        fetch_web_test()
     return 0
 
 
