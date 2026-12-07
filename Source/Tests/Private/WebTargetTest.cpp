@@ -201,11 +201,15 @@ TEST_F(WebTargetTest, DefaultsAskForBothFamilies) {
 
 	Vector<BuildSettingDesc> settings{GetMemoryResource(MemTag::Editor)};
 	target->DescribeSettings(settings);
-	ASSERT_EQ(settings.size(), 8u);
+	ASSERT_EQ(settings.size(), 10u);
 	EXPECT_EQ(settings[0].key, "textureFamilies");
 	EXPECT_EQ(settings[0].defaultValue, "DesktopAndMobile");
 	EXPECT_EQ(settings[3].key, "maximumMemory");
 	EXPECT_EQ(settings[3].defaultValue, "2048");
+	EXPECT_EQ(settings[8].key, "aotCompile");
+	EXPECT_EQ(settings[8].defaultValue, "true");
+	EXPECT_EQ(settings[9].key, "keepPreviousBuilds");
+	EXPECT_EQ(settings[9].defaultValue, "false");
 }
 
 TEST_F(WebTargetTest, OneFamilyWritesThePlainName) {
@@ -241,4 +245,29 @@ TEST_F(WebTargetTest, OutOfRangeMemoryLimitIsRefused) {
 		passed = passed || definition == "SHALLTEAR_WEB_MAXIMUM_MEMORY=512";
 	}
 	EXPECT_TRUE(passed);
+}
+
+TEST_F(WebTargetTest, FolderPageTemplateReadsIndexHtmlAndReportsFolder) {
+	const fs::path root = fs::temp_directory_path() /
+						  ("shalltear_webtpl_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path tplDir = root / "WebTemplate";
+	fs::create_directories(tplDir);
+	std::ofstream(tplDir / "index.html", std::ios::binary) << "<title>{{SHALLTEAR_TITLE}}</title>";
+
+	str name;
+	str folder;
+	const str contents = WebTarget::ReadPageTemplate(root.generic_string(), "WebTemplate", name, &folder);
+	EXPECT_EQ(contents, "<title>{{SHALLTEAR_TITLE}}</title>");
+	EXPECT_EQ(name, "WebTemplate/index.html");
+	EXPECT_EQ(fs::weakly_canonical(fs::path(folder)), fs::weakly_canonical(tplDir));
+
+	str fileName;
+	str fileFolder;
+	const str singleFile = WebTarget::ReadPageTemplate(root.generic_string(), "WebTemplate/index.html", fileName, &fileFolder);
+	EXPECT_EQ(singleFile, contents);
+	EXPECT_EQ(fileName, "WebTemplate/index.html");
+	EXPECT_TRUE(fileFolder.empty());
+
+	std::error_code ec;
+	fs::remove_all(root, ec);
 }

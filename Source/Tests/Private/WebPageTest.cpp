@@ -152,6 +152,44 @@ TEST_F(WebPageTest, OlderBuildIsKept) {
 	EXPECT_EQ(again, second);
 	EXPECT_EQ(older, 1u);
 	EXPECT_FALSE(fs::exists(builds / ".staging"));
+
+	StageBuild(builds / ".staging", "third");
+	str third;
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), third, older, error, false)) << error;
+	EXPECT_NE(third, first);
+	EXPECT_NE(third, second);
+	EXPECT_EQ(older, 0u);
+	EXPECT_FALSE(fs::exists(builds / first));
+	EXPECT_FALSE(fs::exists(builds / second));
+	EXPECT_TRUE(fs::is_regular_file(builds / third / "Game.wasm"));
+}
+
+TEST_F(WebPageTest, TemplateFolderCopiesCompanionAssetsAndProtectsOutputs) {
+	const fs::path tpl = _root / "Template";
+	const fs::path out = _root / "Out";
+	Write(tpl / "index.html", "template-index");
+	Write(tpl / "style.css", "body { color: white; }");
+	Write(tpl / "style.css.meta", "meta-ignored");
+	Write(tpl / "img" / "logo.png", "png-bytes");
+	Write(tpl / "_headers", "rogue-headers");
+	Write(tpl / "Build" / "evil.txt", "rogue-build");
+	Write(out / "index.html", "rendered-index");
+	Write(out / "_headers", "engine-headers");
+
+	str error;
+	ASSERT_TRUE(WebPage::StageTemplateAssets(tpl.generic_string(), out.generic_string(), error)) << error;
+	EXPECT_TRUE(fs::is_regular_file(out / "style.css"));
+	EXPECT_TRUE(fs::is_regular_file(out / "img" / "logo.png"));
+	EXPECT_FALSE(fs::exists(out / "style.css.meta"));
+	EXPECT_FALSE(fs::exists(out / "Build" / "evil.txt"));
+
+	std::ifstream indexFile(out / "index.html", std::ios::binary);
+	EXPECT_EQ(std::string((std::istreambuf_iterator<char>(indexFile)), std::istreambuf_iterator<char>()), "rendered-index");
+	std::ifstream headersFile(out / "_headers", std::ios::binary);
+	EXPECT_EQ(std::string((std::istreambuf_iterator<char>(headersFile)), std::istreambuf_iterator<char>()), "engine-headers");
+
+	// output inside template folder must be refused to avoid recursion
+	EXPECT_FALSE(WebPage::StageTemplateAssets(tpl.generic_string(), (tpl / "NestedOut").generic_string(), error));
 }
 
 TEST_F(WebPageTest, HeadersFileListsBothHeaders) {

@@ -31,7 +31,7 @@ namespace Shalltear {
 		static void RegisterIssueActions();
 
 		static Vec2I PlayerResolution();
-		static str ReadPageTemplate(const str& projectRoot, const str& setting, str& outName);
+		static str ReadPageTemplate(const str& projectRoot, const str& setting, str& outName, str* outTemplateDir = nullptr);
 	};
 
 } // namespace Shalltear
