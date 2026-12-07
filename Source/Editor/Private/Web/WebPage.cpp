@@ -1,13 +1,16 @@
 #include "Web/WebPage.h"
 
 #include "Shalltear/Core/Serialization/JSON.h"
+#include "Shalltear/Editor/ChildProcess.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 namespace Shalltear::WebPage {
@@ -22,6 +25,15 @@ namespace Shalltear::WebPage {
 		constexpr std::string_view RequiredIds[] = {"canvas", "shalltear-progress", "shalltear-error", "shalltear-not-supported", "shalltear-ended"};
 		constexpr u64 FNV_OFFSET = 14695981039346656037ull;
 		constexpr u64 FNV_PRIME = 1099511628211ull;
+		constexpr std::chrono::seconds CompressDeadline{300};
+		constexpr std::string_view CompressScript = R"(const zlib = require("zlib");
+const fs = require("fs");
+for (const file of process.argv.slice(2)) {
+	const data = fs.readFileSync(file);
+	fs.writeFileSync(`${file}.br`, zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } }));
+	fs.writeFileSync(`${file}.gz`, zlib.gzipSync(data, { level: 9 }));
+}
+)";
 
 		str EscapeText(std::string_view text) {
 			str out;
@@ -300,6 +312,42 @@ namespace Shalltear::WebPage {
 				}
 			}
 		}
+	}
+
+	bool WriteCompressedCopies(const str& node, const str& scratch, std::span<const str> files, str& outError) {
+		if (files.empty()) {
+			return true;
+		}
+		std::error_code ec;
+		fs::create_directories(fs::path(scratch), ec);
+		const fs::path script = fs::path(scratch) / "compress.js";
+		std::ofstream(script, std::ios::binary) << CompressScript;
+		str command = QuoteCommandArgument(node) + " " + QuoteCommandArgument(script.generic_string());
+		for (const str& file : files) {
+			command += " " + QuoteCommandArgument(file);
+		}
+		ChildProcess child;
+		if (!child.Start(command, scratch)) {
+			outError = std::format("couldn't start Node ({})", node);
+			return false;
+		}
+		const auto deadline = std::chrono::steady_clock::now() + CompressDeadline;
+		i32 exitCode = 0;
+		while (!child.TryFinish(exitCode)) {
+			if (std::chrono::steady_clock::now() > deadline) {
+				child.Kill();
+				outError = std::format("Node didn't compress the copies in {} s", CompressDeadline.count());
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		Vector<str> lines{GetMemoryResource(MemTag::Editor)};
+		child.DrainLines(lines);
+		if (exitCode != 0) {
+			outError = std::format("Node failed to compress the copies (exit {}){}", exitCode, lines.empty() ? str() : ": " + lines.back());
+			return false;
+		}
+		return true;
 	}
 
 } // namespace Shalltear::WebPage

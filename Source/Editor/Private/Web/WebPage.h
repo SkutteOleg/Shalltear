@@ -43,4 +43,6 @@ namespace Shalltear::WebPage {
 
 	SHALLTEAR_EDITOR_API void CheckArtifact(const str& output, const PageValues& values, std::span<const str> machinePaths, Vector<str>& outProblems);
 
+	SHALLTEAR_EDITOR_API bool WriteCompressedCopies(const str& node, const str& scratch, std::span<const str> files, str& outError);
+
 } // namespace Shalltear::WebPage

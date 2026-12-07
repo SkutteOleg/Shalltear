@@ -198,6 +198,20 @@ namespace Shalltear::WebSteps {
 			if (!problems.empty()) {
 				return BuildStepStatus::Failed;
 			}
+			if (Setting(context, "compressedCopies", "false") == "true") {
+				Vector<str> compressed{GetMemoryResource(MemTag::Editor)};
+				for (const str& name : {context.executableName + ".wasm", context.executableName + ".js", str(WebPage::LoaderScript)}) {
+					compressed.push_back((builds / id / name).generic_string());
+				}
+				const WebToolchain::Discovery tools = WebToolchain::DiscoverTools();
+				const WebToolchain::Found* node = tools.Get(WebToolchain::Tool::Node);
+				if (!node || node->status != WebToolchain::Status::Found ||
+					!WebPage::WriteCompressedCopies(node->folder + "/" + WebToolchain::GetProgram(WebToolchain::Tool::Node), context.intermediateDir, compressed, error)) {
+					context.AddIssue(BuildIssueSeverity::Error, "compressedCopies", error.empty() ? str("Compressed Copies needs Node.js (the Web tools)") : error);
+					return BuildStepStatus::Failed;
+				}
+				context.Log(std::format("compressed copies (.br, .gz) of {} file(s) in {}", compressed.size(), values.buildFolder));
+			}
 			context.Log(std::format("page: index.html -> {}/{} ({} older build(s) kept in {})", values.buildFolder, WebPage::LoaderScript, older,
 									WebPage::BuildsFolder));
 			return BuildStepStatus::Succeeded;

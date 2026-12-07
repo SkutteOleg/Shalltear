@@ -1,11 +1,14 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
 #include "Web/WebPage.h"
+#include "Web/WebToolchain.h"
 
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 using namespace Shalltear;
@@ -45,6 +48,12 @@ namespace {
 			Write(folder / "ShalltearLoader.js", "loader");
 			Write(folder / "Content.Desktop.slpak", "desktop");
 			Write(folder / "Content.Mobile.slpak", "mobile");
+		}
+
+		static str NodeProgram() {
+			const WebToolchain::Discovery tools = WebToolchain::DiscoverInCheckout();
+			const WebToolchain::Found* node = tools.Get(WebToolchain::Tool::Node);
+			return node && node->status == WebToolchain::Status::Found ? node->folder + "/" + WebToolchain::GetProgram(WebToolchain::Tool::Node) : str();
 		}
 
 		static WebPage::PageValues Values(std::string_view id) {
@@ -201,4 +210,49 @@ TEST_F(WebPageTest, NoToolPathInTheOutput) {
 	EXPECT_NE(joined.find("'emcc.py' is a tool's file"), str::npos) << joined;
 	EXPECT_NE(joined.find("'Build/" + id + "/Game.debug.wasm' is a debug file"), str::npos) << joined;
 	EXPECT_NE(joined.find("'Build/" + id + "/Content.Mobile.slpak' is missing (loaded by the page)"), str::npos) << joined;
+}
+
+TEST_F(WebPageTest, CompressedCopiesAreWrittenWhenAsked) {
+	const str node = NodeProgram();
+	if (node.empty()) {
+		GTEST_SKIP() << "no Node.js in the Web tools";
+	}
+	const fs::path build = _root / "Build" / "0123456789abcdef";
+	StageBuild(build, std::string(20000, 'w'));
+	const str files[] = {(build / "Game.wasm").generic_string(), (build / "Game.js").generic_string()};
+	str error;
+	ASSERT_TRUE(WebPage::WriteCompressedCopies(node, (_root / "scratch").generic_string(), files, error)) << error;
+	for (const char* name : {"Game.wasm.br", "Game.wasm.gz", "Game.js.br", "Game.js.gz"}) {
+		EXPECT_TRUE(fs::is_regular_file(build / name)) << name;
+	}
+	EXPECT_LT(fs::file_size(build / "Game.wasm.br"), fs::file_size(build / "Game.wasm"));
+	EXPECT_FALSE(fs::exists(build / "Content.Desktop.slpak.br"));
+}
+
+TEST_F(WebPageTest, CopiesDecompressToTheOriginal) {
+	const str node = NodeProgram();
+	if (node.empty()) {
+		GTEST_SKIP() << "no Node.js in the Web tools";
+	}
+	str module;
+	for (int index = 0; index < 4000; ++index) {
+		module += std::to_string(index * 7919 % 1000) + ",";
+	}
+	const fs::path build = _root / "Build" / "fedcba9876543210";
+	StageBuild(build, module);
+	const str files[] = {(build / "Game.wasm").generic_string()};
+	str error;
+	ASSERT_TRUE(WebPage::WriteCompressedCopies(node, (_root / "scratch").generic_string(), files, error)) << error;
+	const fs::path check = _root / "check.js";
+	Write(check, "const zlib = require(\"zlib\");\nconst fs = require(\"fs\");\nconst file = process.argv[2];\n"
+				 "fs.writeFileSync(file + \".from-br\", zlib.brotliDecompressSync(fs.readFileSync(file + \".br\")));\n"
+				 "fs.writeFileSync(file + \".from-gz\", zlib.gunzipSync(fs.readFileSync(file + \".gz\")));\n");
+	int exitCode = -1;
+	TestPlatform::RunCommand("\"" + node + "\" \"" + check.generic_string() + "\" \"" + (build / "Game.wasm").generic_string() + "\"", exitCode);
+	ASSERT_EQ(exitCode, 0);
+	for (const char* suffix : {".from-br", ".from-gz"}) {
+		std::ifstream stream(build / ("Game.wasm" + std::string(suffix)), std::ios::binary);
+		const std::string bytes((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+		EXPECT_EQ(bytes, module) << suffix;
+	}
 }
