@@ -7,11 +7,9 @@
 #include "Shalltear/Editor/EditorAPI.h"
 
 #include "Targets/AndroidTarget.h"
+#include "ToolArchives.h"
 
-#include <atomic>
-#include <functional>
 #include <string_view>
-#include <thread>
 
 namespace Shalltear::AndroidToolchain {
 
@@ -19,11 +17,7 @@ namespace Shalltear::AndroidToolchain {
 	inline constexpr std::string_view ManifestURL = "https://dl.google.com/android/repository/repository2-3.xml";
 	inline constexpr std::string_view FetchToolsAction = "android-fetch-tools";
 
-	struct Archive {
-		str url;
-		u64 size = 0;
-		str sha256;
-	};
+	using Archive = ToolArchives::Archive;
 
 	struct Versions {
 		i32 minAPI = 0;
@@ -159,23 +153,13 @@ namespace Shalltear::AndroidToolchain {
 
 	SHALLTEAR_EDITOR_API Vector<Component> GetMissingComponents(const Discovery& discovery);
 
-	// zip entry name -> path under target (empty to skip)
-	using WantedFn = std::function<str(std::string_view name)>;
+	using ToolArchives::WantedFn;
 
 	SHALLTEAR_EDITOR_API WantedFn GetWanted(const Versions& versions, Component component);
 
-	SHALLTEAR_EDITOR_API bool ExtractZip(const str& archive, const str& target, const WantedFn& wanted, const std::atomic<bool>* cancel, u32& extracted,
-										 str& error);
+	using ToolArchives::ExtractZip;
 
-	enum class Step : u8 {
-		Idle,
-		Downloading,
-		Verifying,
-		Extracting,
-		Done,
-		Failed,
-		Cancelled
-	};
+	using ToolArchives::Step;
 
 	struct AcquireOptions {
 		Versions versions;
@@ -210,35 +194,13 @@ namespace Shalltear::AndroidToolchain {
 		void Cancel();
 		bool Run();
 
-		const AcquireStatus& GetStatus() const { return _status; }
-		bool IsFinished() const;
-		str DescribeStep() const;
+		const AcquireStatus& GetStatus() const;
+		bool IsFinished() const { return _acquire.IsFinished(); }
+		str DescribeStep() const { return _acquire.DescribeStep(); }
 	private:
-		void BeginComponent();
-		void BeginDownload();
-		void BeginVerify();
-		void BeginExtract();
-		void FinishComponent();
-		bool Retry();
-		bool RetryExtract();
-		void Fail(str message);
-		void Join();
-		const Archive& CurrentArchive() const;
-		str FinalFolder() const;
-
 		AcquireOptions _options;
-		AcquireStatus _status;
-		ChildProcess _child;
-		std::thread _worker;
-		std::atomic<bool> _workerDone{false};
-		std::atomic<bool> _cancel{false};
-		bool _workerOk = false;
-		str _workerResult;
-		str _work;
-		str _archive;
-		str _staged;
-		bool _retried = false;
-		bool _extractRetried = false;
+		ToolArchives::Acquire _acquire;
+		mutable AcquireStatus _status;
 	};
 
 } // namespace Shalltear::AndroidToolchain

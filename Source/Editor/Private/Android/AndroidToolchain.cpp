@@ -9,10 +9,8 @@
 #include "Checksums.h"
 #include "EditorConfig.h"
 #include "Platform/EditorPlatform.h"
-#include "ZipWriter.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -26,7 +24,6 @@ namespace Shalltear::AndroidToolchain {
 
 		namespace fs = std::filesystem;
 
-		constexpr u64 MEGABYTE = 1000ull * 1000ull;
 		constexpr std::string_view NDKFiles[] = {"NOTICE", "NOTICE.toolchain", "source.properties"};
 		constexpr std::string_view LayerLibrary = "libVkLayer_khronos_validation.so";
 
@@ -237,21 +234,6 @@ namespace Shalltear::AndroidToolchain {
 			out.size = static_cast<u64>(Child(entry, "size").AsNumber());
 			out.sha256 = str(Child(entry, "sha256").AsString());
 			return !out.url.empty() && out.sha256.size() == 64;
-		}
-
-		str FileNameOf(const str& url) {
-			const size_t slash = url.find_last_of('/');
-			return StringUtil::Replace(slash == str::npos ? url : url.substr(slash + 1), "%2B", "+");
-		}
-
-		str BelowTop(std::string_view name) {
-			const size_t slash = name.find('/');
-			return slash == std::string_view::npos ? str() : str(name.substr(slash + 1));
-		}
-
-		void RemoveTree(const str& path) {
-			std::error_code ec;
-			fs::remove_all(fs::path{path}, ec);
 		}
 
 		bool _batch = false;
@@ -799,7 +781,7 @@ namespace Shalltear::AndroidToolchain {
 				architectures.push_back(ArchitectureOf(abi));
 			}
 			return [sysroot, triples, architectures](std::string_view name) -> str {
-				const str relative = BelowTop(name);
+				const str relative = ToolArchives::BelowTop(name);
 				if (relative.empty()) {
 					return {};
 				}
@@ -841,367 +823,81 @@ namespace Shalltear::AndroidToolchain {
 			};
 		}
 		default:
-			return [](std::string_view name) { return BelowTop(name); };
+			return [](std::string_view name) { return ToolArchives::BelowTop(name); };
 		}
 	}
 
-	bool ExtractZip(const str& archive, const str& target, const WantedFn& wanted, const std::atomic<bool>* cancel, u32& extracted, str& error) {
-		extracted = 0;
-		ZipReader reader;
-		if (!reader.Open(archive, error)) {
-			return false;
-		}
-		const bool linuxHost = GetHostName() == "linux";
-		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
-		for (const ZipEntryInfo& entry : reader.GetEntries()) {
-			if (cancel && cancel->load()) {
-				error = "cancelled";
-				return false;
-			}
-			if (entry.name.empty() || entry.name.back() == '/') {
-				continue;
-			}
-			const str relative = wanted(entry.name);
-			if (relative.empty()) {
-				continue;
-			}
-			if (relative.find("..") != str::npos || fs::path(relative).is_absolute()) {
-				error = std::format("'{}' in '{}' points outside its folder", entry.name, archive);
-				return false;
-			}
-			if (!reader.Read(entry, bytes, error)) {
-				return false;
-			}
-			const fs::path out = fs::path(target) / relative;
-			std::error_code ec;
-			fs::create_directories(out.parent_path(), ec);
-			if (ec) {
-				error = std::format("couldn't create '{}' ({})", out.parent_path().generic_string(), ec.message());
-				return false;
-			}
-			const u32 mode = ZipReader::GetUnixMode(entry);
-			constexpr u32 LINK_TYPE = 0120000;
-			constexpr u32 TYPE_MASK = 0170000;
-			if ((mode & TYPE_MASK) == LINK_TYPE) {
-				if (!linuxHost) {
-					error = std::format("'{}' in '{}' is a symbolic link (layout changed?)", entry.name, archive);
-					return false;
+	namespace {
+
+		ToolArchives::Options ToolOptions(const AcquireOptions& options) {
+			ToolArchives::Options out;
+			out.workRoot = options.cacheRoot;
+			out.curl = options.curl;
+			out.tar = options.tar;
+			out.doneText = "Android tools are ready";
+			for (Component component : options.components) {
+				ToolArchives::Item item;
+				item.name = str(GetComponentName(component));
+				item.version = GetRequiredVersion(options.versions, component);
+				item.archive = GetArchive(options.versions, component);
+				item.folder = LayoutFolder(component, options.cacheRoot, options.versions);
+				item.present = [versions = options.versions, component](const str& folder) { return Present(component, folder, versions); };
+				if (component == Component::JDK) {
+					item.unpack = ToolArchives::Unpack::Tar;
+					item.firstSubfolder = true;
+				} else if (component == Component::Bundletool) {
+					item.unpack = ToolArchives::Unpack::Copy;
+				} else {
+					item.wanted = GetWanted(options.versions, component);
 				}
-				fs::remove(out, ec);
-				fs::create_symlink(fs::path(str(bytes.begin(), bytes.end())), out, ec);
-				if (ec) {
-					error = std::format("couldn't link '{}' ({})", out.generic_string(), ec.message());
-					return false;
-				}
-				++extracted;
-				continue;
+				out.items.push_back(std::move(item));
 			}
-			std::ofstream stream(out, std::ios::binary | std::ios::trunc);
-			stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-			stream.close();
-			if (!stream) {
-				error = std::format("couldn't write '{}'", out.generic_string());
-				return false;
+			if (!options.licenseHash.empty()) {
+				out.done = [root = options.cacheRoot, id = options.versions.licenseId, hash = options.licenseHash](str& error) {
+					return WriteAcceptance(root, id, hash, error);
+				};
 			}
-			if (linuxHost && (mode & 0777) != 0) {
-				fs::permissions(out, static_cast<fs::perms>(mode & 0777), fs::perm_options::replace, ec);
-			}
-			++extracted;
+			return out;
 		}
-		return true;
-	}
+
+	} // anonymous namespace
 
 	Acquire::Acquire(AcquireOptions options)
-		: _options(std::move(options)) {
-		if (_options.curl.empty()) {
-			_options.curl = EditorPlatform::FindSystemTool("curl");
-		}
-		if (_options.tar.empty()) {
-			_options.tar = EditorPlatform::FindSystemTool("tar");
-		}
+		: _options(std::move(options)), _acquire(ToolOptions(_options)) {
 		_status.count = static_cast<u32>(_options.components.size());
 	}
 
-	Acquire::~Acquire() {
-		if (!IsFinished() && _status.step != Step::Idle) {
-			Cancel();
-		}
-		Join();
-	}
-
-	bool Acquire::IsFinished() const {
-		return _status.step == Step::Done || _status.step == Step::Failed || _status.step == Step::Cancelled;
-	}
-
-	void Acquire::Join() {
-		if (_worker.joinable()) {
-			_worker.join();
-		}
-	}
-
-	const Archive& Acquire::CurrentArchive() const {
-		return GetArchive(_options.versions, _status.component);
-	}
-
-	str Acquire::FinalFolder() const {
-		return LayoutFolder(_status.component, _options.cacheRoot, _options.versions);
-	}
-
-	void Acquire::Fail(str message) {
-		_child.Kill();
-		_cancel = true;
-		Join();
-		RemoveTree(_work);
-		_status.error = std::move(message);
-		_status.step = Step::Failed;
-	}
+	Acquire::~Acquire() = default;
 
 	void Acquire::Start() {
-		if (_status.step != Step::Idle) {
-			return;
-		}
-		std::error_code ec;
-		fs::create_directories(fs::path{_options.cacheRoot}, ec);
-		if (ec) {
-			Fail(std::format("couldn't create '{}' ({})", _options.cacheRoot, ec.message()));
-			return;
-		}
-		_status.index = 0;
-		BeginComponent();
-	}
-
-	void Acquire::BeginComponent() {
-		if (_status.index >= _options.components.size()) {
-			str error;
-			if (!_options.licenseHash.empty() && !WriteAcceptance(_options.cacheRoot, _options.versions.licenseId, _options.licenseHash, error)) {
-				Fail(error);
-				return;
-			}
-			_status.step = Step::Done;
-			return;
-		}
-		_status.component = _options.components[_status.index];
-		_retried = false;
-		_extractRetried = false;
-		_work = std::format("{}/{}.partial", _options.cacheRoot, StringUtil::Replace(str(GetComponentName(_status.component)), " ", "-"));
-		RemoveTree(_work);
-		std::error_code ec;
-		fs::create_directories(fs::path{_work} / "staged", ec);
-		_archive = _work + "/" + FileNameOf(CurrentArchive().url);
-		_staged = _work + "/staged";
-		BeginDownload();
-	}
-
-	void Acquire::BeginDownload() {
-		_status.step = Step::Downloading;
-		_status.bytesDone = 0;
-		_status.bytesTotal = CurrentArchive().size;
-		const str command = std::format("{} --silent --show-error --location --fail --output {} {}", QuoteCommandArgument(_options.curl),
-										QuoteCommandArgument(_archive), QuoteCommandArgument(CurrentArchive().url));
-		if (_options.curl.empty() || !_child.Start(command, _work)) {
-			Fail(std::format("curl was not found. Download {} manually into '{}'", CurrentArchive().url, FinalFolder()));
-		}
-	}
-
-	bool Acquire::Retry() {
-		if (_retried) {
-			return false;
-		}
-		_retried = true;
-		++_status.retries;
-		std::error_code ec;
-		fs::remove(fs::path{_archive}, ec);
-		RemoveTree(_staged);
-		fs::create_directories(fs::path{_staged}, ec);
-		BeginDownload();
-		return true;
-	}
-
-	bool Acquire::RetryExtract() {
-		if (_extractRetried || _cancel) {
-			return false;
-		}
-		_extractRetried = true;
-		++_status.retries;
-		RemoveTree(_staged);
-		std::error_code ec;
-		fs::create_directories(fs::path{_staged}, ec);
-		BeginExtract();
-		return true;
-	}
-
-	void Acquire::BeginVerify() {
-		_status.step = Step::Verifying;
-		_workerDone = false;
-		_worker = std::thread([this] {
-			_workerResult = Checksums::HashFileSHA256(_archive);
-			_workerDone = true;
-		});
-	}
-
-	void Acquire::BeginExtract() {
-		_status.step = Step::Extracting;
-		if (_status.component == Component::JDK) {
-			const str command = std::format("{} -xf {} -C {}", QuoteCommandArgument(_options.tar), QuoteCommandArgument(_archive), QuoteCommandArgument(_staged));
-			if (_options.tar.empty() || !_child.Start(command, _work)) {
-				Fail(std::format("tar was not found. Extract '{}' into '{}'", _archive, FinalFolder()));
-			}
-			return;
-		}
-		_workerDone = false;
-		_workerOk = false;
-		const Component component = _status.component;
-		_worker = std::thread([this, component] {
-			if (component == Component::Bundletool) {
-				std::error_code ec;
-				fs::copy_file(fs::path{_archive}, fs::path{_staged} / FileNameOf(CurrentArchive().url), fs::copy_options::overwrite_existing, ec);
-				_workerOk = !ec;
-				_workerResult = ec ? ec.message() : str();
-			} else {
-				u32 extracted = 0;
-				str error;
-				_workerOk = ExtractZip(_archive, _staged, GetWanted(_options.versions, component), &_cancel, extracted, error) && extracted > 0;
-				_workerResult = _workerOk ? str() : (error.empty() ? str("nothing to extract (layout changed?)") : error);
-			}
-			_workerDone = true;
-		});
-	}
-
-	void Acquire::FinishComponent() {
-		str source = _staged;
-		if (_status.component == Component::JDK) {
-			std::error_code ec;
-			for (fs::directory_iterator it(fs::path{_staged}, ec), end; !ec && it != end; it.increment(ec)) {
-				if (it->is_directory(ec)) {
-					source = it->path().generic_string();
-					break;
-				}
-			}
-		}
-		const str target = FinalFolder();
-		RemoveTree(target);
-		std::error_code ec;
-		fs::create_directories(fs::path{target}.parent_path(), ec);
-		fs::rename(fs::path{source}, fs::path{target}, ec);
-		if (ec) {
-			Fail(std::format("couldn't move {} into '{}' ({})", GetComponentName(_status.component), target, ec.message()));
-			return;
-		}
-		if (!Present(_status.component, target, _options.versions)) {
-			const str name(GetComponentName(_status.component));
-			RemoveTree(target);
-			Fail(std::format("the {} archive has no {} {} inside (layout changed?)", name, name, GetRequiredVersion(_options.versions, _status.component)));
-			return;
-		}
-		WriteText(target + "/.fetched", GetRequiredVersion(_options.versions, _status.component) + "\n");
-		RemoveTree(_work);
-		++_status.index;
-		BeginComponent();
+		_acquire.Start();
 	}
 
 	void Acquire::Pump() {
-		i32 exitCode = 0;
-		switch (_status.step) {
-		case Step::Downloading: {
-			std::error_code ec;
-			const std::uintmax_t size = fs::file_size(fs::path{_archive}, ec);
-			_status.bytesDone = ec ? _status.bytesDone : static_cast<u64>(size);
-			if (!_child.TryFinish(exitCode)) {
-				return;
-			}
-			Vector<str> lines{GetMemoryResource(MemTag::Editor)};
-			_child.DrainLines(lines);
-			if (exitCode != 0 && !Retry()) {
-				Fail(std::format("{} download failed ({}). Check the connection, then try again", GetComponentName(_status.component),
-								 lines.empty() ? std::format("curl exit {}", exitCode) : lines.back()));
-			} else if (exitCode == 0) {
-				BeginVerify();
-			}
-			return;
-		}
-		case Step::Verifying:
-			if (!_workerDone) {
-				return;
-			}
-			Join();
-			if (_workerResult != CurrentArchive().sha256) {
-				if (!Retry()) {
-					Fail(std::format("{} archive has SHA-256 {}, expected {}. Try again", GetComponentName(_status.component),
-									 _workerResult.empty() ? str("(unreadable)") : _workerResult, CurrentArchive().sha256));
-				}
-				return;
-			}
-			BeginExtract();
-			return;
-		case Step::Extracting:
-			if (_status.component == Component::JDK) {
-				if (!_child.TryFinish(exitCode)) {
-					return;
-				}
-				if (exitCode != 0 && !RetryExtract()) {
-					Fail(std::format("the JDK archive couldn't be extracted (tar exit {})", exitCode));
-				} else if (exitCode == 0) {
-					FinishComponent();
-				}
-				return;
-			}
-			if (!_workerDone) {
-				return;
-			}
-			Join();
-			if (!_workerOk && !RetryExtract()) {
-				Fail(std::format("{} archive couldn't be extracted ({})", GetComponentName(_status.component), _workerResult));
-			} else if (_workerOk) {
-				FinishComponent();
-			}
-			return;
-		default:
-			return;
-		}
+		_acquire.Pump();
 	}
 
 	void Acquire::Cancel() {
-		if (IsFinished() || _status.step == Step::Idle) {
-			return;
-		}
-		_cancel = true;
-		_child.Kill();
-		Join();
-		RemoveTree(_work);
-		_status.step = Step::Cancelled;
+		_acquire.Cancel();
 	}
 
 	bool Acquire::Run() {
-		Start();
-		while (!IsFinished()) {
-			Pump();
-			if (!IsFinished()) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(5));
-			}
-		}
-		return _status.step == Step::Done;
+		return _acquire.Run();
 	}
 
-	str Acquire::DescribeStep() const {
-		const std::string_view name = GetComponentName(_status.component);
-		const str version = GetRequiredVersion(_options.versions, _status.component);
-		switch (_status.step) {
-		case Step::Downloading:
-			return std::format("Downloading {} {} ({} of {} MB, {} of {})", name, version, _status.bytesDone / MEGABYTE, _status.bytesTotal / MEGABYTE,
-							   _status.index + 1, _status.count);
-		case Step::Verifying:
-			return std::format("Checking {} {}", name, version);
-		case Step::Extracting:
-			return std::format("Extracting {} {}", name, version);
-		case Step::Done:
-			return "Android tools are ready";
-		case Step::Failed:
-			return _status.error;
-		case Step::Cancelled:
-			return "Download cancelled";
-		default:
-			return {};
+	const AcquireStatus& Acquire::GetStatus() const {
+		const ToolArchives::Status& status = _acquire.GetStatus();
+		_status.step = status.step;
+		_status.index = status.index;
+		_status.count = status.count;
+		_status.bytesDone = status.bytesDone;
+		_status.bytesTotal = status.bytesTotal;
+		_status.retries = status.retries;
+		_status.error = status.error;
+		if (!_options.components.empty()) {
+			_status.component = _options.components[std::min<size_t>(status.index, _options.components.size() - 1)];
 		}
+		return _status;
 	}
 
 } // namespace Shalltear::AndroidToolchain
