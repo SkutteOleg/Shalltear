@@ -1786,8 +1786,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListGenerateMips;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListResolveTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListBreadcrumb;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescGetSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescSetSpirv;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescGetCode;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescSetCode;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescGetBindingsField;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescSetBindingsField;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiComputePipelineDescGetPushConstantSize;
@@ -1845,10 +1845,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceRecover;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetFailedRebuildCount;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceSimulateLoss;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescSetVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescSetPixelSpirv;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescSetVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescSetPixelCode;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetPixelConstants;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescSetPixelConstants;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiGraphicsPipelineDescGetBindingsField;
@@ -2487,20 +2487,20 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetKeywordHash;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetKeywords;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetKeywords;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthVertexSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthClipPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthClipPixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthValuePixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthValuePixelSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetComputeSpirv;
-	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetComputeSpirv;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthVertexCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthClipPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthClipPixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetDepthValuePixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthValuePixelCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetComputeCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetComputeCode;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantNew;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderPragmasDelete;
@@ -4404,7 +4404,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x29482a480d76bd6e;
+	internal const ulong LAYOUT_HASH = 0x441348cb43a4a270;
 
 	internal static SltBindings table;
 

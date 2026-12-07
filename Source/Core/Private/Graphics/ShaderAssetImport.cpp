@@ -617,10 +617,10 @@ namespace Shalltear {
 								const ShaderCompileInput& forward,
 								ShaderCompileMode mode, std::span<const str> keywordDefines, Vector<ShaderAsset::Dependency>& dependencies,
 								ShaderVariant& variant) {
-			variant.depthVertexSpirv.clear();
-			variant.depthPixelSpirv.clear();
-			variant.depthClipPixelSpirv.clear();
-			variant.depthValuePixelSpirv.clear();
+			variant.depthVertexCode.clear();
+			variant.depthPixelCode.clear();
+			variant.depthClipPixelCode.clear();
+			variant.depthValuePixelCode.clear();
 			if (integrator == ShaderTemplate::None) {
 				if (rawDepth == ShaderDepthProgram::None) {
 					return;
@@ -629,20 +629,20 @@ namespace Shalltear {
 				defines.assign(keywordDefines.begin(), keywordDefines.end());
 				defines.push_back(str(DEPTH_PROGRAM_DEFINE));
 				bool built = ObtainStage(forward, assetPath, ShaderStageKind::Vertex, {defines.data(), defines.size()}, mode, dependencies,
-										 variant.depthVertexSpirv) &&
+										 variant.depthVertexCode) &&
 							 ObtainStage(forward, assetPath, ShaderStageKind::Pixel, {defines.data(), defines.size()}, mode, dependencies,
-										 variant.depthPixelSpirv);
+										 variant.depthPixelCode);
 				if (built && rawDepth == ShaderDepthProgram::Clipping) {
 					defines.push_back(str(DEPTH_NO_COLOR_DEFINE));
 					built = ObtainStage(forward, assetPath, ShaderStageKind::Pixel, {defines.data(), defines.size()}, mode, dependencies,
-										variant.depthClipPixelSpirv);
+										variant.depthClipPixelCode);
 				}
 				if (!built) {
 					SLT_LOG_WARN("Graphics", "shader '{}': its depth program doesn't build (no shadows)",
 								 assetPath.ToString());
-					variant.depthVertexSpirv.clear();
-					variant.depthPixelSpirv.clear();
-					variant.depthClipPixelSpirv.clear();
+					variant.depthVertexCode.clear();
+					variant.depthPixelCode.clear();
+					variant.depthClipPixelCode.clear();
 					return;
 				}
 				if (rawValue) {
@@ -651,10 +651,10 @@ namespace Shalltear {
 					valueDefines.push_back(str(DEPTH_PROGRAM_DEFINE));
 					valueDefines.push_back(str(DEPTH_VALUE_DEFINE));
 					if (!ObtainStage(forward, assetPath, ShaderStageKind::Pixel, {valueDefines.data(), valueDefines.size()}, mode, dependencies,
-									 variant.depthValuePixelSpirv)) {
+									 variant.depthValuePixelCode)) {
 						SLT_LOG_WARN("Graphics", "shader '{}': its value stage doesn't build (can't be outlined or picked)",
 									 assetPath.ToString());
-						variant.depthValuePixelSpirv.clear();
+						variant.depthValuePixelCode.clear();
 					}
 				}
 				return;
@@ -680,22 +680,22 @@ namespace Shalltear {
 			}
 
 			bool built = ObtainStage(input, assetPath, ShaderStageKind::Vertex, keywordDefines, mode,
-									 dependencies, variant.depthVertexSpirv) &&
+									 dependencies, variant.depthVertexCode) &&
 						 ObtainStage(input, assetPath, ShaderStageKind::Pixel, keywordDefines, mode,
-									 dependencies, variant.depthPixelSpirv);
+									 dependencies, variant.depthPixelCode);
 			if (built) {
 				Vector<str> clipDefines{GetMemoryResource(MemTag::Asset)};
 				clipDefines.assign(keywordDefines.begin(), keywordDefines.end());
 				clipDefines.push_back(str(DEPTH_NO_COLOR_DEFINE));
 				built = ObtainStage(input, assetPath, ShaderStageKind::Pixel, {clipDefines.data(), clipDefines.size()},
-									mode, dependencies, variant.depthClipPixelSpirv);
+									mode, dependencies, variant.depthClipPixelCode);
 			}
 			if (!built) {
 				SLT_LOG_WARN("Graphics", "shader '{}': the depth-only program doesn't build (no shadows)",
 							 assetPath.ToString());
-				variant.depthVertexSpirv.clear();
-				variant.depthPixelSpirv.clear();
-				variant.depthClipPixelSpirv.clear();
+				variant.depthVertexCode.clear();
+				variant.depthPixelCode.clear();
+				variant.depthClipPixelCode.clear();
 				return;
 			}
 
@@ -703,17 +703,17 @@ namespace Shalltear {
 			valueDefines.assign(keywordDefines.begin(), keywordDefines.end());
 			valueDefines.push_back(str(DEPTH_VALUE_DEFINE));
 			if (!ObtainStage(input, assetPath, ShaderStageKind::Pixel, {valueDefines.data(), valueDefines.size()}, mode, dependencies,
-							 variant.depthValuePixelSpirv)) {
+							 variant.depthValuePixelCode)) {
 				SLT_LOG_WARN("Graphics", "shader '{}': its value stage doesn't build (can't be outlined or picked)",
 							 assetPath.ToString());
-				variant.depthValuePixelSpirv.clear();
+				variant.depthValuePixelCode.clear();
 			}
 		}
 
 		bool DepthProgramFitsInterface(const ShaderAsset& shader, const ShaderVariant& variant, str& outDifference) {
-			SpirvReflection vertexReflection = ReflectSpirv({variant.depthVertexSpirv.data(), variant.depthVertexSpirv.size()});
-			auto fits = [&](const Vector<u8>& pixelSpirv) {
-				SpirvReflection pixelReflection = ReflectSpirv({pixelSpirv.data(), pixelSpirv.size()});
+			SpirvReflection vertexReflection = ReflectSpirv({variant.depthVertexCode.data(), variant.depthVertexCode.size()});
+			auto fits = [&](const Vector<u8>& pixelCode) {
+				SpirvReflection pixelReflection = ReflectSpirv({pixelCode.data(), pixelCode.size()});
 				Vector<RHI::DescriptorBindingDesc> depthBindings{GetMemoryResource(MemTag::Asset)};
 				u32 depthPushConstantSize = 0;
 				if (!MergeReflections(vertexReflection, pixelReflection, depthBindings, depthPushConstantSize, outDifference)) {
@@ -738,13 +738,13 @@ namespace Shalltear {
 				}
 				return true;
 			};
-			if (!fits(variant.depthPixelSpirv)) {
+			if (!fits(variant.depthPixelCode)) {
 				return false;
 			}
-			if (!variant.depthClipPixelSpirv.empty() && !fits(variant.depthClipPixelSpirv)) {
+			if (!variant.depthClipPixelCode.empty() && !fits(variant.depthClipPixelCode)) {
 				return false;
 			}
-			return variant.depthValuePixelSpirv.empty() || fits(variant.depthValuePixelSpirv);
+			return variant.depthValuePixelCode.empty() || fits(variant.depthValuePixelCode);
 		}
 
 	} // anonymous namespace
@@ -874,10 +874,10 @@ namespace Shalltear {
 				keywords.clear();
 			}
 			if (!ObtainStage(input, sourcePath, ShaderStageKind::Compute, {}, CompileMode(skipOptimizations),
-							 dependencies, base.computeSpirv)) {
+							 dependencies, base.computeCode)) {
 				return false;
 			}
-			SpirvReflection kernelReflection = ReflectSpirv({base.computeSpirv.data(), base.computeSpirv.size()});
+			SpirvReflection kernelReflection = ReflectSpirv({base.computeCode.data(), base.computeCode.size()});
 			if (!kernelReflection.valid) {
 				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' reflection rejected: {}", sourcePath.ToString(), kernelReflection.error);
 				return false;
@@ -894,16 +894,16 @@ namespace Shalltear {
 			MergeMaterialInterfaces(kernelReflection, SpirvReflection{}, uniformBlocks, resources);
 		} else {
 			if (!ObtainStage(input, sourcePath, ShaderStageKind::Vertex, {}, CompileMode(skipOptimizations),
-							 dependencies, base.vertexSpirv)) {
+							 dependencies, base.vertexCode)) {
 				return false;
 			}
 			if (!ObtainStage(input, sourcePath, ShaderStageKind::Pixel, {}, CompileMode(skipOptimizations),
-							 dependencies, base.pixelSpirv)) {
+							 dependencies, base.pixelCode)) {
 				return false;
 			}
 
-			SpirvReflection vertexReflection = ReflectSpirv({base.vertexSpirv.data(), base.vertexSpirv.size()});
-			SpirvReflection pixelReflection = ReflectSpirv({base.pixelSpirv.data(), base.pixelSpirv.size()});
+			SpirvReflection vertexReflection = ReflectSpirv({base.vertexCode.data(), base.vertexCode.size()});
+			SpirvReflection pixelReflection = ReflectSpirv({base.pixelCode.data(), base.pixelCode.size()});
 			str mergeError;
 			if (!MergeReflections(vertexReflection, pixelReflection, bindings, pushConstantSize, mergeError)) {
 				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' reflection rejected: {}", sourcePath.ToString(), mergeError);
@@ -1133,10 +1133,10 @@ namespace Shalltear {
 			if (!DepthProgramFitsInterface(*this, base, difference)) {
 				SLT_LOG_ERROR("Graphics", "shader '{}': its depth only program {} (no shadows)",
 							  sourcePath.ToString(), difference);
-				base.depthVertexSpirv.clear();
-				base.depthPixelSpirv.clear();
-				base.depthClipPixelSpirv.clear();
-				base.depthValuePixelSpirv.clear();
+				base.depthVertexCode.clear();
+				base.depthPixelCode.clear();
+				base.depthClipPixelCode.clear();
+				base.depthValuePixelCode.clear();
 			}
 		}
 
@@ -1171,15 +1171,15 @@ namespace Shalltear {
 		Vector<Dependency> scratchDependencies{GetMemoryResource(MemTag::Asset)};
 		scratchDependencies.assign(dependencies.begin(), dependencies.end());
 		if (!ObtainStage(input, sourcePath, ShaderStageKind::Vertex, {defines.data(), defines.size()},
-						 CompileMode(skipOptimizations), scratchDependencies, variant.vertexSpirv) ||
+						 CompileMode(skipOptimizations), scratchDependencies, variant.vertexCode) ||
 			!ObtainStage(input, sourcePath, ShaderStageKind::Pixel, {defines.data(), defines.size()},
-						 CompileMode(skipOptimizations), scratchDependencies, variant.pixelSpirv)) {
+						 CompileMode(skipOptimizations), scratchDependencies, variant.pixelCode)) {
 			SLT_LOG_ERROR("Graphics", "shader '{}': variant compile failed (drawing the base variant)", virtualPath);
 			return SHADER_BASE_VARIANT;
 		}
 
-		SpirvReflection vertexReflection = ReflectSpirv({variant.vertexSpirv.data(), variant.vertexSpirv.size()});
-		SpirvReflection pixelReflection = ReflectSpirv({variant.pixelSpirv.data(), variant.pixelSpirv.size()});
+		SpirvReflection vertexReflection = ReflectSpirv({variant.vertexCode.data(), variant.vertexCode.size()});
+		SpirvReflection pixelReflection = ReflectSpirv({variant.pixelCode.data(), variant.pixelCode.size()});
 		Vector<RHI::DescriptorBindingDesc> variantBindings{GetMemoryResource(MemTag::Asset)};
 		Vector<UniformBlockLayout> variantBlocks{GetMemoryResource(MemTag::Asset)};
 		Vector<ShaderResourceInfo> variantResources{GetMemoryResource(MemTag::Asset)};
@@ -1204,10 +1204,10 @@ namespace Shalltear {
 						   scratchDependencies, variant);
 		if (variant.HasProgram(ShaderProgramKind::Depth) && !DepthProgramFitsInterface(*this, variant, error)) {
 			SLT_LOG_ERROR("Graphics", "shader '{}': this keyword set's depth-only program {} (no shadows)", virtualPath, error);
-			variant.depthVertexSpirv.clear();
-			variant.depthPixelSpirv.clear();
-			variant.depthClipPixelSpirv.clear();
-			variant.depthValuePixelSpirv.clear();
+			variant.depthVertexCode.clear();
+			variant.depthPixelCode.clear();
+			variant.depthClipPixelCode.clear();
+			variant.depthValuePixelCode.clear();
 		}
 
 		variant.keywordHash = hash;

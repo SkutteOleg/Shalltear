@@ -346,8 +346,8 @@ TEST_F(GraphicsImportFixture, EngineShadersImport) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
 	ShaderAsset* standard = static_cast<ShaderAsset*>(shader);
-	EXPECT_FALSE(standard->variants[SHADER_BASE_VARIANT].vertexSpirv.empty());
-	EXPECT_FALSE(standard->variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+	EXPECT_FALSE(standard->variants[SHADER_BASE_VARIANT].vertexCode.empty());
+	EXPECT_FALSE(standard->variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	EXPECT_EQ(standard->pushConstantSize, 16u);
 	EXPECT_EQ(standard->renderState.blend, RHI::BlendMode::Opaque);
 	EXPECT_EQ(standard->bindings.size(), 25u);

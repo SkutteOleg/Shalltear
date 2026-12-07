@@ -432,20 +432,20 @@ TEST_F(CookShaderCacheFixture, WarmCacheSameSpirv) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
 	ASSERT_FALSE(cold.variants.empty());
-	ASSERT_FALSE(cold.variants[SHADER_BASE_VARIANT].vertexSpirv.empty());
-	ASSERT_FALSE(cold.variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+	ASSERT_FALSE(cold.variants[SHADER_BASE_VARIANT].vertexCode.empty());
+	ASSERT_FALSE(cold.variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	ASSERT_GT(CachedBlobCount(), 0u);
 
 	ShaderAsset warm;
 	ASSERT_TRUE(warm.Import(source));
-	EXPECT_EQ(cold.variants[SHADER_BASE_VARIANT].vertexSpirv, warm.variants[SHADER_BASE_VARIANT].vertexSpirv);
-	EXPECT_EQ(cold.variants[SHADER_BASE_VARIANT].pixelSpirv, warm.variants[SHADER_BASE_VARIANT].pixelSpirv);
+	EXPECT_EQ(cold.variants[SHADER_BASE_VARIANT].vertexCode, warm.variants[SHADER_BASE_VARIANT].vertexCode);
+	EXPECT_EQ(cold.variants[SHADER_BASE_VARIANT].pixelCode, warm.variants[SHADER_BASE_VARIANT].pixelCode);
 
 	PoisonTheCache();
 	ShaderAsset poisoned;
 	bool imported = poisoned.Import(source);
-	EXPECT_TRUE(!imported || poisoned.variants[SHADER_BASE_VARIANT].vertexSpirv != cold.variants[SHADER_BASE_VARIANT].vertexSpirv ||
-				poisoned.variants[SHADER_BASE_VARIANT].pixelSpirv != cold.variants[SHADER_BASE_VARIANT].pixelSpirv);
+	EXPECT_TRUE(!imported || poisoned.variants[SHADER_BASE_VARIANT].vertexCode != cold.variants[SHADER_BASE_VARIANT].vertexCode ||
+				poisoned.variants[SHADER_BASE_VARIANT].pixelCode != cold.variants[SHADER_BASE_VARIANT].pixelCode);
 }
 
 TEST_F(CookShaderCacheFixture, CookSameColdOrWarm) {

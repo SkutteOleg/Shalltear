@@ -428,8 +428,8 @@ namespace {
 			}
 			const ShaderVariant& base = shader.variants[SHADER_BASE_VARIANT];
 			RHI::GraphicsPipelineDesc desc;
-			desc.vertexSpirv = {base.vertexSpirv.data(), base.vertexSpirv.size()};
-			desc.pixelSpirv = {base.pixelSpirv.data(), base.pixelSpirv.size()};
+			desc.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
+			desc.pixelCode = {base.pixelCode.data(), base.pixelCode.size()};
 			desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 			desc.pushConstantSize = shader.pushConstantSize;
 			desc.blend = shader.renderState.blend;

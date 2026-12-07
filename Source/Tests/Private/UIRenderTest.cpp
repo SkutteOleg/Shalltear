@@ -336,8 +336,8 @@ namespace {
 		ShaderAsset* shader = static_cast<ShaderAsset*>(asset);
 
 		RHI::GraphicsPipelineDesc pipelineDesc;
-		pipelineDesc.vertexSpirv = {shader->variants[SHADER_BASE_VARIANT].vertexSpirv.data(), shader->variants[SHADER_BASE_VARIANT].vertexSpirv.size()};
-		pipelineDesc.pixelSpirv = {shader->variants[SHADER_BASE_VARIANT].pixelSpirv.data(), shader->variants[SHADER_BASE_VARIANT].pixelSpirv.size()};
+		pipelineDesc.vertexCode = {shader->variants[SHADER_BASE_VARIANT].vertexCode.data(), shader->variants[SHADER_BASE_VARIANT].vertexCode.size()};
+		pipelineDesc.pixelCode = {shader->variants[SHADER_BASE_VARIANT].pixelCode.data(), shader->variants[SHADER_BASE_VARIANT].pixelCode.size()};
 		pipelineDesc.bindings = {shader->bindings.data(), shader->bindings.size()};
 		pipelineDesc.pushConstantSize = shader->pushConstantSize;
 		pipelineDesc.blend = shader->renderState.blend;

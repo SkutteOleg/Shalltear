@@ -29,8 +29,8 @@ namespace {
 	RHI::PipelineHandle MakeColumnsPipeline(RHI::Device& device, const ShaderAsset& shader) {
 		const ShaderVariant& base = shader.variants[SHADER_BASE_VARIANT];
 		RHI::GraphicsPipelineDesc desc;
-		desc.vertexSpirv = {base.vertexSpirv.data(), base.vertexSpirv.size()};
-		desc.pixelSpirv = {base.pixelSpirv.data(), base.pixelSpirv.size()};
+		desc.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
+		desc.pixelCode = {base.pixelCode.data(), base.pixelCode.size()};
 		desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 		desc.pushConstantSize = shader.pushConstantSize;
 		desc.blend = shader.renderState.blend;
@@ -43,9 +43,9 @@ namespace {
 	}
 
 	RHI::PipelineHandle MakeKernel(RHI::Device& device, const ShaderAsset& kernel) {
-		const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeSpirv;
+		const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeCode;
 		RHI::ComputePipelineDesc desc;
-		desc.spirv = {spirv.data(), spirv.size()};
+		desc.code = {spirv.data(), spirv.size()};
 		desc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
 		desc.pushConstantSize = kernel.pushConstantSize;
 		desc.debugName = "LossKernel";

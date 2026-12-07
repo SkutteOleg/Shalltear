@@ -59,24 +59,24 @@ namespace Shalltear {
 	struct ShaderVariant {
 		u64 keywordHash = 0;
 		Vector<str> keywords{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> vertexSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> pixelSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> depthVertexSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> depthPixelSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> depthClipPixelSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> depthValuePixelSpirv{GetMemoryResource(MemTag::Asset)};
-		Vector<u8> computeSpirv{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> vertexCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> pixelCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> depthVertexCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> depthPixelCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> depthClipPixelCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> depthValuePixelCode{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> computeCode{GetMemoryResource(MemTag::Asset)};
 
 		bool HasProgram(ShaderProgramKind kind) const {
 			switch (kind) {
 			case ShaderProgramKind::Depth:
-				return !depthVertexSpirv.empty();
+				return !depthVertexCode.empty();
 			case ShaderProgramKind::Compute:
-				return !computeSpirv.empty();
+				return !computeCode.empty();
 			case ShaderProgramKind::Forward:
 				break;
 			}
-			return !vertexSpirv.empty();
+			return !vertexCode.empty();
 		}
 	};
 

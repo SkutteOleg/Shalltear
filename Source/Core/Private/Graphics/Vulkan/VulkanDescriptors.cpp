@@ -598,11 +598,11 @@ namespace Shalltear::RHI {
 	PipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
-		if (desc.vertexSpirv.empty()) {
+		if (desc.vertexCode.empty()) {
 			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: missing the vertex stage ('{}')", desc.debugName ? desc.debugName : "<unnamed>");
 			return {};
 		}
-		const bool depthOnly = desc.pixelSpirv.empty();
+		const bool depthOnly = desc.pixelCode.empty();
 		if (depthOnly && desc.colorFormatCount > 0) {
 			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: a pipeline with color attachments needs a px stage ('{}')", desc.debugName ? desc.debugName : "<unnamed>");
 			return {};
@@ -633,8 +633,8 @@ namespace Shalltear::RHI {
 			}
 			return module;
 		};
-		VkShaderModule vertexModule = createModule(desc.vertexSpirv);
-		VkShaderModule pixelModule = depthOnly ? VK_NULL_HANDLE : createModule(desc.pixelSpirv);
+		VkShaderModule vertexModule = createModule(desc.vertexCode);
+		VkShaderModule pixelModule = depthOnly ? VK_NULL_HANDLE : createModule(desc.pixelCode);
 		if (!vertexModule || (!depthOnly && !pixelModule)) {
 			if (vertexModule) {
 				impl->fd.vkDestroyShaderModule(impl->device, vertexModule, nullptr);
@@ -885,7 +885,7 @@ namespace Shalltear::RHI {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		const char* name = desc.debugName ? desc.debugName : "<unnamed>";
-		if (desc.spirv.empty() || desc.spirv.size() % 4 != 0) {
+		if (desc.code.empty() || desc.code.size() % 4 != 0) {
 			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: no kernel stage ('{}')", name);
 			return {};
 		}
@@ -898,8 +898,8 @@ namespace Shalltear::RHI {
 		}
 
 		VkShaderModuleCreateInfo moduleInfo{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-		moduleInfo.codeSize = desc.spirv.size();
-		moduleInfo.pCode = reinterpret_cast<const u32*>(desc.spirv.data());
+		moduleInfo.codeSize = desc.code.size();
+		moduleInfo.pCode = reinterpret_cast<const u32*>(desc.code.data());
 		VkShaderModule module = VK_NULL_HANDLE;
 		if (impl->fd.vkCreateShaderModule(impl->device, &moduleInfo, nullptr, &module) != VK_SUCCESS) {
 			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: shader module creation failed ('{}')", name);

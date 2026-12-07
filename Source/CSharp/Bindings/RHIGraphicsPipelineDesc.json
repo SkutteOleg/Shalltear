@@ -8,32 +8,32 @@
 	"instance": "RHIGraphicsPipelineDesc",
 	"functions": [
 		{
-			"id": "GetVertexSpirv",
-			"cpp": "self->vertexSpirv",
+			"id": "GetVertexCode",
+			"cpp": "self->vertexCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "VertexSpirv", "kind": "getter" }
+			"csharp": { "member": "VertexCode", "kind": "getter" }
 		},
 		{
-			"id": "SetVertexSpirv",
-			"cpp": "self->vertexSpirv = Slots::KeepFieldSpan(self, 0xb6c3f96e64187b4cull, value)",
+			"id": "SetVertexCode",
+			"cpp": "self->vertexCode = Slots::KeepFieldSpan(self, 0xeb534e6c8d91f053ull, value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "VertexSpirv", "kind": "setter" }
+			"csharp": { "member": "VertexCode", "kind": "setter" }
 		},
 		{
-			"id": "GetPixelSpirv",
-			"cpp": "self->pixelSpirv",
+			"id": "GetPixelCode",
+			"cpp": "self->pixelCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "PixelSpirv", "kind": "getter" }
+			"csharp": { "member": "PixelCode", "kind": "getter" }
 		},
 		{
-			"id": "SetPixelSpirv",
-			"cpp": "self->pixelSpirv = Slots::KeepFieldSpan(self, 0xbbaaaf938da92af6ull, value)",
+			"id": "SetPixelCode",
+			"cpp": "self->pixelCode = Slots::KeepFieldSpan(self, 0x77a22f5cfc024e4dull, value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "PixelSpirv", "kind": "setter" }
+			"csharp": { "member": "PixelCode", "kind": "setter" }
 		},
 		{
 			"id": "GetPixelConstants",

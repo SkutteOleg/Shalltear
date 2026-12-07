@@ -225,8 +225,8 @@ namespace {
 
 		RHI::PipelineHandle MakePipeline(ShaderAsset* shader, const char* debugName, RHI::Format depthFormat) {
 			RHI::GraphicsPipelineDesc desc;
-			desc.vertexSpirv = {shader->variants[SHADER_BASE_VARIANT].vertexSpirv.data(), shader->variants[SHADER_BASE_VARIANT].vertexSpirv.size()};
-			desc.pixelSpirv = {shader->variants[SHADER_BASE_VARIANT].pixelSpirv.data(), shader->variants[SHADER_BASE_VARIANT].pixelSpirv.size()};
+			desc.vertexCode = {shader->variants[SHADER_BASE_VARIANT].vertexCode.data(), shader->variants[SHADER_BASE_VARIANT].vertexCode.size()};
+			desc.pixelCode = {shader->variants[SHADER_BASE_VARIANT].pixelCode.data(), shader->variants[SHADER_BASE_VARIANT].pixelCode.size()};
 			desc.bindings = {shader->bindings.data(), shader->bindings.size()};
 			desc.pushConstantSize = shader->pushConstantSize;
 			desc.blend = shader->renderState.blend;

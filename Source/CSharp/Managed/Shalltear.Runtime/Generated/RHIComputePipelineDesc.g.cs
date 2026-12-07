@@ -10,13 +10,13 @@ using Shalltear.Interop;
 namespace Shalltear;
 
 public unsafe partial class RHIComputePipelineDesc {
-	public byte[] Spirv {
+	public byte[] Code {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.rhiComputePipelineDescGetSpirv(slots, slots + 1);
+			int status = Bindings.table.rhiComputePipelineDescGetCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "RHIComputePipelineDesc.Spirv");
+				throw Bridge.Failure(status, "RHIComputePipelineDesc.Code");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -26,9 +26,9 @@ public unsafe partial class RHIComputePipelineDesc {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.rhiComputePipelineDescSetSpirv(slots, slots + 3);
+				int status = Bindings.table.rhiComputePipelineDescSetCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "RHIComputePipelineDesc.Spirv");
+					throw Bridge.Failure(status, "RHIComputePipelineDesc.Code");
 				}
 			}
 		}

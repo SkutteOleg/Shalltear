@@ -1847,10 +1847,10 @@ TEST_F(MaterialShadingFixture, TemplatedShadersCarryDepthProgram) {
 		const ShaderVariant& base = shader->variants[SHADER_BASE_VARIANT];
 		EXPECT_TRUE(base.HasProgram(ShaderProgramKind::Forward)) << name;
 		EXPECT_TRUE(base.HasProgram(ShaderProgramKind::Depth));
-		EXPECT_FALSE(base.depthPixelSpirv.empty()) << name;
-		EXPECT_FALSE(base.depthClipPixelSpirv.empty()) << name;
-		EXPECT_FALSE(DeclaresAnOutputAtALocation(base.depthClipPixelSpirv)) << name;
-		EXPECT_NE(base.pixelSpirv, base.depthPixelSpirv) << name;
+		EXPECT_FALSE(base.depthPixelCode.empty()) << name;
+		EXPECT_FALSE(base.depthClipPixelCode.empty()) << name;
+		EXPECT_FALSE(DeclaresAnOutputAtALocation(base.depthClipPixelCode)) << name;
+		EXPECT_NE(base.pixelCode, base.depthPixelCode) << name;
 	}
 
 	Asset* rawAsset = AssetDatabase::LoadAsset(Path("engine://Shaders/Wireframe.hlsl"));
@@ -1884,8 +1884,8 @@ TEST_F(MaterialShadingFixture, SkipOptimizationsCoversBothPrograms) {
 	const ShaderVariant& skipped = skipping.variants[SHADER_BASE_VARIANT];
 	ASSERT_TRUE(skipped.HasProgram(ShaderProgramKind::Depth));
 #if defined(SHALLTEAR_CONFIG_RELEASE)
-	EXPECT_GT(skipped.pixelSpirv.size(), plain.pixelSpirv.size());
-	EXPECT_GT(skipped.depthPixelSpirv.size(), plain.depthPixelSpirv.size());
+	EXPECT_GT(skipped.pixelCode.size(), plain.pixelCode.size());
+	EXPECT_GT(skipped.depthPixelCode.size(), plain.depthPixelCode.size());
 #endif
 	(void)plain;
 }
@@ -1917,8 +1917,8 @@ TEST_F(MaterialShadingFixture, DepthProgramsInterfaceFitsInsideForwardOnes) {
 	const ShaderVariant& base = lit->variants[SHADER_BASE_VARIANT];
 	ASSERT_TRUE(base.HasProgram(ShaderProgramKind::Depth));
 
-	SpirvReflection depthVertex = ReflectSpirv({base.depthVertexSpirv.data(), base.depthVertexSpirv.size()});
-	SpirvReflection depthPixel = ReflectSpirv({base.depthPixelSpirv.data(), base.depthPixelSpirv.size()});
+	SpirvReflection depthVertex = ReflectSpirv({base.depthVertexCode.data(), base.depthVertexCode.size()});
+	SpirvReflection depthPixel = ReflectSpirv({base.depthPixelCode.data(), base.depthPixelCode.size()});
 	Vector<RHI::DescriptorBindingDesc> depthBindings{GetMemoryResource(MemTag::Asset)};
 	u32 depthPushConstantSize = 0;
 	str error;
@@ -1966,14 +1966,14 @@ TEST_F(MaterialShadingFixture, ClipDepthStageHasNoOutput) {
 	ASSERT_NE(index, SHADER_BASE_VARIANT);
 	const ShaderVariant& clipped = lit->variants[index];
 	ASSERT_TRUE(clipped.HasProgram(ShaderProgramKind::Depth));
-	ASSERT_FALSE(clipped.depthClipPixelSpirv.empty());
-	EXPECT_NE(clipped.depthClipPixelSpirv, clipped.depthPixelSpirv);
+	ASSERT_FALSE(clipped.depthClipPixelCode.empty());
+	EXPECT_NE(clipped.depthClipPixelCode, clipped.depthPixelCode);
 
-	EXPECT_TRUE(DeclaresAnOutputAtALocation(clipped.depthPixelSpirv));
-	EXPECT_FALSE(DeclaresAnOutputAtALocation(clipped.depthClipPixelSpirv));
+	EXPECT_TRUE(DeclaresAnOutputAtALocation(clipped.depthPixelCode));
+	EXPECT_FALSE(DeclaresAnOutputAtALocation(clipped.depthClipPixelCode));
 
-	SpirvReflection depthVertex = ReflectSpirv({clipped.depthVertexSpirv.data(), clipped.depthVertexSpirv.size()});
-	SpirvReflection clipPixel = ReflectSpirv({clipped.depthClipPixelSpirv.data(), clipped.depthClipPixelSpirv.size()});
+	SpirvReflection depthVertex = ReflectSpirv({clipped.depthVertexCode.data(), clipped.depthVertexCode.size()});
+	SpirvReflection clipPixel = ReflectSpirv({clipped.depthClipPixelCode.data(), clipped.depthClipPixelCode.size()});
 	Vector<RHI::DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Asset)};
 	u32 pushConstantSize = 0;
 	str error;
@@ -2002,7 +2002,7 @@ TEST_F(MaterialShadingFixture, CookCarriesDepthProgramToPlayer) {
 	const str clip[] = {str(ShaderAlphaClipKeyword)};
 	const u32 clipped = lit->GetOrCompileVariant({clip, 1});
 	ASSERT_NE(clipped, SHADER_BASE_VARIANT);
-	ASSERT_FALSE(lit->variants[clipped].depthClipPixelSpirv.empty());
+	ASSERT_FALSE(lit->variants[clipped].depthClipPixelCode.empty());
 
 	Vector<u8> descriptorBytes{GetMemoryResource(MemTag::Asset)};
 	Vector<u8> payloadBytes{GetMemoryResource(MemTag::Asset)};
@@ -2023,14 +2023,14 @@ TEST_F(MaterialShadingFixture, CookCarriesDepthProgramToPlayer) {
 	ASSERT_FALSE(restored.variants.empty());
 	const ShaderVariant& before = lit->variants[SHADER_BASE_VARIANT];
 	const ShaderVariant& after = restored.variants[SHADER_BASE_VARIANT];
-	EXPECT_EQ(after.vertexSpirv, before.vertexSpirv);
-	EXPECT_EQ(after.pixelSpirv, before.pixelSpirv);
-	EXPECT_EQ(after.depthVertexSpirv, before.depthVertexSpirv);
-	EXPECT_EQ(after.depthPixelSpirv, before.depthPixelSpirv);
-	EXPECT_EQ(after.depthClipPixelSpirv, before.depthClipPixelSpirv);
+	EXPECT_EQ(after.vertexCode, before.vertexCode);
+	EXPECT_EQ(after.pixelCode, before.pixelCode);
+	EXPECT_EQ(after.depthVertexCode, before.depthVertexCode);
+	EXPECT_EQ(after.depthPixelCode, before.depthPixelCode);
+	EXPECT_EQ(after.depthClipPixelCode, before.depthClipPixelCode);
 	EXPECT_TRUE(after.HasProgram(ShaderProgramKind::Depth));
 	ASSERT_GT(restored.variants.size(), clipped);
-	EXPECT_EQ(restored.variants[clipped].depthClipPixelSpirv, lit->variants[clipped].depthClipPixelSpirv);
+	EXPECT_EQ(restored.variants[clipped].depthClipPixelCode, lit->variants[clipped].depthClipPixelCode);
 }
 
 TEST_F(MaterialShadingFixture, CookCarriesEveryTextureFallbackToPlayer) {

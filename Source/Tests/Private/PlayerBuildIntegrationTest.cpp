@@ -1811,7 +1811,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoGraphCode) {
 		ShaderAsset cooked;
 		ASSERT_TRUE(cooked.LoadCooked(descriptor, payload));
 		ASSERT_FALSE(cooked.variants.empty());
-		EXPECT_FALSE(cooked.variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+		EXPECT_FALSE(cooked.variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	}
 
 	str bytes = ReadAllBytes(playerExe);

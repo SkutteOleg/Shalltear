@@ -636,8 +636,8 @@ TEST_F(BC6HSampleFixture, CodecDecodeMatchesGpu) {
 	RHI::SamplerHandle sampler = _device->CreateSamplerResource(samplerDesc);
 	const ShaderVariant& code = blit.variants[SHADER_BASE_VARIANT];
 	RHI::GraphicsPipelineDesc pipelineDesc;
-	pipelineDesc.vertexSpirv = {code.vertexSpirv.data(), code.vertexSpirv.size()};
-	pipelineDesc.pixelSpirv = {code.pixelSpirv.data(), code.pixelSpirv.size()};
+	pipelineDesc.vertexCode = {code.vertexCode.data(), code.vertexCode.size()};
+	pipelineDesc.pixelCode = {code.pixelCode.data(), code.pixelCode.size()};
 	pipelineDesc.bindings = {blit.bindings.data(), blit.bindings.size()};
 	pipelineDesc.pushConstantSize = blit.pushConstantSize;
 	pipelineDesc.blend = blit.renderState.blend;

@@ -8,18 +8,18 @@
 	"instance": "RHIComputePipelineDesc",
 	"functions": [
 		{
-			"id": "GetSpirv",
-			"cpp": "self->spirv",
+			"id": "GetCode",
+			"cpp": "self->code",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "Spirv", "kind": "getter" }
+			"csharp": { "member": "Code", "kind": "getter" }
 		},
 		{
-			"id": "SetSpirv",
-			"cpp": "self->spirv = Slots::KeepFieldSpan(self, 0x6233f92bb1ccdf3eull, value)",
+			"id": "SetCode",
+			"cpp": "self->code = Slots::KeepFieldSpan(self, 0xa694308ea981a8c5ull, value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "Spirv", "kind": "setter" }
+			"csharp": { "member": "Code", "kind": "setter" }
 		},
 		{
 			"id": "GetBindingsField",

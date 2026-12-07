@@ -761,8 +761,8 @@ TEST(ShaderAdoptTest, AdoptCarriesImportedFields) {
 	ShaderAsset scratch;
 	ShaderVariant& base = scratch.variants.emplace_back();
 	base.keywordHash = 0;
-	base.vertexSpirv.push_back(0x11);
-	base.pixelSpirv.push_back(0x22);
+	base.vertexCode.push_back(0x11);
+	base.pixelCode.push_back(0x22);
 	scratch.keywords.push_back("RIM_LIGHT");
 	scratch.bindings.push_back({1, 0, RHI::DescriptorType::UniformBuffer, RHI::ShaderStage::Pixel});
 	scratch.pushConstantSize = 24;
@@ -806,8 +806,8 @@ TEST(ShaderAdoptTest, AdoptCarriesImportedFields) {
 	live.AdoptImportedPayload(scratch);
 
 	ASSERT_EQ(live.variants.size(), 1u);
-	ASSERT_EQ(live.variants[0].pixelSpirv.size(), 1u);
-	EXPECT_EQ(live.variants[0].pixelSpirv[0], 0x22);
+	ASSERT_EQ(live.variants[0].pixelCode.size(), 1u);
+	EXPECT_EQ(live.variants[0].pixelCode[0], 0x22);
 	ASSERT_EQ(live.keywords.size(), 1u);
 	EXPECT_EQ(live.keywords[0], "RIM_LIGHT");
 	ASSERT_EQ(live.bindings.size(), 1u);

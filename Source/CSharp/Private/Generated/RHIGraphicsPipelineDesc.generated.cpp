@@ -9,33 +9,33 @@ namespace Shalltear::CSharpImpl::Generated {
 
 	namespace {
 
-		int32_t RHIGraphicsPipelineDescGetVertexSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t RHIGraphicsPipelineDescGetVertexCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::GraphicsPipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::GraphicsPipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->vertexSpirv);
+				Slots::KeepList<uint8_t>(results, self->vertexCode);
 			});
 		}
 
-		int32_t RHIGraphicsPipelineDescSetVertexSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t RHIGraphicsPipelineDescSetVertexCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::GraphicsPipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::GraphicsPipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->vertexSpirv = Slots::KeepFieldSpan(self, 0xb6c3f96e64187b4cull, value);
+				self->vertexCode = Slots::KeepFieldSpan(self, 0xeb534e6c8d91f053ull, value);
 			});
 		}
 
-		int32_t RHIGraphicsPipelineDescGetPixelSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t RHIGraphicsPipelineDescGetPixelCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::GraphicsPipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::GraphicsPipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->pixelSpirv);
+				Slots::KeepList<uint8_t>(results, self->pixelCode);
 			});
 		}
 
-		int32_t RHIGraphicsPipelineDescSetPixelSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t RHIGraphicsPipelineDescSetPixelCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::GraphicsPipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::GraphicsPipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->pixelSpirv = Slots::KeepFieldSpan(self, 0xbbaaaf938da92af6ull, value);
+				self->pixelCode = Slots::KeepFieldSpan(self, 0x77a22f5cfc024e4dull, value);
 			});
 		}
 
@@ -297,10 +297,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	} // anonymous namespace
 
 	void FillRHIGraphicsPipelineDescBindings(SltBindings& table) {
-		table.rhiGraphicsPipelineDescGetVertexSpirv = &RHIGraphicsPipelineDescGetVertexSpirv;
-		table.rhiGraphicsPipelineDescSetVertexSpirv = &RHIGraphicsPipelineDescSetVertexSpirv;
-		table.rhiGraphicsPipelineDescGetPixelSpirv = &RHIGraphicsPipelineDescGetPixelSpirv;
-		table.rhiGraphicsPipelineDescSetPixelSpirv = &RHIGraphicsPipelineDescSetPixelSpirv;
+		table.rhiGraphicsPipelineDescGetVertexCode = &RHIGraphicsPipelineDescGetVertexCode;
+		table.rhiGraphicsPipelineDescSetVertexCode = &RHIGraphicsPipelineDescSetVertexCode;
+		table.rhiGraphicsPipelineDescGetPixelCode = &RHIGraphicsPipelineDescGetPixelCode;
+		table.rhiGraphicsPipelineDescSetPixelCode = &RHIGraphicsPipelineDescSetPixelCode;
 		table.rhiGraphicsPipelineDescGetPixelConstants = &RHIGraphicsPipelineDescGetPixelConstants;
 		table.rhiGraphicsPipelineDescSetPixelConstants = &RHIGraphicsPipelineDescSetPixelConstants;
 		table.rhiGraphicsPipelineDescGetBindingsField = &RHIGraphicsPipelineDescGetBindingsField;

@@ -82,102 +82,102 @@
 			"csharp": { "member": "Keywords", "kind": "setter" }
 		},
 		{
-			"id": "GetVertexSpirv",
-			"cpp": "self->vertexSpirv",
+			"id": "GetVertexCode",
+			"cpp": "self->vertexCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "VertexSpirv", "kind": "getter" }
+			"csharp": { "member": "VertexCode", "kind": "getter" }
 		},
 		{
-			"id": "SetVertexSpirv",
-			"cpp": "self->vertexSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetVertexCode",
+			"cpp": "self->vertexCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "VertexSpirv", "kind": "setter" }
+			"csharp": { "member": "VertexCode", "kind": "setter" }
 		},
 		{
-			"id": "GetPixelSpirv",
-			"cpp": "self->pixelSpirv",
+			"id": "GetPixelCode",
+			"cpp": "self->pixelCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "PixelSpirv", "kind": "getter" }
+			"csharp": { "member": "PixelCode", "kind": "getter" }
 		},
 		{
-			"id": "SetPixelSpirv",
-			"cpp": "self->pixelSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetPixelCode",
+			"cpp": "self->pixelCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "PixelSpirv", "kind": "setter" }
+			"csharp": { "member": "PixelCode", "kind": "setter" }
 		},
 		{
-			"id": "GetDepthVertexSpirv",
-			"cpp": "self->depthVertexSpirv",
+			"id": "GetDepthVertexCode",
+			"cpp": "self->depthVertexCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "DepthVertexSpirv", "kind": "getter" }
+			"csharp": { "member": "DepthVertexCode", "kind": "getter" }
 		},
 		{
-			"id": "SetDepthVertexSpirv",
-			"cpp": "self->depthVertexSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetDepthVertexCode",
+			"cpp": "self->depthVertexCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "DepthVertexSpirv", "kind": "setter" }
+			"csharp": { "member": "DepthVertexCode", "kind": "setter" }
 		},
 		{
-			"id": "GetDepthPixelSpirv",
-			"cpp": "self->depthPixelSpirv",
+			"id": "GetDepthPixelCode",
+			"cpp": "self->depthPixelCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "DepthPixelSpirv", "kind": "getter" }
+			"csharp": { "member": "DepthPixelCode", "kind": "getter" }
 		},
 		{
-			"id": "SetDepthPixelSpirv",
-			"cpp": "self->depthPixelSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetDepthPixelCode",
+			"cpp": "self->depthPixelCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "DepthPixelSpirv", "kind": "setter" }
+			"csharp": { "member": "DepthPixelCode", "kind": "setter" }
 		},
 		{
-			"id": "GetDepthClipPixelSpirv",
-			"cpp": "self->depthClipPixelSpirv",
+			"id": "GetDepthClipPixelCode",
+			"cpp": "self->depthClipPixelCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "DepthClipPixelSpirv", "kind": "getter" }
+			"csharp": { "member": "DepthClipPixelCode", "kind": "getter" }
 		},
 		{
-			"id": "SetDepthClipPixelSpirv",
-			"cpp": "self->depthClipPixelSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetDepthClipPixelCode",
+			"cpp": "self->depthClipPixelCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "DepthClipPixelSpirv", "kind": "setter" }
+			"csharp": { "member": "DepthClipPixelCode", "kind": "setter" }
 		},
 		{
-			"id": "GetDepthValuePixelSpirv",
-			"cpp": "self->depthValuePixelSpirv",
+			"id": "GetDepthValuePixelCode",
+			"cpp": "self->depthValuePixelCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "DepthValuePixelSpirv", "kind": "getter" }
+			"csharp": { "member": "DepthValuePixelCode", "kind": "getter" }
 		},
 		{
-			"id": "SetDepthValuePixelSpirv",
-			"cpp": "self->depthValuePixelSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetDepthValuePixelCode",
+			"cpp": "self->depthValuePixelCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "DepthValuePixelSpirv", "kind": "setter" }
+			"csharp": { "member": "DepthValuePixelCode", "kind": "setter" }
 		},
 		{
-			"id": "GetComputeSpirv",
-			"cpp": "self->computeSpirv",
+			"id": "GetComputeCode",
+			"cpp": "self->computeCode",
 			"returns": "list<u8>",
 			"params": [],
-			"csharp": { "member": "ComputeSpirv", "kind": "getter" }
+			"csharp": { "member": "ComputeCode", "kind": "getter" }
 		},
 		{
-			"id": "SetComputeSpirv",
-			"cpp": "self->computeSpirv = Slots::ToVector<u8>(value)",
+			"id": "SetComputeCode",
+			"cpp": "self->computeCode = Slots::ToVector<u8>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
-			"csharp": { "member": "ComputeSpirv", "kind": "setter" }
+			"csharp": { "member": "ComputeCode", "kind": "setter" }
 		}
 	]
 }

@@ -10,13 +10,13 @@ using Shalltear.Interop;
 namespace Shalltear;
 
 public unsafe partial class RHIGraphicsPipelineDesc {
-	public byte[] VertexSpirv {
+	public byte[] VertexCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.rhiGraphicsPipelineDescGetVertexSpirv(slots, slots + 1);
+			int status = Bindings.table.rhiGraphicsPipelineDescGetVertexCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.VertexSpirv");
+				throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.VertexCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -26,21 +26,21 @@ public unsafe partial class RHIGraphicsPipelineDesc {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.rhiGraphicsPipelineDescSetVertexSpirv(slots, slots + 3);
+				int status = Bindings.table.rhiGraphicsPipelineDescSetVertexCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.VertexSpirv");
+					throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.VertexCode");
 				}
 			}
 		}
 	}
 
-	public byte[] PixelSpirv {
+	public byte[] PixelCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.rhiGraphicsPipelineDescGetPixelSpirv(slots, slots + 1);
+			int status = Bindings.table.rhiGraphicsPipelineDescGetPixelCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.PixelSpirv");
+				throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.PixelCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -50,9 +50,9 @@ public unsafe partial class RHIGraphicsPipelineDesc {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.rhiGraphicsPipelineDescSetPixelSpirv(slots, slots + 3);
+				int status = Bindings.table.rhiGraphicsPipelineDescSetPixelCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.PixelSpirv");
+					throw Bridge.Failure(status, "RHIGraphicsPipelineDesc.PixelCode");
 				}
 			}
 		}

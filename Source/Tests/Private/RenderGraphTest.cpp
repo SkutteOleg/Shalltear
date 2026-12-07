@@ -841,9 +841,9 @@ TEST(RenderGraphBufferDeviceTest, SharedBufferWritesOrdered) {
 		RHI::Device::Destroy(device);
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
-	const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeSpirv;
+	const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeCode;
 	RHI::ComputePipelineDesc pipelineDesc;
-	pipelineDesc.spirv = {spirv.data(), spirv.size()};
+	pipelineDesc.code = {spirv.data(), spirv.size()};
 	pipelineDesc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
 	pipelineDesc.pushConstantSize = kernel.pushConstantSize;
 	RHI::PipelineHandle pipeline = device->CreateComputePipeline(pipelineDesc);

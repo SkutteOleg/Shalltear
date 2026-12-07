@@ -65,108 +65,108 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
-		int32_t ShaderVariantGetVertexSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ShaderVariantGetVertexCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->vertexSpirv);
+				Slots::KeepList<uint8_t>(results, self->vertexCode);
 			});
 		}
 
-		int32_t ShaderVariantSetVertexSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t ShaderVariantSetVertexCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->vertexSpirv = Slots::ToVector<u8>(value);
+				self->vertexCode = Slots::ToVector<u8>(value);
 			});
 		}
 
-		int32_t ShaderVariantGetPixelSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ShaderVariantGetPixelCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->pixelSpirv);
+				Slots::KeepList<uint8_t>(results, self->pixelCode);
 			});
 		}
 
-		int32_t ShaderVariantSetPixelSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->pixelSpirv = Slots::ToVector<u8>(value);
-			});
-		}
-
-		int32_t ShaderVariantGetDepthVertexSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->depthVertexSpirv);
-			});
-		}
-
-		int32_t ShaderVariantSetDepthVertexSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t ShaderVariantSetPixelCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->depthVertexSpirv = Slots::ToVector<u8>(value);
+				self->pixelCode = Slots::ToVector<u8>(value);
 			});
 		}
 
-		int32_t ShaderVariantGetDepthPixelSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ShaderVariantGetDepthVertexCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->depthPixelSpirv);
+				Slots::KeepList<uint8_t>(results, self->depthVertexCode);
 			});
 		}
 
-		int32_t ShaderVariantSetDepthPixelSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->depthPixelSpirv = Slots::ToVector<u8>(value);
-			});
-		}
-
-		int32_t ShaderVariantGetDepthClipPixelSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->depthClipPixelSpirv);
-			});
-		}
-
-		int32_t ShaderVariantSetDepthClipPixelSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t ShaderVariantSetDepthVertexCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->depthClipPixelSpirv = Slots::ToVector<u8>(value);
+				self->depthVertexCode = Slots::ToVector<u8>(value);
 			});
 		}
 
-		int32_t ShaderVariantGetDepthValuePixelSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t ShaderVariantGetDepthPixelCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->depthValuePixelSpirv);
+				Slots::KeepList<uint8_t>(results, self->depthPixelCode);
 			});
 		}
 
-		int32_t ShaderVariantSetDepthValuePixelSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->depthValuePixelSpirv = Slots::ToVector<u8>(value);
-			});
-		}
-
-		int32_t ShaderVariantGetComputeSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
-			return ScriptRuntime::Guard([&] {
-				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->computeSpirv);
-			});
-		}
-
-		int32_t ShaderVariantSetComputeSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t ShaderVariantSetDepthPixelCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->computeSpirv = Slots::ToVector<u8>(value);
+				self->depthPixelCode = Slots::ToVector<u8>(value);
+			});
+		}
+
+		int32_t ShaderVariantGetDepthClipPixelCode(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<uint8_t>(results, self->depthClipPixelCode);
+			});
+		}
+
+		int32_t ShaderVariantSetDepthClipPixelCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->depthClipPixelCode = Slots::ToVector<u8>(value);
+			});
+		}
+
+		int32_t ShaderVariantGetDepthValuePixelCode(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<uint8_t>(results, self->depthValuePixelCode);
+			});
+		}
+
+		int32_t ShaderVariantSetDepthValuePixelCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->depthValuePixelCode = Slots::ToVector<u8>(value);
+			});
+		}
+
+		int32_t ShaderVariantGetComputeCode(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<uint8_t>(results, self->computeCode);
+			});
+		}
+
+		int32_t ShaderVariantSetComputeCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->computeCode = Slots::ToVector<u8>(value);
 			});
 		}
 
@@ -229,20 +229,20 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderVariantSetKeywordHash = &ShaderVariantSetKeywordHash;
 		table.shaderVariantGetKeywords = &ShaderVariantGetKeywords;
 		table.shaderVariantSetKeywords = &ShaderVariantSetKeywords;
-		table.shaderVariantGetVertexSpirv = &ShaderVariantGetVertexSpirv;
-		table.shaderVariantSetVertexSpirv = &ShaderVariantSetVertexSpirv;
-		table.shaderVariantGetPixelSpirv = &ShaderVariantGetPixelSpirv;
-		table.shaderVariantSetPixelSpirv = &ShaderVariantSetPixelSpirv;
-		table.shaderVariantGetDepthVertexSpirv = &ShaderVariantGetDepthVertexSpirv;
-		table.shaderVariantSetDepthVertexSpirv = &ShaderVariantSetDepthVertexSpirv;
-		table.shaderVariantGetDepthPixelSpirv = &ShaderVariantGetDepthPixelSpirv;
-		table.shaderVariantSetDepthPixelSpirv = &ShaderVariantSetDepthPixelSpirv;
-		table.shaderVariantGetDepthClipPixelSpirv = &ShaderVariantGetDepthClipPixelSpirv;
-		table.shaderVariantSetDepthClipPixelSpirv = &ShaderVariantSetDepthClipPixelSpirv;
-		table.shaderVariantGetDepthValuePixelSpirv = &ShaderVariantGetDepthValuePixelSpirv;
-		table.shaderVariantSetDepthValuePixelSpirv = &ShaderVariantSetDepthValuePixelSpirv;
-		table.shaderVariantGetComputeSpirv = &ShaderVariantGetComputeSpirv;
-		table.shaderVariantSetComputeSpirv = &ShaderVariantSetComputeSpirv;
+		table.shaderVariantGetVertexCode = &ShaderVariantGetVertexCode;
+		table.shaderVariantSetVertexCode = &ShaderVariantSetVertexCode;
+		table.shaderVariantGetPixelCode = &ShaderVariantGetPixelCode;
+		table.shaderVariantSetPixelCode = &ShaderVariantSetPixelCode;
+		table.shaderVariantGetDepthVertexCode = &ShaderVariantGetDepthVertexCode;
+		table.shaderVariantSetDepthVertexCode = &ShaderVariantSetDepthVertexCode;
+		table.shaderVariantGetDepthPixelCode = &ShaderVariantGetDepthPixelCode;
+		table.shaderVariantSetDepthPixelCode = &ShaderVariantSetDepthPixelCode;
+		table.shaderVariantGetDepthClipPixelCode = &ShaderVariantGetDepthClipPixelCode;
+		table.shaderVariantSetDepthClipPixelCode = &ShaderVariantSetDepthClipPixelCode;
+		table.shaderVariantGetDepthValuePixelCode = &ShaderVariantGetDepthValuePixelCode;
+		table.shaderVariantSetDepthValuePixelCode = &ShaderVariantSetDepthValuePixelCode;
+		table.shaderVariantGetComputeCode = &ShaderVariantGetComputeCode;
+		table.shaderVariantSetComputeCode = &ShaderVariantSetComputeCode;
 		table.shaderVariantShaderVariantDelete = &ShaderVariantShaderVariantDelete;
 		table.shaderVariantShaderVariantNew = &ShaderVariantShaderVariantNew;
 		table.shaderVariantShaderPragmasDelete = &ShaderVariantShaderPragmasDelete;

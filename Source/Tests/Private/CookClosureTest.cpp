@@ -685,9 +685,9 @@ TEST_F(CookClosureFixture, ShaderShipsRequestedVariants) {
 	Vector<str> used{GetMemoryResource(MemTag::Asset)};
 	used.push_back(str("FEATURE_A"));
 	EXPECT_EQ(1u, shipped.FindVariant(ShaderAsset::KeywordSetHash({used.data(), used.size()})));
-	EXPECT_TRUE(shipped.variants[SHADER_BASE_VARIANT].vertexSpirv.size() > 0);
-	EXPECT_TRUE(shipped.variants[1].vertexSpirv.size() > 0);
-	EXPECT_NE(shipped.variants[SHADER_BASE_VARIANT].pixelSpirv, shipped.variants[1].pixelSpirv);
+	EXPECT_TRUE(shipped.variants[SHADER_BASE_VARIANT].vertexCode.size() > 0);
+	EXPECT_TRUE(shipped.variants[1].vertexCode.size() > 0);
+	EXPECT_NE(shipped.variants[SHADER_BASE_VARIANT].pixelCode, shipped.variants[1].pixelCode);
 
 	ASSERT_EQ(2u, shipped.keywords.size());
 	EXPECT_EQ("FEATURE_A", shipped.keywords[0]);

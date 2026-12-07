@@ -470,10 +470,10 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	original.keywords.push_back(str("USE_SECOND"));
 	ShaderVariant base;
 	for (u32 i = 0; i < 512; ++i) {
-		base.vertexSpirv.push_back(static_cast<u8>(i));
+		base.vertexCode.push_back(static_cast<u8>(i));
 	}
 	for (u32 i = 0; i < 768; ++i) {
-		base.pixelSpirv.push_back(static_cast<u8>(255 - (i & 0xFF)));
+		base.pixelCode.push_back(static_cast<u8>(255 - (i & 0xFF)));
 	}
 	base.keywordHash = ShaderAsset::KeywordSetHash({});
 	original.variants.push_back(std::move(base));
@@ -482,22 +482,22 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	featured.keywords.push_back(str("USE_SECOND"));
 	featured.keywordHash = ShaderAsset::KeywordSetHash({featured.keywords.data(), featured.keywords.size()});
 	for (u32 i = 0; i < 300; ++i) {
-		featured.vertexSpirv.push_back(static_cast<u8>(i * 3));
+		featured.vertexCode.push_back(static_cast<u8>(i * 3));
 	}
 	for (u32 i = 0; i < 100; ++i) {
-		featured.pixelSpirv.push_back(static_cast<u8>(i * 7));
+		featured.pixelCode.push_back(static_cast<u8>(i * 7));
 	}
 	for (u32 i = 0; i < 64; ++i) {
-		featured.depthVertexSpirv.push_back(static_cast<u8>(i ^ 0x5A));
+		featured.depthVertexCode.push_back(static_cast<u8>(i ^ 0x5A));
 	}
 	for (u32 i = 0; i < 48; ++i) {
-		featured.depthPixelSpirv.push_back(static_cast<u8>(i + 11));
+		featured.depthPixelCode.push_back(static_cast<u8>(i + 11));
 	}
 	for (u32 i = 0; i < 40; ++i) {
-		featured.depthClipPixelSpirv.push_back(static_cast<u8>(i * 5));
+		featured.depthClipPixelCode.push_back(static_cast<u8>(i * 5));
 	}
 	for (u32 i = 0; i < 36; ++i) {
-		featured.depthValuePixelSpirv.push_back(static_cast<u8>(i * 7 + 3));
+		featured.depthValuePixelCode.push_back(static_cast<u8>(i * 7 + 3));
 	}
 	original.variants.push_back(std::move(featured));
 
@@ -551,18 +551,18 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 		for (size_t k = 0; k < expected.keywords.size(); ++k) {
 			EXPECT_EQ(actual.keywords[k], expected.keywords[k]) << "variant " << v;
 		}
-		ASSERT_EQ(actual.vertexSpirv.size(), expected.vertexSpirv.size()) << "variant " << v;
-		EXPECT_EQ(std::memcmp(actual.vertexSpirv.data(), expected.vertexSpirv.data(), expected.vertexSpirv.size()), 0) << "variant " << v;
-		ASSERT_EQ(actual.pixelSpirv.size(), expected.pixelSpirv.size()) << "variant " << v;
-		EXPECT_EQ(std::memcmp(actual.pixelSpirv.data(), expected.pixelSpirv.data(), expected.pixelSpirv.size()), 0) << "variant " << v;
-		EXPECT_EQ(actual.depthVertexSpirv, expected.depthVertexSpirv) << "variant " << v;
-		EXPECT_EQ(actual.depthPixelSpirv, expected.depthPixelSpirv) << "variant " << v;
-		EXPECT_EQ(actual.depthClipPixelSpirv, expected.depthClipPixelSpirv) << "variant " << v;
-		EXPECT_EQ(actual.depthValuePixelSpirv, expected.depthValuePixelSpirv) << "variant " << v;
-		EXPECT_TRUE(actual.computeSpirv.empty()) << "variant " << v;
-		payloadBytes += expected.vertexSpirv.size() + expected.pixelSpirv.size() +
-						expected.depthVertexSpirv.size() + expected.depthPixelSpirv.size() + expected.depthClipPixelSpirv.size() +
-						expected.depthValuePixelSpirv.size();
+		ASSERT_EQ(actual.vertexCode.size(), expected.vertexCode.size()) << "variant " << v;
+		EXPECT_EQ(std::memcmp(actual.vertexCode.data(), expected.vertexCode.data(), expected.vertexCode.size()), 0) << "variant " << v;
+		ASSERT_EQ(actual.pixelCode.size(), expected.pixelCode.size()) << "variant " << v;
+		EXPECT_EQ(std::memcmp(actual.pixelCode.data(), expected.pixelCode.data(), expected.pixelCode.size()), 0) << "variant " << v;
+		EXPECT_EQ(actual.depthVertexCode, expected.depthVertexCode) << "variant " << v;
+		EXPECT_EQ(actual.depthPixelCode, expected.depthPixelCode) << "variant " << v;
+		EXPECT_EQ(actual.depthClipPixelCode, expected.depthClipPixelCode) << "variant " << v;
+		EXPECT_EQ(actual.depthValuePixelCode, expected.depthValuePixelCode) << "variant " << v;
+		EXPECT_TRUE(actual.computeCode.empty()) << "variant " << v;
+		payloadBytes += expected.vertexCode.size() + expected.pixelCode.size() +
+						expected.depthVertexCode.size() + expected.depthPixelCode.size() + expected.depthClipPixelCode.size() +
+						expected.depthValuePixelCode.size();
 	}
 	EXPECT_FALSE(restored.IsKernel());
 	EXPECT_EQ(cooked.source.payload.size(), payloadBytes);
@@ -637,7 +637,7 @@ TEST_F(AssetCookFixture, KernelRoundTripsStageAndGroupSize) {
 	ShaderVariant base;
 	base.keywordHash = ShaderAsset::KeywordSetHash({});
 	for (u32 i = 0; i < 300; ++i) {
-		base.computeSpirv.push_back(static_cast<u8>(i * 13));
+		base.computeCode.push_back(static_cast<u8>(i * 13));
 	}
 	original.variants.push_back(std::move(base));
 	original.threadGroupSize = Vec3I{64, 2, 1};
@@ -650,11 +650,11 @@ TEST_F(AssetCookFixture, KernelRoundTripsStageAndGroupSize) {
 	ASSERT_TRUE(RoundTrip(original, restored, cooked));
 
 	ASSERT_EQ(restored.variants.size(), 1u);
-	EXPECT_EQ(restored.variants[0].computeSpirv, original.variants[0].computeSpirv);
-	EXPECT_TRUE(restored.variants[0].vertexSpirv.empty());
+	EXPECT_EQ(restored.variants[0].computeCode, original.variants[0].computeCode);
+	EXPECT_TRUE(restored.variants[0].vertexCode.empty());
 	EXPECT_TRUE(restored.IsKernel());
 	EXPECT_EQ(restored.threadGroupSize, original.threadGroupSize);
-	EXPECT_EQ(cooked.source.payload.size(), original.variants[0].computeSpirv.size());
+	EXPECT_EQ(cooked.source.payload.size(), original.variants[0].computeCode.size());
 	ASSERT_EQ(restored.bindings.size(), 2u);
 	EXPECT_EQ(restored.bindings[0].type, RHI::DescriptorType::StorageBuffer);
 	EXPECT_EQ(restored.bindings[0].stages, RHI::ShaderStage::Compute);

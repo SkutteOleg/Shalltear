@@ -955,7 +955,7 @@ TEST_F(SkyMaterialFixture, SkyImportsOneProgramWithTemplatesState) {
 	EXPECT_TRUE(base->HasProgram(ShaderProgramKind::Forward));
 	EXPECT_FALSE(base->HasProgram(ShaderProgramKind::Depth));
 	EXPECT_EQ(CountOccurrences(said, "doesn't build"), 0u) << said;
-	EXPECT_TRUE(base->depthValuePixelSpirv.empty());
+	EXPECT_TRUE(base->depthValuePixelCode.empty());
 	for (const str& keyword : shader.keywords) {
 		EXPECT_NE(keyword, ShaderAlphaClipKeyword);
 	}

@@ -131,8 +131,8 @@ static class ExtensionTests {
 	internal static void SpanFieldsHoldTheirItems() {
 		ulong before = SlotProbe.KeptFieldCount();
 		using RHIGraphicsPipelineDesc pipeline = new();
-		pipeline.VertexSpirv = [3, 2, 0x23, 7];
-		Check.Equal("3|2|35|7", string.Join("|", pipeline.VertexSpirv));
+		pipeline.VertexCode = [3, 2, 0x23, 7];
+		Check.Equal("3|2|35|7", string.Join("|", pipeline.VertexCode));
 		using ViewDesc view = new();
 		Scene? primary = SceneSystem.PrimaryScene;
 		Check.True(Present(primary), "a primary scene");

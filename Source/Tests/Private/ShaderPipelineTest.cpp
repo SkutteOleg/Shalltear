@@ -353,8 +353,8 @@ TEST_F(ShaderCompileFixture, ImportCompilesReflectsAndParsesState) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
 	}
 	ASSERT_FALSE(asset.variants.empty());
-	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].vertexSpirv.empty());
-	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].vertexCode.empty());
+	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	EXPECT_EQ(asset.renderState.blend, RHI::BlendMode::Alpha);
 	EXPECT_EQ(asset.renderState.cull, RHI::CullMode::Off);
 	ASSERT_EQ(asset.bindings.size(), 1u);
@@ -390,7 +390,7 @@ TEST_F(ShaderCompileFixture, KernelImportsWithGroupSize) {
 	const ShaderVariant& base = kernel.variants[SHADER_BASE_VARIANT];
 	EXPECT_FALSE(base.HasProgram(ShaderProgramKind::Forward));
 	EXPECT_FALSE(base.HasProgram(ShaderProgramKind::Depth));
-	EXPECT_TRUE(base.pixelSpirv.empty());
+	EXPECT_TRUE(base.pixelCode.empty());
 	EXPECT_EQ(kernel.threadGroupSize, Vec3I(32, 2, 1));
 	ASSERT_EQ(kernel.bindings.size(), 1u);
 	EXPECT_EQ(kernel.bindings[0].type, RHI::DescriptorType::StorageBuffer);
@@ -456,16 +456,16 @@ TEST_F(ShaderCompileFixture, RawShaderDepthOnRequest) {
 	const ShaderVariant& declaredBase = normals.variants[SHADER_BASE_VARIANT];
 	EXPECT_EQ(normals.depthProgram, ShaderDepthProgram::Declared);
 	ASSERT_TRUE(declaredBase.HasProgram(ShaderProgramKind::Depth));
-	EXPECT_FALSE(declaredBase.depthPixelSpirv.empty());
-	EXPECT_TRUE(declaredBase.depthClipPixelSpirv.empty());
-	EXPECT_NE(declaredBase.depthVertexSpirv, declaredBase.vertexSpirv);
+	EXPECT_FALSE(declaredBase.depthPixelCode.empty());
+	EXPECT_TRUE(declaredBase.depthClipPixelCode.empty());
+	EXPECT_NE(declaredBase.depthVertexCode, declaredBase.vertexCode);
 
 	ShaderAsset clipped;
 	ASSERT_TRUE(clipped.Import(Write("clipped.hlsl", "#pragma shalltear_depth_program clip\n" + str(DEPTH_PROGRAM_SHADER))));
 	const ShaderVariant& clippedBase = clipped.variants[SHADER_BASE_VARIANT];
 	EXPECT_EQ(clipped.depthProgram, ShaderDepthProgram::Clipping);
-	EXPECT_FALSE(clippedBase.depthClipPixelSpirv.empty());
-	EXPECT_NE(clippedBase.depthClipPixelSpirv, clippedBase.depthPixelSpirv);
+	EXPECT_FALSE(clippedBase.depthClipPixelCode.empty());
+	EXPECT_NE(clippedBase.depthClipPixelCode, clippedBase.depthPixelCode);
 
 	ShaderAsset kernel;
 	ASSERT_TRUE(kernel.Import(Write("kernel.hlsl", "#pragma shalltear_depth_program\n" + str(KERNEL_SHADER))));
@@ -509,14 +509,14 @@ TEST_F(ShaderCompileFixture, RawDepthValueOnRequest) {
 	}
 	const ShaderVariant& base = valued.variants[SHADER_BASE_VARIANT];
 	EXPECT_TRUE(valued.depthValue);
-	EXPECT_FALSE(base.depthValuePixelSpirv.empty());
-	EXPECT_NE(base.depthValuePixelSpirv, base.depthPixelSpirv);
-	EXPECT_NE(base.depthValuePixelSpirv, base.depthClipPixelSpirv);
+	EXPECT_FALSE(base.depthValuePixelCode.empty());
+	EXPECT_NE(base.depthValuePixelCode, base.depthPixelCode);
+	EXPECT_NE(base.depthValuePixelCode, base.depthClipPixelCode);
 
 	ShaderAsset plain;
 	ASSERT_TRUE(plain.Import(Write("plain.hlsl", "#pragma shalltear_depth_program\n" + str(VALUE_PROGRAM_SHADER))));
 	EXPECT_FALSE(plain.depthValue);
-	EXPECT_TRUE(plain.variants[SHADER_BASE_VARIANT].depthValuePixelSpirv.empty());
+	EXPECT_TRUE(plain.variants[SHADER_BASE_VARIANT].depthValuePixelCode.empty());
 }
 
 namespace {
@@ -730,7 +730,7 @@ TEST_F(EngineIncludeFixture, ProjectShaderReachesEnginesShaderHeaders) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
 	}
 	ASSERT_FALSE(asset.variants.empty());
-	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].vertexSpirv.empty());
+	EXPECT_FALSE(asset.variants[SHADER_BASE_VARIANT].vertexCode.empty());
 
 	bool recorded = false;
 	for (const ShaderAsset::Dependency& dependency : asset.dependencies) {
@@ -912,8 +912,8 @@ TEST_F(ShaderCompileFixture, SkipOptimizationsForAllVariants) {
 	ASSERT_NE(optimizedVariant, SHADER_BASE_VARIANT);
 	ASSERT_NE(skippedVariant, SHADER_BASE_VARIANT);
 #if defined(SHALLTEAR_CONFIG_RELEASE)
-	EXPECT_GT(skipped.variants[SHADER_BASE_VARIANT].pixelSpirv.size(), optimized.variants[SHADER_BASE_VARIANT].pixelSpirv.size());
-	EXPECT_GT(skipped.variants[skippedVariant].pixelSpirv.size(), optimized.variants[optimizedVariant].pixelSpirv.size());
+	EXPECT_GT(skipped.variants[SHADER_BASE_VARIANT].pixelCode.size(), optimized.variants[SHADER_BASE_VARIANT].pixelCode.size());
+	EXPECT_GT(skipped.variants[skippedVariant].pixelCode.size(), optimized.variants[optimizedVariant].pixelCode.size());
 #endif
 	EXPECT_EQ(skipped.bindings.size(), optimized.bindings.size());
 	EXPECT_EQ(skipped.uniformBlocks.size(), optimized.uniformBlocks.size());

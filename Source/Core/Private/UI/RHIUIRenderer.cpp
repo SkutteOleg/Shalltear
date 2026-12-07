@@ -179,8 +179,8 @@ namespace Shalltear::UI {
 		}
 
 		RHI::GraphicsPipelineDesc desc;
-		desc.vertexSpirv = {code->vertexSpirv.data(), code->vertexSpirv.size()};
-		desc.pixelSpirv = {code->pixelSpirv.data(), code->pixelSpirv.size()};
+		desc.vertexCode = {code->vertexCode.data(), code->vertexCode.size()};
+		desc.pixelCode = {code->pixelCode.data(), code->pixelCode.size()};
 		desc.bindings = {shader->bindings.data(), shader->bindings.size()};
 		desc.pushConstantSize = shader->pushConstantSize;
 		desc.blend = shader->renderState.blend;

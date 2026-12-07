@@ -1318,9 +1318,9 @@ namespace {
 				GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 			}
 			ASSERT_TRUE(_kernel.IsKernel());
-			const Vector<u8>& spirv = _kernel.variants[SHADER_BASE_VARIANT].computeSpirv;
+			const Vector<u8>& spirv = _kernel.variants[SHADER_BASE_VARIANT].computeCode;
 			RHI::ComputePipelineDesc pipelineDesc;
-			pipelineDesc.spirv = {spirv.data(), spirv.size()};
+			pipelineDesc.code = {spirv.data(), spirv.size()};
 			pipelineDesc.bindings = {_kernel.bindings.data(), _kernel.bindings.size()};
 			pipelineDesc.pushConstantSize = _kernel.pushConstantSize;
 			_pipeline = _device->CreateComputePipeline(pipelineDesc);

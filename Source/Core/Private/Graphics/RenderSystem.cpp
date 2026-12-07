@@ -1605,7 +1605,7 @@ namespace Shalltear {
 
 			if (kind == ShaderProgramKind::Compute) {
 				RHI::ComputePipelineDesc desc;
-				desc.spirv = {code->computeSpirv.data(), code->computeSpirv.size()};
+				desc.code = {code->computeCode.data(), code->computeCode.size()};
 				desc.bindings = {shader->bindings.data(), shader->bindings.size()};
 				desc.pushConstantSize = shader->pushConstantSize;
 				desc.debugName = shader->virtualPath.c_str();
@@ -1616,18 +1616,18 @@ namespace Shalltear {
 			const bool noColor = colorFormat == RHI::Format::Unknown;
 			auto blob = [](const Vector<u8>& bytes) { return std::span<const u8>{bytes.data(), bytes.size()}; };
 			const bool valuePass = depthOnly && colorFormat == VALUE_FORMAT;
-			if (valuePass && code->depthValuePixelSpirv.empty()) {
+			if (valuePass && code->depthValuePixelCode.empty()) {
 				return RHI::PipelineHandle{};
 			}
 			const bool clips = shader->integrator == ShaderTemplate::None
-								   ? !code->depthClipPixelSpirv.empty()
+								   ? !code->depthClipPixelCode.empty()
 								   : std::find(code->keywords.begin(), code->keywords.end(), ShaderAlphaClipKeyword) != code->keywords.end();
 			RHI::GraphicsPipelineDesc desc;
-			desc.vertexSpirv = depthOnly ? blob(code->depthVertexSpirv) : blob(code->vertexSpirv);
-			desc.pixelSpirv = depthOnly ? (noColor	   ? (clips || lodFade ? blob(code->depthClipPixelSpirv) : std::span<const u8>{})
-										   : valuePass ? blob(code->depthValuePixelSpirv)
-													   : blob(code->depthPixelSpirv))
-										: blob(code->pixelSpirv);
+			desc.vertexCode = depthOnly ? blob(code->depthVertexCode) : blob(code->vertexCode);
+			desc.pixelCode = depthOnly ? (noColor	  ? (clips || lodFade ? blob(code->depthClipPixelCode) : std::span<const u8>{})
+										  : valuePass ? blob(code->depthValuePixelCode)
+													  : blob(code->depthPixelCode))
+									   : blob(code->pixelCode);
 			RHI::SpecializationConstant constants[3];
 			u32 constantCount = 0;
 			if (lodFade) {
@@ -1657,7 +1657,7 @@ namespace Shalltear {
 			desc.samples = samples;
 			desc.debugName = shader->virtualPath.c_str();
 
-			return remember(state.device->CreateGraphicsPipeline(desc), ReadsInstanceIndex(desc.vertexSpirv));
+			return remember(state.device->CreateGraphicsPipeline(desc), ReadsInstanceIndex(desc.vertexCode));
 		}
 
 		void WriteShaderGlobals(RenderState& state, RHI::Device& device, RHI::TransientSetWriter& writer, const ShaderAsset& shader);

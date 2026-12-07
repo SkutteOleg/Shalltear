@@ -446,8 +446,8 @@ namespace Shalltear::RHI {
 
 	struct GraphicsPipelineDesc {
 		// spans read only during creation
-		std::span<const u8> vertexSpirv;
-		std::span<const u8> pixelSpirv;
+		std::span<const u8> vertexCode;
+		std::span<const u8> pixelCode;
 		std::span<const SpecializationConstant> pixelConstants;
 
 		std::span<const DescriptorBindingDesc> bindings;
@@ -476,7 +476,7 @@ namespace Shalltear::RHI {
 
 	// bound outside a render pass only
 	struct ComputePipelineDesc {
-		std::span<const u8> spirv;
+		std::span<const u8> code;
 		std::span<const DescriptorBindingDesc> bindings;
 		u32 pushConstantSize = 0;
 		const char* debugName = nullptr;

@@ -76,7 +76,7 @@ TEST_F(ShaderCacheFixture, AnEditedIncludeRecompiles) {
 	EXPECT_GT(CompilesToImport("Surface.hlsl", second), 0u);
 	ASSERT_NE(first.GetVariant(SHADER_BASE_VARIANT), nullptr);
 	ASSERT_NE(second.GetVariant(SHADER_BASE_VARIANT), nullptr);
-	EXPECT_NE(first.GetVariant(SHADER_BASE_VARIANT)->pixelSpirv, second.GetVariant(SHADER_BASE_VARIANT)->pixelSpirv);
+	EXPECT_NE(first.GetVariant(SHADER_BASE_VARIANT)->pixelCode, second.GetVariant(SHADER_BASE_VARIANT)->pixelCode);
 }
 
 TEST_F(ShaderCacheFixture, RenamedTextCompilesOnce) {
@@ -105,5 +105,5 @@ TEST_F(ShaderCacheFixture, TextInTwoDirsCompilesTwice) {
 	EXPECT_GT(CompilesToImport("B/Surface.hlsl", b), 0u);
 	ASSERT_NE(a.GetVariant(SHADER_BASE_VARIANT), nullptr);
 	ASSERT_NE(b.GetVariant(SHADER_BASE_VARIANT), nullptr);
-	EXPECT_NE(a.GetVariant(SHADER_BASE_VARIANT)->pixelSpirv, b.GetVariant(SHADER_BASE_VARIANT)->pixelSpirv);
+	EXPECT_NE(a.GetVariant(SHADER_BASE_VARIANT)->pixelCode, b.GetVariant(SHADER_BASE_VARIANT)->pixelCode);
 }

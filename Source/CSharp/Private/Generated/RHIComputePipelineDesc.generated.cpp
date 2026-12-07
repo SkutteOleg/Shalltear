@@ -9,18 +9,18 @@ namespace Shalltear::CSharpImpl::Generated {
 
 	namespace {
 
-		int32_t RHIComputePipelineDescGetSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t RHIComputePipelineDescGetCode(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::ComputePipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::ComputePipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
-				Slots::KeepList<uint8_t>(results, self->spirv);
+				Slots::KeepList<uint8_t>(results, self->code);
 			});
 		}
 
-		int32_t RHIComputePipelineDescSetSpirv(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t RHIComputePipelineDescSetCode(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::ComputePipelineDesc* const self = reinterpret_cast<::Shalltear::RHI::ComputePipelineDesc*>(static_cast<uintptr_t>(arguments[0]));
 				const std::span<const uint8_t> value(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->spirv = Slots::KeepFieldSpan(self, 0x6233f92bb1ccdf3eull, value);
+				self->code = Slots::KeepFieldSpan(self, 0xa694308ea981a8c5ull, value);
 			});
 		}
 
@@ -72,8 +72,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	} // anonymous namespace
 
 	void FillRHIComputePipelineDescBindings(SltBindings& table) {
-		table.rhiComputePipelineDescGetSpirv = &RHIComputePipelineDescGetSpirv;
-		table.rhiComputePipelineDescSetSpirv = &RHIComputePipelineDescSetSpirv;
+		table.rhiComputePipelineDescGetCode = &RHIComputePipelineDescGetCode;
+		table.rhiComputePipelineDescSetCode = &RHIComputePipelineDescSetCode;
 		table.rhiComputePipelineDescGetBindingsField = &RHIComputePipelineDescGetBindingsField;
 		table.rhiComputePipelineDescSetBindingsField = &RHIComputePipelineDescSetBindingsField;
 		table.rhiComputePipelineDescGetPushConstantSize = &RHIComputePipelineDescGetPushConstantSize;

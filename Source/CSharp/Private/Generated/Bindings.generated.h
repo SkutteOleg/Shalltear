@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x29482a480d76bd6eull
-#define SLT_BINDINGS_INPUT_DIGEST 0xdc2cb29e8bbcf34bull
+#define SLT_BRIDGE_LAYOUT_HASH 0x441348cb43a4a270ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x2de3c43c5f6b2976ull
 
 typedef struct SltString SltString;
 
@@ -1838,8 +1838,8 @@ typedef struct SltBindings {
 	int32_t (*rhiCommandListGenerateMips)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListResolveTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListBreadcrumb)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiComputePipelineDescGetSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiComputePipelineDescSetSpirv)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiComputePipelineDescGetCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiComputePipelineDescSetCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiComputePipelineDescGetBindingsField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiComputePipelineDescSetBindingsField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiComputePipelineDescGetPushConstantSize)(const uint64_t* arguments, uint64_t* results);
@@ -1897,10 +1897,10 @@ typedef struct SltBindings {
 	int32_t (*rhiDeviceRecover)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetFailedRebuildCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceSimulateLoss)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiGraphicsPipelineDescGetVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiGraphicsPipelineDescSetVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiGraphicsPipelineDescGetPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*rhiGraphicsPipelineDescSetPixelSpirv)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiGraphicsPipelineDescGetVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiGraphicsPipelineDescSetVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiGraphicsPipelineDescGetPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiGraphicsPipelineDescSetPixelCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiGraphicsPipelineDescGetPixelConstants)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiGraphicsPipelineDescSetPixelConstants)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiGraphicsPipelineDescGetBindingsField)(const uint64_t* arguments, uint64_t* results);
@@ -2539,20 +2539,20 @@ typedef struct SltBindings {
 	int32_t (*shaderVariantSetKeywordHash)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantGetKeywords)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantSetKeywords)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetDepthVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetDepthVertexSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetDepthPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetDepthPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetDepthClipPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetDepthClipPixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetDepthValuePixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetDepthValuePixelSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantGetComputeSpirv)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*shaderVariantSetComputeSpirv)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetDepthVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetDepthVertexCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetDepthPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetDepthPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetDepthClipPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetDepthClipPixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetDepthValuePixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetDepthValuePixelCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetComputeCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetComputeCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderPragmasDelete)(const uint64_t* arguments, uint64_t* results);

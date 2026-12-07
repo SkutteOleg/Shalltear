@@ -142,8 +142,8 @@ namespace {
 	RHI::PipelineHandle MakeFixturePipeline(RHI::Device& device, const ShaderAsset& shader, const char* debugName,
 											RHI::Format colorFormat, RHI::Format depthFormat, u32 samples) {
 		RHI::GraphicsPipelineDesc desc;
-		desc.vertexSpirv = {shader.variants[SHADER_BASE_VARIANT].vertexSpirv.data(), shader.variants[SHADER_BASE_VARIANT].vertexSpirv.size()};
-		desc.pixelSpirv = {shader.variants[SHADER_BASE_VARIANT].pixelSpirv.data(), shader.variants[SHADER_BASE_VARIANT].pixelSpirv.size()};
+		desc.vertexCode = {shader.variants[SHADER_BASE_VARIANT].vertexCode.data(), shader.variants[SHADER_BASE_VARIANT].vertexCode.size()};
+		desc.pixelCode = {shader.variants[SHADER_BASE_VARIANT].pixelCode.data(), shader.variants[SHADER_BASE_VARIANT].pixelCode.size()};
 		desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 		desc.pushConstantSize = shader.pushConstantSize;
 		desc.blend = shader.renderState.blend;
@@ -184,9 +184,9 @@ namespace {
 	};
 
 	RHI::PipelineHandle MakeKernelPipeline(RHI::Device& device, const ShaderAsset& kernel) {
-		const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeSpirv;
+		const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeCode;
 		RHI::ComputePipelineDesc desc;
-		desc.spirv = {spirv.data(), spirv.size()};
+		desc.code = {spirv.data(), spirv.size()};
 		desc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
 		desc.pushConstantSize = kernel.pushConstantSize;
 		desc.debugName = "ComputeFixture";
@@ -1358,7 +1358,7 @@ TEST_F(RHIFixture, DepthPipelineHasNoPixelStage) {
 	const ShaderVariant& base = shader.variants[SHADER_BASE_VARIANT];
 
 	RHI::GraphicsPipelineDesc desc;
-	desc.vertexSpirv = {base.vertexSpirv.data(), base.vertexSpirv.size()};
+	desc.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
 	desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 	desc.pushConstantSize = shader.pushConstantSize;
 	desc.depth = RHI::DepthMode::TestWrite;
@@ -1458,7 +1458,7 @@ TEST_F(RHIFixture, DepthComparePassesFragmentsNameSays) {
 	};
 	for (const Row& row : rows) {
 		RHI::GraphicsPipelineDesc desc;
-		desc.vertexSpirv = {base.vertexSpirv.data(), base.vertexSpirv.size()};
+		desc.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
 		desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 		desc.pushConstantSize = shader.pushConstantSize;
 		desc.depth = RHI::DepthMode::TestWrite;
@@ -1504,7 +1504,7 @@ TEST_F(RHIFixture, FrontFaceLastsUntilNextPipeline) {
 	}
 	const ShaderVariant& base = shader.variants[SHADER_BASE_VARIANT];
 	RHI::GraphicsPipelineDesc desc;
-	desc.vertexSpirv = {base.vertexSpirv.data(), base.vertexSpirv.size()};
+	desc.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
 	desc.bindings = {shader.bindings.data(), shader.bindings.size()};
 	desc.pushConstantSize = shader.pushConstantSize;
 	desc.depth = RHI::DepthMode::TestWrite;

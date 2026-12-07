@@ -448,7 +448,7 @@ TEST(FullScreenPassRequests, RowDrawsViewlessShader) {
 
 	ShaderAsset kernel;
 	ShaderVariant compute;
-	compute.computeSpirv.assign(16, 0xAB);
+	compute.computeCode.assign(16, 0xAB);
 	kernel.variants.push_back(std::move(compute));
 	EXPECT_FALSE(FullScreenPass::Draws(kernel));
 }

@@ -240,8 +240,8 @@ TEST_F(ShaderCreationFixture, CreatingShaderWritesTemplateThatCompiles) {
 		AssetDatabase::UnloadAsset(loaded);
 		GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
 	}
-	EXPECT_FALSE(shader->variants[SHADER_BASE_VARIANT].vertexSpirv.empty());
-	EXPECT_FALSE(shader->variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+	EXPECT_FALSE(shader->variants[SHADER_BASE_VARIANT].vertexCode.empty());
+	EXPECT_FALSE(shader->variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	AssetDatabase::UnloadAsset(loaded);
 }
 

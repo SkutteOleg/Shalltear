@@ -585,7 +585,7 @@ TEST_F(NodeShaderAssetFixture, GraphCooksAsOrdinaryShaderRecord) {
 	ASSERT_TRUE(shipped.LoadCooked(descriptor, payload));
 	EXPECT_EQ(shipped.integrator, ShaderTemplate::Lit);
 	ASSERT_FALSE(shipped.variants.empty());
-	EXPECT_FALSE(shipped.variants[SHADER_BASE_VARIANT].pixelSpirv.empty());
+	EXPECT_FALSE(shipped.variants[SHADER_BASE_VARIANT].pixelCode.empty());
 	ASSERT_NE(shipped.GetMaterialParamLayout(), nullptr);
 	EXPECT_EQ(shipped.GetMaterialParamLayout()->members[0].name, "tint");
 }

@@ -238,9 +238,9 @@ TEST_F(DeviceAddressAccessFixture, KernelLoadsAndStoresWholeRecords) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
 	ASSERT_EQ(kernel.pushConstantSize, sizeof(RecordPush));
-	const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeSpirv;
+	const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeCode;
 	RHI::ComputePipelineDesc pipelineDesc;
-	pipelineDesc.spirv = {spirv.data(), spirv.size()};
+	pipelineDesc.code = {spirv.data(), spirv.size()};
 	pipelineDesc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
 	pipelineDesc.pushConstantSize = kernel.pushConstantSize;
 	pipelineDesc.debugName = "ComputeStructFixture";
@@ -307,7 +307,7 @@ TEST(DeviceAddressAccessTest, FixtureKernelAccessesMembersOnly) {
 	if (source.empty() || !kernel.Import(Path(source.generic_string()))) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
-	const AddressAccesses counts = CountAddressAccesses(kernel.variants[SHADER_BASE_VARIANT].computeSpirv);
+	const AddressAccesses counts = CountAddressAccesses(kernel.variants[SHADER_BASE_VARIANT].computeCode);
 	EXPECT_EQ(counts.whole, 0u);
 	EXPECT_GT(counts.loads, 0u);
 	EXPECT_GT(counts.stores, 0u);
@@ -334,11 +334,11 @@ TEST_F(EngineShaderSplitFixture, EngineShadersAccessMembersOnly) {
 			shader->GetOrCompileVariant({&keyword, 1});
 		}
 		for (const ShaderVariant& variant : shader->variants) {
-			for (const Vector<u8>* program : {&variant.vertexSpirv, &variant.pixelSpirv, &variant.depthVertexSpirv, &variant.depthPixelSpirv,
-											  &variant.depthClipPixelSpirv, &variant.depthValuePixelSpirv, &variant.computeSpirv}) {
+			for (const Vector<u8>* program : {&variant.vertexCode, &variant.pixelCode, &variant.depthVertexCode, &variant.depthPixelCode,
+											  &variant.depthClipPixelCode, &variant.depthValuePixelCode, &variant.computeCode}) {
 				const AddressAccesses counts = CountAddressAccesses(*program);
 				EXPECT_EQ(counts.whole, 0u) << relative;
-				uiLoads += relative == "UI.hlsl" && program == &variant.vertexSpirv ? counts.loads : 0u;
+				uiLoads += relative == "UI.hlsl" && program == &variant.vertexCode ? counts.loads : 0u;
 			}
 		}
 		++shaders;

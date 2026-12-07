@@ -156,13 +156,13 @@ public unsafe partial class ShaderVariant {
 		}
 	}
 
-	public byte[] VertexSpirv {
+	public byte[] VertexCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetVertexSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetVertexCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.VertexSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.VertexCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -172,21 +172,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetVertexSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetVertexCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.VertexSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.VertexCode");
 				}
 			}
 		}
 	}
 
-	public byte[] PixelSpirv {
+	public byte[] PixelCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetPixelSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetPixelCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.PixelSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.PixelCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -196,21 +196,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetPixelSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetPixelCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.PixelSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.PixelCode");
 				}
 			}
 		}
 	}
 
-	public byte[] DepthVertexSpirv {
+	public byte[] DepthVertexCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetDepthVertexSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetDepthVertexCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.DepthVertexSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.DepthVertexCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -220,21 +220,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetDepthVertexSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetDepthVertexCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.DepthVertexSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.DepthVertexCode");
 				}
 			}
 		}
 	}
 
-	public byte[] DepthPixelSpirv {
+	public byte[] DepthPixelCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetDepthPixelSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetDepthPixelCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.DepthPixelSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.DepthPixelCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -244,21 +244,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetDepthPixelSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetDepthPixelCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.DepthPixelSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.DepthPixelCode");
 				}
 			}
 		}
 	}
 
-	public byte[] DepthClipPixelSpirv {
+	public byte[] DepthClipPixelCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetDepthClipPixelSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetDepthClipPixelCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.DepthClipPixelSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.DepthClipPixelCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -268,21 +268,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetDepthClipPixelSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetDepthClipPixelCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.DepthClipPixelSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.DepthClipPixelCode");
 				}
 			}
 		}
 	}
 
-	public byte[] DepthValuePixelSpirv {
+	public byte[] DepthValuePixelCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetDepthValuePixelSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetDepthValuePixelCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.DepthValuePixelSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.DepthValuePixelCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -292,21 +292,21 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetDepthValuePixelSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetDepthValuePixelCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.DepthValuePixelSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.DepthValuePixelCode");
 				}
 			}
 		}
 	}
 
-	public byte[] ComputeSpirv {
+	public byte[] ComputeCode {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.shaderVariantGetComputeSpirv(slots, slots + 1);
+			int status = Bindings.table.shaderVariantGetComputeCode(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "ShaderVariant.ComputeSpirv");
+				throw Bridge.Failure(status, "ShaderVariant.ComputeCode");
 			}
 			return SlotValues.Array<byte>(slots + 1);
 		}
@@ -316,9 +316,9 @@ public unsafe partial class ShaderVariant {
 			fixed (byte* valueData = value) {
 				slots[1] = (ulong)valueData;
 				slots[2] = (ulong)value.Length;
-				int status = Bindings.table.shaderVariantSetComputeSpirv(slots, slots + 3);
+				int status = Bindings.table.shaderVariantSetComputeCode(slots, slots + 3);
 				if (status != Bridge.OK) {
-					throw Bridge.Failure(status, "ShaderVariant.ComputeSpirv");
+					throw Bridge.Failure(status, "ShaderVariant.ComputeCode");
 				}
 			}
 		}
