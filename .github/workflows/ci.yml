@@ -766,6 +766,13 @@ jobs:
           cmake --preset linux-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
           cmake --build --preset linux-static-release --target ShalltearTests
 
+      # denied to a downloaded Chrome by Ubuntu 24.04's AppArmor
+      - name: Allow user namespaces for Chrome's sandbox
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          fi
+
       - name: Web suite in Chrome for Testing
         run: |
           python3 Scripts/web_run.py build-web-static-release --browser cft --software-adapter --log "$RUNNER_TEMP/web/web.log"
