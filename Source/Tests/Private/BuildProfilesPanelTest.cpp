@@ -548,6 +548,29 @@ TEST_F(BuildProfilesPanelFixture, DeviceTargetListsItsDevices) {
 	EXPECT_EQ(target.runner.stops, 1u);
 }
 
+TEST_F(BuildProfilesPanelFixture, TargetStepsAreListed) {
+	DeviceTarget target;
+	const char owner = 0;
+	struct Registrations {
+		const void* owner;
+		~Registrations() {
+			BuildStepRegistry::UnregisterOwnedBy(owner);
+			BuildTargetRegistry::UnregisterOwnedBy(owner);
+		}
+	} registrations{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+	ASSERT_TRUE(BuildStepRegistry::Register("device-probe-stage", BuildPhase::Stage, [](BuildContext&) { return BuildStepStatus::Succeeded; }, &owner, "DeviceProbe"));
+	BuildProfile profile;
+	profile.target = "DeviceProbe";
+	SaveProfile("Phone", profile);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "device-probe-stage"));
+	EXPECT_TRUE(SaysSomethingContaining(harness.context, harness.root, "cook-content"));
+}
+
 TEST_F(BuildProfilesPanelFixture, DesktopTargetHasNoDeviceSection) {
 	SaveProfile("Default", BuildProfile{});
 	Handle<EditorPanel> panel = OpenPanel();

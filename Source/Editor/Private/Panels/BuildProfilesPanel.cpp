@@ -1167,7 +1167,12 @@ namespace Shalltear {
 	void BuildProfilesPanel::BuildStepsSection(UI::Context& context, UI::ElementHandle parent) {
 		UI::ElementHandle card = Section(context, parent, "Steps");
 		Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Editor)};
-		BuildStepRegistry::GetSteps(steps);
+		const ProfileView* view = Selected();
+		str targetId = view ? view->resolved.target : str();
+		if (view && targetId.empty()) {
+			targetId = BuildTargetRegistry::GetDefaultTargetId();
+		}
+		BuildStepRegistry::GetSteps(steps, targetId);
 		for (size_t i = 0; i < steps.size(); ++i) {
 			UI::ElementHandle row = Row(context, card);
 			UI::Style rowStyle = context.GetStyle(row);
