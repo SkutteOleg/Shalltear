@@ -77,6 +77,7 @@ namespace Shalltear {
 			Vec2I pendingResolution{};
 
 			bool warnedNowhere = false;
+			WindowState shownState = WindowState::Normal;
 
 			bool exclusive = false;
 			bool resumeExclusive = false;
@@ -89,6 +90,35 @@ namespace Shalltear {
 				WindowEvents::Resized.Subscribe(bus, self, &ScreenRuntime::OnResized);
 				WindowEvents::Destroying.Subscribe(bus, self, &ScreenRuntime::OnDestroying);
 				WindowEvents::Focus.Subscribe(bus, self, &ScreenRuntime::OnFocus);
+				WindowEvents::StateChanged.Subscribe(bus, self, &ScreenRuntime::OnStateChanged);
+			}
+
+			void NoteShown(const Window& game) {
+				const WindowState state = game.GetPlacement().state;
+				if (state != WindowState::Minimized) {
+					shownState = state;
+				}
+			}
+
+			void OnStateChanged(const WindowStateEvent& event) {
+				Window* game = window.Get();
+				if (event.window != window || !game || event.state == WindowState::Minimized) {
+					return;
+				}
+				const bool wasFullscreen = shownState == WindowState::Fullscreen;
+				shownState = event.state;
+				const bool coversMonitor = mode == FullScreenMode::FullScreenWindow || mode == FullScreenMode::ExclusiveFullScreen;
+				if (!wasFullscreen || event.state == WindowState::Fullscreen || !coversMonitor || pending) {
+					return;
+				}
+				// fullscreen exit by system (a browser's Escape, a window manager's key)
+				LeaveExclusive();
+				resumeExclusive = false;
+				mode = FullScreenMode::Windowed;
+				WindowInternal::SetRenderSize(*game, {});
+				resolution = game->GetClientSize();
+				SLT_LOG_INFO("Screen", "{} at {} (fullscreen left outside the game)", ModeName(mode), DescribeSize(mode, nativeResolution, resolution));
+				Persist();
 			}
 
 			void OnFocus(const WindowFocusEvent& event) {
@@ -230,6 +260,7 @@ namespace Shalltear {
 					WindowInternal::SetRenderSize(*game, toNative ? Vec2I{} : toResolution);
 					break;
 				}
+				NoteShown(*game);
 			}
 		};
 
@@ -468,6 +499,7 @@ namespace Shalltear {
 				_runtime->nativeResolution = choice.nativeResolution;
 				_runtime->resolution = choice.mode == FullScreenMode::Windowed ? client : choice.resolution;
 				_runtime->resumeExclusive = choice.mode == FullScreenMode::ExclusiveFullScreen;
+				_runtime->NoteShown(*game);
 			}
 
 			if (!HasFlag(extraFlags, WindowFlags::Hidden)) {

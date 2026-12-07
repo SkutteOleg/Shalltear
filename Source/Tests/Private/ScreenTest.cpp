@@ -319,6 +319,29 @@ TEST_F(ScreenFixture, AltEnterTogglesFullscreen) {
 	Close(window);
 }
 
+TEST_F(ScreenFixture, SystemExitFromFullscreenSetsWindowed) {
+	Handle<Window> window = CreateHidden();
+	ASSERT_TRUE(window.IsValid());
+	ASSERT_TRUE(Screen::IsFullScreen());
+	EventBus& bus = EventBus::GetGlobal();
+	WindowEvents::StateChanged.Publish(bus, WindowStateEvent{window, WindowState::Minimized});
+	WindowEvents::StateChanged.Publish(bus, WindowStateEvent{window, WindowState::Fullscreen});
+	EXPECT_TRUE(Screen::IsFullScreen());
+
+	WindowEvents::StateChanged.Publish(bus, WindowStateEvent{window, WindowState::Normal});
+	EXPECT_FALSE(Screen::IsFullScreen());
+	EXPECT_EQ(Screen::GetFullScreenMode(), FullScreenMode::Windowed);
+	Close(window);
+
+	Settings::Terminate();
+	Settings::Initialize(_paths);
+	window = CreateHidden();
+	ASSERT_TRUE(window.IsValid());
+	EXPECT_EQ(window->GetPlacement().state, WindowState::Normal);
+	EXPECT_FALSE(Screen::IsFullScreen());
+	Close(window);
+}
+
 TEST_F(ScreenFixture, TextureScreenUsesViewSize) {
 	Handle<Window> window = CreateHidden();
 	ASSERT_TRUE(window.IsValid());
