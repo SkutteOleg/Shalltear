@@ -20,6 +20,7 @@ import urllib.parse
 from pathlib import Path
 
 import android_run
+import rebuild_all
 import run_suite
 import toolchain
 import verify
@@ -38,6 +39,12 @@ DEFAULT_TIMEOUT = 600
 POLL_SECONDS = 0.25
 START_TIMEOUT = 120
 FETCH_HINT = "python Scripts/fetch_prebuilt.py --web-test"
+SHADER_FILE = "ShalltearTestShaders.slprebuilt"
+COOK_SHADERS_FLAG = "--shalltear-cook-test-shaders"
+COOK_TIMEOUT = 1800
+SHADER_INPUTS = ("EngineAssets/Shaders", "Source/Tests/Fixtures/Graphics", "CMake/Toolchains/WebVersions.json")
+HOST_TREES =(("build-static-release", "build-static", "build-release", "build") if toolchain.HOST_IS_WINDOWS else
+			  ("build-linux-static-release", "build-linux-static", "build-linux-release", "build-linux"))
 
 TYPES = {
 	".html": "text/html",
@@ -157,6 +164,54 @@ def pack_data(folder, checkout=ROOT_DIR, say=print, web_dir=WEB_DIR, versions_pa
 	stamp.write_text(digest + "\n", encoding="utf-8")
 	say(f"packed the suite's files: {data.stat().st_size / 1e6:.0f} MB in {time.monotonic() - started:.0f} s")
 	return True
+
+
+def shader_host(tree, checkout=ROOT_DIR, trees=HOST_TREES):
+	commit = rebuild_all.stamped_commit(Path(tree))
+	for name in trees if commit else ():
+		binary = Path(checkout) / name / "bin" / f"ShalltearTests{toolchain.EXE}"
+		if binary.is_file() and rebuild_all.stamped_commit(Path(checkout) / name) == commit:
+			return binary
+	return None
+
+
+def cook_shaders(folder, checkout=ROOT_DIR, say=print, trees=HOST_TREES, timeout=COOK_TIMEOUT):
+	folder = Path(folder)
+	host = shader_host(folder.parent, checkout, trees)
+	shaders, stamp = folder / SHADER_FILE, folder / f"{SHADER_FILE}.digest"
+	if host is None:
+		if not shaders.is_file():
+			raise RunError(f"no desktop test binary at this tree's commit ({', '.join(trees)}) to cook the suite's shaders. "
+						   "Build one of those trees")
+		say(f"no desktop test binary at this tree's commit ({', '.join(trees)}), using the shaders cooked earlier")
+		return False
+	digest = data_digest([(host, "host")] + [(Path(checkout) / relative, relative) for relative in SHADER_INPUTS])
+	if shaders.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
+		return False
+	stamp.unlink(missing_ok=True)
+	work = folder.parent / "Testing" / "shader-cook"
+	work.mkdir(parents=True, exist_ok=True)
+	started = time.monotonic()
+	try:
+		result = subprocess.run([str(host), COOK_SHADERS_FLAG, str(shaders.resolve())], cwd=work, capture_output=True, text=True,
+								errors="replace", timeout=timeout)
+	except subprocess.TimeoutExpired:
+		raise RunError(f"test shaders didn't cook in {timeout} s ({host})")
+	output = (result.stdout + result.stderr).strip()
+	if result.returncode != 0 or not shaders.is_file():
+		raise RunError(f"test shaders didn't cook ({host}, exit {result.returncode}):\n{output}")
+	stamp.write_text(digest + "\n", encoding="utf-8")
+	lines = output.splitlines() or ["cooked the test shaders"]
+	for line in lines[:-1]:
+		if line.startswith("skipped "):
+			say(line)
+	say(f"{lines[-1]} in {time.monotonic() - started:.0f} s ({host.parent.parent.name})")
+	return True
+
+
+def prepare_suite(folder):
+	cook_shaders(folder)
+	pack_data(folder)
 
 
 # log=1: player's log + exit code posted, reload=1: 2nd run, same profile
@@ -499,7 +554,7 @@ def main(argv=None):
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):
 		if (folder / SUITE_SCRIPT).is_file():
 			try:
-				pack_data(folder)
+				prepare_suite(folder)
 			except RunError as error:
 				print(error)
 				return 1
@@ -515,7 +570,7 @@ def main(argv=None):
 		return 0 if all(result == 0 for result in results) else 1
 
 	try:
-		pack_data(folder)
+		prepare_suite(folder)
 	except RunError as error:
 		print(error)
 		return 1

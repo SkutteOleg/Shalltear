@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import run_suite
 import web_run
@@ -139,13 +140,13 @@ class StandIn:
 
 	@contextlib.contextmanager
 	def as_browser(self):
-		found, pack = web_run.find_browser, web_run.pack_data
+		found, prepare = web_run.find_browser, web_run.prepare_suite
 		web_run.find_browser = lambda name: (self.browser, "other")
-		web_run.pack_data = lambda folder: False
+		web_run.prepare_suite = lambda folder: None
 		try:
 			yield
 		finally:
-			web_run.find_browser, web_run.pack_data = found, pack
+			web_run.find_browser, web_run.prepare_suite = found, prepare
 
 
 def alive(pid):
@@ -305,6 +306,84 @@ class DataTest(unittest.TestCase):
 		with self.assertRaises(web_run.RunError) as raised:
 			web_run.pack_data(self.folder, self.checkout, say=None, web_dir=missing, versions_path=versions)
 		self.assertIn("fetch_prebuilt.py --toolchain --web", str(raised.exception))
+
+
+class ShaderCookTest(unittest.TestCase):
+
+	def setUp(self):
+		self.checkout = Path(tempfile.mkdtemp())
+		self.folder = self.checkout / "build-web-static" / "bin"
+		self.folder.mkdir(parents=True)
+		self.stamp(self.folder.parent, "aaaa")
+		self.shader = self.checkout / "EngineAssets" / "Shaders" / "Lit.hlsl"
+		self.shader.parent.mkdir(parents=True)
+		self.shader.write_text("float4 main() : SV_Target { return 1; }", encoding="utf-8")
+		self.commands, self.answer = [], (0, "skipped engine://Shaders/Wire.hlsl (no WGSL form)\ncooked 1 shader(s) into x (1 skipped, 4 bytes)\n")
+		self.said = []
+
+	def stamp(self, tree, commit):
+		(tree / "CMakePackage").mkdir(parents=True, exist_ok=True)
+		(tree / "CMakePackage" / "ShalltearConfig.cmake").write_text(f'set(SHALLTEAR_GIT_COMMIT "{commit}")\n', encoding="utf-8")
+
+	def host(self, name, commit):
+		tree = self.checkout / name
+		(tree / "bin").mkdir(parents=True)
+		(tree / "bin" / f"ShalltearTests{web_run.toolchain.EXE}").write_bytes(b"binary")
+		self.stamp(tree, commit)
+
+	def run_cook(self, command, **kwargs):
+		self.commands.append((command, kwargs["cwd"]))
+		code, output = self.answer
+		if code == 0:
+			Path(command[2]).write_bytes(b"shaders")
+		return subprocess.CompletedProcess(command, code, output, "")
+
+	def cook(self, trees=("build-static-release", "build")):
+		with mock.patch.object(web_run.subprocess, "run", self.run_cook):
+			return web_run.cook_shaders(self.folder, self.checkout, say=self.said.append, trees=trees)
+
+	def test_a_host_at_another_commit_is_refused(self):
+		self.host("build", "bbbb")
+		with self.assertRaises(web_run.RunError) as raised:
+			self.cook()
+		self.assertEqual(self.commands, [])
+		self.assertIn("to cook the suite's shaders", str(raised.exception))
+
+	def test_shaders_cooked_earlier_serve_without_a_host(self):
+		self.host("build", "bbbb")
+		(self.folder / web_run.SHADER_FILE).write_bytes(b"shaders")
+		self.assertFalse(self.cook())
+		self.assertEqual(self.commands, [])
+		self.assertIn("using the shaders cooked earlier", self.said[0])
+
+	def test_the_preferred_tree_at_the_commit_cooks(self):
+		self.host("build-static-release", "aaaa")
+		self.host("build", "aaaa")
+		self.assertTrue(self.cook())
+		(command, cwd), = self.commands
+		self.assertEqual(Path(command[0]).parent.parent.name, "build-static-release")
+		self.assertEqual(command[1:], [web_run.COOK_SHADERS_FLAG, str((self.folder / web_run.SHADER_FILE).resolve())])
+		self.assertEqual(cwd, self.folder.parent / "Testing" / "shader-cook")
+		self.assertEqual(len(self.said), 2)
+		self.assertEqual(self.said[0], "skipped engine://Shaders/Wire.hlsl (no WGSL form)")
+		self.assertTrue(self.said[1].startswith("cooked 1 shader(s) into x (1 skipped, 4 bytes) in "))
+
+	def test_cook_runs_again_after_a_shader_change(self):
+		self.host("build", "aaaa")
+		self.assertTrue(self.cook())
+		self.assertFalse(self.cook())
+		self.shader.write_text("float4 main() : SV_Target { return 0.5; }", encoding="utf-8")
+		self.assertTrue(self.cook())
+		self.assertEqual(len(self.commands), 2)
+
+	def test_a_failed_cook_shows_its_output(self):
+		self.host("build", "aaaa")
+		self.answer = (5, "test shaders weren't written: no shader\n")
+		with self.assertRaises(web_run.RunError) as raised:
+			self.cook()
+		self.assertIn("exit 5", str(raised.exception))
+		self.assertIn("test shaders weren't written: no shader", str(raised.exception))
+		self.assertFalse((self.folder / f"{web_run.SHADER_FILE}.digest").exists())
 
 
 if __name__ == "__main__":

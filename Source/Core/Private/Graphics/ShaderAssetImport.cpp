@@ -1,6 +1,7 @@
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 
 #include "Asset/ImportFamily.h"
+#include "Graphics/PrebuiltShaders.h"
 #include "Graphics/ShaderCache.h"
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/ShaderInterfaces.h"
@@ -895,6 +896,10 @@ namespace Shalltear {
 			return false;
 		}
 		u64 sourceHash = StringHash(std::string_view(source)).GetValue();
+		if (PrebuiltShaders::Load(sourceHash, sourcePath, target, *this)) {
+			++version;
+			return true;
+		}
 
 		ShaderPragmas pragmas;
 		pragmas.renderState = renderState;

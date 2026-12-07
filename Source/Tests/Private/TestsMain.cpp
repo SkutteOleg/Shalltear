@@ -1,15 +1,20 @@
 #include "TestsPCH.h"
 
+#include "PrebuiltTestShaders.h"
 #include "TestHelperProcess.h"
 #include "TestPlatform.h"
 
+#include "Graphics/PrebuiltShaders.h"
+
 #include "Shalltear/Core/Asset/ImportTier.h"
+#include "Shalltear/Core/FileSystem.h"
 
 #include "ImportPipeline.h"
 #include "Graphs.h"
 #include "NodeShader.h"
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <thread>
 
@@ -33,6 +38,22 @@ namespace {
 		void SetUp() override {
 			Shalltear::TypeRegistry::RegisterPendingTypes();
 		}
+	};
+
+	class PrebuiltShaderEnvironment : public ::testing::Environment {
+	public:
+		void SetUp() override {
+			const Shalltear::Path file(PrebuiltTestShaders::FILE_NAME);
+			if (TestPlatform::CompilesShaders() || !Shalltear::FileSystem::Exists(file)) {
+				return;
+			}
+			Shalltear::str error;
+			if (!Shalltear::PrebuiltShaders::Mount(file, error)) {
+				std::printf("%s (shader imports fail without a compiler)\n", error.c_str());
+			}
+		}
+
+		void TearDown() override { Shalltear::PrebuiltShaders::Unmount(); }
 	};
 
 } // anonymous namespace
@@ -60,6 +81,9 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::REFLECTION_STARTUP_FLAG) == 0) {
 			return Shalltear::TestHelpers::RunReflectionStartupProbe();
 		}
+		if (std::strcmp(argv[arg], Shalltear::TestHelpers::COOK_TEST_SHADERS_FLAG) == 0) {
+			return Shalltear::TestHelpers::CookTestShaders(arg + 1 < argc ? argv[arg + 1] : nullptr);
+		}
 #ifdef SLT_TEST_CSHARP_AOT
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::CSHARP_AOT_HOST_FLAG) == 0) {
 			return Shalltear::TestHelpers::RunCSharpAOTHost(arg + 1 < argc ? argv[arg + 1] : nullptr);
@@ -84,6 +108,7 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 	Shalltear::ImportTier::Install();
 	::testing::AddGlobalTestEnvironment(new PendingTypeRegistrationEnvironment());
 	::testing::AddGlobalTestEnvironment(new ImportPipelineEnvironment());
+	::testing::AddGlobalTestEnvironment(new PrebuiltShaderEnvironment());
 	return RUN_ALL_TESTS();
 }
 

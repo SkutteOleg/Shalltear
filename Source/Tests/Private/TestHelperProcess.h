@@ -55,6 +55,7 @@ namespace Shalltear::TestHelpers {
 	inline constexpr const char* EXIT_FLAG = "--shalltear-exit";
 
 	inline constexpr const char* REFLECTION_STARTUP_FLAG = "--shalltear-reflection-startup";
+	inline constexpr const char* COOK_TEST_SHADERS_FLAG = "--shalltear-cook-test-shaders";
 
 	enum ReflectionStartupResult : int {
 		ReflectionStartupOk = 0,
@@ -63,6 +64,7 @@ namespace Shalltear::TestHelpers {
 	};
 
 	int RunReflectionStartupProbe();
+	int CookTestShaders(const char* output);
 
 	inline constexpr const char* CSHARP_AOT_HOST_FLAG = "--shalltear-csharp-aot-host";
 
