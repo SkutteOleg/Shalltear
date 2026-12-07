@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -95,6 +96,9 @@ namespace {
 			PanelManager::Initialize();
 			ASSERT_TRUE(ProjectOps::MountProject(_root.generic_string()));
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 

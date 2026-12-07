@@ -222,10 +222,12 @@ add_subdirectory(Source/PlayerExecutable)
 
 if(SHALLTEAR_BUILD_TESTS)
     enable_testing()
-    add_subdirectory(Source/SampleModule)
-    add_subdirectory(Source/HotReloadModule)
-    # after Physics3D
-    add_subdirectory(Source/PhysicsListenerModule)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+        add_subdirectory(Source/SampleModule)
+        add_subdirectory(Source/HotReloadModule)
+        # after Physics3D
+        add_subdirectory(Source/PhysicsListenerModule)
+    endif()
     # its CMakeLists returns early
     add_subdirectory(Source/PhysicsScriptModule)
     # shared trees only

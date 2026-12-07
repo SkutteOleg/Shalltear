@@ -329,6 +329,26 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool HasGuardPages() {
+		return true;
+	}
+
+	bool FlushesDenormals() {
+		return true;
+	}
+
+	bool LoadsModules() {
+		return true;
+	}
+
+	bool WatchesDirectories() {
+		return true;
+	}
+
+	bool HasSockets() {
+		return true;
+	}
+
 	bool DenyDirectoryWrites(const str& directory) {
 		int exitCode = 0;
 		RunCommand("chmod -R a-w \"" + directory + "\"", exitCode);
@@ -353,6 +373,10 @@ namespace TestPlatform {
 
 	bool OpenFileRefusesDelete() {
 		return false;
+	}
+
+	bool OpenFileRefusesWriter() {
+		return true;
 	}
 
 	HeldFile* HoldFile(const str& path) {

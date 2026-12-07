@@ -1,18 +1,40 @@
 #include "Platform/Process.h"
+#include "Platform/Web/WebProcess.h"
 
 #include "Shalltear/Core/Types.h"
 
 #include <emscripten/emscripten.h>
 #include <unistd.h>
 
+extern "C" int ShalltearHostExecutablePath(char* buffer, int capacity);
+
 namespace Shalltear::Platform {
 
+	namespace {
+
+		str& UserDataDirectory() {
+			static str directory;
+			return directory;
+		}
+
+	} // anonymous namespace
+
+	void SetUserDataDirectory(const str& directory) {
+		UserDataDirectory() = directory;
+	}
+
 	str GetExecutablePath() {
-		return "/game/player.wasm";
+		static const str path = [] {
+			char buffer[1024];
+			const int length = ShalltearHostExecutablePath(buffer, static_cast<int>(sizeof(buffer)));
+			const str given = length > 0 && length < static_cast<int>(sizeof(buffer)) ? str(buffer, static_cast<size_t>(length)) : str();
+			return given.starts_with('/') ? given : str("/game/player.wasm");
+		}();
+		return path;
 	}
 
 	str GetUserDataDirectory() {
-		return {};
+		return UserDataDirectory();
 	}
 
 	str GetUserHomeDirectory() {

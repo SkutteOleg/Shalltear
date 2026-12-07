@@ -3,6 +3,7 @@
 #include "Shalltear/Editor/EditorIcons.h"
 
 #include "GameModuleHost.h"
+#include "TestPlatform.h"
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -1921,6 +1922,9 @@ namespace {
 			AssetDatabase::Initialize();
 			ModuleSystem::Initialize();
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(RELOAD_MODULE_V1));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 		}
@@ -4432,6 +4436,9 @@ namespace {
 			ModuleSystem::Initialize();
 			InspectorTest::SetUp();
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(RELOAD_MODULE_V1));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 			ASSERT_NE(TypeRegistry::FindType(DataAssetType), nullptr);

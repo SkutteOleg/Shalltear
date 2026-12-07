@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shalltear tests</title>
+</head>
+<body>
+<canvas id="canvas" width="640" height="360"></canvas>
+<script>
+"use strict";
+(() => {
+	const query = new URLSearchParams(location.search);
+	let pending = [];
+	let timer = 0;
+	let chain = Promise.resolve();
+	let ended = false;
+
+	function send(path, body) {
+		chain = chain.then(() => fetch(path, { method: "POST", body: body })).catch(() => {});
+	}
+
+	function flush() {
+		clearTimeout(timer);
+		timer = 0;
+		if (pending.length) {
+			send("/log", pending.join("\n"));
+			pending = [];
+		}
+	}
+
+	function line(text) {
+		pending.push(String(text));
+		if (pending.length >= 256) {
+			flush();
+		} else if (!timer) {
+			timer = setTimeout(flush, 50);
+		}
+	}
+
+	function end(path, body) {
+		if (ended) {
+			return;
+		}
+		ended = true;
+		flush();
+		send(path, String(body));
+	}
+
+	function load(source) {
+		return new Promise((resolve, reject) => {
+			const script = document.createElement("script");
+			script.src = source;
+			script.onload = resolve;
+			script.onerror = () => reject(new Error(source + " didn't load"));
+			document.body.appendChild(script);
+		});
+	}
+
+	self.Module = {
+		canvas: document.getElementById("canvas"),
+		arguments: (query.get("args") || "").split(" ").filter((part) => part.length > 0),
+		print: line,
+		printErr: line,
+		onExit: (code) => end("/exit", code),
+		onAbort: (what) => end("/abort", what),
+	};
+	self.addEventListener("error", (event) => end("/abort", "error: " + event.message));
+	self.addEventListener("unhandledrejection", (event) => end("/abort", "rejection: " + (event.reason && event.reason.stack || event.reason)));
+	load("ShalltearTestsData.js").then(() => load("ShalltearTests.js")).catch((error) => end("/abort", error.message));
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Network/Address.h"
 #include "Shalltear/Network/Socket.h"
 
@@ -64,6 +66,15 @@ namespace {
 		return pair;
 	}
 
+	class NetworkSocketTest : public ::testing::Test {
+	protected:
+		void SetUp() override {
+			if (!TestPlatform::HasSockets()) {
+				GTEST_SKIP() << "no sockets on this platform";
+			}
+		}
+	};
+
 } // anonymous namespace
 
 TEST(NetworkAddressTest, ParsesAndFormatsBothFamilies) {
@@ -89,7 +100,7 @@ TEST(NetworkAddressTest, ParsesAndFormatsBothFamilies) {
 	}
 }
 
-TEST(NetworkSocketTest, TCPLoopbackCarriesBothWaysThenCloses) {
+TEST_F(NetworkSocketTest, TCPLoopbackCarriesBothWaysThenCloses) {
 	Pair pair = Connect("127.0.0.1");
 	ASSERT_NE(pair.server, nullptr);
 	ASSERT_EQ(pair.client->GetState(), SocketState::Open) << pair.client->GetError();
@@ -110,13 +121,13 @@ TEST(NetworkSocketTest, TCPLoopbackCarriesBothWaysThenCloses) {
 	EXPECT_EQ(pair.client->Send(Bytes("late")), 0u);
 }
 
-TEST(NetworkSocketTest, HostNameResolvesBeforeConnecting) {
+TEST_F(NetworkSocketTest, HostNameResolvesBeforeConnecting) {
 	Pair pair = Connect("localhost");
 	ASSERT_NE(pair.server, nullptr);
 	EXPECT_EQ(pair.client->GetState(), SocketState::Open) << pair.client->GetError();
 }
 
-TEST(NetworkSocketTest, RefusedAndUnknownHostsFail) {
+TEST_F(NetworkSocketTest, RefusedAndUnknownHostsFail) {
 	str error;
 	std::unique_ptr<TCPListener> closed = TCPListener::Listen(Address::Loopback(0), &error);
 	ASSERT_NE(closed, nullptr) << error;
@@ -134,7 +145,7 @@ TEST(NetworkSocketTest, RefusedAndUnknownHostsFail) {
 	EXPECT_NE(unknown->GetError().find("bad..host"), str::npos) << unknown->GetError();
 }
 
-TEST(NetworkSocketTest, CallbacksArriveFromDispatch) {
+TEST_F(NetworkSocketTest, CallbacksArriveFromDispatch) {
 	str error;
 	std::unique_ptr<TCPListener> listener = TCPListener::Listen(Address::Loopback(0), &error);
 	ASSERT_NE(listener, nullptr) << error;
@@ -167,7 +178,7 @@ TEST(NetworkSocketTest, CallbacksArriveFromDispatch) {
 	EXPECT_EQ(std::count(events.begin(), events.end(), SocketEvent::Closed), 1);
 }
 
-TEST(NetworkSocketTest, UDPDatagramsKeepBoundaries) {
+TEST_F(NetworkSocketTest, UDPDatagramsKeepBoundaries) {
 	str error;
 	std::unique_ptr<UDPSocket> a = UDPSocket::Bind(Address::Loopback(0), &error);
 	ASSERT_NE(a, nullptr) << error;
@@ -193,7 +204,7 @@ TEST(NetworkSocketTest, UDPDatagramsKeepBoundaries) {
 	EXPECT_TRUE(WaitFor([&] { return readable; }));
 }
 
-TEST(NetworkSocketTest, DualStackUDPReportsPlainIPv4Senders) {
+TEST_F(NetworkSocketTest, DualStackUDPReportsPlainIPv4Senders) {
 	std::unique_ptr<UDPSocket> both = UDPSocket::Bind(Address::Any(0, true));
 	if (!both) {
 		GTEST_SKIP() << "no IPv6 on this machine";

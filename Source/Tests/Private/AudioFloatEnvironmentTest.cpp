@@ -4,10 +4,24 @@
 
 #include "AudioOfflineMixer.h"
 #include "Platform/FloatEnvironment.h"
+#include "TestPlatform.h"
 
 using namespace AudioTesting;
 
-TEST(FloatEnvironmentTest, FlushMakesDenormalsZero) {
+namespace {
+
+	class FloatEnvironmentTest : public ::testing::Test {
+	protected:
+		void SetUp() override {
+			if (!TestPlatform::FlushesDenormals()) {
+				GTEST_SKIP() << "no float control register on this CPU";
+			}
+		}
+	};
+
+} // anonymous namespace
+
+TEST_F(FloatEnvironmentTest, FlushMakesDenormalsZero) {
 	ASSERT_TRUE(KeepsDenormals());
 	const u32 saved = FloatEnvironment::FlushDenormals();
 	const bool kept = KeepsDenormals();
@@ -15,13 +29,13 @@ TEST(FloatEnvironmentTest, FlushMakesDenormalsZero) {
 	EXPECT_FALSE(kept);
 }
 
-TEST(FloatEnvironmentTest, RestorePutsThemBack) {
+TEST_F(FloatEnvironmentTest, RestorePutsThemBack) {
 	const u32 saved = FloatEnvironment::FlushDenormals();
 	FloatEnvironment::Restore(saved);
 	EXPECT_TRUE(KeepsDenormals());
 }
 
-TEST(FloatEnvironmentTest, NestedFlushRestoresOuterState) {
+TEST_F(FloatEnvironmentTest, NestedFlushRestoresOuterState) {
 	const u32 outer = FloatEnvironment::FlushDenormals();
 	const u32 inner = FloatEnvironment::FlushDenormals();
 	FloatEnvironment::Restore(inner);

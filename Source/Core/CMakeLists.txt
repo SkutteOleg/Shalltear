@@ -26,6 +26,9 @@ elseif(ANDROID)
 elseif(EMSCRIPTEN)
     # GL's canvas registry for hand-over, otherwise absent at -O0
     target_link_options(ShalltearCore INTERFACE "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$GL")
+    set(sltHostLibrary ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/Host/ShalltearHost.js)
+    target_link_options(ShalltearCore INTERFACE $<BUILD_INTERFACE:--js-library=${sltHostLibrary}>)
+    set_property(TARGET ShalltearCore APPEND PROPERTY INTERFACE_LINK_DEPENDS $<BUILD_INTERFACE:${sltHostLibrary}>)
 endif()
 
 find_package(Git QUIET)

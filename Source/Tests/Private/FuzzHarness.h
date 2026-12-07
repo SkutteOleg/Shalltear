@@ -34,10 +34,18 @@ namespace Fuzz {
 			size_t pageSize = TestPlatform::GetPageSize();
 			size_t pages = (minimumBytes + pageSize - 1) / pageSize;
 			_committed = (pages == 0 ? 1 : pages) * pageSize;
-			_base = TestPlatform::AllocateGuarded(_committed);
+			_guarded = TestPlatform::HasGuardPages();
+			_base = _guarded ? TestPlatform::AllocateGuarded(_committed)
+							 : static_cast<u8*>(TestPlatform::AllocateAligned(_committed, pageSize));
 		}
 
-		~GuardedInput() { TestPlatform::FreeGuarded(_base, _committed); }
+		~GuardedInput() {
+			if (_guarded) {
+				TestPlatform::FreeGuarded(_base, _committed);
+			} else {
+				TestPlatform::FreeAligned(_base);
+			}
+		}
 
 		GuardedInput(const GuardedInput&) = delete;
 		GuardedInput& operator=(const GuardedInput&) = delete;
@@ -65,6 +73,7 @@ namespace Fuzz {
 	private:
 		u8* _base = nullptr;
 		size_t _committed = 0;
+		bool _guarded = true;
 	};
 
 	class LentBuffer {

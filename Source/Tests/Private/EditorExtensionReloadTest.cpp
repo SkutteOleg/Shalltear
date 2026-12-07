@@ -55,6 +55,9 @@ namespace {
 			PropertyDrawers::Initialize();
 			PanelManager::Initialize();
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 			_haveModulePanel = TypeRegistry::FindType(PanelType) != nullptr;
@@ -261,6 +264,9 @@ namespace {
 
 		void SetUp() override {
 			EditorExtensionReloadFixture::SetUp();
+			if (IsSkipped()) {
+				return;
+			}
 			WindowSystem::Initialize();
 			RenderSystem::Initialize();
 			UISystem::Initialize();

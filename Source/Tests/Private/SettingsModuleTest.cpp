@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Module.h"
@@ -44,6 +46,9 @@ namespace {
 			_paths.project = Path((_root / "ProjectSettings.ini").generic_string());
 			_paths.user = Path((_root / "UserSettings.ini").generic_string());
 			_paths.userProject = Path((_root / "UserProjectSettings.ini").generic_string());
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 		}
 
 		void TearDown() override {

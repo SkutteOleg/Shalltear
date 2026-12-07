@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
@@ -71,6 +73,9 @@ namespace {
 			ModuleSystem::Initialize();
 
 			_scene = SceneSystem::CreateScene("HotReloadTest");
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 		}

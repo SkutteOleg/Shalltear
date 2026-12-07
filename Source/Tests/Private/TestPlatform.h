@@ -46,6 +46,11 @@ namespace TestPlatform {
 	bool CompilesShaders();
 	bool HasUserHome();
 	bool HasContentFolder();
+	bool HasGuardPages();
+	bool FlushesDenormals();
+	bool LoadsModules();
+	bool WatchesDirectories();
+	bool HasSockets();
 
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat = false);
 	void PostText(Handle<Window> window, char32_t codepoint);
@@ -80,6 +85,7 @@ namespace TestPlatform {
 	void* FindSymbol(void* library, const char* name);
 
 	bool OpenFileRefusesDelete();
+	bool OpenFileRefusesWriter();
 	bool StaticModulesShareTypeInfo();
 	bool DenyDirectoryWrites(const str& directory);
 	void AllowDirectoryWrites(const str& directory);

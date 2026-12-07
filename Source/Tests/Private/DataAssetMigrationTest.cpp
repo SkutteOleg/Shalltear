@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Module.h"
 #include "Shalltear/Core/Scene.h"
@@ -43,6 +45,9 @@ namespace {
 			ModuleSystem::Initialize();
 
 			_scene = SceneSystem::CreateScene("DataAssetMigrationTest");
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 			ASSERT_NE(TypeRegistry::FindType(DataAssetType), nullptr);

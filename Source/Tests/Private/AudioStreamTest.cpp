@@ -634,7 +634,9 @@ TEST(AudioStreamTest, FileStreamHoldsOnlyPrime) {
 			EXPECT_EQ(data.source.memory, nullptr);
 			EXPECT_EQ(data.payloadBytes, data.primeFrames * 2 * sizeof(f32));
 			Buffer over(16, MemTag::Audio);
-			EXPECT_FALSE(FileSystem::WriteFile(Path(path.generic_string()), over));
+			if (TestPlatform::OpenFileRefusesWriter()) {
+				EXPECT_FALSE(FileSystem::WriteFile(Path(path.generic_string()), over));
+			}
 
 			StreamingMixer heard;
 			StreamingMixer held;
@@ -1037,7 +1039,9 @@ TEST_F(LocatedClipFixture, ArtifactClipStreamsFromArtifact) {
 	ASSERT_TRUE(ImportArtifactRead(bytes.data, bytes.size, view));
 	EXPECT_EQ(view.header.sourceMtime, moved);
 	Buffer over(16, MemTag::Asset);
-	EXPECT_FALSE(FileSystem::WriteFile(artifact, over));
+	if (TestPlatform::OpenFileRefusesWriter()) {
+		EXPECT_FALSE(FileSystem::WriteFile(artifact, over));
+	}
 	if (TestPlatform::OpenFileRefusesDelete()) {
 		EXPECT_FALSE(std::filesystem::remove(std::filesystem::path(artifact.ToString()), ec));
 	}

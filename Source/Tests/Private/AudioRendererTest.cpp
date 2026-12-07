@@ -92,6 +92,7 @@ TEST(AudioRendererTest, PrepareStartsTheCountersAgain) {
 	std::vector<f32> output(4096, 0.0f);
 	ASSERT_TRUE(renderer.Prepare(MakeStandardLayout(2), 48000));
 	renderer.Render(output.data(), 1000);
+	std::this_thread::sleep_for(std::chrono::milliseconds(1));
 	renderer.Render(output.data(), 1000);
 	ASSERT_EQ(renderer.GetCounters().callbacks.load(), 2u);
 	ASSERT_GT(renderer.GetCounters().longestIntervalTicks.load(), 0u);

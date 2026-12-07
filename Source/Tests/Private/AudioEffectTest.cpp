@@ -6,6 +6,7 @@
 #include "AudioLiveFixture.h"
 #include "AudioOfflineMixer.h"
 #include "AudioSettings.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Audio/Audio.h"
 #include "Shalltear/Audio/AudioEffect.h"
@@ -313,6 +314,9 @@ TEST(AudioEffectChainTest, CommandsQueuedMidBlockWaitForNext) {
 }
 
 TEST(AudioEffectChainTest, EffectsFlushDenormalsRestoreMode) {
+	if (!TestPlatform::FlushesDenormals()) {
+		GTEST_SKIP() << "no float control register on this CPU";
+	}
 	ASSERT_TRUE(KeepsDenormals());
 	{
 		ChainProbe gain(ChainProbe::Kind::Gain, 1.0f);

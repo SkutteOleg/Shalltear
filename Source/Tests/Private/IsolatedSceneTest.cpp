@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Checkout.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Math.h"
@@ -296,6 +297,9 @@ namespace {
 			_sceneBytesBaseline = MemoryManager::GetBytesForTag(MemTag::Scene);
 			SceneSystem::Initialize();
 			ModuleSystem::Initialize();
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(ISO_V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 		}

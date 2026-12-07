@@ -101,6 +101,9 @@ namespace {
 
 			ASSERT_TRUE(StandUp());
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_listenerModule = ModuleSystem::Load(Path(LISTENER_MODULE_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_listenerModule));
 

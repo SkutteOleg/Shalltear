@@ -14,6 +14,12 @@ set(sltWarningsAsErrors ${CMAKE_COMPILE_WARNING_AS_ERROR})
 set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
 add_subdirectory(${GTEST_SUBMODULE_DIR} ${CMAKE_BINARY_DIR}/External/googletest EXCLUDE_FROM_ALL)
 set(CMAKE_COMPILE_WARNING_AS_ERROR ${sltWarningsAsErrors})
+if(EMSCRIPTEN)
+    # -Wundef in gtest's port header for Emscripten (no death tests there)
+    get_target_property(sltGtestIncludes gtest INTERFACE_INCLUDE_DIRECTORIES)
+    set_target_properties(gtest PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${sltGtestIncludes}")
+    target_compile_options(gtest PRIVATE -Wno-undef)
+endif()
 
 include(GoogleTest)
 
@@ -36,8 +42,10 @@ target_link_libraries(ShalltearTests
         GTest::gtest
 )
 
-add_executable(ShalltearToolStandIn Helpers/ToolStandIn.c)
-add_dependencies(ShalltearTests ShalltearToolStandIn)
+if(NOT EMSCRIPTEN)
+    add_executable(ShalltearToolStandIn Helpers/ToolStandIn.c)
+    add_dependencies(ShalltearTests ShalltearToolStandIn)
+endif()
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)
 
@@ -58,16 +66,23 @@ else()
     set(sltTestHostTarget "${CMAKE_SYSTEM_NAME}")
     set(sltTestPlayerSuffix ".${CMAKE_SYSTEM_PROCESSOR}")
 endif()
+set(sltTestExeSuffix "${CMAKE_EXECUTABLE_SUFFIX}")
+set(sltTestDLLSuffix "${CMAKE_SHARED_LIBRARY_SUFFIX}")
+if(EMSCRIPTEN)
+    # engine's suffixes on Emscripten (.js is a loader, not a tool)
+    set(sltTestExeSuffix "")
+    set(sltTestDLLSuffix ".wasm")
+endif()
 if(SHALLTEAR_LINUX_PACK)
     target_compile_definitions(ShalltearTests PRIVATE SLT_TEST_LINUX_PACK="${SHALLTEAR_LINUX_PACK}")
 endif()
 target_compile_definitions(ShalltearTests PRIVATE
     SHALLTEAR_LOG_STRIP_LEVEL=0
-    SLT_TEST_DLL_SUFFIX="${CMAKE_SHARED_LIBRARY_SUFFIX}"
-    SLT_TEST_EXE_SUFFIX="${CMAKE_EXECUTABLE_SUFFIX}"
+    SLT_TEST_DLL_SUFFIX="${sltTestDLLSuffix}"
+    SLT_TEST_EXE_SUFFIX="${sltTestExeSuffix}"
     SLT_TEST_HOST_TARGET="${sltTestHostTarget}"
     SLT_TEST_PLAYER_SUFFIX="${sltTestPlayerSuffix}")
-if(NOT WIN32)
+if(NOT WIN32 AND NOT EMSCRIPTEN)
     # probes exported for test modules to find by name
     set_target_properties(ShalltearTests PROPERTIES ENABLE_EXPORTS ON)
 endif()
@@ -193,7 +208,19 @@ if(ANDROID)
     add_dependencies(ShalltearTestsPackage ShalltearPlayerDex)
 endif()
 
-gtest_discover_tests(ShalltearTests
-    DISCOVERY_MODE PRE_TEST
-    WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
-)
+if(EMSCRIPTEN)
+    # exit code posted by page, files packed by Scripts/web_run.py
+    target_link_options(ShalltearTests PRIVATE -sEXIT_RUNTIME -sFORCE_FILESYSTEM
+        "SHELL:--pre-js ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js"
+        --js-library=${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsHost.js)
+    set_property(TARGET ShalltearTests APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsFolder.js ${CMAKE_CURRENT_SOURCE_DIR}/Web/TestsHost.js)
+    add_custom_command(TARGET ShalltearTests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/Web/index.html ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/index.html)
+else()
+    gtest_discover_tests(ShalltearTests
+        DISCOVERY_MODE PRE_TEST
+        WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+    )
+endif()

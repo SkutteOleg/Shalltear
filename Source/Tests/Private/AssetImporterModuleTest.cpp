@@ -30,6 +30,9 @@ namespace {
 			AssetDatabase::Initialize();
 			ModuleSystem::Initialize();
 
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 			_module = ModuleSystem::Load(Path(V1_DLL));
 			ASSERT_TRUE(ModuleSystem::IsLoaded(_module));
 		}

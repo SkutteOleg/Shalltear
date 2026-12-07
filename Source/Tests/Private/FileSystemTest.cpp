@@ -245,6 +245,9 @@ TEST(FileSystem, ReadWriteBinaryFile) {
 }
 
 TEST(FileSystem, FileWatcherBasic) {
+	if (!TestPlatform::WatchesDirectories()) {
+		GTEST_SKIP() << "no directory watcher on this platform";
+	}
 	Path watchDir("test_watch_dir");
 	FileSystem::CreateDirectory(watchDir);
 
@@ -385,7 +388,9 @@ TEST(FileReader, OpenFileRefusesWriterAndDelete) {
 		FileReader reader;
 		ASSERT_TRUE(reader.Open(file));
 
-		EXPECT_FALSE(FileSystem::WriteFile(file, replacement));
+		if (TestPlatform::OpenFileRefusesWriter()) {
+			EXPECT_FALSE(FileSystem::WriteFile(file, replacement));
+		}
 		std::error_code ec;
 		if (TestPlatform::OpenFileRefusesDelete()) {
 			EXPECT_FALSE(std::filesystem::remove(path, ec));
@@ -400,7 +405,9 @@ TEST(FileReader, OpenFileRefusesWriterAndDelete) {
 		std::vector<u8> bytes(64, 0);
 		EXPECT_TRUE(moved.ReadAt(100, std::span<u8>(bytes)));
 		EXPECT_TRUE(MatchesPattern(bytes, 100));
-		EXPECT_FALSE(FileSystem::WriteFile(file, replacement));
+		if (TestPlatform::OpenFileRefusesWriter()) {
+			EXPECT_FALSE(FileSystem::WriteFile(file, replacement));
+		}
 	}
 	EXPECT_TRUE(FileSystem::WriteFile(file, replacement));
 	std::filesystem::remove(path);
@@ -419,7 +426,9 @@ TEST(FileReader, ReadDeleteAllowsRename) {
 		std::filesystem::rename(path, aside, ec);
 		ASSERT_FALSE(ec);
 		EXPECT_TRUE(FileSystem::WriteFile(Path(path.generic_string()), replacement));
-		EXPECT_FALSE(FileSystem::WriteFile(Path(aside.generic_string()), replacement));
+		if (TestPlatform::OpenFileRefusesWriter()) {
+			EXPECT_FALSE(FileSystem::WriteFile(Path(aside.generic_string()), replacement));
+		}
 
 		FileReader reopened;
 		ASSERT_TRUE(reopened.Open(reader));
@@ -451,7 +460,9 @@ TEST(FileReader, ReopenInheritsSharing) {
 			ASSERT_TRUE(reopened.Open(reader));
 		}
 		Buffer replacement(16, MemTag::Unknown);
-		EXPECT_FALSE(FileSystem::WriteFile(Path(path.generic_string()), replacement));
+		if (TestPlatform::OpenFileRefusesWriter()) {
+			EXPECT_FALSE(FileSystem::WriteFile(Path(path.generic_string()), replacement));
+		}
 		if (TestPlatform::OpenFileRefusesDelete()) {
 			EXPECT_FALSE(std::filesystem::remove(path, ec));
 		}

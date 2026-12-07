@@ -526,6 +526,9 @@ TEST_F(SettingsFixture, SweepKeepsDocument) {
 }
 
 TEST_F(SettingsFixture, ASweepOfAnotherImageTakesNothing) {
+	if (!TestPlatform::LoadsModules()) {
+		GTEST_SKIP() << "no other images on this platform";
+	}
 	Settings::Initialize(_paths);
 	ASSERT_NE(Settings::DeclareCategory<SampleSettings>("Sample", SettingScope::Project), nullptr);
 

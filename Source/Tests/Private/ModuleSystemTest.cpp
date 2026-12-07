@@ -36,6 +36,9 @@ namespace {
 	protected:
 		void SetUp() override {
 			ModuleSystem::Initialize();
+			if (!TestPlatform::LoadsModules()) {
+				GTEST_SKIP() << "no loadable modules on this platform";
+			}
 		}
 
 		void TearDown() override {

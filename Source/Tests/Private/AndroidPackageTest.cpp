@@ -143,7 +143,7 @@ namespace {
 		AndroidTools _tools;
 
 		void SetUp() override {
-			if (std::string_view(SLT_TEST_HOST_TARGET) == "Android") {
+			if (!TestPlatform::RunsEditor()) {
 				GTEST_SKIP() << "signing runs in the editor on a Windows or Linux host";
 			}
 			_root = MakeRoot("androidsigning");

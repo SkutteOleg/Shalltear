@@ -233,6 +233,26 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool HasGuardPages() {
+		return true;
+	}
+
+	bool FlushesDenormals() {
+		return true;
+	}
+
+	bool LoadsModules() {
+		return true;
+	}
+
+	bool WatchesDirectories() {
+		return true;
+	}
+
+	bool HasSockets() {
+		return true;
+	}
+
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat) {
 		const NativeKey native = ToNative(key);
 		if (native.virtualKey == 0) {
@@ -474,6 +494,10 @@ namespace TestPlatform {
 	}
 
 	bool OpenFileRefusesDelete() {
+		return true;
+	}
+
+	bool OpenFileRefusesWriter() {
 		return true;
 	}
 

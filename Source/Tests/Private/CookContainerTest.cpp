@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -664,7 +666,9 @@ TEST_F(CookContainerFixture, MountHoldsTocReadsRegions) {
 			EXPECT_LE(reader.GetResidentSize(), sb.payloadOffset);
 
 			Buffer replacement(64, MemTag::Editor);
-			EXPECT_FALSE(FileSystem::WriteFile(path, replacement));
+			if (TestPlatform::OpenFileRefusesWriter()) {
+				EXPECT_FALSE(FileSystem::WriteFile(path, replacement));
+			}
 
 			for (u32 index = 0; index < 2; ++index) {
 				const u32 asset = reader.FindAsset(sources[index].guid);

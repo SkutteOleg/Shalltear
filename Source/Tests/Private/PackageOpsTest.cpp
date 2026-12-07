@@ -1367,6 +1367,9 @@ TEST(PackageImportTest, ImportedPackageSessionLoadedIsNotNamed) {
 }
 
 TEST(PackageImportTest, IncompleteImageHasNoAnswer) {
+	if (!TestPlatform::LoadsModules()) {
+		GTEST_SKIP() << "no loadable modules on this platform";
+	}
 	const std::filesystem::path directory = std::filesystem::temp_directory_path() /
 											("shalltear_imports_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::filesystem::create_directories(directory);
