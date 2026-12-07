@@ -418,13 +418,13 @@ namespace Shalltear {
 		}
 		u32 count = 0;
 		std::memcpy(&count, data, sizeof(u32));
-		size_t offsetBytes = sizeof(u32) + (static_cast<size_t>(count) + 1) * sizeof(u32);
+		const u64 offsetBytes = sizeof(u32) + (static_cast<u64>(count) + 1) * sizeof(u32);
 		if (size < offsetBytes) {
 			return false;
 		}
 		out.count = count;
 		out.offsets = reinterpret_cast<const u32*>(data + sizeof(u32));
-		out.blob = data + offsetBytes;
+		out.blob = data + static_cast<size_t>(offsetBytes);
 		out.blobSize = static_cast<u32>(size - offsetBytes);
 		return true;
 	}
@@ -534,14 +534,15 @@ namespace Shalltear {
 		}
 
 		template <typename T>
-		bool ReadInto(Vector<T>& out, size_t count) {
+		bool ReadInto(Vector<T>& out, u64 count) {
 			static_assert(std::is_trivially_copyable_v<T>, "a cooked record holds bytes (not objects)");
-			size_t size = count * sizeof(T);
-			const u8* bytes = ReadSpan(size);
-			if (_failed) {
+			if (_failed || count > (_size - _at) / sizeof(T)) {
+				_failed = true;
 				return false;
 			}
-			out.resize(count);
+			const size_t size = static_cast<size_t>(count) * sizeof(T);
+			const u8* bytes = ReadSpan(size);
+			out.resize(static_cast<size_t>(count));
 			if (size > 0) {
 				std::memcpy(out.data(), bytes, size);
 			}

@@ -842,3 +842,31 @@ TEST_F(CookContainerFixture, MountRefusesBadDocument) {
 
 	EXPECT_TRUE(mounts(good)) << error;
 }
+
+TEST(CookReaderTest, CountPastRemainingIsRefused) {
+	const u8 bytes[16] = {};
+	for (u64 count : {0x40000001ull, 0x100000001ull, 5ull}) {
+		CookReader reader(bytes, sizeof(bytes));
+		Vector<u32> out{GetMemoryResource(MemTag::Asset)};
+		EXPECT_FALSE(reader.ReadInto(out, count)) << count;
+		EXPECT_TRUE(reader.Failed()) << count;
+		EXPECT_TRUE(out.empty()) << count;
+	}
+
+	CookReader reader(bytes, sizeof(bytes));
+	Vector<u32> out{GetMemoryResource(MemTag::Asset)};
+	EXPECT_TRUE(reader.ReadInto(out, 4));
+	EXPECT_EQ(out.size(), 4u);
+	EXPECT_EQ(reader.Remaining(), 0u);
+}
+
+TEST(CookReaderTest, StringCountPastBlobIsRefused) {
+	alignas(4) const u8 bytes[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+	PakStringTable table;
+	EXPECT_FALSE(PakReadStringBlob(bytes, sizeof(bytes), table));
+	EXPECT_EQ(table.count, 0u);
+
+	alignas(4) const u8 empty[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	ASSERT_TRUE(PakReadStringBlob(empty, sizeof(empty), table));
+	EXPECT_EQ(table.count, 0u);
+}

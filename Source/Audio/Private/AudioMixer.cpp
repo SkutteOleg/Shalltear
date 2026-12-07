@@ -919,7 +919,7 @@ namespace Shalltear {
 		Vector<Group> readGroups{GetMemoryResource(MemTag::Asset)};
 		u32 count = 0;
 		descriptor.Read(count);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_GROUP) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_GROUP) {
 			return false;
 		}
 		readGroups.reserve(count);
@@ -946,7 +946,7 @@ namespace Shalltear {
 			group.bypassEffects = (flags & FLAG_BYPASS_EFFECTS) != 0;
 			u32 units = 0;
 			descriptor.Read(units);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(units) * BYTES_PER_UNIT) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(units) * BYTES_PER_UNIT) {
 				return false;
 			}
 			group.units.reserve(units);
@@ -973,7 +973,7 @@ namespace Shalltear {
 
 		Vector<Snapshot> readSnapshots{GetMemoryResource(MemTag::Asset)};
 		descriptor.Read(count);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_SNAPSHOT) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_SNAPSHOT) {
 			return false;
 		}
 		readSnapshots.reserve(count);
@@ -983,7 +983,7 @@ namespace Shalltear {
 			snapshot.name = str(descriptor.ReadString());
 			u32 values = 0;
 			descriptor.Read(values);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(values) * BYTES_PER_VALUE) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(values) * BYTES_PER_VALUE) {
 				return false;
 			}
 			snapshot.values.reserve(values);
@@ -997,7 +997,7 @@ namespace Shalltear {
 			}
 			u32 transitions = 0;
 			descriptor.Read(transitions);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(transitions) * BYTES_PER_TRANSITION) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(transitions) * BYTES_PER_TRANSITION) {
 				return false;
 			}
 			snapshot.transitions.reserve(transitions);
@@ -1017,7 +1017,7 @@ namespace Shalltear {
 
 		Vector<ExposedParameter> readExposed{GetMemoryResource(MemTag::Asset)};
 		descriptor.Read(count);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_EXPOSED) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_EXPOSED) {
 			return false;
 		}
 		readExposed.reserve(count);
@@ -1032,7 +1032,7 @@ namespace Shalltear {
 
 		Vector<Product> readProducts{GetMemoryResource(MemTag::Asset)};
 		descriptor.Read(count);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_PRODUCT) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_PRODUCT) {
 			return false;
 		}
 		readProducts.reserve(count);
@@ -1045,7 +1045,7 @@ namespace Shalltear {
 
 		Vector<str> readViews{GetMemoryResource(MemTag::Asset)};
 		descriptor.Read(count);
-		if (descriptor.Failed() || count > 64 || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_VIEW) {
+		if (descriptor.Failed() || count > 64 || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_VIEW) {
 			return false;
 		}
 		readViews.reserve(count);

@@ -76,7 +76,7 @@ namespace Shalltear {
 		descriptor.Read(chainCount);
 
 		constexpr size_t BYTES_PER_CHAIN = sizeof(u32) + sizeof(u32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(chainCount) * BYTES_PER_CHAIN) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(chainCount) * BYTES_PER_CHAIN) {
 			return false;
 		}
 
@@ -88,7 +88,7 @@ namespace Shalltear {
 			chain.mirror = str(descriptor.ReadString());
 			u32 boneCount = 0;
 			descriptor.Read(boneCount);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(boneCount) * sizeof(i16)) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(boneCount) * sizeof(i16)) {
 				return false;
 			}
 			chain.bones.reserve(boneCount);
@@ -105,7 +105,7 @@ namespace Shalltear {
 
 		u32 goalCount = 0;
 		descriptor.Read(goalCount);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(goalCount) * sizeof(u32)) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(goalCount) * sizeof(u32)) {
 			return false;
 		}
 		Vector<str> readGoals{GetMemoryResource(MemTag::Asset)};

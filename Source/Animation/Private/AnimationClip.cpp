@@ -113,7 +113,7 @@ namespace Shalltear {
 		descriptor.Read(trackCount);
 
 		constexpr size_t BYTES_PER_TRACK = 3 * sizeof(u8) + 2 * sizeof(u32) + sizeof(u64) + sizeof(u32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(trackCount) * BYTES_PER_TRACK) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(trackCount) * BYTES_PER_TRACK) {
 			return false;
 		}
 
@@ -143,7 +143,7 @@ namespace Shalltear {
 			track.interp = static_cast<AnimationInterpolation>(interp);
 			track.componentType = StringHash(componentType);
 			if (track.kind == AnimationTrackKind::Audio) {
-				if (descriptor.Remaining() < static_cast<size_t>(keys) * sizeof(Guid)) {
+				if (descriptor.Remaining() < static_cast<u64>(keys) * sizeof(Guid)) {
 					return false;
 				}
 				track.assets.resize(keys);
@@ -153,7 +153,7 @@ namespace Shalltear {
 			}
 
 			payload.ReadInto(track.times, keys);
-			payload.ReadInto(track.values, static_cast<size_t>(keys) * AnimationValuesPerKey(track.interp));
+			payload.ReadInto(track.values, static_cast<u64>(keys) * AnimationValuesPerKey(track.interp));
 			if (payload.Failed()) {
 				return false;
 			}

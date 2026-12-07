@@ -108,12 +108,12 @@ namespace Shalltear {
 			return true;
 		}
 
-		bool ReadTexts(CookReader& payload, Vector<str>& out, size_t count) {
+		bool ReadTexts(CookReader& payload, Vector<str>& out, u64 count) {
 			out.clear();
 			if (count > payload.Remaining() / sizeof(u32)) {
 				return false;
 			}
-			out.resize(count);
+			out.resize(static_cast<size_t>(count));
 			for (str& text : out) {
 				if (!ReadText(payload, text)) {
 					return false;
@@ -264,7 +264,7 @@ namespace Shalltear {
 		if (!descriptor.Read(languageCount) || !descriptor.Read(keyCount)) {
 			return false;
 		}
-		const size_t cellCount = static_cast<size_t>(languageCount) * keyCount;
+		const u64 cellCount = static_cast<u64>(languageCount) * keyCount;
 		if (!ReadTexts(payload, languages, languageCount) || !ReadTexts(payload, keys, keyCount) ||
 			!ReadTexts(payload, cells, cellCount)) {
 			return false;

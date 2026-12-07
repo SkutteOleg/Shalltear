@@ -360,7 +360,7 @@ namespace Shalltear {
 			u32 count = 0;
 			in.Read(count);
 			constexpr size_t BYTES_PER_CONDITION = sizeof(u32) + sizeof(u8) + sizeof(f32);
-			if (in.Failed() || in.Remaining() < static_cast<size_t>(count) * BYTES_PER_CONDITION) {
+			if (in.Failed() || in.Remaining() < static_cast<u64>(count) * BYTES_PER_CONDITION) {
 				return false;
 			}
 			out.conditions.reserve(count);
@@ -459,7 +459,7 @@ namespace Shalltear {
 		u32 count = 0;
 		descriptor.Read(count);
 		constexpr size_t BYTES_PER_PARAMETER = sizeof(u32) + sizeof(u8) + sizeof(f32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_PARAMETER) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_PARAMETER) {
 			return false;
 		}
 		readParameters.reserve(count);
@@ -475,7 +475,7 @@ namespace Shalltear {
 
 		descriptor.Read(count);
 		constexpr size_t BYTES_PER_NODE = sizeof(u8) + sizeof(Guid) + sizeof(u32) * 3;
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_NODE) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_NODE) {
 			return false;
 		}
 		readNodes.reserve(count);
@@ -490,7 +490,7 @@ namespace Shalltear {
 			u32 children = 0;
 			descriptor.Read(children);
 			constexpr size_t BYTES_PER_CHILD = sizeof(i32) + sizeof(Vec2) + sizeof(f32) + sizeof(u32);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(children) * BYTES_PER_CHILD) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(children) * BYTES_PER_CHILD) {
 				return false;
 			}
 			node.children.reserve(children);
@@ -507,7 +507,7 @@ namespace Shalltear {
 
 		descriptor.Read(count);
 		constexpr size_t BYTES_PER_MACHINE = sizeof(u32) + sizeof(i32) * 2 + sizeof(Vec2) * 3 + sizeof(u32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_MACHINE) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_MACHINE) {
 			return false;
 		}
 		readMachines.reserve(count);
@@ -522,7 +522,7 @@ namespace Shalltear {
 			descriptor.Read(machine.upPosition);
 			u32 any = 0;
 			descriptor.Read(any);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(any) * BYTES_PER_TRANSITION) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(any) * BYTES_PER_TRANSITION) {
 				return false;
 			}
 			machine.anyState.reserve(any);
@@ -538,7 +538,7 @@ namespace Shalltear {
 
 		descriptor.Read(count);
 		constexpr size_t BYTES_PER_STATE = sizeof(u32) * 2 + sizeof(i32) * 2 + sizeof(f32) + sizeof(Vec2) + sizeof(u32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_STATE) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_STATE) {
 			return false;
 		}
 		readStates.reserve(count);
@@ -552,7 +552,7 @@ namespace Shalltear {
 			descriptor.Read(state.position);
 			u32 transitions = 0;
 			descriptor.Read(transitions);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(transitions) * BYTES_PER_TRANSITION) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(transitions) * BYTES_PER_TRANSITION) {
 				return false;
 			}
 			state.transitions.reserve(transitions);
@@ -568,7 +568,7 @@ namespace Shalltear {
 
 		descriptor.Read(count);
 		constexpr size_t BYTES_PER_LAYER = sizeof(u32) + sizeof(i32) + sizeof(f32) + sizeof(u8) + sizeof(u32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(count) * BYTES_PER_LAYER) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(count) * BYTES_PER_LAYER) {
 			return false;
 		}
 		readLayers.reserve(count);
@@ -583,7 +583,7 @@ namespace Shalltear {
 			u32 mask = 0;
 			descriptor.Read(mask);
 			constexpr size_t BYTES_PER_MASK_ENTRY = sizeof(u32) + sizeof(f32);
-			if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(mask) * BYTES_PER_MASK_ENTRY) {
+			if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(mask) * BYTES_PER_MASK_ENTRY) {
 				return false;
 			}
 			layer.mask.reserve(mask);

@@ -47,7 +47,7 @@ namespace Shalltear {
 		descriptor.Read(boneCount);
 
 		constexpr size_t BYTES_PER_BONE = sizeof(u32) + sizeof(i16) + 10 * sizeof(f32);
-		if (descriptor.Failed() || descriptor.Remaining() < static_cast<size_t>(boneCount) * BYTES_PER_BONE) {
+		if (descriptor.Failed() || descriptor.Remaining() < static_cast<u64>(boneCount) * BYTES_PER_BONE) {
 			return false;
 		}
 
