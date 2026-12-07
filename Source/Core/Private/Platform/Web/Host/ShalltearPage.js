@@ -13,9 +13,15 @@ if (ENVIRONMENT_IS_WEB) {
 		const KIND_VISIBILITY = 1;
 		const KIND_FOCUS = 2;
 		const KIND_POINTER_MOVE = 3;
+		const KIND_SIZE = 4;
+		const KIND_REFRESH = 5;
 		const CAUSE_VISIBILITY_CHANGE = 0;
 		const CAUSE_PAGE_TRANSITION = 1;
+		// must match WebWindow.cpp + Web.cmake's hand-over
+		const CANVAS = "#canvas";
 
+		const REFRESH_FRAMES = 30;
+		const COMMON_RATES = [24, 25, 30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 360, 480, 500];
 		const BACKLOG_RETRY_MS = 10;
 		const LOG_BATCH_MS = 50;
 		const LOG_BATCH_LINES = 256;
@@ -35,6 +41,9 @@ if (ENVIRONMENT_IS_WEB) {
 		let userData = null;
 		let persistAsked = false;
 		let writtenBack = 0;
+		let canvas = null;
+		let posted = null;
+		let measuring = 0;
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -108,6 +117,76 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
+		function canvasSize(entry) {
+			const ratio = window.devicePixelRatio || 1;
+			const exact = entry?.devicePixelContentBoxSize?.[0];
+			if (exact) {
+				return [exact.inlineSize, exact.blockSize, ratio];
+			}
+			const box = entry?.contentBoxSize?.[0];
+			const rect = box ? { width: box.inlineSize, height: box.blockSize } : canvas.getBoundingClientRect();
+			return [Math.round(rect.width * ratio), Math.round(rect.height * ratio), ratio];
+		}
+
+		function postSize(entry, force) {
+			const size = canvasSize(entry);
+			if (!force && posted && size.every((value, index) => value === posted[index])) {
+				return;
+			}
+			posted = size;
+			post({ kind: KIND_SIZE, values: [size[0], size[1]], axes: [size[2]] });
+		}
+
+		function snapRate(rate) {
+			return COMMON_RATES.reduce((best, common) => (Math.abs(common - rate) < Math.abs(best - rate) ? common : best));
+		}
+
+		function measureRefresh() {
+			const token = ++measuring;
+			const times = [];
+			const step = (time) => {
+				if (token !== measuring || stopped) {
+					return;
+				}
+				times.push(time);
+				if (times.length <= REFRESH_FRAMES) {
+					requestAnimationFrame(step);
+					return;
+				}
+				const intervals = times.slice(1).map((at, index) => at - times[index]).sort((a, b) => a - b);
+				const median = intervals[intervals.length >> 1];
+				if (median > 0) {
+					post({ kind: KIND_REFRESH, values: [snapRate(1000 / median)] });
+				}
+			};
+			requestAnimationFrame(step);
+		}
+
+		// for a ratio change with no box change (another display)
+		function watchRatio() {
+			matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+				postSize(null, false);
+				measureRefresh();
+				watchRatio();
+			}, { once: true });
+		}
+
+		function watchCanvas() {
+			canvas = document.querySelector(CANVAS);
+			if (!canvas) {
+				return;
+			}
+			postSize(null, true);
+			const observer = new ResizeObserver((entries) => postSize(entries[entries.length - 1], false));
+			try {
+				observer.observe(canvas, { box: "device-pixel-content-box" });
+			} catch {
+				observer.observe(canvas);
+			}
+			watchRatio();
+			measureRefresh();
+		}
+
 		function mountUserData() {
 			FS.mkdir(USER_DATA);
 			userData = FS.mount(IDBFS, { autoPersist: true }, USER_DATA).mount;
@@ -146,6 +225,8 @@ if (ENVIRONMENT_IS_WEB) {
 				setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE, event);
 				if (document.visibilityState !== "visible") {
 					writeBackUserData();
+				} else if (canvas) {
+					measureRefresh();
 				}
 			});
 			window.addEventListener("pagehide", (event) => {
@@ -161,6 +242,7 @@ if (ENVIRONMENT_IS_WEB) {
 			window.addEventListener("blur", (event) => setFocus(false, event));
 			setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE);
 			setFocus(document.hasFocus());
+			watchCanvas();
 		}
 
 		function check(layout) {
@@ -287,6 +369,10 @@ if (ENVIRONMENT_IS_WEB) {
 			attach();
 			pageInitialized?.();
 		};
-		Module["shalltearPage"] = { post, check, ended, failed, pending: () => backlog.length, writtenBack: () => writtenBack };
+		Module["shalltearPage"] = {
+			post, check, ended, failed, snapRate, pending: () => backlog.length, writtenBack: () => writtenBack,
+			postSize: () => canvas && postSize(null, true), measureRefresh,
+			postFocus: () => post({ kind: KIND_FOCUS, values: [focused ? 1 : 0] }),
+		};
 	})();
 }

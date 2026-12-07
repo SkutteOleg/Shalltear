@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "TestPlatform.h"
+
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Window.h"
 
@@ -85,6 +87,9 @@ namespace {
 } // anonymous namespace
 
 TEST(SwapChainResizeCostTest, LiveResizeKeepsPresenting) {
+	if (!TestPlatform::PresentsFrames()) {
+		GTEST_SKIP() << "this browser can't present a WebGPU canvas";
+	}
 	PresentingWindow rig;
 	if (!rig.Open()) {
 		GTEST_SKIP() << "no Vulkan device that can present";
@@ -106,6 +111,9 @@ TEST(SwapChainResizeCostTest, LiveResizeKeepsPresenting) {
 }
 
 TEST(SwapChainResizeCostTest, RebuildInvalidatesHandles) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
 	PresentingWindow rig;
 	if (!rig.Open()) {
 		GTEST_SKIP() << "no Vulkan device that can present";
@@ -131,6 +139,9 @@ TEST(SwapChainResizeCostTest, RebuildInvalidatesHandles) {
 }
 
 TEST(SwapChainResizeCostTest, ExplicitRecreateTakesSizeItIsGiven) {
+	if (!TestPlatform::PresentsFrames()) {
+		GTEST_SKIP() << "this browser can't present a WebGPU canvas";
+	}
 	PresentingWindow rig;
 	if (!rig.Open()) {
 		GTEST_SKIP() << "no Vulkan device that can present";

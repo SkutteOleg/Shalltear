@@ -10,6 +10,43 @@ addToLibrary({
 	ShalltearTestsPostRecord__proxy: "sync",
 	ShalltearTestsPostRecord: (kind, first, second) => Module["shalltearPage"].post({ kind, values: [first, second] }),
 
+	ShalltearTestsPostScaled__proxy: "sync",
+	ShalltearTestsPostScaled: (kind, first, second, axis) => Module["shalltearPage"].post({ kind, values: [first, second], axes: [axis] }),
+
+	ShalltearTestsRepostSize__proxy: "sync",
+	ShalltearTestsRepostSize: () => Module["shalltearPage"].postSize(),
+
+	ShalltearTestsRepostFocus__proxy: "sync",
+	ShalltearTestsRepostFocus: () => Module["shalltearPage"].postFocus(),
+
+	ShalltearTestsMeasureRefresh__proxy: "sync",
+	ShalltearTestsMeasureRefresh: () => Module["shalltearPage"].measureRefresh(),
+
+	ShalltearTestsCanvasPresents__proxy: "sync",
+	ShalltearTestsCanvasPresents: () => Module["shalltearCanvasPresents"] ?? 0,
+
+	ShalltearTestsSnapRate__proxy: "sync",
+	ShalltearTestsSnapRate: (rate) => Module["shalltearPage"].snapRate(rate),
+
+	$shalltearTestsFrames: null,
+	ShalltearTestsHoldFrames__deps: ["$shalltearTestsFrames"],
+	ShalltearTestsHoldFrames: (hold) => {
+		shalltearTestsFrames ??= self.requestAnimationFrame;
+		self.requestAnimationFrame = hold ? () => 0 : shalltearTestsFrames;
+	},
+
+	ShalltearTestsSaveFile__deps: ["$UTF8ToString"],
+	ShalltearTestsSaveFile: (name, bytes, size) => {
+		const request = new XMLHttpRequest();
+		request.open("POST", `/file/${encodeURIComponent(UTF8ToString(name))}`, false);
+		try {
+			request.send(new Uint8Array(wasmMemory.buffer, bytes, size).slice());
+		} catch {
+			return 0;
+		}
+		return request.status === 204 ? 1 : 0;
+	},
+
 	ShalltearTestsPostLater__proxy: "sync",
 	ShalltearTestsPostLater: (kind, first, delay) => {
 		setTimeout(() => Module["shalltearPage"].post({ kind, values: [first] }), delay);

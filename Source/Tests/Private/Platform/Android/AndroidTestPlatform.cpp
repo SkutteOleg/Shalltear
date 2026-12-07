@@ -49,6 +49,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool PresentsFrames() {
+		return true;
+	}
+
 	bool HasUserHome() {
 		return false;
 	}

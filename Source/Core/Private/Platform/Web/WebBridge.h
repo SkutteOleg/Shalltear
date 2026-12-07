@@ -13,6 +13,10 @@ namespace Shalltear::Web {
 		Visibility = 1,
 		Focus = 2,
 		PointerMove = 3,
+		// values: width/height in device px, axes[0]: devicePixelRatio
+		Size = 4,
+		// values[0]: hertz, snapped to a common rate
+		Refresh = 5,
 	};
 
 	// must match ShalltearPage.js's constants
@@ -47,6 +51,8 @@ namespace Shalltear::Web {
 		bool Post(const Record& record);
 		size_t Drain(std::span<Record> out);
 		bool Wait(f64 timeoutSeconds);
+		// newest unread record of a kind, left in ring
+		bool FindLatest(RecordKind kind, Record& out) const;
 	};
 	static_assert(RING_CAPACITY > 0 && (RING_CAPACITY & (RING_CAPACITY - 1)) == 0);
 

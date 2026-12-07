@@ -4413,7 +4413,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xef1c0aa580f0129f;
+	internal const ulong LAYOUT_HASH = 0x47dc009a2bbeb0c7;
 
 	internal static SltBindings table;
 

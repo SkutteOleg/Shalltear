@@ -10,13 +10,14 @@ namespace Shalltear {
 		Xlib,
 		Wayland,
 		Android,
+		Web,
 	};
 
 	struct NativeWindowHandle {
 		NativeWindowSystem system = NativeWindowSystem::None;
-		// HINSTANCE, Display*, wl_display*, null
+		// HINSTANCE, Display*, wl_display*, null, null
 		void* display = nullptr;
-		// HWND, Window (an XID), wl_surface*, ANativeWindow*
+		// HWND, Window (an XID), wl_surface*, ANativeWindow*, canvas selector (const char*)
 		void* window = nullptr;
 	};
 

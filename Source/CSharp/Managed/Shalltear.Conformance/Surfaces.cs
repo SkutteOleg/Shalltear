@@ -24,4 +24,9 @@ static class SurfaceTests {
 		Check.Equal((byte)4, (byte)NativeWindowSystem.Android);
 		Check.Equal((byte)3, (byte)RHISurfaceRotation.Rotate270);
 	}
+
+	[ConformanceTest]
+	internal static void WebIsAWindowSystem() {
+		Check.Equal((byte)5, (byte)NativeWindowSystem.Web);
+	}
 }

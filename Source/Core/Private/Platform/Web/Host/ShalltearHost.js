@@ -40,6 +40,19 @@ addToLibrary({
 	ShalltearHostShowEnded__proxy: "sync",
 	ShalltearHostShowEnded: (code) => Module["shalltearPage"]?.ended(code),
 
+	ShalltearHostAwaitFrame__async: "auto",
+	ShalltearHostAwaitFrame: (timeout) => new Promise((resolve) => {
+		let timer = 0;
+		const frame = requestAnimationFrame((time) => {
+			clearTimeout(timer);
+			resolve(performance.timeOrigin + time);
+		});
+		timer = setTimeout(() => {
+			cancelAnimationFrame(frame);
+			resolve(-1);
+		}, timeout);
+	}),
+
 	ShalltearHostOpenContent__proxy: "sync",
 	ShalltearHostOpenContent__deps: ["$UTF8ToString", "$stringToUTF8", "$lengthBytesUTF8", "$setValue"],
 	ShalltearHostOpenContent: (path, address, capacity, size) => {

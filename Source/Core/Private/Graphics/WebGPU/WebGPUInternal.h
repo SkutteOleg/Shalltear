@@ -35,6 +35,12 @@ namespace Shalltear::RHI {
 	inline constexpr u32 SET3_PUSH_BINDING = 0;
 	inline constexpr u32 SET3_HEAP_BINDING = 1;
 	inline constexpr u32 SET3_BASES_BINDING = 2;
+	// must match TextureTable.hlsli's WGSL bindings
+	inline constexpr u32 SET3_TABLE_REPEAT_BINDING = 3;
+	inline constexpr u32 SET3_TABLE_CLAMP_BINDING = 4;
+	inline constexpr u32 SET3_TABLE_COLOR_BINDING = 5;
+	inline constexpr u32 SET3_TABLE_DATA_BINDING = 6;
+	inline constexpr u32 SET3_TABLE_CUBE_BINDING = 7;
 	inline constexpr u32 NO_LAYOUT = ~0u;
 	inline constexpr u32 NO_SLOT = ~0u;
 
@@ -297,6 +303,11 @@ namespace Shalltear::RHI {
 		NativeWindowHandle window;
 		Format format = Format::Unknown;
 		Vec2I size{};
+		WGPUSurface surface = nullptr;
+		WGPUTextureFormat surfaceFormat = WGPUTextureFormat_Undefined;
+		bool configured = false;
+		TextureHandle image;
+		bool acquired = false;
 	};
 
 	struct DeviceImpl {
@@ -361,6 +372,11 @@ namespace Shalltear::RHI {
 		HashMap<u64, CachedGroup> groupCache{GetMemoryResource(MemTag::Graphics)};
 		HashMap<u64, WGPUBindGroup> set3Groups{GetMemoryResource(MemTag::Graphics)};
 
+		WGPUTexture tableTextures[3] = {};
+		WGPUTextureView tableViews[3] = {};
+		WGPUSampler tableRepeat = nullptr;
+		WGPUSampler tableClamp = nullptr;
+
 		WGPUBindGroupLayout mipLayout = nullptr;
 		WGPUPipelineLayout mipPipelineLayout = nullptr;
 		WGPUShaderModule mipModule = nullptr;
@@ -419,6 +435,19 @@ namespace Shalltear::RHI {
 		void DropCachedGroupsReferencing(u64 object);
 		void TrimGroupCache();
 		void ClearGroupCaches();
+		bool CreateTableObjects();
+		void ReleaseTableObjects();
+		bool IsTableBinding(const ShaderBinding& binding) const;
+		bool TableEntry(u32 binding, WGPUBindGroupEntry& entry) const;
+
+		bool CreateSurface(SwapChainImpl& chain);
+		void ConfigureSurface(SwapChainImpl& chain);
+		TextureHandle CreateChainImage(const SwapChainImpl& chain);
+		void DestroyChainImage(SwapChainImpl& chain);
+		void UnconfigureSurfaces();
+		void ConfigureSurfaces();
+		static FrameSync SyncFrame(std::span<SwapChain* const> presented);
+
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);
 		WGPURenderPipeline MipPipeline(WGPUTextureFormat format);
 		void EncodeMips(WGPUCommandEncoder encoder, TextureResource& resource);

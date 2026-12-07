@@ -406,7 +406,7 @@ namespace Shalltear::RHI {
 			frame.commandListImpl.device = this;
 			frame.commandList._impl = &frame.commandListImpl;
 		}
-		return emptyLayout && emptyGroup;
+		return emptyLayout && emptyGroup && CreateTableObjects();
 	}
 
 	void DeviceImpl::ReleaseObjects() {
@@ -418,6 +418,7 @@ namespace Shalltear::RHI {
 			callback.userdata1 = &done;
 			Wait(wgpuQueueOnSubmittedWorkDone(queue, callback));
 		}
+		UnconfigureSurfaces();
 		for (FrameContext& frame : frames) {
 			if (frame.pending) {
 				Wait(frame.workDone);
@@ -473,6 +474,7 @@ namespace Shalltear::RHI {
 		}
 		emptyGroup = nullptr;
 		emptyLayout = nullptr;
+		ReleaseTableObjects();
 		for (auto& [format, pipeline] : mipPipelines) {
 			wgpuRenderPipelineRelease(pipeline);
 		}
@@ -602,6 +604,7 @@ namespace Shalltear::RHI {
 				return false;
 			}
 		}
+		ConfigureSurfaces();
 		if (lost) {
 			rebuildFailure = "lost again";
 			return false;
@@ -1026,10 +1029,6 @@ namespace Shalltear::RHI {
 		allocation.offset = offset;
 		allocation.cpu = resource->cpu + offset;
 		return allocation;
-	}
-
-	FrameSync SyncFrame(std::span<SwapChain* const>, f64, u64) {
-		return {};
 	}
 
 	ShaderTarget GetDeviceShaderTarget() {

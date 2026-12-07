@@ -1,14 +1,19 @@
 #include "Window/WindowInternal.h"
 
+#include "Input/InputInternal.h"
 #include "Platform/Posix/PosixSleep.h"
 #include "Platform/Web/WebBridge.h"
 
 #include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/NativeWindow.h"
+#include "Shalltear/Core/Window/WindowEvents.h"
 
 #include <array>
+
+#include <emscripten/html5.h>
 
 namespace Shalltear {
 
@@ -17,6 +22,7 @@ namespace Shalltear {
 		str title;
 		Vec2I sizePx{};
 		Vec2I renderSize{};
+		bool focused = false;
 		bool vsyncHint = true;
 		SystemCursor cursor = SystemCursor::Arrow;
 		CursorMode cursorMode = CursorMode::Normal;
@@ -26,9 +32,86 @@ namespace Shalltear {
 
 		constexpr u64 DISPLAY_ID = 1;
 		constexpr size_t DRAIN_BATCH = 64;
+		// must match ShalltearPage.js + Web.cmake's hand-over
+		constexpr const char* CANVAS_SELECTOR = "#canvas";
 		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
+		Window::Impl* _window = nullptr;
+		Vec2I _pageSizePx{};
 		bool _hidden = false;
 		bool _pageFocused = false;
+
+		bool IsSize(Vec2I sizePx) {
+			return sizePx.x > 0 && sizePx.y > 0;
+		}
+
+		void SetBounds(Vec2I sizePx) {
+			const RectI bounds{0, 0, sizePx.x, sizePx.y};
+			if (_display.bounds != bounds) {
+				_display.bounds = bounds;
+				_display.workArea = bounds;
+				WindowInternal::GetState().monitorsDirty = true;
+			}
+		}
+
+		void ApplyScale(f32 scale) {
+			if (scale <= 0.0f || scale == _display.scale) {
+				return;
+			}
+			_display.scale = scale;
+			WindowInternal::GetState().monitorsDirty = true;
+			if (_window) {
+				const RectI rect{0, 0, _window->sizePx.x, _window->sizePx.y};
+				WindowEvents::DPIChanged.Publish(EventBus::GetGlobal(), WindowDPIChangedEvent{_window->self, scale, rect});
+			}
+		}
+
+		void ApplySize(Vec2I sizePx) {
+			if (!_window || _window->sizePx == sizePx) {
+				return;
+			}
+			_window->sizePx = sizePx;
+			emscripten_set_canvas_element_size(CANVAS_SELECTOR, sizePx.x, sizePx.y);
+			SetBounds(sizePx);
+			WindowEvents::Resized.Publish(EventBus::GetGlobal(), WindowResizedEvent{_window->self, sizePx, false});
+		}
+
+		void HandleSize(const Web::Record& record) {
+			const Vec2I sizePx{record.values[0], record.values[1]};
+			if (IsSize(sizePx)) {
+				_pageSizePx = sizePx;
+			}
+			ApplyScale(record.axes[0]);
+			if (IsSize(sizePx)) {
+				ApplySize(sizePx);
+			}
+		}
+
+		void HandleRefresh(const Web::Record& record) {
+			const f32 rate = static_cast<f32>(record.values[0]);
+			if (rate <= 0.0f || rate == _display.refreshRate) {
+				return;
+			}
+			_display.refreshRate = rate;
+			WindowInternal::GetState().monitorsDirty = true;
+			SLT_LOG_INFO("Platform", "display refresh rate {} Hz (measured by the page)", record.values[0]);
+		}
+
+		void SetFocus(bool focused) {
+			if (!_window || _window->focused == focused) {
+				return;
+			}
+			_window->focused = focused;
+			WindowInternal::SystemState& state = WindowInternal::GetState();
+			if (focused) {
+				state.focused = _window->self;
+			} else {
+				if (state.focused == _window->self) {
+					state.focused = nullptr;
+				}
+				InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
+			}
+			WindowEvents::Focus.Publish(EventBus::GetGlobal(), WindowFocusEvent{_window->self, focused});
+		}
 
 		void HandleVisibility(const Web::Record& record) {
 			const bool visible = record.values[0] != 0;
@@ -46,6 +129,9 @@ namespace Shalltear {
 				SLT_LOG_INFO("Application", "{}", transition ? "page hidden by a navigation" : "page hidden");
 				ApplicationEvents::Suspending.Publish(bus, ApplicationSuspendingEvent{});
 			}
+			if (_window) {
+				WindowEvents::StateChanged.Publish(bus, WindowStateEvent{_window->self, visible ? WindowState::Normal : WindowState::Minimized});
+			}
 		}
 
 		void HandleRecord(const Web::Record& record) {
@@ -56,6 +142,10 @@ namespace Shalltear {
 			case Web::RecordKind::Focus:
 				_pageFocused = record.values[0] != 0;
 				SLT_LOG_INFO("Application", "page focus {}", _pageFocused ? "gained" : "lost");
+				break;
+			case Web::RecordKind::Size:
+			case Web::RecordKind::Refresh:
+				HandleRefresh(record);
 				break;
 			case Web::RecordKind::PointerMove:
 			case Web::RecordKind::None:
@@ -75,8 +165,38 @@ namespace Shalltear::WindowBackend {
 	void Terminate() {
 	}
 
-	bool CreateNative(Window&, const WindowDesc&) {
-		return false;
+	bool CreateNative(Window& window, const WindowDesc& desc) {
+		if (_window) {
+			SLT_LOG_ERROR("Platform", "the canvas is the page's only window");
+			return false;
+		}
+		int canvasWidth = 0;
+		int canvasHeight = 0;
+		if (emscripten_get_canvas_element_size(CANVAS_SELECTOR, &canvasWidth, &canvasHeight) != EMSCRIPTEN_RESULT_SUCCESS) {
+			SLT_LOG_ERROR("Platform", "the page has no canvas '{}' for a window", CANVAS_SELECTOR);
+			return false;
+		}
+		Vec2I sizePx = _pageSizePx;
+		Web::Record latest;
+		if (Web::GetRing().FindLatest(Web::RecordKind::Size, latest)) {
+			ApplyScale(latest.axes[0]);
+			if (IsSize(Vec2I{latest.values[0], latest.values[1]})) {
+				sizePx = Vec2I{latest.values[0], latest.values[1]};
+			}
+		}
+		if (!IsSize(sizePx)) {
+			sizePx = Vec2I{canvasWidth, canvasHeight};
+		}
+
+		auto* impl = New<Window::Impl>(MemTag::Platform);
+		impl->self = Handle<Window>(&window);
+		impl->title = desc.title;
+		impl->sizePx = sizePx;
+		WindowInternalAccess::GetImpl(window) = impl;
+		_window = impl;
+		emscripten_set_canvas_element_size(CANVAS_SELECTOR, sizePx.x, sizePx.y);
+		SetBounds(sizePx);
+		return true;
 	}
 
 	void DestroyNative(Window& window) {
@@ -84,20 +204,36 @@ namespace Shalltear::WindowBackend {
 		if (!impl) {
 			return;
 		}
+		if (_window == impl) {
+			_window = nullptr;
+		}
 		WindowInternalAccess::GetImpl(window) = nullptr;
 		Delete(impl);
 	}
 
 	void Pump() {
 		std::array<Web::Record, DRAIN_BATCH> batch;
+		Web::Record size;
 		for (u32 drained = 0; drained < Web::RING_CAPACITY; drained += DRAIN_BATCH) {
 			const size_t count = Web::GetRing().Drain(batch);
 			for (size_t i = 0; i < count; ++i) {
-				HandleRecord(batch[i]);
+				if (batch[i].kind == Web::RecordKind::Size) {
+					size = batch[i];
+				} else {
+					HandleRecord(batch[i]);
+				}
 			}
 			if (count < batch.size()) {
 				break;
 			}
+		}
+		// only newest applied (window made in between already sized)
+		if (size.kind == Web::RecordKind::Size) {
+			HandleSize(size);
+		}
+		// focus may arrive before window creation
+		if (_window && _window->focused != _pageFocused) {
+			SetFocus(_pageFocused);
 		}
 	}
 
@@ -202,15 +338,15 @@ namespace Shalltear {
 	}
 
 	bool Window::IsVisible() const {
-		return _impl != nullptr;
+		return _impl && !_hidden;
 	}
 
 	bool Window::IsFocused() const {
-		return false;
+		return _impl && _impl->focused;
 	}
 
 	bool Window::IsMinimized() const {
-		return false;
+		return _impl && _hidden;
 	}
 
 	bool Window::IsMaximized() const {
@@ -269,7 +405,12 @@ namespace Shalltear {
 	}
 
 	NativeWindowHandle Window::GetNativeHandle() const {
-		return {};
+		NativeWindowHandle handle;
+		if (_impl) {
+			handle.system = NativeWindowSystem::Web;
+			handle.window = const_cast<char*>(CANVAS_SELECTOR);
+		}
+		return handle;
 	}
 
 	void Window::SetVSyncHint(bool hint) {

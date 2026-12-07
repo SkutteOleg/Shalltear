@@ -50,6 +50,19 @@ namespace Shalltear::Web {
 		return written.load(std::memory_order_acquire) != read.load(std::memory_order_relaxed);
 	}
 
+	bool Ring::FindLatest(RecordKind kind, Record& out) const {
+		const u32 end = written.load(std::memory_order_acquire);
+		const u32 begin = read.load(std::memory_order_relaxed);
+		for (u32 at = end; at != begin; --at) {
+			const Record& record = records[(at - 1) % RING_CAPACITY];
+			if (record.kind == kind) {
+				out = record;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	Ring& GetRing() {
 		return _ring;
 	}

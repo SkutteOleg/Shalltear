@@ -465,8 +465,8 @@ namespace Shalltear::RHI {
 			if (binding.group == TABLE_SET) {
 				const bool heap = binding.binding == SET3_HEAP_BINDING && storage;
 				const bool block = (binding.binding == SET3_PUSH_BINDING || binding.binding == SET3_BASES_BINDING) && binding.kind == BindingKind::UniformBuffer;
-				if (!heap && !block) {
-					SLT_LOG_ERROR("Graphics", "{}: '{}' binds set 3 binding {} (no texture table on a WebGPU device)", call, name, binding.binding);
+				if (!heap && !block && !IsTableBinding(binding)) {
+					SLT_LOG_ERROR("Graphics", "{}: '{}' binds set 3 binding {} in a form not declared by TextureTable.hlsli", call, name, binding.binding);
 					return false;
 				}
 				binding.dynamicOffset = block;
@@ -538,11 +538,13 @@ namespace Shalltear::RHI {
 			if (binding.binding == SET3_HEAP_BINDING) {
 				entry.buffer = heap;
 				entry.size = heapCapacity;
-			} else {
+			} else if (binding.binding == SET3_PUSH_BINDING || binding.binding == SET3_BASES_BINDING) {
 				entry.buffer = SlotBuffer(binding.binding == SET3_PUSH_BINDING ? push : bases);
 				entry.size = SLOT_SIZE;
+			} else if (!TableEntry(binding.binding, entry)) {
+				return nullptr;
 			}
-			if (!entry.buffer) {
+			if (binding.kind != BindingKind::Texture && binding.kind != BindingKind::Sampler && !entry.buffer) {
 				return nullptr;
 			}
 			entries.push_back(entry);

@@ -11,6 +11,7 @@ import itertools
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -42,7 +43,8 @@ FETCH_HINT = "python Scripts/fetch_prebuilt.py --web-test"
 SHADER_FILE = "ShalltearTestShaders.slprebuilt"
 COOK_SHADERS_FLAG = "--shalltear-cook-test-shaders"
 COOK_TIMEOUT = 1800
-SHADER_INPUTS = ("EngineAssets/Shaders", "Source/Tests/Fixtures/Graphics", "CMake/Toolchains/WebVersions.json")
+FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+SHADER_INPUTS =("EngineAssets/Shaders", "Source/Tests/Fixtures/Graphics", "CMake/Toolchains/WebVersions.json")
 HOST_TREES =(("build-static-release", "build-static", "build-release", "build") if toolchain.HOST_IS_WINDOWS else
 			  ("build-linux-static-release", "build-linux-static", "build-linux-release", "build-linux"))
 
@@ -63,9 +65,11 @@ INSTALLED = {
 }
 CHROMIUM_FLAGS = ["--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
 				  "--disable-component-update", "--disable-sync", "--mute-audio", "--disable-renderer-backgrounding",
-				  "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
-				  "--disable-features=CalculateNativeWinOcclusion"]
-SOFTWARE_ADAPTER_FLAGS = ["--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-unsafe-webgpu"]
+				  "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"]
+CHROMIUM_FEATURES_OFF = ("CalculateNativeWinOcclusion",)
+# network service sandbox crashed on a separate desktop
+DESKTOP_FEATURES_OFF = ("NetworkServiceSandbox",)
+SOFTWARE_ADAPTER_FLAGS =["--enable-unsafe-swiftshader", "--use-webgpu-adapter=swiftshader", "--enable-unsafe-webgpu"]
 # animation frames for a window on a desktop nobody sees
 FIREFOX_PREFS = (("widget.windows.window_occlusion_tracking.enabled", "false"), ("browser.shell.checkDefaultBrowser", "false"),
 				 ("datareporting.policy.dataSubmissionEnabled", "false"), ("toolkit.telemetry.reportingpolicy.firstRun", "false"),
@@ -227,8 +231,9 @@ def launch_command(browser, kind, profile, url, headed, software=False):
 	if kind == "firefox":
 		return browser + ([] if headed else ["-headless"]) + ["-no-remote", "-profile", str(profile), url]
 	if kind == "chromium":
+		off = CHROMIUM_FEATURES_OFF + (DESKTOP_FEATURES_OFF if headed and toolchain.HOST_IS_WINDOWS else ())
 		return (browser + ([] if headed else ["--headless=new"]) + [f"--user-data-dir={profile}"] + CHROMIUM_FLAGS +
-				(SOFTWARE_ADAPTER_FLAGS if software else []) + [url])
+				[f"--disable-features={','.join(off)}"] + (SOFTWARE_ADAPTER_FLAGS if software else []) + [url])
 	return browser + [f"--user-data-dir={profile}", url]
 
 
@@ -328,7 +333,7 @@ class Sink:
 		self.events = queue.Queue()
 
 
-def serve(root, sink, port=0):
+def serve(root, sink, port=0, files=None):
 	root = Path(root).resolve()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
@@ -361,8 +366,19 @@ def serve(root, sink, port=0):
 				self.wfile.write(data)
 
 		def do_POST(self):
-			body = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8", "replace")
-			if self.path == "/log":
+			data = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+			body = data.decode("utf-8", "replace")
+			if self.path.startswith("/file/"):
+				name = urllib.parse.unquote(self.path[len("/file/"):])
+				if files is None or not FILE_NAME.fullmatch(name):
+					self.send_response(400)
+					self.send_common(0, "text/plain")
+					self.end_headers()
+					return
+				Path(files).mkdir(parents=True, exist_ok=True)
+				(Path(files) / name).write_bytes(data)
+				sink.events.put(("lines", f"[web_run] wrote {Path(files) / name} ({len(data)} B)"))
+			elif self.path == "/log":
 				sink.events.put(("lines", body))
 			elif self.path == "/exit":
 				try:
@@ -413,7 +429,7 @@ def end_browser(process, profile):
 
 class PageRunner:
 
-	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False):
+	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False, files=None):
 		self.folder = Path(folder)
 		self.page = page
 		self.browser = browser
@@ -421,6 +437,7 @@ class PageRunner:
 		self.profiles = Path(profiles)
 		self.headed = headed
 		self.software = software
+		self.files = files
 		self.poll = poll
 		self.counter = itertools.count(1)
 		self.lines = []
@@ -436,7 +453,7 @@ class PageRunner:
 	def __call__(self, arguments, part, log, timeout, echo, keep_profile=None, reloaded=False):
 		sink = Sink()
 		# page storage scoped to its origin, port included
-		server = serve(self.folder, sink, self.port if reloaded else 0)
+		server = serve(self.folder, sink, self.port if reloaded else 0, self.files)
 		self.port = server.server_address[1]
 		profile = keep_profile or self.new_profile()
 		self.profile = profile
@@ -538,6 +555,7 @@ def main(argv=None):
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
 						help=f"seconds a test (or a page with no output) may run before the browser is ended (default {DEFAULT_TIMEOUT})")
 	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/web.log)")
+	parser.add_argument("--files", type=Path, help="folder for files a page posts (default <tree>/Testing/web-files)")
 	args = parser.parse_args(argv)
 
 	folder = suite_folder(args.target)
@@ -556,7 +574,8 @@ def main(argv=None):
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
-	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed, software=args.software_adapter)
+	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed, software=args.software_adapter,
+						files=(args.files or testing / "web-files").resolve())
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

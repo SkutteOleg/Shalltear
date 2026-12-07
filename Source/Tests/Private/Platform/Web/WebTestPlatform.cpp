@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 extern "C" int ShalltearTestsListThreads(Shalltear::u32* out, int capacity);
+extern "C" int ShalltearTestsCanvasPresents();
 
 namespace TestPlatform {
 
@@ -40,6 +41,10 @@ namespace TestPlatform {
 
 	bool CompilesShaders() {
 		return false;
+	}
+
+	bool PresentsFrames() {
+		return ShalltearTestsCanvasPresents() >= 0;
 	}
 
 	bool RendersWithVulkan() {

@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -56,6 +57,15 @@ def flush():
 
 say("headers " + json.dumps(headers, sort_keys=True))
 say("visits " + str(len(open(os.path.join(profile, "visits.txt")).read().split())))
+if spec.get("page") == "file":
+	urllib.request.urlopen(urllib.request.Request(origin + "/file/shot.png", data=bytes(range(256)), method="POST")).read()
+	try:
+		urllib.request.urlopen(urllib.request.Request(origin + "/file/..%2Fescape.txt", data=b"x", method="POST")).read()
+	except urllib.error.HTTPError as error:
+		say("refused " + str(error.code))
+	flush()
+	post("/exit", "0")
+	time.sleep(60)
 if spec.get("page"):
 	flush()
 	if spec["page"] == "hang":
@@ -197,6 +207,18 @@ class PageTest(unittest.TestCase):
 		self.assertEqual(runner.aborted, "RuntimeError: unreachable")
 		self.assertFalse(alive(stand_in.visits()[0]["pid"]))
 
+	def test_a_posted_file_lands_in_the_files_folder(self):
+		stand_in = StandIn(page="file", script=None)
+		files = stand_in.root / "files"
+		runner = web_run.PageRunner(stand_in.folder, "game.html", stand_in.browser, "other", stand_in.tree / "Testing" / "web-profiles",
+									poll=0.05, files=files)
+		code, _, killed = web_run.run_page(runner, [], 30, stand_in.log, echo=False)
+		self.assertEqual((code, killed), (0, None))
+		self.assertEqual((files / "shot.png").read_bytes(), bytes(range(256)))
+		self.assertIn("refused 400", runner.lines)
+		self.assertFalse((stand_in.root / "escape.txt").exists())
+		self.assertEqual(sorted(path.name for path in files.iterdir()), ["shot.png"])
+
 	def test_runs_use_separate_profile_folders(self):
 		stand_in = StandIn(page=0, script=None)
 		runner = stand_in.runner("game.html")
@@ -274,6 +296,15 @@ class LaunchTest(unittest.TestCase):
 		firefox = web_run.launch_command(["firefox"], "firefox", "profile", "url", False, software=True)
 		for command in (plain, firefox):
 			self.assertFalse(set(web_run.SOFTWARE_ADAPTER_FLAGS) & set(command))
+
+	def test_headed_chrome_drops_the_network_sandbox(self):
+		with mock.patch.object(web_run.toolchain, "HOST_IS_WINDOWS", True):
+			headed = web_run.launch_command(["chrome"], "chromium", "profile", "url", True)
+			headless = web_run.launch_command(["chrome"], "chromium", "profile", "url", False)
+		self.assertIn("--disable-features=CalculateNativeWinOcclusion,NetworkServiceSandbox", headed)
+		self.assertIn("--disable-features=CalculateNativeWinOcclusion", headless)
+		for command in (headed, headless):
+			self.assertEqual(sum(flag.startswith("--disable-features=") for flag in command), 1)
 
 
 class DataTest(unittest.TestCase):
