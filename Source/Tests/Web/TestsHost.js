@@ -27,6 +27,13 @@ addToLibrary({
 		Module["shalltearPage"].audioContext()?.suspend();
 	},
 
+	ShalltearTestsOrigin__proxy: "sync",
+	ShalltearTestsOrigin__deps: ["$stringToUTF8", "$lengthBytesUTF8"],
+	ShalltearTestsOrigin: (buffer, size) => {
+		stringToUTF8(location.origin, buffer, size);
+		return lengthBytesUTF8(location.origin);
+	},
+
 	ShalltearTestsRepostFocus__proxy: "sync",
 	ShalltearTestsRepostFocus: () => Module["shalltearPage"].postFocus(),
 

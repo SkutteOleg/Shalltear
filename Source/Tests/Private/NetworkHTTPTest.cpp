@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Checkout.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
@@ -226,6 +227,9 @@ namespace {
 		void SetUp() override {
 			if (!HTTP::IsAvailable()) {
 				GTEST_SKIP() << "no HTTP backend on this system";
+			}
+			if (!TestPlatform::HasSockets()) {
+				GTEST_SKIP() << "the test server needs sockets";
 			}
 		}
 	};

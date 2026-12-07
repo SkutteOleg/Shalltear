@@ -278,6 +278,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	str PageOrigin() {
+		return {};
+	}
+
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat) {
 		const NativeKey native = ToNative(key);
 		if (native.virtualKey == 0) {

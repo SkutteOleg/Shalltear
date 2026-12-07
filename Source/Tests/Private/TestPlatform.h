@@ -60,6 +60,7 @@ namespace TestPlatform {
 	bool HasSockets();
 	bool PostsInput();
 	bool OpensMoreWindows();
+	str PageOrigin();
 
 	void PostKey(Handle<Window> window, Key key, bool down, bool repeat = false);
 	void PostText(Handle<Window> window, char32_t codepoint);

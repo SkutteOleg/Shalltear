@@ -11,6 +11,12 @@ else()
 	target_link_libraries(Network PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
+if(EMSCRIPTEN)
+	set(sltNetworkHost ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/WebNetworkHost.js)
+	target_link_options(Network INTERFACE $<BUILD_INTERFACE:--js-library=${sltNetworkHost}>)
+	set_property(TARGET Network APPEND PROPERTY INTERFACE_LINK_DEPENDS $<BUILD_INTERFACE:${sltNetworkHost}>)
+endif()
+
 if(ANDROID)
 	include(${CMAKE_SOURCE_DIR}/CMake/ShalltearAndroidDex.cmake)
 	shalltear_add_android_dex(ShalltearNetworkDex

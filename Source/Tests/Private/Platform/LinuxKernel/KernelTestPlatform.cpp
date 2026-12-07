@@ -359,6 +359,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	str PageOrigin() {
+		return {};
+	}
+
 	bool DenyDirectoryWrites(const str& directory) {
 		int exitCode = 0;
 		RunCommand("chmod -R a-w \"" + directory + "\"", exitCode);

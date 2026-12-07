@@ -18,6 +18,7 @@
 
 extern "C" int ShalltearTestsListThreads(Shalltear::u32* out, int capacity);
 extern "C" int ShalltearTestsCanvasPresents();
+extern "C" Shalltear::i32 ShalltearTestsOrigin(char* buffer, Shalltear::i32 size);
 extern "C" void ShalltearTestsPostFull(Shalltear::u32 kind, Shalltear::u32 flags, const Shalltear::i32* values, const Shalltear::f32* axes);
 
 namespace TestPlatform {
@@ -122,6 +123,12 @@ namespace TestPlatform {
 
 	bool HasSockets() {
 		return false;
+	}
+
+	str PageOrigin() {
+		char buffer[256];
+		const i32 length = ShalltearTestsOrigin(buffer, static_cast<i32>(sizeof(buffer)));
+		return length > 0 && length < static_cast<i32>(sizeof(buffer)) ? str(buffer, static_cast<size_t>(length)) : str();
 	}
 
 	void PostKey(Handle<Window>, Key key, bool down, bool repeat) {

@@ -327,6 +327,9 @@ def start_browser(command, headed, desktop):
 
 
 # events in order: ("lines", text), ("exit", code), ("abort", reason)
+ECHOED_HEADERS = ("User-Agent", "X-Custom")
+
+
 class Sink:
 
 	def __init__(self):
@@ -350,7 +353,45 @@ def serve(root, sink, port=0, files=None):
 			self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
 			self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
+		def echo(self):
+			query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+			data = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+			if "body" in query:
+				data = query["body"][0].encode("utf-8")
+			self.send_response(int(query.get("status", ["200"])[0]))
+			self.send_common(len(data), "application/octet-stream")
+			self.send_header("X-Echo-Method", self.command)
+			for name in ECHOED_HEADERS:
+				if name in self.headers:
+					self.send_header(f"X-Echo-{name}", self.headers[name])
+			self.end_headers()
+			with contextlib.suppress(ConnectionError):
+				self.wfile.write(data)
+
+		def slow(self):
+			query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+			chunks = int(query.get("chunks", ["4"])[0])
+			size = int(query.get("bytes", ["1024"])[0])
+			delay = int(query.get("delay", ["50"])[0]) / 1000
+			self.send_response(200)
+			self.send_header("Transfer-Encoding", "chunked")
+			self.send_header("Content-Type", "application/octet-stream")
+			self.send_header("Cache-Control", "no-store")
+			self.end_headers()
+			with contextlib.suppress(ConnectionError):
+				for index in range(chunks):
+					self.wfile.write(f"{size:X}\r\n".encode() + bytes([ord("a") + index % 26]) * size + b"\r\n")
+					self.wfile.flush()
+					time.sleep(delay)
+				self.wfile.write(b"0\r\n\r\n")
+
 		def do_GET(self):
+			if self.path.startswith("/test/echo"):
+				self.echo()
+				return
+			if self.path.startswith("/test/slow"):
+				self.slow()
+				return
 			name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or SUITE_PAGE
 			path = (root / name).resolve()
 			if (root != path and root not in path.parents) or not path.is_file():
@@ -366,6 +407,9 @@ def serve(root, sink, port=0, files=None):
 				self.wfile.write(data)
 
 		def do_POST(self):
+			if self.path.startswith("/test/echo"):
+				self.echo()
+				return
 			data = self.rfile.read(int(self.headers.get("Content-Length", "0")))
 			body = data.decode("utf-8", "replace")
 			if self.path.startswith("/file/"):
@@ -390,6 +434,8 @@ def serve(root, sink, port=0, files=None):
 			self.send_response(204)
 			self.send_common(0, "text/plain")
 			self.end_headers()
+
+		do_PUT = do_PATCH = do_DELETE = echo
 
 	class Server(http.server.ThreadingHTTPServer):
 		daemon_threads = True
