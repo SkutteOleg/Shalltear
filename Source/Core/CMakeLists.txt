@@ -145,7 +145,7 @@ if(SHALLTEAR_STAGED_CXX_RUNTIME)
 endif()
 
 set(SHALLTEAR_VULKAN_LOADER_DLL ${CMAKE_SOURCE_DIR}/External/Prebuilt/vulkanrt/vulkan-1.dll)
-if(EXISTS ${SHALLTEAR_VULKAN_LOADER_DLL})
+if(WIN32 AND EXISTS ${SHALLTEAR_VULKAN_LOADER_DLL})
     add_custom_command(TARGET ShalltearCore POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHALLTEAR_VULKAN_LOADER_DLL} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/vulkan-1.dll
         COMMENT "Staging vulkan-1.dll (software loader)"
