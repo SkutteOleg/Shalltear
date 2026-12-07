@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Memory.h"
 
 #include "Targets/AndroidTarget.h"
+#include "Targets/WebTarget.h"
 
 #include <vector>
 
@@ -27,6 +28,7 @@ namespace Shalltear::BuildIssueActions {
 			if (!_state) {
 				_state = New<State>(MemTag::Editor);
 				AndroidTarget::RegisterIssueActions();
+				WebTarget::RegisterIssueActions();
 			}
 			return *_state;
 		}

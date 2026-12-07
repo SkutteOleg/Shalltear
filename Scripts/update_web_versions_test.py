@@ -95,8 +95,9 @@ class Hasher:
 		return sha256 or published(url), size if size is not None else 179
 
 
-def build(release_map=RELEASE_MAP, manifest=MANIFEST, checksums=NODE_CHECKSUMS, dawn=DAWN_RELEASES, chrome=CHROME_VERSIONS, hasher=None, options=None):
-	return update_web_versions.build_versions(release_map, manifest, lambda version: checksums, dawn, chrome, hasher or Hasher(), options)
+def build(release_map=RELEASE_MAP, manifest=MANIFEST, checksums=NODE_CHECKSUMS, dawn=DAWN_RELEASES, chrome=CHROME_VERSIONS, hasher=None, options=None,
+		  measure=None):
+	return update_web_versions.build_versions(release_map, manifest, lambda version: checksums, dawn, chrome, hasher or Hasher(), options, measure)
 
 
 def without_asset(releases, tag, part):
@@ -269,6 +270,31 @@ class FloorTest(unittest.TestCase):
 		floor = build()["floor"]
 		self.assertEqual((floor["chrome"], floor["firefox"], floor["safari"]), (137, 153, 27))
 		self.assertRegex(floor["read"], r"^\d{4}-\d{2}-\d{2}$")
+
+
+class KeptTest(unittest.TestCase):
+
+	def test_each_host_entry_gets_the_bytes_its_fetch_extracts(self):
+		calls = []
+
+		def measure(url, key, top, kept):
+			calls.append((url, key, top))
+			return 7 if kept else 100
+
+		versions = build(measure=measure)
+		license = versions["dawn"]["license"]["size"]
+		for host in update_web_versions.HOSTS:
+			self.assertEqual(versions["emscripten"]["hosts"][host]["kept"], 7, host)
+			self.assertEqual(versions["node"]["hosts"][host]["kept"], 7, host)
+			self.assertEqual(versions["dawn"]["hosts"][host]["kept"], 7 + license, host)
+			self.assertNotIn("kept", versions["test"]["chrome"]["hosts"][host])
+		self.assertEqual(versions["python"]["hosts"]["windows"]["kept"], 100)
+		self.assertEqual(versions["dawn"]["bindings"]["kept"], 100)
+		self.assertIn((versions["dawn"]["hosts"]["linux"]["url"], NEW_COMMIT, versions["dawn"]["hosts"]["linux"]["url"].rsplit("/", 1)[1][:-7] + "/"),
+					  calls)
+
+	def test_no_measure_writes_no_kept(self):
+		self.assertNotIn("kept", build()["emscripten"]["hosts"]["windows"])
 
 
 class ArchiveHasherTest(unittest.TestCase):

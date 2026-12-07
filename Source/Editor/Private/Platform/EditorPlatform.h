@@ -4,6 +4,8 @@
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Shalltear/Editor/EditorAPI.h"
+
 #include <ctime>
 #include <span>
 #include <string_view>
@@ -57,7 +59,7 @@ namespace Shalltear::EditorPlatform {
 	std::string_view GetHostPlatformName();
 	std::string_view GetExecutableSuffix();
 	// system directory's copy (a shell's PATH may have another)
-	str FindSystemTool(std::string_view name);
+	SHALLTEAR_EDITOR_API str FindSystemTool(std::string_view name);
 	// false with no listener on 127.0.0.1:port, reply read until timeoutMs
 	bool ProbeLocalPort(u16 port, std::string_view request, str& reply, u32 timeoutMs);
 	std::string_view GetSharedLibrarySuffix();

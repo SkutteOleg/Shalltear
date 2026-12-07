@@ -412,6 +412,22 @@ namespace Shalltear {
 
 		{
 			SettingsCategoryPresentation category;
+			category.label = "Web";
+			category.tooltip = "Web tools this computer builds with (required versions only).";
+			category.audience = SettingsAudience::EditorOnly;
+			category.keywords = "web browser emscripten node tint wasm tools";
+			category.order = 36;
+			RegisterCategory("Editor/Web", std::move(category));
+
+			SettingsFieldPresentation toolsFolder;
+			toolsFolder.label = "Tools Folder";
+			toolsFolder.tooltip = "Web tools at their required versions, laid out as a checkout's External/Prebuilt/web. Empty uses downloaded tools/the checkout.";
+			toolsFolder.keywords = "web emscripten node tint folder";
+			RegisterField("Editor/Web", "toolsFolder", std::move(toolsFolder));
+		}
+
+		{
+			SettingsCategoryPresentation category;
 			category.label = "Module";
 			category.tooltip = "Game module binary this project loads on this computer.";
 			category.audience = SettingsAudience::EditorOnly;

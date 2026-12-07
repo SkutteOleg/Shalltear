@@ -634,6 +634,17 @@ class WebToolsTest(unittest.TestCase):
 		self.assertEqual(fetch_prebuilt.emscripten_config(root), folder / ".emscripten")
 		self.assertNotIn(b"\r", (folder / ".emscripten").read_bytes())
 
+	def test_kept_bytes_are_what_the_fetch_extracts(self):
+		self.fetch()
+		versions = json.loads(fetch_prebuilt.WEB_VERSIONS_PATH.read_text(encoding="utf-8"))
+		for component in fetch_prebuilt.web_components(versions, self.HOST):
+			written = {".fetched"} | ({"LICENSE"} if component.folder == "tint" else set()) | (
+				{".emscripten", "sanity.txt"} if component.folder == "emscripten" else set())
+			folder = self.web / component.folder / component.version
+			extracted = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file() and path.name not in written)
+			archive = self.archives / fetch_prebuilt.archive_name(component.entry["url"])
+			self.assertEqual(fetch_prebuilt.kept_bytes(archive, component.top, component.kept), extracted, component.what)
+
 	def test_check_registers_the_config_with_emscriptens_cache(self):
 		self.fetch()
 		root = self.web / "emscripten" / "7.0.1" / "emscripten"

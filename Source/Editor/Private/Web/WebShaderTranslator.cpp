@@ -143,7 +143,7 @@ namespace Shalltear::WebShaderTranslator {
 		if (!WebToolchain::LoadVersions(versions, checkout, error)) {
 			return false;
 		}
-		const str program = WebToolchain::FindTint(versions, checkout);
+		const str program = WebToolchain::FindTint(WebToolchain::Discover(versions, WebToolchain::GetDefaultDiscovery(checkout)));
 		if (program.empty()) {
 			return false;
 		}

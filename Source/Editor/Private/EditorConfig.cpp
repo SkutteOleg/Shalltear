@@ -127,6 +127,10 @@ namespace Shalltear {
 		return Settings::DeclareCategory<AndroidPreferences>("Editor/Android", SettingScope::User);
 	}
 
+	EditorConfig::WebPreferences* EditorConfig::WebCategory() {
+		return Settings::DeclareCategory<WebPreferences>("Editor/Web", SettingScope::User);
+	}
+
 	EditorConfig::ModulePreferences* EditorConfig::ModuleCategory() {
 		return Settings::DeclareCategory<ModulePreferences>("Editor/Module", SettingScope::UserProject);
 	}
@@ -147,6 +151,7 @@ namespace Shalltear {
 		(void)ScriptCategory();
 		(void)BuildCategory();
 		(void)AndroidCategory();
+		(void)WebCategory();
 		(void)ModuleCategory();
 		(void)PlayCategory();
 		(void)GeneralCategory();
@@ -209,6 +214,11 @@ namespace Shalltear {
 		}
 		*live = preferences;
 		Settings::Save();
+	}
+
+	EditorConfig::WebPreferences EditorConfig::ReadWebPreferences() {
+		const WebPreferences* live = WebCategory();
+		return live ? *live : WebPreferences{};
 	}
 
 	EditorConfig::PlayPreferences EditorConfig::ReadPlayPreferences() {

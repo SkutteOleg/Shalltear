@@ -113,8 +113,17 @@ def dawn_entry(asset, key, hash_archive):
 	return archive_entry(asset["browser_download_url"], key, hash_archive, asset["size"], asset["digest"].removeprefix("sha256:"))
 
 
+# bytes extracted by fetch_prebuilt per tool/host (editor's size on disk)
+def add_kept(versions, measure):
+	license = versions["dawn"]["license"]["size"]
+	for host in HOSTS:
+		for component in fetch_prebuilt.web_components(versions, host):
+			kept = measure(component.entry["url"], component.key, component.top, component.kept)
+			component.entry["kept"] = kept + (license if component.folder == "tint" else 0)
+
+
 # hash_archive(url, name, size, sha256) -> (sha256, size) of verified download
-def build_versions(release_map, manifest, read_node_checksums, dawn_releases, chrome_versions, hash_archive, options=None):
+def build_versions(release_map, manifest, read_node_checksums, dawn_releases, chrome_versions, hash_archive, options=None, measure=None):
 	options = options or {}
 	emscripten, emscripten_commit = select_emscripten(release_map, options.get("emscripten"))
 	node = paired_version(manifest, "node")
@@ -142,7 +151,7 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 		url = EMSCRIPTEN_ARCHIVE_URL.format(folder=folder, commit=emscripten_commit, suffix=suffix)
 		emscripten_hosts[host] = archive_entry(url, emscripten, hash_archive)
 	node_url = NODE_URL.format(version=node)
-	return {
+	versions = {
 		"floor": dict(FLOOR),
 		"emscripten": {"version": emscripten, "commit": emscripten_commit, "hosts": emscripten_hosts},
 		"node": {
@@ -159,6 +168,9 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 		},
 		"test": {"chrome": {"version": chrome, "hosts": {host: archive_entry(chrome_urls[host], chrome, hash_archive) for host in HOSTS}}},
 	}
+	if measure:
+		add_kept(versions, measure)
+	return versions
 
 
 def download(url, dest):
@@ -182,6 +194,13 @@ def make_archive_hasher(folder):
 		return digest, found
 
 	return hash_archive
+
+
+def make_archive_measurer(folder):
+	def measure(url, key, top, kept):
+		return fetch_prebuilt.kept_bytes(Path(folder) / fetch_prebuilt.keyed_archive_name(url, key), top, kept)
+
+	return measure
 
 
 def fetch_text(url):
@@ -217,7 +236,7 @@ def main():
 			folder = args.archives.resolve() if args.archives else Path(tmp)
 			folder.mkdir(parents=True, exist_ok=True)
 			versions = build_versions(release_map, manifest, lambda version: fetch_text(NODE_URL.format(version=version) + NODE_CHECKSUMS_NAME),
-							dawn_releases, chrome_versions, make_archive_hasher(folder), options)
+							dawn_releases, chrome_versions, make_archive_hasher(folder), options, make_archive_measurer(folder))
 	except (RuntimeError, OSError) as error:
 		print(f"Error: {error}")
 		return 1

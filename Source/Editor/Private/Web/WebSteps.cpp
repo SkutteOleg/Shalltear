@@ -184,7 +184,8 @@ namespace Shalltear::WebSteps {
 			}
 
 			Vector<str> machinePaths{GetMemoryResource(MemTag::Editor)};
-			for (const str& path : {context.projectRoot, context.stagingDir, context.intermediateDir, WebToolchain::FindCheckout()}) {
+			for (const str& path : {context.projectRoot, context.stagingDir, context.intermediateDir, context.sdkRoot, WebToolchain::FindCheckout(),
+									WebToolchain::DiscoverTools().root}) {
 				if (!path.empty()) {
 					machinePaths.push_back(path);
 				}

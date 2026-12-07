@@ -6,6 +6,7 @@
 #include "Targets/AndroidTarget.h"
 #include "Android/AndroidToolchain.h"
 #include "Android/AndroidToolsFlow.h"
+#include "Web/WebToolchain.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -327,6 +328,7 @@ namespace Shalltear {
 			}
 
 			AndroidToolchain::SetBatchMode(true, options.acceptAndroidLicense);
+			WebToolchain::SetBatchMode(true);
 			if (options.acceptAndroidLicense && TargetsAndroid(projectPath, request.profiles)) {
 				str error;
 				if (!AndroidToolsFlow::AcquireMissing(error)) {

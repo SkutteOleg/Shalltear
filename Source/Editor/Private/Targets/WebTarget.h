@@ -27,6 +27,7 @@ namespace Shalltear {
 		str GetLaunchCommand(const BuildContext& context) const override;
 
 		static void RegisterSteps();
+		static void RegisterIssueActions();
 
 		static Vec2I PlayerResolution();
 		static str ReadPageTemplate(const str& projectRoot, const str& setting, str& outName);

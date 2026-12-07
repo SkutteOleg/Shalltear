@@ -3,6 +3,7 @@
 """
 
 import argparse
+import collections
 import filecmp
 import hashlib
 import json
@@ -761,42 +762,62 @@ def fetch_web_component(what: str, folder: str, version: str, entry: dict, extra
     return target
 
 
+WebComponent = collections.namedtuple("WebComponent", "what folder version entry top kept probe key")
+
+
+# each web tool's extracted files per host (bytes counted by update_web_versions.py)
+def web_components(versions: dict, host: str) -> list:
+    exe = ".exe" if host == "windows" else ""
+    node_program = "node.exe" if host == "windows" else "bin/node"
+    tint = "bin/tint" + exe
+    emscripten, node, python, dawn = versions["emscripten"], versions["node"], versions["python"], versions["dawn"]
+    node_entry, dawn_entry = node["hosts"][host], dawn["hosts"][host]
+    components = [
+        WebComponent("Emscripten", "emscripten", emscripten["version"], emscripten["hosts"][host], "install/", emscripten_kept,
+                     "emscripten/emcc.py", emscripten["version"]),
+        WebComponent("Node.js", "node", node["version"], node_entry, url_stem(node_entry["url"]) + "/",
+                     lambda name: name in (node_program, "LICENSE"), node_program, node["version"]),
+    ]
+    if host in python["hosts"]:
+        components.append(WebComponent("Python", "python", python["version"], python["hosts"][host], "", None, "python.exe", python["version"]))
+    components.append(WebComponent("Tint", "tint", dawn["tag"], dawn_entry, url_stem(dawn_entry["url"]) + "/", lambda name: name == tint, tint,
+                                   dawn["commit"]))
+    components.append(WebComponent("Dawn's WebGPU bindings", "emdawnwebgpu", dawn["tag"], dawn["bindings"], "emdawnwebgpu_pkg/", None,
+                                   "emdawnwebgpu.port.py", dawn["tag"]))
+    return components
+
+
+def kept_bytes(archive: Path, top: str, kept=None) -> int:
+    if archive.name.endswith(".zip"):
+        with zipfile.ZipFile(archive) as opened:
+            entries = [(info.filename, info.file_size) for info in opened.infolist() if not info.is_dir()]
+    else:
+        with tarfile.open(archive) as opened:
+            entries = [(member.name, member.size) for member in opened.getmembers() if member.isfile()]
+    total = 0
+    for name, size in entries:
+        relative = name[len(top):] if name.startswith(top) else None
+        if relative and (kept is None or kept(relative)):
+            total += size
+    return total
+
+
 def fetch_web() -> None:
     versions = json.loads(WEB_VERSIONS_PATH.read_text(encoding="utf-8"))
-    exe = ".exe" if HOST_IS_WINDOWS else ""
-
-    emscripten = versions["emscripten"]
-    emscripten_root = fetch_web_component("Emscripten", "emscripten", emscripten["version"], emscripten["hosts"][HOST],
-                                          lambda archive, folder: extract_below(archive, folder, "install/", emscripten_kept),
-                                          "emscripten/emcc.py")
-
-    node = versions["node"]
-    node_entry = node["hosts"][HOST]
-    node_program = "node.exe" if HOST_IS_WINDOWS else "bin/node"
-    node_root = fetch_web_component("Node.js", "node", node["version"], node_entry,
-                                    lambda archive, folder: extract_below(archive, folder, url_stem(node_entry["url"]) + "/",
-                                                                          lambda name: name in (node_program, "LICENSE")),
-                                    node_program)
-
-    python = versions["python"]
-    if HOST in python["hosts"]:
-        fetch_web_component("Python", "python", python["version"], python["hosts"][HOST],
-                            lambda archive, folder: extract_below(archive, folder, ""), "python.exe")
-
     dawn = versions["dawn"]
-    dawn_entry = dawn["hosts"][HOST]
-    tint = "bin/tint" + exe
+    roots = {}
+    for component in web_components(versions, HOST):
+        def extract(archive, folder, component=component):
+            extract_below(archive, folder, component.top, component.kept)
+            if component.folder == "tint":
+                license = archive.with_name(keyed_archive_name(dawn["license"]["url"], "dawn-" + dawn["commit"]))
+                download_verified(dawn["license"]["url"], dawn["license"]["sha256"], license)
+                shutil.copyfile(license, folder / "LICENSE")
+        roots[component.folder] = (fetch_web_component(component.what, component.folder, component.version, component.entry, extract,
+                                                       component.probe, component.key), component.probe)
 
-    def extract_tint(archive, folder):
-        extract_below(archive, folder, url_stem(dawn_entry["url"]) + "/", lambda name: name == tint)
-        license = archive.with_name(keyed_archive_name(dawn["license"]["url"], "dawn-" + dawn["commit"]))
-        download_verified(dawn["license"]["url"], dawn["license"]["sha256"], license)
-        shutil.copyfile(license, folder / "LICENSE")
-
-    fetch_web_component("Tint", "tint", dawn["tag"], dawn_entry, extract_tint, tint, dawn["commit"])
-    fetch_web_component("Dawn's WebGPU bindings", "emdawnwebgpu", dawn["tag"], dawn["bindings"],
-                        lambda archive, folder: extract_below(archive, folder, "emdawnwebgpu_pkg/"), "emdawnwebgpu.port.py")
-
+    emscripten_root = roots["emscripten"][0]
+    node_root, node_program = roots["node"]
     write_emscripten_config(emscripten_root, node_root / node_program)
     check_emscripten(emscripten_root, emscripten_python(versions))
 

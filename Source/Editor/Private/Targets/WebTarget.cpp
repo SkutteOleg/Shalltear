@@ -7,10 +7,12 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/ChildProcess.h"
 
+#include "BuildIssueActions.h"
 #include "Platform/EditorPlatform.h"
 #include "Web/WebPage.h"
 #include "Web/WebSteps.h"
 #include "Web/WebToolchain.h"
+#include "Web/WebToolsFlow.h"
 
 #include <charconv>
 #include <filesystem>
@@ -104,9 +106,14 @@ namespace Shalltear {
 				AddIssue(out, profile.name, "Canvas Size Fixed needs the Player settings' Default Screen Width and Height above 0.", "canvasSize");
 			}
 		}
-		const WebToolchain::Discovery tools = WebToolchain::DiscoverInCheckout();
+		const WebToolchain::Discovery tools = WebToolchain::DiscoverTools();
 		if (!tools.IsComplete()) {
-			AddIssue(out, profile.name, std::format("Web tools are missing: {}. Run `{}`.", WebToolchain::DescribeMissing(tools), WebToolchain::FetchCommand));
+			if (WebToolchain::IsBatchMode()) {
+				AddIssue(out, profile.name, std::format("Web tools were not found ({}). Fix: open the project in the editor -> build for Web once (or run python Scripts/fetch_prebuilt.py --toolchain --web in a checkout).", WebToolchain::DescribeMissing(tools)));
+			} else {
+				AddIssue(out, profile.name, std::format("Web tools are missing: {}.", WebToolchain::DescribeMissing(tools)));
+				out.back().action = str(WebToolchain::FetchToolsAction);
+			}
 		}
 		BuildProfileOps::StaticSDKProbe probe;
 		BuildProfileOps::FindStaticSDKRoot(probe, Triple);
@@ -127,10 +134,10 @@ namespace Shalltear {
 		context.windowedSubsystem = true;
 		context.useEditorCompiler = false;
 		context.defines.push_back("SLT_PLAYER");
-		const WebToolchain::Discovery tools = WebToolchain::DiscoverInCheckout();
+		const WebToolchain::Discovery tools = WebToolchain::DiscoverTools();
 		if (tools.IsComplete()) {
 			context.configureDefinitions.push_back("SHALLTEAR_WEB_TOOLS=" + tools.root);
-			context.Log("Web tools: " + tools.root);
+			context.Log(std::format("Web tools: {} ({})", tools.root, tools.source));
 		}
 		i32 memory = 0;
 		if (context.profile && ReadMemory(*context.profile, memory)) {
@@ -150,6 +157,17 @@ namespace Shalltear {
 
 	void WebTarget::RegisterSteps() {
 		WebSteps::Register();
+	}
+
+	void WebTarget::RegisterIssueActions() {
+		BuildIssueActions::Register(
+			WebToolchain::FetchToolsAction, "Fetch Web Tools",
+			[](const BuildIssueActions::Request& request) {
+				if (request.context) {
+					WebToolsFlow::Begin(*request.context);
+				}
+			},
+			nullptr);
 	}
 
 	Vec2I WebTarget::PlayerResolution() {

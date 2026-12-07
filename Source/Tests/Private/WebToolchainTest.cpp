@@ -4,6 +4,7 @@
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
 
+#include "ScopedSettingsStore.h"
 #include "Targets/WebTarget.h"
 #include "Web/WebToolchain.h"
 
@@ -11,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 
 using namespace Shalltear;
@@ -30,6 +32,7 @@ namespace {
 	class WebToolchainTest : public ::testing::Test {
 	protected:
 		fs::path _root;
+		std::unique_ptr<ScopedUserDataDirectory> _userData;
 
 		void SetUp() override {
 			static std::atomic<u64> counter{0};
@@ -37,9 +40,11 @@ namespace {
 			_root = fs::temp_directory_path() / ("shalltear_webtools_" + std::to_string(stamp) + "_" + std::to_string(counter.fetch_add(1)));
 			WriteText(_root / WebToolchain::VersionsInCheckout, VersionsJSON);
 			WebToolchain::SetCheckout(_root.generic_string());
+			_userData = std::make_unique<ScopedUserDataDirectory>(_root / "UserData");
 		}
 
 		void TearDown() override {
+			_userData.reset();
 			WebToolchain::SetCheckout({});
 			BuildTargetRegistry::Shutdown();
 			std::error_code ec;
@@ -48,23 +53,23 @@ namespace {
 
 		fs::path Tools() const { return _root / "External" / "Prebuilt" / "web"; }
 
-		void Fetch(std::string_view folder, std::string_view version, const std::string& program, std::string_view stamp = {}) const {
-			const fs::path at = Tools() / folder / version;
+		void Fetch(std::string_view folder, std::string_view version, const std::string& program, std::string_view stamp = {}, const fs::path& root = {}) const {
+			const fs::path at = (root.empty() ? Tools() : root) / folder / version;
 			WriteText(at / ".fetched", stamp.empty() ? version : stamp);
 			WriteText(at / program, "");
 		}
 
 		static std::string NodeProgram() { return std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "node.exe" : "bin/node"; }
 
-		void FetchAll(bool node = true) const {
+		void FetchAll(bool node = true, const fs::path& root = {}) const {
 			const std::string exe = SLT_TEST_EXE_SUFFIX;
-			Fetch("emscripten", "7.0.1", "emscripten/.emscripten");
+			Fetch("emscripten", "7.0.1", "emscripten/.emscripten", {}, root);
 			if (node) {
-				Fetch("node", "24.19.0", NodeProgram());
+				Fetch("node", "24.19.0", NodeProgram(), {}, root);
 			}
-			Fetch("python", "3.13.3", "python.exe");
-			Fetch("tint", "v20261203.214319", "bin/tint" + exe);
-			Fetch("emdawnwebgpu", "v20261203.214319", "emdawnwebgpu.port.py");
+			Fetch("python", "3.13.3", "python.exe", {}, root);
+			Fetch("tint", "v20261203.214319", "bin/tint" + exe, {}, root);
+			Fetch("emdawnwebgpu", "v20261203.214319", "emdawnwebgpu.port.py", {}, root);
 		}
 	};
 
@@ -109,7 +114,8 @@ TEST_F(WebToolchainTest, MissingToolIsNamedWithItsCommand) {
 	target->Validate(_root.generic_string(), profile, issues);
 	ASSERT_FALSE(issues.empty());
 	EXPECT_EQ(issues[0].severity, BuildIssueSeverity::Error);
-	EXPECT_EQ(issues[0].message, "Web tools are missing: Node.js 24.19.0. Run `python Scripts/fetch_prebuilt.py --toolchain --web`.");
+	EXPECT_EQ(issues[0].message, "Web tools are missing: Node.js 24.19.0.");
+	EXPECT_EQ(issues[0].action, WebToolchain::FetchToolsAction);
 
 	Fetch("node", "24.19.0", NodeProgram());
 	EXPECT_TRUE(WebToolchain::DiscoverInCheckout().IsComplete());
@@ -144,4 +150,79 @@ TEST_F(WebToolchainTest, WrongVersionIsNotUsed) {
 	for (const str& definition : context.configureDefinitions) {
 		EXPECT_FALSE(definition.starts_with("SHALLTEAR_WEB_TOOLS=")) << definition;
 	}
+}
+
+TEST_F(WebToolchainTest, TiersAreTriedInOrder) {
+	WebToolchain::Versions versions;
+	str error;
+	ASSERT_TRUE(WebToolchain::ParseVersions(VersionsJSON, versions, error)) << error;
+	const fs::path setting = _root / "Setting";
+	const fs::path download = _root / "Download";
+	FetchAll(true, setting);
+	FetchAll(true, download);
+	FetchAll();
+	WebToolchain::DiscoveryOptions options;
+	options.folderSetting = setting.generic_string();
+	options.cacheRoot = download.generic_string();
+	options.checkoutRoot = Tools().generic_string();
+
+	WebToolchain::Discovery discovery = WebToolchain::Discover(versions, options);
+	ASSERT_TRUE(discovery.IsComplete());
+	EXPECT_EQ(discovery.root, setting.generic_string());
+	EXPECT_EQ(discovery.source, "the Web Tools Folder setting");
+
+	std::error_code ec;
+	fs::remove_all(setting / "node", ec);
+	discovery = WebToolchain::Discover(versions, options);
+	ASSERT_TRUE(discovery.IsComplete());
+	EXPECT_EQ(discovery.root, download.generic_string());
+	EXPECT_EQ(discovery.source, "this computer's download");
+
+	fs::remove_all(download / "tint", ec);
+	discovery = WebToolchain::Discover(versions, options);
+	ASSERT_TRUE(discovery.IsComplete());
+	EXPECT_EQ(discovery.root, Tools().generic_string());
+	EXPECT_EQ(discovery.source, "the checkout");
+
+	fs::remove_all(Tools() / "emdawnwebgpu", ec);
+	discovery = WebToolchain::Discover(versions, options);
+	EXPECT_FALSE(discovery.IsComplete());
+	EXPECT_EQ(discovery.root, setting.generic_string());
+	EXPECT_EQ(WebToolchain::DescribeMissing(discovery), "Node.js 24.19.0");
+	options.folderSetting.clear();
+	EXPECT_EQ(WebToolchain::DescribeMissing(WebToolchain::Discover(versions, options)), "Dawn's bindings v20261203.214319");
+}
+
+TEST_F(WebToolchainTest, OtherToolVersionIsReportedNotUsed) {
+	WebToolchain::Versions versions;
+	str error;
+	ASSERT_TRUE(WebToolchain::ParseVersions(VersionsJSON, versions, error)) << error;
+	FetchAll();
+	const fs::path download = _root / "Download";
+	Fetch("emscripten", "7.0.0", "emscripten/.emscripten", {}, download);
+	WebToolchain::DiscoveryOptions options;
+	options.cacheRoot = download.generic_string();
+	options.checkoutRoot = Tools().generic_string();
+
+	WebToolchain::Discovery discovery = WebToolchain::Discover(versions, options);
+	ASSERT_TRUE(discovery.IsComplete());
+	EXPECT_EQ(discovery.source, "the checkout");
+	const str described = WebToolchain::Describe(discovery);
+	EXPECT_NE(described.find("not used: Emscripten 7.0.0 in this computer's download at " + (download / "emscripten" / "7.0.0").generic_string() +
+							 " (required 7.0.1)"),
+			  str::npos)
+		<< described;
+
+	WriteText(_root / "emsdk" / "upstream" / "emscripten" / "emscripten-version.txt", "\"4.0.10\"\n");
+	options.emsdk = (_root / "emsdk").generic_string();
+	EXPECT_NE(WebToolchain::Describe(WebToolchain::Discover(versions, options)).find("not used: Emscripten 4.0.10 through EMSDK at " + options.emsdk),
+			  str::npos);
+
+	options.checkoutRoot.clear();
+	discovery = WebToolchain::Discover(versions, options);
+	EXPECT_FALSE(discovery.IsComplete());
+	const WebToolchain::Found* emscripten = discovery.Get(WebToolchain::Tool::Emscripten);
+	ASSERT_NE(emscripten, nullptr);
+	EXPECT_EQ(emscripten->status, WebToolchain::Status::WrongVersion);
+	EXPECT_EQ(WebToolchain::DescribeMissing(discovery).substr(0, 30), "Emscripten 7.0.1 (found 7.0.0)");
 }

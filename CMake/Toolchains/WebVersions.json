@@ -12,12 +12,14 @@
 			"linux": {
 				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.tar.xz",
 				"size": 306625968,
-				"sha256": "aebab2ffa9b758d56db9e41adfacb0bf00f95800970c64f5e6a0ae7631066b5c"
+				"sha256": "aebab2ffa9b758d56db9e41adfacb0bf00f95800970c64f5e6a0ae7631066b5c",
+				"kept": 1318808722
 			},
 			"windows": {
 				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/win/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.zip",
 				"size": 708455295,
-				"sha256": "5a8913d76bd0f36ca575864236fc5049cd25a7cbe5d4d730b9814f50f8755a81"
+				"sha256": "5a8913d76bd0f36ca575864236fc5049cd25a7cbe5d4d730b9814f50f8755a81",
+				"kept": 1249848361
 			}
 		}
 	},
@@ -27,12 +29,14 @@
 			"linux": {
 				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz",
 				"size": 31633904,
-				"sha256": "14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647"
+				"sha256": "14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647",
+				"kept": 126147070
 			},
 			"windows": {
 				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-win-x64.zip",
 				"size": 37304352,
-				"sha256": "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73"
+				"sha256": "57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73",
+				"kept": 92985968
 			}
 		}
 	},
@@ -42,7 +46,8 @@
 			"windows": {
 				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/python-3.13.3-0-win-amd64.zip",
 				"size": 29736374,
-				"sha256": "6fe7a540c6b8b185780467cf7495e884ee62316ec4abb19e1c735b8a77c62465"
+				"sha256": "6fe7a540c6b8b185780467cf7495e884ee62316ec4abb19e1c735b8a77c62465",
+				"kept": 74249666
 			}
 		}
 	},
@@ -53,18 +58,21 @@
 			"linux": {
 				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-ubuntu-latest-Release.tar.gz",
 				"size": 25727697,
-				"sha256": "dab45f4fff17e2c8192b5a91f8a722353222305021fc8c5f2504f3c6040afe3d"
+				"sha256": "dab45f4fff17e2c8192b5a91f8a722353222305021fc8c5f2504f3c6040afe3d",
+				"kept": 16015391
 			},
 			"windows": {
 				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-windows-latest-Release.tar.gz",
 				"size": 109036154,
-				"sha256": "575d1cd412652da894021baf1e7eac8d838d91a66396357b8e2071f1601bbc1c"
+				"sha256": "575d1cd412652da894021baf1e7eac8d838d91a66396357b8e2071f1601bbc1c",
+				"kept": 7430903
 			}
 		},
 		"bindings": {
 			"url": "https://github.com/google/dawn/releases/download/v20261203.214319/emdawnwebgpu_pkg-v20261203.214319.zip",
 			"size": 134066,
-			"sha256": "af182b4f3bdbcf4779750946db83eb069a5f9a2461f6dbadd8f1eba662a00394"
+			"sha256": "af182b4f3bdbcf4779750946db83eb069a5f9a2461f6dbadd8f1eba662a00394",
+			"kept": 875107
 		},
 		"license": {
 			"url": "https://raw.githubusercontent.com/google/dawn/e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b/LICENSE",
