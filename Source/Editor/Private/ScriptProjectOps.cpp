@@ -419,7 +419,7 @@ namespace Shalltear::ScriptProjectOps {
 			return true;
 		}
 		const str text = FileSystem::ReadTextFile(Path(cmakeLists.generic_string()), MemTag::Editor);
-		return text.find("shalltear_add_module") != str::npos;
+		return text.find("shalltear_add_module") != str::npos && text.find("BIND_HEADERS") != str::npos;
 	}
 
 	bool HasScriptProject(const str& projectPath) {
