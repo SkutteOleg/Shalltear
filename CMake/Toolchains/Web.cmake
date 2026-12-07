@@ -60,9 +60,11 @@ set(CMAKE_C_FLAGS_INIT "${slt_codeFlags}")
 # port always built -O2 (Debug asserts embed tool paths)
 set(CMAKE_CXX_FLAGS_INIT
 	"${slt_codeFlags} \"--use-port=${SHALLTEAR_WEB_BINDINGS}/emdawnwebgpu.port.py:cpp_bindings=false:opt_level=2\"")
+# -sGROWABLE_ARRAYBUFFERS=2 not in Firefox 153
+set(slt_growthWarning "-Wno-pthreads-mem-growth")
 set(CMAKE_EXE_LINKER_FLAGS_INIT
 	"-sPROXY_TO_PTHREAD -sOFFSCREENCANVAS_SUPPORT \"-sOFFSCREENCANVASES_TO_PTHREAD=#canvas\" -sJSPI \
--sENVIRONMENT=web,worker -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=1MB")
+-sENVIRONMENT=web,worker -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=2GB -sSTACK_SIZE=1MB ${slt_growthWarning}")
 
 # defaults a web tree can't change (other values refused by the root)
 if(NOT DEFINED SHALLTEAR_BUILD_SHARED)
