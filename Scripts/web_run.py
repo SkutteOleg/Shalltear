@@ -332,6 +332,8 @@ def start_browser(command, headed, desktop):
 # RFC 6455's key suffix
 SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
+SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
+SESSION_TAG = b'<script src="/test/session.js"></script>'
 
 
 class Sink:
@@ -340,7 +342,7 @@ class Sink:
 		self.events = queue.Queue()
 
 
-def serve(root, sink, port=0, files=None):
+def serve(root, sink, port=0, files=None, session=None):
 	root = Path(root).resolve()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
@@ -439,7 +441,20 @@ def serve(root, sink, port=0, files=None):
 						if first & 0x80:
 							self.socket_frame(kind, bytes(message))
 
+		def send_data(self, data, kind):
+			self.send_response(200)
+			self.send_common(len(data), kind)
+			self.end_headers()
+			with contextlib.suppress(ConnectionError):
+				self.wfile.write(data)
+
 		def do_GET(self):
+			if session and self.path.split("?")[0] == "/test/session.json":
+				self.send_data(Path(session).read_bytes(), "application/json")
+				return
+			if session and self.path.split("?")[0] == "/test/session.js":
+				self.send_data(SESSION_SCRIPT.read_bytes(), "text/javascript")
+				return
 			if self.path.startswith("/test/echo"):
 				self.echo()
 				return
@@ -457,6 +472,8 @@ def serve(root, sink, port=0, files=None):
 				self.end_headers()
 				return
 			data = path.read_bytes()
+			if session and path.suffix.lower() == ".html":
+				data = data.replace(b"</body>", SESSION_TAG + b"</body>", 1)
 			self.send_response(200)
 			self.send_common(len(data), TYPES.get(path.suffix.lower(), "application/octet-stream"))
 			self.end_headers()
@@ -532,7 +549,7 @@ def end_browser(process, profile):
 
 class PageRunner:
 
-	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False, files=None):
+	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False, files=None, session=None):
 		self.folder = Path(folder)
 		self.page = page
 		self.browser = browser
@@ -541,6 +558,7 @@ class PageRunner:
 		self.headed = headed
 		self.software = software
 		self.files = files
+		self.session = session
 		self.poll = poll
 		self.counter = itertools.count(1)
 		self.lines = []
@@ -556,7 +574,7 @@ class PageRunner:
 	def __call__(self, arguments, part, log, timeout, echo, keep_profile=None, reloaded=False):
 		sink = Sink()
 		# page storage scoped to its origin, port included
-		server = serve(self.folder, sink, self.port if reloaded else 0, self.files)
+		server = serve(self.folder, sink, self.port if reloaded else 0, self.files, self.session)
 		self.port = server.server_address[1]
 		profile = keep_profile or self.new_profile()
 		self.profile = profile
@@ -653,6 +671,7 @@ def main(argv=None):
 	parser.add_argument("--headed", action="store_true",
 						help="give the browser a window (on Windows, on a separate desktop, never on the user's screen)")
 	parser.add_argument("--reload", action="store_true", help="open the page again on the same profile after it ends")
+	parser.add_argument("--session", type=Path, help="steps a page folder's 1st run plays (clicks, text, keys), a JSON list")
 	parser.add_argument("--software-adapter", action="store_true",
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
@@ -678,7 +697,7 @@ def main(argv=None):
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
 	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
-						files=(args.files or log.parent / "web-files").resolve())
+						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None)
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

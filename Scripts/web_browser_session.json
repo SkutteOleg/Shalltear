@@ -1,0 +1,6 @@
+[
+	{ "after": 8000, "click": [0, 64] },
+	{ "after": 3000, "click": [120, 155], "from": "top-left" },
+	{ "after": 1000, "type": "Ada" },
+	{ "after": 500, "key": "Enter" }
+]
