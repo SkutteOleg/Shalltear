@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xf2885b242956b9c4ull
+#define SLT_EDITOR_LAYOUT_HASH 0x6ebc6bc3fee7f5fdull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -447,6 +447,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildTargetProxySetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildTargetProxySetUsesTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetGetShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetValidate)(const uint64_t* arguments, uint64_t* results);
@@ -2355,6 +2356,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iBuildTargetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildTargetUsesTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetValidate)(const uint64_t* arguments, uint64_t* results);

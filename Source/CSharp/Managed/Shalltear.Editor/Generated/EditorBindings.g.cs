@@ -451,6 +451,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetRequiresMonotonicBuildNumber;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetUsesTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetValidate;
@@ -2359,6 +2360,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetRequiresMonotonicBuildNumber;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetUsesTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetValidate;
@@ -3442,7 +3444,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xf2885b242956b9c4;
+	internal const ulong LAYOUT_HASH = 0x6ebc6bc3fee7f5fd;
 
 	internal static SltEditorBindings table;
 

@@ -109,6 +109,23 @@ public unsafe partial class IBuildTarget {
 		return (TextureFamily)(byte)slots[1];
 	}
 
+	/// <summary>Whether the cook writes a package for this family (1 per family asked for, only GetTextureFamily's unless overridden).</summary>
+	public bool UsesTextureFamily(ResolvedProfile profile, TextureFamily family) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("IBuildTarget.UsesTextureFamily");
+		}
+		ArgumentNullException.ThrowIfNull(profile);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		slots[1] = profile.Pointer;
+		slots[2] = (ulong)(byte)family;
+		int status = EditorBindings.table.iBuildTargetUsesTextureFamily(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "IBuildTarget.UsesTextureFamily");
+		}
+		return slots[3] != 0;
+	}
+
 	/// <summary>Shader code imported by the cook for this target (Spirv unless overridden).</summary>
 	public ShaderTarget GetShaderTarget() {
 		if (Bridge.OffMainThread) {

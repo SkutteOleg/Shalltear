@@ -2462,9 +2462,11 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	}
 	ASSERT_EQ(build.exitCode, 0) << build.log;
 	EXPECT_EQ(build.rebuildExitCode, 0) << build.rebuildLog;
-	for (const char* name : {"index.html", "ShalltearStart.js", "PagedProbe.js", "PagedProbe.wasm", "Data/Content.slpak", "THIRD-PARTY-NOTICES.txt"}) {
+	for (const char* name : {"index.html", "ShalltearStart.js", "PagedProbe.js", "PagedProbe.wasm", "Data/Content.Desktop.slpak", "Data/Content.Mobile.slpak",
+							 "THIRD-PARTY-NOTICES.txt"}) {
 		EXPECT_TRUE(std::filesystem::is_regular_file(build.folder / name)) << name;
 	}
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "Data" / "Content.slpak"));
 	EXPECT_EQ(ReadAllBytes(build.folder / "PagedProbe.wasm").substr(0, 4), str("\0asm", 4));
 	std::error_code ec;
 	for (std::filesystem::recursive_directory_iterator it(build.folder, ec), end; !ec && it != end; it.increment(ec)) {
@@ -2472,7 +2474,8 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	}
 	const str page = ReadAllBytes(build.folder / "index.html");
 	EXPECT_NE(page.find("<title>PagedProbe</title>"), str::npos) << page;
-	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"PagedProbe.js\"></script>"), str::npos) << page;
+	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"PagedProbe.js\" data-families=\"Desktop Mobile\"></script>"), str::npos)
+		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 }
 

@@ -31,6 +31,10 @@
 		"\t::Shalltear::TextureFamily GetTextureFamily() const override {",
 		"\t\treturn getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();",
 		"\t}",
+		"\tstd::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)> usesTextureFamily;",
+		"\tbool UsesTextureFamily(const Shalltear::ResolvedProfile & a0, ::Shalltear::TextureFamily a1) const override {",
+		"\t\treturn usesTextureFamily ? usesTextureFamily(a0, a1) : ::Shalltear::IBuildTarget::UsesTextureFamily(a0, a1);",
+		"\t}",
 		"\tstd::function<::Shalltear::ShaderTarget()> getShaderTarget;",
 		"\t::Shalltear::ShaderTarget GetShaderTarget() const override {",
 		"\t\treturn getShaderTarget ? getShaderTarget() : ::Shalltear::IBuildTarget::GetShaderTarget();",
@@ -107,6 +111,20 @@
 				{ "name": "handler", "type": "fn<TextureFamily>", "optional": true, "cpp": "std::function<::Shalltear::TextureFamily()>" }
 			],
 			"csharp": { "member": "SetGetTextureFamily", "kind": "method" }
+		},
+		{
+			"id": "SetUsesTextureFamily",
+			"cpp": "self->usesTextureFamily = handler",
+			"returns": "void",
+			"params": [
+				{
+					"name": "handler",
+					"type": "fn<bool;ResolvedProfile;TextureFamily>",
+					"optional": true,
+					"cpp": "std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)>"
+				}
+			],
+			"csharp": { "member": "SetUsesTextureFamily", "kind": "method" }
 		},
 		{
 			"id": "SetGetShaderTarget",

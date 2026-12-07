@@ -14,6 +14,8 @@ namespace Shalltear::WebSteps {
 
 	void Register();
 
-	SHALLTEAR_EDITOR_API bool FillPage(std::string_view page, std::string_view title, std::string_view moduleName, str& out, str& outError);
+	// families: texture family names, space separated
+	SHALLTEAR_EDITOR_API bool FillPage(std::string_view page, std::string_view title, std::string_view moduleName, std::string_view families, str& out,
+									   str& outError);
 
 } // namespace Shalltear::WebSteps

@@ -4,6 +4,7 @@
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
 
+#include "CookFamilies.h"
 #include "Targets/WebTarget.h"
 #include "Web/WebSteps.h"
 #include "Web/WebToolchain.h"
@@ -21,6 +22,29 @@ namespace {
 	namespace fs = std::filesystem;
 
 	constexpr std::string_view PageTemplate = "<title>{{SHALLTEAR_TITLE}}</title>\n{{SHALLTEAR_HEAD}}\n<canvas id=\"canvas\"></canvas>\n{{SHALLTEAR_BOOT}}\n";
+
+	ResolvedProfile WebProfile(std::initializer_list<std::pair<std::string_view, std::string_view>> settings) {
+		ResolvedProfile profile;
+		profile.name = "Web";
+		profile.target = "Web";
+		for (const auto& [key, value] : settings) {
+			ResolvedSetting setting;
+			setting.key = str(key);
+			setting.value = str(value);
+			setting.rawValue = str(value);
+			profile.settings.push_back(std::move(setting));
+		}
+		return profile;
+	}
+
+	bool HasIssue(const Vector<BuildIssue>& issues, std::string_view message) {
+		for (const BuildIssue& issue : issues) {
+			if (issue.message == message) {
+				return true;
+			}
+		}
+		return false;
+	}
 
 	class WebTargetTest : public ::testing::Test {
 	protected:
@@ -121,8 +145,9 @@ TEST_F(WebTargetTest, ConfigureLeavesTheCompilerToTheToolchain) {
 	EXPECT_EQ(context.entrySource, "PlayerMain.cpp");
 	ASSERT_EQ(context.defines.size(), 1u);
 	EXPECT_EQ(context.defines[0], "SLT_PLAYER");
-	ASSERT_EQ(context.configureDefinitions.size(), 1u);
+	ASSERT_EQ(context.configureDefinitions.size(), 2u);
 	EXPECT_EQ(context.configureDefinitions[0], "SHALLTEAR_WEB_TOOLS=" + tools.generic_string());
+	EXPECT_EQ(context.configureDefinitions[1], "SHALLTEAR_WEB_MAXIMUM_MEMORY=2048");
 
 	const str launch = target->GetLaunchCommand(context);
 	EXPECT_NE(launch.find("web_run.py"), str::npos) << launch;
@@ -135,15 +160,74 @@ TEST_F(WebTargetTest, ConfigureLeavesTheCompilerToTheToolchain) {
 TEST(WebStepsTest, PageFillsItsMarks) {
 	str page;
 	str error;
-	ASSERT_TRUE(WebSteps::FillPage(PageTemplate, "Coins & <Gems>", "Coin Game#2", page, error)) << error;
+	ASSERT_TRUE(WebSteps::FillPage(PageTemplate, "Coins & <Gems>", "Coin Game#2", "", page, error)) << error;
 	EXPECT_EQ(page, "<title>Coins &amp; &lt;Gems&gt;</title>\n\n<canvas id=\"canvas\"></canvas>\n"
 					"<script src=\"ShalltearStart.js\" data-module=\"Coin%20Game%232.js\"></script>\n");
+	ASSERT_TRUE(WebSteps::FillPage(PageTemplate, "Game", "Game", "Desktop Mobile", page, error)) << error;
+	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"Game.js\" data-families=\"Desktop Mobile\"></script>"), str::npos)
+		<< page;
+}
+
+TEST_F(WebTargetTest, DefaultsAskForBothFamilies) {
+	const IBuildTarget* target = BuildTargetRegistry::Find(WebTarget::Id);
+	ASSERT_NE(target, nullptr);
+	const ResolvedProfile profile = WebProfile({});
+	EXPECT_TRUE(target->UsesTextureFamily(profile, TextureFamily::Desktop));
+	EXPECT_TRUE(target->UsesTextureFamily(profile, TextureFamily::Mobile));
+	Vector<TextureFamily> families{GetMemoryResource(MemTag::Editor)};
+	CookFamilies::Collect(target, &profile, families);
+	ASSERT_EQ(families.size(), 2u);
+	EXPECT_EQ(CookFamilies::PackageName(families[0], families.size()), "Content.Desktop.slpak");
+	EXPECT_EQ(CookFamilies::PackageName(families[1], families.size()), "Content.Mobile.slpak");
+
+	Vector<BuildSettingDesc> settings{GetMemoryResource(MemTag::Editor)};
+	target->DescribeSettings(settings);
+	ASSERT_EQ(settings.size(), 7u);
+	EXPECT_EQ(settings[0].key, "textureFamilies");
+	EXPECT_EQ(settings[0].defaultValue, "DesktopAndMobile");
+	EXPECT_EQ(settings[3].key, "maximumMemory");
+	EXPECT_EQ(settings[3].defaultValue, "2048");
+}
+
+TEST_F(WebTargetTest, OneFamilyWritesThePlainName) {
+	const IBuildTarget* target = BuildTargetRegistry::Find(WebTarget::Id);
+	ASSERT_NE(target, nullptr);
+	const ResolvedProfile profile = WebProfile({{"textureFamilies", "Mobile"}});
+	Vector<TextureFamily> families{GetMemoryResource(MemTag::Editor)};
+	CookFamilies::Collect(target, &profile, families);
+	ASSERT_EQ(families.size(), 1u);
+	EXPECT_EQ(families[0], TextureFamily::Mobile);
+	EXPECT_EQ(CookFamilies::PackageName(families[0], families.size()), "Content.slpak");
+	CookFamilies::Collect(BuildTargetRegistry::Find("Windows"), &profile, families);
+	ASSERT_EQ(families.size(), 1u);
+	EXPECT_EQ(families[0], TextureFamily::Desktop);
+}
+
+TEST_F(WebTargetTest, OutOfRangeMemoryLimitIsRefused) {
+	const IBuildTarget* target = BuildTargetRegistry::Find(WebTarget::Id);
+	ASSERT_NE(target, nullptr);
+	constexpr std::string_view Message = "Maximum Memory should be 256-4096 MiB.";
+	for (const auto& [value, refused] : {std::pair{"255", true}, std::pair{"256", false}, std::pair{"4096", false}, std::pair{"4097", true},
+										 std::pair{"2GB", true}}) {
+		Vector<BuildIssue> issues{GetMemoryResource(MemTag::Editor)};
+		target->Validate("", WebProfile({{"maximumMemory", value}}), issues);
+		EXPECT_EQ(HasIssue(issues, Message), refused) << value;
+	}
+	BuildContext context;
+	const ResolvedProfile profile = WebProfile({{"maximumMemory", "512"}});
+	context.profile = &profile;
+	target->ConfigurePipeline(context);
+	bool passed = false;
+	for (const str& definition : context.configureDefinitions) {
+		passed = passed || definition == "SHALLTEAR_WEB_MAXIMUM_MEMORY=512";
+	}
+	EXPECT_TRUE(passed);
 }
 
 TEST(WebStepsTest, MissingMarkIsNamed) {
 	str page;
 	str error;
-	EXPECT_FALSE(WebSteps::FillPage("<title>{{SHALLTEAR_TITLE}}</title>{{SHALLTEAR_HEAD}}", "Game", "Game", page, error));
+	EXPECT_FALSE(WebSteps::FillPage("<title>{{SHALLTEAR_TITLE}}</title>{{SHALLTEAR_HEAD}}", "Game", "Game", "", page, error));
 	EXPECT_EQ(error, "the page template has no {{SHALLTEAR_BOOT}} mark");
 	EXPECT_TRUE(page.empty());
 }

@@ -4,6 +4,7 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/ProjectOps.h"
 
+#include "CookFamilies.h"
 #include "Targets/WebTarget.h"
 
 #include <filesystem>
@@ -82,9 +83,16 @@ namespace Shalltear::WebSteps {
 			str productName;
 			u64 created = 0;
 			ProjectOps::ReadProjectFile(context.projectRoot, productName, created);
+			str families;
+			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
+				const std::string_view name = CookFamilies::NameOf(family);
+				if (fs::is_regular_file(fs::path(context.stagingDir + "/Data/" + CookFamilies::PackageName(family, 2)), ec)) {
+					families += (families.empty() ? "" : " ") + str(name);
+				}
+			}
 			str filled;
 			str error;
-			if (!FillPage(page, productName.empty() ? context.executableName : productName, context.executableName, filled, error)) {
+			if (!FillPage(page, productName.empty() ? context.executableName : productName, context.executableName, families, filled, error)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
@@ -103,9 +111,10 @@ namespace Shalltear::WebSteps {
 		BuildStepRegistry::Register("web-stage", BuildPhase::Stage, &StageStep, nullptr, WebTarget::Id);
 	}
 
-	bool FillPage(std::string_view page, std::string_view title, std::string_view moduleName, str& out, str& outError) {
+	bool FillPage(std::string_view page, std::string_view title, std::string_view moduleName, std::string_view families, str& out, str& outError) {
 		out = str(page);
-		const str boot = std::format("<script src=\"{}\" data-module=\"{}.js\"></script>", StartScript, EncodePath(moduleName));
+		const str familyList = families.empty() ? str() : std::format(" data-families=\"{}\"", EscapeText(families));
+		const str boot = std::format("<script src=\"{}\" data-module=\"{}.js\"{}></script>", StartScript, EncodePath(moduleName), familyList);
 		for (const auto& [mark, value] : {std::pair{TitleMark, EscapeText(title)}, std::pair{HeadMark, str()}, std::pair{BootMark, boot}}) {
 			if (!Replace(out, mark, value)) {
 				outError = std::format("the page template has no {} mark", mark);

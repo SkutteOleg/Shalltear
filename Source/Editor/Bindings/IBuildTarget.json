@@ -51,6 +51,17 @@
 			"doc": "Texture formats imported by the cook for this target (Desktop unless overridden)."
 		},
 		{
+			"id": "UsesTextureFamily",
+			"cpp": "self->UsesTextureFamily(*profile, family)",
+			"returns": "bool",
+			"params": [
+				{ "name": "profile", "type": "ResolvedProfile" },
+				{ "name": "family", "type": "TextureFamily" }
+			],
+			"csharp": { "member": "UsesTextureFamily", "kind": "method" },
+			"doc": "Whether the cook writes a package for this family (1 per family asked for, only GetTextureFamily's unless overridden)."
+		},
+		{
 			"id": "GetShaderTarget",
 			"cpp": "self->GetShaderTarget()",
 			"returns": "ShaderTarget",

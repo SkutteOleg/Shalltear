@@ -264,6 +264,9 @@ function(_shalltear_add_player_impl MODULE_NAME)
 	elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
 		# called by name from page's boot script
 		target_link_options(${playerTarget} PRIVATE -sMODULARIZE -sEXPORT_NAME=ShalltearModule)
+		if(SHALLTEAR_WEB_MAXIMUM_MEMORY)
+			target_link_options(${playerTarget} PRIVATE "-sMAXIMUM_MEMORY=${SHALLTEAR_WEB_MAXIMUM_MEMORY}MB")
+		endif()
 	endif()
 
 	# whole archive around the game lib only

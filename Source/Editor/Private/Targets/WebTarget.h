@@ -11,12 +11,15 @@ namespace Shalltear {
 	public:
 		static constexpr std::string_view Id = "Web";
 		static constexpr std::string_view Triple = "wasm32-unknown-emscripten";
+		static constexpr i32 MIN_MEMORY_LIMIT = 256;
+		static constexpr i32 MAX_MEMORY_LIMIT = 4096;
 
 		std::string_view GetId() const override { return Id; }
 		std::string_view GetDisplayName() const override { return "Web"; }
 
 		bool IsAvailable(str& outReason) const override;
 		ShaderTarget GetShaderTarget() const override { return ShaderTarget::WGSL; }
+		bool UsesTextureFamily(const ResolvedProfile& profile, TextureFamily family) const override;
 		void DescribeSettings(Vector<BuildSettingDesc>& out) const override;
 		void Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override;
 		void ConfigurePipeline(BuildContext& context) const override;

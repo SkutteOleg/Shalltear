@@ -26,6 +26,16 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void BuildTargetAsksForTextureFamilies() {
+		using BuildTargetProxy target = new();
+		using ResolvedProfile profile = new();
+		Check.True(target.Base.UsesTextureFamily(profile, TextureFamily.Desktop), "desktop not asked for by default");
+		Check.True(!target.Base.UsesTextureFamily(profile, TextureFamily.Mobile), "mobile asked for by default");
+		target.SetUsesTextureFamily(static (asked, family) => true);
+		Check.True(target.Base.UsesTextureFamily(profile, TextureFamily.Mobile), "handler not asked");
+	}
+
+	[ConformanceTest]
 	internal static void RegistersAPanel() {
 		TypeInfo? type = EditorPanelProxy.Register(
 			"Conformance.ProbePanel",

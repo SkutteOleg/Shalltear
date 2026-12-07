@@ -34,6 +34,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			::Shalltear::TextureFamily GetTextureFamily() const override {
 				return getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();
 			}
+			std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)> usesTextureFamily;
+			bool UsesTextureFamily(const Shalltear::ResolvedProfile & a0, ::Shalltear::TextureFamily a1) const override {
+				return usesTextureFamily ? usesTextureFamily(a0, a1) : ::Shalltear::IBuildTarget::UsesTextureFamily(a0, a1);
+			}
 			std::function<::Shalltear::ShaderTarget()> getShaderTarget;
 			::Shalltear::ShaderTarget GetShaderTarget() const override {
 				return getShaderTarget ? getShaderTarget() : ::Shalltear::IBuildTarget::GetShaderTarget();
@@ -166,6 +170,28 @@ namespace Shalltear::CSharpImpl::Generated {
 					};
 				}
 				self->getTextureFamily = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t BuildTargetProxySetUsesTextureFamily(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				BuildTargetProxy* const self = reinterpret_cast<BuildTargetProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold](const auto& a0, const auto& a1) -> Slots::ResultOf<std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)>> {
+						uint64_t callArguments[2]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::ResolvedProfile>(a0);
+						callArguments[1] = static_cast<uint64_t>((static_cast<uint8_t>(a1)));
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool(const Shalltear::ResolvedProfile &, ::Shalltear::TextureFamily)>>>(callResults[0] != 0);
+					};
+				}
+				self->usesTextureFamily = handler;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -328,6 +354,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildTargetProxySetIsAvailable = &BuildTargetProxySetIsAvailable;
 		table.buildTargetProxySetRequiresMonotonicBuildNumber = &BuildTargetProxySetRequiresMonotonicBuildNumber;
 		table.buildTargetProxySetGetTextureFamily = &BuildTargetProxySetGetTextureFamily;
+		table.buildTargetProxySetUsesTextureFamily = &BuildTargetProxySetUsesTextureFamily;
 		table.buildTargetProxySetGetShaderTarget = &BuildTargetProxySetGetShaderTarget;
 		table.buildTargetProxySetDescribeSettings = &BuildTargetProxySetDescribeSettings;
 		table.buildTargetProxySetValidate = &BuildTargetProxySetValidate;

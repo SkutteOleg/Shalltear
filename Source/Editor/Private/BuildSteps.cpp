@@ -17,6 +17,7 @@
 #include "Shalltear/Editor/SettingsOps.h"
 
 #include "BuildIcon.h"
+#include "CookFamilies.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
 #include "Targets/WebTarget.h"
@@ -563,7 +564,6 @@ namespace Shalltear {
 			CookOps::PakWriteDesc desc;
 			desc.shipDebugNames = !ResolvedBool(context, "stripDebugNames");
 			desc.compression = ResolveCompression(ResolvedString(context, "compressionMethod"));
-			desc.textureFamily = context.target ? context.target->GetTextureFamily() : TextureFamily::Desktop;
 			desc.shaderTarget = context.target ? context.target->GetShaderTarget() : ShaderTarget::Spirv;
 
 			if (context.bootManifest.empty()) {
@@ -579,32 +579,20 @@ namespace Shalltear {
 			if (!context.windowIconDocument.empty()) {
 				desc.documents.push_back({PakDocumentKind::Icon, context.windowIconDocument});
 			}
-			Vector<u8> package{GetMemoryResource(MemTag::Editor)};
-			CookOps::CookReport report;
-			if (!CookOps::CookPackage(closure, desc, package, error, &report)) {
-				context.AddIssue(BuildIssueSeverity::Error, "", "the cook failed: " + error);
+			Vector<TextureFamily> families{GetMemoryResource(MemTag::Editor)};
+			CookFamilies::Collect(context.target, context.profile, families);
+			if (families.empty()) {
+				context.AddIssue(BuildIssueSeverity::Error, "", "the target asks for no texture family (nothing to cook)");
 				return BuildStepStatus::Failed;
 			}
-
-			str destination = context.stagingDir + "/Data";
+			const str destination = context.stagingDir + "/Data";
 			ClearStagedSubtree(destination);
+			Vector<CookFamilies::Package> packages{GetMemoryResource(MemTag::Editor)};
+			if (!CookFamilies::Write(closure, desc, families, destination, packages, error)) {
+				context.AddIssue(BuildIssueSeverity::Error, "", error);
+				return BuildStepStatus::Failed;
+			}
 			std::error_code ec;
-			fs::create_directories(fs::path{destination}, ec);
-
-			Buffer bytes(package.size(), MemTag::Editor);
-			std::memcpy(bytes.data, package.data(), package.size());
-			str packagePath = destination + "/Content.slpak";
-			if (!FileSystem::WriteFile(Path(packagePath), bytes)) {
-				context.AddIssue(BuildIssueSeverity::Error, "", "couldn't write '" + packagePath + "'");
-				return BuildStepStatus::Failed;
-			}
-
-			if (!AssetDatabase::ValidatePackage(Path(packagePath), {closure.assets.data(), closure.assets.size()},
-												error)) {
-				context.AddIssue(BuildIssueSeverity::Error, "",
-								 "the cook produced a package this build cannot read: " + error);
-				return BuildStepStatus::Failed;
-			}
 
 			ClearStagedSubtree(context.stagingDir + "/EngineAssets");
 			for (std::string_view contentRoot : ProjectLayout::GetContentRoots()) {
@@ -617,30 +605,36 @@ namespace Shalltear {
 				std::filesystem::remove(fs::path{context.stagingDir + "/" + settingsName}, ec);
 			}
 
-			report.profileName = context.profile ? context.profile->name : str();
-			report.packagePath = packagePath;
-			report.candidateCount = candidates;
-			str reportPath = BuildPipeline::GetCookReportPath(context.projectRoot, report.profileName);
-			fs::create_directories(fs::path{reportPath}.parent_path(), ec);
-			str reportJSON = CookOps::WriteReportJSON(report);
-			Buffer reportBytes(reportJSON.size(), MemTag::Editor);
-			std::memcpy(reportBytes.data, reportJSON.data(), reportJSON.size());
-			if (!FileSystem::WriteFile(Path(reportPath), reportBytes)) {
-				context.AddIssue(BuildIssueSeverity::Warning, "",
-								 "the package was written but its build report was not: '" + reportPath + "'");
-			}
+			for (CookFamilies::Package& package : packages) {
+				CookOps::CookReport& report = package.report;
+				report.profileName = context.profile ? context.profile->name : str();
+				report.packagePath = package.path;
+				report.candidateCount = candidates;
+				// 1st package's report at plain profile path (read by Build Report panel)
+				const str reportName = &package == &packages.front() ? report.profileName
+																	 : report.profileName + "." + str(CookFamilies::NameOf(package.family));
+				str reportPath = BuildPipeline::GetCookReportPath(context.projectRoot, reportName);
+				fs::create_directories(fs::path{reportPath}.parent_path(), ec);
+				str reportJSON = CookOps::WriteReportJSON(report);
+				Buffer reportBytes(reportJSON.size(), MemTag::Editor);
+				std::memcpy(reportBytes.data, reportJSON.data(), reportJSON.size());
+				if (!FileSystem::WriteFile(Path(reportPath), reportBytes)) {
+					context.AddIssue(BuildIssueSeverity::Warning, "",
+									 "the package was written but its build report was not: '" + reportPath + "'");
+				}
 
-			if (desc.textureFamily != TextureFamily::Desktop) {
-				context.Log(std::format("imported {} texture(s) for mobile in {:.1f} s (cache hits included)", report.familyAssets,
-										static_cast<f64>(report.familyMicros) / 1.0e6));
+				if (package.family != TextureFamily::Desktop) {
+					context.Log(std::format("imported {} texture(s) for mobile in {:.1f} s (cache hits included)", report.familyAssets,
+											static_cast<f64>(report.familyMicros) / 1.0e6));
+				}
+				if (desc.shaderTarget != ShaderTarget::Spirv) {
+					context.Log(std::format("imported {} asset(s) for WGSL in {:.1f} s (cache hits included)", report.targetAssets,
+											static_cast<f64>(report.targetMicros) / 1.0e6));
+				}
+				context.Log(std::format("cooked {} asset(s) of {} into Data/{} ({} byte(s), {} not reached)", closure.assets.size(), candidates,
+										CookFamilies::PackageName(package.family, packages.size()), package.bytes,
+										candidates > closure.assets.size() ? candidates - closure.assets.size() : 0));
 			}
-			if (desc.shaderTarget != ShaderTarget::Spirv) {
-				context.Log(std::format("imported {} asset(s) for WGSL in {:.1f} s (cache hits included)", report.targetAssets,
-										static_cast<f64>(report.targetMicros) / 1.0e6));
-			}
-			context.Log(std::format("cooked {} asset(s) of {} into Data/Content.slpak ({} byte(s), {} not reached)",
-									closure.assets.size(), candidates, package.size(),
-									candidates > closure.assets.size() ? candidates - closure.assets.size() : 0));
 			return BuildStepStatus::Succeeded;
 		}
 

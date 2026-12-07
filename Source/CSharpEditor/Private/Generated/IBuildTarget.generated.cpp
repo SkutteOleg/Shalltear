@@ -59,6 +59,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t IBuildTargetUsesTextureFamily(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::IBuildTarget* const self = reinterpret_cast<::Shalltear::IBuildTarget*>(static_cast<uintptr_t>(arguments[0]));
+				::Shalltear::ResolvedProfile* const profile = reinterpret_cast<::Shalltear::ResolvedProfile*>(static_cast<uintptr_t>(arguments[1]));
+				const ::Shalltear::TextureFamily family = static_cast<::Shalltear::TextureFamily>(static_cast<uint8_t>(arguments[2]));
+				results[0] = (self->UsesTextureFamily(*profile, family)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t IBuildTargetGetShaderTarget(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::IBuildTarget* const self = reinterpret_cast<::Shalltear::IBuildTarget*>(static_cast<uintptr_t>(arguments[0]));
@@ -129,6 +140,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.iBuildTargetIsAvailable = &IBuildTargetIsAvailable;
 		table.iBuildTargetRequiresMonotonicBuildNumber = &IBuildTargetRequiresMonotonicBuildNumber;
 		table.iBuildTargetGetTextureFamily = &IBuildTargetGetTextureFamily;
+		table.iBuildTargetUsesTextureFamily = &IBuildTargetUsesTextureFamily;
 		table.iBuildTargetGetShaderTarget = &IBuildTargetGetShaderTarget;
 		table.iBuildTargetDescribeSettings = &IBuildTargetDescribeSettings;
 		table.iBuildTargetValidate = &IBuildTargetValidate;

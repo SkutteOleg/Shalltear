@@ -57,6 +57,8 @@ namespace Shalltear {
 
 		virtual TextureFamily GetTextureFamily() const { return TextureFamily::Desktop; }
 
+		virtual bool UsesTextureFamily(const ResolvedProfile&, TextureFamily family) const { return family == GetTextureFamily(); }
+
 		virtual ShaderTarget GetShaderTarget() const { return ShaderTarget::Spirv; }
 
 		virtual void DescribeSettings(Vector<BuildSettingDesc>& out) const = 0;

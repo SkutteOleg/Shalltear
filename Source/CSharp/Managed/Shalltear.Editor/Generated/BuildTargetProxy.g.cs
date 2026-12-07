@@ -130,6 +130,26 @@ public unsafe partial class BuildTargetProxy {
 		};
 	}
 
+	public void SetUsesTextureFamily(Func<ResolvedProfile, TextureFamily, bool>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BuildTargetProxy.SetUsesTextureFamily");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetUsesTextureFamilyHandlerCallback(handler));
+		int status = EditorBindings.table.buildTargetProxySetUsesTextureFamily(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "BuildTargetProxy.SetUsesTextureFamily");
+		}
+	}
+
+	static SlotCallback SetUsesTextureFamilyHandlerCallback(Func<ResolvedProfile, TextureFamily, bool> handler) {
+		return (slots, results) => {
+			results[0] = handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new ResolvedProfile(pointer, owned), null)!, (TextureFamily)(byte)slots[1]) ? 1UL : 0UL;
+		};
+	}
+
 	public void SetGetShaderTarget(Func<ShaderTarget>? handler) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("BuildTargetProxy.SetGetShaderTarget");
