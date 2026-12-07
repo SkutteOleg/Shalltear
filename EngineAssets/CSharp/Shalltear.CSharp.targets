@@ -1,12 +1,5 @@
 <Project>
-	<UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.ManagedToNativeGenerator"
-			   AssemblyFile="$(ShalltearWebAssemblySdkDir)/tasks/net10.0/WasmAppBuilder.dll"
-			   Condition="'$(ShalltearWebPlayer)' == 'true' and Exists('$(ShalltearWebAssemblySdkDir)/tasks/net10.0/WasmAppBuilder.dll')" />
-
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
-		<PublishAot>true</PublishAot>
-		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' != 'true'">Shared</NativeLib>
-		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' == 'true'">Static</NativeLib>
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<SelfContained>true</SelfContained>
 		<DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
 		<InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
@@ -19,15 +12,42 @@
 		<WarningsAsErrors>$(WarningsAsErrors);IL2104;IL3053</WarningsAsErrors>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
+		<PublishAot>true</PublishAot>
+		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' != 'true'">Shared</NativeLib>
+		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' == 'true'">Static</NativeLib>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
+		<PublishTrimmed>true</PublishTrimmed>
+		<NativeLib>Static</NativeLib>
+		<DisableUnsupportedError>true</DisableUnsupportedError>
+		<InvariantTimezone>true</InvariantTimezone>
+		<WasmEnableThreads>true</WasmEnableThreads>
+		<WasmEnableExceptionHandling>true</WasmEnableExceptionHandling>
+		<IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+		<OptimizationPreference Condition="'$(Configuration)' == 'Release'">Speed</OptimizationPreference>
+		<IlcPgoOptimize>false</IlcPgoOptimize>
+		<MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+		<EmscriptenSdkToolsPath Condition="'$(EmscriptenSdkToolsPath)' == ''">$(ShalltearNativeDir)</EmscriptenSdkToolsPath>
+		<RestoreAdditionalProjectFallbackFolders Condition="Exists('$(ShalltearWebPackagesRoot)')">$(RestoreAdditionalProjectFallbackFolders);$(ShalltearWebPackagesRoot)</RestoreAdditionalProjectFallbackFolders>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
+		<PackageReference Include="Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+		<PackageReference Include="runtime.$(ShalltearWebHostRid).Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+		<PackageReference Include="runtime.browser-wasm.Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<RuntimeHostConfigurationOption Include="Shalltear.LogOrigins" Value="false" Trim="true" />
 	</ItemGroup>
 
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(Configuration)' == 'Release'">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(Configuration)' == 'Release'">
 		<StackTraceSupport>false</StackTraceSupport>
 		<IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
 	</PropertyGroup>
-	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(Configuration)' == 'Release'">
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(Configuration)' == 'Release'">
 		<RuntimeHostConfigurationOption Include="Shalltear.ThreadChecks" Value="false" Trim="true" />
 	</ItemGroup>
 
@@ -71,7 +91,7 @@
 	</PropertyGroup>
 
 	<Target Name="ShalltearRenameScripts" BeforeTargets="WriteIlcRspFileForCompilation"
-			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(ShalltearRenameScripts)' == 'true'">
+			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearRenameScripts)' == 'true'">
 		<Error Condition="!Exists('$(ShalltearRenamerPath)')" Text="Shalltear.Renamer.dll was not found at '$(ShalltearRenamerPath)'. Set ShalltearRenamerPath (or ShalltearRenameScripts=false)" />
 		<ItemGroup>
 			<_ShalltearRenameInput Include="@(IlcCompileInput)" />
@@ -95,7 +115,7 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="ShalltearSummarizePackageWarnings" BeforeTargets="WriteIlcRspFileForCompilation" Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
+	<Target Name="ShalltearSummarizePackageWarnings" BeforeTargets="WriteIlcRspFileForCompilation" Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<ItemGroup>
 			<_ShalltearPackageAssembly Include="@(ManagedAssemblyToLink)" Condition="'%(ManagedAssemblyToLink.NuGetPackageId)' != '' and !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('Microsoft.NETCore.App')) and !$([System.String]::Copy('%(ManagedAssemblyToLink.NuGetPackageId)').StartsWith('runtime.'))" />
 			<ManagedAssemblyToLink Remove="@(_ShalltearPackageAssembly)" />
@@ -196,170 +216,63 @@
 		<ShalltearRefactorPath Condition="'$(ShalltearRefactorPath)' == ''">$(ShalltearManagedDir)Refactor/Shalltear.Refactor.dll</ShalltearRefactorPath>
 	</PropertyGroup>
 
-	<Target Name="ShalltearPublishWebMono" AfterTargets="Build"
+	<Target Name="ShalltearPublishWebNativeAOT"
+			DependsOnTargets="Build;_ComputeResolvedCopyLocalPublishAssets;_ComputeAssembliesToCompileToNative;InitializeTheListOfLlvmObjects"
 			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
-		<Error Condition="!Exists('$(ShalltearWebMonoPackDir)/runtimes/browser-wasm/native/libmonosgen-2.0.a')"
-			   Text="WebAssembly Mono runtime pack was not found at '$(ShalltearWebMonoPackDir)'. Run python Scripts/fetch_prebuilt.py --web" />
-		<Error Condition="!Exists('$(ShalltearWebAssemblySdkDir)/tasks/net10.0/WasmAppBuilder.dll')"
-			   Text="WebAssembly SDK pack was not found at '$(ShalltearWebAssemblySdkDir)'. Run python Scripts/fetch_prebuilt.py --web" />
-		<Error Condition="!Exists('$(ShalltearILLinkPath)')"
-			   Text="ILLink was not found at '$(ShalltearILLinkPath)'. Run python Scripts/fetch_prebuilt.py --dotnet-packs" />
-		<Error Condition="!Exists('$(ShalltearNativeDir)WebMonoTables.c') or !Exists('$(ShalltearNativeDir)WebMonoBootstrap.cpp')"
-			   Text="WebAssembly runtime bridge sources were not found in '$(ShalltearNativeDir)'" />
-		<Error Condition="!Exists('$(ShalltearRefactorPath)')"
-			   Text="Shalltear.Refactor.dll was not found at '$(ShalltearRefactorPath)'" />
+		<Error Condition="!Exists('$(ShalltearNativeDir)WebNativeAOTShim.cpp')"
+			   Text="WebAssembly runtime shim was not found in '$(ShalltearNativeDir)'" />
+		<Error Condition="!Exists('$(RuntimePackagePath)/THIRD-PARTY-NOTICES.TXT')"
+			   Text="THIRD-PARTY-NOTICES.TXT was not found in '$(RuntimePackagePath)'" />
 
 		<PropertyGroup>
-			<_ShalltearDotNetHost Condition="'$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</_ShalltearDotNetHost>
-			<_ShalltearDotNetHost Condition="'$(_ShalltearDotNetHost)' == ''">dotnet</_ShalltearDotNetHost>
-			<_ShalltearWebMonoNative>$([System.IO.Path]::GetFullPath('$(ShalltearWebMonoPackDir)/runtimes/browser-wasm/native').Replace('\', '/'))</_ShalltearWebMonoNative>
-			<_ShalltearWebMonoBcl>$([System.IO.Path]::GetFullPath('$(ShalltearWebMonoPackDir)/runtimes/browser-wasm/lib/$(ShalltearTargetFramework)').Replace('\', '/'))</_ShalltearWebMonoBcl>
-			<_ShalltearWebInputDir>$([System.IO.Path]::GetFullPath('$(OutputPath)').Replace('\', '/'))</_ShalltearWebInputDir>
-			<_ShalltearWebPublishDir>$([System.IO.Path]::GetFullPath('$(PublishDir)').Replace('\', '/'))</_ShalltearWebPublishDir>
-			<_ShalltearWebNativeDir>$(_ShalltearWebPublishDir)native/</_ShalltearWebNativeDir>
-			<_ShalltearWebAotDir>$(_ShalltearWebNativeDir)aot/</_ShalltearWebAotDir>
+			<_ShalltearWebSdkDir>$([System.IO.Path]::GetFullPath('$(IlcSdkPath)').Replace('\', '/').TrimEnd('/'))</_ShalltearWebSdkDir>
 			<_ShalltearWebNativeSrcDir>$([System.IO.Path]::GetFullPath('$(ShalltearNativeDir)').Replace('\', '/'))</_ShalltearWebNativeSrcDir>
-			<_ShalltearWebRsp>$(BaseIntermediateOutputPath)web-illink.rsp</_ShalltearWebRsp>
+			<_ShalltearWebAotOpt Condition="'$(ShalltearWebAotOpt)' == ''">-O3</_ShalltearWebAotOpt>
 		</PropertyGroup>
 
-		<RemoveDir Directories="$(PublishDir);$(BaseIntermediateOutputPath)web-input/" />
-		<MakeDir Directories="$(PublishDir);$(_ShalltearWebNativeDir);$(PublishDir)notices/" />
-
-		<ItemGroup Condition="'$(ShalltearRenameScripts)' == 'true'">
-			<_ShalltearWebAllBinDll Include="$(OutputPath)*.dll" Exclude="$(OutputPath)GameScripts.dll" />
-			<_ShalltearWebRenameRef Include="@(_ShalltearWebAllBinDll)" />
-			<_ShalltearWebRenameRef Include="$(_ShalltearWebMonoNative)/*.dll" />
-			<_ShalltearWebRenameRef Include="$(_ShalltearWebMonoBcl)/*.dll" />
-		</ItemGroup>
-		<Error Condition="'$(ShalltearRenameScripts)' == 'true' and !Exists('$(ShalltearRenamerPath)')"
-			   Text="Shalltear.Renamer.dll was not found at '$(ShalltearRenamerPath)'. Set ShalltearRenamerPath (or ShalltearRenameScripts=false)" />
-		<RemoveDir Condition="'$(ShalltearRenameScripts)' == 'true'" Directories="$(ShalltearRenameRoot)" />
-		<MakeDir Condition="'$(ShalltearRenameScripts)' == 'true'" Directories="$(ShalltearRenameRoot);$(BaseIntermediateOutputPath)web-input/" />
-		<WriteLinesToFile Condition="'$(ShalltearRenameScripts)' == 'true'" File="$(ShalltearRenameRoot)references.txt" Lines="@(_ShalltearWebRenameRef)" Overwrite="true" />
-		<Exec Condition="'$(ShalltearRenameScripts)' == 'true'"
-			  Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearRenamerPath)&quot; --out &quot;$(ShalltearRenameRoot)assemblies&quot; --map &quot;$(ShalltearRenameRoot)GameScripts.map&quot; --report &quot;$(ShalltearRenameRoot)report.txt&quot; --refs-file &quot;$(ShalltearRenameRoot)references.txt&quot; --replaced &quot;$(ShalltearRenameRoot)replaced.txt&quot; --copies &quot;$(ShalltearRenameRoot)copies.txt&quot; @(ShalltearRenameAssembly->'--rename &quot;%(Identity)&quot;', ' ') &quot;$(OutputPath)GameScripts.dll&quot;"
-			  StandardOutputImportance="low" />
-		<ReadLinesFromFile Condition="'$(ShalltearRenameScripts)' == 'true'" File="$(ShalltearRenameRoot)replaced.txt">
-			<Output TaskParameter="Lines" ItemName="_ShalltearWebRenameReplaced" />
-		</ReadLinesFromFile>
-		<ReadLinesFromFile Condition="'$(ShalltearRenameScripts)' == 'true'" File="$(ShalltearRenameRoot)copies.txt">
-			<Output TaskParameter="Lines" ItemName="_ShalltearWebRenameCopies" />
-		</ReadLinesFromFile>
-		<ItemGroup Condition="'$(ShalltearRenameScripts)' == 'true'">
-			<_ShalltearWebUnchangedBin Include="@(_ShalltearWebAllBinDll)" Exclude="@(_ShalltearWebRenameReplaced)" />
-			<_ShalltearWebRenamedOut Include="$(ShalltearRenameRoot)assemblies/*.dll" />
-		</ItemGroup>
-		<Copy Condition="'$(ShalltearRenameScripts)' == 'true'" SourceFiles="@(_ShalltearWebUnchangedBin)" DestinationFolder="$(BaseIntermediateOutputPath)web-input/" />
-		<Copy Condition="'$(ShalltearRenameScripts)' == 'true'" SourceFiles="@(_ShalltearWebRenamedOut)" DestinationFolder="$(BaseIntermediateOutputPath)web-input/" />
-		<PropertyGroup Condition="'$(ShalltearRenameScripts)' == 'true'">
-			<_ShalltearWebInputDir>$([System.IO.Path]::GetFullPath('$(BaseIntermediateOutputPath)web-input/').Replace('\', '/'))</_ShalltearWebInputDir>
-		</PropertyGroup>
-
-		<ItemGroup Condition="'$(ShalltearRenameScripts)' == 'true'">
-			<_ShalltearWebRootDll Include="$(_ShalltearWebInputDir)GameScripts.dll" />
-			<_ShalltearWebRootDll Include="@(_ShalltearWebRenameCopies->'$(_ShalltearWebInputDir)%(Filename)%(Extension)')" />
-		</ItemGroup>
-		<ItemGroup Condition="'$(ShalltearRenameScripts)' != 'true'">
-			<_ShalltearWebRootDll Include="$(_ShalltearWebInputDir)GameScripts.dll" />
-			<_ShalltearWebRootDll Include="@(ShalltearRenameAssembly->'$(_ShalltearWebInputDir)%(Identity).dll')" Condition="Exists('$(_ShalltearWebInputDir)%(Identity).dll')" />
-		</ItemGroup>
+		<RemoveDir Directories="$(PublishDir)" />
+		<MakeDir Directories="$(PublishDir);$(PublishDir)notices/" />
+		<Copy SourceFiles="$(RuntimePackagePath)/THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
+		<Copy Condition="Exists('$(RuntimePackagePath)/LICENSE.TXT')" SourceFiles="$(RuntimePackagePath)/LICENSE.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
 
 		<ItemGroup>
-			<_ShalltearWebIllinkLine Include="-d &quot;$(_ShalltearWebMonoNative)&quot;" />
-			<_ShalltearWebIllinkLine Include="-d &quot;$(_ShalltearWebMonoBcl)&quot;" />
-			<_ShalltearWebIllinkLine Include="-d &quot;$(_ShalltearWebInputDir)&quot;" />
-			<_ShalltearWebIllinkLine Include="--trim-mode link" />
-			<_ShalltearWebIllinkLine Include="--action copyused" />
-			<_ShalltearWebIllinkLine Include="@(_ShalltearWebRootDll->'--action copy &quot;%(Filename)&quot;')" />
-			<_ShalltearWebIllinkLine Include="@(_ShalltearWebRootDll->'-a &quot;%(FullPath)&quot; all')" />
-			<_ShalltearWebIllinkLine Include="--feature System.Globalization.Invariant true" Condition="'$(InvariantGlobalization)' != 'false'" />
-			<_ShalltearWebIllinkLine Include="--feature System.Diagnostics.Debugger.IsSupported false" />
-			<_ShalltearWebIllinkLine Include="--feature System.Diagnostics.Tracing.EventSource.IsSupported false" />
-			<_ShalltearWebIllinkLine Include="--feature System.Resources.UseSystemResourceKeys true" />
-			<_ShalltearWebIllinkLine Include="--feature System.StartupHookProvider.IsSupported false" />
-			<_ShalltearWebIllinkLine Include="--feature System.Runtime.InteropServices.EnableConsumingManagedCodeFromNativeHosting false" />
-			<_ShalltearWebIllinkLine Include="--feature System.Runtime.InteropServices.BuiltInComInterop.IsSupported false" />
-			<_ShalltearWebIllinkLine Include="--feature System.Runtime.InteropServices.EnableCppCLIHostActivation false" />
-			<_ShalltearWebIllinkLine Include="--feature Shalltear.LogOrigins false" />
-			<_ShalltearWebIllinkLine Include="--feature Shalltear.ThreadChecks false" Condition="'$(Configuration)' == 'Release'" />
-			<_ShalltearWebIllinkLine Include="--feature System.Diagnostics.StackTrace.IsSupported false" Condition="'$(Configuration)' == 'Release'" />
-			<_ShalltearWebIllinkLine Include="--nowarn IL2121" />
-			<_ShalltearWebIllinkLine Include="--deterministic" />
-			<_ShalltearWebIllinkLine Include="-out &quot;$(_ShalltearWebPublishDir)&quot;" />
+			<_ShalltearWebBitcode Include="@(_IlcProducedFiles)" Condition="'%(Extension)' == '.bc'" />
+			<_ShalltearWebProducedObj Include="@(_IlcProducedFiles)" Condition="'%(Extension)' == '.o'" />
 		</ItemGroup>
-		<WriteLinesToFile File="$(_ShalltearWebRsp)" Lines="@(_ShalltearWebIllinkLine)" Overwrite="true" />
-		<Exec Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearILLinkPath)&quot; &quot;@$(_ShalltearWebRsp)&quot;"
-			  StandardOutputImportance="low" />
-
-		<Error Condition="'$(ShalltearWebAot)' == 'true' and !Exists('$(ShalltearRenamerPath)')"
-			   Text="Shalltear.Renamer.dll was not found at '$(ShalltearRenamerPath)'. Set ShalltearRenamerPath" />
-		<Exec Condition="'$(ShalltearWebAot)' == 'true'"
-			  Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearRenamerPath)&quot; --normalize-wasm-callconv &quot;$(_ShalltearWebPublishDir)&quot;"
-			  StandardOutputImportance="low" />
-
-		<ItemGroup>
-			<_ShalltearWebPublishedDll Include="$(PublishDir)*.dll" />
-			<_ShalltearWebPInvokeModule Include="libSystem.Native" />
-			<_ShalltearWebPInvokeModule Include="libSystem.IO.Compression.Native" />
-		</ItemGroup>
-		<ManagedToNativeGenerator
-			Assemblies="@(_ShalltearWebPublishedDll)"
-			PInvokeModules="@(_ShalltearWebPInvokeModule)"
-			PInvokeOutputPath="$(_ShalltearWebNativeDir)pinvoke-table.h"
-			InterpToNativeOutputPath="$(_ShalltearWebNativeDir)wasm_m2n_invoke.g.h"
-			CacheFilePath="$(BaseIntermediateOutputPath)web-m2n-cache.txt" />
-
-		<Exec Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearRefactorPath)&quot; --emit-wasm-m2n --dll-dir &quot;$(_ShalltearWebPublishDir)&quot; --existing &quot;$(_ShalltearWebNativeDir)wasm_m2n_invoke.g.h&quot; --out &quot;$(_ShalltearWebNativeDir)wasm_m2n_extra.g.h&quot; --manifest &quot;$(_ShalltearWebPublishDir)managed-manifest.json&quot;"
-			  StandardOutputImportance="low" />
-
-		<Error Condition="'$(ShalltearWebAot)' == 'true' and !Exists('$(ShalltearWebAotCross)')"
-			   Text="WebAssembly AOT cross-compiler was not found at '$(ShalltearWebAotCross)'. Run python Scripts/fetch_prebuilt.py --web" />
-		<Exec Condition="'$(ShalltearWebAot)' == 'true'"
-			  Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearRefactorPath)&quot; --aot-web-mono --compiler &quot;$(ShalltearWebAotCross)&quot; --dll-dir &quot;$(_ShalltearWebPublishDir)&quot; --out-dir &quot;$(_ShalltearWebAotDir)&quot; --table-out &quot;$(_ShalltearWebAotDir)web_aot_modules.g.c&quot; --cmake-out &quot;$(_ShalltearWebAotDir)aot-bitcode.cmake&quot; --threads"
-			  StandardOutputImportance="low" />
-		<Exec Condition="'$(ShalltearWebAot)' == 'true'"
-			  Command="&quot;$(_ShalltearDotNetHost)&quot; &quot;$(ShalltearRenamerPath)&quot; --strip-wasm-il &quot;$(_ShalltearWebPublishDir)&quot; &quot;$(_ShalltearWebAotDir)&quot;"
-			  StandardOutputImportance="low" />
-
-		<Error Condition="!Exists('$(ShalltearWebMonoPackDir)/THIRD-PARTY-NOTICES.TXT')"
-			   Text="THIRD-PARTY-NOTICES.TXT was not found in '$(ShalltearWebMonoPackDir)'" />
-		<Copy SourceFiles="$(ShalltearWebMonoPackDir)/LICENSE.TXT;$(ShalltearWebMonoPackDir)/THIRD-PARTY-NOTICES.TXT"
-			  DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
 
 		<ItemGroup>
 			<_ShalltearWebCMakeLine Include="# GENERATED by Shalltear.CSharp.targets. Do not edit manually." />
-			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_AOT OFF)" Condition="'$(ShalltearWebAot)' != 'true'" />
-			<_ShalltearWebCMakeLine Include="include(&quot;$(_ShalltearWebAotDir)aot-bitcode.cmake&quot;)" Condition="'$(ShalltearWebAot)' == 'true'" />
-			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_MONO_INCLUDE_DIRS" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebNativeDir)&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/include/mono-2.0&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/include/wasm&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/src&quot;" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_AOT_OPT &quot;$(_ShalltearWebAotOpt)&quot;)" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES" />
+			<_ShalltearWebCMakeLine Include="@(_ShalltearWebBitcode->'	&quot;%(FullPath)&quot;')" />
 			<_ShalltearWebCMakeLine Include=")" />
-			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_MONO_GENERATED_HEADERS" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebNativeDir)pinvoke-table.h&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebNativeDir)wasm_m2n_invoke.g.h&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebNativeDir)wasm_m2n_extra.g.h&quot;" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_OBJS" />
+			<_ShalltearWebCMakeLine Include="@(_ShalltearWebProducedObj->'	&quot;%(FullPath)&quot;')" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libbootstrapperdll.o&quot;" />
 			<_ShalltearWebCMakeLine Include=")" />
-			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_MONO_C_SOURCES &quot;$(_ShalltearWebNativeSrcDir)WebMonoTables.c&quot;)" />
-			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_MONO_CXX_SOURCES &quot;$(_ShalltearWebNativeSrcDir)WebMonoBootstrap.cpp&quot;)" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_NATIVEAOT_CXX_SOURCES &quot;$(_ShalltearWebNativeSrcDir)WebNativeAOTShim.cpp&quot;)" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_LINK_OPTIONS" />
+			<_ShalltearWebCMakeLine Include="	&quot;-sSTACK_SIZE=4MB&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-sEXPORTED_RUNTIME_METHODS=HEAP16,HEAP32&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--no-check-features&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--wrap=_Z43PalGetMaximumStackBounds_SingleThreadedWasmPPvS0_&quot;" />
+			<_ShalltearWebCMakeLine Include=")" />
 			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_LIBS" />
 			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--start-group&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmonosgen-2.0.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-ee-interp.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-icall-table.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-wasm-simd.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-component-marshal-ilgen-static.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-component-debugger-stub-static.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-component-diagnostics_tracing-stub-static.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libmono-component-hot_reload-stub-static.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libSystem.Native.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libSystem.IO.Compression.Native.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libz.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libbrotlicommon.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libbrotlidec.a&quot;" />
-			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebMonoNative)/libbrotlienc.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicuuc.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicui18n.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicudata.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Globalization.Native.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Globalization.Native.Icudt.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libPortableRuntime.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libstandalonegc-disabled.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libaotminipal.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libWasmExceptionHandling.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.TimeZoneData.Invariant.a&quot;" Condition="'$(InvariantTimezone)' == 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.TimeZoneData.a&quot;" Condition="'$(InvariantTimezone)' != 'true'" />
 			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--end-group&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libStackTraceIpCanary.o&quot;" />
 			<_ShalltearWebCMakeLine Include=")" />
 		</ItemGroup>
 		<ItemGroup>

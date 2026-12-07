@@ -87,8 +87,8 @@ namespace Shalltear {
 		out.push_back(Desc("browser", BuildSettingType::Path, "Browser For Build And Run", "program Build And Run opens (empty = system default)"));
 		out.push_back(Desc("copyDebugSymbols", BuildSettingType::Bool, "Copy Debug Symbols",
 						   "keep function names + write DWARF for a browser's debugger (a Debug configuration has both either way)", "false"));
-		out.push_back(Desc("aotCompile", BuildSettingType::Bool, "AOT Compile (C#)",
-						   "compile C# assemblies to native WebAssembly in Release builds", "true"));
+		out.push_back(Desc("aotCompile", BuildSettingType::Bool, "Optimize AOT (C#)",
+						   "optimize ahead-of-time WebAssembly C# code for speed (-O3) in Release builds (off = faster -O1 builds)", "true"));
 		out.push_back(Desc("keepPreviousBuilds", BuildSettingType::Bool, "Keep Previous Builds",
 						   "retain older Build/<hash> folders in the output directory", "false"));
 	}

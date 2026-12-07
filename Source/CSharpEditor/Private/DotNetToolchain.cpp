@@ -60,6 +60,7 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 			made.sdkVersion = DotNetPinData::SDK_VERSION;
 			made.runtimeVersion = DotNetPinData::RUNTIME_VERSION;
 			made.targetFramework = DotNetPinData::TARGET_FRAMEWORK;
+			made.wasmAOTVersion = DotNetPinData::WASM_AOT_VERSION;
 			made.hostRid = DotNetPinData::HOST_RID;
 			made.archiveURL = DotNetPinData::ARCHIVE_URL;
 			made.archiveSHA512 = DotNetPinData::ARCHIVE_SHA512;

@@ -657,7 +657,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Fetch prebuilt binaries and the web tools
         run: python3 Scripts/fetch_prebuilt.py --toolchain --web --archives "$HOME/prebuilt-archives"
@@ -667,7 +667,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Put the toolchain on PATH
         run: |
@@ -746,7 +746,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Fetch prebuilt binaries, the web tools and Chrome for Testing
         run: python3 Scripts/fetch_prebuilt.py --toolchain --web --web-test --archives "$HOME/prebuilt-archives"
@@ -756,7 +756,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Put the toolchain on PATH
         run: |

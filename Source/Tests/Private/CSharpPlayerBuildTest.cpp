@@ -1094,7 +1094,7 @@ TEST_F(CSharpBuildStepsTest, WebTargetValidatesDotNetSDKAndPacks) {
 	} else {
 		EXPECT_EQ(status, BuildStepStatus::Failed);
 		ASSERT_EQ(context.GetIssues().size(), 1u);
-		EXPECT_NE(context.GetIssues()[0].message.find("WebAssembly .NET runtime packs"), str::npos) << context.GetIssues()[0].message;
+		EXPECT_NE(context.GetIssues()[0].message.find("WebAssembly NativeAOT-LLVM packages"), str::npos) << context.GetIssues()[0].message;
 	}
 }
 

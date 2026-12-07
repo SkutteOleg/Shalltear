@@ -14,6 +14,7 @@ file(READ "${sltPinFile}" sltPin)
 string(JSON sltSDKVersion GET "${sltPin}" sdkVersion)
 string(JSON sltRuntimeVersion GET "${sltPin}" runtimeVersion)
 string(JSON sltTargetFramework GET "${sltPin}" targetFramework)
+string(JSON sltWasmAOTVersion GET "${sltPin}" wasmLlvmVersion)
 
 set(sltDotNetRoot "${CMAKE_SOURCE_DIR}/External/Prebuilt/dotnet/${sltSDKVersion}")
 if(CMAKE_HOST_WIN32)
@@ -63,18 +64,15 @@ add_custom_command(
 add_custom_target(CSharpManaged DEPENDS "${sltManagedStamp}")
 
 set(sltNativeDir "${sltManagedOutput}/native")
-set(sltWebMonoFiles
-	"${sltNativeDir}/WebMonoTables.c"
-	"${sltNativeDir}/WebMonoBootstrap.cpp")
+set(sltWebNativeShim "${sltNativeDir}/WebNativeAOTShim.cpp")
 add_custom_command(
-	OUTPUT ${sltWebMonoFiles}
+	OUTPUT "${sltWebNativeShim}"
 	COMMAND ${CMAKE_COMMAND} -E make_directory "${sltNativeDir}"
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebMonoTables.c" "${sltNativeDir}/WebMonoTables.c"
-	COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebMonoBootstrap.cpp" "${sltNativeDir}/WebMonoBootstrap.cpp"
-	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebMonoTables.c" "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebMonoBootstrap.cpp"
-	COMMENT "Staging WebAssembly C# runtime bridge"
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebNativeAOTShim.cpp" "${sltWebNativeShim}"
+	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Native/WebNativeAOTShim.cpp"
+	COMMENT "Staging WebAssembly C# runtime shim"
 	VERBATIM)
-add_custom_target(CSharpWebNative DEPENDS ${sltWebMonoFiles})
+add_custom_target(CSharpWebNative DEPENDS "${sltWebNativeShim}")
 
 if(WIN32)
 	get_filename_component(sltToolchainBin "${CMAKE_CXX_COMPILER}" DIRECTORY)
@@ -267,6 +265,7 @@ namespace Shalltear::CSharpEditor::DotNetPinData {
 	inline constexpr const char* SDK_VERSION = \"${sltSDKVersion}\";
 	inline constexpr const char* RUNTIME_VERSION = \"${sltRuntimeVersion}\";
 	inline constexpr const char* TARGET_FRAMEWORK = \"${sltTargetFramework}\";
+	inline constexpr const char* WASM_AOT_VERSION = \"${sltWasmAOTVersion}\";
 	inline constexpr const char* HOST_RID = \"${sltHostRid}\";
 	inline constexpr const char* ARCHIVE_URL = \"${sltArchiveURL}\";
 	inline constexpr const char* ARCHIVE_SHA512 = \"${sltArchiveHash}\";

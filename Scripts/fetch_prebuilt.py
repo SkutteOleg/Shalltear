@@ -524,26 +524,28 @@ def stale_packs(packages: Path, pinned: dict) -> list:
 def fetch_dotnet_wasm_packs() -> None:
     pin = json.loads(DOTNET_PIN_PATH.read_text(encoding="utf-8"))
     version = pin["runtimeVersion"]
+    llvm_version = pin.get("wasmLlvmVersion", "")
+    llvm_feed = pin.get("wasmLlvmFeed", "").rstrip("/")
     packs = pin.get("packs") or {}
     host_rid = "win-x64" if HOST_IS_WINDOWS else "linux-x64"
     wanted = [
-        f"microsoft.netcore.app.runtime.mono.multithread.browser-wasm/{version}",
-        f"microsoft.netcore.app.runtime.aot.{host_rid}.cross.browser-wasm/{version}",
-        f"microsoft.net.runtime.webassembly.sdk/{version}",
-        f"microsoft.net.illink.tasks/{version}",
+        (f"microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+        (f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+        (f"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+        (f"microsoft.net.illink.tasks/{version}", "https://api.nuget.org/v3-flatcontainer"),
     ]
     packages = PREBUILT_DIR / "nuget"
-    missing = [name for name in wanted if name in packs and stale_packs(packages, {name: packs[name]})]
+    missing = [(name, feed) for name, feed in wanted if name in packs and stale_packs(packages, {name: packs[name]})]
     if not missing:
-        print(f".NET browser-wasm packages {version} already staged. Skipping")
+        print(f".NET browser-wasm NativeAOT-LLVM packages {llvm_version} already staged. Skipping")
         return
     packages.mkdir(parents=True, exist_ok=True)
-    for name in missing:
+    for name, feed in missing:
         pkg_id, ver = name.split("/")
         digest = packs[name]
         dest_dir = packages / pkg_id / ver
         archive = dest_dir / f"{pkg_id}.{ver}.nupkg"
-        url = f"https://api.nuget.org/v3-flatcontainer/{pkg_id}/{ver}/{pkg_id}.{ver}.nupkg"
+        url = f"{feed}/{pkg_id}/{ver}/{pkg_id}.{ver}.nupkg"
         print(f"fetching {pkg_id} {ver}")
         with tempfile.TemporaryDirectory() as tmp:
             tmp_archive = Path(tmp) / archive.name
@@ -554,13 +556,17 @@ def fetch_dotnet_wasm_packs() -> None:
             with zipfile.ZipFile(tmp_archive) as zf:
                 zf.extractall(dest_dir)
             if not HOST_IS_WINDOWS:
-                aot_bin = dest_dir / "tools" / "mono-aot-cross"
-                if aot_bin.is_file():
-                    os.chmod(aot_bin, 0o755)
+                ilc_bin = dest_dir / "tools" / "ilc"
+                if ilc_bin.is_file():
+                    os.chmod(ilc_bin, 0o755)
             shutil.copy2(tmp_archive, archive)
-            (dest_dir / f"{pkg_id}.{ver}.nupkg.sha512").write_text(
-                base64.b64encode(bytes.fromhex(digest)).decode("ascii"), encoding="ascii")
-    print(f".NET browser-wasm packages -> {packages}")
+            content_hash = base64.b64encode(bytes.fromhex(digest)).decode("ascii")
+            (dest_dir / f"{pkg_id}.{ver}.nupkg.sha512").write_text(content_hash, encoding="ascii")
+            (dest_dir / ".nupkg.metadata").write_text(
+                json.dumps({"version": 2, "contentHash": content_hash, "source": feed}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+    print(f".NET browser-wasm NativeAOT-LLVM packages -> {packages}")
 
 
 def fetch_dotnet_packs() -> None:

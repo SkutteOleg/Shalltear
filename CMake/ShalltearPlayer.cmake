@@ -255,59 +255,37 @@ function(_shalltear_add_player_impl MODULE_NAME)
 			set_source_files_properties(${SHALLTEAR_CSHARP_STATIC_OBJS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 			target_sources(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_STATIC_OBJS})
 		endif()
-		if(EMSCRIPTEN AND SHALLTEAR_CSHARP_WEB_MONO_C_SOURCES)
-			set(webMonoIncludeFlags "")
-			foreach(webIncDir ${SHALLTEAR_CSHARP_WEB_MONO_INCLUDE_DIRS})
-				list(APPEND webMonoIncludeFlags "-I${webIncDir}")
-			endforeach()
-			set(webMonoCFlags -x c -std=c11 -O3 -pthread -msimd128 -fwasm-exceptions -DGEN_PINVOKE=1 ${playerPrefixMaps})
-			set(webMonoObjDir "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/WebMono")
-			file(MAKE_DIRECTORY "${webMonoObjDir}")
-			set(webMonoCSources ${SHALLTEAR_CSHARP_WEB_MONO_C_SOURCES})
-			if(SHALLTEAR_CSHARP_WEB_AOT AND SHALLTEAR_CSHARP_WEB_AOT_MODULE_TABLE)
-				list(APPEND webMonoCSources "${SHALLTEAR_CSHARP_WEB_AOT_MODULE_TABLE}")
+		if(EMSCRIPTEN AND SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES)
+			set(webAotObjDir "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/WebNativeAOT")
+			file(MAKE_DIRECTORY "${webAotObjDir}")
+			set(webAotEmptyC "${webAotObjDir}/web_aot_empty.c")
+			if(NOT EXISTS "${webAotEmptyC}")
+				file(WRITE "${webAotEmptyC}" "")
 			endif()
-			set(webMonoObjs "")
-			foreach(webCSrc ${webMonoCSources})
-				get_filename_component(webCName "${webCSrc}" NAME_WE)
-				set(webCObj "${webMonoObjDir}/${webCName}.o")
+			set(webAotOpt "-O3")
+			if(SHALLTEAR_CSHARP_WEB_AOT_OPT)
+				set(webAotOpt "${SHALLTEAR_CSHARP_WEB_AOT_OPT}")
+			endif()
+			set(webAotBcFlags -x c ${webAotOpt} -mnontrapping-fptoint -pthread -msimd128 -fwasm-exceptions
+				-mllvm -combiner-global-alias-analysis=false -mllvm -disable-lsr -Wno-linker-warnings)
+			set(webAotObjs "")
+			foreach(webBcFile ${SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES})
+				get_filename_component(webBcName "${webBcFile}" NAME)
+				set(webAotObj "${webAotObjDir}/${webBcName}.o")
 				add_custom_command(
-					OUTPUT "${webCObj}"
-					COMMAND ${CMAKE_CXX_COMPILER_LAUNCHER} "${CMAKE_CXX_COMPILER}" ${webMonoCFlags} ${webMonoIncludeFlags} -c "${webCSrc}" -o "${webCObj}"
-					DEPENDS "${webCSrc}" ${SHALLTEAR_CSHARP_WEB_MONO_GENERATED_HEADERS}
-					COMMENT "Compiling WebAssembly C# tables (${webCName}.c)"
+					OUTPUT "${webAotObj}"
+					COMMAND ${CMAKE_CXX_COMPILER_LAUNCHER} "${CMAKE_CXX_COMPILER}" ${webAotBcFlags}
+						-Xclang -mlink-bitcode-file -Xclang "${webBcFile}" -c "${webAotEmptyC}" -o "${webAotObj}"
+					DEPENDS "${webBcFile}" "${webAotEmptyC}"
+					COMMENT "Compiling WebAssembly C# AOT (${webBcName})"
 					VERBATIM)
-				list(APPEND webMonoObjs "${webCObj}")
+				list(APPEND webAotObjs "${webAotObj}")
 			endforeach()
-			if(SHALLTEAR_CSHARP_WEB_AOT AND SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES)
-				set(webAotEmptyC "${webMonoObjDir}/web_aot_empty.c")
-				if(NOT EXISTS "${webAotEmptyC}")
-					file(WRITE "${webAotEmptyC}" "")
-				endif()
-				set(webAotBcFlags -x c -O3 -pthread -msimd128 -fwasm-exceptions -Wno-linker-warnings)
-				foreach(webBcFile ${SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES})
-					get_filename_component(webBcName "${webBcFile}" NAME)
-					set(webAotObj "${webMonoObjDir}/${webBcName}.o")
-					add_custom_command(
-						OUTPUT "${webAotObj}"
-						COMMAND ${CMAKE_CXX_COMPILER_LAUNCHER} "${CMAKE_CXX_COMPILER}" ${webAotBcFlags} -Xclang -mlink-bitcode-file -Xclang "${webBcFile}" -c "${webAotEmptyC}" -o "${webAotObj}"
-						DEPENDS "${webBcFile}" "${webAotEmptyC}"
-						COMMENT "Compiling WebAssembly C# AOT (${webBcName})"
-						VERBATIM)
-					list(APPEND webMonoObjs "${webAotObj}")
-				endforeach()
-				target_compile_definitions(${playerTarget} PRIVATE SHALLTEAR_WEB_AOT=1)
-			endif()
-			set_source_files_properties(${webMonoObjs} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-			target_sources(${playerTarget} PRIVATE ${webMonoObjs})
-			# Mono runtime + managed frames need more stack than pure C++'s 1 MB default
-			target_link_options(${playerTarget} PRIVATE "-sSTACK_SIZE=4MB")
+			set_source_files_properties(${webAotObjs} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+			target_sources(${playerTarget} PRIVATE ${webAotObjs})
 		endif()
-		if(EMSCRIPTEN AND SHALLTEAR_CSHARP_WEB_MONO_CXX_SOURCES)
-			target_sources(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_WEB_MONO_CXX_SOURCES})
-			if(SHALLTEAR_CSHARP_WEB_MONO_INCLUDE_DIRS)
-				target_include_directories(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_WEB_MONO_INCLUDE_DIRS})
-			endif()
+		if(EMSCRIPTEN AND SHALLTEAR_CSHARP_WEB_NATIVEAOT_CXX_SOURCES)
+			target_sources(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_WEB_NATIVEAOT_CXX_SOURCES})
 		endif()
 		if(WIN32 AND MINGW)
 			set(aotStubsDir "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/AOTStubs")

@@ -47,7 +47,6 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		constexpr std::string_view NoticesFolder = "notices";
 		constexpr std::string_view RuntimeNotices = "THIRD-PARTY-NOTICES-DotNet.txt";
 		constexpr std::string_view ManagedFolder = "Managed";
-		constexpr std::string_view ManagedManifest = "managed-manifest.json";
 		constexpr std::string_view CommonArguments =
 			" -nologo -v:q -tl:off -clp:NoSummary -nodeReuse:false -p:UseSharedCompilation=false -p:GenerateFullPaths=true";
 		constexpr size_t UNPARSED_LINE_CAP = 30;
@@ -174,17 +173,16 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return IsSingleFileBuild(context) || (context.target && IsWeb(context.target->GetId()));
 		}
 
-		bool FindWebMonoPacks(const BuildContext& context, const str& sdkRoot, str& outMonoPack, str& outWasmSDK, str& outLinkerPath, str& outAOTCross) {
-			outMonoPack.clear();
-			outWasmSDK.clear();
-			outLinkerPath.clear();
-			outAOTCross.clear();
+		bool FindWebNativeAOTPacks(const BuildContext& context, const str& sdkRoot, str& outPackagesRoot) {
+			outPackagesRoot.clear();
 
 			const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
-			const str& runtimeVersion = pin.runtimeVersion;
-			constexpr std::string_view MonoPackageId = "microsoft.netcore.app.runtime.mono.multithread.browser-wasm";
-			const str aotPackageId = "microsoft.netcore.app.runtime.aot." + pin.hostRid + ".cross.browser-wasm";
-			const str aotExe = pin.hostRid.starts_with("win") ? "mono-aot-cross.exe" : "mono-aot-cross";
+			const str& version = pin.wasmAOTVersion;
+			if (version.empty()) {
+				return false;
+			}
+			const str hostPackage = "runtime." + pin.hostRid + ".microsoft.dotnet.ilcompiler.llvm";
+			const str ilcExe = pin.hostRid.starts_with("win") ? "ilc.exe" : "ilc";
 
 			Vector<fs::path> nugetRoots{GetMemoryResource(MemTag::Editor)};
 			auto addRoot = [&](const fs::path& dir) {
@@ -228,39 +226,21 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 			std::error_code ec;
 			for (const fs::path& root : nugetRoots) {
-				if (outMonoPack.empty()) {
-					const fs::path candidate = root / MonoPackageId / runtimeVersion;
-					if (fs::is_regular_file(candidate / "runtimes" / "browser-wasm" / "native" / "libmonosgen-2.0.a", ec)) {
-						outMonoPack = candidate.generic_string();
-					}
-					ec.clear();
-				}
-				if (outWasmSDK.empty()) {
-					const fs::path candidate = root / "microsoft.net.runtime.webassembly.sdk" / runtimeVersion;
-					if (fs::is_regular_file(candidate / "tasks" / "net10.0" / "WasmAppBuilder.dll", ec)) {
-						outWasmSDK = candidate.generic_string();
-					}
-					ec.clear();
-				}
-				if (outLinkerPath.empty()) {
-					for (const char* tfm : {"net", "net10.0", "net8.0"}) {
-						const fs::path candidate = root / "microsoft.net.illink.tasks" / runtimeVersion / "tools" / tfm / "illink.dll";
-						if (fs::is_regular_file(candidate, ec)) {
-							outLinkerPath = candidate.generic_string();
-							break;
-						}
-						ec.clear();
-					}
-				}
-				if (outAOTCross.empty()) {
-					const fs::path candidate = root / aotPackageId / runtimeVersion / "tools" / aotExe;
-					if (fs::is_regular_file(candidate, ec)) {
-						outAOTCross = candidate.generic_string();
-					}
-					ec.clear();
+				const bool hasCompiler =
+					fs::is_regular_file(root / "microsoft.dotnet.ilcompiler.llvm" / version / "build" / "Microsoft.DotNet.ILCompiler.LLVM.targets", ec);
+				ec.clear();
+				const bool hasHost = fs::is_regular_file(root / hostPackage / version / "tools" / ilcExe, ec);
+				ec.clear();
+				const bool hasRuntime = fs::is_regular_file(root / "runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm" / version / "runtimes" /
+																"browser-wasm" / "native-hidden" / "libPortableRuntime.a",
+															ec);
+				ec.clear();
+				if (hasCompiler && hasHost && hasRuntime) {
+					outPackagesRoot = root.generic_string();
+					return true;
 				}
 			}
-			return !outMonoPack.empty() && !outWasmSDK.empty() && !outLinkerPath.empty();
+			return false;
 		}
 
 		str FindCompilerDirectory(const BuildContext& context, str* outToolchainFile = nullptr) {
@@ -647,33 +627,23 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 			str arguments;
 			if (IsWeb(targetId)) {
-				const bool wantAOT = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
-				str monoPack;
-				str wasmSDK;
-				str linkerPath;
-				str aotCross;
-				if (!FindWebMonoPacks(context, state.sdkRoot, monoPack, wasmSDK, linkerPath, aotCross)) {
+				str webPackagesRoot;
+				if (!FindWebNativeAOTPacks(context, state.sdkRoot, webPackagesRoot)) {
 					context.AddIssue(BuildIssueSeverity::Error, "",
-									 "WebAssembly .NET runtime packs were not found. Run `python Scripts/fetch_prebuilt.py --web`");
+									 "WebAssembly NativeAOT-LLVM packages were not found. Run `python Scripts/fetch_prebuilt.py --web`");
 					state.stage = Stage::Idle;
 					return BuildStepStatus::Failed;
 				}
-				if (wantAOT && aotCross.empty()) {
-					context.AddIssue(BuildIssueSeverity::Error, "aotCompile",
-									 "WebAssembly AOT cross-compiler pack was not found. Run `python Scripts/fetch_prebuilt.py --web` (or set aotCompile = false)");
-					state.stage = Stage::Idle;
-					return BuildStepStatus::Failed;
-				}
-				arguments = std::format("msbuild {} -restore -t:Build -p:Configuration={} -p:ShalltearWebPlayer=true",
-										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration);
+				const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
+				const bool optimizeSpeed = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
+				arguments = std::format(
+					"msbuild {} -restore -t:ShalltearPublishWebNativeAOT -p:Configuration={} -p:RuntimeIdentifier=browser-wasm -p:ShalltearWebPlayer=true",
+					QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration);
 				arguments += " " + QuoteCommandArgument("-p:ShalltearNativeDir=" + native);
-				arguments += " " + QuoteCommandArgument("-p:ShalltearWebMonoPackDir=" + monoPack);
-				arguments += " " + QuoteCommandArgument("-p:ShalltearWebAssemblySdkDir=" + wasmSDK);
-				arguments += " " + QuoteCommandArgument("-p:ShalltearILLinkPath=" + linkerPath);
-				if (wantAOT) {
-					arguments += " -p:ShalltearWebAot=true";
-					arguments += " " + QuoteCommandArgument("-p:ShalltearWebAotCross=" + aotCross);
-				}
+				arguments += " " + QuoteCommandArgument("-p:ShalltearWebPackagesRoot=" + webPackagesRoot);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearWebLlvmVersion=" + pin.wasmAOTVersion);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearWebHostRid=" + pin.hostRid);
+				arguments += optimizeSpeed ? " -p:ShalltearWebAotOpt=-O3" : " -p:ShalltearWebAotOpt=-O1";
 				arguments += PlayerPackagesArgument();
 				if (context.configuration == "Release" && CSharpSettings::GetProject().renameScriptNames) {
 					arguments += " -p:ShalltearRenameScripts=true";
@@ -868,19 +838,10 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				return BuildStepStatus::Failed;
 			}
 			if (IsWeb(context.target->GetId())) {
-				const bool wantAOT = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
-				str monoPack;
-				str wasmSDK;
-				str linkerPath;
-				str aotCross;
-				if (!FindWebMonoPacks(context, state.sdkRoot, monoPack, wasmSDK, linkerPath, aotCross)) {
+				str webPackagesRoot;
+				if (!FindWebNativeAOTPacks(context, state.sdkRoot, webPackagesRoot)) {
 					context.AddIssue(BuildIssueSeverity::Error, "target",
-									 "C# scripts for Web need the WebAssembly .NET runtime packs. Run `python Scripts/fetch_prebuilt.py --web`");
-					return BuildStepStatus::Failed;
-				}
-				if (wantAOT && aotCross.empty()) {
-					context.AddIssue(BuildIssueSeverity::Error, "aotCompile",
-									 "Release Web AOT needs the WebAssembly AOT cross-compiler pack. Run `python Scripts/fetch_prebuilt.py --web` (or set aotCompile = false)");
+									 "C# scripts for Web need the WebAssembly NativeAOT-LLVM packages. Run `python Scripts/fetch_prebuilt.py --web`");
 					return BuildStepStatus::Failed;
 				}
 			}
@@ -889,16 +850,24 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 		bool ReadDotNetNotices(BuildContext& context, const fs::path& publish, std::string_view targetArtifact, bool isWeb, str& outNotices) {
 			std::error_code ec;
-			str notices = isWeb ? std::format(".NET {} runtime/libraries, packaged with {} for WebAssembly\n\n", DotNetToolchain::GetPin().runtimeVersion, targetArtifact)
-								: std::format(".NET {} runtime/libraries, compiled into {} by NativeAOT\n\n", DotNetToolchain::GetPin().runtimeVersion, targetArtifact);
-			for (const std::string_view name : {"LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"}) {
-				const fs::path part = publish / NoticesFolder / name;
-				if (!fs::is_regular_file(part, ec)) {
-					context.AddIssue(BuildIssueSeverity::Error, "", std::format("'{}' is missing. Build player again", part.generic_string()));
-					return false;
-				}
-				notices += FileSystem::ReadTextFile(Path(part.generic_string()), MemTag::Editor) + "\n";
+			const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
+			str notices = isWeb ? std::format(".NET {} ({}) runtime/libraries, compiled into {} by NativeAOT-LLVM\n\n", pin.runtimeVersion,
+											  pin.wasmAOTVersion, targetArtifact)
+								: std::format(".NET {} runtime/libraries, compiled into {} by NativeAOT\n\n", pin.runtimeVersion, targetArtifact);
+			const fs::path licensePath = publish / NoticesFolder / "LICENSE.TXT";
+			if (fs::is_regular_file(licensePath, ec)) {
+				notices += FileSystem::ReadTextFile(Path(licensePath.generic_string()), MemTag::Editor) + "\n";
+			} else if (!isWeb) {
+				context.AddIssue(BuildIssueSeverity::Error, "", std::format("'{}' is missing. Build player again", licensePath.generic_string()));
+				return false;
 			}
+			ec.clear();
+			const fs::path thirdPartyPath = publish / NoticesFolder / "THIRD-PARTY-NOTICES.TXT";
+			if (!fs::is_regular_file(thirdPartyPath, ec)) {
+				context.AddIssue(BuildIssueSeverity::Error, "", std::format("'{}' is missing. Build player again", thirdPartyPath.generic_string()));
+				return false;
+			}
+			notices += FileSystem::ReadTextFile(Path(thirdPartyPath.generic_string()), MemTag::Editor) + "\n";
 			outNotices = std::move(notices);
 			return true;
 		}
@@ -959,15 +928,6 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					return BuildStepStatus::Failed;
 				}
 				context.extraThirdPartyNotices.push_back(std::move(dotNetNotices));
-				if (isWeb) {
-					const fs::path manifest = publish / ManagedManifest;
-					if (!fs::is_regular_file(manifest, ec)) {
-						context.AddIssue(BuildIssueSeverity::Error, "",
-										 std::format("'{}' was not produced by WebAssembly C# publish", manifest.generic_string()));
-						return BuildStepStatus::Failed;
-					}
-					context.managedAssembliesDir = publish.generic_string();
-				}
 				context.extraConfigureArgs.push_back("-DSHALLTEAR_CSHARP_STATIC_LINK_CMAKE=" + QuoteCommandArgument(staticLinkFile.generic_string()));
 			}
 			return BuildStepStatus::Succeeded;
@@ -1067,26 +1027,6 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		}
 
 		BuildStepStatus GateStep(BuildContext& context) {
-			if (context.target && IsWeb(context.target->GetId())) {
-				std::error_code ec;
-				const fs::path root(context.stagingDir);
-				u32 looseAssemblies = 0;
-				for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-					std::error_code fileEc;
-					if (it->is_regular_file(fileEc) && StringUtil::ToLower(it->path().extension().generic_string()) == ".dll") {
-						const str rel = it->path().lexically_relative(root).generic_string();
-						context.AddIssue(BuildIssueSeverity::Error, "", std::format("'{}' is a loose managed assembly in Web staging output", rel));
-						++looseAssemblies;
-					}
-				}
-				if (looseAssemblies > 0) {
-					return BuildStepStatus::Failed;
-				}
-				const bool aotEnabled = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
-				context.Log(aotEnabled ? "Web build embeds IL-stripped assemblies in Data/Content.slpak (0 loose .dll files)"
-									   : "Web build embeds assemblies in Data/Content.slpak (0 loose .dll files)");
-				return BuildStepStatus::Succeeded;
-			}
 			State& state = GetState();
 			if (context.IsCancelRequested()) {
 				state.gating = false;
