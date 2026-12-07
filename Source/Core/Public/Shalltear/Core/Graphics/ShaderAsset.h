@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/Graphics/ShaderReflection.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 
 #include <span>
 #include <string_view>
@@ -134,6 +135,7 @@ namespace Shalltear {
 		bool skipOptimizations = false;
 		ShaderDepthProgram depthProgram = ShaderDepthProgram::None;
 		bool depthValue = false;
+		ShaderTarget target = ShaderTarget::Spirv;
 
 		ShaderTextureFallback GetTextureFallback(std::string_view slotName) const;
 
@@ -174,7 +176,9 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump when the cooked descriptor or import state changes
-		u32 GetImporterVersion() const override { return 21; }
+		u32 GetImporterVersion() const override { return 22; }
+
+		bool DependsOnShaderTarget() const override { return true; }
 
 		bool CanCreateAsset() const override { return true; }
 		std::string_view GetCreateMenuLabel() const override { return "Shader"; }

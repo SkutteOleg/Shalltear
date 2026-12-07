@@ -300,6 +300,20 @@
 			"csharp": { "member": "ImporterFileName", "kind": "method" }
 		},
 		{
+			"id": "ImporterDependsOnTextureFamily",
+			"cpp": "::Shalltear::CSharpImpl::BindingProbe::ImporterDependsOnTextureFamily(extension)",
+			"returns": "bool",
+			"params": [{ "name": "extension", "type": "string" }],
+			"csharp": { "member": "ImporterDependsOnTextureFamily", "kind": "method" }
+		},
+		{
+			"id": "ImporterDependsOnShaderTarget",
+			"cpp": "::Shalltear::CSharpImpl::BindingProbe::ImporterDependsOnShaderTarget(extension)",
+			"returns": "bool",
+			"params": [{ "name": "extension", "type": "string" }],
+			"csharp": { "member": "ImporterDependsOnShaderTarget", "kind": "method" }
+		},
+		{
 			"id": "FreeAsset",
 			"cpp": "::Shalltear::CSharpImpl::BindingProbe::FreeAsset(id)",
 			"returns": "void",

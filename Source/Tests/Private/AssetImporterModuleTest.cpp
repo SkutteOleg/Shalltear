@@ -4,6 +4,7 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
+#include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Module.h"
 #include "Shalltear/Core/Reflection.h"
 
@@ -70,6 +71,20 @@ TEST_F(AssetImporterModuleFixture, UnloadingModuleTakesImporterRegistrationsWith
 	EXPECT_EQ(AssetImporterRegistry::FindByExtension(PROBE_EXT_PRODUCER), nullptr);
 
 	EXPECT_EQ(AssetImporterRegistry::UnregisterOwnedBy(base), 0u);
+}
+
+TEST_F(AssetImporterModuleFixture, UnloadingModuleTakesShaderTranslator) {
+#ifndef SHALLTEAR_SHARED
+	GTEST_SKIP() << "hot reload module registers with its copy of Core in a static tree";
+#endif
+	ASSERT_TRUE(ShaderTranslators::IsRegistered(ShaderTarget::WGSL));
+
+	const void* base = ModuleBase();
+	ModuleSystem::Unload(_module);
+	_module = {};
+
+	EXPECT_FALSE(ShaderTranslators::IsRegistered(ShaderTarget::WGSL));
+	EXPECT_EQ(ShaderTranslators::UnregisterOwnedBy(base), 0u);
 }
 
 TEST_F(AssetImporterModuleFixture, SweptModuleLeavesCoresImportersRegistered) {

@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xce57588c300c0e21ull
+#define SLT_EDITOR_LAYOUT_HASH 0x39538c4bf2a764deull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -445,6 +445,7 @@ typedef struct SltEditorBindings {
 	int32_t (*buildTargetProxySetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildTargetProxySetGetShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildTargetProxySetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);
@@ -711,6 +712,10 @@ typedef struct SltEditorBindings {
 	int32_t (*cookOpsCookReportSetFamilyAssets)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportGetFamilyMicros)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportSetFamilyMicros)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportGetTargetAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportSetTargetAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportGetTargetMicros)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsCookReportSetTargetMicros)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetGetGuid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetSetGuid)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsCookReportAssetGetName)(const uint64_t* arguments, uint64_t* results);
@@ -779,6 +784,8 @@ typedef struct SltEditorBindings {
 	int32_t (*cookOpsPakWriteDescSetDocuments)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakWriteDescGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakWriteDescSetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakWriteDescGetShaderTarget)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakWriteDescSetShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDiscover)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDiscover2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cppToolchainDescribe)(const uint64_t* arguments, uint64_t* results);
@@ -2346,6 +2353,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iBuildTargetIsAvailable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetRequiresMonotonicBuildNumber)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iBuildTargetGetShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetDescribeSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetValidate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iBuildTargetConfigurePipeline)(const uint64_t* arguments, uint64_t* results);

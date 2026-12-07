@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Types.h"
 
@@ -48,6 +49,8 @@ namespace Shalltear {
 			CookCompression compression = CookCompression::None;
 			// textures imported again for this family through the import cache
 			TextureFamily textureFamily = TextureFamily::Desktop;
+			// shaders imported again for this target through the import cache
+			ShaderTarget shaderTarget = ShaderTarget::Spirv;
 			Vector<str> strings{GetMemoryResource(MemTag::Editor)};
 
 			Vector<PakDocumentSource> documents{GetMemoryResource(MemTag::Editor)};
@@ -84,6 +87,8 @@ namespace Shalltear {
 			u32 candidateCount = 0;
 			u32 familyAssets = 0;
 			u64 familyMicros = 0;
+			u32 targetAssets = 0;
+			u64 targetMicros = 0;
 
 			u8 compression = 0;
 			bool debugNamesShipped = true;

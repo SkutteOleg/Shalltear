@@ -6,6 +6,7 @@
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/FramePass.h"
+#include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Serialization/TextSerializer.h"
 #include "Shalltear/Core/Handle.h"
@@ -307,6 +308,11 @@ namespace HotReloadModuleImpl {
 
 #endif
 
+	bool RefuseTranslation(std::span<const u8>, Vector<u8>&, str& outError) {
+		outError = "hot reload probe";
+		return false;
+	}
+
 	void RegisterCoreExtensions(const void* owner) {
 		UI::WidgetRegistry::Register(
 			UI::WidgetDesc{"hot-reload-gauge", &MakeProbeGauge, GaugeAttributes, GaugeClasses}, owner);
@@ -316,6 +322,7 @@ namespace HotReloadModuleImpl {
 		_frameStageProbe = FrameStageProbe{};
 		FrameStages::Register(FrameStage::Update, FrameStagePosition::Normal, &OnProbeStage, &_frameStageProbe, owner);
 		FramePasses::Register(_framePassProbe, owner);
+		ShaderTranslators::Register(ShaderTarget::WGSL, &RefuseTranslation, static_cast<u64>(PROBE_MAGIC), owner);
 
 		AssetImporterRegistry::Register(StringHash("HotReloadProbeAsset"), &_probeImporter, {".hotreloadprobe"}, owner);
 		AssetImporterRegistry::RegisterExtension(".hotreloadprobe2", &_probeImporter, owner);

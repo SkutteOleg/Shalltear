@@ -189,6 +189,7 @@ namespace Shalltear {
 		skipOptimizations = imported.skipOptimizations;
 		depthProgram = imported.depthProgram;
 		depthValue = imported.depthValue;
+		target = imported.target;
 		memberDefaults = std::move(imported.memberDefaults);
 		textureDefaults = std::move(imported.textureDefaults);
 		memberRanges = std::move(imported.memberRanges);
@@ -320,6 +321,8 @@ namespace Shalltear {
 				descriptor.Write(declared.numbers[i]);
 			}
 		}
+
+		descriptor.Write(static_cast<u8>(target));
 
 		for (const ShaderVariant& variant : variants) {
 			payload.WriteBytes(variant.vertexCode.data(), variant.vertexCode.size());
@@ -495,6 +498,9 @@ namespace Shalltear {
 			readDefaults.push_back(std::move(declared));
 		}
 
+		u8 readTarget = 0;
+		descriptor.Read(readTarget);
+
 		Vector<ShaderVariant> readVariants{GetMemoryResource(MemTag::Asset)};
 		for (VariantRecord& record : variantRecords) {
 			if (payload.Failed()) {
@@ -521,6 +527,7 @@ namespace Shalltear {
 		integrator = readIntegrator <= static_cast<u8>(ShaderTemplate::Sky) ? static_cast<ShaderTemplate>(readIntegrator)
 																			: ShaderTemplate::None;
 		memberDefaults = std::move(readDefaults);
+		target = readTarget <= static_cast<u8>(ShaderTarget::WGSL) ? static_cast<ShaderTarget>(readTarget) : ShaderTarget::Spirv;
 		renderState = state;
 		bindings = std::move(readBindings);
 		uniformBlocks = std::move(readBlocks);

@@ -89,7 +89,7 @@ namespace Shalltear {
 	constexpr u32 PAK_DEFAULT_PAGE_SIZE = 128 * 1024;
 
 	// bump when any type's cooked layout changes
-	constexpr u16 PAK_RECORD_VERSION = 12;
+	constexpr u16 PAK_RECORD_VERSION = 13;
 
 	constexpr u32 PAK_NO_REGION = 0xFFFFFFFFu;
 

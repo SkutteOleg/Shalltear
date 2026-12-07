@@ -19,6 +19,14 @@ namespace Shalltear::CSharpImpl::Generated {
 			Shalltear::StringHash GetAssetType() const override {
 				return getAssetType ? getAssetType() : Slots::ResultOf<decltype(getAssetType)>();
 			}
+			std::function<bool()> dependsOnTextureFamily;
+			bool DependsOnTextureFamily() const override {
+				return dependsOnTextureFamily ? dependsOnTextureFamily() : ::Shalltear::IAssetImporter::DependsOnTextureFamily();
+			}
+			std::function<bool()> dependsOnShaderTarget;
+			bool DependsOnShaderTarget() const override {
+				return dependsOnShaderTarget ? dependsOnShaderTarget() : ::Shalltear::IAssetImporter::DependsOnShaderTarget();
+			}
 			std::function<Shalltear::Asset *(const Shalltear::Path &)> import;
 			Shalltear::Asset * Import(const Shalltear::Path & a0) override {
 				return import ? import(a0) : Slots::ResultOf<decltype(import)>();
@@ -114,6 +122,46 @@ namespace Shalltear::CSharpImpl::Generated {
 					};
 				}
 				self->getAssetType = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t AssetImporterProxySetDependsOnTextureFamily(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				AssetImporterProxy* const self = reinterpret_cast<AssetImporterProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<bool()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<bool()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool()>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool()>>>(callResults[0] != 0);
+					};
+				}
+				self->dependsOnTextureFamily = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t AssetImporterProxySetDependsOnShaderTarget(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				AssetImporterProxy* const self = reinterpret_cast<AssetImporterProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<bool()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<bool()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool()>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool()>>>(callResults[0] != 0);
+					};
+				}
+				self->dependsOnShaderTarget = handler;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -483,6 +531,8 @@ namespace Shalltear::CSharpImpl::Generated {
 
 	void FillAssetImporterProxyBindings(SltBindings& table) {
 		table.assetImporterProxySetGetAssetType = &AssetImporterProxySetGetAssetType;
+		table.assetImporterProxySetDependsOnTextureFamily = &AssetImporterProxySetDependsOnTextureFamily;
+		table.assetImporterProxySetDependsOnShaderTarget = &AssetImporterProxySetDependsOnShaderTarget;
 		table.assetImporterProxySetImport = &AssetImporterProxySetImport;
 		table.assetImporterProxySetImportWithSettings = &AssetImporterProxySetImportWithSettings;
 		table.assetImporterProxySetImportWithSettings2 = &AssetImporterProxySetImportWithSettings2;

@@ -17,6 +17,14 @@
 		"\tShalltear::StringHash GetAssetType() const override {",
 		"\t\treturn getAssetType ? getAssetType() : Slots::ResultOf<decltype(getAssetType)>();",
 		"\t}",
+		"\tstd::function<bool()> dependsOnTextureFamily;",
+		"\tbool DependsOnTextureFamily() const override {",
+		"\t\treturn dependsOnTextureFamily ? dependsOnTextureFamily() : ::Shalltear::IAssetImporter::DependsOnTextureFamily();",
+		"\t}",
+		"\tstd::function<bool()> dependsOnShaderTarget;",
+		"\tbool DependsOnShaderTarget() const override {",
+		"\t\treturn dependsOnShaderTarget ? dependsOnShaderTarget() : ::Shalltear::IAssetImporter::DependsOnShaderTarget();",
+		"\t}",
 		"\tstd::function<Shalltear::Asset *(const Shalltear::Path &)> import;",
 		"\tShalltear::Asset * Import(const Shalltear::Path & a0) override {",
 		"\t\treturn import ? import(a0) : Slots::ResultOf<decltype(import)>();",
@@ -101,6 +109,20 @@
 				{ "name": "handler", "type": "fn<StringHash>", "optional": true, "cpp": "std::function<Shalltear::StringHash()>" }
 			],
 			"csharp": { "member": "SetGetAssetType", "kind": "method" }
+		},
+		{
+			"id": "SetDependsOnTextureFamily",
+			"cpp": "self->dependsOnTextureFamily = handler",
+			"returns": "void",
+			"params": [{ "name": "handler", "type": "fn<bool>", "optional": true, "cpp": "std::function<bool()>" }],
+			"csharp": { "member": "SetDependsOnTextureFamily", "kind": "method" }
+		},
+		{
+			"id": "SetDependsOnShaderTarget",
+			"cpp": "self->dependsOnShaderTarget = handler",
+			"returns": "void",
+			"params": [{ "name": "handler", "type": "fn<bool>", "optional": true, "cpp": "std::function<bool()>" }],
+			"csharp": { "member": "SetDependsOnShaderTarget", "kind": "method" }
 		},
 		{
 			"id": "SetImport",

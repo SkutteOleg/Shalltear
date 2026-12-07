@@ -302,6 +302,24 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProbeImporterDependsOnTextureFamily(SltString extensionIn, uint8_t* outResult) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view extension = View(extensionIn);
+				*outResult = static_cast<uint8_t>((::Shalltear::CSharpImpl::BindingProbe::ImporterDependsOnTextureFamily(extension)) ? 1 : 0);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ProbeImporterDependsOnShaderTarget(SltString extensionIn, uint8_t* outResult) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view extension = View(extensionIn);
+				*outResult = static_cast<uint8_t>((::Shalltear::CSharpImpl::BindingProbe::ImporterDependsOnShaderTarget(extension)) ? 1 : 0);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ProbeFreeAsset(uint64_t id) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::CSharpImpl::BindingProbe::FreeAsset(id);
@@ -402,6 +420,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.probeUpdateUI = &ProbeUpdateUI;
 		table.probeImporterLabel = &ProbeImporterLabel;
 		table.probeImporterFileName = &ProbeImporterFileName;
+		table.probeImporterDependsOnTextureFamily = &ProbeImporterDependsOnTextureFamily;
+		table.probeImporterDependsOnShaderTarget = &ProbeImporterDependsOnShaderTarget;
 		table.probeFreeAsset = &ProbeFreeAsset;
 		table.probeRunFrames = &ProbeRunFrames;
 		table.probeStepFrames = &ProbeStepFrames;

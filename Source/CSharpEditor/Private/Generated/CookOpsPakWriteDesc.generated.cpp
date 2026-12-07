@@ -130,6 +130,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t CookOpsPakWriteDescGetShaderTarget(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::PakWriteDesc* const self = reinterpret_cast<::Shalltear::CookOps::PakWriteDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->shaderTarget)));
+			});
+		}
+
+		int32_t CookOpsPakWriteDescSetShaderTarget(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::PakWriteDesc* const self = reinterpret_cast<::Shalltear::CookOps::PakWriteDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::ShaderTarget value = static_cast<::Shalltear::ShaderTarget>(static_cast<uint8_t>(arguments[1]));
+				self->shaderTarget = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillCookOpsPakWriteDescBindings(SltEditorBindings& table) {
@@ -149,6 +164,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.cookOpsPakWriteDescSetDocuments = &CookOpsPakWriteDescSetDocuments;
 		table.cookOpsPakWriteDescGetTextureFamily = &CookOpsPakWriteDescGetTextureFamily;
 		table.cookOpsPakWriteDescSetTextureFamily = &CookOpsPakWriteDescSetTextureFamily;
+		table.cookOpsPakWriteDescGetShaderTarget = &CookOpsPakWriteDescGetShaderTarget;
+		table.cookOpsPakWriteDescSetShaderTarget = &CookOpsPakWriteDescSetShaderTarget;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

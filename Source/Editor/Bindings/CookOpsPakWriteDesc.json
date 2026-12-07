@@ -118,6 +118,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "TextureFamily" }],
 			"csharp": { "member": "TextureFamily", "kind": "setter" }
+		},
+		{
+			"id": "GetShaderTarget",
+			"cpp": "self->shaderTarget",
+			"returns": "ShaderTarget",
+			"params": [],
+			"csharp": { "member": "ShaderTarget", "kind": "getter" }
+		},
+		{
+			"id": "SetShaderTarget",
+			"cpp": "self->shaderTarget = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "ShaderTarget" }],
+			"csharp": { "member": "ShaderTarget", "kind": "setter" }
 		}
 	]
 }

@@ -1,0 +1,49 @@
+{
+	"area": "ShaderTranslators",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Graphics/ShaderTarget.h",
+		"Shalltear/Core/Graphics/ShaderTranslators.h"
+	],
+	"class": "Shalltear.ShaderTranslators",
+	"enums": [
+		{
+			"name": "ShaderTarget",
+			"cpp": "::Shalltear::ShaderTarget",
+			"underlying": "u8",
+			"doc": "Code stored by a shader import (SPIR-V for Vulkan, WGSL for WebGPU).",
+			"values": [
+				{ "name": "Spirv", "value": 0, "doc": "SPIR-V from DXC." },
+				{ "name": "WGSL", "value": 1, "doc": "WGSL text from the registered translator." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "Register",
+			"cpp": "::Shalltear::ShaderTranslators::Register(target, Slots::FromBits<::Shalltear::ShaderTranslators::TranslateFn>(translate), stamp, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "target", "type": "ShaderTarget" },
+				{ "name": "translate", "type": "u64" },
+				{ "name": "stamp", "type": "u64" }
+			],
+			"csharp": { "member": "Register", "kind": "method" },
+			"doc": "Translator of 1 SPIR-V stage for target (false for Spirv or a target with a translator)."
+		},
+		{
+			"id": "UnregisterOwnedBy",
+			"cpp": "::Shalltear::ShaderTranslators::UnregisterOwnedBy(ScriptRuntime::GetScriptsOwner())",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "UnregisterOwnedBy", "kind": "method" }
+		},
+		{
+			"id": "IsRegistered",
+			"cpp": "::Shalltear::ShaderTranslators::IsRegistered(target)",
+			"returns": "bool",
+			"params": [{ "name": "target", "type": "ShaderTarget" }],
+			"csharp": { "member": "IsRegistered", "kind": "method" }
+		}
+	]
+}

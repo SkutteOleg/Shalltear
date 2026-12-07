@@ -286,19 +286,20 @@ public static unsafe partial class ShaderReflection {
 		return (uint)slots[1];
 	}
 
-	public static SpirvReflection ReflectSpirv(ReadOnlySpan<byte> blob) {
+	public static SpirvReflection ReflectSpirv(ReadOnlySpan<byte> blob, ShaderTarget target = ShaderTarget.Spirv) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ShaderReflection.ReflectSpirv");
 		}
-		ulong* slots = stackalloc ulong[3];
+		ulong* slots = stackalloc ulong[4];
+		slots[2] = (ulong)(byte)target;
 		fixed (byte* blobData = blob) {
 			slots[0] = (ulong)blobData;
 			slots[1] = (ulong)blob.Length;
-			int status = Bindings.table.shaderReflectionReflectSpirv(slots, slots + 2);
+			int status = Bindings.table.shaderReflectionReflectSpirv(slots, slots + 3);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "ShaderReflection.ReflectSpirv");
 			}
-			return NativeObject.Wrap(slots[2], true, static (pointer, owned) => new SpirvReflection(pointer, owned), null)!;
+			return NativeObject.Wrap(slots[3], true, static (pointer, owned) => new SpirvReflection(pointer, owned), null)!;
 		}
 	}
 

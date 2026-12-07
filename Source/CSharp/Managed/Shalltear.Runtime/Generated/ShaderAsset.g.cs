@@ -813,6 +813,33 @@ public unsafe partial class ShaderAsset {
 		}
 	}
 
+	public ShaderTarget Target {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ShaderAsset.Target");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = Bindings.table.shaderAssetGetTarget(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderAsset.Target");
+			}
+			return (ShaderTarget)(byte)slots[1];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ShaderAsset.Target");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.shaderAssetSetTarget(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderAsset.Target");
+			}
+		}
+	}
+
 	public ShaderAssetDependency[] Dependencies {
 		get {
 			if (Bridge.OffMainThread) {

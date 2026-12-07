@@ -31,6 +31,10 @@
 		"\t::Shalltear::TextureFamily GetTextureFamily() const override {",
 		"\t\treturn getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();",
 		"\t}",
+		"\tstd::function<::Shalltear::ShaderTarget()> getShaderTarget;",
+		"\t::Shalltear::ShaderTarget GetShaderTarget() const override {",
+		"\t\treturn getShaderTarget ? getShaderTarget() : ::Shalltear::IBuildTarget::GetShaderTarget();",
+		"\t}",
 		"\tstd::function<void(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> &)> describeSettings;",
 		"\tvoid DescribeSettings(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> & a0) const override {",
 		"\t\tif (describeSettings) {",
@@ -103,6 +107,15 @@
 				{ "name": "handler", "type": "fn<TextureFamily>", "optional": true, "cpp": "std::function<::Shalltear::TextureFamily()>" }
 			],
 			"csharp": { "member": "SetGetTextureFamily", "kind": "method" }
+		},
+		{
+			"id": "SetGetShaderTarget",
+			"cpp": "self->getShaderTarget = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<ShaderTarget>", "optional": true, "cpp": "std::function<::Shalltear::ShaderTarget()>" }
+			],
+			"csharp": { "member": "SetGetShaderTarget", "kind": "method" }
 		},
 		{
 			"id": "SetDescribeSettings",

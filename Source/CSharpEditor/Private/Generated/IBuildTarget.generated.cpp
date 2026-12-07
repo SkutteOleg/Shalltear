@@ -59,6 +59,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t IBuildTargetGetShaderTarget(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::IBuildTarget* const self = reinterpret_cast<::Shalltear::IBuildTarget*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->GetShaderTarget())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t IBuildTargetDescribeSettings(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::IBuildTarget* const self = reinterpret_cast<::Shalltear::IBuildTarget*>(static_cast<uintptr_t>(arguments[0]));
@@ -120,6 +129,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.iBuildTargetIsAvailable = &IBuildTargetIsAvailable;
 		table.iBuildTargetRequiresMonotonicBuildNumber = &IBuildTargetRequiresMonotonicBuildNumber;
 		table.iBuildTargetGetTextureFamily = &IBuildTargetGetTextureFamily;
+		table.iBuildTargetGetShaderTarget = &IBuildTargetGetShaderTarget;
 		table.iBuildTargetDescribeSettings = &IBuildTargetDescribeSettings;
 		table.iBuildTargetValidate = &IBuildTargetValidate;
 		table.iBuildTargetConfigurePipeline = &IBuildTargetConfigurePipeline;

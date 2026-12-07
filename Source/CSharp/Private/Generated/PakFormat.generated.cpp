@@ -116,7 +116,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_HEADER_SIZE) == 4096ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_SECTOR_SIZE) == 4096ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_DEFAULT_PAGE_SIZE) == 131072ull);
-	static_assert(static_cast<uint64_t>(::Shalltear::PAK_RECORD_VERSION) == 12ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::PAK_RECORD_VERSION) == 13ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_NO_REGION) == 4294967295ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_INVALID_INDEX) == 4294967294ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::PAK_SECT) == 1413694803ull);

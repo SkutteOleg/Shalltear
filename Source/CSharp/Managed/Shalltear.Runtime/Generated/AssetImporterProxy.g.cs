@@ -50,6 +50,46 @@ public unsafe partial class AssetImporterProxy {
 		};
 	}
 
+	public void SetDependsOnTextureFamily(Func<bool>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("AssetImporterProxy.SetDependsOnTextureFamily");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetDependsOnTextureFamilyHandlerCallback(handler));
+		int status = Bindings.table.assetImporterProxySetDependsOnTextureFamily(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "AssetImporterProxy.SetDependsOnTextureFamily");
+		}
+	}
+
+	static SlotCallback SetDependsOnTextureFamilyHandlerCallback(Func<bool> handler) {
+		return (slots, results) => {
+			results[0] = handler() ? 1UL : 0UL;
+		};
+	}
+
+	public void SetDependsOnShaderTarget(Func<bool>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("AssetImporterProxy.SetDependsOnShaderTarget");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetDependsOnShaderTargetHandlerCallback(handler));
+		int status = Bindings.table.assetImporterProxySetDependsOnShaderTarget(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "AssetImporterProxy.SetDependsOnShaderTarget");
+		}
+	}
+
+	static SlotCallback SetDependsOnShaderTargetHandlerCallback(Func<bool> handler) {
+		return (slots, results) => {
+			results[0] = handler() ? 1UL : 0UL;
+		};
+	}
+
 	public void SetImport(Func<string, Asset>? handler) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("AssetImporterProxy.SetImport");

@@ -386,6 +386,34 @@ internal static unsafe partial class BindingProbe {
 		return Bridge.Text(result);
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	internal static bool ImporterDependsOnTextureFamily(string extension) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BindingProbe.ImporterDependsOnTextureFamily");
+		}
+		using UTF8Scratch extensionText = new(extension, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		byte result;
+		int status = Bindings.table.probeImporterDependsOnTextureFamily(extensionText.Text, &result);
+		if (status != Bridge.OK) {
+			throw Bridge.LastError();
+		}
+		return result != 0;
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	internal static bool ImporterDependsOnShaderTarget(string extension) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("BindingProbe.ImporterDependsOnShaderTarget");
+		}
+		using UTF8Scratch extensionText = new(extension, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		byte result;
+		int status = Bindings.table.probeImporterDependsOnShaderTarget(extensionText.Text, &result);
+		if (status != Bridge.OK) {
+			throw Bridge.LastError();
+		}
+		return result != 0;
+	}
+
 	internal static void FreeAsset(ulong id) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("BindingProbe.FreeAsset");

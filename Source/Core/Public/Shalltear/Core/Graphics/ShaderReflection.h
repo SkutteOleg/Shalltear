@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/CoreAPI.h"
 #include "Shalltear/Core/Graphics/RHITypes.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Types.h"
 
 #include <span>
@@ -121,7 +122,8 @@ namespace Shalltear {
 	// must match Color.hlsli's SHALLTEAR_GAMMA_COLOR_SPACE_CONSTANT
 	inline constexpr u32 SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID = 102;
 
-	SHALLTEAR_CORE_API SpirvReflection ReflectSpirv(std::span<const u8> blob);
+	// WGSL: blob compiled for that target, set 3 not reflected
+	SHALLTEAR_CORE_API SpirvReflection ReflectSpirv(std::span<const u8> blob, ShaderTarget target = ShaderTarget::Spirv);
 
 	SHALLTEAR_CORE_API bool MergeReflections(const SpirvReflection& vertex, const SpirvReflection& pixel,
 											 Vector<RHI::DescriptorBindingDesc>& outBindings, u32& outPushConstantSize, str& outError);

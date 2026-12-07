@@ -30,6 +30,9 @@ namespace Shalltear {
 			}
 		};
 
+		// bump when target's compile arguments change
+		constexpr u64 TARGET_KEY_TAG = 0x7461726765740100ull;
+
 		u64 BlobKey(u64 entryKey, std::span<const ShaderIncludeDependency> includes) {
 			KeyHasher hasher;
 			hasher.Mix(entryKey);
@@ -63,7 +66,8 @@ namespace Shalltear {
 		std::string_view assetDirectory,
 		std::span<const str> defines,
 		ShaderStageKind stage,
-		ShaderCompileMode mode) {
+		ShaderCompileMode mode,
+		ShaderTarget target) {
 
 		KeyHasher hasher;
 		hasher.Mix(bufferHash);
@@ -78,6 +82,9 @@ namespace Shalltear {
 		hasher.Mix(static_cast<u64>(mode));
 		hasher.Mix(ShaderCompiler::GetCompilerStamp());
 		hasher.Mix(BuildInfo::GetEngineHash());
+		if (target != ShaderTarget::Spirv) {
+			hasher.Mix(TARGET_KEY_TAG + static_cast<u64>(target));
+		}
 		return hasher.hash;
 	}
 
@@ -155,6 +162,44 @@ namespace Shalltear {
 			std::memcpy(manifestBytes.data, manifest.data(), manifest.size());
 		}
 		WriteAtomically(dir, std::format("{:016x}.inc", entryKey), manifestBytes);
+	}
+
+	namespace {
+
+		str TranslatedName(u64 entryKey, std::span<const ShaderIncludeDependency> includes, u64 translatorStamp) {
+			KeyHasher hasher;
+			hasher.Mix(BlobKey(entryKey, includes));
+			hasher.Mix(translatorStamp);
+			return std::format("{:016x}.code", hasher.hash);
+		}
+
+	} // anonymous namespace
+
+	bool ShaderCache::TryLoadTranslated(u64 entryKey, std::span<const ShaderIncludeDependency> includes, u64 translatorStamp,
+										Vector<u8>& outBlob) {
+		const Path file = GetCacheDirectory() / TranslatedName(entryKey, includes, translatorStamp);
+		if (!FileSystem::Exists(file)) {
+			return false;
+		}
+		Buffer buffer = FileSystem::ReadFile(file, MemTag::Asset);
+		if (!buffer || buffer.size == 0) {
+			return false;
+		}
+		outBlob.assign(buffer.data, buffer.data + buffer.size);
+		return true;
+	}
+
+	void ShaderCache::StoreTranslated(u64 entryKey, std::span<const ShaderIncludeDependency> includes, u64 translatorStamp,
+									  std::span<const u8> blob) {
+		const Path dir = GetCacheDirectory();
+		std::error_code ec;
+		std::filesystem::create_directories(dir.ToString(), ec);
+		if (ec || blob.empty()) {
+			return;
+		}
+		Buffer bytes(blob.size(), MemTag::Asset);
+		std::memcpy(bytes.data, blob.data(), blob.size());
+		WriteAtomically(dir, TranslatedName(entryKey, includes, translatorStamp), bytes);
 	}
 
 } // namespace Shalltear

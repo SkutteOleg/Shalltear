@@ -109,6 +109,20 @@ public unsafe partial class IBuildTarget {
 		return (TextureFamily)(byte)slots[1];
 	}
 
+	/// <summary>Shader code imported by the cook for this target (Spirv unless overridden).</summary>
+	public ShaderTarget GetShaderTarget() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("IBuildTarget.GetShaderTarget");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		int status = EditorBindings.table.iBuildTargetGetShaderTarget(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "IBuildTarget.GetShaderTarget");
+		}
+		return (ShaderTarget)(byte)slots[1];
+	}
+
 	public void DescribeSettings(out BuildSettingDesc[] outValue) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("IBuildTarget.DescribeSettings");

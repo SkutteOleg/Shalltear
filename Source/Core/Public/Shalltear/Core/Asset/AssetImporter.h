@@ -42,6 +42,8 @@ namespace Shalltear {
 
 		virtual bool DependsOnTextureFamily() const { return false; }
 
+		virtual bool DependsOnShaderTarget() const { return false; }
+
 		// AssetDatabase owns the returned pointer
 		virtual Asset* Import(const Path& sourcePath) = 0;
 

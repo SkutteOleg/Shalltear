@@ -561,6 +561,7 @@ namespace Shalltear {
 			desc.shipDebugNames = !ResolvedBool(context, "stripDebugNames");
 			desc.compression = ResolveCompression(ResolvedString(context, "compressionMethod"));
 			desc.textureFamily = context.target ? context.target->GetTextureFamily() : TextureFamily::Desktop;
+			desc.shaderTarget = context.target ? context.target->GetShaderTarget() : ShaderTarget::Spirv;
 
 			if (context.bootManifest.empty()) {
 				context.AddIssue(BuildIssueSeverity::Error, "",
@@ -629,6 +630,10 @@ namespace Shalltear {
 			if (desc.textureFamily != TextureFamily::Desktop) {
 				context.Log(std::format("imported {} texture(s) for mobile in {:.1f} s (cache hits included)", report.familyAssets,
 										static_cast<f64>(report.familyMicros) / 1.0e6));
+			}
+			if (desc.shaderTarget != ShaderTarget::Spirv) {
+				context.Log(std::format("imported {} asset(s) for WGSL in {:.1f} s (cache hits included)", report.targetAssets,
+										static_cast<f64>(report.targetMicros) / 1.0e6));
 			}
 			context.Log(std::format("cooked {} asset(s) of {} into Data/Content.slpak ({} byte(s), {} not reached)",
 									closure.assets.size(), candidates, package.size(),

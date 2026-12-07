@@ -320,6 +320,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillShaderReflectionBindings(SltBindings& table);
 	void FillShaderResourceInfoBindings(SltBindings& table);
 	void FillShaderTextureDefaultBindings(SltBindings& table);
+	void FillShaderTranslatorsBindings(SltBindings& table);
 	void FillShaderVariantBindings(SltBindings& table);
 	void FillShalltearModuleAPIBindings(SltBindings& table);
 	void FillSkeletonBindings(SltBindings& table);
@@ -721,6 +722,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillShaderReflectionBindings(table);
 		FillShaderResourceInfoBindings(table);
 		FillShaderTextureDefaultBindings(table);
+		FillShaderTranslatorsBindings(table);
 		FillShaderVariantBindings(table);
 		FillShalltearModuleAPIBindings(table);
 		FillSkeletonBindings(table);

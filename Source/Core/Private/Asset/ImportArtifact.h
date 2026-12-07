@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Serialization/JSON.h"
 #include "Shalltear/Core/Types.h"
@@ -134,6 +135,14 @@ namespace Shalltear {
 		}
 		const u64 tag = 0x6d6f62696c650000ull + static_cast<u64>(family);
 		return PakContentHash(&tag, sizeof(tag), settingsHash);
+	}
+
+	inline u64 ImportArtifactHashShaderTarget(u64 settingsHash, ShaderTarget target, u64 translatorStamp) {
+		if (target == ShaderTarget::Spirv) {
+			return settingsHash;
+		}
+		const u64 tag[2] = {0x7368616465720000ull + static_cast<u64>(target), translatorStamp};
+		return PakContentHash(tag, sizeof(tag), settingsHash);
 	}
 
 	inline u64 ImportArtifactComputeKey(u64 sourceHash, u64 settingsHash, u32 importerVersion) {

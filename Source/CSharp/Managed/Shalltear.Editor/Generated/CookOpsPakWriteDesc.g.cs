@@ -181,4 +181,25 @@ public unsafe partial class CookOpsPakWriteDesc {
 			}
 		}
 	}
+
+	public ShaderTarget ShaderTarget {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.cookOpsPakWriteDescGetShaderTarget(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakWriteDesc.ShaderTarget");
+			}
+			return (ShaderTarget)(byte)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = EditorBindings.table.cookOpsPakWriteDescSetShaderTarget(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakWriteDesc.ShaderTarget");
+			}
+		}
+	}
 }

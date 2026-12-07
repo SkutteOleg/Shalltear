@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Types.h"
 
@@ -55,6 +56,8 @@ namespace Shalltear {
 		virtual bool RequiresMonotonicBuildNumber() const { return false; }
 
 		virtual TextureFamily GetTextureFamily() const { return TextureFamily::Desktop; }
+
+		virtual ShaderTarget GetShaderTarget() const { return ShaderTarget::Spirv; }
 
 		virtual void DescribeSettings(Vector<BuildSettingDesc>& out) const = 0;
 

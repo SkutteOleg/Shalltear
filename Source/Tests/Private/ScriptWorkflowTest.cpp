@@ -1576,6 +1576,7 @@ namespace {
 		{"Shalltear/Core/Graphics/CubeFace.h", "capture convention"},
 		{"Shalltear/Core/Graphics/FramePass.h", "package frame GPU work"},
 		{"Shalltear/Core/Graphics/ShaderCompileQueue.h", "background compile"},
+		{"Shalltear/Core/Graphics/ShaderTranslators.h", "shader import translators"},
 		{"Shalltear/Core/Graphics/TextureCodecs.h", "import encoders"},
 		{"Shalltear/Core/Math/HalfFloat.h", "texel conversion"},
 		{"Shalltear/Core/Memory/OffsetPtr.h", "unused draft"},

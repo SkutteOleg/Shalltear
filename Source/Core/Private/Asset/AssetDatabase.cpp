@@ -36,6 +36,7 @@
 #include "Asset/ImportArtifact.h"
 #include "Asset/ImportArtifactStore.h"
 #include "FileAccessRecorder.h"
+#include "Graphics/ShaderTranslatorsInternal.h"
 #include "Localization/LocalizationInternal.h"
 #include "Module/EngineStateTable.h"
 #include "Shalltear/Core/Serialization/HandleResolver.h"
@@ -1249,7 +1250,8 @@ namespace Shalltear {
 
 		namespace {
 			thread_local TextureFamily _importFamily = TextureFamily::Desktop;
-		}
+			thread_local ShaderTarget _importShaderTarget = ShaderTarget::Spirv;
+		} // anonymous namespace
 
 		TextureFamily GetImportTextureFamily() {
 			return _importFamily;
@@ -1263,54 +1265,100 @@ namespace Shalltear {
 			_importFamily = _previous;
 		}
 
+		ShaderTarget GetImportShaderTarget() {
+			return _importShaderTarget;
+		}
+
+		ShaderTargetScope::ShaderTargetScope(ShaderTarget target) : _previous(_importShaderTarget) {
+			_importShaderTarget = target;
+		}
+
+		ShaderTargetScope::~ShaderTargetScope() {
+			_importShaderTarget = _previous;
+		}
+
 	} // namespace AssetInternal
 
+	namespace {
+
+		struct ImportVariantRequest {
+			bool (IAssetImporter::*depends)() const = nullptr;
+			TextureFamily family = TextureFamily::Desktop;
+			ShaderTarget target = ShaderTarget::Spirv;
+			std::string_view purpose;
+		};
+
+		Asset* ImportVariant(const Guid& assetId, const ImportVariantRequest& request) {
+			if (!assetId.IsValid()) {
+				return nullptr;
+			}
+			auto& data = GetData();
+			std::lock_guard lock(data.mutex);
+			auto pathIt = data.guidToPath.find(assetId);
+			if (pathIt == data.guidToPath.end()) {
+				return nullptr;
+			}
+			const str virtualKey = pathIt->second;
+			IdentityScratch scratch;
+			Identity identity = ResolveIdentityLocked(data, virtualKey, scratch);
+			if (!identity.ok || !(identity.importer->*request.depends)()) {
+				return nullptr;
+			}
+			ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey);
+			artifact.settingsHash = ImportArtifactHashShaderTarget(ImportArtifactHashFamily(artifact.settingsHash, request.family), request.target,
+																   ShaderTranslators::GetStamp(request.target));
+			artifact.variant = ImportArtifactHashShaderTarget(ImportArtifactHashFamily(0, request.family), request.target, 0);
+			if (Asset* cached = ImportArtifactStore::TryLoad(artifact)) {
+				return cached;
+			}
+			if (ImportIsInFlight(data, virtualKey)) {
+				SLT_LOG_ERROR("Asset", "AssetDatabase: '{}' is already being imported (an importer can't ask for its source)", virtualKey);
+				return nullptr;
+			}
+			ImportInFlightScope inFlight{data, virtualKey};
+			FileAccessRecording accesses;
+			Asset* asset = nullptr;
+			const auto importBegan = std::chrono::steady_clock::now();
+			{
+				AssetInternal::TextureFamilyScope familyScope{request.family};
+				AssetInternal::ShaderTargetScope targetScope{request.target};
+				ScopedFileAccessRecorder record{accesses};
+				asset = identity.importer->ImportWithSettings(identity.physSource, Path(virtualKey), identity.metaRoot["importer"]["settings"]);
+			}
+			const u64 importMicros =
+				static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - importBegan).count());
+			if (!asset) {
+				SLT_LOG_ERROR("Asset", "AssetDatabase: importer failed for '{}' ({})", virtualKey, request.purpose);
+				return nullptr;
+			}
+			asset->assetId = assetId;
+			asset->virtualPath = virtualKey;
+			ImportArtifactStore::Fill(artifact, *asset, {}, accesses, importMicros);
+			return asset;
+		}
+
+	} // anonymous namespace
+
 	Asset* AssetDatabase::ImportForTextureFamily(const Guid& assetId, TextureFamily family) {
-		if (!assetId.IsValid() || family == TextureFamily::Desktop) {
+		if (family == TextureFamily::Desktop) {
 			return nullptr;
 		}
-		auto& data = GetData();
-		std::lock_guard lock(data.mutex);
-		auto pathIt = data.guidToPath.find(assetId);
-		if (pathIt == data.guidToPath.end()) {
+		ImportVariantRequest request;
+		request.depends = &IAssetImporter::DependsOnTextureFamily;
+		request.family = family;
+		request.purpose = family == TextureFamily::Mobile ? "for mobile textures" : "for desktop textures";
+		return ImportVariant(assetId, request);
+	}
+
+	Asset* AssetDatabase::ImportForShaderTarget(const Guid& assetId, ShaderTarget target) {
+		if (target == ShaderTarget::Spirv) {
 			return nullptr;
 		}
-		const str virtualKey = pathIt->second;
-		IdentityScratch scratch;
-		Identity identity = ResolveIdentityLocked(data, virtualKey, scratch);
-		if (!identity.ok || !identity.importer->DependsOnTextureFamily()) {
-			return nullptr;
-		}
-		ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey);
-		artifact.settingsHash = ImportArtifactHashFamily(artifact.settingsHash, family);
-		artifact.variant = ImportArtifactHashFamily(0, family);
-		if (Asset* cached = ImportArtifactStore::TryLoad(artifact)) {
-			return cached;
-		}
-		if (ImportIsInFlight(data, virtualKey)) {
-			SLT_LOG_ERROR("Asset", "AssetDatabase: '{}' is already being imported (an importer can't ask for its source)", virtualKey);
-			return nullptr;
-		}
-		ImportInFlightScope inFlight{data, virtualKey};
-		FileAccessRecording accesses;
-		Asset* asset = nullptr;
-		const auto importBegan = std::chrono::steady_clock::now();
-		{
-			AssetInternal::TextureFamilyScope familyScope{family};
-			ScopedFileAccessRecorder record{accesses};
-			asset = identity.importer->ImportWithSettings(identity.physSource, Path(virtualKey), identity.metaRoot["importer"]["settings"]);
-		}
-		const u64 importMicros =
-			static_cast<u64>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - importBegan).count());
-		if (!asset) {
-			SLT_LOG_ERROR("Asset", "AssetDatabase: importer failed for '{}' (for {} textures)", virtualKey,
-						  family == TextureFamily::Mobile ? "mobile" : "desktop");
-			return nullptr;
-		}
-		asset->assetId = assetId;
-		asset->virtualPath = virtualKey;
-		ImportArtifactStore::Fill(artifact, *asset, {}, accesses, importMicros);
-		return asset;
+		ImportVariantRequest request;
+		request.depends = &IAssetImporter::DependsOnShaderTarget;
+		request.target = target;
+		request.purpose = "for WGSL shaders";
+		return ImportVariant(assetId, request);
 	}
 
 	Asset* AssetDatabase::LoadAssetByGuid(const Guid& assetId) {

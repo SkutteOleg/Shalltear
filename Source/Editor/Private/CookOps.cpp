@@ -765,7 +765,7 @@ namespace Shalltear {
 					outError = std::format("{} didn't load", guid.ToString());
 					return false;
 				}
-				if (loaded->GetAssetTypeId() == StringHash("ShaderAsset")) {
+				if (desc.shaderTarget == ShaderTarget::Spirv && loaded->GetAssetTypeId() == StringHash("ShaderAsset")) {
 					ShaderAsset& shader = *static_cast<ShaderAsset*>(loaded);
 					for (const CookClosure::ShaderVariantRequest& request : closure.variantRequests) {
 						if (request.shader == guid) {
@@ -775,7 +775,30 @@ namespace Shalltear {
 				}
 
 				Asset* variant = nullptr;
-				if (desc.textureFamily != TextureFamily::Desktop) {
+				const IAssetImporter* importer = AssetImporterRegistry::FindByExtension(Path(loaded->virtualPath).GetExtension());
+				if (desc.shaderTarget != ShaderTarget::Spirv && importer && importer->DependsOnShaderTarget()) {
+					const auto began = std::chrono::steady_clock::now();
+					variant = AssetDatabase::ImportForShaderTarget(guid, desc.shaderTarget);
+					if (!variant) {
+						AssetDatabase::UnloadAsset(loaded);
+						outError = std::format("{} didn't import for WGSL", guid.ToString());
+						return false;
+					}
+					if (variant->GetAssetTypeId() == StringHash("ShaderAsset")) {
+						ShaderAsset& shader = *static_cast<ShaderAsset*>(variant);
+						for (const CookClosure::ShaderVariantRequest& request : closure.variantRequests) {
+							if (request.shader == guid) {
+								shader.GetOrCompileVariant({request.keywords.data(), request.keywords.size()});
+							}
+						}
+					}
+					if (outReport) {
+						++outReport->targetAssets;
+						outReport->targetMicros += static_cast<u64>(
+							std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - began).count());
+					}
+				}
+				if (!variant && desc.textureFamily != TextureFamily::Desktop) {
 					const auto began = std::chrono::steady_clock::now();
 					variant = AssetDatabase::ImportForTextureFamily(guid, desc.textureFamily);
 					if (variant && outReport) {

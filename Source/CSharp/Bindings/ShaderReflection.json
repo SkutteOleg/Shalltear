@@ -81,9 +81,12 @@
 		},
 		{
 			"id": "ReflectSpirv",
-			"cpp": "::Shalltear::ReflectSpirv(blob)",
+			"cpp": "::Shalltear::ReflectSpirv(blob, target)",
 			"returns": "SpirvReflection",
-			"params": [{ "name": "blob", "type": "list<u8>" }],
+			"params": [
+				{ "name": "blob", "type": "list<u8>" },
+				{ "name": "target", "type": "ShaderTarget", "default": "Spirv" }
+			],
 			"csharp": { "member": "ReflectSpirv", "kind": "method" },
 			"owns": true,
 			"nullable": false

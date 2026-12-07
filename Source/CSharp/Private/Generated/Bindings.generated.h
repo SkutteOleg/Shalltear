@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x441348cb43a4a270ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x2de3c43c5f6b2976ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xef1c0aa580f0129full
+#define SLT_BINDINGS_INPUT_DIGEST 0x02228f4325cfa87cull
 
 typedef struct SltString SltString;
 
@@ -171,6 +171,8 @@ typedef struct SltBindings {
 	int32_t (*assetImportContextAddProduct)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetImportContextAdoptProduct)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetImporterProxySetGetAssetType)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*assetImporterProxySetDependsOnTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*assetImporterProxySetDependsOnShaderTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetImporterProxySetImport)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetImporterProxySetImportWithSettings)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*assetImporterProxySetImportWithSettings2)(const uint64_t* arguments, uint64_t* results);
@@ -1697,6 +1699,8 @@ typedef struct SltBindings {
 	int32_t (*probeUpdateUI)(uint64_t panel);
 	int32_t (*probeImporterLabel)(SltString extension, SltString* outResult);
 	int32_t (*probeImporterFileName)(SltString extension, SltString* outResult);
+	int32_t (*probeImporterDependsOnTextureFamily)(SltString extension, uint8_t* outResult);
+	int32_t (*probeImporterDependsOnShaderTarget)(SltString extension, uint8_t* outResult);
 	int32_t (*probeFreeAsset)(uint64_t id);
 	int32_t (*probeRunFrames)(int32_t count);
 	int32_t (*probeStepFrames)(int32_t count, float unscaledDelta, int32_t fixedSteps);
@@ -2414,6 +2418,8 @@ typedef struct SltBindings {
 	int32_t (*shaderAssetSetDepthProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDepthValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetDepthValue)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetGetTarget)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetSetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDependencies)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetDependencies)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetVersion)(const uint64_t* arguments, uint64_t* results);
@@ -2534,6 +2540,9 @@ typedef struct SltBindings {
 	int32_t (*shaderTextureDefaultSetName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderTextureDefaultGetFallback)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderTextureDefaultSetFallback)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderTranslatorsRegister)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderTranslatorsUnregisterOwnedBy)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderTranslatorsIsRegistered)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantHasProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantGetKeywordHash)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantSetKeywordHash)(const uint64_t* arguments, uint64_t* results);

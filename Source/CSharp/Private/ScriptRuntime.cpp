@@ -22,6 +22,7 @@
 #include "Shalltear/Core/Asset/AssetImporter.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/FramePass.h"
+#include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Module/TypeReplacement.h"
@@ -291,6 +292,7 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 		AssetCues::UnregisterOwnedBy(owner);
 		FramePasses::UnregisterOwnedBy(owner);
 		TextureCodecs::UnregisterOwnedBy(owner);
+		ShaderTranslators::UnregisterOwnedBy(owner);
 		for (u32 index = 0; index < _sweepCount; ++index) {
 			_sweeps[index](owner);
 		}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 using Shalltear.Interop;
 
@@ -38,6 +39,20 @@ static class RenderingProbe {
 		DebugLines.Draw(Vec3.Zero, Vec3.One, Color.Red);
 		DebugLines.DrawRay(Vec3.Zero, Vec3.Up, Color.Green, 2f, false);
 		Check.Fail("lines " + (DebugLines.GetCount() - before));
+	}
+
+	[ConformanceTest]
+	internal static void LeavesATranslator() {
+		Check.True(ShaderTranslators.Register(ShaderTarget.WGSL, RefusingTranslator(), 2ul), "translator refused");
+	}
+
+	internal static unsafe ulong RefusingTranslator() {
+		return (ulong)(delegate* unmanaged<byte>)&RefuseEveryStage;
+	}
+
+	[UnmanagedCallersOnly]
+	static byte RefuseEveryStage() {
+		return 0;
 	}
 }
 
@@ -353,6 +368,21 @@ static class RenderingTests {
 		Check.Same(lamp.paint, copied.paint);
 		Retire(source);
 		Retire(copy);
+	}
+
+	[ConformanceTest]
+	internal static void ShaderTargetsReachTheTranslatorRegistry() {
+		Check.True(ShaderTranslators.UnregisterOwnedBy() <= 1u, "scripts left > 1 translator");
+		ulong translator = RenderingProbe.RefusingTranslator();
+		Check.True(!ShaderTranslators.IsRegistered(ShaderTarget.Spirv), "SPIR-V has a translator");
+		Check.True(!ShaderTranslators.Register(ShaderTarget.Spirv, translator, 1ul), "translator accepted for SPIR-V");
+		Check.True(!ShaderTranslators.Register(ShaderTarget.WGSL, 0ul, 1ul), "null translator accepted");
+		Check.True(ShaderTranslators.Register(ShaderTarget.WGSL, translator, 1ul), "translator refused");
+		Check.True(ShaderTranslators.IsRegistered(ShaderTarget.WGSL), "translator not registered");
+		Check.True(!ShaderTranslators.Register(ShaderTarget.WGSL, translator, 2ul), "2nd translator accepted");
+		Check.Equal(1u, ShaderTranslators.UnregisterOwnedBy());
+		Check.True(!ShaderTranslators.IsRegistered(ShaderTarget.WGSL), "translator left after sweep");
+		Check.Equal((byte)1, (byte)ShaderTarget.WGSL);
 	}
 
 	[ConformanceTest]

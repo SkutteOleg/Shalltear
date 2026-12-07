@@ -9,6 +9,7 @@ namespace Shalltear {
 	class NodeShaderImporter : public IAssetImporter {
 	public:
 		StringHash GetAssetType() const override { return StringHash("ShaderAsset"); }
+		bool DependsOnShaderTarget() const override { return true; }
 
 		Asset* Import(const Path& sourcePath) override;
 

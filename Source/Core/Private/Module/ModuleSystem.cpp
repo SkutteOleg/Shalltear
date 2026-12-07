@@ -8,6 +8,7 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/FramePass.h"
+#include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
@@ -192,6 +193,7 @@ namespace Shalltear {
 			removed += AssetCues::UnregisterOwnedBy(image);
 			removed += FramePasses::UnregisterOwnedBy(image);
 			removed += TextureCodecs::UnregisterOwnedBy(image);
+			removed += ShaderTranslators::UnregisterOwnedBy(image);
 			GraphicsInternal::DropCaptureCallbacks();
 			return removed;
 		}

@@ -119,6 +119,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> assetImportContextAddProduct;
 	public delegate* unmanaged<ulong*, ulong*, int> assetImportContextAdoptProduct;
 	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetGetAssetType;
+	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetDependsOnTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetDependsOnShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetImport;
 	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetImportWithSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> assetImporterProxySetImportWithSettings2;
@@ -1645,6 +1647,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, int> probeUpdateUI;
 	public delegate* unmanaged<SltString, SltString*, int> probeImporterLabel;
 	public delegate* unmanaged<SltString, SltString*, int> probeImporterFileName;
+	public delegate* unmanaged<SltString, byte*, int> probeImporterDependsOnTextureFamily;
+	public delegate* unmanaged<SltString, byte*, int> probeImporterDependsOnShaderTarget;
 	public delegate* unmanaged<ulong, int> probeFreeAsset;
 	public delegate* unmanaged<int, int> probeRunFrames;
 	public delegate* unmanaged<int, float, int, int> probeStepFrames;
@@ -2362,6 +2366,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDepthValue;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthValue;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetTarget;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDependencies;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDependencies;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetVersion;
@@ -2482,6 +2488,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderTextureDefaultSetName;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderTextureDefaultGetFallback;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderTextureDefaultSetFallback;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderTranslatorsRegister;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderTranslatorsUnregisterOwnedBy;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderTranslatorsIsRegistered;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantHasProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetKeywordHash;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetKeywordHash;
@@ -4404,7 +4413,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x441348cb43a4a270;
+	internal const ulong LAYOUT_HASH = 0xef1c0aa580f0129f;
 
 	internal static SltBindings table;
 

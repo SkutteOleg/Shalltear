@@ -10,6 +10,7 @@
 #include "Shalltear/Core/Asset/DataAsset.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Graphics/ShaderTranslators.h"
 #include "Shalltear/Core/Profiler.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Scene.h"
@@ -295,6 +296,17 @@ TEST_F(CSharpRuntimeFixture, ViewFieldCopiesEndAtUnload) {
 	EXPECT_EQ(_hooks->countKeptFields(), before + 1);
 	EXPECT_EQ(_hooks->unloadUserAssemblies(), SLT_OK);
 	EXPECT_EQ(_hooks->countKeptFields(), 0u);
+}
+
+TEST_F(CSharpRuntimeFixture, ScriptTranslatorEndsAtUnload) {
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	ASSERT_FALSE(ShaderTranslators::IsRegistered(ShaderTarget::WGSL));
+	str message;
+	ASSERT_EQ(Run("RenderingProbe.LeavesATranslator", message), SLT_OK) << message;
+	EXPECT_TRUE(ShaderTranslators::IsRegistered(ShaderTarget::WGSL));
+	EXPECT_EQ(_hooks->unloadUserAssemblies(), SLT_OK);
+	EXPECT_FALSE(ShaderTranslators::IsRegistered(ShaderTarget::WGSL));
 }
 
 TEST_F(CSharpRuntimeFixture, ThrowingContinuationsAreReported) {

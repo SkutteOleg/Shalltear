@@ -404,6 +404,20 @@
 			"csharp": { "member": "DepthValue", "kind": "setter" }
 		},
 		{
+			"id": "GetTarget",
+			"cpp": "self->target",
+			"returns": "ShaderTarget",
+			"params": [],
+			"csharp": { "member": "Target", "kind": "getter" }
+		},
+		{
+			"id": "SetTarget",
+			"cpp": "self->target = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "ShaderTarget" }],
+			"csharp": { "member": "Target", "kind": "setter" }
+		},
+		{
 			"id": "GetDependencies",
 			"cpp": "self->dependencies",
 			"returns": "list<ShaderAssetDependency>",

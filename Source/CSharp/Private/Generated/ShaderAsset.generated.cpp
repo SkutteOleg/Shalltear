@@ -703,6 +703,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ShaderAssetGetTarget(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->target)));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ShaderAssetSetTarget(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::ShaderTarget value = static_cast<::Shalltear::ShaderTarget>(static_cast<uint8_t>(arguments[1]));
+				self->target = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ShaderAssetGetDependencies(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
 			if (!self) {
@@ -810,6 +835,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderAssetSetDepthProgram = &ShaderAssetSetDepthProgram;
 		table.shaderAssetGetDepthValue = &ShaderAssetGetDepthValue;
 		table.shaderAssetSetDepthValue = &ShaderAssetSetDepthValue;
+		table.shaderAssetGetTarget = &ShaderAssetGetTarget;
+		table.shaderAssetSetTarget = &ShaderAssetSetTarget;
 		table.shaderAssetGetDependencies = &ShaderAssetGetDependencies;
 		table.shaderAssetSetDependencies = &ShaderAssetSetDependencies;
 		table.shaderAssetGetVersion = &ShaderAssetGetVersion;

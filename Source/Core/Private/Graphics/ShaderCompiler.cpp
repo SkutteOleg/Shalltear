@@ -17,9 +17,13 @@ namespace Shalltear {
 
 	namespace {
 
+		constexpr const wchar_t* SPIRV_ENVIRONMENT = L"-fspv-target-env=vulkan1.3";
+		// SPIR-V 1.6 refused by Tint
+		constexpr const wchar_t* WGSL_ENVIRONMENT = L"-fspv-target-env=vulkan1.1";
+
 		constexpr const wchar_t* FIXED_ARGUMENTS[] = {
 			L"-spirv",
-			L"-fspv-target-env=vulkan1.3",
+			SPIRV_ENVIRONMENT,
 			L"-fspv-preserve-bindings",
 			L"-HV",
 			L"2021",
@@ -295,7 +299,8 @@ namespace Shalltear {
 		const Path& sourcePhysicalPath,
 		ShaderStageKind stage,
 		std::span<const str> defines,
-		ShaderCompileMode mode) {
+		ShaderCompileMode mode,
+		ShaderTarget target) {
 
 		ShaderCompileResult result;
 		ThreadDxc* dxc = ThreadCompiler();
@@ -313,11 +318,20 @@ namespace Shalltear {
 		args.push_back(L"-T");
 		args.push_back(stage == ShaderStageKind::Vertex ? L"vs_6_0" : stage == ShaderStageKind::Pixel ? L"ps_6_0"
 																									  : L"cs_6_0");
-		args.insert(args.end(), std::begin(FIXED_ARGUMENTS), std::end(FIXED_ARGUMENTS));
+		for (const wchar_t* argument : FIXED_ARGUMENTS) {
+			args.push_back(target == ShaderTarget::WGSL && argument == SPIRV_ENVIRONMENT ? WGSL_ENVIRONMENT : argument);
+		}
+		if (target == ShaderTarget::WGSL) {
+			args.push_back(L"-DSHALLTEAR_TARGET_WGSL=1");
+			if (stage == ShaderStageKind::Compute) {
+				args.push_back(L"-DSHALLTEAR_KERNEL=1");
+			}
+		}
 		if (mode != ShaderCompileMode::Optimized) {
 			args.push_back(L"-Od");
 		}
-		if (mode == ShaderCompileMode::Debug) {
+		// NonSemantic debug info refused by Tint
+		if (mode == ShaderCompileMode::Debug && target == ShaderTarget::Spirv) {
 			args.push_back(L"-fspv-debug=vulkan-with-source");
 		}
 		for (const str& define : defines) {
@@ -388,7 +402,9 @@ namespace Shalltear {
 		compileResult->Release();
 
 		// damn AMD compiler (pre-RDNA3) crashes on struct/matrix access through device addresses
-		SplitDeviceAddressAccesses(result.spirv);
+		if (target == ShaderTarget::Spirv) {
+			SplitDeviceAddressAccesses(result.spirv);
+		}
 
 		result.success = true;
 		return result;

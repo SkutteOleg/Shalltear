@@ -51,6 +51,14 @@
 			"doc": "Texture formats imported by the cook for this target (Desktop unless overridden)."
 		},
 		{
+			"id": "GetShaderTarget",
+			"cpp": "self->GetShaderTarget()",
+			"returns": "ShaderTarget",
+			"params": [],
+			"csharp": { "member": "GetShaderTarget", "kind": "method" },
+			"doc": "Shader code imported by the cook for this target (Spirv unless overridden)."
+		},
+		{
 			"id": "DescribeSettings",
 			"cpp": "self->DescribeSettings(outValue)",
 			"returns": "void",

@@ -12,6 +12,9 @@ namespace Shalltear {
 
 		constexpr u32 SPIRV_MAGIC = 0x07230203;
 
+		// must match SHALLTEAR_PUSH_BLOCK's WGSL column in ShalltearAddress.hlsli
+		constexpr u32 WGSL_PUSH_BINDING = 0;
+
 		enum SpvOp : u16 {
 			OpName = 5,
 			OpMemberName = 6,
@@ -51,6 +54,7 @@ namespace Shalltear {
 		enum SpvDecoration : u32 {
 			DecorationSpecId = 1,
 			DecorationBlock = 2,
+			DecorationBufferBlock = 3,
 			DecorationMatrixStride = 7,
 			DecorationArrayStride = 6,
 			DecorationBuiltIn = 11,
@@ -80,7 +84,7 @@ namespace Shalltear {
 		};
 
 		struct Decorations {
-			bool hasSet = false, hasBinding = false, hasLocation = false, hasBuiltIn = false, isBlock = false;
+			bool hasSet = false, hasBinding = false, hasLocation = false, hasBuiltIn = false, isBlock = false, isBufferBlock = false;
 			u32 set = 0, binding = 0;
 		};
 
@@ -99,7 +103,7 @@ namespace Shalltear {
 
 	} // anonymous namespace
 
-	SpirvReflection ReflectSpirv(std::span<const u8> blob) {
+	SpirvReflection ReflectSpirv(std::span<const u8> blob, ShaderTarget target) {
 		SpirvReflection reflection;
 
 		if (blob.size() < 20 || blob.size() % 4 != 0) {
@@ -194,6 +198,9 @@ namespace Shalltear {
 						break;
 					case DecorationBlock:
 						decor.isBlock = true;
+						break;
+					case DecorationBufferBlock:
+						decor.isBufferBlock = true;
 						break;
 					case DecorationArrayStride:
 						arrayStrides[operands[0]] = operands[2];
@@ -402,6 +409,10 @@ namespace Shalltear {
 				break;
 			}
 			case StoragePushConstant: {
+				if (target != ShaderTarget::Spirv) {
+					reflection.error = "a [[vk::push_constant]] block";
+					return reflection;
+				}
 				u32 pointee = pointeeOf(variable.typeId);
 				reflection.pushConstantSize = std::max(reflection.pushConstantSize, sizeOfType(sizeOfType, pointee));
 				break;
@@ -424,6 +435,12 @@ namespace Shalltear {
 				auto typeIt = types.find(pointee);
 				u16 typeOp = typeIt != types.end() ? typeIt->second.op : u16{0};
 
+				if (target == ShaderTarget::WGSL && binding.set == RHI::TABLE_SET) {
+					if (binding.binding == WGSL_PUSH_BINDING && variable.storageClass == StorageUniform) {
+						reflection.pushConstantSize = std::max(reflection.pushConstantSize, sizeOfType(sizeOfType, pointee));
+					}
+					break;
+				}
 				if (binding.set == RHI::TABLE_SET) {
 					if (typeOp != OpTypeRuntimeArray) {
 						reflection.error = std::format("resource '{}' in set {} isn't a texture table array", nameOf(id), RHI::TABLE_SET);
@@ -452,7 +469,9 @@ namespace Shalltear {
 					return reflection;
 				}
 
-				if (variable.storageClass == StorageStorageBuffer) {
+				const auto pointeeDecorations = decorations.find(pointee);
+				const bool bufferBlock = pointeeDecorations != decorations.end() && pointeeDecorations->second.isBufferBlock;
+				if (variable.storageClass == StorageStorageBuffer || (variable.storageClass == StorageUniform && bufferBlock)) {
 					binding.type = RHI::DescriptorType::StorageBuffer;
 				} else if (variable.storageClass == StorageUniform) {
 					binding.type = RHI::DescriptorType::UniformBuffer;

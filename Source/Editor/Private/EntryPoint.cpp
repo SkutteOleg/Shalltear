@@ -32,6 +32,7 @@
 #include "Android/AndroidKeyFlow.h"
 #include "Android/AndroidRun.h"
 #include "Android/AndroidToolsFlow.h"
+#include "Web/WebShaderTranslator.h"
 
 #include <cstring>
 #include <exception>
@@ -64,10 +65,13 @@ namespace Shalltear {
 	int Run(int argc, char* argv[]) {
 		// before either path's 1st import, never in a player
 		Shalltear::ImportTier::Install();
+		Shalltear::WebShaderTranslator::Install();
 
 		BatchBuildOptions batch = ParseBatchBuildOptions(argc, argv);
 		if (batch.requested) {
-			return RunBatchBuild(batch);
+			const int batchExitCode = RunBatchBuild(batch);
+			Shalltear::WebShaderTranslator::Uninstall();
+			return batchExitCode;
 		}
 
 		Shalltear::JobSystem::Initialize();
@@ -139,6 +143,7 @@ namespace Shalltear {
 		Shalltear::BuildStepRegistry::Shutdown();
 		Shalltear::BuildTargetRegistry::Shutdown();
 		Shalltear::BuildIssueActions::Shutdown();
+		Shalltear::WebShaderTranslator::Uninstall();
 
 		Shalltear::MemoryManager::LogReport();
 

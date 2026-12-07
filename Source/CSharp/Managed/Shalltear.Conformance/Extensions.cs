@@ -183,6 +183,21 @@ static class ExtensionTests {
 	}
 
 	[ConformanceTest]
+	internal static void ScriptImporterDeclaresItsTargets() {
+		AssetImporterProxy importer = new();
+		importer.SetGetAssetType(() => new StringHash("TextAsset"));
+		AssetImporterRegistry.Register(new StringHash("ScriptProbeTargets"), importer.Base, [".scripttargets"]);
+		Check.True(!BindingProbe.ImporterDependsOnTextureFamily(".scripttargets"), "texture family declared by default");
+		Check.True(!BindingProbe.ImporterDependsOnShaderTarget(".scripttargets"), "shader target declared by default");
+		importer.SetDependsOnTextureFamily(() => true);
+		importer.SetDependsOnShaderTarget(() => true);
+		Check.True(BindingProbe.ImporterDependsOnTextureFamily(".scripttargets"), "texture family not declared");
+		Check.True(BindingProbe.ImporterDependsOnShaderTarget(".scripttargets"), "shader target not declared");
+		AssetImporterRegistry.Unregister(importer.Base);
+		importer.Dispose();
+	}
+
+	[ConformanceTest]
 	internal static void LogEventFieldsTakeWrites() {
 		using LogEvent logEvent = new();
 		logEvent.Timestamp = 1700000000000L;

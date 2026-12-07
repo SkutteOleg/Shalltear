@@ -24,6 +24,7 @@
 
 #include "Shalltear/Editor/AssetBrowserOps.h"
 #include "Shalltear/Editor/CookOps.h"
+#include "Web/WebShaderTranslator.h"
 #endif
 
 #include <algorithm>
@@ -1055,6 +1056,37 @@ TEST_F(VisualEffectImportFixture, EffectGraphImportsCooksAndLoadsBack) {
 	CookOf(*loaded, againPool, againDescriptor, againPayload);
 	EXPECT_EQ(againPayload, payload);
 	TypeRegistry::DestroyObjectInstance(loaded);
+	AssetDatabase::UnloadAsset(asset);
+}
+
+TEST_F(VisualEffectImportFixture, EffectImportsForWGSL) {
+	struct Translator {
+		bool installed = WebShaderTranslator::Install();
+		~Translator() { WebShaderTranslator::Uninstall(); }
+	} translator;
+	if (!translator.installed) {
+		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
+	}
+	Write("Rated.sleffect", RatedFountain);
+	Asset* asset = AssetDatabase::LoadAsset(AssetPath("Rated.sleffect"));
+	if (!asset) {
+		GTEST_SKIP() << "import failed (dxcompiler.dll unavailable?)";
+	}
+	Asset* wgsl = AssetDatabase::ImportForShaderTarget(asset->assetId, ShaderTarget::WGSL);
+	ASSERT_NE(wgsl, nullptr);
+	EXPECT_EQ(wgsl->GetAssetTypeId(), StringHash("VisualEffectAsset"));
+	auto cookedText = [](const Asset& cooked) {
+		PakStringPool pool;
+		Vector<u8> descriptor{GetMemoryResource(MemTag::Asset)};
+		Vector<u8> payload{GetMemoryResource(MemTag::Asset)};
+		CookOf(cooked, pool, descriptor, payload);
+		return str(reinterpret_cast<const char*>(payload.data()), payload.size());
+	};
+	const str web = cookedText(*wgsl);
+	EXPECT_NE(web.find("@compute"), str::npos);
+	EXPECT_NE(web.find("@vertex"), str::npos);
+	EXPECT_EQ(cookedText(*asset).find("@compute"), str::npos);
+	Delete(wgsl);
 	AssetDatabase::UnloadAsset(asset);
 }
 

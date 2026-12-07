@@ -61,7 +61,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t ShaderReflectionReflectSpirv(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const std::span<const uint8_t> blob(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
-				results[0] = Slots::Box<::Shalltear::SpirvReflection>(::Shalltear::ReflectSpirv(blob));
+				const ::Shalltear::ShaderTarget target = static_cast<::Shalltear::ShaderTarget>(static_cast<uint8_t>(arguments[2]));
+				results[0] = Slots::Box<::Shalltear::SpirvReflection>(::Shalltear::ReflectSpirv(blob, target));
 			});
 			ManagedTypes::FlushDirty();
 			return status;

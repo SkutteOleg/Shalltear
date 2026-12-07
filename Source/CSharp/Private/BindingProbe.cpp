@@ -425,6 +425,16 @@ namespace Shalltear::CSharpImpl::BindingProbe {
 		return importer ? importer->GetCreateDefaultFileName() : std::string_view{};
 	}
 
+	bool ImporterDependsOnTextureFamily(std::string_view extension) {
+		const IAssetImporter* importer = AssetImporterRegistry::FindByExtension(extension);
+		return importer && importer->DependsOnTextureFamily();
+	}
+
+	bool ImporterDependsOnShaderTarget(std::string_view extension) {
+		const IAssetImporter* importer = AssetImporterRegistry::FindByExtension(extension);
+		return importer && importer->DependsOnShaderTarget();
+	}
+
 	void FreeAsset(u64 id) {
 		const auto found = std::find(_made.begin(), _made.end(), id);
 		if (found == _made.end()) {

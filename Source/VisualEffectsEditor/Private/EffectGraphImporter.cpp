@@ -24,6 +24,7 @@ namespace Shalltear::VisualEffectsEditor {
 		class EffectGraphImporter : public IAssetImporter {
 		public:
 			StringHash GetAssetType() const override { return VisualEffectAsset::GetReflectType()->name; }
+			bool DependsOnShaderTarget() const override { return true; }
 
 			Asset* Import(const Path& sourcePath) override { return ImportWithSettings(sourcePath, Path(), JSONValue{}); }
 

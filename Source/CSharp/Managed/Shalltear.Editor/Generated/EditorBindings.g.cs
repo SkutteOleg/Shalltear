@@ -449,6 +449,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetRequiresMonotonicBuildNumber;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetGetShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> buildTargetProxySetConfigurePipeline;
@@ -715,6 +716,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetFamilyAssets;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetFamilyMicros;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetFamilyMicros;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetTargetAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetTargetAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportGetTargetMicros;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportSetTargetMicros;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetGetGuid;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetSetGuid;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsCookReportAssetGetName;
@@ -783,6 +788,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetDocuments;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescGetTextureFamily;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescGetShaderTarget;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakWriteDescSetShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDiscover;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDiscover2;
 	public delegate* unmanaged<ulong*, ulong*, int> cppToolchainDescribe;
@@ -2350,6 +2357,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetIsAvailable;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetRequiresMonotonicBuildNumber;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetGetShaderTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetDescribeSettings;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetValidate;
 	public delegate* unmanaged<ulong*, ulong*, int> iBuildTargetConfigurePipeline;
@@ -3432,7 +3440,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xce57588c300c0e21;
+	internal const ulong LAYOUT_HASH = 0x39538c4bf2a764de;
 
 	internal static SltEditorBindings table;
 

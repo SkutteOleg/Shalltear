@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Types.h"
 
 #include <span>
@@ -44,7 +45,8 @@ namespace Shalltear {
 			const Path& sourcePhysicalPath,
 			ShaderStageKind stage,
 			std::span<const str> defines,
-			ShaderCompileMode mode);
+			ShaderCompileMode mode,
+			ShaderTarget target = ShaderTarget::Spirv);
 
 		static u64 GetCompilerStamp();
 

@@ -34,6 +34,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			::Shalltear::TextureFamily GetTextureFamily() const override {
 				return getTextureFamily ? getTextureFamily() : ::Shalltear::IBuildTarget::GetTextureFamily();
 			}
+			std::function<::Shalltear::ShaderTarget()> getShaderTarget;
+			::Shalltear::ShaderTarget GetShaderTarget() const override {
+				return getShaderTarget ? getShaderTarget() : ::Shalltear::IBuildTarget::GetShaderTarget();
+			}
 			std::function<void(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> &)> describeSettings;
 			void DescribeSettings(std::vector<Shalltear::BuildSettingDesc, std::pmr::polymorphic_allocator<Shalltear::BuildSettingDesc>> & a0) const override {
 				if (describeSettings) {
@@ -162,6 +166,26 @@ namespace Shalltear::CSharpImpl::Generated {
 					};
 				}
 				self->getTextureFamily = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t BuildTargetProxySetGetShaderTarget(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				BuildTargetProxy* const self = reinterpret_cast<BuildTargetProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<::Shalltear::ShaderTarget()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<::Shalltear::ShaderTarget()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<::Shalltear::ShaderTarget()>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<::Shalltear::ShaderTarget()>>>(static_cast<::Shalltear::ShaderTarget>(static_cast<uint8_t>(callResults[0])));
+					};
+				}
+				self->getShaderTarget = handler;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -304,6 +328,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildTargetProxySetIsAvailable = &BuildTargetProxySetIsAvailable;
 		table.buildTargetProxySetRequiresMonotonicBuildNumber = &BuildTargetProxySetRequiresMonotonicBuildNumber;
 		table.buildTargetProxySetGetTextureFamily = &BuildTargetProxySetGetTextureFamily;
+		table.buildTargetProxySetGetShaderTarget = &BuildTargetProxySetGetShaderTarget;
 		table.buildTargetProxySetDescribeSettings = &BuildTargetProxySetDescribeSettings;
 		table.buildTargetProxySetValidate = &BuildTargetProxySetValidate;
 		table.buildTargetProxySetConfigurePipeline = &BuildTargetProxySetConfigurePipeline;
