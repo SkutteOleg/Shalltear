@@ -364,6 +364,65 @@ addToLibrary({
 		return lengthBytesUTF8(calls);
 	},
 
+	$shalltearTestsTextField: () => {
+		const active = document.activeElement;
+		return active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") ? active : null;
+	},
+
+	ShalltearTestsTextFocus__proxy: "sync",
+	ShalltearTestsTextFocus__deps: ["$shalltearTestsTextField"],
+	ShalltearTestsTextFocus: () => (shalltearTestsTextField() ? 1 : document.activeElement === document.querySelector("#canvas") ? 2 : 0),
+
+	ShalltearTestsTextInfo__proxy: "sync",
+	ShalltearTestsTextInfo__deps: ["$shalltearTestsTextField", "$stringToUTF8", "$lengthBytesUTF8"],
+	ShalltearTestsTextInfo: (buffer, size) => {
+		const field = shalltearTestsTextField();
+		const info = field ? `${field.tagName} ${field.type ?? ""} ${field.inputMode} ${field.selectionStart}:${field.selectionEnd} ${field.value}` : "";
+		stringToUTF8(info, buffer, size);
+		return lengthBytesUTF8(info);
+	},
+
+	ShalltearTestsTextType__proxy: "sync",
+	ShalltearTestsTextType__deps: ["$shalltearTestsTextField", "$UTF8ToString"],
+	ShalltearTestsTextType: (text, start, end) => {
+		const field = shalltearTestsTextField();
+		if (field) {
+			field.value = UTF8ToString(text);
+			field.setSelectionRange(start, end);
+			field.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
+		}
+	},
+
+	ShalltearTestsTextSelect__proxy: "sync",
+	ShalltearTestsTextSelect__deps: ["$shalltearTestsTextField"],
+	ShalltearTestsTextSelect: (start, end) => shalltearTestsTextField()?.setSelectionRange(start, end),
+
+	ShalltearTestsTextCompose__proxy: "sync",
+	ShalltearTestsTextCompose__deps: ["$shalltearTestsTextField", "$UTF8ToString"],
+	ShalltearTestsTextCompose: (type, text, caret) => {
+		const field = shalltearTestsTextField();
+		if (field) {
+			const name = UTF8ToString(type);
+			if (name !== "compositionstart") {
+				field.value = UTF8ToString(text);
+				field.setSelectionRange(caret, caret);
+			}
+			field.dispatchEvent(new CompositionEvent(name, { data: UTF8ToString(text), bubbles: true }));
+		}
+	},
+
+	ShalltearTestsTextKey__proxy: "sync",
+	ShalltearTestsTextKey__deps: ["$shalltearTestsTextField", "$UTF8ToString"],
+	ShalltearTestsTextKey: (type, key, code) => {
+		shalltearTestsTextField()?.dispatchEvent(new KeyboardEvent(UTF8ToString(type), {
+			key: UTF8ToString(key), code: UTF8ToString(code), bubbles: true, cancelable: true,
+		}));
+	},
+
+	ShalltearTestsCanvasMouseDownKept__proxy: "sync",
+	ShalltearTestsCanvasMouseDownKept: () =>
+		(document.querySelector("#canvas").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })) ? 1 : 0),
+
 	ShalltearTestsPagePrinted__proxy: "sync",
 	ShalltearTestsPagePrinted__deps: ["$UTF8ToString"],
 	ShalltearTestsPagePrinted: (text) => (Module["printed"] ?? []).includes(UTF8ToString(text)) ? 1 : 0,

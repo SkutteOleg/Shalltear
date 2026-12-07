@@ -93,6 +93,22 @@ addToLibrary({
 	ShalltearHostVibrate__proxy: "async",
 	ShalltearHostVibrate: (milliseconds) => Module["shalltearPage"]?.vibrate(milliseconds),
 
+	$shalltearCopyText__deps: ["$stringToNewUTF8", "$lengthBytesUTF8"],
+	$shalltearCopyText__postset: 'Module["shalltearCopyText"] = shalltearCopyText;',
+	$shalltearCopyText: (text) => [stringToNewUTF8(text), lengthBytesUTF8(text)],
+
+	ShalltearHostTextBegin__proxy: "sync",
+	ShalltearHostTextBegin__deps: ["$UTF8ToString", "$shalltearCopyText"],
+	ShalltearHostTextBegin: (kind, multiline, text, start, end, count) =>
+		Module["shalltearPage"]?.beginText(kind, multiline !== 0, UTF8ToString(text), start, end, count),
+
+	ShalltearHostTextSetState__proxy: "sync",
+	ShalltearHostTextSetState__deps: ["$UTF8ToString"],
+	ShalltearHostTextSetState: (text, start, end, count) => Module["shalltearPage"]?.setTextState(UTF8ToString(text), start, end, count),
+
+	ShalltearHostTextEnd__proxy: "sync",
+	ShalltearHostTextEnd: () => Module["shalltearPage"]?.endText(),
+
 	ShalltearHostSensors__proxy: "async",
 	ShalltearHostSensors: (on, slots) => Module["shalltearPage"]?.sensors(on !== 0, slots),
 

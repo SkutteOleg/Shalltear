@@ -4,6 +4,7 @@
 
 #include "Platform/Library.h"
 #include "Platform/Process.h"
+#include "Platform/TextInputBackend.h"
 #include "Platform/Web/WebBridge.h"
 #include "Platform/Web/WebProcess.h"
 #include "Platform/Web/Window/WebKeyMap.h"
@@ -112,6 +113,11 @@ namespace TestPlatform {
 
 	bool OpensMoreWindows() {
 		return false;
+	}
+
+	const Shalltear::TextInputBackend* DefaultTextInputBackend() {
+		static const Shalltear::TextInputBackend unshared{};
+		return &unshared;
 	}
 
 	bool HasSockets() {

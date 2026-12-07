@@ -351,6 +351,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	const Shalltear::TextInputBackend* DefaultTextInputBackend() {
+		return nullptr;
+	}
+
 	bool HasSockets() {
 		return true;
 	}

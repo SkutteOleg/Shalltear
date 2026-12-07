@@ -59,7 +59,7 @@ namespace TestPlatform {
 	}
 
 	void RemoveSharedTextInput() {
-		TextInputInternal::InstallBackend(nullptr);
+		TextInputInternal::InstallBackend(DefaultTextInputBackend());
 		_fake = {};
 	}
 

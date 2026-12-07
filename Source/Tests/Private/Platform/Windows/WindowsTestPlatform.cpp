@@ -270,6 +270,10 @@ namespace TestPlatform {
 		return HasDisplay();
 	}
 
+	const Shalltear::TextInputBackend* DefaultTextInputBackend() {
+		return nullptr;
+	}
+
 	bool HasSockets() {
 		return true;
 	}

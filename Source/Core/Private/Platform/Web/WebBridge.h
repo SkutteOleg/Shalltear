@@ -34,6 +34,9 @@ namespace Shalltear::Web {
 		Wheel = 12,
 		// values[2]: mouse pointer id
 		PointerLeave = 13,
+		// flags: stamp, values: malloc'd UTF-8 + length, selection, composing (-1 none)
+		TextState = 14,
+		TextSubmit = 15,
 	};
 
 	// must match ShalltearPage.js's constants

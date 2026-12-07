@@ -1,6 +1,7 @@
 #include "Window/WindowInternal.h"
 
 #include "Input/InputInternal.h"
+#include "Input/TextInputInternal.h"
 #include "Platform/Posix/PosixSleep.h"
 #include "Platform/Web/WebBridge.h"
 #include "Platform/Web/Window/WebKeyMap.h"
@@ -411,6 +412,19 @@ namespace Shalltear {
 			InputInternal::PushEvent(event);
 		}
 
+		void HandleTextState(const Web::Record& record) {
+			TextInputState state;
+			if (char* text = reinterpret_cast<char*>(static_cast<uintptr_t>(static_cast<u32>(record.values[0])))) {
+				state.text.assign(text, static_cast<size_t>(std::max(record.values[1], 0)));
+				std::free(text);
+			}
+			state.selectionStart = static_cast<u32>(std::max(record.values[2], 0));
+			state.selectionEnd = static_cast<u32>(std::max(record.values[3], 0));
+			state.composingStart = record.values[4];
+			state.composingEnd = record.values[5];
+			TextInputInternal::Deliver(state, record.flags);
+		}
+
 		void HandleRecord(const Web::Record& record) {
 			switch (record.kind) {
 			case Web::RecordKind::Visibility:
@@ -449,6 +463,12 @@ namespace Shalltear {
 				break;
 			case Web::RecordKind::PointerLeave:
 				HandlePointerLeave();
+				break;
+			case Web::RecordKind::TextState:
+				HandleTextState(record);
+				break;
+			case Web::RecordKind::TextSubmit:
+				TextInputInternal::Submit();
 				break;
 			case Web::RecordKind::Size:
 			case Web::RecordKind::Refresh:

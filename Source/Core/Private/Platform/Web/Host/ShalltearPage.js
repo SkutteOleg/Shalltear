@@ -23,6 +23,8 @@ if (ENVIRONMENT_IS_WEB) {
 		const KIND_POINTER_BUTTON = 11;
 		const KIND_WHEEL = 12;
 		const KIND_POINTER_LEAVE = 13;
+		const KIND_TEXT_STATE = 14;
+		const KIND_TEXT_SUBMIT = 15;
 		const FLAG_DOWN = 1;
 		const FLAG_REPEAT = 2;
 		const POINTER_MOUSE = 0;
@@ -38,6 +40,9 @@ if (ENVIRONMENT_IS_WEB) {
 		const PAD_BYTES = 8 + 4 * (PAD_BUTTONS + PAD_AXES);
 		const PAD_LEFT_TRIGGER = 6;
 		const PAD_RIGHT_TRIGGER = 7;
+		// must match TextInputKind
+		const INPUT_MODES = ["text", "numeric", "decimal", "email", "url", "text"];
+		const TEXT_PASSWORD = 5;
 		const CAUSE_VISIBILITY_CHANGE = 0;
 		const CAUSE_PAGE_TRANSITION = 1;
 		const ENTER_FULLSCREEN = 1;
@@ -92,6 +97,12 @@ if (ENVIRONMENT_IS_WEB) {
 		let insetProbe = null;
 		let postedInsets = null;
 		let padSlots = 0;
+		let textField = null;
+		let textLine = null;
+		let textArea = null;
+		let textCount = 0;
+		let composingFrom = -1;
+		const keysDown = new Set();
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -406,17 +417,27 @@ if (ENVIRONMENT_IS_WEB) {
 			return target === canvas || target === document.body || target === document.documentElement || target === window;
 		}
 
-		function onKey(event) {
-			if (!acceptsKeys(event)) {
-				return;
-			}
+		function postKey(event) {
 			const characters = [...event.key];
 			const produced = characters.length === 1 ? characters[0].codePointAt(0) : 0;
 			const down = event.type === "keydown";
+			if (down) {
+				keysDown.add(event.code);
+			} else {
+				keysDown.delete(event.code);
+			}
 			post({
 				kind: KIND_KEY, flags: (down ? FLAG_DOWN : 0) | (event.repeat ? FLAG_REPEAT : 0),
 				values: [...packCode(event.code), produced], time: now(event),
 			});
+		}
+
+		function onKey(event) {
+			// key release without a posted press dropped
+			if (!acceptsKeys(event) || (event.type === "keyup" && !keysDown.has(event.code))) {
+				return;
+			}
+			postKey(event);
 			// clipboard shortcuts left to browser (copy/paste events should follow)
 			const clipboard = (event.ctrlKey || event.metaKey) && ["c", "v", "x"].includes(event.key.toLowerCase());
 			if (!clipboard) {
@@ -453,7 +474,7 @@ if (ENVIRONMENT_IS_WEB) {
 		function onPointerButton(event) {
 			const action = event.type === "pointerdown" ? ACTION_DOWN : event.type === "pointerup" ? ACTION_UP : ACTION_CANCEL;
 			if (action === ACTION_DOWN) {
-				canvas.focus({ preventScroll: true });
+				(textField ?? canvas).focus({ preventScroll: true });
 				try {
 					canvas.setPointerCapture(event.pointerId);
 				} catch {
@@ -527,6 +548,113 @@ if (ENVIRONMENT_IS_WEB) {
 			});
 			canvas.addEventListener("wheel", onWheel, { passive: false });
 			canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+			// mousedown's default focus change would blur an open text field
+			canvas.addEventListener("mousedown", (event) => textField && event.preventDefault());
+		}
+
+		function codePointsBefore(text, units) {
+			let count = 0;
+			for (let at = 0; at < units && at < text.length; ++count) {
+				at += text.codePointAt(at) > 0xffff ? 2 : 1;
+			}
+			return count;
+		}
+
+		function unitsBefore(text, points) {
+			let units = 0;
+			for (let seen = 0; seen < points && units < text.length; ++seen) {
+				units += text.codePointAt(units) > 0xffff ? 2 : 1;
+			}
+			return units;
+		}
+
+		function postText() {
+			if (!textField || stopped || !ring) {
+				return;
+			}
+			const text = textField.value;
+			const [address, length] = Module["shalltearCopyText"](text);
+			const start = textField.selectionStart ?? text.length;
+			const end = textField.selectionEnd ?? text.length;
+			const composing = composingFrom >= 0;
+			post({
+				kind: KIND_TEXT_STATE, flags: textCount,
+				values: [address, length, codePointsBefore(text, start), codePointsBefore(text, end),
+					composing ? codePointsBefore(text, composingFrom) : -1, composing ? codePointsBefore(text, end) : -1],
+			});
+		}
+
+		function hiddenField(multiline) {
+			const field = document.createElement(multiline ? "textarea" : "input");
+			field.style.cssText = "position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; pointer-events: none;";
+			field.setAttribute("autocomplete", "off");
+			field.setAttribute("autocapitalize", "off");
+			field.spellcheck = false;
+			field.addEventListener("input", postText);
+			field.addEventListener("compositionstart", () => {
+				composingFrom = field.selectionStart ?? 0;
+				postText();
+			});
+			field.addEventListener("compositionupdate", postText);
+			field.addEventListener("compositionend", () => {
+				composingFrom = -1;
+				postText();
+			});
+			field.addEventListener("selectionchange", postText);
+			const onFieldKey = (event) => {
+				const down = event.type === "keydown";
+				if (down && event.key === "Enter" && !event.isComposing && !multiline) {
+					post({ kind: KIND_TEXT_SUBMIT });
+					event.preventDefault();
+				} else if (!event.isComposing && (event.key === "Escape" || event.key === "Tab")) {
+					postKey(event);
+					event.preventDefault();
+				} else if (!down && keysDown.has(event.code)) {
+					postKey(event);
+				}
+			};
+			field.addEventListener("keydown", onFieldKey);
+			field.addEventListener("keyup", onFieldKey);
+			document.body.appendChild(field);
+			return field;
+		}
+
+		function beginText(kind, multiline, text, start, end, count) {
+			const field = multiline ? (textArea ??= hiddenField(true)) : (textLine ??= hiddenField(false));
+			if (textField && textField !== field) {
+				textField.blur();
+			}
+			textField = field;
+			textCount = count;
+			composingFrom = -1;
+			if (!multiline) {
+				field.type = kind === TEXT_PASSWORD ? "password" : "text";
+			}
+			field.inputMode = INPUT_MODES[kind] ?? "text";
+			field.value = text;
+			field.setSelectionRange(unitsBefore(text, start), unitsBefore(text, end));
+			field.focus({ preventScroll: true });
+		}
+
+		function setTextState(text, start, end, count) {
+			textCount = count;
+			if (!textField) {
+				return;
+			}
+			if (textField.value !== text) {
+				textField.value = text;
+			}
+			textField.setSelectionRange(unitsBefore(text, start), unitsBefore(text, end));
+		}
+
+		function endText() {
+			composingFrom = -1;
+			if (textField) {
+				const field = textField;
+				textField = null;
+				field.blur();
+			}
+			canvas?.focus({ preventScroll: true });
 		}
 
 		function canvasSize(entry) {
@@ -677,7 +805,10 @@ if (ENVIRONMENT_IS_WEB) {
 				}
 			});
 			window.addEventListener("focus", (event) => setFocus(true, event));
-			window.addEventListener("blur", (event) => setFocus(false, event));
+			window.addEventListener("blur", (event) => {
+				keysDown.clear();
+				setFocus(false, event);
+			});
 			setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE);
 			setFocus(document.hasFocus());
 			watchCanvas();
@@ -813,7 +944,7 @@ if (ENVIRONMENT_IS_WEB) {
 			post, check, ended, failed, snapRate, pending: () => backlog.length, writtenBack: () => writtenBack,
 			postSize: () => canvas && postSize(null, true), measureRefresh,
 			postFocus: () => post({ kind: KIND_FOCUS, values: [focused ? 1 : 0] }),
-			request, setCursor, pastedText, readClipboard, keepAwake, hasAPI, vibrate, sensors,
+			request, setCursor, pastedText, readClipboard, keepAwake, hasAPI, vibrate, sensors, beginText, setTextState, endText,
 		};
 	})();
 }

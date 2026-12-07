@@ -5,6 +5,7 @@
 #include "TestPlatform.h"
 
 #include "Graphics/PrebuiltShaders.h"
+#include "Input/TextInputInternal.h"
 
 #include "Shalltear/Core/Asset/ImportTier.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -106,6 +107,9 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 
 	::testing::InitGoogleTest(&argc, argv);
 	Shalltear::ImportTier::Install();
+	if (const Shalltear::TextInputBackend* backend = TestPlatform::DefaultTextInputBackend()) {
+		Shalltear::TextInputInternal::InstallBackend(backend);
+	}
 	::testing::AddGlobalTestEnvironment(new PendingTypeRegistrationEnvironment());
 	::testing::AddGlobalTestEnvironment(new ImportPipelineEnvironment());
 	::testing::AddGlobalTestEnvironment(new PrebuiltShaderEnvironment());

@@ -12,6 +12,10 @@
 #include <utility>
 #include <vector>
 
+namespace Shalltear {
+	struct TextInputBackend;
+}
+
 namespace TestPlatform {
 
 	using Shalltear::Handle;
@@ -40,6 +44,7 @@ namespace TestPlatform {
 	SharedTextInput& InstallSharedTextInput();
 	void ApplyHeldTextCalls(size_t count);
 	void RemoveSharedTextInput();
+	const Shalltear::TextInputBackend* DefaultTextInputBackend();
 
 	bool HasDisplay();
 	bool RunsEditor();
