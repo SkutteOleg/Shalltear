@@ -1,7 +1,10 @@
 #include "TestsPCH.h"
 
+#include "Web/WebPage.h"
 #include "Web/WebSymbols.h"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace Shalltear;
@@ -48,6 +51,31 @@ TEST(WebSymbolsTest, SafariLineResolves) {
 	WebSymbols::Location location;
 	ASSERT_TRUE(WebSymbols::Resolve(line, Names(), {}, {}, location));
 	EXPECT_EQ(location.function, "main");
+}
+
+TEST(WebSymbolsTest, BuildSymbolsComeFromThePage) {
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "shalltear_web_symbols";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "out");
+	std::filesystem::create_directories(root / "tree" / "symbols" / "0123456789abcdef");
+	std::ofstream(root / "out" / "index.html") << "<script src=\"Build/0123456789abcdef/ShalltearLoader.js\" data-module=\"Game\"></script>";
+	std::ofstream(root / "tree" / "symbols" / "0123456789abcdef" / "Game.symbols") << SymbolMapText;
+	WebSymbols::BuildSymbols symbols;
+	ASSERT_TRUE(WebSymbols::ReadBuildSymbols((root / "tree").generic_string(), (root / "out").generic_string(), symbols));
+	EXPECT_EQ(symbols.names.size(), 4u);
+	EXPECT_EQ(symbols.names.at(42), "Game::Update(float)");
+	EXPECT_TRUE(symbols.debugFile.empty());
+	EXPECT_FALSE(WebSymbols::ReadBuildSymbols((root / "tree").generic_string(), (root / "missing").generic_string(), symbols));
+	std::filesystem::remove_all(root);
+}
+
+TEST(WebSymbolsTest, CustomSectionsAreListed) {
+	const str module("\0asm\x01\0\0\0\0\x05\x04name\x01\x01\x00\0\x08\x07sourced", 28);
+	const Vector<str> names = WebPage::CustomSectionNames(module);
+	ASSERT_EQ(names.size(), 2u);
+	EXPECT_EQ(names[0], "name");
+	EXPECT_EQ(names[1], "sourced");
+	EXPECT_TRUE(WebPage::CustomSectionNames("not a module").empty());
 }
 
 TEST(WebSymbolsTest, UnknownIndexIsLeftAsItIs) {

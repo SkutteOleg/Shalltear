@@ -199,7 +199,7 @@ TEST_F(WebTargetTest, DefaultsAskForBothFamilies) {
 
 	Vector<BuildSettingDesc> settings{GetMemoryResource(MemTag::Editor)};
 	target->DescribeSettings(settings);
-	ASSERT_EQ(settings.size(), 7u);
+	ASSERT_EQ(settings.size(), 8u);
 	EXPECT_EQ(settings[0].key, "textureFamilies");
 	EXPECT_EQ(settings[0].defaultValue, "DesktopAndMobile");
 	EXPECT_EQ(settings[3].key, "maximumMemory");

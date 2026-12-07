@@ -28,7 +28,7 @@ addToLibrary({
 	},
 
 	// level in LogLevel's order (Trace, Debug, Info, Warn, Error, Fatal)
-	ShalltearHostWriteLog__deps: ["$UTF8ToString"],
+	ShalltearHostWriteLog__deps: ["$UTF8ToString", "$shalltearCrashStack"],
 	ShalltearHostWriteLog: (level, text, length) => {
 		const line = UTF8ToString(text, length);
 		console[level >= 4 ? "error" : level === 3 ? "warn" : level === 2 ? "info" : "debug"](line);
@@ -37,6 +37,13 @@ addToLibrary({
 			(level >= 3 ? err : out)(`\u0001${level}${line}`);
 		}
 	},
+
+	$shalltearCrashStack: null,
+#if !ASSERTIONS
+	// a worker's crash stack, printed by Emscripten only with assertions
+	$shalltearCrashStack__postset: 'if (ENVIRONMENT_IS_PTHREAD) self.addEventListener("error", ({error}) => { if (error?.stack) { ' +
+		'if (!error.stack.startsWith(String(error))) err(String(error)); err(error.stack); } });',
+#endif
 
 	ShalltearHostShowEnded__proxy: "sync",
 	ShalltearHostShowEnded: (code) => Module["shalltearPage"]?.ended(code),
@@ -136,6 +143,22 @@ addToLibrary({
 		stringToUTF8(entry.url, address, capacity);
 		setValue(size, entry.size, "double");
 		return lengthBytesUTF8(entry.url);
+	},
+
+	ShalltearHostTracing__proxy: "sync",
+	ShalltearHostTracing: () => (new URLSearchParams(location.search).get("trace") === "1" ? 1 : 0),
+
+	$shalltearTraceStarts: [],
+	ShalltearHostTraceBegin__deps: ["$shalltearTraceStarts", "$UTF8ToString"],
+	ShalltearHostTraceBegin: (name) => {
+		shalltearTraceStarts.push([UTF8ToString(name), performance.now()]);
+	},
+	ShalltearHostTraceEnd__deps: ["$shalltearTraceStarts"],
+	ShalltearHostTraceEnd: () => {
+		const started = shalltearTraceStarts.pop();
+		if (started) {
+			performance.measure(started[0], { start: started[1], end: performance.now() });
+		}
 	},
 
 	$shalltearContentBlobs: {},

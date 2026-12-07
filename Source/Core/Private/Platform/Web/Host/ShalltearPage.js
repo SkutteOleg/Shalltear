@@ -885,7 +885,9 @@ if (ENVIRONMENT_IS_WEB) {
 				level = Number(line[1]);
 				line = line.slice(2);
 			}
-			lines.push(`${LOG_LEVELS[level] ?? "info"} ${line}`);
+			for (const part of line.split("\n")) {
+				lines.push(`${LOG_LEVELS[level] ?? "info"} ${part}`);
+			}
 			if (lines.length >= LOG_BATCH_LINES) {
 				flushLines();
 			} else {
@@ -959,6 +961,9 @@ if (ENVIRONMENT_IS_WEB) {
 		};
 		window.addEventListener("error", (event) => {
 			if (!_scriptName || event.filename === _scriptName) {
+				if (forwarding && event.error?.stack) {
+					report(event.error.stack, 5);
+				}
 				failed(event.error?.message ?? event.message);
 			}
 		});

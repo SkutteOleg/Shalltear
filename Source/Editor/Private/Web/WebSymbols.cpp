@@ -12,6 +12,8 @@
 #include <climits>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <thread>
 
 namespace Shalltear::WebSymbols {
@@ -32,6 +34,11 @@ namespace Shalltear::WebSymbols {
 				return {};
 			}
 			return text.substr(begin, text.find_last_not_of(" \t\r\n") - begin + 1);
+		}
+
+		str ReadAll(const std::filesystem::path& path) {
+			std::ifstream file(path, std::ios::binary);
+			return file ? str((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>()) : str();
 		}
 
 	} // anonymous namespace
@@ -147,6 +154,30 @@ namespace Shalltear::WebSymbols {
 		const str path = emscripten->folder + "/bin/llvm-symbolizer" + str(EditorPlatform::GetExecutableSuffix());
 		std::error_code ec;
 		return std::filesystem::is_regular_file(std::filesystem::path(path), ec) ? path : str();
+	}
+
+	bool ReadBuildSymbols(const str& buildTree, const str& output, BuildSymbols& out) {
+		out = BuildSymbols{};
+		const str page = ReadAll(std::filesystem::path(output) / "index.html");
+		constexpr std::string_view Script = "<script src=\"Build/";
+		constexpr std::string_view Module = "data-module=\"";
+		constexpr size_t IdLength = 16;
+		const size_t script = page.find(Script);
+		const size_t module = script == str::npos ? str::npos : page.find(Module, script);
+		const size_t moduleEnd = module == str::npos ? str::npos : page.find('"', module + Module.size());
+		if (moduleEnd == str::npos || script + Script.size() + IdLength > page.size()) {
+			return false;
+		}
+		const str id = page.substr(script + Script.size(), IdLength);
+		const str name = page.substr(module + Module.size(), moduleEnd - module - Module.size());
+		ReadSymbolMap(ReadAll(std::filesystem::path(buildTree) / "symbols" / id / (name + ".symbols")), out.names);
+		const std::filesystem::path debug = std::filesystem::path(buildTree) / (name + ".wasm.debug.wasm");
+		std::error_code ec;
+		if (std::filesystem::is_regular_file(debug, ec)) {
+			out.debugFile = debug.generic_string();
+			out.symbolizer = FindSymbolizer();
+		}
+		return !out.names.empty() || !out.debugFile.empty();
 	}
 
 } // namespace Shalltear::WebSymbols

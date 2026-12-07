@@ -39,6 +39,8 @@
 #include "Android/AndroidSteps.h"
 #include "Targets/AndroidTarget.h"
 #include "Targets/WebTarget.h"
+#include "Web/WebPage.h"
+#include "Web/WebSymbols.h"
 #include "Web/WebToolchain.h"
 #include "ZipWriter.h"
 
@@ -701,8 +703,10 @@ void PotionDrinker::OnEnable() {
 			}
 		};
 
-		const WebPlayerBuild& BuildWebPlayer() const {
-			static WebPlayerBuild build;
+		const WebPlayerBuild& BuildWebPlayer(bool symbols = false) const {
+			static WebPlayerBuild builds[2];
+			const bool second = symbols && _config != "Debug";
+			WebPlayerBuild& build = builds[second ? 1 : 0];
 			if (build.attempted) {
 				return build;
 			}
@@ -733,10 +737,13 @@ void PotionDrinker::OnEnable() {
 			profile.target = str(WebTarget::Id);
 			profile.SetList("scenes", Vector<str>{});
 			profile.SetString("configuration", _config);
+			if (second) {
+				profile.SetString("copyDebugSymbols", "true");
+			}
 			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Page"), profile));
 			const str command = "\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Page";
 			build.log = RunCommand(command, build.exitCode);
-			if (build.exitCode == 0) {
+			if (build.exitCode == 0 && !second) {
 				build.rebuildLog = RunCommand(command, build.rebuildExitCode);
 			}
 			build.folder = build.project / "Builds" / "Page";
@@ -2522,6 +2529,54 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 	EXPECT_NE(build.rebuildLog.find("older build(s) kept in Build"), str::npos) << build.rebuildLog;
+}
+
+TEST_F(PlayerBuildIntegrationTest, ShippingFolderHasNoSymbols) {
+	const auto& build = BuildWebPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	if (_config == "Debug") {
+		GTEST_SKIP() << "Debug modules have a name section (DevelopmentModuleKeepsNames)";
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const str page = ReadAllBytes(build.folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str id = page.substr(at + 19, 16);
+	const Vector<str> sections = WebPage::CustomSectionNames(ReadAllBytes(build.folder / "Build" / id / "PagedProbe.wasm"));
+	EXPECT_EQ(std::find(sections.begin(), sections.end(), "name"), sections.end());
+	EXPECT_EQ(std::find(sections.begin(), sections.end(), "external_debug_info"), sections.end());
+	std::error_code ec;
+	for (std::filesystem::recursive_directory_iterator it(build.folder, ec), end; !ec && it != end; it.increment(ec)) {
+		const str name = it->path().filename().generic_string();
+		EXPECT_FALSE(name.ends_with(".debug.wasm") || name.ends_with(".symbols")) << it->path().generic_string();
+	}
+	const str tree = BuildPipeline::GetIntermediateDirectory(build.project.generic_string(), "Page");
+	WebSymbols::BuildSymbols symbols;
+	ASSERT_TRUE(WebSymbols::ReadBuildSymbols(tree, build.folder.generic_string(), symbols));
+	EXPECT_TRUE(symbols.debugFile.empty());
+	EXPECT_TRUE(std::any_of(symbols.names.begin(), symbols.names.end(), [](const auto& entry) { return entry.second.find("main") != str::npos; }));
+}
+
+TEST_F(PlayerBuildIntegrationTest, DevelopmentModuleKeepsNames) {
+	const auto& build = BuildWebPlayer(true);
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const str page = ReadAllBytes(build.folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str id = page.substr(at + 19, 16);
+	const Vector<str> sections = WebPage::CustomSectionNames(ReadAllBytes(build.folder / "Build" / id / "PagedProbe.wasm"));
+	EXPECT_NE(std::find(sections.begin(), sections.end(), "name"), sections.end());
+	EXPECT_NE(std::find(sections.begin(), sections.end(), "external_debug_info"), sections.end());
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "Build" / id / "PagedProbe.wasm.debug.wasm"));
+	const str tree = BuildPipeline::GetIntermediateDirectory(build.project.generic_string(), "Page");
+	WebSymbols::BuildSymbols symbols;
+	ASSERT_TRUE(WebSymbols::ReadBuildSymbols(tree, build.folder.generic_string(), symbols));
+	EXPECT_EQ(symbols.debugFile, tree + "/PagedProbe.wasm.debug.wasm");
 }
 
 TEST_F(PlayerBuildIntegrationTest, WebPlayerRunsInABrowser) {

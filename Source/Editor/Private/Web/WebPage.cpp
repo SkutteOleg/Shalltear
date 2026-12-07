@@ -314,6 +314,27 @@ for (const file of process.argv.slice(2)) {
 		}
 	}
 
+	Vector<str> CustomSectionNames(std::string_view module) {
+		Vector<str> names{GetMemoryResource(MemTag::Editor)};
+		if (module.size() < 8 || module.substr(0, 4) != std::string_view("\0asm", 4)) {
+			return names;
+		}
+		for (size_t at = 8; at < module.size();) {
+			const u8 id = static_cast<u8>(module[at++]);
+			u64 size = 0;
+			if (!ReadVarUint(module, at, size) || size > module.size() - at) {
+				break;
+			}
+			size_t name = at;
+			u64 length = 0;
+			if (id == 0 && ReadVarUint(module, name, length) && length <= module.size() - name) {
+				names.push_back(str(module.substr(name, length)));
+			}
+			at += size;
+		}
+		return names;
+	}
+
 	bool WriteCompressedCopies(const str& node, const str& scratch, std::span<const str> files, str& outError) {
 		if (files.empty()) {
 			return true;

@@ -155,6 +155,17 @@ namespace Shalltear::WebSteps {
 				context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't stage '{}' ({})", notices, ec.message()));
 				return BuildStepStatus::Failed;
 			}
+			const fs::path tree(context.intermediateDir);
+			const str debugName = context.executableName + ".wasm.debug.wasm";
+			const fs::path pendingSymbols = tree / "symbols" / "pending" / (context.executableName + ".symbols");
+			fs::remove(tree / debugName, ec);
+			fs::remove(pendingSymbols, ec);
+			if ((fs::is_regular_file(output / debugName, ec) && !Move(output / debugName, tree / debugName, error)) ||
+				(fs::is_regular_file(output / (context.executableName + ".js.symbols"), ec) &&
+				 !Move(output / (context.executableName + ".js.symbols"), pendingSymbols, error))) {
+				context.AddIssue(BuildIssueSeverity::Error, "", error);
+				return BuildStepStatus::Failed;
+			}
 			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
 				for (size_t count : {size_t(1), size_t(2)}) {
 					const str name = CookFamilies::PackageName(family, count);
@@ -188,6 +199,18 @@ namespace Shalltear::WebSteps {
 			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, older, error)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
+			}
+			if (fs::is_regular_file(pendingSymbols, ec)) {
+				const fs::path kept = tree / "symbols" / id / pendingSymbols.filename();
+				if (!Move(pendingSymbols, kept, error)) {
+					context.AddIssue(BuildIssueSeverity::Error, "", error);
+					return BuildStepStatus::Failed;
+				}
+				fs::remove(pendingSymbols.parent_path(), ec);
+				context.Log("symbol map: " + kept.generic_string());
+			}
+			if (fs::is_regular_file(tree / debugName, ec)) {
+				context.Log("DWARF for a browser's debugger: " + (tree / debugName).generic_string());
 			}
 
 			str productName;

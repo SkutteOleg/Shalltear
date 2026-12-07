@@ -14,6 +14,7 @@
 #include "Targets/AndroidTarget.h"
 #include "Targets/WebTarget.h"
 #include "Web/WebServer.h"
+#include "Web/WebSymbols.h"
 
 #include <chrono>
 #include <format>
@@ -29,6 +30,7 @@ namespace Shalltear::WebRun {
 
 		std::unique_ptr<WebServer> _server;
 		str _projectPath;
+		WebSymbols::BuildSymbols _symbols;
 		bool _stageRegistered = false;
 		const char OWNER = 0;
 
@@ -103,9 +105,14 @@ namespace Shalltear::WebRun {
 			return options;
 		}
 
+		str Resolved(const str& text) {
+			WebSymbols::Location location;
+			return WebSymbols::Resolve(text, _symbols.names, _symbols.symbolizer, _symbols.debugFile, location) ? WebSymbols::Describe(text, location) : text;
+		}
+
 		void Print(const WebLogLine& line) {
 			const str category = line.category.empty() ? str("Web") : line.category;
-			const str& shown = line.text;
+			const str shown = Resolved(line.text);
 			const str text = line.file.empty() ? shown
 							 : line.line == 0  ? std::format("{} ({})", shown, line.file)
 											   : std::format("{} ({}:{})", shown, line.file, line.line);
@@ -205,6 +212,7 @@ namespace Shalltear::WebRun {
 		WebServer::Options server;
 		server.folder = options.folder;
 		server.debugFolder = options.debugFolder;
+		WebSymbols::ReadBuildSymbols(options.debugFolder, options.folder, _symbols);
 		if (!_server->Start(std::move(server), outError)) {
 			_server.reset();
 			return false;
@@ -259,7 +267,8 @@ namespace Shalltear::WebRun {
 			ConsoleOrigin origin;
 			origin.file = line.file.empty() || _projectPath.empty() ? str() : AndroidDevices::ResolveOrigin(_projectPath, line.file);
 			origin.line = origin.file.empty() ? 0 : line.line;
-			EditorConsole::Push(line.level, line.category.empty() ? std::string_view("Web") : std::string_view(line.category), line.text, origin);
+			const str text = Resolved(line.text);
+			EditorConsole::Push(line.level, line.category.empty() ? std::string_view("Web") : std::string_view(line.category), text, origin);
 		}
 		if (const str reason = _server->TakeAbort(); !reason.empty()) {
 			SLT_LOG_ERROR("Build", "the game in the browser stopped: {}", reason);

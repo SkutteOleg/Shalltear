@@ -84,6 +84,8 @@ namespace Shalltear {
 		out.push_back(Desc("compressedCopies", BuildSettingType::Bool, "Compressed Copies", "write .br/.gz copies for a server serving them",
 						   "false"));
 		out.push_back(Desc("browser", BuildSettingType::Path, "Browser For Build And Run", "program Build And Run opens (empty = system default)"));
+		out.push_back(Desc("copyDebugSymbols", BuildSettingType::Bool, "Copy Debug Symbols",
+						   "keep function names + write DWARF for a browser's debugger (a Debug configuration has both either way)", "false"));
 	}
 
 	void WebTarget::Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const {

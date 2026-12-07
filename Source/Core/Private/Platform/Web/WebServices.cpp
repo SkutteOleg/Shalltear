@@ -15,6 +15,9 @@ void ShalltearHostKeepAwake(Shalltear::i32 on);
 void ShalltearHostVibrate(Shalltear::i32 milliseconds);
 void ShalltearHostSensors(Shalltear::i32 on, void* slots);
 Shalltear::i32 ShalltearHostRequestText(Shalltear::i32 kind, const char* text);
+Shalltear::i32 ShalltearHostTracing();
+void ShalltearHostTraceBegin(const char* name);
+void ShalltearHostTraceEnd();
 }
 
 namespace Shalltear::Platform::Services {
@@ -124,13 +127,16 @@ namespace Shalltear::Platform::Services {
 	}
 
 	bool IsSystemTracing() {
-		return false;
+		static const bool tracing = ShalltearHostTracing() != 0;
+		return tracing;
 	}
 
-	void BeginTraceSection(const char*) {
+	void BeginTraceSection(const char* name) {
+		ShalltearHostTraceBegin(name);
 	}
 
 	void EndTraceSection() {
+		ShalltearHostTraceEnd();
 	}
 
 } // namespace Shalltear::Platform::Services

@@ -24,6 +24,12 @@ namespace Shalltear::WebSymbols {
 
 	using SymbolMap = std::unordered_map<u32, str>;
 
+	struct BuildSymbols {
+		SymbolMap names;
+		str debugFile;
+		str symbolizer;
+	};
+
 	SHALLTEAR_EDITOR_API bool ParseLine(std::string_view line, Frame& out);
 
 	SHALLTEAR_EDITOR_API void ReadSymbolMap(std::string_view text, SymbolMap& out);
@@ -35,5 +41,8 @@ namespace Shalltear::WebSymbols {
 	SHALLTEAR_EDITOR_API str Describe(std::string_view line, const Location& location);
 
 	SHALLTEAR_EDITOR_API str FindSymbolizer();
+
+	// output: folder with index.html
+	SHALLTEAR_EDITOR_API bool ReadBuildSymbols(const str& buildTree, const str& output, BuildSymbols& out);
 
 } // namespace Shalltear::WebSymbols
