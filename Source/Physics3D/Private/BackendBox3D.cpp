@@ -168,6 +168,34 @@ namespace Shalltear {
 			SLT_LOG_WARN("Physics", "{}", message);
 		}
 
+		// owner ids 64-bit, box3d user data only pointer wide
+		struct OwnerEntry {
+			u64 owner = 0;
+			u16 generation = 0;
+		};
+
+		struct WorldOwners {
+			Vector<OwnerEntry> shapes{GetMemoryResource(MemTag::Physics)};
+			Vector<OwnerEntry> joints{GetMemoryResource(MemTag::Physics)};
+		};
+
+		WorldOwners& OwnersOf(b3WorldId world) {
+			return *static_cast<WorldOwners*>(b3World_GetUserData(world));
+		}
+
+		void RecordOwner(Vector<OwnerEntry>& entries, int32_t index1, u16 generation, u64 owner) {
+			const size_t slot = static_cast<size_t>(index1) - 1;
+			if (slot >= entries.size()) {
+				entries.resize(slot + 1);
+			}
+			entries[slot] = OwnerEntry{owner, generation};
+		}
+
+		u64 FindOwner(const Vector<OwnerEntry>& entries, int32_t index1, u16 generation) {
+			const size_t slot = static_cast<size_t>(index1) - 1;
+			return slot < entries.size() && entries[slot].generation == generation ? entries[slot].owner : 0;
+		}
+
 #if defined(SLT_WITH_EDITOR)
 
 		// must be armed before the world is created
@@ -233,6 +261,7 @@ namespace Shalltear {
 			if (!b3World_IsValid(id)) {
 				return false;
 			}
+			b3World_SetUserData(id, New<WorldOwners>(MemTag::Physics));
 			out.bits = Pack(id);
 			return true;
 		}
@@ -243,6 +272,7 @@ namespace Shalltear {
 			}
 			b3WorldId id = Unpack(world);
 			if (b3World_IsValid(id)) {
+				Delete(&OwnersOf(id));
 				b3DestroyWorld(id);
 			}
 		}
@@ -300,8 +330,6 @@ namespace Shalltear {
 			def.motionLocks.angularY = params.freezeRotationY;
 			def.motionLocks.angularZ = params.freezeRotationZ;
 			def.isBullet = params.isBullet;
-
-			def.userData = reinterpret_cast<void*>(static_cast<uintptr_t>(params.owner));
 
 			b3BodyId id = b3CreateBody(Unpack(world), &def);
 			if (!b3Body_IsValid(id)) {
@@ -410,7 +438,6 @@ namespace Shalltear {
 
 			b3ShapeDef def = b3DefaultShapeDef();
 			def.isSensor = request.isTrigger;
-			def.userData = reinterpret_cast<void*>(static_cast<uintptr_t>(request.owner));
 			def.baseMaterial.friction = request.surface.friction;
 			def.baseMaterial.restitution = request.surface.bounciness;
 			def.baseMaterial.rollingResistance = request.surface.rollingResistance;
@@ -481,6 +508,7 @@ namespace Shalltear {
 			if (!b3Shape_IsValid(shape)) {
 				return false;
 			}
+			RecordOwner(OwnersOf(b3Shape_GetWorld(shape)).shapes, shape.index1, shape.generation, request.owner);
 			out.bits = PackShape(shape);
 			return true;
 		}
@@ -728,7 +756,7 @@ namespace Shalltear {
 			}
 
 			u64 ShapeOwnerOf(b3ShapeId shapeId) {
-				return static_cast<u64>(reinterpret_cast<uintptr_t>(b3Shape_GetUserData(shapeId)));
+				return FindOwner(OwnersOf(b3Shape_GetWorld(shapeId)).shapes, shapeId.index1, shapeId.generation);
 			}
 
 			float CastResult(b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction,
@@ -1087,8 +1115,6 @@ namespace Shalltear {
 
 				base.forceThreshold = params.forceThreshold;
 				base.torqueThreshold = params.torqueThreshold;
-
-				base.userData = reinterpret_cast<void*>(static_cast<uintptr_t>(params.owner));
 			}
 
 			JointKind KindOf(b3JointId id) {
@@ -1203,6 +1229,7 @@ namespace Shalltear {
 			if (!b3Joint_IsValid(id)) {
 				return false;
 			}
+			RecordOwner(OwnersOf(worldId).joints, id.index1, id.generation, params.owner);
 			out.bits = PackJoint(id);
 			return true;
 		}
@@ -1526,9 +1553,12 @@ namespace Shalltear {
 			if (!IsWorldValid(world) || !sink) {
 				return;
 			}
-			const b3JointEvents events = b3World_GetJointEvents(Unpack(world));
+			const b3WorldId id = Unpack(world);
+			const WorldOwners& owners = OwnersOf(id);
+			const b3JointEvents events = b3World_GetJointEvents(id);
 			for (int index = 0; index < events.count; ++index) {
-				sink(user, static_cast<u64>(reinterpret_cast<uintptr_t>(events.jointEvents[index].userData)));
+				const b3JointId joint = events.jointEvents[index].jointId;
+				sink(user, FindOwner(owners.joints, joint.index1, joint.generation));
 			}
 		}
 
