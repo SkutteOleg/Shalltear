@@ -6,7 +6,7 @@
 #include "Platform/Android/AndroidBridge.h"
 #include "Platform/Android/AndroidInput.h"
 #include "Platform/Android/AndroidServices.h"
-#include "Platform/LinuxKernel/LinuxSleep.h"
+#include "Platform/Posix/PosixSleep.h"
 #include "Platform/Services.h"
 
 #include "Shalltear/Core/Application.h"

@@ -1,7 +1,7 @@
 #include "Platform/Linux/Window/LinuxWindow.h"
 
 #include "Platform/Linux/Window/LinuxDisplayServers.h"
-#include "Platform/LinuxKernel/LinuxSleep.h"
+#include "Platform/Posix/PosixSleep.h"
 
 #include "Shalltear/Core/Assert.h"
 #include "Shalltear/Core/Log.h"
