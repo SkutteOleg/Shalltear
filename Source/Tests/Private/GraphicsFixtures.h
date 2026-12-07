@@ -6,4 +6,6 @@ namespace GraphicsFixtures {
 
 	bool ImportShader(Shalltear::ShaderAsset& shader, const char* fileName);
 
+	bool OnSwiftShader();
+
 } // namespace GraphicsFixtures

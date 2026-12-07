@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "GraphicsFixtures.h"
 #include "TestPlatform.h"
 
 #include <algorithm>
@@ -3315,6 +3316,9 @@ TEST_F(ShadowFilterFixture, SpotCasterSlopeBiasClearsAcne) {
 	ASSERT_NO_FATAL_FAILURE(BuildRig(Travel(70.0f, 25.0f), 8.0f));
 	if (IsSkipped()) {
 		return;
+	}
+	if (GraphicsFixtures::OnSwiftShader()) {
+		GTEST_SKIP() << "SwiftShader draws no acne at a slope bias of 0";
 	}
 	Handle<SceneObject> owner = _light->GetOwner();
 	owner->SetLocalPosition(Vec3(-3.0f, 2.0f, 0.0f));

@@ -11,6 +11,7 @@
 
 #include "Shalltear/Editor/EditorViewportOps.h"
 
+#include "GraphicsFixtures.h"
 #include "PassProbes.h"
 
 #include <atomic>
@@ -405,6 +406,9 @@ TEST_F(EditorGridViewportFixture, GridHoldsStillUnderSubpixelMotion) {
 TEST_F(EditorGridFixture, LatticeFarFromOriginMatchesNearOrigin) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device or no grid shader";
+	}
+	if (GraphicsFixtures::OnSwiftShader()) {
+		GTEST_SKIP() << "SwiftShader rounds a far lattice apart from a GPU";
 	}
 	for (f32 height : {2.0f, 7.0f, 30.0f, 90.0f, 400.0f}) {
 		const Vec2 home(2.0f * height + 0.5f, 3.0f * height + 0.5f);

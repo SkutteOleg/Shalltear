@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "GraphicsFixtures.h"
 #include "TestPlatform.h"
 #include "UITestUtil.h"
 
@@ -632,6 +633,9 @@ TEST_F(UIRenderFixture, OutlineRingCornerBandReachesFullCoverage) {
 TEST_F(UIRenderFixture, TabLikeCompositeIsPixelSymmetric) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
+	}
+	if (GraphicsFixtures::OnSwiftShader()) {
+		GTEST_SKIP() << "SwiftShader rasterizes the composite off its diagonal by 3 levels";
 	}
 
 	for (f32 scale : {1.0f, 1.25f, 1.5f}) {
