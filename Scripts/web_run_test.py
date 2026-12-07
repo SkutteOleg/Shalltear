@@ -1,0 +1,308 @@
+import contextlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+import run_suite
+import web_run
+
+STAND_IN = r'''
+import fnmatch
+import json
+import os
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+url = sys.argv[-1]
+profile = next(a.split("=", 1)[1] for a in sys.argv if a.startswith("--user-data-dir="))
+parsed = urllib.parse.urlsplit(url)
+origin = f"{parsed.scheme}://{parsed.netloc}"
+spec = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "spec.json")))
+with open(spec["calls"], "a") as calls:
+	calls.write(json.dumps({"url": url, "profile": profile, "pid": os.getpid()}) + "\n")
+page = urllib.request.urlopen(url)
+headers = {name: page.headers.get(name) for name in ("Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy")}
+with open(os.path.join(profile, "visits.txt"), "a") as visits:
+	visits.write("visit\n")
+arguments = [a for a in urllib.parse.parse_qs(parsed.query).get("args", [""])[0].split(" ") if a]
+
+
+def post(path, body):
+	urllib.request.urlopen(urllib.request.Request(origin + path, data=body.encode("utf-8"), method="POST")).read()
+
+
+lines = []
+
+
+def say(text=""):
+	lines.append(text)
+	if len(lines) >= 4:
+		flush()
+
+
+def flush():
+	if lines:
+		post("/log", "\n".join(lines))
+		lines.clear()
+
+
+say("headers " + json.dumps(headers, sort_keys=True))
+say("visits " + str(len(open(os.path.join(profile, "visits.txt")).read().split())))
+if spec.get("page"):
+	flush()
+	if spec["page"] == "hang":
+		time.sleep(60)
+	if spec["page"] == "crash":
+		post("/abort", "RuntimeError: unreachable")
+		time.sleep(60)
+	post("/exit", str(spec["page"]))
+	time.sleep(60)
+if "--gtest_list_tests" in arguments:
+	for suite, cases in spec["suites"]:
+		say(suite + ".")
+		for name, _ in cases:
+			say("  " + name)
+	flush()
+	post("/exit", "0")
+	time.sleep(60)
+pattern = next((a.split("=", 1)[1] for a in arguments if a.startswith("--gtest_filter=")), "")
+positive, _, negative = pattern.partition("-")
+wanted = [p for p in positive.split(":") if p] or ["*"]
+unwanted = [p for p in negative.split(":") if p]
+failed, ran = [], 0
+for suite, cases in spec["suites"]:
+	picked = [(name, how) for name, how in cases if any(fnmatch.fnmatchcase(suite + "." + name, p) for p in wanted)
+			  and not any(fnmatch.fnmatchcase(suite + "." + name, p) for p in unwanted)]
+	if not picked:
+		continue
+	say(f"[----------] {len(picked)} tests from {suite}")
+	for name, how in picked:
+		full = suite + "." + name
+		ran += 1
+		say(f"[ RUN      ] {full}")
+		if how == "crash":
+			flush()
+			post("/abort", "RuntimeError: unreachable")
+			time.sleep(60)
+		if how == "hang":
+			flush()
+			time.sleep(60)
+		if how == "fail":
+			say("fake.cpp:7: Failure")
+			say(f"[  FAILED  ] {full} (2 ms)")
+			failed.append(full)
+		else:
+			say(f"[       OK ] {full} (1 ms)")
+	say(f"[----------] {len(picked)} tests from {suite} (3 ms total)")
+say(f"[==========] {ran} tests from 2 test suites ran. (5 ms total)")
+flush()
+post("/exit", "1" if failed else "0")
+time.sleep(60)
+'''
+
+PAGE = "<!doctype html><title>stand-in</title>"
+
+
+class StandIn:
+
+	def __init__(self, suites=(), page=None, script=web_run.SUITE_SCRIPT):
+		self.root = Path(tempfile.mkdtemp())
+		self.tree = self.root / "build-web-static"
+		self.folder = self.tree / "bin"
+		self.folder.mkdir(parents=True)
+		(self.folder / web_run.SUITE_PAGE).write_text(PAGE, encoding="utf-8")
+		(self.folder / "game.html").write_text(PAGE, encoding="utf-8")
+		if script:
+			(self.folder / script).write_text("", encoding="utf-8")
+		self.calls = self.root / "calls.txt"
+		self.calls.write_text("", encoding="utf-8")
+		(self.root / "spec.json").write_text(json.dumps({"suites": suites, "page": page, "calls": str(self.calls)}),
+											 encoding="utf-8")
+		script_path = self.root / "stand_in.py"
+		script_path.write_text(STAND_IN, encoding="utf-8")
+		self.browser = [sys.executable, str(script_path)]
+		self.log = self.root / "web.log"
+		self.log.write_bytes(b"")
+
+	def runner(self, page=web_run.SUITE_PAGE):
+		return web_run.PageRunner(self.folder, page, self.browser, "other", self.tree / "Testing" / "web-profiles", poll=0.05)
+
+	def visits(self):
+		return [json.loads(line) for line in self.calls.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+	@contextlib.contextmanager
+	def as_browser(self):
+		found, pack = web_run.find_browser, web_run.pack_data
+		web_run.find_browser = lambda name: (self.browser, "other")
+		web_run.pack_data = lambda folder: False
+		try:
+			yield
+		finally:
+			web_run.find_browser, web_run.pack_data = found, pack
+
+
+def alive(pid):
+	if web_run.toolchain.HOST_IS_WINDOWS:
+		out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True)
+		return str(pid) in out.stdout
+	try:
+		os.kill(pid, 0)
+		return True
+	except OSError:
+		return False
+
+
+def verdicts(results):
+	return {name: result.verdict for name, result in results.items()}
+
+
+class PageTest(unittest.TestCase):
+
+	def test_the_posted_exit_code_passes_through(self):
+		stand_in = StandIn(page=3, script=None)
+		code, _, killed = web_run.run_page(stand_in.runner("game.html"), [], 30, stand_in.log, echo=False)
+		self.assertEqual((code, killed), (3, None))
+
+	def test_the_page_gets_the_isolation_headers_and_its_arguments(self):
+		stand_in = StandIn(page=0, script=None)
+		runner = stand_in.runner("game.html")
+		web_run.run_page(runner, ["--frames", "120"], 30, stand_in.log, echo=False)
+		self.assertIn('headers {"Cross-Origin-Embedder-Policy": "require-corp", "Cross-Origin-Opener-Policy": "same-origin"}',
+					  runner.lines)
+		self.assertIn("args=--frames%20120", stand_in.visits()[0]["url"])
+
+	def test_a_timeout_ends_the_browser(self):
+		stand_in = StandIn(page="hang", script=None)
+		started = time.monotonic()
+		code, _, killed = web_run.run_page(stand_in.runner("game.html"), [], 2, stand_in.log, echo=False)
+		self.assertIsNone(code)
+		self.assertIsNotNone(killed)
+		self.assertLess(time.monotonic() - started, 40)
+		self.assertFalse(alive(stand_in.visits()[0]["pid"]))
+
+	def test_a_stopped_page_is_no_exit_code(self):
+		stand_in = StandIn(page="crash", script=None)
+		runner = stand_in.runner("game.html")
+		code, _, killed = web_run.run_page(runner, [], 30, stand_in.log, echo=False)
+		self.assertEqual((code, killed), (None, None))
+		self.assertEqual(runner.aborted, "RuntimeError: unreachable")
+		self.assertFalse(alive(stand_in.visits()[0]["pid"]))
+
+	def test_runs_use_separate_profile_folders(self):
+		stand_in = StandIn(page=0, script=None)
+		runner = stand_in.runner("game.html")
+		web_run.run_page(runner, [], 30, stand_in.log, echo=False)
+		web_run.run_page(runner, [], 30, stand_in.log, echo=False)
+		first, second = stand_in.visits()
+		self.assertNotEqual(first["profile"], second["profile"])
+		self.assertIn("visits 1", runner.lines)
+
+	def test_a_reload_keeps_the_profile(self):
+		stand_in = StandIn(page=0, script=None)
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--page", "game.html", "--reload", "--timeout", "30",
+								 "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		first, second = stand_in.visits()
+		self.assertEqual(first["profile"], second["profile"])
+		self.assertEqual(first["url"].split("/")[2], second["url"].split("/")[2])
+		self.assertIn(b"visits 2", stand_in.log.read_bytes())
+
+	def test_a_foreign_browser_process_is_left_running(self):
+		stand_in = StandIn(page="hang", script=None)
+		foreign_profile = stand_in.root / "foreign"
+		foreign_profile.mkdir()
+		server_folder = stand_in.root / "foreign-site"
+		server_folder.mkdir()
+		(server_folder / "index.html").write_text(PAGE, encoding="utf-8")
+		sink = web_run.Sink()
+		server = web_run.serve(server_folder, sink)
+		foreign = subprocess.Popen(stand_in.browser + [f"--user-data-dir={foreign_profile}",
+													   web_run.page_url(server.server_address[1], "index.html", [])])
+		try:
+			web_run.run_page(stand_in.runner("game.html"), [], 2, stand_in.log, echo=False)
+			self.assertIsNone(foreign.poll())
+		finally:
+			foreign.kill()
+			foreign.wait()
+			server.shutdown()
+			server.server_close()
+
+
+class SuiteTest(unittest.TestCase):
+
+	def test_crash_fails_its_test_and_rest_run_in_new_page(self):
+		stand_in = StandIn([["A", [["Before", "ok"], ["Crashes", "crash"], ["After", "ok"]]], ["B", [["Later", "ok"]]]])
+		runner = stand_in.runner()
+		declared = web_run.list_tests(runner, 30, stand_in.log)
+		self.assertEqual(declared, ["A.Before", "A.Crashes", "A.After", "B.Later"])
+		results, problems = run_suite.run_whole(None, None, declared, declared, [""], 30, stand_in.log, False,
+												launch=lambda arguments, part: runner(arguments, part, stand_in.log, 30, False))
+		self.assertEqual(verdicts(results), {"A.Before": "OK", "A.Crashes": "FAILED", "A.After": "OK", "B.Later": "OK"})
+		self.assertEqual(results["A.Crashes"].note, "crashed, no exit code")
+		self.assertEqual(problems, [])
+		pages = [visit for visit in stand_in.visits() if "list_tests" not in visit["url"]]
+		self.assertEqual(len(pages), 2)
+		self.assertNotIn("A.Before", pages[1]["url"])
+		self.assertIn("B.%2A", pages[1]["url"])
+
+	def test_the_suite_reports_through_main(self):
+		stand_in = StandIn([["A", [["Passes", "ok"], ["Fails", "fail"]]]])
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 1)
+		self.assertIn(b"[  FAILED  ] A.Fails", stand_in.log.read_bytes())
+
+
+class DataTest(unittest.TestCase):
+
+	def setUp(self):
+		self.root = Path(tempfile.mkdtemp())
+		self.folder = self.root / "build-web-static" / "bin"
+		self.folder.mkdir(parents=True)
+		(self.folder / web_run.SUITE_SCRIPT).write_text("module", encoding="utf-8")
+		(self.folder / "Packages").mkdir()
+		(self.folder / "Packages" / "package.json").write_text("{}", encoding="utf-8")
+		self.checkout = self.root / "checkout"
+		(self.checkout / "Source").mkdir(parents=True)
+		(self.checkout / "LICENSE.txt").write_text("license", encoding="utf-8")
+		(self.checkout / "Source" / "Main.cpp").write_text("int main() {}", encoding="utf-8")
+
+	def test_the_suite_reads_the_tree_and_the_checkout(self):
+		mounts = [mount for _, mount in web_run.data_inputs(self.folder, self.checkout)]
+		self.assertEqual(mounts, ["/shalltear/bin", "/shalltear/LICENSE.txt", "/shalltear/Source"])
+
+	def test_the_digest_follows_a_file_and_skips_the_module(self):
+		pairs = web_run.data_inputs(self.folder, self.checkout)
+		first = web_run.data_digest(pairs)
+		(self.folder / web_run.SUITE_SCRIPT).write_text("another module", encoding="utf-8")
+		(self.folder / f"{web_run.DATA_NAME}.data").write_bytes(b"packed")
+		self.assertEqual(web_run.data_digest(pairs), first)
+		(self.checkout / "Source" / "Main.cpp").write_text("int main() { return 1; }", encoding="utf-8")
+		self.assertNotEqual(web_run.data_digest(pairs), first)
+
+	def test_a_packed_tree_is_not_packed_again(self):
+		digest = web_run.data_digest(web_run.data_inputs(self.folder, self.checkout))
+		for suffix, text in ((".data", "packed"), (".js", "loader"), (".digest", digest + "\n")):
+			(self.folder / f"{web_run.DATA_NAME}{suffix}").write_text(text, encoding="utf-8")
+		missing = self.root / "no-web-tools"
+		self.assertFalse(web_run.pack_data(self.folder, self.checkout, say=None, web_dir=missing))
+
+	def test_a_changed_tree_needs_the_web_tools(self):
+		missing = self.root / "no-web-tools"
+		versions = self.root / "WebVersions.json"
+		versions.write_text(json.dumps({"emscripten": {"version": "1.0.0"}, "python": {"version": "3.0.0"}}), encoding="utf-8")
+		with self.assertRaises(web_run.RunError) as raised:
+			web_run.pack_data(self.folder, self.checkout, say=None, web_dir=missing, versions_path=versions)
+		self.assertIn("fetch_prebuilt.py --toolchain --web", str(raised.exception))
+
+
+if __name__ == "__main__":
+	unittest.main()

@@ -146,7 +146,9 @@ def ended_badly(code, results):
 	return code not in (0, 1) or (code == 1) != failed
 
 
-def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=POLL_SECONDS):
+def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=POLL_SECONDS, launch=None):
+	if launch is None:
+		launch = lambda arguments, part: run_process(command + arguments, cwd, part, log, timeout, echo, poll)
 	results, problems, runs = {}, [], 0
 	while True:
 		pending = [name for name in chosen if name not in results]
@@ -159,7 +161,7 @@ def run_whole(command, cwd, chosen, declared, filters, timeout, log, echo, poll=
 		for gtest_filter in filters:
 			runs += 1
 			arguments = [f"--gtest_filter={gtest_filter}"] if gtest_filter else []
-			code, reader, killed = run_process(command + arguments, cwd, part_of(log, runs), log, timeout, echo, poll)
+			code, reader, killed = launch(arguments, part_of(log, runs))
 			results.update(reader.results)
 			if reader.finished and killed is None:
 				if ended_badly(code, reader.results):

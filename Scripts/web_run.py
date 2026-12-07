@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Run a web tree's suite (or any page of a folder) in a browser, headless on a new profile, resuming past crashes
+"""
+
+import argparse
+import contextlib
+import fnmatch
+import hashlib
+import http.server
+import itertools
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+
+import android_run
+import run_suite
+import toolchain
+import verify
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+WEB_DIR = ROOT_DIR / "External" / "Prebuilt" / "web"
+VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "WebVersions.json"
+SUITE_SCRIPT = "ShalltearTests.js"
+SUITE_PAGE = "index.html"
+DATA_NAME = "ShalltearTestsData"
+# checkout's mount in a page (tree's bin at /shalltear/bin)
+DATA_ROOT = "/shalltear"
+DATA_EXCLUDED = ("*/ShalltearTests.js", "*/ShalltearTests.wasm", f"*/{DATA_NAME}.*", f"*/{SUITE_PAGE}", "*/__pycache__/*",
+				 "*.pyc")
+DEFAULT_TIMEOUT = 600
+POLL_SECONDS = 0.25
+START_TIMEOUT = 120
+FETCH_HINT = "python Scripts/fetch_prebuilt.py --web-test"
+
+TYPES = {
+	".html": "text/html",
+	".js": "text/javascript",
+	".mjs": "text/javascript",
+	".wasm": "application/wasm",
+	".json": "application/json",
+	".css": "text/css",
+}
+
+INSTALLED = {
+	"chrome": [Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), Path("/usr/bin/google-chrome"),
+			   Path("/opt/google/chrome/chrome")],
+	"edge": [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"), Path("/usr/bin/microsoft-edge")],
+	"firefox": [Path(r"C:\Program Files\Mozilla Firefox\firefox.exe"), Path("/usr/bin/firefox")],
+}
+CHROMIUM_FLAGS = ["--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
+				  "--disable-component-update", "--disable-sync", "--mute-audio", "--disable-renderer-backgrounding",
+				  "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+				  "--disable-features=CalculateNativeWinOcclusion"]
+# animation frames for a window on a desktop nobody sees
+FIREFOX_PREFS = (("widget.windows.window_occlusion_tracking.enabled", "false"), ("browser.shell.checkDefaultBrowser", "false"),
+				 ("datareporting.policy.dataSubmissionEnabled", "false"), ("toolkit.telemetry.reportingpolicy.firstRun", "false"),
+				 ("browser.startup.homepage_override.mstone", '"ignore"'), ("app.update.disabledForTesting", "true"),
+				 ("browser.aboutwelcome.enabled", "false"), ("media.autoplay.default", "0"))
+
+
+class RunError(Exception):
+	pass
+
+
+def fetched_chrome(web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
+	try:
+		version = json.loads(Path(versions_path).read_text(encoding="utf-8"))["test"]["chrome"]["version"]
+	except (OSError, KeyError, ValueError):
+		return None
+	binary = Path(web_dir) / "chrome" / version / ("chrome.exe" if toolchain.HOST_IS_WINDOWS else "chrome")
+	return binary if binary.is_file() else None
+
+
+def find_browser(name, web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
+	if name in (None, "cft"):
+		binary = fetched_chrome(web_dir, versions_path)
+		if binary:
+			return [str(binary)], "chromium"
+		if name == "cft":
+			raise RunError(f"Chrome for Testing isn't fetched. Run {FETCH_HINT}")
+		name = "chrome"
+	if name in INSTALLED:
+		for candidate in INSTALLED[name]:
+			if candidate.is_file():
+				return [str(candidate)], "firefox" if name == "firefox" else "chromium"
+		found = shutil.which(name)
+		if found:
+			return [found], "firefox" if name == "firefox" else "chromium"
+		raise RunError(f"{name} isn't installed on this machine")
+	path = Path(name)
+	if not path.is_file():
+		raise RunError(f"no browser named or found at '{name}'")
+	kind = "firefox" if "firefox" in path.name.lower() else "chromium" if path.suffix.lower() in ("", ".exe") else "other"
+	return [str(path)], kind
+
+
+def emscripten_tools(web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
+	versions = json.loads(Path(versions_path).read_text(encoding="utf-8"))
+	root = Path(web_dir) / "emscripten" / versions["emscripten"]["version"] / "emscripten"
+	if toolchain.HOST_IS_WINDOWS:
+		return root, Path(web_dir) / "python" / versions["python"]["version"] / "python.exe"
+	return root, Path(sys.executable)
+
+
+def data_inputs(folder, checkout=ROOT_DIR):
+	pairs = [(Path(folder), f"{DATA_ROOT}/bin")]
+	for relative in android_run.CHECKOUT_PATHS:
+		source = Path(checkout) / relative
+		if source.exists():
+			pairs.append((source, f"{DATA_ROOT}/{relative}"))
+	return pairs
+
+
+def data_excluded(path):
+	return any(fnmatch.fnmatch(str(path), pattern) for pattern in DATA_EXCLUDED)
+
+
+def data_digest(pairs):
+	digest = hashlib.sha256()
+	for source, mount in pairs:
+		files = [source] if source.is_file() else sorted(path for path in source.rglob("*") if path.is_file())
+		for path in files:
+			if data_excluded(path):
+				continue
+			status = path.stat()
+			relative = path.relative_to(source).as_posix() if path != source else ""
+			digest.update(f"{mount}|{relative}|{status.st_size}|{status.st_mtime_ns}\n".encode("utf-8"))
+	return digest.hexdigest()
+
+
+def pack_data(folder, checkout=ROOT_DIR, say=print, web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
+	folder = Path(folder)
+	pairs = data_inputs(folder, checkout)
+	digest = data_digest(pairs)
+	data, script, stamp = (folder / f"{DATA_NAME}{suffix}" for suffix in (".data", ".js", ".digest"))
+	if data.is_file() and script.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
+		return False
+	root, python = emscripten_tools(web_dir, versions_path)
+	packager = root / "tools" / "file_packager.py"
+	if not packager.is_file() or not python.is_file():
+		raise RunError("Emscripten isn't fetched. Run python Scripts/fetch_prebuilt.py --toolchain --web")
+	stamp.unlink(missing_ok=True)
+	command = [str(python), str(packager), str(data), "--preload", *(f"{source}@{mount}" for source, mount in pairs),
+			   "--exclude", *DATA_EXCLUDED, f"--js-output={script}", "--no-node", "--quiet"]
+	started = time.monotonic()
+	result = subprocess.run(command, capture_output=True, text=True, errors="replace",
+							env=dict(os.environ, EM_CONFIG=str(root / ".emscripten")))
+	if result.returncode != 0 or not data.is_file() or not script.is_file():
+		raise RunError(f"the suite's files didn't pack:\n{(result.stdout + result.stderr).strip()}")
+	stamp.write_text(digest + "\n", encoding="utf-8")
+	say(f"packed the suite's files: {data.stat().st_size / 1e6:.0f} MB in {time.monotonic() - started:.0f} s")
+	return True
+
+
+def page_url(port, page, arguments):
+	query = urllib.parse.urlencode({"args": " ".join(arguments)}, quote_via=urllib.parse.quote) if arguments else ""
+	return f"http://127.0.0.1:{port}/{page}" + (f"?{query}" if query else "")
+
+
+def launch_command(browser, kind, profile, url, headed):
+	if kind == "firefox":
+		return browser + ([] if headed else ["-headless"]) + ["-no-remote", "-profile", str(profile), url]
+	if kind == "chromium":
+		return browser + ([] if headed else ["--headless=new"]) + [f"--user-data-dir={profile}"] + CHROMIUM_FLAGS + [url]
+	return browser + [f"--user-data-dir={profile}", url]
+
+
+def prepare_profile(kind, profile):
+	if kind == "firefox":
+		(Path(profile) / "user.js").write_text("".join(f'user_pref("{name}", {value});\n' for name, value in FIREFOX_PREFS),
+											   encoding="utf-8")
+
+
+if toolchain.HOST_IS_WINDOWS:
+	import ctypes
+	from ctypes import wintypes
+
+	class _StartupInfo(ctypes.Structure):
+		_fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR), ("lpDesktop", wintypes.LPWSTR),
+					("lpTitle", wintypes.LPWSTR), ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+					("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD), ("dwXCountChars", wintypes.DWORD),
+					("dwYCountChars", wintypes.DWORD), ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+					("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD), ("lpReserved2", ctypes.c_void_p),
+					("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE)]
+
+	class _ProcessInformation(ctypes.Structure):
+		_fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE), ("dwProcessId", wintypes.DWORD),
+					("dwThreadId", wintypes.DWORD)]
+
+
+# separate desktop: no browser window on user's screen/in focus
+class DesktopProcess:
+
+	GENERIC_ALL = 0x10000000
+	WAIT_TIMEOUT = 0x102
+	INFINITE = 0xFFFFFFFF
+
+	def __init__(self, command, desktop):
+		self.args = command
+		self.returncode = None
+		self._user32 = ctypes.WinDLL("user32", use_last_error=True)
+		self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+		self._user32.CreateDesktopW.restype = wintypes.HANDLE
+		self._user32.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD,
+												wintypes.DWORD, ctypes.c_void_p]
+		self._user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+		self._kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+		self._kernel32.WaitForSingleObject.restype = wintypes.DWORD
+		self._kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+		self._kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+		self._desktop = self._user32.CreateDesktopW(desktop, None, None, 0, self.GENERIC_ALL, None)
+		if not self._desktop:
+			raise RunError(f"couldn't make the desktop {desktop} (error {ctypes.get_last_error()})")
+		info = _StartupInfo()
+		info.cb = ctypes.sizeof(info)
+		info.lpDesktop = "WinSta0\\" + desktop
+		process = _ProcessInformation()
+		line = ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
+		if not self._kernel32.CreateProcessW(None, line, None, None, False, 0, None, None, ctypes.byref(info),
+											 ctypes.byref(process)):
+			error = ctypes.get_last_error()
+			self._user32.CloseDesktop(self._desktop)
+			raise RunError(f"couldn't start {command[0]} on the desktop {desktop} (error {error})")
+		self._kernel32.CloseHandle(process.hThread)
+		self._process = process.hProcess
+		self.pid = process.dwProcessId
+
+	def poll(self):
+		if self.returncode is None and self._kernel32.WaitForSingleObject(self._process, 0) == 0:
+			code = wintypes.DWORD()
+			self._kernel32.GetExitCodeProcess(self._process, ctypes.byref(code))
+			self.returncode = code.value
+		return self.returncode
+
+	def wait(self, timeout=None):
+		limit = self.INFINITE if timeout is None else int(timeout * 1000)
+		if self.returncode is None and self._kernel32.WaitForSingleObject(self._process, limit) == self.WAIT_TIMEOUT:
+			raise subprocess.TimeoutExpired(self.args, timeout)
+		return self.poll()
+
+	def close(self):
+		if self._process:
+			self._kernel32.CloseHandle(self._process)
+			self._process = None
+		if self._desktop:
+			self._user32.CloseDesktop(self._desktop)
+			self._desktop = None
+
+
+def start_browser(command, headed, desktop):
+	if headed and toolchain.HOST_IS_WINDOWS:
+		return DesktopProcess(command, desktop)
+	return subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+							start_new_session=not toolchain.HOST_IS_WINDOWS)
+
+
+# events in order: ("lines", text), ("exit", code), ("abort", reason)
+class Sink:
+
+	def __init__(self):
+		self.events = queue.Queue()
+
+
+def serve(root, sink, port=0):
+	root = Path(root).resolve()
+
+	class Handler(http.server.BaseHTTPRequestHandler):
+		protocol_version = "HTTP/1.1"
+
+		def log_message(self, *_):
+			pass
+
+		def send_common(self, length, kind):
+			self.send_header("Content-Length", str(length))
+			self.send_header("Content-Type", kind)
+			self.send_header("Cache-Control", "no-store")
+			self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+			self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+			self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+
+		def do_GET(self):
+			name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or SUITE_PAGE
+			path = (root / name).resolve()
+			if (root != path and root not in path.parents) or not path.is_file():
+				self.send_response(404)
+				self.send_common(0, "text/plain")
+				self.end_headers()
+				return
+			data = path.read_bytes()
+			self.send_response(200)
+			self.send_common(len(data), TYPES.get(path.suffix.lower(), "application/octet-stream"))
+			self.end_headers()
+			with contextlib.suppress(ConnectionError):
+				self.wfile.write(data)
+
+		def do_POST(self):
+			body = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8", "replace")
+			if self.path == "/log":
+				sink.events.put(("lines", body))
+			elif self.path == "/exit":
+				try:
+					sink.events.put(("exit", int(body.strip())))
+				except ValueError:
+					sink.events.put(("abort", f"exit code '{body.strip()}'"))
+			elif self.path == "/abort":
+				sink.events.put(("abort", body.strip()))
+			self.send_response(204)
+			self.send_common(0, "text/plain")
+			self.end_headers()
+
+	class Server(http.server.ThreadingHTTPServer):
+		daemon_threads = True
+
+		def handle_error(self, request, client_address):
+			if not isinstance(sys.exc_info()[1], ConnectionError):
+				super().handle_error(request, client_address)
+
+	server = Server(("127.0.0.1", port), Handler)
+	threading.Thread(target=server.serve_forever, daemon=True).start()
+	return server
+
+
+# matched by profile folder (child left running by Firefox's launcher)
+def processes_on(profile):
+	if toolchain.HOST_IS_WINDOWS:
+		query = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('"
+				 + str(profile).replace("'", "''") + "') } | ForEach-Object { $_.ProcessId }")
+		out = subprocess.run(["powershell", "-NoProfile", "-Command", query], capture_output=True, text=True)
+		return [int(line) for line in out.stdout.split() if line.isdigit()]
+	out = subprocess.run(["pgrep", "-f", "--", str(profile)], capture_output=True, text=True)
+	return [int(line) for line in out.stdout.split() if line.isdigit() and int(line) != os.getpid()]
+
+
+def end_browser(process, profile):
+	if process.poll() is None:
+		toolchain.kill_tree(process)
+		with contextlib.suppress(subprocess.TimeoutExpired):
+			process.wait(timeout=15)
+	for pid in processes_on(profile):
+		if toolchain.HOST_IS_WINDOWS:
+			subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+		else:
+			with contextlib.suppress(ProcessLookupError, PermissionError):
+				os.kill(pid, 9)
+
+
+class PageRunner:
+
+	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS):
+		self.folder = Path(folder)
+		self.page = page
+		self.browser = browser
+		self.kind = kind
+		self.profiles = Path(profiles)
+		self.headed = headed
+		self.poll = poll
+		self.counter = itertools.count(1)
+		self.lines = []
+		self.profile = None
+		self.port = 0
+
+	def new_profile(self):
+		profile = self.profiles / f"{os.getpid()}-{next(self.counter)}"
+		shutil.rmtree(profile, ignore_errors=True)
+		profile.mkdir(parents=True)
+		return profile
+
+	def __call__(self, arguments, part, log, timeout, echo, keep_profile=None, reloaded=False):
+		sink = Sink()
+		# page storage scoped to its origin, port included
+		server = serve(self.folder, sink, self.port if reloaded else 0)
+		self.port = server.server_address[1]
+		profile = keep_profile or self.new_profile()
+		self.profile = profile
+		url = page_url(server.server_address[1], self.page, arguments)
+		reader, self.lines = run_suite.Reader(), []
+		code, killed, aborted = None, None, None
+		started = last_output = time.monotonic()
+		prepare_profile(self.kind, profile)
+		try:
+			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed), self.headed,
+									f"ShalltearWeb-{profile.name}")
+		except (OSError, RunError):
+			server.shutdown()
+			server.server_close()
+			raise
+		try:
+			with open(part, "ab") as out, open(log, "ab") as combined:
+				while True:
+					try:
+						kind, value = sink.events.get(timeout=self.poll)
+					except queue.Empty:
+						kind, value = None, None
+					now = time.monotonic()
+					if kind == "lines":
+						last_output = now
+						data = (value if value.endswith("\n") else value + "\n").encode("utf-8")
+						out.write(data)
+						combined.write(data)
+						if echo:
+							sys.stdout.buffer.write(data)
+							sys.stdout.flush()
+						for line in value.split("\n"):
+							line = line.rstrip("\r")
+							self.lines.append(line)
+							reader.feed(line, now)
+						continue
+					if kind == "exit":
+						code = value
+						break
+					if kind == "abort":
+						aborted = value
+						note = f"[web_run] page stopped: {value}\n".encode("utf-8")
+						out.write(note)
+						combined.write(note)
+						if echo:
+							sys.stdout.buffer.write(note)
+							sys.stdout.flush()
+						break
+					if process.poll() is not None and self.kind != "firefox":
+						aborted = f"browser exited ({run_suite.describe(process.returncode)})"
+						break
+					begin = reader.test_started if reader.current else last_output
+					limit = timeout if (reader.current or self.lines) else max(timeout, START_TIMEOUT)
+					if now - begin > limit:
+						killed = now - begin
+						break
+		finally:
+			end_browser(process, profile)
+			if isinstance(process, DesktopProcess):
+				process.close()
+			server.shutdown()
+			server.server_close()
+			if keep_profile is None and code is not None:
+				shutil.rmtree(profile, ignore_errors=True)
+		self.aborted = aborted
+		return code, reader, killed
+
+
+def run_page(runner, arguments, timeout, log, echo=True, keep_profile=None, reloaded=False):
+	part = Path(str(log) + ".page")
+	code, reader, killed = runner(arguments, part, log, timeout, echo, keep_profile, reloaded)
+	with contextlib.suppress(OSError):
+		part.unlink()
+	return code, reader, killed
+
+
+def list_tests(runner, timeout, log):
+	code, _, killed = run_page(runner, ["--gtest_list_tests"], timeout, log, echo=False)
+	return verify.parse_listing("\n".join(runner.lines)) if code == 0 and killed is None else None
+
+
+def suite_folder(target):
+	target = Path(target).resolve()
+	return target / "bin" if (target / "bin").is_dir() else target
+
+
+def main(argv=None):
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("target", type=Path, help="a web tree (its bin/ is served) or a folder with the page")
+	parser.add_argument("--browser", help="cft (default when fetched), chrome, edge, firefox or a path")
+	parser.add_argument("--filter", help="gtest filter for the suite")
+	parser.add_argument("--page", default=SUITE_PAGE, help=f"page to open (default {SUITE_PAGE})")
+	parser.add_argument("--args", default="", help="arguments for a page other than the suite's, split on spaces")
+	parser.add_argument("--headed", action="store_true",
+						help="give the browser a window (on Windows, on a separate desktop, never on the user's screen)")
+	parser.add_argument("--reload", action="store_true", help="open the page again on the same profile after it ends")
+	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
+						help=f"seconds a test (or a page with no output) may run before the browser is ended (default {DEFAULT_TIMEOUT})")
+	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/web.log)")
+	args = parser.parse_args(argv)
+
+	folder = suite_folder(args.target)
+	if not (folder / args.page).is_file():
+		print(f"no {folder / args.page}. Build the tree")
+		return 1
+	try:
+		browser, kind = find_browser(args.browser)
+	except RunError as error:
+		print(error)
+		return 1
+	testing = (folder.parent if folder.name == "bin" else folder) / "Testing"
+	log = (args.log or testing / "web.log").resolve()
+	log.parent.mkdir(parents=True, exist_ok=True)
+	log.write_bytes(b"")
+	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed)
+	started = time.monotonic()
+
+	if not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):
+		arguments = [part for part in args.args.split(" ") if part]
+		code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=runner.new_profile() if args.reload else None)
+		results = [code if killed is None else None]
+		if args.reload and killed is None:
+			code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=runner.profile, reloaded=True)
+			results.append(code if killed is None else None)
+			shutil.rmtree(runner.profile, ignore_errors=True)
+		print(f"{args.page}: " + ", then ".join(run_suite.describe(result) for result in results) +
+			  f" in {time.monotonic() - started:.0f} s")
+		return 0 if all(result == 0 for result in results) else 1
+
+	try:
+		pack_data(folder)
+	except RunError as error:
+		print(error)
+		return 1
+	declared = list_tests(runner, args.timeout, log)
+	if not declared:
+		print(f"{SUITE_SCRIPT} won't list its tests" + (f" ({runner.aborted})" if getattr(runner, "aborted", None) else ""))
+		return 1
+	positive, _, negative = (args.filter or "").partition("-")
+	patterns, excluded = run_suite.names_in(positive), run_suite.names_in(negative)
+	chosen = [name for name in declared
+			  if (not patterns or run_suite.matches(name, patterns)) and not run_suite.matches(name, excluded)]
+	if not chosen:
+		print("no tests to run")
+		return 1
+	print(f"{folder.parent.name}: {len(chosen)} of {len(declared)} tests in {Path(browser[0]).name}, 1 page (more after a crash or hang)",
+		  flush=True)
+	filters = [args.filter] if args.filter else [""]
+	results, problems = run_suite.run_whole(None, None, chosen, declared, filters, args.timeout, log, True,
+											launch=lambda arguments, part: runner(arguments, part, log, args.timeout, True))
+	return run_suite.report(folder.parent.name, chosen, results, problems, time.monotonic() - started,
+							lambda text: print(text, flush=True))
+
+
+if __name__ == "__main__":
+	sys.exit(main())
