@@ -1358,7 +1358,7 @@ namespace {
 			desc.size = mesh->vertices.size() * sizeof(MeshVertex);
 			desc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::DeviceAddress | RHI::BufferUsage::TransferDst;
 			mesh->vertexBuffer = _device->CreateBufferResource(desc);
-			_device->UploadBuffer(mesh->vertexBuffer, {reinterpret_cast<const u8*>(mesh->vertices.data()), desc.size});
+			_device->UploadBuffer(mesh->vertexBuffer, {reinterpret_cast<const u8*>(mesh->vertices.data()), static_cast<size_t>(desc.size)});
 			mesh->vertexBufferAddress = _device->GetBufferDeviceAddress(mesh->vertexBuffer);
 			GraphicsInternal::MeshDeform::Build(*mesh, _device);
 			return mesh;

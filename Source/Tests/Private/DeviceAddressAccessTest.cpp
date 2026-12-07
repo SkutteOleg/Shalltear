@@ -184,7 +184,7 @@ namespace {
 		Vector<u32> Read(RHI::BufferHandle buffer, u64 size) {
 			Vector<u32> words{GetMemoryResource(MemTag::Graphics)};
 			words.assign(size / 4, 0);
-			_device->ReadbackBuffer(buffer, {reinterpret_cast<u8*>(words.data()), size});
+			_device->ReadbackBuffer(buffer, {reinterpret_cast<u8*>(words.data()), static_cast<size_t>(size)});
 			return words;
 		}
 

@@ -9,7 +9,7 @@ TEST(MemoryHelpersTest, IsPowerOfTwoKnownValues) {
 	EXPECT_TRUE(IsPowerOfTwo(4));
 	EXPECT_TRUE(IsPowerOfTwo(16));
 	EXPECT_TRUE(IsPowerOfTwo(256));
-	EXPECT_TRUE(IsPowerOfTwo(1ull << 40));
+	EXPECT_TRUE(IsPowerOfTwo(size_t{1} << (sizeof(size_t) * 8 - 1)));
 
 	EXPECT_FALSE(IsPowerOfTwo(3));
 	EXPECT_FALSE(IsPowerOfTwo(6));
