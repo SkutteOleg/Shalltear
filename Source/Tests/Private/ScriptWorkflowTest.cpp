@@ -1367,6 +1367,19 @@ TEST_F(ScriptWorkflowFixture, PackagedAndroidFlavorMatchesTriple) {
 	EXPECT_TRUE(BuildProfileInternal::FindPackagedFlavor(Root() + "/Missing", x64).empty());
 }
 
+TEST_F(ScriptWorkflowFixture, PackagedWebFlavorMatchesTriple) {
+	const str web = "wasm32-unknown-emscripten";
+	WriteSource("project://Web/ShalltearConfig.cmake", "set(SHALLTEAR_COMPILER_TARGET \"" + web + "\")\nset(SHALLTEAR_LINK_MODE \"STATIC\")\n");
+
+	EXPECT_EQ(BuildProfileInternal::FindPackagedWebFlavor(Root(), web), Root() + "/Web");
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedWebFlavor(Root(), "x86_64-unknown-linux-android33").empty());
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedWebFlavor(Root(), "").empty());
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedWebFlavor(Root() + "/Missing", web).empty());
+
+	WriteSource("project://Web/ShalltearConfig.cmake", "set(SHALLTEAR_COMPILER_TARGET \"" + web + "\")\nset(SHALLTEAR_LINK_MODE \"SHARED\")\n");
+	EXPECT_TRUE(BuildProfileInternal::FindPackagedWebFlavor(Root(), web).empty());
+}
+
 TEST_F(ScriptWorkflowFixture, StaticSiblingPrefersThisCommitThenRelease) {
 	auto tree = [this](const char* name, const char* commit, const char* buildType) {
 		WriteSource(str("project://") + name + "/ShalltearConfig.cmake", str("set(SHALLTEAR_GIT_COMMIT \"") + commit +

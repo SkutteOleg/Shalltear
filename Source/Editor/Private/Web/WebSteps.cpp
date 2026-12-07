@@ -10,6 +10,7 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/ProjectOps.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "BuildIcon.h"
 #include "CookFamilies.h"
@@ -30,6 +31,7 @@ namespace Shalltear::WebSteps {
 		namespace fs = std::filesystem;
 
 		constexpr std::string_view NoticesFile = "THIRD-PARTY-NOTICES.txt";
+		constexpr std::string_view WebNoticesFile = "THIRD-PARTY-NOTICES-Web.txt";
 
 		str Setting(const BuildContext& context, std::string_view key, std::string_view fallback) {
 			const ResolvedSetting* setting = context.profile ? context.profile->Find(key) : nullptr;
@@ -77,6 +79,25 @@ namespace Shalltear::WebSteps {
 			return true;
 		}
 
+		str FindWebNotices(const BuildContext& context) {
+			Vector<str> folders{GetMemoryResource(MemTag::Editor)};
+			if (!context.sdkRoot.empty()) {
+				folders.push_back(context.sdkRoot);
+				folders.push_back(context.sdkRoot + "/bin");
+			}
+			if (const str editor = ScriptProjectOps::GetEditorExecutablePath(); !editor.empty()) {
+				folders.push_back(fs::path{editor}.parent_path().generic_string());
+			}
+			std::error_code ec;
+			for (const str& folder : folders) {
+				const str candidate = folder + "/" + str(WebNoticesFile);
+				if (fs::is_regular_file(fs::path{candidate}, ec)) {
+					return candidate;
+				}
+			}
+			return {};
+		}
+
 		Vec2I FixedAspect(const BuildContext& context) {
 			if (Setting(context, "canvasSize", "FillThePage") != "Fixed") {
 				return {};
@@ -115,11 +136,24 @@ namespace Shalltear::WebSteps {
 			fs::remove_all(staging, ec);
 			fs::create_directories(staging, ec);
 			str families;
-			for (const str& name : {context.executableName + ".js", context.executableName + ".wasm", str(NoticesFile)}) {
+			for (const str& name : {context.executableName + ".js", context.executableName + ".wasm"}) {
 				if (fs::is_regular_file(output / name, ec) && !Move(output / name, staging / name, error)) {
 					context.AddIssue(BuildIssueSeverity::Error, "", error);
 					return BuildStepStatus::Failed;
 				}
+			}
+			const str notices = FindWebNotices(context);
+			if (notices.empty()) {
+				context.AddIssue(BuildIssueSeverity::Error, "",
+								 std::format("'{}' was not found in the Web SDK ({}) or by the editor. Build the Web SDK tree again.", WebNoticesFile,
+											 context.sdkRoot));
+				return BuildStepStatus::Failed;
+			}
+			fs::remove(output / NoticesFile, ec);
+			fs::copy_file(fs::path{notices}, staging / NoticesFile, fs::copy_options::overwrite_existing, ec);
+			if (ec) {
+				context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't stage '{}' ({})", notices, ec.message()));
+				return BuildStepStatus::Failed;
 			}
 			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
 				for (size_t count : {size_t(1), size_t(2)}) {

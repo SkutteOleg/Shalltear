@@ -2508,6 +2508,10 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 		EXPECT_TRUE(std::filesystem::is_regular_file(folder / name)) << name;
 	}
 	EXPECT_EQ(ReadAllBytes(folder / "PagedProbe.wasm").substr(0, 4), str("\0asm", 4));
+	const str notices = ReadAllBytes(folder / "THIRD-PARTY-NOTICES.txt");
+	EXPECT_NE(notices.find("Emdawnwebgpu (Dawn's webgpu.h for the web)"), str::npos);
+	EXPECT_EQ(notices.find("mingw-w64"), str::npos);
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "THIRD-PARTY-NOTICES.txt"));
 	std::error_code ec;
 	for (std::filesystem::recursive_directory_iterator it(build.folder, ec), end; !ec && it != end; it.increment(ec)) {
 		EXPECT_NE(it->path().extension(), ".dll") << it->path().generic_string();

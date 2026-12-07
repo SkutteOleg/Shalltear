@@ -15,6 +15,13 @@ import fetch_prebuilt
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "WebVersions.json"
+TOOLS_DIR = ROOT_DIR / "External" / "Prebuilt" / "web"
+NOTICES = (
+	("Web-emscripten-NOTICE.txt", "Emscripten", ("LICENSE", "system/lib/libc/musl/COPYRIGHT", "system/lib/libc/musl/VERSION",
+												 "system/lib/libcxx/LICENSE.TXT", "system/lib/libcxxabi/LICENSE.TXT",
+												 "system/lib/libunwind/LICENSE.TXT", "system/lib/compiler-rt/LICENSE.TXT")),
+	("Web-emdawnwebgpu-NOTICE.txt", "Emdawnwebgpu", ("webgpu/src/LICENSE", "webgpu/include/webgpu/webgpu.h")),
+)
 
 INSTALLER_URL = "https://raw.githubusercontent.com/emscripten-core/emsdk/main/"
 RELEASE_MAP_NAME = "emscripten-releases-tags.json"
@@ -216,12 +223,57 @@ def write_versions(path, versions):
 		out.write(json.dumps(versions, indent="\t") + "\n")
 
 
+def leading_comment(text):
+	lines = []
+	for line in text.split("\n"):
+		if not line.startswith("//"):
+			break
+		lines.append(line[3:] if line.startswith("// ") else line[2:])
+	return "\n".join(lines)
+
+
+def notice_text(label, version, folder, files):
+	parts = [f"{label} {version}"]
+	for relative in files:
+		path = Path(folder) / relative
+		if not path.is_file():
+			raise RuntimeError(f"{path} was not found. Run python Scripts/fetch_prebuilt.py --toolchain --web")
+		text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+		parts.append(f"==== {relative} ====\n\n{(leading_comment(text) if relative.endswith('.h') else text).strip()}")
+	return "\n\n".join(parts) + "\n"
+
+
+def write_notices(versions, tools=TOOLS_DIR, out=VERSIONS_PATH.parent):
+	folders = {"Emscripten": (versions["emscripten"]["version"], Path(tools) / "emscripten" / versions["emscripten"]["version"] / "emscripten"),
+			   "Emdawnwebgpu": (versions["dawn"]["tag"], Path(tools) / "emdawnwebgpu" / versions["dawn"]["tag"])}
+	written = []
+	for name, label, files in NOTICES:
+		version, folder = folders[label]
+		path = Path(out) / name
+		path.write_bytes(notice_text(label, version, folder, files).encode("utf-8"))
+		written.append(path)
+	return written
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--emscripten", help="Emscripten version (newest release if omitted)")
 	parser.add_argument("--dawn", help="Dawn release tag (newest release if omitted)")
 	parser.add_argument("--archives", type=Path, help="keep downloaded archives in this directory and reuse them")
+	parser.add_argument("--notices", action="store_true",
+						help="write the Web tools' notices files from the fetched tools at WebVersions.json's versions (no download)")
 	args = parser.parse_args()
+
+	if args.notices:
+		try:
+			written = write_notices(json.loads(VERSIONS_PATH.read_bytes()))
+		except (RuntimeError, OSError) as error:
+			print(f"Error: {error}")
+			return 1
+		for path in written:
+			print(f"{path} ({path.stat().st_size:,} B)")
+		print("  Next: python Scripts/generate_notices.py")
+		return 0
 
 	try:
 		release_map = json.loads(fetch_text(INSTALLER_URL + RELEASE_MAP_NAME))
@@ -244,7 +296,7 @@ def main():
 	write_versions(VERSIONS_PATH, versions)
 	print(f"{VERSIONS_PATH} -> Emscripten {versions['emscripten']['version']}, Node {versions['node']['version']}, "
 		  f"Python {versions['python']['version']}, Dawn {versions['dawn']['tag']}, Chrome for Testing {versions['test']['chrome']['version']}")
-	print("  Next: python Scripts/fetch_prebuilt.py --toolchain --web --web-test")
+	print("  Next: python Scripts/fetch_prebuilt.py --toolchain --web --web-test -> python Scripts/update_web_versions.py --notices")
 	return 0
 
 

@@ -512,12 +512,15 @@ elseif(SHALLTEAR_ANDROID_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Android.cmake")
 elseif(SHALLTEAR_WEB_TOOLS)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Web.cmake")
+    install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Web.cmake ${CMAKE_SOURCE_DIR}/CMake/Toolchains/WebRules.cmake
+        DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
 endif()
 # in each SDK flavor, for editor's AndroidVersions.json lookup
 install(FILES
     ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Android.cmake
     ${CMAKE_SOURCE_DIR}/CMake/Toolchains/AndroidVersions.json
     DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
+install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/WebVersions.json DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
 configure_file(
     ${CMAKE_SOURCE_DIR}/CMake/ShalltearConfig.cmake.in
     ${CMAKE_BINARY_DIR}/CMakePackage/ShalltearConfig.cmake
@@ -536,6 +539,7 @@ install(FILES
     ${CMAKE_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt
     ${CMAKE_SOURCE_DIR}/THIRD-PARTY-NOTICES-Runtime.txt
     ${CMAKE_SOURCE_DIR}/THIRD-PARTY-NOTICES-Android.txt
+    ${CMAKE_SOURCE_DIR}/THIRD-PARTY-NOTICES-Web.txt
     DESTINATION ${SHALLTEAR_INSTALL_BIN}
 )
 

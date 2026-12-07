@@ -888,6 +888,11 @@ namespace Shalltear {
 					out.source = "the SDK's Android flavor";
 					return;
 				}
+				if (str web = BuildProfileInternal::FindPackagedWebFlavor(sdkRoot, targetTriple); !web.empty()) {
+					out.root = std::move(web);
+					out.source = "the SDK's Web flavor";
+					return;
+				}
 			}
 
 			str sibling;
@@ -1276,6 +1281,11 @@ namespace Shalltear {
 			}
 		}
 		return {};
+	}
+
+	str BuildProfileInternal::FindPackagedWebFlavor(const str& sdkRoot, std::string_view targetTriple) {
+		const str web = sdkRoot + "/Web";
+		return !targetTriple.empty() && BuildProfileOps::IsStaticPackage(web) && BuildProfileOps::IsBuiltFor(web, targetTriple) ? web : str();
 	}
 
 } // namespace Shalltear

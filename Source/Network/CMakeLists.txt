@@ -13,8 +13,10 @@ endif()
 
 if(EMSCRIPTEN)
 	set(sltNetworkHost ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/WebNetworkHost.js)
-	target_link_options(Network INTERFACE $<BUILD_INTERFACE:--js-library=${sltNetworkHost}>)
+	target_link_options(Network INTERFACE $<BUILD_INTERFACE:--js-library=${sltNetworkHost}>
+		$<INSTALL_INTERFACE:--js-library=$<INSTALL_PREFIX>/bin/Web/WebNetworkHost.js>)
 	set_property(TARGET Network APPEND PROPERTY INTERFACE_LINK_DEPENDS $<BUILD_INTERFACE:${sltNetworkHost}>)
+	install(FILES ${sltNetworkHost} DESTINATION bin/Web)
 endif()
 
 if(ANDROID)

@@ -17,6 +17,10 @@ FULL_OUTPUT = ROOT / "THIRD-PARTY-NOTICES.txt"
 RUNTIME_OUTPUT = ROOT / "THIRD-PARTY-NOTICES-Runtime.txt"
 ANDROID_OUTPUT = ROOT / "THIRD-PARTY-NOTICES-Android.txt"
 ANDROID_VERSIONS = "CMake/Toolchains/AndroidVersions.json"
+WEB_OUTPUT = ROOT / "THIRD-PARTY-NOTICES-Web.txt"
+WEB_VERSIONS = "CMake/Toolchains/WebVersions.json"
+WEB_EMSCRIPTEN_NOTICE = "CMake/Toolchains/Web-emscripten-NOTICE.txt"
+WEB_BINDINGS_NOTICE = "CMake/Toolchains/Web-emdawnwebgpu-NOTICE.txt"
 
 WIDTH = 76
 RULE = "=" * WIDTH
@@ -104,6 +108,7 @@ class Component:
 	version: Callable[[], str]
 	text: Callable[[], str]
 	extra: tuple[str, ...] = field(default=())
+	not_on: tuple[str, ...] = field(default=())
 
 
 FREETYPE_H = "External/Submodules/freetype/include/freetype/freetype.h"
@@ -130,6 +135,33 @@ def validation_layer_notice() -> str:
 			f"Update it from the layer's sources at tag vulkan-sdk-{version} + set VALIDATION_LAYER_NOTICE_VERSION."
 		)
 	return read(VALIDATION_LAYER_NOTICE)
+
+
+def web_versions(*keys: str) -> str:
+	value = json.loads(read(WEB_VERSIONS))
+	for key in keys:
+		value = value[key]
+	return str(value)
+
+
+def web_notice(relative: str, label: str, version: str, *sections: str) -> str:
+	text = read(relative)
+	first = text.split("\n", 1)[0]
+	if first != f"{label} {version}":
+		sys.exit(
+			f"{relative} is for {first}, {WEB_VERSIONS} has {label} {version}.\n"
+			"Fetch the Web tools -> run python Scripts/update_web_versions.py --notices."
+		)
+	pieces = re.split(r"^==== (.+) ====$", text, flags=re.M)
+	found = dict(zip(pieces[1::2], (piece.strip("\n") for piece in pieces[2::2])))
+	missing = [name for name in sections if name not in found]
+	if missing:
+		sys.exit(f"{relative} has no section for {', '.join(missing)}")
+	return "\n\n".join(found[name] for name in sections)
+
+
+def emscripten_notice(*sections: str) -> str:
+	return web_notice(WEB_EMSCRIPTEN_NOTICE, "Emscripten", web_versions("emscripten", "version"), *sections)
 
 
 def freetype_version() -> str:
@@ -327,6 +359,7 @@ COMPONENTS: tuple[Component, ...] = (
 			r"#define VMA_VERSION \(VK_MAKE_VERSION\((\d+), (\d+), (\d+)\)\)",
 		),
 		text=lambda: read("External/Submodules/VulkanMemoryAllocator/LICENSE.txt"),
+		not_on=("web",),
 	),
 	Component(
 		name="Vulkan-Headers",
@@ -338,6 +371,7 @@ COMPONENTS: tuple[Component, ...] = (
 			r"#define VK_HEADER_VERSION (\d+)\n",
 		)[0],
 		text=lambda: read("External/Submodules/Vulkan-Headers/LICENSES/MIT.txt"),
+		not_on=("web",),
 	),
 	Component(
 		name="Inter",
@@ -458,6 +492,64 @@ COMPONENTS: tuple[Component, ...] = (
 			"The Apache License 2.0's text is in the libc++ section above",
 			"(LLVM's license is that license with its exceptions).",
 		),
+	),
+	Component(
+		name="Emscripten (runtime and system libraries)",
+		scope="runtime-web",
+		license="MIT or University of Illinois/NCSA Open Source License (dual), either may be chosen",
+		where="the module's JavaScript + C runtimes, taken from Emscripten by each web link (threads, "
+			  "wasm workers, the audio worklet, browser events, sockets, the canvas registry, dlmalloc under CC0)",
+		version=lambda: "Emscripten " + web_versions("emscripten", "version"),
+		text=lambda: emscripten_notice("LICENSE"),
+	),
+	Component(
+		name="musl (Emscripten's C library)",
+		scope="runtime-web",
+		license="MIT, with the other permissive terms listed in its COPYRIGHT",
+		where="the C library compiled into each web module (Emscripten's port of musl)",
+		version=lambda: "musl " + emscripten_notice("system/lib/libc/musl/VERSION").strip() + " in Emscripten "
+						+ web_versions("emscripten", "version"),
+		text=lambda: emscripten_notice("system/lib/libc/musl/COPYRIGHT"),
+	),
+	Component(
+		name="libc++ and libc++abi (LLVM, for the web)",
+		scope="runtime-web",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="the C++ standard library and its ABI layer, linked into each web module from Emscripten's "
+			  "system libraries",
+		version=lambda: "Emscripten " + web_versions("emscripten", "version"),
+		text=lambda: emscripten_notice("system/lib/libcxx/LICENSE.TXT", "system/lib/libcxxabi/LICENSE.TXT"),
+		extra=(
+			"Compiled into the module. The LLVM Exception applies",
+			"(notice included anyway).",
+		),
+	),
+	Component(
+		name="libunwind (LLVM, for the web)",
+		scope="runtime-web",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="the unwinder of WebAssembly exceptions, linked into each web module",
+		version=lambda: "Emscripten " + web_versions("emscripten", "version"),
+		text=lambda: emscripten_notice("system/lib/libunwind/LICENSE.TXT"),
+	),
+	Component(
+		name="compiler-rt builtins (LLVM, for the web)",
+		scope="runtime-web",
+		license="Apache License 2.0 with LLVM Exceptions",
+		where="helpers pulled into each web module by the linker from the compiler's runtime library",
+		version=lambda: "Emscripten " + web_versions("emscripten", "version"),
+		text=lambda: emscripten_notice("system/lib/compiler-rt/LICENSE.TXT"),
+	),
+	Component(
+		name="Emdawnwebgpu (Dawn's webgpu.h for the web)",
+		scope="runtime-web",
+		license="MIT or University of Illinois/NCSA Open Source License (dual) for webgpu.cpp and its "
+				"JavaScript library, BSD 3-Clause for webgpu.h",
+		where="the WebGPU API on the browser's WebGPU (webgpu.cpp and its JavaScript library, linked into "
+			  "each web module) + webgpu.h (renderer's header)",
+		version=lambda: "Dawn " + web_versions("dawn", "tag"),
+		text=lambda: web_notice(WEB_BINDINGS_NOTICE, "Emdawnwebgpu", web_versions("dawn", "tag"), "webgpu/src/LICENSE",
+								"webgpu/include/webgpu/webgpu.h"),
 	),
 	Component(
 		name="ufbx",
@@ -681,8 +773,8 @@ attribution/notice terms.
 FULL_SCOPE_NOTE = """\
 This is the notices file for the editor/the SDK. A game you build and ship
 may carry a SMALLER set, and its own THIRD-PARTY-NOTICES.txt is staged beside the
-executable (Windows and Linux) or in the package's assets (Android) when the
-game is built. Ship that file with your game.
+executable (Windows and Linux), in the package's assets (Android) or in the
+build folder (web) when the game is built. Ship that file with your game.
 """
 
 RUNTIME_SCOPE_NOTE = """\
@@ -691,6 +783,10 @@ Notices file for a built game.
 
 ANDROID_SCOPE_NOTE = """\
 Notices file for a game built for Android, in its package's assets.
+"""
+
+WEB_SCOPE_NOTE = """\
+Notices file for a game built for the web, in each build folder.
 """
 
 
@@ -736,8 +832,8 @@ def wrap(body: str, prefix: str) -> list[str]:
 	return out
 
 
-def emit(scope_filter: tuple[str, ...], artifact: str, scope_note: str) -> str:
-	selected = [c for c in COMPONENTS if c.scope in scope_filter]
+def emit(scope_filter: tuple[str, ...], artifact: str, scope_note: str, platform: str = "") -> str:
+	selected = [c for c in COMPONENTS if c.scope in scope_filter and platform not in c.not_on]
 	body = PREAMBLE.format(rule=RULE, artifact=artifact, scope_note=scope_note)
 	body += contents(selected) + "\n"
 	for index, component in enumerate(selected, start=1):
@@ -753,7 +849,7 @@ def main() -> None:
 
 	outputs = {
 		FULL_OUTPUT: emit(
-			("runtime", "runtime-windows", "runtime-android", "editor"),
+			("runtime", "runtime-windows", "runtime-android", "runtime-web", "editor"),
 			"the Shalltear editor and SDK",
 			FULL_SCOPE_NOTE,
 		),
@@ -766,6 +862,12 @@ def main() -> None:
 			("runtime", "runtime-android"),
 			"a game built with Shalltear for Android",
 			ANDROID_SCOPE_NOTE,
+		),
+		WEB_OUTPUT: emit(
+			("runtime", "runtime-web"),
+			"a game built with Shalltear for the web",
+			WEB_SCOPE_NOTE,
+			"web",
 		),
 	}
 

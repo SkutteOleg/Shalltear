@@ -972,6 +972,18 @@ TEST_F(BuildPipelineFixture, EditorNoticesSupersetOfGames) {
 	}
 	EXPECT_EQ(androidText.find("mingw-w64"), str::npos);
 	EXPECT_EQ(runtimeText.find("bionic"), str::npos);
+
+	const fs::path web = beside / "THIRD-PARTY-NOTICES-Web.txt";
+	ASSERT_TRUE(fs::exists(web));
+	const str webText = ReadFileText(web);
+	for (std::string_view component : {"FreeType", "Emscripten (runtime and system libraries)", "musl (Emscripten's C library)",
+									   "Emdawnwebgpu (Dawn's webgpu.h for the web)"}) {
+		EXPECT_NE(webText.find(component), str::npos) << component;
+		EXPECT_NE(fullText.find(component), str::npos) << component;
+	}
+	EXPECT_EQ(webText.find("Vulkan Memory Allocator"), str::npos);
+	EXPECT_EQ(webText.find("mingw-w64"), str::npos);
+	EXPECT_EQ(runtimeText.find("Emdawnwebgpu"), str::npos);
 }
 
 TEST_F(BuildPipelineFixture, CookRefusesProjectNobodyHasIndexed) {

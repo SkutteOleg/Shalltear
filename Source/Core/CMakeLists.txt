@@ -29,9 +29,12 @@ elseif(EMSCRIPTEN)
     set(sltHostLibrary ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/Host/ShalltearHost.js)
     set(sltHostPage ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/Host/ShalltearPage.js)
     target_link_options(ShalltearCore INTERFACE -lidbfs.js
-        $<BUILD_INTERFACE:--js-library=${sltHostLibrary}> $<BUILD_INTERFACE:--pre-js=${sltHostPage}>)
+        $<BUILD_INTERFACE:--js-library=${sltHostLibrary}> $<BUILD_INTERFACE:--pre-js=${sltHostPage}>
+        $<INSTALL_INTERFACE:--js-library=$<INSTALL_PREFIX>/bin/Web/ShalltearHost.js>
+        $<INSTALL_INTERFACE:--pre-js=$<INSTALL_PREFIX>/bin/Web/ShalltearPage.js>)
     set_property(TARGET ShalltearCore APPEND PROPERTY INTERFACE_LINK_DEPENDS
         $<BUILD_INTERFACE:${sltHostLibrary}> $<BUILD_INTERFACE:${sltHostPage}>)
+    install(FILES ${sltHostLibrary} ${sltHostPage} DESTINATION bin/Web)
 endif()
 
 find_package(Git QUIET)
@@ -121,7 +124,7 @@ elseif(NOT CMAKE_CROSSCOMPILING)
 endif()
 
 set(SHALLTEAR_STAGED_NOTICES "")
-foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt THIRD-PARTY-NOTICES-Android.txt)
+foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt THIRD-PARTY-NOTICES-Android.txt THIRD-PARTY-NOTICES-Web.txt)
     add_custom_command(
         OUTPUT ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${notices}
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

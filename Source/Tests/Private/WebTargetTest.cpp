@@ -12,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 using namespace Shalltear;
@@ -87,6 +88,36 @@ TEST_F(WebTargetTest, ArchivesNeedNoPython) {
 		}
 	}
 	EXPECT_GT(archives, 0u);
+}
+
+TEST_F(WebTargetTest, PackagedLinkTakesEachHostScript) {
+	BuildProfileOps::StaticSDKProbe probe;
+	BuildProfileOps::FindStaticSDKRoot(probe, WebTarget::Triple);
+	if (probe.root.empty()) {
+		GTEST_SKIP() << "no static SDK built for Web";
+	}
+	const fs::path tree(probe.root);
+	fs::path installed;
+	std::error_code ec;
+	for (fs::directory_iterator it(tree / "CMakeFiles" / "Export", ec), end; !ec && it != end; it.increment(ec)) {
+		installed = fs::is_regular_file(it->path() / "ShalltearTargets.cmake", ec) ? it->path() / "ShalltearTargets.cmake" : installed;
+	}
+	if (installed.empty()) {
+		GTEST_SKIP() << "the static SDK for Web is packaged (no build rules)";
+	}
+	const auto occurrences = [](const fs::path& path, std::string_view flag) {
+		std::ifstream file(path, std::ios::binary);
+		const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		u32 found = 0;
+		for (size_t at = text.find(flag); at != std::string::npos; at = text.find(flag, at + flag.size())) {
+			++found;
+		}
+		return found;
+	};
+	for (std::string_view flag : {"--js-library=", "--pre-js="}) {
+		EXPECT_EQ(occurrences(tree / "ShalltearTargets.cmake", flag), occurrences(installed, flag)) << flag;
+	}
+	EXPECT_GT(occurrences(installed, "--js-library="), 0u);
 }
 
 TEST_F(WebTargetTest, CookAsksForWGSL) {

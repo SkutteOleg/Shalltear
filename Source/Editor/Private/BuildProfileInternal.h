@@ -15,4 +15,6 @@ namespace Shalltear::BuildProfileInternal {
 
 	SHALLTEAR_EDITOR_API str FindPackagedFlavor(const str& folder, std::string_view targetTriple);
 
+	SHALLTEAR_EDITOR_API str FindPackagedWebFlavor(const str& sdkRoot, std::string_view targetTriple);
+
 } // namespace Shalltear::BuildProfileInternal

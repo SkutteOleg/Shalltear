@@ -356,6 +356,45 @@ class ArchiveHasherTest(unittest.TestCase):
 			build(dawn=releases, hasher=hasher)
 
 
+class NoticesTest(unittest.TestCase):
+
+	def tools(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		emscripten = root / "emscripten" / "7.0.1" / "emscripten"
+		for relative in update_web_versions.NOTICES[0][2]:
+			(emscripten / relative).parent.mkdir(parents=True, exist_ok=True)
+			(emscripten / relative).write_bytes(f"text of {relative}\r\nline 2\r\n".encode("utf-8"))
+		bindings = root / "emdawnwebgpu" / "v20261203.214319"
+		(bindings / "webgpu" / "src").mkdir(parents=True)
+		(bindings / "webgpu" / "src" / "LICENSE").write_bytes(b"bindings license\n")
+		(bindings / "webgpu" / "include" / "webgpu").mkdir(parents=True)
+		(bindings / "webgpu" / "include" / "webgpu" / "webgpu.h").write_bytes(b"// BSD 3-Clause License\n//\n// Copyright (c) 2019\n\n#ifndef WEBGPU_H_\n")
+		return root
+
+	def test_each_notice_has_its_version_and_a_section_per_file(self):
+		root = self.tools()
+		written = update_web_versions.write_notices(build(), root, root)
+		self.assertEqual([path.name for path in written], ["Web-emscripten-NOTICE.txt", "Web-emdawnwebgpu-NOTICE.txt"])
+		emscripten = written[0].read_bytes()
+		self.assertTrue(emscripten.startswith(b"Emscripten 7.0.1\n\n==== LICENSE ====\n\ntext of LICENSE\nline 2\n\n==== system/lib/libc/musl/COPYRIGHT"))
+		self.assertNotIn(b"\r", emscripten)
+		self.assertEqual(emscripten.count(b"\n==== "), len(update_web_versions.NOTICES[0][2]))
+
+	def test_header_gives_its_leading_comment(self):
+		root = self.tools()
+		bindings = update_web_versions.write_notices(build(), root, root)[1].read_bytes()
+		self.assertIn(b"==== webgpu/include/webgpu/webgpu.h ====\n\nBSD 3-Clause License\n\nCopyright (c) 2019\n", bindings)
+		self.assertNotIn(b"WEBGPU_H_", bindings)
+		self.assertTrue(bindings.startswith(b"Emdawnwebgpu v20261203.214319\n"))
+
+	def test_missing_file_is_named(self):
+		root = self.tools()
+		(root / "emscripten" / "7.0.1" / "emscripten" / "system" / "lib" / "libunwind" / "LICENSE.TXT").unlink()
+		with self.assertRaisesRegex(RuntimeError, "libunwind.LICENSE.TXT was not found"):
+			update_web_versions.write_notices(build(), root, root)
+
+
 class WriteTest(unittest.TestCase):
 
 	def test_versions_are_written_with_tabs_and_line_feeds(self):

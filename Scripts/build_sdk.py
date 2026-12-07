@@ -165,6 +165,7 @@ CSHARP_RULES = (
 
 
 ENGINE_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Android.txt)"
+ENGINE_WEB_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Web.txt)"
 
 ANDROID_PACK_RULES = (
 	Rule(('include/c++/v1/*',), SHIP, LLVM_LICENSE,
@@ -187,9 +188,22 @@ ANDROID_SDK_RULES = (
 	Rule(('Packages/*/package.json',), SHIP, ENGINE_LICENSE, "each package's manifest"),
 	Rule(('bin/Android/*.dex', 'bin/Android/*.jar'), SHIP, ENGINE_LICENSE,
 		 "engine's Java classes (the player's activity + the packages' bridges)"),
-	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt'),
+	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt', 'THIRD-PARTY-NOTICES-Web.txt'),
 		 SHIP, ENGINE_LICENSE, 'notices (THIRD-PARTY-NOTICES-Android.txt copied into Android games)'),
 	Rule(('EngineAssets/*',), DROP, '', "copy of the editor's EngineAssets (builds read the editor's)"),
+)
+
+WEB_SDK_RULES = (
+	Rule(('Lib/cmake/Shalltear/*',), SHIP, ENGINE_LICENSE, "package's CMake files (found by player builds, Web.cmake and WebRules.cmake among them)"),
+	Rule(('Lib/*.a',), SHIP, ENGINE_WEB_RUNTIME_LICENSE, "engine/package archives (linked into web players)"),
+	Rule(('Include/*',), SHIP, ENGINE_LICENSE, "the engine's public headers"),
+	Rule(('PlayerSource/*',), SHIP, ENGINE_LICENSE, 'entry sources (compiled by each player build)'),
+	Rule(('Packages/*/package.json',), SHIP, ENGINE_LICENSE, "each package's manifest"),
+	Rule(('bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js', 'bin/Web/WebAudioHost.js', 'bin/Web/WebNetworkHost.js'), SHIP, ENGINE_LICENSE,
+		 "host/package scripts (linked into each web module using them)"),
+	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt', 'THIRD-PARTY-NOTICES-Web.txt'),
+		 SHIP, ENGINE_LICENSE, 'notices (THIRD-PARTY-NOTICES-Web.txt copied into web games)'),
+	Rule(('EngineAssets/*',), DROP, '', "copy of the editor's EngineAssets (builds read the editor's, the page templates among them)"),
 )
 
 ANDROID_ABIS = ('arm64-v8a', 'x86_64')
@@ -198,6 +212,13 @@ ANDROID_SDK_DIR = os.path.join(SDK_DIR, 'Android')
 ANDROID_PACK_DIR = os.path.join(TOOLCHAIN_DIR, 'Android', 'pack')
 # fetched on the user's machine under Google's license, never packaged
 FETCHED_FOLDERS = frozenset(('ndk', 'build-tools', 'platforms', 'platform-tools', 'jdk'))
+WEB_TOOLS_DIR = os.path.join(PREBUILT_DIR, 'web')
+WEB_SDK_DIR = os.path.join(SDK_DIR, 'Web')
+# downloaded by the editor on a user's machine, never packaged
+WEB_TOOL_FOLDERS = frozenset(('emscripten', 'emdawnwebgpu', 'node', 'python', 'tint', 'chrome'))
+WEB_REQUIRED = ('Lib/ShalltearCore.a', 'Lib/cmake/Shalltear/Toolchains/Web.cmake', 'Lib/cmake/Shalltear/Toolchains/WebRules.cmake',
+				'Lib/cmake/Shalltear/Toolchains/WebVersions.json', 'bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js',
+				'bin/Web/WebAudioHost.js', 'bin/Web/WebNetworkHost.js', 'THIRD-PARTY-NOTICES-Web.txt')
 
 
 def classify(relative, rules=LLVM_RULES):
@@ -275,6 +296,29 @@ def build_android(abi):
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ANDROID_SDK_DIR, abi)], cwd=build_path)
 
 
+def web_missing():
+	with open(os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'WebVersions.json'), encoding='utf-8') as f:
+		versions = json.load(f)
+	needed = [os.path.join(WEB_TOOLS_DIR, 'emscripten', versions['emscripten']['version'], 'emscripten', '.emscripten'),
+			  os.path.join(WEB_TOOLS_DIR, 'node', versions['node']['version']),
+			  os.path.join(WEB_TOOLS_DIR, 'emdawnwebgpu', versions['dawn']['tag'], 'emdawnwebgpu.port.py')]
+	if os.name == 'nt':
+		needed.append(os.path.join(WEB_TOOLS_DIR, 'python', versions['python']['version'], 'python.exe'))
+	return [path for path in needed if not os.path.exists(path)]
+
+
+def build_web():
+	build_path = os.path.join(BUILD_DIR, 'WEB')
+	os.makedirs(build_path, exist_ok=True)
+	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
+			 f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'Web.cmake')}",
+			 "-DSHALLTEAR_BUILD_TESTS=OFF",
+			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
+			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
+	run_cmd(build_command(), cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", WEB_SDK_DIR], cwd=build_path)
+
+
 def classify_staged(directory, rules, label):
 	unclassified = []
 	shipped = 0
@@ -315,12 +359,21 @@ def stage_android():
 		print(f"  Android {abi:<9} {shipped:>5} file(s), pack {packed:>5} file(s)")
 
 
-def fetched_paths(directory):
+def stage_web(directory):
+	shipped = classify_staged(directory, WEB_SDK_RULES, "Web")
+	missing = [relative for relative in WEB_REQUIRED if not os.path.isfile(os.path.join(directory, relative.replace('/', os.sep)))]
+	if missing:
+		print(f"Error: Web lacks {', '.join(missing)}")
+		sys.exit(1)
+	print(f"  Web               {shipped:>5} file(s)")
+
+
+def fetched_paths(directory, folders=FETCHED_FOLDERS):
 	found = []
 	for root, _, files in os.walk(directory):
 		for file_name in files:
 			relative = os.path.relpath(os.path.join(root, file_name), directory).replace(os.sep, '/')
-			if FETCHED_FOLDERS.intersection(relative.split('/')[:-1]):
+			if folders.intersection(relative.split('/')[:-1]):
 				found.append(relative)
 	return sorted(found)
 
@@ -330,6 +383,12 @@ def verify_nothing_fetched():
 	if found:
 		print("Error: the package has files of a fetched folder (NDK/SDK/JDK files must never ship):")
 		for relative in found[:20]:
+			print(f"    {relative}")
+		sys.exit(1)
+	tools = fetched_paths(SDK_DIR, WEB_TOOL_FOLDERS)
+	if tools:
+		print("Error: the package has files of the Web tools (downloaded by the editor, must never ship):")
+		for relative in tools[:20]:
 			print(f"    {relative}")
 		sys.exit(1)
 
@@ -572,6 +631,7 @@ if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Builds the engine's SDK (ShalltearSDK/) and its archive (Dist/)")
 	parser.add_argument("--jobs", type=int, help="parallel jobs of each build (the build tool's default if omitted)")
 	parser.add_argument("--no-android", action="store_true", help="leave the Android part out")
+	parser.add_argument("--no-web", action="store_true", help="leave the Web part out")
 	args = parser.parse_args()
 	JOBS = args.jobs
 	toolchain.prepare("the SDK package")
@@ -581,6 +641,13 @@ if __name__ == "__main__":
 			print(f"    {path}")
 		print("  fix: python Scripts/fetch_prebuilt.py --android --accept-android-sdk-license (or pass --no-android)")
 		sys.exit(1)
+	web = not args.no_web
+	if web and web_missing():
+		print("NOTE: no Web part, the Web tools are missing:")
+		for path in web_missing():
+			print(f"    {path}")
+		print("  fix: python Scripts/fetch_prebuilt.py --toolchain --web (or pass --no-web)\n")
+		web = False
 
 	if working_tree_dirt():
 		print("NOTE: the working tree is dirty -> no archive at the end.\n")
@@ -599,11 +666,17 @@ if __name__ == "__main__":
 			print(f"\n======== Building Shalltear Engine (Android {abi}, STATIC) ========")
 			build_android(abi)
 
+	if web:
+		print("\n======== Building Shalltear Engine (Web, STATIC) ========")
+		build_web()
+
 	print("\n======== Staging the toolchain ========")
 	stage_toolchain()
 	stage_csharp(os.path.join(SDK_DIR, 'CSharp'))
 	if not args.no_android:
 		stage_android()
+	if web:
+		stage_web(WEB_SDK_DIR)
 	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")

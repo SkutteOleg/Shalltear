@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+from unittest import mock
 
 import build_sdk
 import generate_notices
@@ -304,6 +305,7 @@ ANDROID_SDK_CASES = (
 	('bin/Android/classes.dex', build_sdk.SHIP),
 	('bin/Android/shalltear-player.jar', build_sdk.SHIP),
 	('THIRD-PARTY-NOTICES-Android.txt', build_sdk.SHIP),
+	('THIRD-PARTY-NOTICES-Web.txt', build_sdk.SHIP),
 	('EngineAssets/Shaders/Common.hlsl', build_sdk.DROP),
 )
 
@@ -351,6 +353,110 @@ def check_android_rules(fail):
 		fail("only files under a fetched folder (ndk/, jdk/) should fail the package: got %r" % (found,))
 	checks += 1
 	return checks
+
+
+WEB_SDK_CASES = (
+	('Lib/ShalltearCore.a', build_sdk.SHIP),
+	('Lib/freetype.a', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/ShalltearConfig.cmake', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/Toolchains/Web.cmake', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/Toolchains/WebRules.cmake', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/Toolchains/WebVersions.json', build_sdk.SHIP),
+	('Include/Shalltear/Core/Application.h', build_sdk.SHIP),
+	('PlayerSource/Platform/Web/WebEntry.cpp', build_sdk.SHIP),
+	('Packages/Audio/package.json', build_sdk.SHIP),
+	('bin/Web/ShalltearHost.js', build_sdk.SHIP),
+	('bin/Web/ShalltearPage.js', build_sdk.SHIP),
+	('bin/Web/WebAudioHost.js', build_sdk.SHIP),
+	('bin/Web/WebNetworkHost.js', build_sdk.SHIP),
+	('LICENSE.txt', build_sdk.SHIP),
+	('THIRD-PARTY-NOTICES-Web.txt', build_sdk.SHIP),
+	('EngineAssets/Templates/Web/index.html', build_sdk.DROP),
+	('EngineAssets/Shaders/Common.hlsl', build_sdk.DROP),
+)
+
+WEB_SDK_UNGOVERNED = (
+	'bin/Web/ShalltearTests.js',
+	'bin/Android/classes.dex',
+	'dxcompiler.dll',
+	'Shalltear',
+	'Lib/libnew.so',
+)
+
+
+def staged_web(names):
+	directory = tempfile.mkdtemp()
+	for name in names:
+		target = os.path.join(directory, name)
+		os.makedirs(os.path.dirname(target), exist_ok=True)
+		with open(target, 'w', encoding='utf-8') as out:
+			out.write(name)
+	left = None
+	try:
+		with contextlib.redirect_stdout(io.StringIO()):
+			build_sdk.stage_web(directory)
+		left = sorted(os.path.relpath(os.path.join(root, name), directory).replace(os.sep, '/')
+					  for root, _, files in os.walk(directory) for name in files)
+	except SystemExit:
+		pass
+	finally:
+		shutil.rmtree(directory, True)
+	return left
+
+
+def check_web_rules(fail):
+	checks = 0
+	for relative, expected in WEB_SDK_CASES:
+		rule = build_sdk.classify(relative, build_sdk.WEB_SDK_RULES)
+		if rule is None or rule.verdict is not expected:
+			fail("Web %s: expected %s" % (relative, 'SHIP' if expected else 'DROP'))
+		checks += 1
+	for relative in WEB_SDK_UNGOVERNED:
+		if build_sdk.classify(relative, build_sdk.WEB_SDK_RULES) is not None:
+			fail("Web %s: an unknown file must stop the package" % relative)
+		checks += 1
+	for rule in build_sdk.WEB_SDK_RULES:
+		if rule.verdict is build_sdk.SHIP and rule.license not in (build_sdk.ENGINE_LICENSE, build_sdk.ENGINE_WEB_RUNTIME_LICENSE):
+			fail("a Web rule ships under %r. Add the Component to Scripts/generate_notices.py first" % rule.license)
+		if rule.verdict is build_sdk.DROP and rule.license:
+			fail("a DROP rule of Web has a license %r" % rule.license)
+		if not rule.why.strip():
+			fail("a Web rule carries no reason: %r" % (rule.patterns[:2],))
+		checks += 1
+
+	built = [relative for relative, _ in WEB_SDK_CASES]
+	shipped = sorted(relative for relative, verdict in WEB_SDK_CASES if verdict is build_sdk.SHIP)
+	if staged_web(built) != shipped:
+		fail("staging Web should leave %s" % ', '.join(shipped))
+	if staged_web(built + ['bin/Web/ShalltearTests.js']) is not None:
+		fail("staging Web accepted a file no rule governs")
+	for required in build_sdk.WEB_REQUIRED:
+		if staged_web([name for name in built if name != required]) is not None:
+			fail("staging Web accepted a build without %s" % required)
+		checks += 1
+
+	directory = tempfile.mkdtemp()
+	try:
+		for relative in ('Web/Lib/ShalltearCore.a', 'Web/bin/Web/ShalltearHost.js', 'Toolchain/LLVM/bin/clang.exe',
+						 'Web/emscripten/7.0.1/emscripten/emcc.py', 'node/24.19.0/node.exe', 'Include/Shalltear/Core/Node.h'):
+			target = os.path.join(directory, relative)
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			with open(target, 'w', encoding='utf-8') as out:
+				out.write(relative)
+		found = build_sdk.fetched_paths(directory, build_sdk.WEB_TOOL_FOLDERS)
+		with mock.patch.object(build_sdk, 'SDK_DIR', directory), contextlib.redirect_stdout(io.StringIO()) as printed:
+			try:
+				build_sdk.verify_nothing_fetched()
+				refused = False
+			except SystemExit:
+				refused = True
+	finally:
+		shutil.rmtree(directory, True)
+	if found != ['Web/emscripten/7.0.1/emscripten/emcc.py', 'node/24.19.0/node.exe']:
+		fail("only files under a Web tool's folder should fail the package: got %r" % (found,))
+	if not refused or 'Web tools' not in printed.getvalue():
+		fail("a Web tool's file in the package must stop it with a line naming the Web tools")
+	return checks + 5
 
 
 def check_real_pack(fail):
@@ -415,6 +521,7 @@ def main():
 	total += check_csharp_rules(fail)
 	total += check_archive_pruning(fail)
 	total += check_android_rules(fail)
+	total += check_web_rules(fail)
 	total += check_real_pack(fail)
 	if os.path.isdir(PREBUILT):
 		total += check_real_tree(fail)
