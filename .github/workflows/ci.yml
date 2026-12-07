@@ -44,6 +44,7 @@ env:
   # skipped device tier/player builds should fail the lane
   DEVICE_SKIPS: "no (Vulkan )?(device|ICD)"
   ANDROID_SKIPS: "Android tools are missing|no static SDK built for Android|no network|pinned .NET SDK not found|curl isn't on this machine"
+  WEB_SKIPS: "Web tools are missing|no static SDK built for Web"
 
 jobs:
   checks:
@@ -626,6 +627,155 @@ jobs:
         with:
           name: android-emulator-logs
           path: ${{ runner.temp }}/android-suite
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  web-build:
+    name: web (build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.isolated) && 240 || 120 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install the display server and software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
+            libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
+
+      # keyed on fetch scripts + version file
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Fetch prebuilt binaries and the web tools
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --web --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/llvm-mingw/bin"
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Start the display server
+        run: |
+          setsid nohup Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          sleep 2
+          DISPLAY=:99 setsid nohup openbox > "$RUNNER_TEMP/openbox.log" 2>&1 &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+
+      # player builds need web libraries + Linux static tree
+      - name: Build the web and Linux trees
+        run: |
+          cmake --preset web-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_TESTS=OFF -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+          cmake --build --preset web-static-release
+          cmake --preset linux-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset linux-static-release
+
+      - name: Script tests of the web tools
+        working-directory: Scripts
+        run: |
+          failed=0
+          for test in update_web_versions_test.py fetch_prebuilt_test.py web_run_test.py generate_notices_test.py; do
+            echo "==== $test ===="
+            python3 "$test" || failed=1
+          done
+          exit $failed
+
+      - name: Web tests
+        run: |
+          python3 Scripts/run_suite.py build-linux-static-release --only "*Web*" \
+            --fail-skips "^(${{ env.DEVICE_SKIPS }}|${{ env.WEB_SKIPS }})" ${{ env.EACH }}
+
+      - name: Keep the test log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-build-tests
+          path: build-linux-static-release/Testing/suite.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  web-suite:
+    name: web (suite)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # keyed on fetch scripts + version file
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Fetch prebuilt binaries, the web tools and Chrome for Testing
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --web --web-test --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/llvm-mingw/bin"
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Build the web test tree
+        run: |
+          cmake --preset web-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+          cmake --build --preset web-static-release
+
+      # suite's shaders cooked by a desktop test binary of this commit
+      - name: Build the Linux test binary
+        run: |
+          cmake --preset linux-static-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+          cmake --build --preset linux-static-release --target ShalltearTests
+
+      - name: Web suite in Chrome for Testing
+        run: |
+          python3 Scripts/web_run.py build-web-static-release --browser cft --software-adapter --log "$RUNNER_TEMP/web/web.log"
+
+      - name: Keep the suite's log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-suite-log
+          path: ${{ runner.temp }}/web
           if-no-files-found: ignore
           retention-days: 14
 
