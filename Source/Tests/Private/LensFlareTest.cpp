@@ -20,6 +20,7 @@
 #include "Shalltear/PostProcessing/LensFlareAsset.h"
 #include "Shalltear/PostProcessing/LensFlarePass.h"
 
+#include "EngineShaders.h"
 #include "LensFlareOps.h"
 #include "LensFlareShader.h"
 
@@ -803,8 +804,8 @@ TEST_F(LensFlareRenderFixture, DiscAddsPredictedLight) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Handle<LensFlare> flare = AddFlare(Vec3(0.0f, 0.0f, 10.0f), 0.5f);
 	const f32 added = 0.5f * DistanceFade(*flare, 10.0f);
@@ -831,8 +832,8 @@ TEST_F(LensFlareRenderFixture, OccluderFadesByPredictedFraction) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	constexpr f32 EDGE_NDC = 4.0f / 64.0f;
 	constexpr u32 SAMPLES = 32;
@@ -888,8 +889,8 @@ TEST_F(LensFlareRenderFixture, ImageElementSamplesTexture) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	WriteSolidTGA(_root / "Ghost.tga", 255, 0, 0);
 	auto* texture = static_cast<TextureAsset*>(AssetDatabase::LoadAsset(Path("project://Ghost.tga")));
@@ -934,8 +935,8 @@ TEST_F(LensFlareRenderFixture, NoFlareLeavesFrameIdentical) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Vector<u8> before{GetMemoryResource(MemTag::Graphics)};
 	Vector<u8> after{GetMemoryResource(MemTag::Graphics)};

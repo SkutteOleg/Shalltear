@@ -2,6 +2,7 @@
 
 #ifndef SHALLTEAR_SHARED
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Asset.h"
@@ -280,6 +281,7 @@ namespace {
 		}
 
 		bool Ready() { return RenderSystem::IsRenderingAvailable() && CompilerAvailable(); }
+		bool EngineReady() { return RenderSystem::IsRenderingAvailable() && EngineShaders::Import(); }
 
 		Handle<Scene> _scene;
 
@@ -422,8 +424,8 @@ TEST_F(LineRendererFixture, LineSurvivesSerialization) {
 }
 
 TEST_F(LineRendererFixture, LineDrawsWithMeshMaterial) {
-	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!EngineReady()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f));
 	MaterialAsset* white = LoadUnlit("White.mat", Color::White());
@@ -453,8 +455,8 @@ TEST_F(LineRendererFixture, LineDrawsWithMeshMaterial) {
 }
 
 TEST_F(LineRendererFixture, AlignmentFacesEachView) {
-	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!EngineReady()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f));
 	MaterialAsset* green = LoadUnlit("Green.mat", Color(0.0f, 1.0f, 0.0f, 1.0f));
@@ -527,8 +529,8 @@ TEST_F(LineRendererFixture, LineCastsShadow) {
 }
 
 TEST_F(LineRendererFixture, TrailDrawsBehindMovingObject) {
-	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!EngineReady()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f));
 	MaterialAsset* green = LoadUnlit("Green.mat", Color(0.0f, 1.0f, 0.0f, 1.0f));
@@ -558,8 +560,8 @@ TEST_F(LineRendererFixture, TrailDrawsBehindMovingObject) {
 }
 
 TEST_F(LineRendererFixture, TrailHiddenPastItsLODLevel) {
-	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!EngineReady()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f));
 	MaterialAsset* green = LoadUnlit("Green.mat", Color(0.0f, 1.0f, 0.0f, 1.0f));

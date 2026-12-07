@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 #include "TestImages.h"
 
@@ -635,8 +636,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(NormalMapReadbackFixture, BC5NormalMatchesUncompressed) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no device or no dxcompiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no device or no engine shaders";
 	}
 	const Guid lit = AssetDatabase::EnsureAssetIdentity(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_TRUE(lit.IsValid());

@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/Camera.h"
@@ -401,6 +402,7 @@ protected:
 	}
 
 	bool Ready() { return RenderSystem::IsRenderingAvailable() && CompilerAvailable(); }
+	bool EngineReady() { return RenderSystem::IsRenderingAvailable() && EngineShaders::Import(); }
 
 	MaterialAsset* LoadShaderMaterial(const char* materialFile, const char* shaderFile, const char* shaderSource, const str& body) {
 		WriteProjectFile(shaderFile, shaderSource);
@@ -855,8 +857,8 @@ TEST_F(ProceduralRendererFixture, BlendedItemReadsOpaqueColor) {
 }
 
 TEST_F(ProceduralRendererFixture, SurfaceItemDrawsMeshMaterial) {
-	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!EngineReady()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
 	MaterialAsset* surface = LoadUnlit("Surface.mat", Color(0.0f, 1.0f, 0.0f, 1.0f), false);

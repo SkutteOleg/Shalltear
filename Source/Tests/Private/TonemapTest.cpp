@@ -2,6 +2,7 @@
 
 #include "Graphics/GraphicsSettings.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/Camera.h"
@@ -81,8 +82,8 @@ TEST_F(TonemapFixture, CurvesMapKnownTexel) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildProfiles());
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
@@ -112,8 +113,8 @@ TEST_F(TonemapFixture, SelectedCurveIsWhatFrameApplied) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildProfiles());
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
@@ -152,8 +153,8 @@ TEST_F(TonemapFixture, ValueViewSkipsCurve) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildProfiles());
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));

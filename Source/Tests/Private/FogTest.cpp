@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/Environment.h"
@@ -111,8 +112,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(FogReadbackFixture, EachModeLetsThroughWhatCurveSays) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -144,8 +145,8 @@ TEST_F(FogReadbackFixture, EachModeLetsThroughWhatCurveSays) {
 }
 
 TEST_F(FogReadbackFixture, RangelessLinearFogHasHardEdge) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -169,8 +170,8 @@ TEST_F(FogReadbackFixture, RangelessLinearFogHasHardEdge) {
 }
 
 TEST_F(FogReadbackFixture, FogMeasuresAlongRay) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -200,8 +201,8 @@ TEST_F(FogReadbackFixture, FogMeasuresAlongRay) {
 }
 
 TEST_F(FogReadbackFixture, OrthographicFogMeasuresFromCamerasPlane) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -229,8 +230,8 @@ TEST_F(FogReadbackFixture, OrthographicFogMeasuresFromCamerasPlane) {
 }
 
 TEST_F(FogReadbackFixture, MixedModeZonesComposite) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -259,8 +260,8 @@ TEST_F(FogReadbackFixture, MixedModeZonesComposite) {
 }
 
 TEST_F(FogReadbackFixture, LocalZonesFogFadesOverBlendDistance) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -288,8 +289,8 @@ TEST_F(FogReadbackFixture, LocalZonesFogFadesOverBlendDistance) {
 }
 
 TEST_F(FogReadbackFixture, EachBlendIsFoggedAsItComposites) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 behind{0.30f, 0.40f, 0.20f};
 	const f32 alpha = 0.6f;
@@ -332,8 +333,8 @@ TEST_F(FogReadbackFixture, EachBlendIsFoggedAsItComposites) {
 }
 
 TEST_F(FogReadbackFixture, SkyUnfoggedSurfaceFogged) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -359,8 +360,8 @@ TEST_F(FogReadbackFixture, SkyUnfoggedSurfaceFogged) {
 }
 
 TEST_F(FogReadbackFixture, LitSurfaceIsFoggedOverShading) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material =
 		LoadMaterial("Lit.mat", ShaderGuid("engine://Shaders/Lit.hlsl"),

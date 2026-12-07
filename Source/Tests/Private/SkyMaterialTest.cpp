@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Asset/PakReader.h"
@@ -876,8 +877,8 @@ TEST_F(SkyMaterialFixture, SkyMaterialOnMeshIsError) {
 }
 
 TEST_F(SkyMaterialFixture, SurfaceMaterialInSkyRowRefused) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* first = LoadMaterial("First.mat", ShaderGuid("engine://Shaders/Unlit.hlsl"),
 										"\t\"colors\": { \"baseColor\": [1, 1, 1, 1] }");

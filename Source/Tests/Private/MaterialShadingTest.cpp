@@ -4,6 +4,7 @@
 #include "Graphics/ShaderCompiler.h"
 #endif
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 #include "TestImages.h"
 
@@ -276,8 +277,8 @@ TEST(ShaderTemplatePragmaTest, AnUndeclaredSlotFallsBackToWhite) {
 }
 
 TEST_F(MaterialShadingFixture, ShippedSurfaceShadersImportThroughTemplates) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* asset = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(asset, nullptr);
@@ -319,8 +320,8 @@ TEST_F(MaterialShadingFixture, ShippedSurfaceShadersImportThroughTemplates) {
 }
 
 TEST_F(MaterialShadingFixture, TemplatedShaderDependsOnTemplateAndLibrary) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* asset = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(asset, nullptr);
@@ -423,8 +424,8 @@ TEST_F(MaterialReadbackFixture, ALitTexelMatchesTheAnalyticBrdf) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* litShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(litShader, nullptr);
@@ -470,8 +471,8 @@ TEST_F(MaterialReadbackFixture, UnlitTexelIsBaseColor) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);
@@ -1046,8 +1047,8 @@ TEST_F(MaterialReadbackFixture, MaterialHoldsOneRefPerSlot) {
 }
 
 TEST_F(MaterialReadbackFixture, AssignedTextureDraws) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const u8 red[4] = {255, 0, 0, 255};
 	const u8 green[4] = {0, 255, 0, 255};
@@ -1501,8 +1502,8 @@ TEST_F(MaterialReadbackFixture, EmptyNormalSlotIsFlat) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* litShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(litShader, nullptr);
@@ -1836,8 +1837,8 @@ TEST_F(MaterialReadbackFixture, TwoBlendsTwoPipelines) {
 }
 
 TEST_F(MaterialShadingFixture, TemplatedShadersCarryDepthProgram) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	for (const char* name : {"engine://Shaders/Lit.hlsl", "engine://Shaders/Unlit.hlsl"}) {
 		Asset* asset = AssetDatabase::LoadAsset(Path(name));
@@ -1891,8 +1892,8 @@ TEST_F(MaterialShadingFixture, SkipOptimizationsCoversBothPrograms) {
 }
 
 TEST_F(MaterialShadingFixture, TemplatedShaderDependsOnDepthTemplate) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* asset = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(asset, nullptr);
@@ -2034,8 +2035,8 @@ TEST_F(MaterialShadingFixture, CookCarriesDepthProgramToPlayer) {
 }
 
 TEST_F(MaterialShadingFixture, CookCarriesEveryTextureFallbackToPlayer) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	u32 declaredFallbacks = 0;
 	for (const char* path : {"engine://Shaders/Lit.hlsl", "engine://Shaders/Unlit.hlsl"}) {
@@ -2106,8 +2107,8 @@ TEST_F(MaterialShadingFixture, CookCarriesEverySlotsDimensionToPlayer) {
 }
 
 TEST_F(MaterialShadingFixture, CookCarriesEveryShadersTemplateToPlayer) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const std::pair<const char*, ShaderTemplate> shaders[] = {
 		{"engine://Shaders/Lit.hlsl", ShaderTemplate::Lit},
@@ -2141,8 +2142,8 @@ TEST_F(MaterialShadingFixture, CookCarriesEveryShadersTemplateToPlayer) {
 }
 
 TEST_F(MaterialShadingFixture, CookCarriesEveryDeclaredDefaultToPlayer) {
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	size_t declared = 0;
 	for (const char* path : {"engine://Shaders/Lit.hlsl", "engine://Shaders/Unlit.hlsl", "engine://Shaders/GradientSky.hlsl"}) {

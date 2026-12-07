@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 #include "UITestUtil.h"
 
@@ -163,8 +164,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(ReflectionProbeBakeFixture, BakeCapturesEachWallOntoFace) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> probe = AddProbe("Probe");
@@ -187,8 +188,8 @@ TEST_F(ReflectionProbeBakeFixture, BakeCapturesEachWallOntoFace) {
 }
 
 TEST_F(ReflectionProbeBakeFixture, RebakeRefillsCubeInPlace) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> probe = AddProbe("Probe");
@@ -218,8 +219,8 @@ TEST_F(ReflectionProbeBakeFixture, RebakeRefillsCubeInPlace) {
 }
 
 TEST_F(ReflectionProbeBakeFixture, UndoingBakeGivesProbeBackPreviousCube) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> probe = AddProbe("Probe");
@@ -234,8 +235,8 @@ TEST_F(ReflectionProbeBakeFixture, UndoingBakeGivesProbeBackPreviousCube) {
 }
 
 TEST_F(ReflectionProbeBakeFixture, SameNameProbesBakeSeparately) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> first = AddProbe("Probe");
@@ -255,8 +256,8 @@ TEST_F(ReflectionProbeBakeFixture, SameNameProbesBakeSeparately) {
 }
 
 TEST_F(ReflectionProbeBakeFixture, BakingDuplicatedProbeLeavesOriginalsFileAlone) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> original = AddProbe("Probe");
@@ -279,8 +280,8 @@ TEST_F(ReflectionProbeBakeFixture, BakingDuplicatedProbeLeavesOriginalsFileAlone
 }
 
 TEST_F(ReflectionProbeBakeFixture, AProbeDestroyedMidBakeWritesNothing) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> warm = AddProbe("Warm");
@@ -322,8 +323,8 @@ TEST_F(ReflectionProbeBakeFixture, ProbeInUnsavedSceneIsNotBaked) {
 }
 
 TEST_F(ReflectionProbeBakeFixture, ClickingBakeInInspectorQueuesProbe) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	ASSERT_TRUE(BuildRoom());
 	Handle<ReflectionProbe> probe = AddProbe("Probe");

@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/CubeFace.h"
@@ -189,8 +190,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(DefaultSkyFixture, SkyMatchesModelThroughDay) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* sky = LoadDefaultSky();
 	ASSERT_NE(sky, nullptr);
@@ -245,8 +246,8 @@ TEST_F(DefaultSkyFixture, SkyMatchesModelThroughDay) {
 }
 
 TEST_F(DefaultSkyFixture, EveryRowOfMaterialReachesSky) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Guid shader = GradientSkyGuid();
 	ASSERT_TRUE(shader.IsValid());

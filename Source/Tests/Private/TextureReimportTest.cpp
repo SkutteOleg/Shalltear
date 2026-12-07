@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ScopedImportCostThreshold.h"
 #include "ShadingHarness.h"
 #include "TestImages.h"
@@ -86,8 +87,8 @@ TEST_F(TextureReimportFixture, UndecodableFileKeepsTexture) {
 }
 
 TEST_F(TextureReimportFixture, DrawOfHeldTextureShowsRewrittenFile) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TestImages::WriteTGA(_root / "Map.tga", red);
 	Asset* texture = AssetDatabase::LoadAsset(Path("project://Map.tga"));

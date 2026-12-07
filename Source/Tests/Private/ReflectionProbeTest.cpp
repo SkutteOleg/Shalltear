@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Graphics/EnvironmentIBL.h"
@@ -127,8 +128,8 @@ namespace {
 class ReflectionProbeReadbackFixture : public MaterialReadbackFixture {};
 
 TEST_F(ReflectionProbeReadbackFixture, ProbeInsideBoxReplacesEnvironmentsReflection) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* cube = LoadRepaintedProbeCube(_root, "Probe.hdr");
 	ASSERT_NE(cube, nullptr);
@@ -158,8 +159,8 @@ TEST_F(ReflectionProbeReadbackFixture, ProbeInsideBoxReplacesEnvironmentsReflect
 }
 
 TEST_F(ReflectionProbeReadbackFixture, BoxProjectionHitsWall) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* cube = LoadRepaintedProbeCube(_root, "Probe.hdr");
 	ASSERT_NE(cube, nullptr);
@@ -200,8 +201,8 @@ TEST_F(ReflectionProbeReadbackFixture, BoxProjectionHitsWall) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, ImportantProbeWinsOverlap) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* first = LoadRepaintedProbeCube(_root, "ProbeA.hdr");
 	ASSERT_NE(first, nullptr);
@@ -238,8 +239,8 @@ TEST_F(ReflectionProbeReadbackFixture, ImportantProbeWinsOverlap) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, SurfaceOutsideEveryBoxStillReadsEnvironment) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* cube = LoadRepaintedProbeCube(_root, "Probe.hdr");
 	ASSERT_NE(cube, nullptr);
@@ -273,8 +274,8 @@ TEST_F(ReflectionProbeReadbackFixture, SurfaceOutsideEveryBoxStillReadsEnvironme
 }
 
 TEST_F(ReflectionProbeReadbackFixture, CubelessProbeFallsBack) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* cube = LoadRepaintedProbeCube(_root, "Probe.hdr");
 	ASSERT_NE(cube, nullptr);
@@ -310,8 +311,8 @@ TEST_F(ReflectionProbeReadbackFixture, CubelessProbeFallsBack) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, CaptureReflectsEnvironment) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	TextureAsset* cube = LoadRepaintedProbeCube(_root, "Probe.hdr");
 	ASSERT_NE(cube, nullptr);
@@ -348,8 +349,8 @@ TEST_F(ReflectionProbeReadbackFixture, CaptureReflectsEnvironment) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, ReimportedCubeReflects) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 cyan = FaceColor(4);
 	const Vec3 red = FaceColor(0);
@@ -388,8 +389,8 @@ TEST_F(ReflectionProbeReadbackFixture, ReimportedCubeReflects) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, WrongSizeCubeSkipped) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 cyan = FaceColor(4);
 	WriteRadianceHDR(_root / "Small.hdr", PROBE_FACE_SIZE * 2, PROBE_FACE_SIZE, [&](f32, f32) { return cyan; });
@@ -445,8 +446,8 @@ TEST_F(ReflectionProbeReadbackFixture, WrongSizeCubeSkipped) {
 }
 
 TEST_F(ReflectionProbeReadbackFixture, WrongFormatCubeSkipped) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 cyan = FaceColor(4);
 	const Vec3 red = FaceColor(0);

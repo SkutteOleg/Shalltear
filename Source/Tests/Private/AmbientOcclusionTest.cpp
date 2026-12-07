@@ -24,6 +24,7 @@
 #include "Shalltear/PostProcessing/PostProcessVolume.h"
 
 #include "AmbientOcclusionShader.h"
+#include "EngineShaders.h"
 #endif
 
 #include <atomic>
@@ -430,8 +431,8 @@ TEST_F(AmbientOcclusionRenderFixture, CreaseDarkensAndOpenFloorDoesNot) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 
@@ -474,8 +475,8 @@ TEST_F(AmbientOcclusionRenderFixture, HalfResSilhouetteInventsNoOcclusion) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ASSERT_TRUE(AddFloatingSlab());
@@ -529,8 +530,8 @@ TEST_F(AmbientOcclusionRenderFixture, TwoIdenticalFramesReadIdentical) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 
@@ -554,8 +555,8 @@ TEST_F(AmbientOcclusionRenderFixture, EmptyRowLeavesFrameUntouched) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 
@@ -579,8 +580,8 @@ TEST_F(AmbientOcclusionRenderFixture, AfterOpaqueDarkensEmissionDefaultDoesNot) 
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ASSERT_TRUE(AddEmissiveMarker());
@@ -624,8 +625,8 @@ TEST_F(AmbientOcclusionRenderFixture, AfterOpaqueSurvivesPostRow) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ASSERT_TRUE(AddEmissiveMarker());
@@ -676,8 +677,8 @@ TEST_F(AmbientOcclusionRenderFixture, FarForegroundLeavesSurfaceUnoccluded) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ASSERT_TRUE(AddBoard());
@@ -715,8 +716,8 @@ TEST_F(AmbientOcclusionRenderFixture, GrazingOpenFloorStaysUnoccluded) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	_eye = Vec3(6.0f, 0.5f, 12.0f);
@@ -750,8 +751,8 @@ TEST_F(AmbientOcclusionRenderFixture, StraightCreaseReadsUniform) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 
@@ -797,8 +798,8 @@ TEST_F(AmbientOcclusionRenderFixture, BlendedMeshTakesNoOcclusionBehind) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ExpectBlendedPaneUnoccluded(false);
@@ -808,8 +809,8 @@ TEST_F(AmbientOcclusionRenderFixture, BlendedProceduralItemTakesNoOcclusionBehin
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(BuildScene());
 	ExpectBlendedPaneUnoccluded(true);

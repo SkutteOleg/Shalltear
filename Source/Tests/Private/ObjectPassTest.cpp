@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/ObjectPass.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 using namespace Shalltear;
@@ -35,8 +36,8 @@ TEST_F(ObjectPassFixture, MaskSelectsOverridePaints) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);
@@ -83,8 +84,8 @@ TEST_F(ObjectPassFixture, OverridelessRowUsesMaterials) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);
@@ -157,8 +158,8 @@ TEST_F(ObjectPassFixture, CullingMaskSkipsUnnamedLayers) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);
@@ -188,8 +189,8 @@ TEST_F(ObjectPassFixture, CameraOverrideUsesFieldOfView) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);
@@ -226,8 +227,8 @@ TEST_F(ObjectPassFixture, NearDepthRowDrawsOverWorld) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Asset* unlitShader = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
 	ASSERT_NE(unlitShader, nullptr);

@@ -1,6 +1,8 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
+#include "TestPlatform.h"
 
 #include "Graphics/EnvironmentIBL.h"
 #include "Graphics/Exposure.h"
@@ -201,8 +203,8 @@ TEST(ExposureTest, BakeIsStoredAtReferenceExposure) {
 }
 
 TEST_F(ExposureReadbackFixture, CompensationScalesEveryWriterAndNotLines) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -260,8 +262,8 @@ TEST_F(ExposureReadbackFixture, CompensationScalesEveryWriterAndNotLines) {
 }
 
 TEST_F(ExposureReadbackFixture, MultiplyIsFilterAndIsNotExposed) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 behind{0.50f, 0.40f, 0.30f};
 	const Vec3 surface{0.50f, 0.60f, 0.70f};
@@ -292,8 +294,8 @@ TEST_F(ExposureReadbackFixture, MultiplyIsFilterAndIsNotExposed) {
 }
 
 TEST_F(ExposureReadbackFixture, ValueViewsNotExposed) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -326,8 +328,8 @@ TEST_F(ExposureReadbackFixture, ValueViewsNotExposed) {
 }
 
 TEST_F(ExposureReadbackFixture, TwoLayersBlendInStops) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -350,8 +352,11 @@ TEST_F(ExposureReadbackFixture, TwoLayersBlendInStops) {
 }
 
 TEST_F(ExposureReadbackFixture, CameraExposedByItsEnvironment) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
+	}
+	if (!TestPlatform::PresentsFrames()) {
+		GTEST_SKIP() << "this browser can't present a WebGPU canvas";
 	}
 	MaterialAsset* material = LoadUnlit("Surface.mat", Surface);
 	ASSERT_NE(material, nullptr);
@@ -418,8 +423,8 @@ TEST_F(PhysicalExposureFixture, LuxReadsRadianceAtEV100) {
 }
 
 TEST_F(PhysicalExposureFixture, SkyNitsReadExposed) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* mirror = LoadMaterial("Mirror.mat", ShaderGuid("engine://Shaders/Lit.hlsl"), MIRROR_BODY);
 	ASSERT_NE(mirror, nullptr);

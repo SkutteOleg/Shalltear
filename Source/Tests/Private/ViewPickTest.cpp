@@ -1,3 +1,4 @@
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/RHITypes.h"
@@ -76,6 +77,15 @@ namespace {
 				GTEST_SKIP() << "dxcompiler.dll unavailable";
 			}
 		}
+
+		void RequireDeviceAndEngineShaders() {
+			if (!RenderSystem::IsRenderingAvailable()) {
+				GTEST_SKIP() << "no Vulkan device available";
+			}
+			if (!EngineShaders::Import()) {
+				GTEST_SKIP() << "engine shaders don't import here";
+			}
+		}
 	};
 
 } // namespace
@@ -120,7 +130,7 @@ TEST_F(ViewPickFixture, PickAnswersAfterFrame) {
 }
 
 TEST_F(ViewPickFixture, ShadowsOnlyIsNotPicked) {
-	RequireDeviceAndCompiler();
+	RequireDeviceAndEngineShaders();
 	if (IsSkipped()) {
 		return;
 	}

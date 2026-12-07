@@ -12,6 +12,7 @@
 
 #include "Shalltear/Editor/EditorViewportOps.h"
 
+#include "EngineShaders.h"
 #include "PassProbes.h"
 #include "ZoneProbe.h"
 
@@ -311,8 +312,8 @@ TEST_F(PostProcessRenderFixture, GlobalVolumesColorFilterMultipliesFrame) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -348,8 +349,8 @@ TEST_F(PostProcessRenderFixture, PostExposureScalesFrameByStops) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
 	Vec2I referenceSize{};
@@ -381,8 +382,8 @@ TEST_F(PostProcessRenderFixture, WhiteBalanceRunsBeforeColorFilter) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
 	Vec2I referenceSize{};
@@ -426,8 +427,8 @@ TEST_F(PostProcessRenderFixture, TonesFollowLuminance) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(AddBrightQuad(0.6f, Vec3(-1.2f, 0.0f, 0.0f), "Mid"));
 	ASSERT_TRUE(AddBrightQuad(0.9f, Vec3(1.2f, 0.0f, 0.0f), "High"));
@@ -473,8 +474,8 @@ TEST_F(PostProcessRenderFixture, LeftVolumeLeavesFrame) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -521,8 +522,8 @@ TEST_F(PostProcessRenderFixture, TheVignetteDarkensOutwardFromItsCentre) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -555,8 +556,8 @@ TEST_F(PostProcessRenderFixture, VignetteFalloffFollowsSmoothness) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -594,8 +595,8 @@ TEST_F(PostProcessRenderFixture, VignetteColorMultipliesFrame) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -639,8 +640,8 @@ TEST_F(PostProcessRenderFixture, VignetteRunsBeforeGrade) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
@@ -682,8 +683,8 @@ TEST_F(PostProcessRenderFixture, VignetteOverSkinnedMesh) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color green(0.1f, 0.8f, 0.2f);
 	ASSERT_TRUE(AddSkinnedMesh(green));
@@ -722,8 +723,8 @@ TEST_F(PostProcessRenderFixture, BloomSpreadsLocally) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddBrightQuad(12.0f));
@@ -770,8 +771,8 @@ TEST_F(PostProcessRenderFixture, BloomSpreadsFromSkinnedMesh) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddSkinnedMesh(Color(12.0f, 12.0f, 12.0f)));
@@ -819,8 +820,8 @@ TEST_F(PostProcessRenderFixture, ZeroBloomLeavesFrame) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddBrightQuad(12.0f));
@@ -848,8 +849,8 @@ TEST_F(PostProcessRenderFixture, ThresholdAboveEverythingLeavesSurroundDark) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddBrightQuad(4.0f));
@@ -898,8 +899,8 @@ TEST_F(GammaPostProcessFixture, GammaThresholdReadsSceneValues) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddBrightQuad(4.0f));
@@ -935,8 +936,8 @@ TEST_F(PostProcessRenderFixture, BloomShareIgnoresSourceSize) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const f32 lamp = BloomShare(0.6f);
 	const f32 glint = BloomShare(0.12f);
@@ -948,8 +949,8 @@ TEST_F(GammaPostProcessFixture, GammaBloomKeepsGlintsSmall) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const f32 lamp = BloomShare(0.6f);
 	const f32 glint = BloomShare(0.12f);
@@ -961,8 +962,8 @@ TEST_F(GammaPostProcessFixture, GammaBloomAddsInLinearLight) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color gray(0.25f, 0.25f, 0.25f);
 	ASSERT_TRUE(AddBrightQuad(12.0f));
@@ -1010,8 +1011,8 @@ TEST_F(GammaPostProcessFixture, GammaBloomLevelsFilterLinearLight) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Color clear = Color(0.0f, 0.0f, 0.0f);
 	ASSERT_TRUE(AddBrightQuad(0.8f, Vec3(), "Lamp", 1.2f));
@@ -1060,8 +1061,8 @@ TEST_F(GammaPostProcessFixture, GammaVignetteAndGradeUseLinearLight) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
 	Vec2I referenceSize{};
@@ -1098,8 +1099,8 @@ TEST_F(PostProcessRenderFixture, ViewsResolveOwnVolumes) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const ViewTargetId second = RenderSystem::CreateViewTarget(_size);
 	ASSERT_NE(second, INVALID_VIEW_TARGET);

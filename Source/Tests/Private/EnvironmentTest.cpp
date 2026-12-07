@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Graphics/EnvironmentIBL.h"
@@ -149,8 +150,8 @@ namespace {
 class EnvironmentReadbackFixture : public MaterialReadbackFixture {};
 
 TEST_F(EnvironmentReadbackFixture, MirrorReflectsCubeFaceNormalPointsAt) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Mirror.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 1, \"roughness\": 0 },\n"
@@ -195,8 +196,8 @@ TEST_F(EnvironmentReadbackFixture, MirrorReflectsCubeFaceNormalPointsAt) {
 }
 
 TEST_F(EnvironmentReadbackFixture, RoughSurfaceReadsIrradianceProjectionProduced) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Vec3 baseColor(0.8f, 0.6f, 0.4f);
 	MaterialAsset* material = LoadMaterial("Rough.mat", LitShaderGuid(),
@@ -246,8 +247,8 @@ TEST_F(EnvironmentReadbackFixture, RoughSurfaceReadsIrradianceProjectionProduced
 }
 
 TEST_F(EnvironmentReadbackFixture, ColorAmbientReplacesDiffuseOnly) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Diffuse.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -283,8 +284,8 @@ TEST_F(EnvironmentReadbackFixture, ColorAmbientReplacesDiffuseOnly) {
 }
 
 TEST_F(EnvironmentReadbackFixture, SecondEnvironmentIgnored) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Diffuse.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -327,8 +328,8 @@ TEST_F(EnvironmentReadbackFixture, SecondEnvironmentIgnored) {
 }
 
 TEST_F(EnvironmentReadbackFixture, SecondEnvironmentReportedOnce) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Diffuse.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -372,8 +373,8 @@ TEST_F(EnvironmentReadbackFixture, SecondEnvironmentReportedOnce) {
 }
 
 TEST_F(EnvironmentReadbackFixture, NoEnvironmentKeepsFlatAmbient) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Diffuse.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -404,8 +405,8 @@ TEST_F(EnvironmentReadbackFixture, NoEnvironmentKeepsFlatAmbient) {
 }
 
 TEST_F(EnvironmentReadbackFixture, SkyFillsUncoveredPixels) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Black.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -438,8 +439,8 @@ TEST_F(EnvironmentReadbackFixture, SkyFillsUncoveredPixels) {
 }
 
 TEST_F(EnvironmentReadbackFixture, BlendedSurfaceCompositesOverSky) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("HalfBlack.mat", LitShaderGuid(),
 										   "\t\"blend\": \"alpha\",\n"
@@ -474,8 +475,8 @@ TEST_F(EnvironmentReadbackFixture, BlendedSurfaceCompositesOverSky) {
 }
 
 TEST_F(EnvironmentReadbackFixture, SunDiscInSkyNotIrradiance) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Black.mat", LitShaderGuid(),
 										   "\t\"colors\": { \"baseColor\": [0, 0, 0, 1] }");
@@ -519,8 +520,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(EnvironmentReadbackFixture, EquirectImportsAsConvolvedCube) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	WriteRadianceHDR(_root / "Sky.hdr", 256, 128, ForwardGreenBackRed);
 
@@ -581,8 +582,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(EnvironmentReadbackFixture, BC6HCubeMatchesHalfFloat) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	WriteRadianceHDR(_root / "Sky.hdr", 256, 128, StructuredSky);
 	WriteRadianceHDR(_root / "SkyRaw.hdr", 256, 128, StructuredSky);
@@ -663,8 +664,8 @@ TEST_F(EnvironmentReadbackFixture, BC6HCubeMatchesHalfFloat) {
 }
 
 TEST_F(EnvironmentReadbackFixture, IsolatedSceneUsesOwnEnvironment) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Diffuse.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 0, \"roughness\": 1 },\n"
@@ -713,8 +714,8 @@ TEST_F(EnvironmentReadbackFixture, IsolatedSceneUsesOwnEnvironment) {
 }
 
 TEST_F(EnvironmentReadbackFixture, SkyNoneLightsAndKeepsClear) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Chrome.mat", LitShaderGuid(),
 										   "\t\"floats\": { \"metallic\": 1, \"roughness\": 0 },\n"
@@ -748,8 +749,8 @@ TEST_F(EnvironmentReadbackFixture, SkyNoneLightsAndKeepsClear) {
 }
 
 TEST_F(EnvironmentReadbackFixture, GradientAmbientLightsUnderPlainBackground) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Matte.mat", LitShaderGuid(), MATTE_BODY);
 	ASSERT_NE(material, nullptr);
@@ -793,8 +794,8 @@ TEST_F(EnvironmentReadbackFixture, GradientAmbientLightsUnderPlainBackground) {
 }
 
 TEST_F(EnvironmentReadbackFixture, GradientAmbientDecoupledFromSky) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Matte.mat", LitShaderGuid(), MATTE_BODY);
 	ASSERT_NE(material, nullptr);
@@ -845,8 +846,8 @@ TEST_F(EnvironmentReadbackFixture, GradientAmbientDecoupledFromSky) {
 }
 
 TEST_F(EnvironmentReadbackFixture, MirrorUnderGradientReflectsMean) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadMaterial("Chrome.mat", LitShaderGuid(), ShadingTest::MIRROR_BODY);
 	ASSERT_NE(material, nullptr);

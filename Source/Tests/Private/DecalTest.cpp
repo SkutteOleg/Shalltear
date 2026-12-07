@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 #include "TestImages.h"
 
@@ -148,7 +149,7 @@ namespace {
 		}
 
 		bool Ready() {
-			return RenderSystem::IsRenderingAvailable() && CompilerAvailable();
+			return RenderSystem::IsRenderingAvailable() && EngineShaders::Import();
 		}
 	};
 
@@ -156,7 +157,7 @@ namespace {
 
 TEST_F(DecalFixture, DecalTexelEqualsSurfaceOfItsColor) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* red = Surface(1.0f, 0.0f, 0.0f);
@@ -190,7 +191,7 @@ TEST_F(DecalFixture, DecalTexelEqualsSurfaceOfItsColor) {
 
 TEST_F(DecalFixture, DecalTextureFacesProjector) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	const Guid quadrants = QuadrantTexture();
 	ASSERT_TRUE(quadrants.IsValid());
@@ -227,7 +228,7 @@ TEST_F(DecalFixture, DecalTextureFacesProjector) {
 
 TEST_F(DecalFixture, HigherPriorityDecalDrawsOver) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* red = Surface(1.0f, 0.0f, 0.0f);
@@ -266,7 +267,7 @@ TEST_F(DecalFixture, HigherPriorityDecalDrawsOver) {
 
 TEST_F(DecalFixture, TransparentSurfaceReceivesDecal) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* glass = Surface(1.0f, 1.0f, 1.0f, 0.5f, true);
 	MaterialAsset* redGlass = Surface(1.0f, 0.0f, 0.0f, 0.5f, true);
@@ -296,7 +297,7 @@ TEST_F(DecalFixture, TransparentSurfaceReceivesDecal) {
 
 TEST_F(DecalFixture, DecalSkipsOtherLayers) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* redDecal = DecalMaterial(1.0f, 0.0f, 0.0f);
@@ -328,7 +329,7 @@ TEST_F(DecalFixture, DecalSkipsOtherLayers) {
 
 TEST_F(DecalFixture, AngleFadeAtPredictedFactor) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* half = Surface(1.0f, 0.5f, 0.5f);
@@ -376,7 +377,7 @@ TEST_F(DecalFixture, AngleFadeAtPredictedFactor) {
 
 TEST_F(DecalFixture, DecalBinnedToItsCluster) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* black = Surface(0.0f, 0.0f, 0.0f);
@@ -419,7 +420,7 @@ TEST_F(DecalFixture, DecalBinnedToItsCluster) {
 
 TEST_F(DecalFixture, DecaledFramesReadIdentical) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	const Guid quadrants = QuadrantTexture();
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
@@ -444,7 +445,7 @@ TEST_F(DecalFixture, DecaledFramesReadIdentical) {
 
 TEST_F(DecalFixture, DeadDecalMaterialLeavesSurface) {
 	if (!Ready()) {
-		GTEST_SKIP() << "no Vulkan device or dxcompiler" SLT_TEST_DLL_SUFFIX;
+		GTEST_SKIP() << "no Vulkan device or engine shaders";
 	}
 	MaterialAsset* white = Surface(1.0f, 1.0f, 1.0f);
 	MaterialAsset* redDecal = DecalMaterial(1.0f, 0.0f, 0.0f);

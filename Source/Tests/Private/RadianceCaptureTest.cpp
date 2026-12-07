@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Graphics/EnvironmentIBL.h"
@@ -51,8 +52,8 @@ namespace {
 } // anonymous namespace
 
 TEST_F(RadianceCaptureFixture, CaptureKeepsLightDisplayedResultClamps) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* material = LoadUnlit("Bright.mat", Vec3(3.0f, 0.5f, 0.25f));
 	ASSERT_NE(material, nullptr);
@@ -82,8 +83,8 @@ TEST_F(RadianceCaptureFixture, CaptureKeepsLightDisplayedResultClamps) {
 }
 
 TEST_F(RadianceCaptureFixture, CaptureIgnoresRenderScale) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	const Guid id = AssetDatabase::CreateAsset(Path("project://Half.slprofile"), StringHash("GraphicsProfile"));
 	ASSERT_TRUE(id.IsValid());
@@ -118,8 +119,8 @@ TEST_F(RadianceCaptureFixture, CaptureIgnoresRenderScale) {
 }
 
 TEST_F(RadianceCaptureFixture, FaceViewMatchesStorage) {
-	if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
-		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
+		GTEST_SKIP() << "no Vulkan device or no engine shaders";
 	}
 	MaterialAsset* back = LoadUnlit("Back.mat", Vec3(0.0f, 0.0f, 1.0f));
 	MaterialAsset* mark = LoadUnlit("Mark.mat", Vec3(1.0f, 0.0f, 0.0f));

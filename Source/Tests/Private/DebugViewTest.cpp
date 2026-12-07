@@ -3,6 +3,7 @@
 #include "Graphics/GraphicsSettings.h"
 #include "Graphics/ShadowCascades.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 #include "ZoneProbe.h"
 
@@ -144,8 +145,8 @@ TEST_F(DebugViewFixture, NormalsViewShowsSurfaceNormalNotClear) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	MaterialAsset* material = UnlitMaterial();
 	ASSERT_NE(material, nullptr);
@@ -177,8 +178,8 @@ TEST_F(DebugViewFixture, DepthViewShowsReverseZ) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	MaterialAsset* material = UnlitMaterial();
 	ASSERT_NE(material, nullptr);
@@ -208,8 +209,8 @@ TEST_F(DebugViewFixture, CascadeViewPartitionsDepthWhereSplitsDo) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(UseShadowProfile());
 	MaterialAsset* material = UnlitMaterial();
@@ -257,8 +258,8 @@ TEST_F(DebugViewFixture, PastShadowDistanceNotClamped) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	ASSERT_TRUE(UseShadowProfile());
 	MaterialAsset* material = UnlitMaterial();
@@ -288,8 +289,8 @@ TEST_F(DebugViewFixture, ADebugViewIsNotTonemapped) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	const Guid profileId =
 		AssetDatabase::CreateAsset(Path("project://Aces.slprofile"), StringHash("GraphicsProfile"));
@@ -328,8 +329,8 @@ TEST_F(DebugViewFixture, AnOverlayLineSurvivesADebugView) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
-	if (!CompilerAvailable()) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
 	}
 	MaterialAsset* material = UnlitMaterial();
 	ASSERT_NE(material, nullptr);

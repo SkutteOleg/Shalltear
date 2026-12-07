@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "EngineShaders.h"
 #include "ShadingHarness.h"
 
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
@@ -122,7 +123,11 @@ namespace {
 		}
 
 		bool Ready() {
-			if (!RenderSystem::IsRenderingAvailable() || !CompilerAvailable()) {
+			return CompilerAvailable() && EngineReady();
+		}
+
+		bool EngineReady() {
+			if (!RenderSystem::IsRenderingAvailable() || !EngineShaders::Import()) {
 				return false;
 			}
 			_target = RenderSystem::CreateViewTarget(Size);
@@ -282,7 +287,7 @@ TEST_F(ProceduralMaterialFixture, ZeroOfEitherCountDrawsNothing) {
 }
 
 TEST_F(ProceduralMaterialFixture, MaterialDeclaringPerViewResourcesIsRefused) {
-	if (!Ready()) {
+	if (!EngineReady()) {
 		GTEST_SKIP() << "no device";
 	}
 	Asset* unlit = AssetDatabase::LoadAsset(Path("engine://Shaders/Unlit.hlsl"));
