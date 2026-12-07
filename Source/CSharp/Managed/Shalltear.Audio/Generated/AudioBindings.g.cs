@@ -619,7 +619,7 @@ internal unsafe struct SltAudioBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class AudioBindings {
-	internal const ulong LAYOUT_HASH = 0x0cefd1fb1c35af7e;
+	internal const ulong LAYOUT_HASH = 0x2d1433434106ad19;
 
 	internal static SltAudioBindings table;
 
@@ -647,8 +647,8 @@ public static unsafe partial class AudioBindings {
 		if (sizeof(AudioSpatialParams) != 24) {
 			throw new EngineException("AudioSpatialParams size " + sizeof(AudioSpatialParams) + " (engine 24)");
 		}
-		if (sizeof(AudioBlock) != 24) {
-			throw new EngineException("AudioBlock size " + sizeof(AudioBlock) + " (engine 24)");
+		if (sizeof(AudioBlock) != (nint.Size == 8 ? 24 : 16)) {
+			throw new EngineException("AudioBlock size " + sizeof(AudioBlock) + " (engine " + (nint.Size == 8 ? 24 : 16) + ")");
 		}
 		ObjectCache.Wrap(AudioChorusFilter.ENGINE_TYPE, static id => new AudioChorusFilter(id));
 		ObjectCache.Wrap<AudioResource>(AudioResource.ENGINE_TYPE, static id => new OpaqueAudioResource(id));

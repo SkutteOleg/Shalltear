@@ -567,6 +567,25 @@ class BindingsTest(unittest.TestCase):
 		self.assertEqual("Game.json: Hit: field 'first' can't be Point. Use a scalar, a value type, an enum or a struct",
 						 self.refusal([fill], structs=[hit]))
 
+	def test_pointer_field_takes_its_size_from_the_target(self):
+		handle = {"name": "Handle", "cpp": "::Game::Handle", "size": 24, "align": 8, "fields": [
+			{"name": "window", "type": "ptr", "offset": 0}, {"name": "flags", "type": "u32", "offset": 8}, {"name": "loader", "type": "ptr", "offset": 16}]}
+		swap = {"id": "Swap", "cpp": "::Game::Swap(handle)", "returns": "Handle", "params": [{"name": "handle", "type": "Handle"}],
+				"csharp": {"member": "Swap", "kind": "method"}}
+		area = bindings.parse_area(self.write([swap], slots=True, structs=[handle]))
+		native = bindings.render_native_area(area)
+		self.assertIn("\tstatic_assert(sizeof(::Game::Handle) == (sizeof(void*) == 8 ? 24 : 12) && std::is_trivially_copyable_v<::Game::Handle>);\n"
+					  "\tstatic_assert(offsetof(::Game::Handle, window) == 0);\n\tstatic_assert(offsetof(::Game::Handle, flags) == (sizeof(void*) == 8 ? 8 : 4));\n"
+					  "\tstatic_assert(offsetof(::Game::Handle, loader) == (sizeof(void*) == 8 ? 16 : 8));\n", native)
+		self.assertIn("LayoutKind.Sequential)]\npublic partial struct Handle {\n\tpublic nint window;\n\tpublic uint flags;\n\tpublic nint loader;\n}\n",
+					  bindings.render_managed_area(area))
+		self.assertIn('\t\tif (sizeof(Handle) != (nint.Size == 8 ? 24 : 12)) {\n\t\t\treturn "Handle size " + sizeof(Handle) + " (engine " + (nint.Size == 8 ? 24 : 12) + ")";\n',
+					  bindings.render_managed_table([area]))
+		gap = dict(handle, fields=[{"name": "window", "type": "ptr", "offset": 8}])
+		self.assertEqual("Game.json: Handle: a struct with a pointer field needs its natural layout (each field at its alignment, no gap)",
+						 self.refusal([swap], slots=True, structs=[gap]))
+		self.assertIn("can't return 'ptr'", self.refusal([dict(swap, returns="ptr")], slots=True, structs=[handle]))
+
 	def test_handle_crosses_as_one_integer(self):
 		voice = {"name": "Voice", "cpp": "::Game::Voice", "doc": "1 voice."}
 		moment = {"name": "Moment", "cpp": "::Game::Moment", "doc": "A time.", "value": {"name": "frames", "doc": "Frames since start."}}

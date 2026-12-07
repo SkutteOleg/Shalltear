@@ -13,9 +13,9 @@
 			"size": 24,
 			"align": 8,
 			"fields": [
-				{ "name": "javaVM", "type": "u64", "offset": 0 },
-				{ "name": "activity", "type": "u64", "offset": 8 },
-				{ "name": "classLoader", "type": "u64", "offset": 16 }
+				{ "name": "javaVM", "type": "ptr", "offset": 0 },
+				{ "name": "activity", "type": "ptr", "offset": 8 },
+				{ "name": "classLoader", "type": "ptr", "offset": 16 }
 			]
 		}
 	],

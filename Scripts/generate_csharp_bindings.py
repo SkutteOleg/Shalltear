@@ -25,6 +25,7 @@ SCALARS = {
 	"u16": ("uint16_t", "ushort", "ushort"),
 	"i8": ("int8_t", "sbyte", "sbyte"),
 	"i16": ("int16_t", "short", "short"),
+	"ptr": ("uintptr_t", "nint", "nint"),
 }
 VALUES = {
 	"Vec2": ("x", "y"),
@@ -35,7 +36,9 @@ VALUES = {
 	"Vec2I": ("x", "y"),
 }
 INTEGER_VALUES = ("Vec2I",)
-SCALAR_SIZES = {"bool": 1, "u8": 1, "i8": 1, "u16": 2, "i16": 2, "i32": 4, "u32": 4, "f32": 4, "i64": 8, "u64": 8, "f64": 8}
+SCALAR_SIZES = {"bool": 1, "u8": 1, "i8": 1, "u16": 2, "i16": 2, "i32": 4, "u32": 4, "f32": 4, "i64": 8, "u64": 8, "f64": 8, "ptr": 8}
+FIELD_SCALARS = ("ptr",)
+PASSED_SCALARS = [name for name in SCALARS if name not in FIELD_SCALARS]
 SIGNED = ("i8", "i16", "i32", "i64")
 VALUE_SLOTS = {"Vec2": 1, "Vec2I": 1, "Vec3": 2, "Vec4": 2, "Quat": 2, "Color": 2}
 # 16 byte aligned in engine, 4 in C#
@@ -148,10 +151,10 @@ class Catalog:
 		self.natives = {}
 
 	def type_list(self):
-		return ", ".join(list(SCALARS) + list(VALUES) + list(self.objects) + list(self.enums)) + ", string, span<T>"
+		return ", ".join(PASSED_SCALARS + list(VALUES) + list(self.objects) + list(self.enums)) + ", string, span<T>"
 
 	def return_list(self):
-		return ", ".join(["void"] + list(SCALARS) + list(VALUES) + sorted(self.wrappers, key=list(self.objects).index) + list(self.enums)) + ", string"
+		return ", ".join(["void"] + PASSED_SCALARS + list(VALUES) + sorted(self.wrappers, key=list(self.objects).index) + list(self.enums)) + ", string"
 
 
 def fnv1a(data, seed=FNV_OFFSET):
@@ -164,7 +167,7 @@ def fnv1a(data, seed=FNV_OFFSET):
 def classify(type_name, catalog):
 	if type_name == "void":
 		return "void", type_name
-	if type_name in SCALARS:
+	if type_name in SCALARS and type_name not in FIELD_SCALARS:
 		return "scalar", type_name
 	if type_name in VALUES:
 		return "value", type_name
@@ -175,7 +178,7 @@ def classify(type_name, catalog):
 	if isinstance(type_name, str) and type_name in catalog.enums:
 		return "enum", type_name
 	match = SPAN.match(type_name) if isinstance(type_name, str) else None
-	if match and ((match.group(1) in SCALARS and match.group(1) != "bool") or match.group(1) in catalog.structs or match.group(1) in VALUES):
+	if match and ((match.group(1) in PASSED_SCALARS and match.group(1) != "bool") or match.group(1) in catalog.structs or match.group(1) in VALUES):
 		return "span", match.group(1)
 	if isinstance(type_name, str) and type_name in catalog.structs:
 		return "struct", type_name
@@ -499,14 +502,16 @@ def parse_struct(entry, raw, path, catalog):
 	declared.cpp = entry.get("cpp", "")
 	declared.external = entry.get("extern", False)
 	offset = 0
+	offset32 = 0
 	declared.alignment = 1
+	declared.alignment32 = 1
 	for field in entry["fields"]:
 		if not isinstance(field, dict):
 			raise SchemaError(f"{path.name}: {where}: field must be an object")
 		if field.get("access", "internal") != "internal":
 			raise SchemaError(f"{path.name}: {where}: field '{field.get('name')}' has access '{field['access']}'. Use internal (or leave it out)")
 		check_keys(field, FIELD_KEYS, {"name", "type", "offset"} if mirror else {"name", "type"} if "access" in field else {"name", "type", "doc"}, path, where)
-		kind, type_name = classify(field["type"], catalog)
+		kind, type_name = ("scalar", field["type"]) if field["type"] == "ptr" else classify(field["type"], catalog)
 		if isinstance(field["type"], str) and field["type"] in catalog.structs:
 			kind = "struct"
 		if kind not in ("scalar", "value", "enum", "struct"):
@@ -515,27 +520,44 @@ def parse_struct(entry, raw, path, catalog):
 			raise SchemaError(f"{path.name}: {where}: field name must be letters/digits + no C# keyword")
 		if kind == "struct":
 			size, alignment = catalog.structs[type_name].size, catalog.structs[type_name].alignment
+			size32, alignment32 = catalog.structs[type_name].size32, catalog.structs[type_name].alignment32
 		else:
 			scalar = catalog.enums[type_name].underlying if kind == "enum" else type_name
 			size = 4 * len(VALUES[type_name]) if kind == "value" else SCALAR_SIZES[scalar]
 			alignment = 4 if kind == "value" else size
-		offset = field["offset"] if mirror else (offset + alignment - 1) // alignment * alignment
+			size32 = alignment32 = 4 if kind == "scalar" and scalar == "ptr" else size
+		natural = (offset + alignment - 1) // alignment * alignment
+		offset = field["offset"] if mirror else natural
+		offset32 = (offset32 + alignment32 - 1) // alignment32 * alignment32
 		member = Area()
 		member.name, member.kind, member.type, member.doc, member.offset = field["name"], kind, type_name, field.get("doc", ""), offset
+		member.offset32, member.natural = offset32, offset == natural
 		member.cpp = field.get("cpp", field["name"])
 		member.size = size
 		member.internal = "access" in field
 		declared.fields.append(member)
 		offset += size
+		offset32 += size32
 		declared.alignment = max(declared.alignment, alignment)
+		declared.alignment32 = max(declared.alignment32, alignment32)
 	if not declared.fields and not declared.external:
 		raise SchemaError(f"{path.name}: {where}: 'fields' is empty")
 	declared.size = (offset + declared.alignment - 1) // declared.alignment * declared.alignment
+	declared.size32 = (offset32 + declared.alignment32 - 1) // declared.alignment32 * declared.alignment32
+	natural = (declared.size, declared.alignment)
 	if mirror:
 		declared.size, declared.alignment = entry["size"], entry["align"]
 		if any(not isinstance(number, int) or isinstance(number, bool) for number in (declared.size, declared.alignment)) or any(
 				member.offset + member.size > declared.size for member in declared.fields):
 			raise SchemaError(f"{path.name}: {where}: 'size', 'align' and each 'offset' must be numbers inside the struct")
+	declared.pointers = any((member.kind, member.type) == ("scalar", "ptr") or (member.kind == "struct" and catalog.structs[member.type].pointers)
+							for member in declared.fields)
+	if declared.pointers and ((declared.size, declared.alignment) != natural or not all(member.natural for member in declared.fields)):
+		raise SchemaError(f"{path.name}: {where}: a struct with a pointer field needs its natural layout (each field at its alignment, no gap)")
+	if not declared.pointers:
+		declared.size32, declared.alignment32 = declared.size, declared.alignment
+		for member in declared.fields:
+			member.offset32 = member.offset
 	catalog.structs[declared.name] = declared
 	return declared
 
@@ -788,6 +810,18 @@ def sets_digest(sets, script):
 	return fnv1a(script.read_bytes(), value)
 
 
+def by_target(size64, size32):
+	return str(size64) if size64 == size32 else f"(sizeof(void*) == 8 ? {size64} : {size32})"
+
+
+def cs_by_target(size64, size32):
+	return str(size64) if size64 == size32 else f"(nint.Size == 8 ? {size64} : {size32})"
+
+
+def cs_engine_size(declared):
+	return str(declared.size) if declared.size == declared.size32 else f'" + {cs_by_target(declared.size, declared.size32)} + "'
+
+
 def layout_hash(areas):
 	lines = [f"lowering {LOWERING}"] + [f"{name}{{{','.join(fields)}}}" for name, fields in VALUES.items()]
 	for area in areas:
@@ -939,8 +973,9 @@ def render_native_table(areas):
 		for declared in area.structs:
 			if declared.cpp:
 				continue
-			out.append(f"\tstatic_assert(sizeof(Slt{declared.name}) == {declared.size} && alignof(Slt{declared.name}) == {declared.alignment});")
-			out += [f"\tstatic_assert(offsetof(Slt{declared.name}, {field.name}) == {field.offset});" for field in declared.fields]
+			out.append(f"\tstatic_assert(sizeof(Slt{declared.name}) == {by_target(declared.size, declared.size32)} && "
+					   f"alignof(Slt{declared.name}) == {by_target(declared.alignment, declared.alignment32)});")
+			out += [f"\tstatic_assert(offsetof(Slt{declared.name}, {field.name}) == {by_target(field.offset, field.offset32)});" for field in declared.fields]
 	out.append("")
 	out += [f"\tvoid Fill{area.name}Bindings({binding_set.table}& table);" for area in areas]
 	out += ["", f"\tvoid {binding_set.fill}({binding_set.table}& table) {{"]
@@ -1045,8 +1080,8 @@ def render_native_area(area):
 	for declared in area.structs:
 		if not declared.cpp:
 			continue
-		out.append(f"\tstatic_assert(sizeof({declared.cpp}) == {declared.size} && std::is_trivially_copyable_v<{declared.cpp}>);")
-		out += [f"\tstatic_assert(offsetof({declared.cpp}, {field.cpp}) == {field.offset});" for field in declared.fields]
+		out.append(f"\tstatic_assert(sizeof({declared.cpp}) == {by_target(declared.size, declared.size32)} && std::is_trivially_copyable_v<{declared.cpp}>);")
+		out += [f"\tstatic_assert(offsetof({declared.cpp}, {field.cpp}) == {by_target(field.offset, field.offset32)});" for field in declared.fields]
 		out.append("")
 	out += [f"\t{constant_assert(declared)}" for declared in area.constants] + ([""] if area.constants else [])
 	out += ["\tnamespace {", ""]
@@ -1097,8 +1132,8 @@ def render_package_table(binding_set):
 			f'\t\ttable = *({binding_set.table}*)Bridge.FindBindings("{binding_set.name}", LAYOUT_HASH, sizeof({binding_set.table}));']
 	for area in areas:
 		for declared in area.structs:
-			out += [f"\t\tif (sizeof({declared.name}) != {declared.size}) {{",
-					f'\t\t\tthrow new EngineException("{declared.name} size " + sizeof({declared.name}) + " (engine {declared.size})");', "\t\t}"]
+			out += [f"\t\tif (sizeof({declared.name}) != {cs_by_target(declared.size, declared.size32)}) {{",
+					f'\t\t\tthrow new EngineException("{declared.name} size " + sizeof({declared.name}) + " (engine {cs_engine_size(declared)})");', "\t\t}"]
 	for area in areas:
 		out += wrapper_lines(area, "ObjectCache.")
 	out += ["\t\tAttached();", "\t}", "}", ""]
@@ -1129,8 +1164,8 @@ def render_managed_table(areas):
 					f'\t\t\treturn "{name}.{field} offset " + ((byte*)&{local}.{field} - (byte*)&{local}) + " (engine {4 * index})";', "\t\t}"]
 	for area in areas:
 		for declared in area.structs:
-			out += [f"\t\tif (sizeof({declared.name}) != {declared.size}) {{",
-					f'\t\t\treturn "{declared.name} size " + sizeof({declared.name}) + " (engine {declared.size})";', "\t\t}"]
+			out += [f"\t\tif (sizeof({declared.name}) != {cs_by_target(declared.size, declared.size32)}) {{",
+					f'\t\t\treturn "{declared.name} size " + sizeof({declared.name}) + " (engine {cs_engine_size(declared)})";', "\t\t}"]
 	out += ["\t\treturn null;", "\t}", "}", ""]
 	return "\n".join(out)
 
@@ -1784,6 +1819,14 @@ def render_managed_types(area):
 		out += ["}", ""]
 	for declared in area.structs:
 		if declared.external:
+			continue
+		if declared.cpp and declared.pointers:
+			out += ([f"/// <summary>{xml_text(declared.doc)}</summary>"] if declared.doc else []) + [
+				"[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]",
+				f"{access} partial struct {declared.name} {{"]
+			for field in declared.fields:
+				out += ([f"\t/// <summary>{xml_text(field.doc)}</summary>"] if field.doc else []) + [f"\tpublic {cs_api_type(field.kind, field.type)} {field.name};"]
+			out += ["}", ""]
 			continue
 		if declared.cpp:
 			out += ([f"/// <summary>{xml_text(declared.doc)}</summary>"] if declared.doc else []) + [

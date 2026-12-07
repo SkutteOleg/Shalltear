@@ -45,7 +45,7 @@
 			"size": 24,
 			"align": 8,
 			"fields": [
-				{ "name": "data", "type": "u64", "offset": 0 },
+				{ "name": "data", "type": "ptr", "offset": 0 },
 				{ "name": "channels", "type": "u32", "offset": 8 },
 				{ "name": "frames", "type": "u32", "offset": 12 },
 				{ "name": "stride", "type": "u32", "offset": 16 }

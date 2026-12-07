@@ -7,10 +7,10 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::NativeApplicationHandle) == 24 && std::is_trivially_copyable_v<::Shalltear::NativeApplicationHandle>);
+	static_assert(sizeof(::Shalltear::NativeApplicationHandle) == (sizeof(void*) == 8 ? 24 : 12) && std::is_trivially_copyable_v<::Shalltear::NativeApplicationHandle>);
 	static_assert(offsetof(::Shalltear::NativeApplicationHandle, javaVM) == 0);
-	static_assert(offsetof(::Shalltear::NativeApplicationHandle, activity) == 8);
-	static_assert(offsetof(::Shalltear::NativeApplicationHandle, classLoader) == 16);
+	static_assert(offsetof(::Shalltear::NativeApplicationHandle, activity) == (sizeof(void*) == 8 ? 8 : 4));
+	static_assert(offsetof(::Shalltear::NativeApplicationHandle, classLoader) == (sizeof(void*) == 8 ? 16 : 8));
 
 	namespace {
 

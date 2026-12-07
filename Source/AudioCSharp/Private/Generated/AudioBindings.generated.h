@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_AUDIO_LAYOUT_HASH 0x0cefd1fb1c35af7eull
+#define SLT_AUDIO_LAYOUT_HASH 0x2d1433434106ad19ull
 
 typedef struct SltAudioMusicClock {
 	uint64_t origin;

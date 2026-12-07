@@ -58,7 +58,7 @@
 		},
 		{
 			"id": "SetSizeFn",
-			"cpp": "self->sizeFn = Slots::FromBits<uint64_t (*)(const void *)>(value)",
+			"cpp": "self->sizeFn = Slots::FromBits<decltype(self->sizeFn)>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "u64" }],
 			"csharp": { "member": "SizeFn", "kind": "setter" }
@@ -72,7 +72,7 @@
 		},
 		{
 			"id": "SetResizeFn",
-			"cpp": "self->resizeFn = Slots::FromBits<void (*)(void *, uint64_t)>(value)",
+			"cpp": "self->resizeFn = Slots::FromBits<decltype(self->resizeFn)>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "u64" }],
 			"csharp": { "member": "ResizeFn", "kind": "setter" }
@@ -86,7 +86,7 @@
 		},
 		{
 			"id": "SetAtFn",
-			"cpp": "self->atFn = Slots::FromBits<void *(*)(void *, uint64_t)>(value)",
+			"cpp": "self->atFn = Slots::FromBits<decltype(self->atFn)>(value)",
 			"returns": "void",
 			"params": [{ "name": "value", "type": "u64" }],
 			"csharp": { "member": "AtFn", "kind": "setter" }

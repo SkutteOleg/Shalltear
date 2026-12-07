@@ -35,15 +35,11 @@ public partial struct AudioSpatialParams {
 	public float distanceAttenuation;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
 public partial struct AudioBlock {
-	[System.Runtime.InteropServices.FieldOffset(0)]
-	public ulong data;
-	[System.Runtime.InteropServices.FieldOffset(8)]
+	public nint data;
 	public uint channels;
-	[System.Runtime.InteropServices.FieldOffset(12)]
 	public uint frames;
-	[System.Runtime.InteropServices.FieldOffset(16)]
 	public uint stride;
 }
 

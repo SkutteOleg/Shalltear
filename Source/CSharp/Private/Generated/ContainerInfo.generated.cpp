@@ -65,7 +65,7 @@ namespace Shalltear::CSharpImpl::Generated {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ContainerInfo* const self = reinterpret_cast<::Shalltear::ContainerInfo*>(static_cast<uintptr_t>(arguments[0]));
 				const uint64_t value = static_cast<uint64_t>(arguments[1]);
-				self->sizeFn = Slots::FromBits<uint64_t (*)(const void *)>(value);
+				self->sizeFn = Slots::FromBits<decltype(self->sizeFn)>(value);
 			});
 		}
 
@@ -80,7 +80,7 @@ namespace Shalltear::CSharpImpl::Generated {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ContainerInfo* const self = reinterpret_cast<::Shalltear::ContainerInfo*>(static_cast<uintptr_t>(arguments[0]));
 				const uint64_t value = static_cast<uint64_t>(arguments[1]);
-				self->resizeFn = Slots::FromBits<void (*)(void *, uint64_t)>(value);
+				self->resizeFn = Slots::FromBits<decltype(self->resizeFn)>(value);
 			});
 		}
 
@@ -95,7 +95,7 @@ namespace Shalltear::CSharpImpl::Generated {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ContainerInfo* const self = reinterpret_cast<::Shalltear::ContainerInfo*>(static_cast<uintptr_t>(arguments[0]));
 				const uint64_t value = static_cast<uint64_t>(arguments[1]);
-				self->atFn = Slots::FromBits<void *(*)(void *, uint64_t)>(value);
+				self->atFn = Slots::FromBits<decltype(self->atFn)>(value);
 			});
 		}
 

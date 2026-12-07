@@ -4414,7 +4414,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x2ef772bc5405ab38;
+	internal const ulong LAYOUT_HASH = 0x409723571172b947;
 
 	internal static SltBindings table;
 
@@ -4503,8 +4503,8 @@ internal static unsafe class Bindings {
 		if (sizeof(Keyframe) != 20) {
 			return "Keyframe size " + sizeof(Keyframe) + " (engine 20)";
 		}
-		if (sizeof(NativeApplicationHandle) != 24) {
-			return "NativeApplicationHandle size " + sizeof(NativeApplicationHandle) + " (engine 24)";
+		if (sizeof(NativeApplicationHandle) != (nint.Size == 8 ? 24 : 12)) {
+			return "NativeApplicationHandle size " + sizeof(NativeApplicationHandle) + " (engine " + (nint.Size == 8 ? 24 : 12) + ")";
 		}
 		if (sizeof(Color32) != 4) {
 			return "Color32 size " + sizeof(Color32) + " (engine 4)";

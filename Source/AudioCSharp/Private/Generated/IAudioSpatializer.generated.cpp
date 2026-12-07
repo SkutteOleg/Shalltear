@@ -27,11 +27,11 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::AudioSpatialParams, occlusion) == 16);
 	static_assert(offsetof(::Shalltear::AudioSpatialParams, distanceAttenuation) == 20);
 
-	static_assert(sizeof(::Shalltear::AudioBlock) == 24 && std::is_trivially_copyable_v<::Shalltear::AudioBlock>);
+	static_assert(sizeof(::Shalltear::AudioBlock) == (sizeof(void*) == 8 ? 24 : 16) && std::is_trivially_copyable_v<::Shalltear::AudioBlock>);
 	static_assert(offsetof(::Shalltear::AudioBlock, data) == 0);
-	static_assert(offsetof(::Shalltear::AudioBlock, channels) == 8);
-	static_assert(offsetof(::Shalltear::AudioBlock, frames) == 12);
-	static_assert(offsetof(::Shalltear::AudioBlock, stride) == 16);
+	static_assert(offsetof(::Shalltear::AudioBlock, channels) == (sizeof(void*) == 8 ? 8 : 4));
+	static_assert(offsetof(::Shalltear::AudioBlock, frames) == (sizeof(void*) == 8 ? 12 : 8));
+	static_assert(offsetof(::Shalltear::AudioBlock, stride) == (sizeof(void*) == 8 ? 16 : 12));
 
 	namespace {
 
