@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the web browser suite in each browser given. Steps: Release suite through web_run.py -> each sample built for its Web
 profile (once) -> each built folder run with --frames -> TouchPlayground's scripted session (a name typed + saved -> a reload
-that reads it) -> 1 report with each count and time
+reading it) -> 1 report with each count and time. A page stopped by the loader for a missing WebGPU adapter is skipped (with its session)
 """
 
 import argparse
@@ -26,6 +26,7 @@ PROFILE = "Web"
 
 RAN = re.compile(r": ran (\d+), passed (\d+), skipped (\d+), failed (\d+)")
 WELCOME = "welcome back, Ada"
+NO_ADAPTER = "page stopped: This browser can't run the game (a WebGPU adapter is missing)."
 
 
 def suite_counts(text):
@@ -82,7 +83,7 @@ def write_report(path, browsers, steps, commit):
 	lines = [f"# Web browser suite: {', '.join(browsers)}", "", f"engine {commit}", "",
 			 "| Step | Result | Counts | Seconds |", "| --- | --- | --- | --- |"]
 	for step in steps:
-		result = "passed" if step["exit"] == 0 else f"FAILED (exit {step['exit']})"
+		result = "skipped" if step.get("skipped") else "passed" if step["exit"] == 0 else f"FAILED (exit {step['exit']})"
 		lines.append(f"| {step['name']} | {result} | {describe(step)} | {step['seconds']:.0f} |")
 	lines += ["", "Logs:"] + [f"- {step['name']}: {step['log']}" for step in steps] + [""]
 	Path(path).write_text("\n".join(lines), encoding="utf-8")
@@ -108,8 +109,13 @@ def run_sample(name, browsers, editor, work, out, args, step):
 		return steps
 	for browser in browsers:
 		print(f"{name} in {browser} ({args.frames} frames)")
-		steps.append(step(f"{name} ({browser})", runner_command(folder, browser, ["--frames", str(args.frames)]), out / f"{name}-{browser}.log",
-						  args.timeout))
+		page = step(f"{name} ({browser})", runner_command(folder, browser, ["--frames", str(args.frames)]), out / f"{name}-{browser}.log",
+					args.timeout)
+		steps.append(page)
+		if NO_ADAPTER in page["output"]:
+			page["skipped"] = True
+			page["detail"] = "the browser has no WebGPU adapter"
+			continue
 		if name != SESSION_SAMPLE:
 			continue
 		print(f"the scripted session in {browser}")
@@ -147,7 +153,7 @@ def run_suite(args, step=run_step):
 			steps += run_sample(name, browsers, editor, work, out, args, step)
 
 	print(write_report(out / "report.md", browsers, steps, engine_commit()))
-	return 0 if all(done["exit"] == 0 for done in steps) else 1
+	return 0 if all(done["exit"] == 0 or done.get("skipped") for done in steps) else 1
 
 
 def main():

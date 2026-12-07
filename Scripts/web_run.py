@@ -4,6 +4,7 @@
 
 import argparse
 import base64
+import collections
 import contextlib
 import fnmatch
 import hashlib
@@ -229,14 +230,14 @@ def page_url(port, page, arguments, reloaded=False):
 	return f"http://127.0.0.1:{port}/{page}?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
 
 
-def launch_command(browser, kind, profile, url, headed, software=False):
+def launch_command(browser, kind, profile, url, headed, software=False, extra=()):
 	if kind == "firefox":
-		return browser + ([] if headed else ["-headless"]) + ["-no-remote", "-profile", str(profile), url]
+		return browser + ([] if headed else ["-headless"]) + ["-no-remote", "-profile", str(profile)] + list(extra) + [url]
 	if kind == "chromium":
 		off = CHROMIUM_FEATURES_OFF + (DESKTOP_FEATURES_OFF if headed and toolchain.HOST_IS_WINDOWS else ())
 		return (browser + ([] if headed else ["--headless=new"]) + [f"--user-data-dir={profile}"] + CHROMIUM_FLAGS +
-				[f"--disable-features={','.join(off)}"] + (SOFTWARE_ADAPTER_FLAGS if software else []) + [url])
-	return browser + [f"--user-data-dir={profile}", url]
+				[f"--disable-features={','.join(off)}"] + (SOFTWARE_ADAPTER_FLAGS if software else []) + list(extra) + [url])
+	return browser + [f"--user-data-dir={profile}"] + list(extra) + [url]
 
 
 def prepare_profile(kind, profile):
@@ -333,6 +334,7 @@ def start_browser(command, headed, desktop):
 SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
+ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once", defaults=(True, None, None))
 SESSION_TAG = b'<script src="/test/session.js"></script>'
 
 
@@ -342,8 +344,9 @@ class Sink:
 		self.events = queue.Queue()
 
 
-def serve(root, sink, port=0, files=None, session=None):
+def serve(root, sink, port=0, files=None, session=None, options=ServerOptions()):
 	root = Path(root).resolve()
+	failed = set()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
 		protocol_version = "HTTP/1.1"
@@ -355,9 +358,10 @@ def serve(root, sink, port=0, files=None, session=None):
 			self.send_header("Content-Length", str(length))
 			self.send_header("Content-Type", kind)
 			self.send_header("Cache-Control", "no-store")
-			self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-			self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-			self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+			if options.isolation:
+				self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+				self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+				self.send_header("Cross-Origin-Resource-Policy", "same-origin")
 
 		def echo(self):
 			query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -471,11 +475,18 @@ def serve(root, sink, port=0, files=None, session=None):
 				self.send_common(0, "text/plain")
 				self.end_headers()
 				return
+			if options.fail_once and name.endswith(options.fail_once) and name not in failed:
+				failed.add(name)
+				self.send_response(503)
+				self.send_common(0, "text/plain")
+				self.end_headers()
+				return
 			data = path.read_bytes()
 			if session and path.suffix.lower() == ".html":
 				data = data.replace(b"</body>", SESSION_TAG + b"</body>", 1)
+			kind = options.wasm_type if options.wasm_type and path.suffix.lower() == ".wasm" else TYPES.get(path.suffix.lower(), "application/octet-stream")
 			self.send_response(200)
-			self.send_common(len(data), TYPES.get(path.suffix.lower(), "application/octet-stream"))
+			self.send_common(len(data), kind)
 			self.end_headers()
 			with contextlib.suppress(ConnectionError):
 				self.wfile.write(data)
@@ -549,7 +560,8 @@ def end_browser(process, profile):
 
 class PageRunner:
 
-	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False, files=None, session=None):
+	def __init__(self, folder, page, browser, kind, profiles, headed=False, poll=POLL_SECONDS, software=False, files=None, session=None,
+				 options=ServerOptions(), browser_args=()):
 		self.folder = Path(folder)
 		self.page = page
 		self.browser = browser
@@ -559,6 +571,8 @@ class PageRunner:
 		self.software = software
 		self.files = files
 		self.session = session
+		self.options = options
+		self.browser_args = tuple(browser_args)
 		self.poll = poll
 		self.counter = itertools.count(1)
 		self.lines = []
@@ -574,7 +588,7 @@ class PageRunner:
 	def __call__(self, arguments, part, log, timeout, echo, keep_profile=None, reloaded=False):
 		sink = Sink()
 		# page storage scoped to its origin, port included
-		server = serve(self.folder, sink, self.port if reloaded else 0, self.files, self.session)
+		server = serve(self.folder, sink, self.port if reloaded else 0, self.files, self.session, self.options)
 		self.port = server.server_address[1]
 		profile = keep_profile or self.new_profile()
 		self.profile = profile
@@ -584,7 +598,7 @@ class PageRunner:
 		started = last_output = time.monotonic()
 		prepare_profile(self.kind, profile)
 		try:
-			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed, self.software), self.headed,
+			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed, self.software, self.browser_args), self.headed,
 									f"ShalltearWeb-{profile.name}")
 		except (OSError, RunError):
 			server.shutdown()
@@ -672,6 +686,10 @@ def main(argv=None):
 						help="give the browser a window (on Windows, on a separate desktop, never on the user's screen)")
 	parser.add_argument("--reload", action="store_true", help="open the page again on the same profile after it ends")
 	parser.add_argument("--session", type=Path, help="steps a page folder's 1st run plays (clicks, text, keys), a JSON list")
+	parser.add_argument("--no-isolation", action="store_true", help="serve without the 2 isolation headers (the loader's worker adds them)")
+	parser.add_argument("--wasm-type", help="content type for .wasm files (application/wasm when not given)")
+	parser.add_argument("--fail-once", help="answer 503 to the 1st request for a path ending with this")
+	parser.add_argument("--browser-arg", action="append", default=[], help="extra switch for the browser (repeat for more)")
 	parser.add_argument("--software-adapter", action="store_true",
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
@@ -697,7 +715,8 @@ def main(argv=None):
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
 	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
-						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None)
+						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None,
+						options=ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once), browser_args=args.browser_arg)
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

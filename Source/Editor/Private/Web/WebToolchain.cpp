@@ -167,11 +167,28 @@ namespace Shalltear::WebToolchain {
 		out.node = str(Child(versions["node"], "version").AsString());
 		out.python = str(Child(versions["python"], "version").AsString());
 		out.dawnTag = str(Child(versions["dawn"], "tag").AsString());
+		out.chrome = static_cast<i32>(Child(versions["floor"], "chrome").AsInt());
+		out.firefox = static_cast<i32>(Child(versions["floor"], "firefox").AsInt());
+		out.safari = static_cast<i32>(Child(versions["floor"], "safari").AsInt());
 		if (out.emscripten.empty() || out.node.empty() || out.dawnTag.empty()) {
 			error = "WebVersions.json is missing a version or Dawn's tag";
 			return false;
 		}
 		return true;
+	}
+
+	str FloorText(const Versions& versions) {
+		if (versions.chrome <= 0 || versions.firefox <= 0 || versions.safari <= 0) {
+			return "a browser with WebGPU and WebAssembly stack switching";
+		}
+		return std::format("Chrome or Edge {}, Firefox {} or Safari {}", versions.chrome, versions.firefox, versions.safari);
+	}
+
+	str FloorText() {
+		Versions versions;
+		str checkout;
+		str error;
+		return FloorText(LoadVersions(versions, checkout, error) ? versions : Versions{});
 	}
 
 	void SetCheckout(const str& checkout) {

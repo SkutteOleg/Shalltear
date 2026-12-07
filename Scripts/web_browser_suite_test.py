@@ -23,14 +23,16 @@ class Finished:
 
 class StandInBrowser:
 
-	def __init__(self, root, welcome=True):
+	def __init__(self, root, welcome=True, no_adapter=()):
 		self.root = Path(root)
 		self.welcome = welcome
+		self.no_adapter = no_adapter
 		self.commands = []
 
 	def __call__(self, name, command, log_path, timeout, **kwargs):
 		self.commands.append((name, command))
 		output = ""
+		code = 0
 		if name.startswith("Release suite"):
 			output = SUITE_OUTPUT
 		elif " build (" in name:
@@ -39,8 +41,11 @@ class StandInBrowser:
 			(project / "Builds" / "Web" / "index.html").write_text("<html><body></body></html>", encoding="utf-8")
 		elif name.startswith("session"):
 			output = "[TouchPlayground] welcome back, Ada\n" if self.welcome else "index.html: exit code 0, then exit code 0\n"
+		elif any(name.endswith(f"({browser})") for browser in self.no_adapter):
+			output = f"[web_run] {web_browser_suite.NO_ADAPTER} Use Chrome or Edge 137 (or newer).\nindex.html: no exit code in 3 s\n"
+			code = 1
 		Path(log_path).write_text(output, encoding="utf-8")
-		return {"name": name, "exit": 0, "seconds": 1.0, "log": str(log_path), "output": output}
+		return {"name": name, "exit": code, "seconds": 1.0, "log": str(log_path), "output": output}
 
 
 class BrowserSuiteTest(unittest.TestCase):
@@ -89,6 +94,15 @@ class BrowserSuiteTest(unittest.TestCase):
 		self.assertEqual(web_browser_suite.run_suite(self.arguments("cft"), step=browser), 1)
 		report = (self.root / "out" / "report.md").read_text(encoding="utf-8")
 		self.assertIn("| session (cft) | FAILED (exit 1) | the reload didn't read the saved name |", report)
+
+	def test_page_without_an_adapter_is_skipped(self):
+		browser = StandInBrowser(self.root, no_adapter=("firefox",))
+		self.assertEqual(web_browser_suite.run_suite(self.arguments(), step=browser), 0)
+		self.assertNotIn("session (firefox)", [name for name, _ in browser.commands])
+		report = (self.root / "out" / "report.md").read_text(encoding="utf-8")
+		self.assertIn("| TouchPlayground (firefox) | skipped | the browser has no WebGPU adapter |", report)
+		self.assertIn("| CoinCollector (firefox) | skipped | the browser has no WebGPU adapter |", report)
+		self.assertIn("| session (cft) | passed | the reload read the saved name |", report)
 
 	def test_missing_tree_is_reported(self):
 		shutil.rmtree(self.tree)

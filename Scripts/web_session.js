@@ -23,6 +23,9 @@
 				}));
 			}
 		}
+		if (step.press) {
+			document.querySelector(step.press)?.click();
+		}
 		if (step.type !== undefined) {
 			const target = field();
 			if (target) {

@@ -1,0 +1,46 @@
+#pragma once
+
+#include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Math/Vector.h"
+#include "Shalltear/Core/Types.h"
+
+#include "Shalltear/Editor/EditorAPI.h"
+
+#include <span>
+#include <string_view>
+
+namespace Shalltear::WebPage {
+
+	inline constexpr std::string_view TemplateFolder = "engine://Templates/Web";
+	inline constexpr std::string_view LoaderScript = "ShalltearLoader.js";
+	inline constexpr std::string_view IsolationScript = "isolation.js";
+	inline constexpr std::string_view BuildsFolder = "Build";
+
+	struct PageValues {
+		str title;
+		str buildFolder;
+		str moduleName;
+		str families;
+		str floor;
+		bool isolationWorker = true;
+		bool icons = false;
+		Vec2I fixedAspect;
+	};
+
+	SHALLTEAR_EDITOR_API bool CheckTemplate(std::string_view page, std::string_view name, str& outError);
+
+	SHALLTEAR_EDITOR_API bool Fill(std::string_view page, const PageValues& values, str& out, str& outError);
+
+	SHALLTEAR_EDITOR_API str HeadersFile();
+
+	SHALLTEAR_EDITOR_API str Manifest(std::string_view title, bool icons);
+
+	SHALLTEAR_EDITOR_API bool HashFolder(const str& folder, str& outId, str& outError);
+
+	SHALLTEAR_EDITOR_API bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError);
+
+	SHALLTEAR_EDITOR_API str WithoutIncludeComments(std::string_view script);
+
+	SHALLTEAR_EDITOR_API void CheckArtifact(const str& output, const PageValues& values, std::span<const str> machinePaths, Vector<str>& outProblems);
+
+} // namespace Shalltear::WebPage

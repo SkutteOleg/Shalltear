@@ -1,13 +1,19 @@
 #include "Targets/WebTarget.h"
 
+#include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Reflection/TypeInfo.h"
+#include "Shalltear/Core/Settings.h"
+#include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/ChildProcess.h"
 
 #include "Platform/EditorPlatform.h"
+#include "Web/WebPage.h"
 #include "Web/WebSteps.h"
 #include "Web/WebToolchain.h"
 
 #include <charconv>
+#include <filesystem>
 #include <format>
 
 namespace Shalltear {
@@ -77,10 +83,26 @@ namespace Shalltear {
 		out.push_back(Desc("browser", BuildSettingType::Path, "Browser For Build And Run", "program Build And Run opens (empty = system default)"));
 	}
 
-	void WebTarget::Validate(const str&, const ResolvedProfile& profile, Vector<BuildIssue>& out) const {
+	void WebTarget::Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const {
 		i32 memory = 0;
 		if (!ReadMemory(profile, memory)) {
 			AddIssue(out, profile.name, std::format("Maximum Memory should be {}-{} MiB.", MIN_MEMORY_LIMIT, MAX_MEMORY_LIMIT), "maximumMemory");
+		}
+		if (const str setting = Setting(profile, "pageTemplate", ""); !setting.empty()) {
+			str templateName;
+			const str page = ReadPageTemplate(projectPath, setting, templateName);
+			str templateError;
+			if (page.empty()) {
+				AddIssue(out, profile.name, std::format("page template '{}' wasn't found.", templateName), "pageTemplate");
+			} else if (!WebPage::CheckTemplate(page, templateName, templateError)) {
+				AddIssue(out, profile.name, templateError, "pageTemplate");
+			}
+		}
+		if (Setting(profile, "canvasSize", "FillThePage") == "Fixed") {
+			const Vec2I resolution = PlayerResolution();
+			if (resolution.x <= 0 || resolution.y <= 0) {
+				AddIssue(out, profile.name, "Canvas Size Fixed needs the Player settings' Default Screen Width and Height above 0.", "canvasSize");
+			}
 		}
 		const WebToolchain::Discovery tools = WebToolchain::DiscoverInCheckout();
 		if (!tools.IsComplete()) {
@@ -128,6 +150,38 @@ namespace Shalltear {
 
 	void WebTarget::RegisterSteps() {
 		WebSteps::Register();
+	}
+
+	Vec2I WebTarget::PlayerResolution() {
+		Vector<SettingsCategoryInfo> categories{GetMemoryResource(MemTag::Editor)};
+		Settings::GetCategories(categories);
+		for (const SettingsCategoryInfo& category : categories) {
+			if (category.path != "Player" || !category.live || !category.type) {
+				continue;
+			}
+			Vec2I resolution;
+			for (u32 index = 0; index < category.type->fieldCount; ++index) {
+				const FieldInfo& field = category.type->fields[index];
+				if (field.addrFn && field.name == StringHash("defaultScreenWidth")) {
+					resolution.x = *static_cast<const i32*>(field.addrFn(category.live));
+				} else if (field.addrFn && field.name == StringHash("defaultScreenHeight")) {
+					resolution.y = *static_cast<const i32*>(field.addrFn(category.live));
+				}
+			}
+			return resolution;
+		}
+		return {};
+	}
+
+	str WebTarget::ReadPageTemplate(const str& projectRoot, const str& setting, str& outName) {
+		if (setting.empty()) {
+			outName = "Default";
+			return FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/index.html"), MemTag::Editor);
+		}
+		outName = setting;
+		const std::filesystem::path path(setting);
+		const std::filesystem::path full = path.is_absolute() ? path : std::filesystem::path(projectRoot) / path;
+		return FileSystem::Exists(Path(full.generic_string())) ? FileSystem::ReadTextFile(Path(full.generic_string()), MemTag::Editor) : str();
 	}
 
 } // namespace Shalltear

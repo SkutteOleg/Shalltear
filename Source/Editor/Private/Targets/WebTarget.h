@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/EditorAPI.h"
 
@@ -26,6 +27,9 @@ namespace Shalltear {
 		str GetLaunchCommand(const BuildContext& context) const override;
 
 		static void RegisterSteps();
+
+		static Vec2I PlayerResolution();
+		static str ReadPageTemplate(const str& projectRoot, const str& setting, str& outName);
 	};
 
 } // namespace Shalltear

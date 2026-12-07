@@ -17,6 +17,9 @@ namespace Shalltear::WebToolchain {
 		str node;
 		str python;
 		str dawnTag;
+		i32 chrome = 0;
+		i32 firefox = 0;
+		i32 safari = 0;
 	};
 
 	enum class Tool : u8 {
@@ -57,6 +60,10 @@ namespace Shalltear::WebToolchain {
 	SHALLTEAR_EDITOR_API str FindCheckout();
 
 	SHALLTEAR_EDITOR_API bool LoadVersions(Versions& out, str& outCheckout, str& error);
+
+	SHALLTEAR_EDITOR_API str FloorText(const Versions& versions);
+
+	SHALLTEAR_EDITOR_API str FloorText();
 
 	// empty unless fetched at versions' tag
 	SHALLTEAR_EDITOR_API str FindTint(const Versions& versions, const str& checkout);

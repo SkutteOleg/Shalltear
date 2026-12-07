@@ -1,0 +1,204 @@
+#include "TestsPCH.h"
+
+#include "Web/WebPage.h"
+
+#include <atomic>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+using namespace Shalltear;
+
+namespace {
+
+	namespace fs = std::filesystem;
+
+	constexpr std::string_view Template =
+		"<title>{{SHALLTEAR_TITLE}}</title>\n{{SHALLTEAR_HEAD}}\n<div><canvas id=\"canvas\"></canvas></div>\n<div id=\"shalltear-progress\"></div>\n"
+		"<div id=\"shalltear-error\"></div>\n<div id=\"shalltear-not-supported\"></div>\n<div id=\"shalltear-ended\"></div>\n{{SHALLTEAR_BOOT}}\n";
+
+	class WebPageTest : public ::testing::Test {
+	protected:
+		fs::path _root;
+
+		void SetUp() override {
+			static std::atomic<u64> counter{0};
+			_root = fs::temp_directory_path() / ("shalltear_webpage_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" +
+												 std::to_string(counter.fetch_add(1)));
+			fs::create_directories(_root);
+		}
+
+		void TearDown() override {
+			std::error_code ec;
+			fs::remove_all(_root, ec);
+		}
+
+		void Write(const fs::path& path, std::string_view bytes) const {
+			fs::create_directories(path.parent_path());
+			std::ofstream(path, std::ios::binary) << bytes;
+		}
+
+		void StageBuild(const fs::path& folder, std::string_view module) const {
+			Write(folder / "Game.js", "var ShalltearModule;");
+			Write(folder / "Game.wasm", module);
+			Write(folder / "ShalltearLoader.js", "loader");
+			Write(folder / "Content.Desktop.slpak", "desktop");
+			Write(folder / "Content.Mobile.slpak", "mobile");
+		}
+
+		static WebPage::PageValues Values(std::string_view id) {
+			WebPage::PageValues values;
+			values.title = "Game";
+			values.buildFolder = "Build/" + str(id);
+			values.moduleName = "Game";
+			values.families = "Desktop Mobile";
+			return values;
+		}
+	};
+
+} // anonymous namespace
+
+TEST_F(WebPageTest, MarksAreFilled) {
+	WebPage::PageValues values = Values("0123456789abcdef");
+	values.title = "Coins & <Gems>";
+	values.moduleName = "Coin Game";
+	values.floor = "Chrome or Edge 137, Firefox 153 or Safari 27";
+	values.icons = true;
+	str page;
+	str error;
+	ASSERT_TRUE(WebPage::Fill(Template, values, page, error)) << error;
+	EXPECT_NE(page.find("<title>Coins &amp; &lt;Gems&gt;</title>"), str::npos) << page;
+	EXPECT_NE(page.find("<link rel=\"manifest\" href=\"manifest.webmanifest\">"), str::npos) << page;
+	EXPECT_NE(page.find("<script src=\"Build/0123456789abcdef/ShalltearLoader.js\" data-module=\"Coin%20Game\" data-families=\"Desktop Mobile\" "
+						"data-isolation=\"1\" data-floor=\"Chrome or Edge 137, Firefox 153 or Safari 27\"></script>"),
+			  str::npos)
+		<< page;
+	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
+
+	values.isolationWorker = false;
+	values.icons = false;
+	values.fixedAspect = {16, 9};
+	ASSERT_TRUE(WebPage::Fill(Template, values, page, error)) << error;
+	EXPECT_NE(page.find("data-isolation=\"0\""), str::npos) << page;
+	EXPECT_NE(page.find("aspect-ratio: 16 / 9"), str::npos) << page;
+	EXPECT_EQ(page.find("manifest.webmanifest"), str::npos) << page;
+
+	EXPECT_FALSE(WebPage::Fill("<title>{{SHALLTEAR_TITLE}}</title>{{SHALLTEAR_HEAD}}", values, page, error));
+	EXPECT_EQ(error, "the page template has no {{SHALLTEAR_BOOT}} mark");
+}
+
+TEST_F(WebPageTest, TemplateWithoutCanvasFailsByName) {
+	str error;
+	EXPECT_TRUE(WebPage::CheckTemplate(Template, "Default", error)) << error;
+	str page(Template);
+	page.replace(page.find("id=\"canvas\""), 11, "id=\"view\"");
+	EXPECT_FALSE(WebPage::CheckTemplate(page, "Assets/Page.html", error));
+	EXPECT_EQ(error, "page template 'Assets/Page.html' has no element with id 'canvas'.");
+	page = str(Template);
+	page.replace(page.find("{{SHALLTEAR_BOOT}}"), 18, "");
+	EXPECT_FALSE(WebPage::CheckTemplate(page, "Assets/Page.html", error));
+	EXPECT_EQ(error, "page template 'Assets/Page.html' has no {{SHALLTEAR_BOOT}}.");
+}
+
+TEST_F(WebPageTest, BuildFolderNameIsItsFilesHash) {
+	StageBuild(_root / "a", "module");
+	StageBuild(_root / "b", "module");
+	StageBuild(_root / "c", "modulE");
+	str a;
+	str b;
+	str c;
+	str error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "a").generic_string(), a, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "c").generic_string(), c, error)) << error;
+	EXPECT_EQ(a.size(), 16u);
+	EXPECT_EQ(a, b);
+	EXPECT_NE(a, c);
+	fs::rename(_root / "b" / "Content.Mobile.slpak", _root / "b" / "Content.Mobilf.slpak");
+	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, error)) << error;
+	EXPECT_NE(a, b);
+}
+
+TEST_F(WebPageTest, OlderBuildIsKept) {
+	const fs::path builds = _root / "Build";
+	str first;
+	str second;
+	u32 older = 0;
+	str error;
+	StageBuild(builds / ".staging", "first");
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), first, older, error)) << error;
+	EXPECT_EQ(older, 0u);
+	StageBuild(builds / ".staging", "second");
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), second, older, error)) << error;
+	EXPECT_NE(first, second);
+	EXPECT_EQ(older, 1u);
+	EXPECT_TRUE(fs::is_regular_file(builds / first / "Game.wasm"));
+	EXPECT_TRUE(fs::is_regular_file(builds / second / "Game.wasm"));
+	EXPECT_FALSE(fs::exists(builds / ".staging"));
+
+	StageBuild(builds / ".staging", "second");
+	str again;
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), again, older, error)) << error;
+	EXPECT_EQ(again, second);
+	EXPECT_EQ(older, 1u);
+	EXPECT_FALSE(fs::exists(builds / ".staging"));
+}
+
+TEST_F(WebPageTest, HeadersFileListsBothHeaders) {
+	const str headers = WebPage::HeadersFile();
+	EXPECT_NE(headers.find("/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n"), str::npos) << headers;
+	EXPECT_NE(headers.find("/Build/*\n  Cache-Control: public, max-age=31536000, immutable\n"), str::npos) << headers;
+	const str manifest = WebPage::Manifest("Coins \"Two\"", true);
+	EXPECT_NE(manifest.find("\"name\": \"Coins \\\"Two\\\"\""), str::npos) << manifest;
+	EXPECT_NE(manifest.find("icon-512.png"), str::npos) << manifest;
+	EXPECT_EQ(WebPage::Manifest("Coins", false).find("icons"), str::npos);
+}
+
+TEST_F(WebPageTest, IncludeCommentsAreDropped) {
+	const str script = "var Module;\r\n// include: C:/Engine/Source/Page.js\r\nshow();\n// end include: C:/Engine/Source/Page.js\nrun();\n// include: x";
+	EXPECT_EQ(WebPage::WithoutIncludeComments(script), "var Module;\r\nshow();\nrun();\n");
+}
+
+TEST_F(WebPageTest, NoToolPathInTheOutput) {
+	const str id = "0123456789abcdef";
+	const fs::path build = _root / "out" / "Build" / id;
+	StageBuild(build, str("\0asm\1\0\0\0", 8));
+	const str machine = (_root / "project").generic_string();
+	const str paths[] = {machine};
+	Vector<str> problems{GetMemoryResource(MemTag::Editor)};
+	WebPage::CheckArtifact((_root / "out").generic_string(), Values(id), paths, problems);
+	EXPECT_TRUE(problems.empty()) << (problems.empty() ? str() : problems[0]);
+
+	const auto leb = [](size_t value) {
+		str out;
+		do {
+			const u8 low = static_cast<u8>(value & 0x7F);
+			value >>= 7;
+			out += static_cast<char>(value != 0 ? low | 0x80 : low);
+		} while (value != 0);
+		return out;
+	};
+	str debugSection("\0asm\1\0\0\0", 8);
+	const str name = ".debug_line";
+	const str payload = leb(name.size()) + name + machine;
+	debugSection += str(1, '\0') + leb(payload.size()) + payload;
+	Write(build / "Game.wasm", debugSection);
+	WebPage::CheckArtifact((_root / "out").generic_string(), Values(id), paths, problems);
+	EXPECT_TRUE(problems.empty()) << (problems.empty() ? str() : problems[0]);
+
+	Write(build / "Game.js", "var ShalltearModule; // " + machine + "/Source/Game.cpp");
+	Write(_root / "out" / "emcc.py", "tool");
+	Write(build / "Game.debug.wasm", "dwarf");
+	fs::remove(build / "Content.Mobile.slpak");
+	WebPage::CheckArtifact((_root / "out").generic_string(), Values(id), paths, problems);
+	ASSERT_EQ(problems.size(), 4u);
+	str joined;
+	for (const str& problem : problems) {
+		joined += problem + "\n";
+	}
+	EXPECT_NE(joined.find("'Build/" + id + "/Game.js' has a path of the build machine (" + machine + ")"), str::npos) << joined;
+	EXPECT_NE(joined.find("'emcc.py' is a tool's file"), str::npos) << joined;
+	EXPECT_NE(joined.find("'Build/" + id + "/Game.debug.wasm' is a debug file"), str::npos) << joined;
+	EXPECT_NE(joined.find("'Build/" + id + "/Content.Mobile.slpak' is missing (loaded by the page)"), str::npos) << joined;
+}

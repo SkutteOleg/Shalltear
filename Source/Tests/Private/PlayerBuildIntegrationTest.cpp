@@ -767,6 +767,38 @@ void PotionDrinker::OnEnable() {
 		std::filesystem::path _engineAssets;
 	};
 
+	class WebLoaderTest : public PlayerBuildIntegrationTest {
+	protected:
+		str RunPage(const std::filesystem::path& folder, std::string_view options, int& exitCode) const {
+			const str checkout = WebToolchain::FindCheckout();
+			const str command = std::format("\"{}\" \"{}/Scripts/web_run.py\" \"{}\" --browser cft --timeout 120 --log \"{}/web-loader.log\" {}",
+											WebToolchain::FindPython(WebToolchain::DiscoverInCheckout()), checkout, folder.generic_string(), Root(), options);
+			return RunCommand(command, exitCode);
+		}
+
+		static str BrowserSkip() {
+			bool browser = false;
+			std::error_code ec;
+			const std::filesystem::path chrome = std::filesystem::path(WebToolchain::FindCheckout()) / "External" / "Prebuilt" / "web" / "chrome";
+			for (std::filesystem::directory_iterator it(chrome, ec), end; !ec && it != end; it.increment(ec)) {
+				browser = browser || std::filesystem::is_regular_file(it->path() / ".fetched", ec);
+			}
+			if (!browser) {
+				return "no Chrome for Testing (python Scripts/fetch_prebuilt.py --web-test)";
+			}
+			return std::string_view(SLT_TEST_HOST_TARGET) == "Linux" ? str("Linux Chrome for Testing presents no WebGPU canvas from SwiftShader") : str();
+		}
+
+		std::filesystem::path CopyFolder(const std::filesystem::path& from, std::string_view name) const {
+			const std::filesystem::path to = std::filesystem::path(Root()) / str(name);
+			std::error_code ec;
+			std::filesystem::remove_all(to, ec);
+			std::filesystem::copy(from, to, std::filesystem::copy_options::recursive, ec);
+			EXPECT_FALSE(ec) << ec.message();
+			return to;
+		}
+	};
+
 } // anonymous namespace
 
 TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
@@ -2462,21 +2494,30 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	}
 	ASSERT_EQ(build.exitCode, 0) << build.log;
 	EXPECT_EQ(build.rebuildExitCode, 0) << build.rebuildLog;
-	for (const char* name : {"index.html", "ShalltearStart.js", "PagedProbe.js", "PagedProbe.wasm", "Data/Content.Desktop.slpak", "Data/Content.Mobile.slpak",
-							 "THIRD-PARTY-NOTICES.txt"}) {
+	for (const char* name : {"index.html", "isolation.js", "_headers", "manifest.webmanifest"}) {
 		EXPECT_TRUE(std::filesystem::is_regular_file(build.folder / name)) << name;
 	}
-	EXPECT_FALSE(std::filesystem::exists(build.folder / "Data" / "Content.slpak"));
-	EXPECT_EQ(ReadAllBytes(build.folder / "PagedProbe.wasm").substr(0, 4), str("\0asm", 4));
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "Data"));
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "ShalltearStart.js"));
+	const str page = ReadAllBytes(build.folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str id = page.substr(at + 19, 16);
+	const std::filesystem::path folder = build.folder / "Build" / id;
+	for (const char* name : {"ShalltearLoader.js", "PagedProbe.js", "PagedProbe.wasm", "Content.Desktop.slpak", "Content.Mobile.slpak", "THIRD-PARTY-NOTICES.txt"}) {
+		EXPECT_TRUE(std::filesystem::is_regular_file(folder / name)) << name;
+	}
+	EXPECT_EQ(ReadAllBytes(folder / "PagedProbe.wasm").substr(0, 4), str("\0asm", 4));
 	std::error_code ec;
 	for (std::filesystem::recursive_directory_iterator it(build.folder, ec), end; !ec && it != end; it.increment(ec)) {
 		EXPECT_NE(it->path().extension(), ".dll") << it->path().generic_string();
 	}
-	const str page = ReadAllBytes(build.folder / "index.html");
 	EXPECT_NE(page.find("<title>PagedProbe</title>"), str::npos) << page;
-	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"PagedProbe.js\" data-families=\"Desktop Mobile\"></script>"), str::npos)
+	EXPECT_NE(page.find("<script src=\"Build/" + id + "/ShalltearLoader.js\" data-module=\"PagedProbe\" data-families=\"Desktop Mobile\" data-isolation=\"1\""),
+			  str::npos)
 		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
+	EXPECT_NE(build.rebuildLog.find("older build(s) kept in Build"), str::npos) << build.rebuildLog;
 }
 
 TEST_F(PlayerBuildIntegrationTest, WebPlayerRunsInABrowser) {
@@ -2505,4 +2546,80 @@ TEST_F(PlayerBuildIntegrationTest, WebPlayerRunsInABrowser) {
 	EXPECT_EQ(exitCode, 0) << output;
 	EXPECT_NE(output.find("player exited after"), str::npos) << output;
 	EXPECT_FALSE(std::filesystem::exists(build.folder / "Testing"));
+}
+
+TEST_F(WebLoaderTest, PlainServerIsolatesAfterOneReload) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--no-isolation \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, WorkerOffShowsTheIsolationMessage) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "worker-off");
+	str page = ReadAllBytes(folder / "index.html");
+	const size_t at = page.find("data-isolation=\"1\"");
+	ASSERT_NE(at, str::npos) << page;
+	page.replace(at, 18, "data-isolation=\"0\"");
+	std::ofstream(folder / "index.html", std::ios::binary) << page;
+	int exitCode = 0;
+	const str output = RunPage(folder, "--no-isolation", exitCode);
+	EXPECT_NE(exitCode, 0) << output;
+	EXPECT_NE(output.find("This page isn't cross-origin isolated. The server must send the Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers."),
+			  str::npos)
+		<< output;
+}
+
+TEST_F(WebLoaderTest, WrongContentTypeStillStarts) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--wasm-type application/octet-stream \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, FailedDownloadOffersRetry) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "retry.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"after\": 3000, \"press\": \"#shalltear-error [data-shalltear-retry]\" }]\n";
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--fail-once .slpak --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_NE(output.find("The download failed (503)."), str::npos) << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, MissingAdapterShowsTheFloorMessage) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = 0;
+	const str output = RunPage(build.folder, "--browser-arg=--disable-gpu", exitCode);
+	EXPECT_NE(exitCode, 0) << output;
+	EXPECT_NE(output.find("This browser can't run the game (a WebGPU adapter is missing). Use Chrome or Edge "), str::npos) << output;
 }

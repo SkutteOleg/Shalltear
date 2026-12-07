@@ -1,15 +1,27 @@
 #include "Web/WebSteps.h"
 
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/ImageEncoding.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
+#include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Reflection/TypeInfo.h"
+#include "Shalltear/Core/Settings.h"
+#include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Editor/BuildPipeline.h"
+#include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/ProjectOps.h"
 
+#include "BuildIcon.h"
 #include "CookFamilies.h"
 #include "Targets/WebTarget.h"
+#include "Web/WebPage.h"
+#include "Web/WebToolchain.h"
 
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <system_error>
+#include <utility>
 
 namespace Shalltear::WebSteps {
 
@@ -17,91 +29,176 @@ namespace Shalltear::WebSteps {
 
 		namespace fs = std::filesystem;
 
-		constexpr std::string_view TitleMark = "{{SHALLTEAR_TITLE}}";
-		constexpr std::string_view HeadMark = "{{SHALLTEAR_HEAD}}";
-		constexpr std::string_view BootMark = "{{SHALLTEAR_BOOT}}";
+		constexpr std::string_view NoticesFile = "THIRD-PARTY-NOTICES.txt";
 
-		str EscapeText(std::string_view text) {
-			str out;
-			for (char c : text) {
-				switch (c) {
-				case '&':
-					out += "&amp;";
-					break;
-				case '<':
-					out += "&lt;";
-					break;
-				case '>':
-					out += "&gt;";
-					break;
-				case '"':
-					out += "&quot;";
-					break;
-				default:
-					out += c;
-					break;
+		str Setting(const BuildContext& context, std::string_view key, std::string_view fallback) {
+			const ResolvedSetting* setting = context.profile ? context.profile->Find(key) : nullptr;
+			return setting && !setting->value.empty() ? setting->value : str(fallback);
+		}
+
+		bool Move(const fs::path& from, const fs::path& to, str& error) {
+			std::error_code ec;
+			fs::create_directories(to.parent_path(), ec);
+			fs::remove(to, ec);
+			fs::rename(from, to, ec);
+			if (ec) {
+				error = std::format("couldn't move '{}' to '{}': {}", from.generic_string(), to.generic_string(), ec.message());
+				return false;
+			}
+			return true;
+		}
+
+		bool WriteBytes(const fs::path& path, std::span<const u8> bytes) {
+			Buffer buffer(bytes.size(), MemTag::Editor);
+			if (!bytes.empty()) {
+				std::memcpy(buffer.data, bytes.data(), bytes.size());
+			}
+			return FileSystem::WriteFile(Path(path.generic_string()), buffer);
+		}
+
+		bool WriteIcons(BuildContext& context, const fs::path& output) {
+			if (!BuildIcon::HasIcon(context)) {
+				return false;
+			}
+			TextureAsset source;
+			if (!BuildIcon::LoadSource(context, 512, source)) {
+				return false;
+			}
+			for (const auto& [name, size] : {std::pair{"icon-192.png", 192u}, std::pair{"icon-512.png", 512u}, std::pair{"favicon.png", 32u}}) {
+				Vector<u8> rgba{GetMemoryResource(MemTag::Editor)};
+				BuildIcon::Fit(source, size, size, rgba);
+				Vector<u8> png{GetMemoryResource(MemTag::Editor)};
+				const Vec2I extent(static_cast<i32>(size), static_cast<i32>(size));
+				if (!ImageEncoding::EncodePNG(rgba, extent, png) || !WriteBytes(output / name, png)) {
+					context.AddIssue(BuildIssueSeverity::Warning, "icon", std::format("couldn't write the page's '{}'", name));
+					return false;
 				}
 			}
-			return out;
+			return true;
 		}
 
-		str EncodePath(std::string_view text) {
-			str out;
-			for (char c : text) {
-				const unsigned char byte = static_cast<unsigned char>(c);
-				const bool plain = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') || byte == '-' ||
-								   byte == '.' || byte == '_' || byte == '~';
-				out += plain ? str(1, c) : std::format("%{:02X}", byte);
+		Vec2I FixedAspect(const BuildContext& context) {
+			if (Setting(context, "canvasSize", "FillThePage") != "Fixed") {
+				return {};
 			}
-			return out;
-		}
-
-		bool Replace(str& page, std::string_view mark, std::string_view value) {
-			bool found = false;
-			for (size_t at = page.find(mark); at != str::npos; at = page.find(mark, at + value.size())) {
-				page.replace(at, mark.size(), value);
-				found = true;
-			}
-			return found;
+			return WebTarget::PlayerResolution();
 		}
 
 		BuildStepStatus StageStep(BuildContext& context) {
+			const fs::path output(context.stagingDir);
 			std::error_code ec;
 			for (std::string_view suffix : {std::string_view(".js"), std::string_view(".wasm")}) {
-				if (!fs::is_regular_file(fs::path(context.stagingDir + "/" + context.executableName + str(suffix)), ec)) {
+				if (!fs::is_regular_file(output / (context.executableName + str(suffix)), ec)) {
 					context.AddIssue(BuildIssueSeverity::Error, "",
 									 std::format("the compile wrote no '{}{}' into '{}'", context.executableName, suffix, context.stagingDir));
 					return BuildStepStatus::Failed;
 				}
 			}
-			const str page = FileSystem::ReadTextFile(Path(str(TemplateFolder) + "/index.html"), MemTag::Editor);
-			const str start = FileSystem::ReadTextFile(Path(str(TemplateFolder) + "/" + str(StartScript)), MemTag::Editor);
-			if (page.empty() || start.empty()) {
-				context.AddIssue(BuildIssueSeverity::Error, "", str(TemplateFolder) + " wasn't found (is engine:// mounted?)");
+			str templateName;
+			const str page = WebTarget::ReadPageTemplate(context.projectRoot, Setting(context, "pageTemplate", ""), templateName);
+			const str loader = FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/" + str(WebPage::LoaderScript)), MemTag::Editor);
+			const str worker = FileSystem::ReadTextFile(Path(str(WebPage::TemplateFolder) + "/" + str(WebPage::IsolationScript)), MemTag::Editor);
+			if (page.empty() || loader.empty() || worker.empty()) {
+				context.AddIssue(BuildIssueSeverity::Error, "pageTemplate",
+								 page.empty() ? std::format("page template '{}' couldn't be read", templateName)
+											  : str(WebPage::TemplateFolder) + " wasn't found (is engine:// mounted?)");
 				return BuildStepStatus::Failed;
 			}
-			str productName;
-			u64 created = 0;
-			ProjectOps::ReadProjectFile(context.projectRoot, productName, created);
+			str error;
+			if (!WebPage::CheckTemplate(page, templateName, error)) {
+				context.AddIssue(BuildIssueSeverity::Error, "pageTemplate", error);
+				return BuildStepStatus::Failed;
+			}
+
+			const fs::path builds = output / WebPage::BuildsFolder;
+			const fs::path staging = builds / ".staging";
+			fs::remove_all(staging, ec);
+			fs::create_directories(staging, ec);
 			str families;
-			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
-				const std::string_view name = CookFamilies::NameOf(family);
-				if (fs::is_regular_file(fs::path(context.stagingDir + "/Data/" + CookFamilies::PackageName(family, 2)), ec)) {
-					families += (families.empty() ? "" : " ") + str(name);
+			for (const str& name : {context.executableName + ".js", context.executableName + ".wasm", str(NoticesFile)}) {
+				if (fs::is_regular_file(output / name, ec) && !Move(output / name, staging / name, error)) {
+					context.AddIssue(BuildIssueSeverity::Error, "", error);
+					return BuildStepStatus::Failed;
 				}
 			}
-			str filled;
-			str error;
-			if (!FillPage(page, productName.empty() ? context.executableName : productName, context.executableName, families, filled, error)) {
+			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
+				for (size_t count : {size_t(1), size_t(2)}) {
+					const str name = CookFamilies::PackageName(family, count);
+					if (!fs::is_regular_file(output / "Data" / name, ec)) {
+						continue;
+					}
+					if (!Move(output / "Data" / name, staging / name, error)) {
+						context.AddIssue(BuildIssueSeverity::Error, "", error);
+						return BuildStepStatus::Failed;
+					}
+					if (count == 2) {
+						families += (families.empty() ? "" : " ") + str(CookFamilies::NameOf(family));
+					}
+				}
+			}
+			fs::remove(output / "Data", ec);
+			fs::remove(output / "ShalltearStart.js", ec);
+			const fs::path script = staging / (context.executableName + ".js");
+			const str scriptText = FileSystem::ReadTextFile(Path(script.generic_string()), MemTag::Editor);
+			if (!FileSystem::WriteTextFile(Path(script.generic_string()), WebPage::WithoutIncludeComments(scriptText))) {
+				context.AddIssue(BuildIssueSeverity::Error, "", "couldn't write '" + script.generic_string() + "'");
+				return BuildStepStatus::Failed;
+			}
+			if (!FileSystem::WriteTextFile(Path((staging / WebPage::LoaderScript).generic_string()), loader)) {
+				context.AddIssue(BuildIssueSeverity::Error, "", "couldn't write the loader into '" + staging.generic_string() + "'");
+				return BuildStepStatus::Failed;
+			}
+
+			str id;
+			u32 older = 0;
+			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, older, error)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
-			if (!FileSystem::WriteTextFile(Path(context.stagingDir + "/index.html"), filled) ||
-				!FileSystem::WriteTextFile(Path(context.stagingDir + "/" + str(StartScript)), start)) {
+
+			str productName;
+			u64 created = 0;
+			ProjectOps::ReadProjectFile(context.projectRoot, productName, created);
+			WebPage::PageValues values;
+			values.title = productName.empty() ? context.executableName : productName;
+			values.buildFolder = str(WebPage::BuildsFolder) + "/" + id;
+			values.moduleName = context.executableName;
+			values.families = families;
+			values.floor = WebToolchain::FloorText();
+			values.isolationWorker = Setting(context, "isolationServiceWorker", "true") == "true";
+			values.icons = WriteIcons(context, output);
+			values.fixedAspect = FixedAspect(context);
+			str filled;
+			if (!WebPage::Fill(page, values, filled, error)) {
+				context.AddIssue(BuildIssueSeverity::Error, "pageTemplate", error);
+				return BuildStepStatus::Failed;
+			}
+			fs::remove(output / WebPage::IsolationScript, ec);
+			const bool written = FileSystem::WriteTextFile(Path((output / "index.html").generic_string()), filled) &&
+								 (!values.isolationWorker || FileSystem::WriteTextFile(Path((output / WebPage::IsolationScript).generic_string()), worker)) &&
+								 FileSystem::WriteTextFile(Path((output / "_headers").generic_string()), WebPage::HeadersFile()) &&
+								 FileSystem::WriteTextFile(Path((output / "manifest.webmanifest").generic_string()), WebPage::Manifest(values.title, values.icons));
+			if (!written) {
 				context.AddIssue(BuildIssueSeverity::Error, "", "couldn't write the page into '" + context.stagingDir + "'");
 				return BuildStepStatus::Failed;
 			}
-			context.Log(std::format("page: index.html -> {}.js", context.executableName));
+
+			Vector<str> machinePaths{GetMemoryResource(MemTag::Editor)};
+			for (const str& path : {context.projectRoot, context.stagingDir, context.intermediateDir, WebToolchain::FindCheckout()}) {
+				if (!path.empty()) {
+					machinePaths.push_back(path);
+				}
+			}
+			Vector<str> problems{GetMemoryResource(MemTag::Editor)};
+			WebPage::CheckArtifact(context.stagingDir, values, machinePaths, problems);
+			for (const str& problem : problems) {
+				context.AddIssue(BuildIssueSeverity::Error, "", problem);
+			}
+			if (!problems.empty()) {
+				return BuildStepStatus::Failed;
+			}
+			context.Log(std::format("page: index.html -> {}/{} ({} older build(s) kept in {})", values.buildFolder, WebPage::LoaderScript, older,
+									WebPage::BuildsFolder));
 			return BuildStepStatus::Succeeded;
 		}
 
@@ -109,20 +206,6 @@ namespace Shalltear::WebSteps {
 
 	void Register() {
 		BuildStepRegistry::Register("web-stage", BuildPhase::Stage, &StageStep, nullptr, WebTarget::Id);
-	}
-
-	bool FillPage(std::string_view page, std::string_view title, std::string_view moduleName, std::string_view families, str& out, str& outError) {
-		out = str(page);
-		const str familyList = families.empty() ? str() : std::format(" data-families=\"{}\"", EscapeText(families));
-		const str boot = std::format("<script src=\"{}\" data-module=\"{}.js\"{}></script>", StartScript, EncodePath(moduleName), familyList);
-		for (const auto& [mark, value] : {std::pair{TitleMark, EscapeText(title)}, std::pair{HeadMark, str()}, std::pair{BootMark, boot}}) {
-			if (!Replace(out, mark, value)) {
-				outError = std::format("the page template has no {} mark", mark);
-				out.clear();
-				return false;
-			}
-		}
-		return true;
 	}
 
 } // namespace Shalltear::WebSteps

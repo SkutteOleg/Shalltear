@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -316,6 +318,53 @@ class LaunchTest(unittest.TestCase):
 		self.assertIn("--disable-features=CalculateNativeWinOcclusion", headless)
 		for command in (headed, headless):
 			self.assertEqual(sum(flag.startswith("--disable-features=") for flag in command), 1)
+
+	def test_extra_switches_come_before_the_address(self):
+		for kind in ("chromium", "firefox", "other"):
+			command = web_run.launch_command(["browser"], kind, "profile", "url", False, extra=["--disable-gpu"])
+			self.assertEqual(command[-2:], ["--disable-gpu", "url"], kind)
+
+
+class ServerTest(unittest.TestCase):
+
+	def origin(self, options):
+		root = Path(tempfile.mkdtemp())
+		(root / "index.html").write_text(PAGE, encoding="utf-8")
+		(root / "Game.wasm").write_bytes(b"\0asm\1\0\0\0")
+		(root / "Content.slpak").write_bytes(b"pak")
+		server = web_run.serve(root, web_run.Sink(), options=options)
+		self.addCleanup(server.server_close)
+		self.addCleanup(server.shutdown)
+		return f"http://127.0.0.1:{server.server_address[1]}/"
+
+	def test_a_plain_server_sends_no_isolation_header(self):
+		origin = self.origin(web_run.ServerOptions(isolation=False))
+		for name in ("index.html", "Game.wasm"):
+			response = urllib.request.urlopen(origin + name)
+			for header in ("Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy"):
+				self.assertIsNone(response.headers.get(header), name)
+
+	def test_the_module_can_come_with_another_type(self):
+		origin = self.origin(web_run.ServerOptions(wasm_type="application/octet-stream"))
+		module = urllib.request.urlopen(origin + "Game.wasm")
+		self.assertEqual(module.headers.get("Content-Type"), "application/octet-stream")
+		self.assertEqual(module.headers.get("Cross-Origin-Embedder-Policy"), "require-corp")
+		self.assertEqual(urllib.request.urlopen(origin + "index.html").headers.get("Content-Type"), web_run.TYPES[".html"])
+
+	def test_a_path_fails_once(self):
+		origin = self.origin(web_run.ServerOptions(fail_once=".slpak"))
+		with self.assertRaises(urllib.error.HTTPError) as caught:
+			urllib.request.urlopen(origin + "Content.slpak")
+		self.assertEqual(caught.exception.code, 503)
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+		self.assertEqual(urllib.request.urlopen(origin + "Game.wasm").read()[:4], b"\0asm")
+
+	def test_a_plain_server_reaches_the_page_through_main(self):
+		stand_in = StandIn(page=0, script=None)
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.folder), "--page", "game.html", "--no-isolation", "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		self.assertIn(b'headers {"Cross-Origin-Embedder-Policy": null, "Cross-Origin-Opener-Policy": null}', stand_in.log.read_bytes())
 
 
 class DataTest(unittest.TestCase):

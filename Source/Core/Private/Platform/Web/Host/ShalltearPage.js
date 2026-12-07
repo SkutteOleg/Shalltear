@@ -908,7 +908,7 @@ if (ENVIRONMENT_IS_WEB) {
 			stopped = true;
 			console.error(`the game stopped: ${message}`);
 			hide("shalltear-progress");
-			show("shalltear-error", message);
+			show("shalltear-error", `The game stopped with an error: ${message}`);
 			if (forwarding) {
 				flushLines();
 				send("/abort", message);

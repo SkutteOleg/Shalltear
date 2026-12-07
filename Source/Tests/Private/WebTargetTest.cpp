@@ -6,7 +6,6 @@
 
 #include "CookFamilies.h"
 #include "Targets/WebTarget.h"
-#include "Web/WebSteps.h"
 #include "Web/WebToolchain.h"
 
 #include <atomic>
@@ -20,8 +19,6 @@ using namespace Shalltear;
 namespace {
 
 	namespace fs = std::filesystem;
-
-	constexpr std::string_view PageTemplate = "<title>{{SHALLTEAR_TITLE}}</title>\n{{SHALLTEAR_HEAD}}\n<canvas id=\"canvas\"></canvas>\n{{SHALLTEAR_BOOT}}\n";
 
 	ResolvedProfile WebProfile(std::initializer_list<std::pair<std::string_view, std::string_view>> settings) {
 		ResolvedProfile profile;
@@ -157,17 +154,6 @@ TEST_F(WebTargetTest, ConfigureLeavesTheCompilerToTheToolchain) {
 	fs::remove_all(root, ec);
 }
 
-TEST(WebStepsTest, PageFillsItsMarks) {
-	str page;
-	str error;
-	ASSERT_TRUE(WebSteps::FillPage(PageTemplate, "Coins & <Gems>", "Coin Game#2", "", page, error)) << error;
-	EXPECT_EQ(page, "<title>Coins &amp; &lt;Gems&gt;</title>\n\n<canvas id=\"canvas\"></canvas>\n"
-					"<script src=\"ShalltearStart.js\" data-module=\"Coin%20Game%232.js\"></script>\n");
-	ASSERT_TRUE(WebSteps::FillPage(PageTemplate, "Game", "Game", "Desktop Mobile", page, error)) << error;
-	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"Game.js\" data-families=\"Desktop Mobile\"></script>"), str::npos)
-		<< page;
-}
-
 TEST_F(WebTargetTest, DefaultsAskForBothFamilies) {
 	const IBuildTarget* target = BuildTargetRegistry::Find(WebTarget::Id);
 	ASSERT_NE(target, nullptr);
@@ -222,12 +208,4 @@ TEST_F(WebTargetTest, OutOfRangeMemoryLimitIsRefused) {
 		passed = passed || definition == "SHALLTEAR_WEB_MAXIMUM_MEMORY=512";
 	}
 	EXPECT_TRUE(passed);
-}
-
-TEST(WebStepsTest, MissingMarkIsNamed) {
-	str page;
-	str error;
-	EXPECT_FALSE(WebSteps::FillPage("<title>{{SHALLTEAR_TITLE}}</title>{{SHALLTEAR_HEAD}}", "Game", "Game", "", page, error));
-	EXPECT_EQ(error, "the page template has no {{SHALLTEAR_BOOT}} mark");
-	EXPECT_TRUE(page.empty());
 }
