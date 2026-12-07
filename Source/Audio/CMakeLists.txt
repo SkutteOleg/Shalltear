@@ -27,7 +27,7 @@ elseif(ANDROID)
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_AAUDIO MA_NO_RUNTIME_LINKING)
 	target_include_directories(Audio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android)
 	target_link_libraries(Audio PRIVATE aaudio)
-else()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
 endif()
 target_compile_definitions(Audio PRIVATE

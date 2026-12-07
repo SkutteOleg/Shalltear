@@ -1,5 +1,11 @@
 file(GLOB_RECURSE CORE_SOURCES "Private/*.cpp" "Private/*.h" "Public/*.h")
 shalltear_select_platform_sources(CORE_SOURCES)
+# 1 RHI backend per binary
+foreach(slt_backend Vulkan WebGPU)
+    if(NOT slt_backend STREQUAL SHALLTEAR_RHI_BACKEND)
+        list(FILTER CORE_SOURCES EXCLUDE REGEX "/Private/Graphics/${slt_backend}/")
+    endif()
+endforeach()
 
 add_library(ShalltearCore ${SHALLTEAR_LIB_TYPE} ${CORE_SOURCES})
 
@@ -17,6 +23,9 @@ elseif(ANDROID)
         SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android/Java
         DEX ${CMAKE_BINARY_DIR}/bin/Android/classes.dex
         JAR ${CMAKE_BINARY_DIR}/bin/Android/shalltear-player.jar)
+elseif(EMSCRIPTEN)
+    # GL's canvas registry for hand-over, otherwise absent at -O0
+    target_link_options(ShalltearCore INTERFACE "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$GL")
 endif()
 
 find_package(Git QUIET)
@@ -157,6 +166,12 @@ set(sltWarningsAsErrors ${CMAKE_COMPILE_WARNING_AS_ERROR})
 set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
 add_subdirectory(${SHALLTEAR_FREETYPE_DIR} ${CMAKE_BINARY_DIR}/External/freetype EXCLUDE_FROM_ALL)
 set(CMAKE_COMPILE_WARNING_AS_ERROR ${sltWarningsAsErrors})
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-Wunsequenced-volatile SLT_HAS_UNSEQUENCED_VOLATILE)
+if(SLT_HAS_UNSEQUENCED_VOLATILE)
+    # FreeType's volatile cmap cursors, flagged by clang 24
+    target_compile_options(freetype PRIVATE -Wno-unsequenced-volatile)
+endif()
 target_link_libraries(ShalltearCore PRIVATE freetype)
 
 if(NOT SHALLTEAR_DISABLE_PCH)

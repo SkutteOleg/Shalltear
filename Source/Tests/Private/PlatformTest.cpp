@@ -5,9 +5,11 @@ TEST(PlatformTest, CorrectPlatformMacroIsDefined) {
 	FAIL() << "SLT_PLATFORM_WINDOWS disagrees with the compiler";
 #elif defined(__ANDROID__) != defined(SLT_PLATFORM_ANDROID)
 	FAIL() << "SLT_PLATFORM_ANDROID disagrees with the compiler";
-#elif (defined(__linux__) && !defined(__ANDROID__)) != defined(SLT_PLATFORM_LINUX)
+#elif defined(__EMSCRIPTEN__) != defined(SLT_PLATFORM_WEB)
+	FAIL() << "SLT_PLATFORM_WEB disagrees with the compiler";
+#elif (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)) != defined(SLT_PLATFORM_LINUX)
 	FAIL() << "SLT_PLATFORM_LINUX disagrees with the compiler";
-#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) != 1
+#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) + defined(SLT_PLATFORM_WEB) != 1
 	FAIL() << "1 platform macro should be defined";
 #else
 	SUCCEED();
@@ -25,9 +27,9 @@ TEST(PlatformTest, CorrectCompilerMacroIsDefined) {
 }
 
 TEST(PlatformTest, CPUArchitectureMacroIsDefined) {
-#if defined(SLT_CPU_X64) && defined(SLT_CPU_ARM64)
+#if defined(SLT_CPU_X64) + defined(SLT_CPU_ARM64) + defined(SLT_CPU_WASM32) > 1
 	FAIL();
-#elif !defined(SLT_CPU_X64) && !defined(SLT_CPU_ARM64)
+#elif !defined(SLT_CPU_X64) && !defined(SLT_CPU_ARM64) && !defined(SLT_CPU_WASM32)
 	FAIL() << "no CPU architecture macro";
 #else
 	SUCCEED();

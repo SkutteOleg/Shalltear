@@ -39,7 +39,12 @@ endif()
 shalltear_add_package(Physics3D SOURCES ${PHYSICS3D_SOURCES} ${sltPhysicsBackendSources})
 
 if(sltPhysicsBackendSources)
-	set_source_files_properties(${sltPhysicsBackendSources} PROPERTIES COMPILE_OPTIONS -Wno-error)
+	set(sltPhysicsBackendOptions -Wno-error)
+	if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+		# box3d's SSE2 path, chosen on wasm (Emscripten's SSE2 headers)
+		list(APPEND sltPhysicsBackendOptions -msse2)
+	endif()
+	set_source_files_properties(${sltPhysicsBackendSources} PROPERTIES COMPILE_OPTIONS "${sltPhysicsBackendOptions}")
 endif()
 
 target_include_directories(Physics3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)

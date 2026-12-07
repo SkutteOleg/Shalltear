@@ -16,6 +16,8 @@ function(_shalltear_player_entry_sources OUT_VAR)
 
 	if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 		set(platformEntry "Platform/Android/AndroidEntry.cpp")
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+		set(platformEntry "Platform/Web/WebEntry.cpp")
 	else()
 		set(platformEntry "Platform/Desktop/DesktopEntry.cpp")
 	endif()

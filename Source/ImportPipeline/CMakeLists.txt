@@ -13,7 +13,12 @@ if(NOT EXISTS ${SHALLTEAR_UFBX_DIR}/ufbx.h)
 endif()
 
 target_sources(ImportPipeline PRIVATE ${SHALLTEAR_UFBX_DIR}/ufbx.c)
-set_source_files_properties(${SHALLTEAR_UFBX_DIR}/ufbx.c PROPERTIES C_STANDARD 99 COMPILE_OPTIONS -Wno-error)
+set(sltUfbxOptions -Wno-error)
+if(SLT_HAS_UNSEQUENCED_VOLATILE)
+    # ufbx's volatile epsilon, flagged by clang 24
+    list(APPEND sltUfbxOptions -Wno-unsequenced-volatile)
+endif()
+set_source_files_properties(${SHALLTEAR_UFBX_DIR}/ufbx.c PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "${sltUfbxOptions}")
 target_include_directories(ImportPipeline PRIVATE ${SHALLTEAR_UFBX_DIR})
 
 target_compile_definitions(ImportPipeline PRIVATE

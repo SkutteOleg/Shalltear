@@ -19,6 +19,8 @@ namespace {
 		"__APPLE__",
 		"__ANDROID__",
 		"__MINGW32__",
+		"__EMSCRIPTEN__",
+		"__wasm",
 		"SLT_PLATFORM_",
 		"__builtin_ia32_",
 		"__builtin_arm_",
@@ -44,6 +46,8 @@ namespace {
 		"<android/",
 		"<jni.h>",
 		"<aaudio/",
+		"<emscripten.h>",
+		"<emscripten/",
 		"<immintrin.h>",
 		"<arm_neon.h>",
 	};
@@ -196,6 +200,11 @@ TEST(PlatformBoundaryTest, MatcherFindsMacrosAndHeaders) {
 	EXPECT_TRUE(NamesPlatform("#include <android/log.h>"));
 	EXPECT_TRUE(NamesPlatform("#include <jni.h>"));
 	EXPECT_TRUE(NamesPlatform("_saved(__builtin_ia32_stmxcsr())"));
+	EXPECT_TRUE(NamesPlatform("#if defined(__EMSCRIPTEN__)"));
+	EXPECT_TRUE(NamesPlatform("#ifdef __wasm32__"));
+	EXPECT_TRUE(NamesPlatform("#include <emscripten.h>"));
+	EXPECT_TRUE(NamesPlatform("#include <emscripten/threading.h>"));
+	EXPECT_FALSE(NamesPlatform("#include <webgpu/webgpu.h>"));
 	EXPECT_FALSE(NamesPlatform("MemTag::Platform + SHALLTEAR_WIN32X"));
 	EXPECT_FALSE(NamesPlatform("#include <filesystem>"));
 
@@ -210,6 +219,10 @@ TEST(PlatformBoundaryTest, FamilyDirectoryIsRecognized) {
 	EXPECT_TRUE(IsPlatformFamilyFile("Tests/Private/Platform/Windows/WindowsTestPlatform.cpp"));
 	EXPECT_TRUE(IsPlatformFamilyFile("Audio/Private/Platform/X64/X64FloatEnvironment.cpp"));
 	EXPECT_TRUE(IsPlatformFamilyFile("Core/Private/Platform/Android/Window/AndroidWindow.cpp"));
+	EXPECT_TRUE(IsPlatformFamilyFile("Core/Private/Platform/Web/WebFile.cpp"));
+	EXPECT_TRUE(IsPlatformFamilyFile("Audio/Private/Platform/Wasm32/Wasm32FloatEnvironment.cpp"));
+	EXPECT_TRUE(IsPlatformFamilyFile("Network/Private/Platform/PosixSystem/PosixSockets.cpp"));
+	EXPECT_FALSE(IsPlatformFamilyFile("Core/Private/Graphics/WebGPU/WebGPUDevice.cpp"));
 	EXPECT_FALSE(IsPlatformFamilyFile("Core/Private/Platform/Clock.h"));
 	EXPECT_FALSE(IsPlatformFamilyFile("Core/Private/Time.cpp"));
 }

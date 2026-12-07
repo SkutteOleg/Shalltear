@@ -17,6 +17,17 @@ option(SHALLTEAR_BUILD_BENCHMARKS "Build Shalltear micro-benchmarks" ON)
 
 option(SHALLTEAR_DISABLE_PCH "Disable precompiled headers" OFF)
 
+set(SHALLTEAR_RHI_BACKEND "Vulkan" CACHE STRING "RHI backend: Vulkan or WebGPU")
+set_property(CACHE SHALLTEAR_RHI_BACKEND PROPERTY STRINGS "Vulkan" "WebGPU")
+if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    set(slt_rhiBackend WebGPU)
+else()
+    set(slt_rhiBackend Vulkan)
+endif()
+if(NOT SHALLTEAR_RHI_BACKEND STREQUAL slt_rhiBackend)
+    message(FATAL_ERROR "Shalltear: SHALLTEAR_RHI_BACKEND is '${SHALLTEAR_RHI_BACKEND}' (${CMAKE_SYSTEM_NAME} trees use ${slt_rhiBackend}).")
+endif()
+
 # warnings = errors over Clang's default set only
 option(SHALLTEAR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors (engine code only)" OFF)
 if(SHALLTEAR_WARNINGS_AS_ERRORS)
@@ -131,6 +142,23 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
     add_link_options($<$<CONFIG:Release>:-Wl,-s>)
 
     set(SHALLTEAR_CXX_RUNTIME_FILES "")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    if(NOT SHALLTEAR_WEB_TOOLS)
+        message(FATAL_ERROR
+            "Shalltear: a Web build needs the Web toolchain file. "
+            "Configure with -DCMAKE_TOOLCHAIN_FILE=CMake/Toolchains/Web.cmake.")
+    endif()
+    if(SHALLTEAR_BUILD_SHARED)
+        message(FATAL_ERROR "Shalltear: Web trees are static. Set SHALLTEAR_BUILD_SHARED=OFF.")
+    endif()
+
+    set(CMAKE_STATIC_LIBRARY_PREFIX "")
+
+    set(CMAKE_C_VISIBILITY_PRESET hidden)
+    set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
+    set(SHALLTEAR_CXX_RUNTIME_FILES "")
 endif()
 
 if(SHALLTEAR_BUILD_SHARED)
@@ -187,7 +215,9 @@ add_subdirectory(Source/PostProcessingCSharp)
 add_subdirectory(Source/VisualEffectsCSharp)
 add_subdirectory(Source/ImportPipelineCSharp)
 add_subdirectory(Source/Editor)
-add_subdirectory(Source/EditorExecutable)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    add_subdirectory(Source/EditorExecutable)
+endif()
 add_subdirectory(Source/PlayerExecutable)
 
 if(SHALLTEAR_BUILD_TESTS)
@@ -405,7 +435,7 @@ install(DIRECTORY ${SHALLTEAR_GENERATED_PUBLIC_DIR}/ DESTINATION ${SHALLTEAR_INS
 
 install(DIRECTORY EngineAssets DESTINATION ${SHALLTEAR_INSTALL_BIN})
 
-if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT ANDROID)
+if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT ANDROID AND NOT EMSCRIPTEN)
     install(FILES ${SHALLTEAR_DXC_LIBRARY} DESTINATION ${SHALLTEAR_INSTALL_BIN})
 endif()
 
@@ -478,6 +508,8 @@ if(SHALLTEAR_LINUX_PACK)
     install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Linux-x64.cmake DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
 elseif(SHALLTEAR_ANDROID_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Android.cmake")
+elseif(SHALLTEAR_WEB_TOOLS)
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Web.cmake")
 endif()
 # in each SDK flavor, for editor's AndroidVersions.json lookup
 install(FILES
@@ -536,6 +568,8 @@ if(SHALLTEAR_LINUX_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Linux-x64.cmake")
 elseif(SHALLTEAR_ANDROID_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Android.cmake")
+elseif(SHALLTEAR_WEB_TOOLS)
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Web.cmake")
 endif()
 configure_file(
     ${CMAKE_SOURCE_DIR}/CMake/ShalltearConfig.cmake.in

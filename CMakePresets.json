@@ -130,6 +130,33 @@
 			"displayName": "Android x64 Release (static)",
 			"binaryDir": "${sourceDir}/build-android-x64-static-release",
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_ANDROID_ABI": "x86_64" }
+		},
+		{
+			"name": "web-toolchain",
+			"hidden": true,
+			"description": "Emscripten + Dawn's WebGPU bindings from Scripts/fetch_prebuilt.py --web. Configures on Windows and Linux",
+			"generator": "Ninja",
+			"toolchainFile": "${sourceDir}/CMake/Toolchains/Web.cmake",
+			"cacheVariables": {
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+				"SHALLTEAR_BUILD_SHARED": "OFF",
+				"SHALLTEAR_BUILD_TESTS": "OFF",
+				"SHALLTEAR_BUILD_BENCHMARKS": "OFF"
+			}
+		},
+		{
+			"name": "web-static-debug",
+			"inherits": "web-toolchain",
+			"displayName": "Web Debug (static)",
+			"binaryDir": "${sourceDir}/build-web-static",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+		},
+		{
+			"name": "web-static-release",
+			"inherits": "web-toolchain",
+			"displayName": "Web Release (static)",
+			"binaryDir": "${sourceDir}/build-web-static-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
 		}
 	],
 	"buildPresets": [
@@ -144,7 +171,9 @@
 		{ "name": "android-arm64-static-debug", "configurePreset": "android-arm64-static-debug" },
 		{ "name": "android-arm64-static-release", "configurePreset": "android-arm64-static-release" },
 		{ "name": "android-x64-static-debug", "configurePreset": "android-x64-static-debug" },
-		{ "name": "android-x64-static-release", "configurePreset": "android-x64-static-release" }
+		{ "name": "android-x64-static-release", "configurePreset": "android-x64-static-release" },
+		{ "name": "web-static-debug", "configurePreset": "web-static-debug" },
+		{ "name": "web-static-release", "configurePreset": "web-static-release" }
 	],
 	"testPresets": [
 		{ "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
