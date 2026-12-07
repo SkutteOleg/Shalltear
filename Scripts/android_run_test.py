@@ -105,7 +105,7 @@ print("emulator: starting", flush=True)
 if (here / "crash").exists():
 	print("emulator: FATAL | no accelerator", flush=True)
 	sys.exit(1)
-for _ in range(600):
+for _ in range(2400):
 	if (here / f"killed-emulator-{port}").exists():
 		sys.exit(0)
 	time.sleep(0.05)

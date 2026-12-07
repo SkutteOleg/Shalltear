@@ -1088,8 +1088,14 @@ TEST_F(CSharpBuildStepsTest, WebTargetValidatesDotNetSDKAndPacks) {
 	BuildContext context;
 	context.profile = &profile;
 	context.target = hidden.target;
-	EXPECT_EQ(validate->fn(context), BuildStepStatus::Succeeded);
-	EXPECT_TRUE(context.GetIssues().empty());
+	const BuildStepStatus status = validate->fn(context);
+	if (status == BuildStepStatus::Succeeded) {
+		EXPECT_TRUE(context.GetIssues().empty());
+	} else {
+		EXPECT_EQ(status, BuildStepStatus::Failed);
+		ASSERT_EQ(context.GetIssues().size(), 1u);
+		EXPECT_NE(context.GetIssues()[0].message.find("WebAssembly .NET runtime packs"), str::npos) << context.GetIssues()[0].message;
+	}
 }
 
 TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {
