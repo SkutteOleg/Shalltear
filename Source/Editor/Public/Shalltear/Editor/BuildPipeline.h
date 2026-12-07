@@ -79,6 +79,8 @@ namespace Shalltear {
 		// NAME=VALUE, passed to configure as -D
 		Vector<str> configureDefinitions;
 
+		bool useEditorCompiler = true;
+
 		str configuration;
 
 		u32 buildNumber = 0;

@@ -19,6 +19,7 @@
 #include "BuildIcon.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/WebTarget.h"
 
 #include <chrono>
 #include <ctime>
@@ -303,7 +304,9 @@ namespace Shalltear {
 			str commandLine = std::format("{} -S {} -B {} -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE={}", Quote(toolchain.cmake.path),
 										  Quote(sourceDirectory), Quote(context.intermediateDir),
 										  context.configuration);
-			commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
+			if (context.useEditorCompiler) {
+				commandLine += " -DCMAKE_CXX_COMPILER=" + Quote(toolchain.compiler.path);
+			}
 			commandLine += " -DCMAKE_MAKE_PROGRAM=" + Quote(toolchain.ninja.path);
 			// stupid find_package prefers a cached Shalltear_DIR over Shalltear_ROOT
 			commandLine += " -UShalltear_DIR -DShalltear_ROOT=" + Quote(context.sdkRoot);
@@ -655,6 +658,7 @@ namespace Shalltear {
 		Register("stage-runtime", BuildPhase::Stage, &StageRuntimeStep, nullptr);
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
 		AndroidTarget::RegisterSteps();
+		WebTarget::RegisterSteps();
 	}
 
 } // namespace Shalltear

@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x39538c4bf2a764deull
+#define SLT_EDITOR_LAYOUT_HASH 0xf2885b242956b9c4ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -220,6 +220,8 @@ typedef struct SltEditorBindings {
 	int32_t (*buildContextSetDefines)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetConfigureDefinitions)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetConfigureDefinitions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextGetUseEditorCompiler)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildContextSetUseEditorCompiler)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetConfiguration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextSetConfiguration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildContextGetBuildNumber)(const uint64_t* arguments, uint64_t* results);

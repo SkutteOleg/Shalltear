@@ -1087,6 +1087,18 @@ TEST_F(CSharpReloadTest, EditorRegistrationsEndAtUnload) {
 	EditorMenus::Terminate();
 }
 
+TEST_F(CSharpReloadTest, BuildContextCompilerChoiceCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.BuildContextTakesToolchainCompiler", message), SLT_OK) << message;
+}
+
 TEST_F(CSharpReloadTest, PanelTypesEndAtUnload) {
 	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
 	ASSERT_TRUE(fs::is_regular_file(conformance));

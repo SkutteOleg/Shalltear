@@ -38,6 +38,8 @@
 #include "Android/AndroidSigning.h"
 #include "Android/AndroidSteps.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/WebTarget.h"
+#include "Web/WebToolchain.h"
 #include "ZipWriter.h"
 
 #include <algorithm>
@@ -679,6 +681,65 @@ void PotionDrinker::OnEnable() {
 			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Phone"), profile));
 			build.log = RunCommand("\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Phone", build.exitCode);
 			build.package = build.project / "Builds" / "Phone" / "PocketGradle.apk";
+			return build;
+		}
+		struct WebPlayerBuild {
+			bool attempted = false;
+			str skip;
+			str log;
+			str rebuildLog;
+			int exitCode = -1;
+			int rebuildExitCode = -1;
+			std::filesystem::path project;
+			std::filesystem::path folder;
+
+			~WebPlayerBuild() {
+				std::error_code ec;
+				if (!project.empty()) {
+					std::filesystem::remove_all(project.parent_path(), ec);
+				}
+			}
+		};
+
+		const WebPlayerBuild& BuildWebPlayer() const {
+			static WebPlayerBuild build;
+			if (build.attempted) {
+				return build;
+			}
+			build.attempted = true;
+			const std::string_view host = SLT_TEST_HOST_TARGET;
+			if (host != "Windows" && host != "Linux") {
+				build.skip = "Web builds need a Windows or Linux host";
+				return build;
+			}
+			if (!WebToolchain::DiscoverInCheckout().IsComplete()) {
+				build.skip = "Web tools are missing";
+				return build;
+			}
+			BuildProfileOps::StaticSDKProbe probe;
+			BuildProfileOps::FindStaticSDKRoot(probe, WebTarget::Triple);
+			if (probe.root.empty()) {
+				build.skip = "no static SDK built for Web";
+				return build;
+			}
+			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			build.project = std::filesystem::temp_directory_path() / ("shalltear_web_player_" + std::to_string(stamp)) / "PagedProbe";
+			std::filesystem::create_directories(build.project / "Assets");
+			Config projectFile;
+			projectFile.SetString("Project", "name", "PagedProbe");
+			EXPECT_TRUE(projectFile.Save(Path(build.project.generic_string() + "/Project.ini")));
+			BuildProfile profile;
+			profile.name = "Page";
+			profile.target = str(WebTarget::Id);
+			profile.SetList("scenes", Vector<str>{});
+			profile.SetString("configuration", _config);
+			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Page"), profile));
+			const str command = "\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Page";
+			build.log = RunCommand(command, build.exitCode);
+			if (build.exitCode == 0) {
+				build.rebuildLog = RunCommand(command, build.rebuildExitCode);
+			}
+			build.folder = build.project / "Builds" / "Page";
 			return build;
 		}
 	private:
@@ -2392,4 +2453,53 @@ TEST_F(PlayerBuildIntegrationTest, AndroidCrashFrameIsSymbolized) {
 	AndroidCrashes::Describe(dump, symbols, symbolizer, rows);
 	ASSERT_EQ(rows.size(), 1u);
 	EXPECT_EQ(rows[0].text.rfind("#00 JNI_OnLoad", 0), 0u) << rows[0].text;
+}
+
+TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
+	const auto& build = BuildWebPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	EXPECT_EQ(build.rebuildExitCode, 0) << build.rebuildLog;
+	for (const char* name : {"index.html", "ShalltearStart.js", "PagedProbe.js", "PagedProbe.wasm", "Data/Content.slpak", "THIRD-PARTY-NOTICES.txt"}) {
+		EXPECT_TRUE(std::filesystem::is_regular_file(build.folder / name)) << name;
+	}
+	EXPECT_EQ(ReadAllBytes(build.folder / "PagedProbe.wasm").substr(0, 4), str("\0asm", 4));
+	std::error_code ec;
+	for (std::filesystem::recursive_directory_iterator it(build.folder, ec), end; !ec && it != end; it.increment(ec)) {
+		EXPECT_NE(it->path().extension(), ".dll") << it->path().generic_string();
+	}
+	const str page = ReadAllBytes(build.folder / "index.html");
+	EXPECT_NE(page.find("<title>PagedProbe</title>"), str::npos) << page;
+	EXPECT_NE(page.find("<script src=\"ShalltearStart.js\" data-module=\"PagedProbe.js\"></script>"), str::npos) << page;
+	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
+}
+
+TEST_F(PlayerBuildIntegrationTest, WebPlayerRunsInABrowser) {
+	const auto& build = BuildWebPlayer();
+	if (!build.skip.empty()) {
+		GTEST_SKIP() << build.skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const str checkout = WebToolchain::FindCheckout();
+	bool browser = false;
+	std::error_code ec;
+	for (std::filesystem::directory_iterator it(std::filesystem::path(checkout) / "External" / "Prebuilt" / "web" / "chrome", ec), end; !ec && it != end;
+		 it.increment(ec)) {
+		browser = browser || std::filesystem::is_regular_file(it->path() / ".fetched", ec);
+	}
+	if (!browser) {
+		GTEST_SKIP() << "no Chrome for Testing (python Scripts/fetch_prebuilt.py --web-test)";
+	}
+	if (std::string_view(SLT_TEST_HOST_TARGET) == "Linux") {
+		GTEST_SKIP() << "Linux Chrome for Testing presents no WebGPU canvas from SwiftShader";
+	}
+	const str command = std::format("\"{}\" \"{}/Scripts/web_run.py\" \"{}\" --browser cft \"--args=--frames 120\" --timeout 120 --log \"{}/web.log\"",
+									WebToolchain::FindPython(WebToolchain::DiscoverInCheckout()), checkout, build.folder.generic_string(), Root());
+	int exitCode = -1;
+	const str output = RunCommand(command, exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+	EXPECT_FALSE(std::filesystem::exists(build.folder / "Testing"));
 }

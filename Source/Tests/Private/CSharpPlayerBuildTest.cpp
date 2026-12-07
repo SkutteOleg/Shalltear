@@ -1062,6 +1062,22 @@ TEST_F(CSharpBuildStepsTest, LinuxTargetNeedsItsPack) {
 	fs::remove_all(root, ec);
 }
 
+TEST_F(CSharpBuildStepsTest, WebTargetRefusesScripts) {
+	Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Debug)};
+	BuildStepRegistry::GetSteps(steps);
+	const BuildStepDesc* validate = Find(steps, "csharp-validate");
+	ASSERT_NE(validate, nullptr);
+	ResolvedProfile profile;
+	profile.name = "Page";
+	BuildContext context;
+	context.profile = &profile;
+	context.target = BuildTargetRegistry::Find("Web");
+	ASSERT_NE(context.target, nullptr);
+	EXPECT_EQ(validate->fn(context), BuildStepStatus::Failed);
+	ASSERT_EQ(context.GetIssues().size(), 1u);
+	EXPECT_EQ(context.GetIssues()[0].message, "C# scripts don't build for Web yet. Build this profile for Windows (or turn off C# in Scripting > Languages...)");
+}
+
 TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {
 	const auto get = reinterpret_cast<CSharpEditor::GetEditorTestHooksFn>(
 		ModuleSystem::FindSymbol(ModuleSystem::GetNativeHandle(_package), CSharpEditor::EDITOR_TEST_HOOKS_SYMBOL));

@@ -241,6 +241,17 @@ class PageTest(unittest.TestCase):
 		self.assertEqual(first["url"].split("/")[2], second["url"].split("/")[2])
 		self.assertIn(b"visits 2", stand_in.log.read_bytes())
 
+	def test_a_page_folder_gets_no_file_from_a_run(self):
+		stand_in = StandIn(page=0, script=None)
+		game = stand_in.root / "Game"
+		game.mkdir()
+		(game / web_run.SUITE_PAGE).write_text(PAGE, encoding="utf-8")
+		with stand_in.as_browser():
+			code = web_run.main([str(game), "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		self.assertEqual([path.name for path in game.iterdir()], [web_run.SUITE_PAGE])
+		self.assertEqual(Path(stand_in.visits()[0]["profile"]).parent, stand_in.log.parent / "web-profiles")
+
 	def test_a_foreign_browser_process_is_left_running(self):
 		stand_in = StandIn(page="hang", script=None)
 		foreign_profile = stand_in.root / "foreign"

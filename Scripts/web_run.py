@@ -554,8 +554,8 @@ def main(argv=None):
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
 						help=f"seconds a test (or a page with no output) may run before the browser is ended (default {DEFAULT_TIMEOUT})")
-	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/web.log)")
-	parser.add_argument("--files", type=Path, help="folder for files a page posts (default <tree>/Testing/web-files)")
+	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/web.log), browser profiles next to it")
+	parser.add_argument("--files", type=Path, help="folder for files a page posts (default web-files next to the log)")
 	args = parser.parse_args(argv)
 
 	folder = suite_folder(args.target)
@@ -574,8 +574,8 @@ def main(argv=None):
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
-	runner = PageRunner(folder, args.page, browser, kind, testing / "web-profiles", args.headed, software=args.software_adapter,
-						files=(args.files or testing / "web-files").resolve())
+	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
+						files=(args.files or log.parent / "web-files").resolve())
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

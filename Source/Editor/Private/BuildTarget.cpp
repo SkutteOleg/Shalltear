@@ -6,6 +6,7 @@
 #include "Platform/EditorPlatform.h"
 #include "Targets/AndroidTarget.h"
 #include "Targets/LinuxTarget.h"
+#include "Targets/WebTarget.h"
 #include "Targets/WindowsTarget.h"
 
 #include <vector>
@@ -32,6 +33,7 @@ namespace Shalltear {
 		const LinuxTarget _Linux;
 		const LinuxServerTarget _LinuxServer;
 		const AndroidTarget _Android;
+		const WebTarget _Web;
 
 		TargetState& State() {
 			if (!_state) {
@@ -64,6 +66,7 @@ namespace Shalltear {
 		Register(&_Linux, nullptr);
 		Register(&_LinuxServer, nullptr);
 		Register(&_Android, nullptr);
+		Register(&_Web, nullptr);
 	}
 
 	void BuildTargetRegistry::Shutdown() {

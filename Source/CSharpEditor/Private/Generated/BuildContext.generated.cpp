@@ -260,6 +260,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildContextGetUseEditorCompiler(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->useEditorCompiler) ? 1 : 0;
+			});
+		}
+
+		int32_t BuildContextSetUseEditorCompiler(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->useEditorCompiler = value;
+			});
+		}
+
 		int32_t BuildContextGetConfiguration(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::BuildContext* const self = reinterpret_cast<::Shalltear::BuildContext*>(static_cast<uintptr_t>(arguments[0]));
@@ -473,6 +488,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildContextSetDefines = &BuildContextSetDefines;
 		table.buildContextGetConfigureDefinitions = &BuildContextGetConfigureDefinitions;
 		table.buildContextSetConfigureDefinitions = &BuildContextSetConfigureDefinitions;
+		table.buildContextGetUseEditorCompiler = &BuildContextGetUseEditorCompiler;
+		table.buildContextSetUseEditorCompiler = &BuildContextSetUseEditorCompiler;
 		table.buildContextGetConfiguration = &BuildContextGetConfiguration;
 		table.buildContextSetConfiguration = &BuildContextSetConfiguration;
 		table.buildContextGetBuildNumber = &BuildContextGetBuildNumber;

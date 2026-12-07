@@ -1,0 +1,28 @@
+#pragma once
+
+#include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/EditorAPI.h"
+
+#include <string_view>
+
+namespace Shalltear {
+
+	class SHALLTEAR_EDITOR_API WebTarget : public IBuildTarget {
+	public:
+		static constexpr std::string_view Id = "Web";
+		static constexpr std::string_view Triple = "wasm32-unknown-emscripten";
+
+		std::string_view GetId() const override { return Id; }
+		std::string_view GetDisplayName() const override { return "Web"; }
+
+		bool IsAvailable(str& outReason) const override;
+		ShaderTarget GetShaderTarget() const override { return ShaderTarget::WGSL; }
+		void DescribeSettings(Vector<BuildSettingDesc>& out) const override;
+		void Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override;
+		void ConfigurePipeline(BuildContext& context) const override;
+		str GetLaunchCommand(const BuildContext& context) const override;
+
+		static void RegisterSteps();
+	};
+
+} // namespace Shalltear

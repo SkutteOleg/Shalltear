@@ -18,6 +18,14 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void BuildContextTakesToolchainCompiler() {
+		BuildContext context = new();
+		Check.Equal(true, context.UseEditorCompiler);
+		context.UseEditorCompiler = false;
+		Check.Equal(false, context.UseEditorCompiler);
+	}
+
+	[ConformanceTest]
 	internal static void RegistersAPanel() {
 		TypeInfo? type = EditorPanelProxy.Register(
 			"Conformance.ProbePanel",

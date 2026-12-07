@@ -231,6 +231,20 @@
 			"csharp": { "member": "ConfigureDefinitions", "kind": "setter" }
 		},
 		{
+			"id": "GetUseEditorCompiler",
+			"cpp": "self->useEditorCompiler",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "UseEditorCompiler", "kind": "getter" }
+		},
+		{
+			"id": "SetUseEditorCompiler",
+			"cpp": "self->useEditorCompiler = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "UseEditorCompiler", "kind": "setter" }
+		},
+		{
 			"id": "GetConfiguration",
 			"cpp": "self->configuration",
 			"returns": "string",
