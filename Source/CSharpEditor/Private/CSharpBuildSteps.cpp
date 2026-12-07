@@ -174,9 +174,9 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return IsSingleFileBuild(context) || (context.target && IsWeb(context.target->GetId()));
 		}
 
-		bool FindWebMonoPacks(const BuildContext& context, const str& sdkRoot, str& outMonoPack, str& outWASMSDK, str& outLinkerPath, str& outAOTCross) {
+		bool FindWebMonoPacks(const BuildContext& context, const str& sdkRoot, str& outMonoPack, str& outWasmSDK, str& outLinkerPath, str& outAOTCross) {
 			outMonoPack.clear();
-			outWASMSDK.clear();
+			outWasmSDK.clear();
 			outLinkerPath.clear();
 			outAOTCross.clear();
 
@@ -235,10 +235,10 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					}
 					ec.clear();
 				}
-				if (outWASMSDK.empty()) {
+				if (outWasmSDK.empty()) {
 					const fs::path candidate = root / "microsoft.net.runtime.webassembly.sdk" / runtimeVersion;
 					if (fs::is_regular_file(candidate / "tasks" / "net10.0" / "WasmAppBuilder.dll", ec)) {
-						outWASMSDK = candidate.generic_string();
+						outWasmSDK = candidate.generic_string();
 					}
 					ec.clear();
 				}
@@ -260,7 +260,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					ec.clear();
 				}
 			}
-			return !outMonoPack.empty() && !outWASMSDK.empty() && !outLinkerPath.empty();
+			return !outMonoPack.empty() && !outWasmSDK.empty() && !outLinkerPath.empty();
 		}
 
 		str FindCompilerDirectory(const BuildContext& context, str* outToolchainFile = nullptr) {
