@@ -163,6 +163,8 @@ CSHARP_RULES = (
 		 'libclang C++ header binding generator for mixed C++/C# projects'),
 	Rule(('native/CRTShim.obj', 'native/CRTShimStatic.obj'), SHIP, ENGINE_LICENSE,
 		 "startup shims a game's script library or single-file player links"),
+	Rule(('native/WebMonoTables.c', 'native/WebMonoBootstrap.cpp'), SHIP, ENGINE_LICENSE,
+		 'WebAssembly Mono runtime bridge sources compiled by Web C# player builds'),
 	Rule(('native/libs/clang_rt.builtins-x86_64.lib',), SHIP, LLVM_LICENSE,
 		 "compiler-rt builtins (the shim's stack probe)"),
 	Rule(('native/libs/*.lib',), SHIP, MINGW_RUNTIME_LICENSE,
@@ -237,7 +239,7 @@ WEB_TOOLS_DIR = os.path.join(PREBUILT_DIR, 'web')
 WEB_SDK_DIR = os.path.join(SDK_DIR, 'Web')
 # downloaded by the editor on a user's machine, never packaged
 WEB_TOOL_FOLDERS = frozenset(('emscripten', 'emdawnwebgpu', 'node', 'python', 'tint', 'chrome'))
-WEB_REQUIRED = ('Lib/ShalltearCore.a', 'Lib/cmake/Shalltear/Toolchains/Web.cmake', 'Lib/cmake/Shalltear/Toolchains/WebRules.cmake',
+WEB_REQUIRED = ('Lib/ShalltearCore.a', 'Lib/CSharp.a', 'Lib/cmake/Shalltear/Toolchains/Web.cmake', 'Lib/cmake/Shalltear/Toolchains/WebRules.cmake',
 				'Lib/cmake/Shalltear/Toolchains/WebVersions.json', 'bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js',
 				'bin/Web/WebAudioHost.js', 'bin/Web/WebNetworkHost.js', 'THIRD-PARTY-NOTICES-Web.txt')
 
@@ -335,6 +337,7 @@ def build_web():
 			 f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'Web.cmake')}",
 			 "-DSHALLTEAR_BUILD_TESTS=OFF",
 			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
+			 "-DSHALLTEAR_CSHARP=ON",
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", WEB_SDK_DIR], cwd=build_path)
