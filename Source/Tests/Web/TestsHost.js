@@ -266,6 +266,19 @@ addToLibrary({
 		canvas.dispatchEvent(new KeyboardEvent("keyup", { key: "a", code: "KeyA", bubbles: true }));
 	},
 
+	ShalltearTestsTypeLater__proxy: "sync",
+	ShalltearTestsTypeLater: (records, delay) => {
+		setTimeout(() => {
+			const canvas = document.querySelector("#canvas");
+			for (let index = 0; index < records; ++index) {
+				const letter = String.fromCharCode(65 + (Math.floor(index / 2) % 26));
+				canvas.dispatchEvent(new KeyboardEvent(index % 2 === 0 ? "keydown" : "keyup", {
+					key: letter.toLowerCase(), code: `Key${letter}`, bubbles: true, cancelable: true,
+				}));
+			}
+		}, delay);
+	},
+
 	ShalltearTestsClick__proxy: "sync",
 	ShalltearTestsClick: () => {
 		const canvas = document.querySelector("#canvas");

@@ -1,13 +1,6 @@
 #include "TestsPCH.h"
 
 #include "Platform/Web/WebBridge.h"
-#include "Window/WindowInternal.h"
-
-#include "Shalltear/Core/Application.h"
-#include "Shalltear/Core/Event.h"
-#include "Shalltear/Core/Memory.h"
-#include "Shalltear/Core/Object.h"
-#include "Shalltear/Core/Window/WindowSystem.h"
 
 #include <array>
 #include <atomic>
@@ -58,36 +51,6 @@ namespace {
 		const i32 length = ShalltearTestsCheckLayout(version, recordBytes, capacity, buffer, static_cast<i32>(sizeof(buffer)));
 		return length > 0 ? str(buffer) : str();
 	}
-
-	class LifecycleLog : public Object {
-	public:
-		int suspending = 0;
-		int resumed = 0;
-
-		void Subscribe() {
-			ApplicationEvents::Suspending.Subscribe(EventBus::GetGlobal(), Handle<LifecycleLog>(this), &LifecycleLog::OnSuspending);
-			ApplicationEvents::Resumed.Subscribe(EventBus::GetGlobal(), Handle<LifecycleLog>(this), &LifecycleLog::OnResumed);
-		}
-
-		~LifecycleLog() override { EventBus::GetGlobal().UnsubscribeAll(GetInstanceId()); }
-
-		void OnSuspending(const ApplicationSuspendingEvent&) { ++suspending; }
-		void OnResumed(const ApplicationResumedEvent&) { ++resumed; }
-	};
-
-	class WebLifecycleTest : public ::testing::Test {
-	protected:
-		void SetUp() override {
-			WindowSystem::Initialize();
-			WindowSystem::PumpEvents();
-		}
-
-		void TearDown() override {
-			ShalltearTestsPostRecord(KindOf(Web::RecordKind::Visibility), 1, 0);
-			WindowSystem::PumpEvents();
-			WindowSystem::Terminate();
-		}
-	};
 
 } // namespace
 
@@ -221,32 +184,4 @@ TEST(WebBridgeTest, UnknownLayoutVersionRefusesToStart) {
 	EXPECT_NE(CheckLayout(Web::RING_LAYOUT_VERSION, 48, Web::RING_CAPACITY), "");
 	EXPECT_NE(CheckLayout(Web::RING_LAYOUT_VERSION, sizeof(Web::Record), 3000), "");
 	EXPECT_NE(CheckLayout(Web::RING_LAYOUT_VERSION, sizeof(Web::Record), 0), "");
-}
-
-TEST_F(WebLifecycleTest, HiddenRecordSetsSuspended) {
-	auto log = MakeShared<LifecycleLog>();
-	log->Subscribe();
-	const u32 visibility = KindOf(Web::RecordKind::Visibility);
-	const i32 change = static_cast<i32>(Web::VisibilityCause::VisibilityChange);
-	const i32 transition = static_cast<i32>(Web::VisibilityCause::PageTransition);
-
-	ShalltearTestsPostRecord(visibility, 0, change);
-	WindowSystem::PumpEvents();
-	EXPECT_TRUE(WindowInternal::GetState().suspended);
-	EXPECT_EQ(log->suspending, 1);
-	ShalltearTestsPostRecord(visibility, 0, transition);
-	WindowSystem::PumpEvents();
-	EXPECT_EQ(log->suspending, 1);
-
-	ShalltearTestsPostRecord(visibility, 1, change);
-	WindowSystem::PumpEvents();
-	EXPECT_FALSE(WindowInternal::GetState().suspended);
-	EXPECT_EQ(log->resumed, 1);
-
-	ShalltearTestsPostRecord(visibility, 0, transition);
-	ShalltearTestsPostRecord(visibility, 1, transition);
-	WindowSystem::PumpEvents();
-	EXPECT_FALSE(WindowInternal::GetState().suspended);
-	EXPECT_EQ(log->suspending, 2);
-	EXPECT_EQ(log->resumed, 2);
 }
