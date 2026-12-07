@@ -3,6 +3,7 @@
 #include "Input/InputInternal.h"
 #include "Platform/Posix/PosixSleep.h"
 #include "Platform/Web/WebBridge.h"
+#include "Platform/Web/Window/WebKeyMap.h"
 
 #include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Event.h"
@@ -16,6 +17,7 @@
 #include <array>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 
 #include <emscripten/html5.h>
 #include <emscripten/threading.h>
@@ -50,6 +52,12 @@ namespace Shalltear {
 		constexpr size_t DRAIN_BATCH = 64;
 		constexpr f64 CLIPBOARD_WAIT_MS = 5000.0;
 		constexpr i32 HIDDEN_CURSOR = -1;
+		// WheelEvent.deltaMode values
+		constexpr i32 WHEEL_PIXEL_MODE = 0;
+		constexpr i32 WHEEL_LINE_MODE = 1;
+		// 1 notch in Chrome on Windows, desktop's 3 lines
+		constexpr f32 WHEEL_PIXELS_PER_NOTCH = 100.0f;
+		constexpr f32 WHEEL_LINES_PER_NOTCH = 3.0f;
 		// must match ShalltearPage.js + Web.cmake's hand-over
 		constexpr const char* CANVAS_SELECTOR = "#canvas";
 		MonitorInfo _display{DISPLAY_ID, "Display", {}, {}, 1.0f, true, 0.0f};
@@ -59,6 +67,7 @@ namespace Shalltear {
 		bool _pageFocused = false;
 		bool _fullscreen = false;
 		bool _lockLost = false;
+		bool _mouseInside = false;
 		u32 _refusalsLogged = 0;
 		constinit std::atomic<i32> _clipboardAnswer{0};
 
@@ -241,6 +250,167 @@ namespace Shalltear {
 			SLT_LOG_INFO("Platform", "{} waits for the next key press/click (browsers require a user action)", what);
 		}
 
+		void HandleKey(const Web::Record& record) {
+			if (!_window) {
+				return;
+			}
+			char code[Web::CODE_WORDS * sizeof(i32) + 1] = {};
+			std::memcpy(code, record.values, Web::CODE_WORDS * sizeof(i32));
+			const char32_t produced = static_cast<char32_t>(record.values[Web::CODE_WORDS]);
+			const bool down = (record.flags & static_cast<u32>(Web::InputFlag::Down)) != 0;
+			InputEvent event;
+			event.type = down ? InputEventType::KeyDown : InputEventType::KeyUp;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = InputInternal::GetState().mouseScreenPos;
+			event.key = Web::KeyFromEvent(code, produced);
+			event.scancode = Web::ScancodeFromCode(code);
+			event.repeat = down && (record.flags & static_cast<u32>(Web::InputFlag::Repeat)) != 0;
+			if (event.key != Key::Unknown) {
+				InputInternal::PushEvent(event);
+			}
+			// AltGr reports Ctrl+Alt and types
+			const KeyMod mods = InputInternal::CurrentMods();
+			const bool command = HasFlag(mods, KeyMod::Super) || (HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt));
+			if (!down || produced < 0x20 || produced == 0x7F || command) {
+				return;
+			}
+			InputEvent text;
+			text.type = InputEventType::Text;
+			text.window = _window->self;
+			text.mods = mods;
+			text.codepoint = produced;
+			InputInternal::PushEvent(text);
+		}
+
+		bool ButtonOf(i32 domButton, MouseButton& out) {
+			switch (domButton) {
+			case 0:
+				out = MouseButton::Left;
+				return true;
+			case 1:
+				out = MouseButton::Middle;
+				return true;
+			case 2:
+				out = MouseButton::Right;
+				return true;
+			case 3:
+				out = MouseButton::X1;
+				return true;
+			case 4:
+				out = MouseButton::X2;
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		void EnterMouse(Vec2I positionPx) {
+			if (_mouseInside) {
+				return;
+			}
+			_mouseInside = true;
+			InputEvent enter;
+			enter.type = InputEventType::MouseEnter;
+			enter.window = _window->self;
+			enter.mods = InputInternal::CurrentMods();
+			enter.mousePosPx = positionPx;
+			InputInternal::PushEvent(enter);
+		}
+
+		void HandlePointerLeave() {
+			if (!_window || !_mouseInside) {
+				return;
+			}
+			_mouseInside = false;
+			InputEvent event;
+			event.type = InputEventType::MouseLeave;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = InputInternal::GetState().mouseScreenPos;
+			InputInternal::PushEvent(event);
+		}
+
+		void PushTouch(InputEventType type, const Web::Record& record) {
+			InputEvent event;
+			event.type = type;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = Vec2I{record.values[0], record.values[1]};
+			event.touchId = static_cast<u32>(record.values[2]);
+			event.pressure = record.axes[0];
+			InputInternal::PushEvent(event);
+		}
+
+		void HandlePointerMove(const Web::Record& record) {
+			if (!_window) {
+				return;
+			}
+			if (static_cast<Web::PointerType>(record.values[3]) != Web::PointerType::Mouse) {
+				PushTouch(InputEventType::TouchMove, record);
+				return;
+			}
+			if (InputInternal::GetState().rawDeltaActive) {
+				InputInternal::AddRawMouseDelta(Vec2(record.axes[1], record.axes[2]));
+				return;
+			}
+			EnterMouse(Vec2I{record.values[0], record.values[1]});
+			InputEvent event;
+			event.type = InputEventType::MouseMove;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = Vec2I{record.values[0], record.values[1]};
+			InputInternal::SetMouseScreenPosition(event.mousePosPx);
+			InputInternal::PushEvent(event);
+		}
+
+		void HandlePointerButton(const Web::Record& record) {
+			if (!_window) {
+				return;
+			}
+			const auto action = static_cast<Web::PointerAction>(record.values[5]);
+			if (static_cast<Web::PointerType>(record.values[3]) != Web::PointerType::Mouse) {
+				PushTouch(action == Web::PointerAction::Down ? InputEventType::TouchDown
+						  : action == Web::PointerAction::Up ? InputEventType::TouchUp
+															 : InputEventType::TouchCancel,
+						  record);
+				return;
+			}
+			InputEvent event;
+			if (!ButtonOf(record.values[4], event.button)) {
+				return;
+			}
+			const bool locked = InputInternal::GetState().rawDeltaActive;
+			if (!locked) {
+				EnterMouse(Vec2I{record.values[0], record.values[1]});
+			}
+			event.type = action == Web::PointerAction::Down ? InputEventType::MouseDown : InputEventType::MouseUp;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = locked ? InputInternal::GetState().mouseScreenPos : Vec2I{record.values[0], record.values[1]};
+			if (!locked) {
+				InputInternal::SetMouseScreenPosition(event.mousePosPx);
+			}
+			InputInternal::PushEvent(event);
+		}
+
+		void HandleWheel(const Web::Record& record) {
+			if (!_window) {
+				return;
+			}
+			const i32 mode = record.values[2];
+			const f32 notches = mode == WHEEL_PIXEL_MODE ? 1.0f / WHEEL_PIXELS_PER_NOTCH : mode == WHEEL_LINE_MODE ? 1.0f / WHEEL_LINES_PER_NOTCH
+																												   : 1.0f;
+			InputEvent event;
+			event.type = InputEventType::MouseWheel;
+			event.window = _window->self;
+			event.mods = InputInternal::CurrentMods();
+			event.mousePosPx = Vec2I{record.values[0], record.values[1]};
+			// browser's +y scrolls down, engine's +y is a notch up
+			event.wheel = Vec2(record.axes[0] * notches, -record.axes[1] * notches);
+			InputInternal::PushEvent(event);
+		}
+
 		void HandleRecord(const Web::Record& record) {
 			switch (record.kind) {
 			case Web::RecordKind::Visibility:
@@ -249,6 +419,9 @@ namespace Shalltear {
 			case Web::RecordKind::Focus:
 				_pageFocused = record.values[0] != 0;
 				SLT_LOG_INFO("Application", "page focus {}", _pageFocused ? "gained" : "lost");
+				if (!_pageFocused && _window && !_window->focused) {
+					InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
+				}
 				break;
 			case Web::RecordKind::Fullscreen:
 				HandleFullscreen(record);
@@ -262,11 +435,25 @@ namespace Shalltear {
 			case Web::RecordKind::Refused:
 				HandleRefused(record);
 				break;
+			case Web::RecordKind::Key:
+				HandleKey(record);
+				break;
+			case Web::RecordKind::PointerMove:
+				HandlePointerMove(record);
+				break;
+			case Web::RecordKind::PointerButton:
+				HandlePointerButton(record);
+				break;
+			case Web::RecordKind::Wheel:
+				HandleWheel(record);
+				break;
+			case Web::RecordKind::PointerLeave:
+				HandlePointerLeave();
+				break;
 			case Web::RecordKind::Size:
 			case Web::RecordKind::Refresh:
 				HandleRefresh(record);
 				break;
-			case Web::RecordKind::PointerMove:
 			case Web::RecordKind::None:
 				break;
 			}
@@ -315,6 +502,7 @@ namespace Shalltear::WindowBackend {
 		WindowInternalAccess::GetImpl(window) = impl;
 		_window = impl;
 		_lockLost = false;
+		_mouseInside = false;
 		_refusalsLogged = 0;
 		emscripten_set_canvas_element_size(CANVAS_SELECTOR, sizePx.x, sizePx.y);
 		SetBounds(sizePx);

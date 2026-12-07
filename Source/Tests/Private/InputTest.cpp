@@ -12,8 +12,8 @@ class InputTest : public ::testing::Test {
 protected:
 	void SetUp() override {
 		WindowSystem::Initialize();
-		if (!TestPlatform::HasDisplay()) {
-			GTEST_SKIP() << "no display in this process";
+		if (!TestPlatform::PostsInput()) {
+			GTEST_SKIP() << "no posted input in this process";
 		}
 		_window = WindowSystem::Create(HiddenDesc());
 		ASSERT_TRUE(_window.IsValid());
@@ -165,6 +165,9 @@ TEST_F(InputTest, WheelAccumulatesPerPumpInNotches) {
 }
 
 TEST_F(InputTest, EventsRouteToTheirSourceWindow) {
+	if (!TestPlatform::OpensMoreWindows()) {
+		GTEST_SKIP() << "this platform has 1 window";
+	}
 	Handle<Window> second = WindowSystem::Create(HiddenDesc());
 	ASSERT_TRUE(second.IsValid());
 
@@ -257,6 +260,9 @@ TEST_F(InputTest, DeactivationReleasesHeldMouseButtons) {
 }
 
 TEST_F(InputTest, FocusMovingBetweenWindowsKeepsHeldKeys) {
+	if (!TestPlatform::OpensMoreWindows()) {
+		GTEST_SKIP() << "this platform has 1 window";
+	}
 	Handle<Window> second = WindowSystem::Create(HiddenDesc());
 	ASSERT_TRUE(second.IsValid());
 
@@ -889,6 +895,9 @@ TEST_F(InputCadenceLogFixture, WrongCadenceReportedOnce) {
 }
 
 TEST_F(InputTest, ApplicationFocusFollowsTheRealFocusMessages) {
+	if (!TestPlatform::OpensMoreWindows()) {
+		GTEST_SKIP() << "this platform has 1 window";
+	}
 	TestPlatform::PostFocus(_window, true);
 	WindowSystem::PumpEvents();
 	EXPECT_EQ(WindowSystem::GetFocusedWindow(), _window);

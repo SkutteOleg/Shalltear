@@ -432,6 +432,14 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool PostsInput() {
+		return HasDisplay();
+	}
+
+	bool OpensMoreWindows() {
+		return HasDisplay();
+	}
+
 	bool RunsEditor() {
 		return true;
 	}

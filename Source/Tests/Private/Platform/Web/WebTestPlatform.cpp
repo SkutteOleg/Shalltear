@@ -4,14 +4,20 @@
 
 #include "Platform/Library.h"
 #include "Platform/Process.h"
+#include "Platform/Web/WebBridge.h"
 #include "Platform/Web/WebProcess.h"
+#include "Platform/Web/Window/WebKeyMap.h"
+#include "Window/WindowInternal.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 #include <unistd.h>
 
 extern "C" int ShalltearTestsListThreads(Shalltear::u32* out, int capacity);
 extern "C" int ShalltearTestsCanvasPresents();
+extern "C" void ShalltearTestsPostFull(Shalltear::u32 kind, Shalltear::u32 flags, const Shalltear::i32* values, const Shalltear::f32* axes);
 
 namespace TestPlatform {
 
@@ -19,8 +25,33 @@ namespace TestPlatform {
 
 	namespace {
 
+		constexpr i32 MOUSE_POINTER = 1;
+		constexpr i32 LINE_MODE = 1;
+		constexpr f32 LINES_PER_NOTCH = 3.0f;
+
+		char32_t _highSurrogate = 0;
+
 		void NoPostedInput() {
 			ADD_FAILURE() << "posted input isn't available on this platform";
+		}
+
+		void Post(const Web::Record& record) {
+			ShalltearTestsPostFull(static_cast<u32>(record.kind), record.flags, record.values, record.axes);
+		}
+
+		i32 PageButtonOf(MouseButton button) {
+			switch (button) {
+			case MouseButton::Middle:
+				return 1;
+			case MouseButton::Right:
+				return 2;
+			case MouseButton::X1:
+				return 3;
+			case MouseButton::X2:
+				return 4;
+			default:
+				return 0;
+			}
 		}
 
 	} // anonymous namespace
@@ -75,36 +106,101 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool PostsInput() {
+		return true;
+	}
+
+	bool OpensMoreWindows() {
+		return false;
+	}
+
 	bool HasSockets() {
 		return false;
 	}
 
-	void PostKey(Handle<Window>, Key, bool, bool) {
-		NoPostedInput();
+	void PostKey(Handle<Window>, Key key, bool down, bool repeat) {
+		Web::Record record;
+		record.kind = Web::RecordKind::Key;
+		record.flags = (down ? static_cast<u32>(Web::InputFlag::Down) : 0) | (repeat ? static_cast<u32>(Web::InputFlag::Repeat) : 0);
+		const std::string_view code = Web::CodeOfKey(key);
+		std::memcpy(record.values, code.data(), std::min(code.size(), Web::CODE_WORDS * sizeof(i32)));
+		Post(record);
 	}
 
-	void PostText(Handle<Window>, char32_t) {
-		NoPostedInput();
+	void PostText(Handle<Window>, char32_t codepoint) {
+		if (codepoint >= 0xD800 && codepoint < 0xDC00) {
+			_highSurrogate = codepoint;
+			return;
+		}
+		if (codepoint >= 0xDC00 && codepoint < 0xE000) {
+			if (_highSurrogate == 0) {
+				return;
+			}
+			codepoint = 0x10000 + ((_highSurrogate - 0xD800) << 10) + (codepoint - 0xDC00);
+		}
+		_highSurrogate = 0;
+		Web::Record record;
+		record.kind = Web::RecordKind::Key;
+		record.flags = static_cast<u32>(Web::InputFlag::Down);
+		record.values[Web::CODE_WORDS] = static_cast<i32>(codepoint);
+		Post(record);
+		record.flags = 0;
+		Post(record);
 	}
 
-	void PostMouseMove(Handle<Window>, Vec2I) {
-		NoPostedInput();
+	void PostMouseMove(Handle<Window>, Vec2I clientPx) {
+		Web::Record record;
+		record.kind = Web::RecordKind::PointerMove;
+		record.values[0] = clientPx.x;
+		record.values[1] = clientPx.y;
+		record.values[2] = MOUSE_POINTER;
+		record.values[3] = static_cast<i32>(Web::PointerType::Mouse);
+		Post(record);
 	}
 
-	void PostMouseButton(Handle<Window>, MouseButton, bool, Vec2I) {
-		NoPostedInput();
+	void PostMouseButton(Handle<Window>, MouseButton button, bool down, Vec2I clientPx) {
+		Web::Record record;
+		record.kind = Web::RecordKind::PointerButton;
+		record.values[0] = clientPx.x;
+		record.values[1] = clientPx.y;
+		record.values[2] = MOUSE_POINTER;
+		record.values[3] = static_cast<i32>(Web::PointerType::Mouse);
+		record.values[4] = PageButtonOf(button);
+		record.values[5] = static_cast<i32>(down ? Web::PointerAction::Down : Web::PointerAction::Up);
+		Post(record);
 	}
 
-	void PostMouseWheel(Handle<Window>, Vec2, Vec2I) {
-		NoPostedInput();
+	void PostMouseWheel(Handle<Window>, Vec2 wheel, Vec2I clientPx) {
+		Web::Record record;
+		record.kind = Web::RecordKind::Wheel;
+		record.values[0] = clientPx.x;
+		record.values[1] = clientPx.y;
+		record.values[2] = LINE_MODE;
+		record.axes[0] = wheel.x * LINES_PER_NOTCH;
+		record.axes[1] = -wheel.y * LINES_PER_NOTCH;
+		Post(record);
 	}
 
-	void PostTouch(Handle<Window>, u32, TouchPhase, Vec2I) {
-		NoPostedInput();
+	void PostTouch(Handle<Window>, u32 touchId, TouchPhase phase, Vec2I clientPx) {
+		Web::Record record;
+		record.kind = phase == TouchPhase::Moved ? Web::RecordKind::PointerMove : Web::RecordKind::PointerButton;
+		record.values[0] = clientPx.x;
+		record.values[1] = clientPx.y;
+		record.values[2] = static_cast<i32>(touchId);
+		record.values[3] = static_cast<i32>(Web::PointerType::Touch);
+		record.values[5] = static_cast<i32>(phase == TouchPhase::Began	 ? Web::PointerAction::Down
+											: phase == TouchPhase::Ended ? Web::PointerAction::Up
+																		 : Web::PointerAction::Cancel);
+		record.axes[0] = 1.0f;
+		Post(record);
+		WindowBackend::Pump();
 	}
 
-	void PostFocus(Handle<Window>, bool) {
-		NoPostedInput();
+	void PostFocus(Handle<Window>, bool focused) {
+		Web::Record record;
+		record.kind = Web::RecordKind::Focus;
+		record.values[0] = focused ? 1 : 0;
+		Post(record);
 	}
 
 	void PostFocusMove(Handle<Window>, Handle<Window>) {
@@ -116,7 +212,7 @@ namespace TestPlatform {
 	}
 
 	void PostWake(Handle<Window>) {
-		NoPostedInput();
+		Post(Web::Record{});
 	}
 
 	str GetEnvironment(const char* name) {

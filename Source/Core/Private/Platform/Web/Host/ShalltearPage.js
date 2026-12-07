@@ -19,6 +19,25 @@ if (ENVIRONMENT_IS_WEB) {
 		const KIND_POINTER_LOCK = 7;
 		const KIND_INSETS = 8;
 		const KIND_REFUSED = 9;
+		const KIND_KEY = 10;
+		const KIND_POINTER_BUTTON = 11;
+		const KIND_WHEEL = 12;
+		const KIND_POINTER_LEAVE = 13;
+		const FLAG_DOWN = 1;
+		const FLAG_REPEAT = 2;
+		const POINTER_MOUSE = 0;
+		const POINTER_TOUCH = 1;
+		const POINTER_PEN = 2;
+		const ACTION_DOWN = 1;
+		const ACTION_UP = 2;
+		const ACTION_CANCEL = 3;
+		const CODE_WORDS = 5;
+		const PAD_SLOTS = 4;
+		const PAD_BUTTONS = 17;
+		const PAD_AXES = 4;
+		const PAD_BYTES = 8 + 4 * (PAD_BUTTONS + PAD_AXES);
+		const PAD_LEFT_TRIGGER = 6;
+		const PAD_RIGHT_TRIGGER = 7;
 		const CAUSE_VISIBILITY_CHANGE = 0;
 		const CAUSE_PAGE_TRANSITION = 1;
 		const ENTER_FULLSCREEN = 1;
@@ -72,6 +91,7 @@ if (ENVIRONMENT_IS_WEB) {
 		const motionSeen = { acceleration: false, rotation: false };
 		let insetProbe = null;
 		let postedInsets = null;
+		let padSlots = 0;
 
 		function now(event) {
 			return performance.timeOrigin + (event ? event.timeStamp : performance.now());
@@ -122,7 +142,10 @@ if (ENVIRONMENT_IS_WEB) {
 				return;
 			}
 			const last = backlog.length - 1;
-			if (record.kind === KIND_POINTER_MOVE && last >= 0 && backlog[last].kind === KIND_POINTER_MOVE) {
+			const merged = last >= 0 ? backlog[last] : null;
+			if (record.kind === KIND_POINTER_MOVE && merged?.kind === KIND_POINTER_MOVE && merged.values?.[2] === record.values?.[2]) {
+				// replaced move's movement carried over (only movement read under pointer lock)
+				record.axes = [record.axes?.[0] ?? 0, (record.axes?.[1] ?? 0) + (merged.axes?.[1] ?? 0), (record.axes?.[2] ?? 0) + (merged.axes?.[2] ?? 0)];
 				backlog[last] = record;
 				Atomics.add(counters(), DROPPED, 1);
 			} else {
@@ -370,6 +393,142 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
+		function packCode(code) {
+			const words = new Array(CODE_WORDS).fill(0);
+			for (let i = 0; i < Math.min(code.length, CODE_WORDS * 4); ++i) {
+				words[i >> 2] |= (code.charCodeAt(i) & 0x7f) << ((i & 3) * 8);
+			}
+			return words;
+		}
+
+		function acceptsKeys(event) {
+			const target = event.target;
+			return target === canvas || target === document.body || target === document.documentElement || target === window;
+		}
+
+		function onKey(event) {
+			if (!acceptsKeys(event)) {
+				return;
+			}
+			const characters = [...event.key];
+			const produced = characters.length === 1 ? characters[0].codePointAt(0) : 0;
+			const down = event.type === "keydown";
+			post({
+				kind: KIND_KEY, flags: (down ? FLAG_DOWN : 0) | (event.repeat ? FLAG_REPEAT : 0),
+				values: [...packCode(event.code), produced], time: now(event),
+			});
+			// clipboard shortcuts left to browser (copy/paste events should follow)
+			const clipboard = (event.ctrlKey || event.metaKey) && ["c", "v", "x"].includes(event.key.toLowerCase());
+			if (!clipboard) {
+				event.preventDefault();
+			}
+		}
+
+		function pointerType(event) {
+			return event.pointerType === "touch" ? POINTER_TOUCH : event.pointerType === "pen" ? POINTER_PEN : POINTER_MOUSE;
+		}
+
+		// in canvas's device px
+		function position(event) {
+			const rect = canvas.getBoundingClientRect();
+			const width = posted?.[0] ?? rect.width;
+			const height = posted?.[1] ?? rect.height;
+			const x = rect.width > 0 ? ((event.clientX - rect.left) * width) / rect.width : 0;
+			const y = rect.height > 0 ? ((event.clientY - rect.top) * height) / rect.height : 0;
+			return [Math.floor(x), Math.floor(y)];
+		}
+
+		function onPointerMove(event) {
+			const ratio = window.devicePixelRatio || 1;
+			const samples = event.getCoalescedEvents?.() ?? [];
+			for (const sample of samples.length > 0 ? samples : [event]) {
+				const [x, y] = position(sample);
+				post({
+					kind: KIND_POINTER_MOVE, values: [x, y, event.pointerId, pointerType(event), sample.buttons],
+					axes: [sample.pressure, (sample.movementX ?? 0) * ratio, (sample.movementY ?? 0) * ratio], time: now(sample),
+				});
+			}
+		}
+
+		function onPointerButton(event) {
+			const action = event.type === "pointerdown" ? ACTION_DOWN : event.type === "pointerup" ? ACTION_UP : ACTION_CANCEL;
+			if (action === ACTION_DOWN) {
+				canvas.focus({ preventScroll: true });
+				try {
+					canvas.setPointerCapture(event.pointerId);
+				} catch {
+					// inactive pointer (a synthetic event's) can't be captured
+				}
+			}
+			const [x, y] = position(event);
+			post({
+				kind: KIND_POINTER_BUTTON, values: [x, y, event.pointerId, pointerType(event), event.button, action],
+				axes: [event.pressure], time: now(event),
+			});
+		}
+
+		function onWheel(event) {
+			const [x, y] = position(event);
+			post({ kind: KIND_WHEEL, values: [x, y, event.deltaMode], axes: [event.deltaX, event.deltaY], time: now(event) });
+			event.preventDefault();
+		}
+
+		function writePads() {
+			const pads = navigator.getGamepads?.() ?? [];
+			const sequence = new Int32Array(wasmMemory.buffer, padSlots, 1);
+			Atomics.add(sequence, 0, 1);
+			for (let index = 0; index < PAD_SLOTS; ++index) {
+				const pad = pads[index];
+				const base = padSlots + 4 + index * PAD_BYTES;
+				const words = new Uint32Array(wasmMemory.buffer, base, 2);
+				const values = new Float32Array(wasmMemory.buffer, base + 8, PAD_BUTTONS + PAD_AXES);
+				words[0] = pad?.connected ? 1 : 0;
+				words[1] = pad?.mapping === "standard" ? 1 : 0;
+				for (let button = 0; button < PAD_BUTTONS; ++button) {
+					const state = pad?.buttons[button];
+					const analog = button === PAD_LEFT_TRIGGER || button === PAD_RIGHT_TRIGGER;
+					values[button] = !state ? 0 : analog ? state.value : state.pressed ? 1 : 0;
+				}
+				for (let axis = 0; axis < PAD_AXES; ++axis) {
+					values[PAD_BUTTONS + axis] = pad?.axes[axis] ?? 0;
+				}
+			}
+			Atomics.add(sequence, 0, 1);
+		}
+
+		function watchPads() {
+			if (!padSlots) {
+				return;
+			}
+			const step = () => {
+				if (stopped) {
+					return;
+				}
+				writePads();
+				requestAnimationFrame(step);
+			};
+			requestAnimationFrame(step);
+		}
+
+		function listenToCanvas() {
+			if (!canvas.hasAttribute("tabindex")) {
+				canvas.tabIndex = 0;
+			}
+			canvas.style.outline = "none";
+			canvas.style.touchAction = "none";
+			canvas.addEventListener("pointerdown", onPointerButton);
+			canvas.addEventListener("pointerup", onPointerButton);
+			canvas.addEventListener("pointercancel", onPointerButton);
+			canvas.addEventListener("pointermove", onPointerMove);
+			canvas.addEventListener("pointerleave", (event) => {
+				if (pointerType(event) === POINTER_MOUSE) {
+					post({ kind: KIND_POINTER_LEAVE, values: [0, 0, event.pointerId], time: now(event) });
+				}
+			});
+			canvas.addEventListener("wheel", onWheel, { passive: false });
+			canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+		}
+
 		function canvasSize(entry) {
 			const ratio = window.devicePixelRatio || 1;
 			const exact = entry?.devicePixelContentBoxSize?.[0];
@@ -430,6 +589,7 @@ if (ENVIRONMENT_IS_WEB) {
 			if (!canvas) {
 				return;
 			}
+			listenToCanvas();
 			postSize(null, true);
 			const observer = new ResizeObserver((entries) => postSize(entries[entries.length - 1], false));
 			try {
@@ -501,6 +661,8 @@ if (ENVIRONMENT_IS_WEB) {
 			document.addEventListener("pointerlockerror", () => lockWanted && refuse({ kind: LOCK_POINTER, text: "" }));
 			window.addEventListener("keydown", performPending, true);
 			window.addEventListener("pointerdown", performPending, true);
+			window.addEventListener("keydown", onKey, true);
+			window.addEventListener("keyup", onKey, true);
 			document.addEventListener("paste", (event) => {
 				pasted = { text: event.clipboardData?.getData("text/plain") ?? "", time: performance.now() };
 			});
@@ -519,6 +681,7 @@ if (ENVIRONMENT_IS_WEB) {
 			setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE);
 			setFocus(document.hasFocus());
 			watchCanvas();
+			watchPads();
 		}
 
 		function check(layout) {
@@ -614,6 +777,7 @@ if (ENVIRONMENT_IS_WEB) {
 				abort(problem);
 			}
 			ring = layout;
+			padSlots = typeof _ShalltearWebPadSlots === "function" ? _ShalltearWebPadSlots() >>> 0 : 0;
 			listen();
 		}
 

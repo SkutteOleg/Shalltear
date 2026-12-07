@@ -59,7 +59,7 @@ addToLibrary({
 	ShalltearTestsPostMoves: (moveKind, otherKind, moves, otherEvery) => {
 		let others = 0;
 		for (let move = 0; move < moves; ++move) {
-			Module["shalltearPage"].post({ kind: moveKind, values: [move] });
+			Module["shalltearPage"].post({ kind: moveKind, values: [move], axes: [0, 1, 0] });
 			if ((move + 1) % otherEvery === 0) {
 				Module["shalltearPage"].post({ kind: otherKind, values: [others++] });
 			}
@@ -246,12 +246,77 @@ addToLibrary({
 
 	ShalltearTestsPressKey__proxy: "sync",
 	ShalltearTestsPressKey: () => {
-		document.querySelector("#canvas").dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true }));
+		const canvas = document.querySelector("#canvas");
+		canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true }));
+		canvas.dispatchEvent(new KeyboardEvent("keyup", { key: "a", code: "KeyA", bubbles: true }));
 	},
 
 	ShalltearTestsClick__proxy: "sync",
 	ShalltearTestsClick: () => {
-		document.querySelector("#canvas").dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+		const canvas = document.querySelector("#canvas");
+		canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+		canvas.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse", bubbles: true }));
+	},
+
+	ShalltearTestsDispatchKey__proxy: "sync",
+	ShalltearTestsDispatchKey__deps: ["$UTF8ToString"],
+	ShalltearTestsDispatchKey: (type, key, code, shift) => {
+		document.querySelector("#canvas").dispatchEvent(new KeyboardEvent(UTF8ToString(type), {
+			key: UTF8ToString(key), code: UTF8ToString(code), shiftKey: shift !== 0, bubbles: true, cancelable: true,
+		}));
+	},
+
+	ShalltearTestsDispatchPointer__proxy: "sync",
+	ShalltearTestsDispatchPointer__deps: ["$UTF8ToString"],
+	ShalltearTestsDispatchPointer: (type, pointerType, id, x, y, pressure) => {
+		const canvas = document.querySelector("#canvas");
+		const rect = canvas.getBoundingClientRect();
+		const ratio = window.devicePixelRatio || 1;
+		canvas.dispatchEvent(new PointerEvent(UTF8ToString(type), {
+			pointerType: UTF8ToString(pointerType), pointerId: id, clientX: rect.left + (x + 0.25) / ratio, clientY: rect.top + (y + 0.25) / ratio,
+			pressure, button: 0, bubbles: true,
+		}));
+	},
+
+	ShalltearTestsDispatchWheel__proxy: "sync",
+	ShalltearTestsDispatchWheel: (mode, deltaY) => {
+		document.querySelector("#canvas").dispatchEvent(new WheelEvent("wheel", { deltaMode: mode, deltaY, bubbles: true, cancelable: true }));
+	},
+
+	ShalltearTestsPostFull__proxy: "sync",
+	ShalltearTestsPostFull: (kind, flags, values, axes) => {
+		Module["shalltearPage"].post({
+			kind, flags, values: Array.from(new Int32Array(wasmMemory.buffer, values, 6)), axes: Array.from(new Float32Array(wasmMemory.buffer, axes, 6)),
+		});
+	},
+
+	ShalltearTestsFakePad__proxy: "sync",
+	ShalltearTestsFakePad__deps: ["$shalltearTestsStandIn"],
+	ShalltearTestsFakePad: (standard) => {
+		const state = shalltearTestsStandIn;
+		const buttons = Array.from({ length: 17 }, (_, index) => ({ pressed: index === 0, value: index === 0 ? 1 : 0 }));
+		const pad = { connected: true, mapping: standard ? "standard" : "", buttons, axes: [0.5, 0, 0, 0] };
+		state.saved.push([navigator, "getGamepads", Object.getOwnPropertyDescriptor(navigator, "getGamepads")]);
+		Object.defineProperty(navigator, "getGamepads", { configurable: true, writable: true, value: () => [pad, null, null, null] });
+	},
+
+	ShalltearTestsChurnPads__proxy: "async",
+	ShalltearTestsChurnPads: (milliseconds) => {
+		const slots = _ShalltearWebPadSlots() >>> 0;
+		const sequence = new Int32Array(wasmMemory.buffer, slots, 1);
+		const end = performance.now() + milliseconds;
+		for (let pass = 1; performance.now() < end; ++pass) {
+			Atomics.add(sequence, 0, 1);
+			for (let index = 0; index < 4; ++index) {
+				const base = slots + 4 + index * 92;
+				new Uint32Array(wasmMemory.buffer, base, 2).fill(1);
+				new Float32Array(wasmMemory.buffer, base + 8, 21).fill(pass);
+			}
+			Atomics.add(sequence, 0, 1);
+			for (const pause = performance.now() + 0.05; performance.now() < pause;) {
+				continue;
+			}
+		}
 	},
 
 	ShalltearTestsPaste__proxy: "sync",

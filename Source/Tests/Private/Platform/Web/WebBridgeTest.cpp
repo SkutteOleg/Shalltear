@@ -190,9 +190,11 @@ TEST(WebBridgeTest, FullRingDropsOnlyPointerMoves) {
 
 	std::vector<i32> moves;
 	std::vector<i32> kept;
+	f32 movement = 0.0f;
 	for (const Web::Record& record : records) {
 		if (record.kind == Web::RecordKind::PointerMove) {
 			moves.push_back(record.values[0]);
+			movement += record.axes[1];
 		} else if (record.kind == Web::RecordKind::Focus) {
 			kept.push_back(record.values[0]);
 		}
@@ -207,6 +209,7 @@ TEST(WebBridgeTest, FullRingDropsOnlyPointerMoves) {
 		EXPECT_LT(moves[i - 1], moves[i]);
 	}
 	EXPECT_EQ(moves.back(), MOVES - 1);
+	EXPECT_EQ(movement, static_cast<f32>(MOVES));
 	EXPECT_EQ(ring.dropped.load() - droppedBefore, static_cast<u32>(MOVES) - static_cast<u32>(moves.size()));
 }
 

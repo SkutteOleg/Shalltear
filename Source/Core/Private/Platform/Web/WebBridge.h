@@ -12,6 +12,7 @@ namespace Shalltear::Web {
 		None = 0,
 		Visibility = 1,
 		Focus = 2,
+		// values: x, y, pointer id, PointerType, buttons, axes: pressure, movement
 		PointerMove = 3,
 		// values: width/height in device px, axes[0]: devicePixelRatio
 		Size = 4,
@@ -25,7 +26,37 @@ namespace Shalltear::Web {
 		Insets = 8,
 		// values[0]: PageRequest left pending until a key press/click
 		Refused = 9,
+		// values: KeyboardEvent.code as ASCII words, then key's code point
+		Key = 10,
+		// values: x, y, id, PointerType, DOM button, PointerAction, axes[0]: pressure
+		PointerButton = 11,
+		// values: x, y, deltaMode, axes: deltaX, deltaY as reported
+		Wheel = 12,
+		// values[2]: mouse pointer id
+		PointerLeave = 13,
 	};
+
+	// must match ShalltearPage.js's constants
+	enum class InputFlag : u32 {
+		Down = 1,
+		Repeat = 2,
+	};
+
+	// must match ShalltearPage.js's constants
+	enum class PointerType : i32 {
+		Mouse = 0,
+		Touch = 1,
+		Pen = 2,
+	};
+
+	// must match ShalltearPage.js's constants
+	enum class PointerAction : i32 {
+		Down = 1,
+		Up = 2,
+		Cancel = 3,
+	};
+
+	inline constexpr size_t CODE_WORDS = 5;
 
 	// must match ShalltearPage.js's constants
 	enum class PageRequest : i32 {
@@ -82,5 +113,34 @@ namespace Shalltear::Web {
 	};
 
 	Ring& GetRing();
+
+	// standard mapping's buttons/axes, must match ShalltearPage.js
+	inline constexpr size_t PAD_BUTTONS = 17;
+	inline constexpr size_t PAD_AXES = 4;
+	inline constexpr size_t PAD_SLOTS = 4;
+
+	struct PadSnapshot {
+		bool connected = false;
+		bool standard = false;
+		f32 buttons[PAD_BUTTONS] = {};
+		f32 axes[PAD_AXES] = {};
+	};
+
+	// written by ShalltearPage.js each animation frame, sequence odd while written
+	struct PadSlots {
+		struct Slot {
+			std::atomic<u32> connected{0};
+			std::atomic<u32> standard{0};
+			std::atomic<f32> buttons[PAD_BUTTONS] = {};
+			std::atomic<f32> axes[PAD_AXES] = {};
+		};
+		std::atomic<u32> sequence{0};
+		Slot pads[PAD_SLOTS];
+	};
+	static_assert(sizeof(PadSlots::Slot) == 92);
+
+	PadSlots& GetPadSlots();
+	// false when each try was interrupted by a write
+	bool ReadPads(PadSnapshot (&out)[PAD_SLOTS]);
 
 } // namespace Shalltear::Web

@@ -74,8 +74,8 @@ class GameplayInputRouteFixture : public ::testing::Test {
 protected:
 	void SetUp() override {
 		WindowSystem::Initialize();
-		if (!TestPlatform::HasDisplay()) {
-			GTEST_SKIP() << "no display in this process";
+		if (!TestPlatform::PostsInput()) {
+			GTEST_SKIP() << "no posted input in this process";
 		}
 		_window = WindowSystem::Create(HiddenDesc());
 		ASSERT_TRUE(_window.IsValid());
