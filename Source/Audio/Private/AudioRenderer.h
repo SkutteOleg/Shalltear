@@ -27,6 +27,7 @@ namespace Shalltear {
 
 		struct AudioRenderCounters {
 			std::atomic<u64> callbacks{0};
+			std::atomic<u64> lastCallbackEndTicks{0};
 			std::atomic<u64> frames{0};
 			std::atomic<u64> blocks{0};
 			std::atomic<u64> costTicks{0};

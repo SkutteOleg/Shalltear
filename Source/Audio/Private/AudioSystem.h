@@ -251,6 +251,7 @@ namespace Shalltear {
 
 			bool IsUp() const { return _up; }
 			const AudioDevice& GetDevice() const { return _device; }
+			AudioDevice& GetDevice() { return _device; }
 			const AudioRenderer& GetRenderer() const { return _renderer; }
 			AudioRenderer& GetRenderer() { return _renderer; }
 			AudioVoiceTable& GetVoices() { return _voices; }

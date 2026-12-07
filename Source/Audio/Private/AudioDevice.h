@@ -68,10 +68,15 @@ namespace Shalltear {
 			void Suspend();
 			void Resume();
 			bool IsSuspended() const { return _suspended; }
+
+			// only after a span without callbacks, never mid-callback
+			bool ApplyWhileIdle();
 		private:
 			AudioDeviceBackend* _backend = nullptr;
 			AudioDeviceFormat _format;
 			bool _suspended = false;
+			u64 _openedTicks = 0;
+			u64 _idleTicks = 0;
 		};
 
 	} // namespace AudioImpl

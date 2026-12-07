@@ -318,6 +318,7 @@ namespace Shalltear {
 			if (!_device.IsOpen()) {
 				return;
 			}
+			_device.ApplyWhileIdle();
 			const AudioDeviceEvents now = _device.GetEvents();
 
 			if (now.Stops() != _seen.Stops()) {
@@ -369,6 +370,9 @@ namespace Shalltear {
 				if (_renderer.GetCommands().TryPushAll(commands, count)) {
 					return true;
 				}
+			} else if (_device.ApplyWhileIdle() && _renderer.GetCommands().TryPushAll(commands, count)) {
+				_refusing = false;
+				return true;
 			}
 			if (!_refusing) {
 				_refusing = true;
@@ -532,6 +536,9 @@ namespace Shalltear {
 				return false;
 			}
 			if (_renderer.GetCommands().TryPush(command)) {
+				return true;
+			}
+			if (_device.ApplyWhileIdle() && _renderer.GetCommands().TryPush(command)) {
 				return true;
 			}
 			if (_device.IsOpen() && !_preparing) {

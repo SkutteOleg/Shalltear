@@ -307,6 +307,7 @@ namespace Shalltear {
 			}
 
 			_counters.callbacks.store(0, std::memory_order_relaxed);
+			_counters.lastCallbackEndTicks.store(0, std::memory_order_relaxed);
 			_counters.frames.store(0, std::memory_order_relaxed);
 			_counters.blocks.store(0, std::memory_order_relaxed);
 			_counters.costTicks.store(0, std::memory_order_relaxed);
@@ -1250,7 +1251,8 @@ namespace Shalltear {
 
 		void AudioRenderer::NoteCallback(u64 startTicks, u64 endTicks, u32 frameCount) {
 			const u64 cost = endTicks - startTicks;
-			Bump(_counters.callbacks, 1);
+			_counters.lastCallbackEndTicks.store(endTicks, std::memory_order_relaxed);
+			_counters.callbacks.fetch_add(1, std::memory_order_release);
 			Bump(_counters.frames, frameCount);
 			Bump(_counters.costTicks, cost);
 			RaiseTo(_counters.worstCostTicks, cost);

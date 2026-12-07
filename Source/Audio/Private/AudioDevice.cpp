@@ -5,10 +5,12 @@
 
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Time.h"
 
 #include "MiniaudioShared.h"
 #include "Platform/AudioDevicePlatform.h"
 
+#include <algorithm>
 #include <atomic>
 #include <new>
 #include <string_view>
@@ -17,6 +19,10 @@
 namespace Shalltear {
 
 	namespace AudioImpl {
+
+		enum class RenderGate : u32 { Idle = 0,
+									  Rendering,
+									  Applying };
 
 		// never moved (miniaudio points here)
 		struct AudioDeviceBackend {
@@ -32,6 +38,7 @@ namespace Shalltear {
 			bool deviceReady = false;
 
 			std::atomic<bool> silent{false};
+			std::atomic<RenderGate> gate{RenderGate::Idle};
 
 			std::atomic<u32> started{0};
 			std::atomic<u32> stopped{0};
@@ -42,6 +49,8 @@ namespace Shalltear {
 		};
 
 		namespace {
+
+			constexpr f64 IDLE_MIN_SECONDS = 0.1;
 
 			void OnLog(void* user, ma_uint32 level, const char* message) {
 				auto* backend = static_cast<AudioDeviceBackend*>(user);
@@ -78,7 +87,18 @@ namespace Shalltear {
 
 			void OnData(ma_device* device, void* output, const void*, ma_uint32 frameCount) [[clang::nonblocking]] {
 				auto* backend = static_cast<AudioDeviceBackend*>(device->pUserData);
+				RenderGate idle = RenderGate::Idle;
+				if (!backend->gate.compare_exchange_strong(idle, RenderGate::Rendering, std::memory_order_acquire)) {
+					// game thread applying commands -> 1 silent period
+					f32* samples = static_cast<f32*>(output);
+					const u32 count = frameCount * device->playback.channels;
+					for (u32 sample = 0; sample < count; ++sample) {
+						samples[sample] = 0.0f;
+					}
+					return;
+				}
 				backend->renderer->Render(static_cast<f32*>(output), frameCount);
+				backend->gate.store(RenderGate::Idle, std::memory_order_release);
 			}
 
 			void OnNotification(const ma_device_notification* notification) [[clang::nonblocking]] {
@@ -204,6 +224,9 @@ namespace Shalltear {
 			}
 
 			_backend = backend;
+			_openedTicks = Time::GetTicks();
+			const f64 period = _format.sampleRate != 0 ? static_cast<f64>(_format.periodFrames) * (_format.periods != 0 ? _format.periods : 1) / _format.sampleRate : 0.0;
+			_idleTicks = static_cast<u64>(std::max(IDLE_MIN_SECONDS, 3.0 * period) * static_cast<f64>(Time::GetTicksPerSecond()));
 			if (prepared) {
 				prepared(user);
 			}
@@ -281,6 +304,23 @@ namespace Shalltear {
 			if (result != MA_SUCCESS) {
 				SLT_LOG_WARN("Audio", "the output device wouldn't start after a resume: {}", ma_result_description(result));
 			}
+		}
+
+		bool AudioDevice::ApplyWhileIdle() {
+			if (!_backend || !_backend->deviceReady) {
+				return false;
+			}
+			const u64 lastCallback = std::max(_openedTicks, _backend->renderer->GetCounters().lastCallbackEndTicks.load(std::memory_order_relaxed));
+			if (Time::GetTicks() < lastCallback + _idleTicks) {
+				return false;
+			}
+			RenderGate idle = RenderGate::Idle;
+			if (!_backend->gate.compare_exchange_strong(idle, RenderGate::Applying, std::memory_order_acquire)) {
+				return false;
+			}
+			_backend->renderer->ApplyPendingCommands();
+			_backend->gate.store(RenderGate::Idle, std::memory_order_release);
+			return true;
 		}
 
 		void AudioDevice::RefreshFormat() {
