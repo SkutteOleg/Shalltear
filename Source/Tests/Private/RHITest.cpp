@@ -14,6 +14,7 @@
 
 #include "ZoneProbe.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -330,6 +331,22 @@ TEST_F(RHIFixture, VolumeRefusesShapesItCannotCombineWith) {
 	RHI::TextureHandle ok = volumeWith([](RHI::TextureDesc&) {});
 	EXPECT_TRUE(ok.IsValid());
 	_device->DestroyResource(ok);
+}
+
+TEST_F(RHIFixture, ReadbackRefusesAMipOutOfRange) {
+	RHI::TextureDesc desc;
+	desc.size = {4, 4};
+	desc.format = RHI::Format::RGBA8Unorm;
+	desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	desc.debugName = "oneMip";
+	RHI::TextureHandle texture = _device->CreateTextureResource(desc);
+	ASSERT_TRUE(texture.IsValid());
+
+	std::array<u8, 4 * 4 * 4> out{};
+	out.fill(0xAB);
+	_device->ReadbackTexture(texture, out, 1, 0);
+	EXPECT_TRUE(std::all_of(out.begin(), out.end(), [](u8 byte) { return byte == 0xAB; }));
+	_device->DestroyResource(texture);
 }
 
 TEST_F(RHIFixture, APartialUploadRefusesAVolume) {

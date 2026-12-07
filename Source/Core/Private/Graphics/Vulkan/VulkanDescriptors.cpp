@@ -1,3 +1,4 @@
+#include "Graphics/RHIValidation.h"
 #include "Graphics/Vulkan/VulkanInternal.h"
 
 #include "Shalltear/Core/StringHash.h"
@@ -598,24 +599,10 @@ namespace Shalltear::RHI {
 	PipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
-		if (desc.vertexCode.empty()) {
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: missing the vertex stage ('{}')", desc.debugName ? desc.debugName : "<unnamed>");
+		if (!CheckGraphicsPipelineDesc(desc)) {
 			return {};
 		}
 		const bool depthOnly = desc.pixelCode.empty();
-		if (depthOnly && desc.colorFormatCount > 0) {
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: a pipeline with color attachments needs a px stage ('{}')", desc.debugName ? desc.debugName : "<unnamed>");
-			return {};
-		}
-		if (desc.pushConstantSize > 128) {
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: push constants {} B exceed the 128 B budget", desc.pushConstantSize);
-			return {};
-		}
-		if (desc.pixelConstants.size() > MAX_SPECIALIZATION_CONSTANTS) {
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: {} specialization constants exceed {} allowed", desc.pixelConstants.size(),
-						  MAX_SPECIALIZATION_CONSTANTS);
-			return {};
-		}
 		if (impl->lost) {
 			return {};
 		}
@@ -884,13 +871,12 @@ namespace Shalltear::RHI {
 	PipelineHandle Device::CreateComputePipeline(const ComputePipelineDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
-		const char* name = desc.debugName ? desc.debugName : "<unnamed>";
-		if (desc.code.empty() || desc.code.size() % 4 != 0) {
+		const char* name = DebugNameOf(desc.debugName);
+		if (desc.code.size() % 4 != 0) {
 			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: no kernel stage ('{}')", name);
 			return {};
 		}
-		if (desc.pushConstantSize > 128) {
-			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: push constants {} B exceed the 128 B budget", desc.pushConstantSize);
+		if (!CheckComputePipelineDesc(desc)) {
 			return {};
 		}
 		if (impl->lost) {
