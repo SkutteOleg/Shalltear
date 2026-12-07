@@ -914,6 +914,7 @@ TEST_F(ImportCacheStoreFixture, UnreadableArtifactDeleted) {
 		truncate << "not an artifact";
 	}
 
+	ScopedImportCostThreshold noCache{ScopedImportCostThreshold::CACHE_NOTHING};
 	Asset* second = AssetDatabase::LoadAsset(Path("project://Assets/cheap.cached"));
 	ASSERT_NE(nullptr, second);
 	EXPECT_EQ("the real content", static_cast<TextAsset*>(second)->content);
