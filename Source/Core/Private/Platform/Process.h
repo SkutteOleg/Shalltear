@@ -29,4 +29,6 @@ namespace Shalltear::Platform {
 
 	i32 GetThreadId();
 
+	u32 GetJobWorkerLimit();
+
 } // namespace Shalltear::Platform

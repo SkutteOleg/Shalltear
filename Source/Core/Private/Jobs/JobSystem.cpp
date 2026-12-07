@@ -241,7 +241,7 @@ namespace Shalltear {
 		u32 numThreads = std::thread::hardware_concurrency();
 		if (numThreads == 0)
 			numThreads = 4;
-		u32 workerCount = std::max(1u, numThreads - 1);
+		u32 workerCount = std::min(std::max(1u, numThreads - 1), Platform::GetJobWorkerLimit());
 
 		_data->isRunning.store(true, std::memory_order_release);
 

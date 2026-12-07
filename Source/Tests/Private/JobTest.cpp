@@ -1,6 +1,8 @@
 #include "TestsPCH.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
 
+#include "Platform/Process.h"
+
 #include <algorithm>
 #include <array>
 
@@ -234,3 +236,15 @@ TEST(JobSystemTest, ParallelForWaitsOnlyForOwnLanes) {
 
 	JobSystem::Terminate();
 }
+
+#ifndef SHALLTEAR_SHARED
+
+TEST(JobSystemTest, WorkersStayWithinThePlatformLimit) {
+	JobSystem::Initialize();
+	const u32 workers = JobSystem::GetWorkerCount();
+	JobSystem::Terminate();
+	EXPECT_GE(workers, 1u);
+	EXPECT_LE(workers, Platform::GetJobWorkerLimit());
+}
+
+#endif

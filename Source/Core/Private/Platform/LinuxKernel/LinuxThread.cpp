@@ -9,4 +9,8 @@ namespace Shalltear::Platform {
 		return static_cast<i32>(::syscall(SYS_gettid));
 	}
 
+	u32 GetJobWorkerLimit() {
+		return UINT32_MAX;
+	}
+
 } // namespace Shalltear::Platform

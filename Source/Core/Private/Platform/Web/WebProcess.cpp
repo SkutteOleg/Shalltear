@@ -12,6 +12,8 @@ namespace Shalltear::Platform {
 
 	namespace {
 
+		constexpr u32 JOB_WORKER_LIMIT = 8;
+
 		str& UserDataDirectory() {
 			static str directory;
 			return directory;
@@ -72,6 +74,10 @@ namespace Shalltear::Platform {
 
 	i32 GetThreadId() {
 		return static_cast<i32>(::gettid());
+	}
+
+	u32 GetJobWorkerLimit() {
+		return JOB_WORKER_LIMIT;
 	}
 
 } // namespace Shalltear::Platform
