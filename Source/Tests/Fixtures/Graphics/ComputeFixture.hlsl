@@ -1,4 +1,5 @@
 #pragma shalltear_kernel
+#include "ShalltearAddress.hlsli"
 
 // THE RHI TIER'S ONE KERNEL (VisualEffects.md §3.1). What it does is chosen by
 // `mode`, so every compute case compiles one file:
@@ -8,7 +9,7 @@
 //   2  values[0..2] = (count, 1, 1): a dispatch's group counts, from a kernel
 //   3  values[0..3] = (count, 1, 0, 0): a draw's vertex and instance counts
 //      and its first vertex and instance
-[[vk::binding(0, 0)]] RWByteAddressBuffer values;
+SHALLTEAR_RW_BUFFER(values, 0, 0)
 
 struct ComputePush {
 	uint mode;
@@ -19,7 +20,7 @@ struct ComputePush {
 	// reaches the store and the loop cannot be removed
 	uint mask;
 };
-[[vk::push_constant]] ComputePush push;
+SHALLTEAR_PUSH_BLOCK(ComputePush, push)
 
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID) {

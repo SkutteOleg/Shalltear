@@ -3,6 +3,7 @@
 #pragma shalltear_cull off
 
 #include "Color.hlsli"
+#include "ShalltearAddress.hlsli"
 
 [[vk::binding(0, 1)]] Texture2D<uint> sltOutlineMask;
 [[vk::binding(1, 1)]] SamplerState sltOutlineMaskSampler;
@@ -13,13 +14,13 @@
 
 // must match GPUOutlinePush in RenderSystem.cpp
 struct ShalltearOutlinePush {
-	uint colors[4];
+	uint4 colors;
 	float width;
 	float hiddenOpacity;
 	uint pad0;
 	uint pad1;
 };
-[[vk::push_constant]] ShalltearOutlinePush gOutline;
+SHALLTEAR_PUSH_BLOCK(ShalltearOutlinePush, gOutline)
 
 float ShalltearOutlineSrgbToLinear(float c) {
 	if (gShalltearGammaColorSpace) {

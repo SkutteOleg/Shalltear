@@ -1,13 +1,15 @@
 // reflection-test fixture: exercises UBO (set 0), material UBO + split
 // texture/sampler (set 1), push constants, and BDA vertex pulling
+#include "ShalltearAddress.hlsli"
+
 struct PerDraw {
 	float4x4 world;
 	float4 c0;
 	float4 c1;
 	float4 c2;
-	uint64_t vertexAddress;
+	ShalltearAddress vertexAddress;
 };
-[[vk::push_constant]] PerDraw gPerDraw;
+SHALLTEAR_PUSH_BLOCK(PerDraw, gPerDraw)
 
 [[vk::binding(0, 0)]] cbuffer ViewData {
 	float4x4 viewProjection;
@@ -24,7 +26,7 @@ struct VSOutput {
 };
 
 VSOutput VSMain(uint vertexId : SV_VertexID) {
-	float3 position = vk::RawBufferLoad<float3>(gPerDraw.vertexAddress + uint64_t(vertexId) * 52, 4);
+	float3 position = SHALLTEAR_LOAD(float3, ShalltearAddressAdd(gPerDraw.vertexAddress, ShalltearAddressOffset(vertexId) * 52), 4);
 	VSOutput output;
 	output.positionCS = mul(viewProjection, mul(gPerDraw.world, float4(position, 1.0)));
 	output.uv = position.xy;

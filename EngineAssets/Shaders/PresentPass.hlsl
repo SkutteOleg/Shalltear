@@ -5,6 +5,7 @@
 #pragma shalltear_cull off
 
 #include "Color.hlsli"
+#include "ShalltearAddress.hlsli"
 
 [[vk::binding(0, 1)]] Texture2D sltSceneColor;
 [[vk::binding(1, 1)]] SamplerState sltSceneSampler;
@@ -14,7 +15,7 @@ struct ShalltearPresentPush {
 	uint tonemap;
 };
 
-[[vk::push_constant]] ShalltearPresentPush gPresent;
+SHALLTEAR_PUSH_BLOCK(ShalltearPresentPush, gPresent)
 
 struct VSOutput {
 	float4 positionCS : SV_Position;

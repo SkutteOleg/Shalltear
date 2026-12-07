@@ -3,6 +3,8 @@
 #ifndef SHALLTEAR_COMMON_HLSLI
 #define SHALLTEAR_COMMON_HLSLI
 
+#include "ShalltearAddress.hlsli"
+
 struct ShalltearVertex {
 	float3 position;
 	float u;
@@ -13,8 +15,8 @@ struct ShalltearVertex {
 };
 #define SHALLTEAR_VERTEX_STRIDE 52
 
-ShalltearVertex ShalltearLoadVertex(uint64_t vertexAddress, uint index) {
-	return vk::RawBufferLoad<ShalltearVertex>(vertexAddress + uint64_t(index) * SHALLTEAR_VERTEX_STRIDE, 4);
+ShalltearVertex ShalltearLoadVertex(ShalltearAddress vertexAddress, uint index) {
+	return SHALLTEAR_LOAD(ShalltearVertex, ShalltearAddressAdd(vertexAddress, ShalltearAddressOffset(index) * SHALLTEAR_VERTEX_STRIDE), 4);
 }
 
 float4 ShalltearUnpackColor(uint packed) {
@@ -27,7 +29,7 @@ float4 ShalltearUnpackColor(uint packed) {
 
 // push block has only address of first instance's element
 struct ShalltearDrawHeader {
-	uint64_t drawAddress;
+	ShalltearAddress drawAddress;
 	uint value;
 	uint reserved;
 };
@@ -41,7 +43,7 @@ struct ShalltearPerDraw {
 	float4 normalMatrix0;
 	float4 normalMatrix1;
 	float4 normalMatrix2;
-	uint64_t vertexAddress;
+	ShalltearAddress vertexAddress;
 	float alphaClipThreshold;
 	// bit 0 receives shadows, bits 1-3 carry blend, bits 8-15 rendering layers
 	uint flags;
@@ -64,22 +66,22 @@ struct ShalltearPerDraw {
 [[vk::constant_id(SHALLTEAR_LOD_FADE_CONSTANT)]] const bool gShalltearLODFade = false;
 
 // passing block by value miscompiles in DXC
-ShalltearPerDraw ShalltearLoadPerDraw(uint64_t drawAddress) {
-	return vk::RawBufferLoad<ShalltearPerDraw>(drawAddress, 16);
+ShalltearPerDraw ShalltearLoadPerDraw(ShalltearAddress drawAddress) {
+	return SHALLTEAR_LOAD(ShalltearPerDraw, drawAddress, 16);
 }
 
-uint64_t ShalltearInstanceDrawAddress(uint64_t drawAddress, uint instance) {
-	return drawAddress + uint64_t(instance) * SHALLTEAR_PER_DRAW_STRIDE;
+ShalltearAddress ShalltearInstanceDrawAddress(ShalltearAddress drawAddress, uint instance) {
+	return ShalltearAddressAdd(drawAddress, ShalltearAddressOffset(instance) * SHALLTEAR_PER_DRAW_STRIDE);
 }
 
 #define SHALLTEAR_ALPHA_CLIP_OFFSET 120
-float ShalltearLoadAlphaClipThreshold(uint64_t drawAddress) {
-	return vk::RawBufferLoad<float>(drawAddress + SHALLTEAR_ALPHA_CLIP_OFFSET, 4);
+float ShalltearLoadAlphaClipThreshold(ShalltearAddress drawAddress) {
+	return SHALLTEAR_LOAD(float, ShalltearAddressAdd(drawAddress, SHALLTEAR_ALPHA_CLIP_OFFSET), 4);
 }
 
 #define SHALLTEAR_DRAW_FLAGS_OFFSET 124
-uint ShalltearLoadDrawFlags(uint64_t drawAddress) {
-	return vk::RawBufferLoad<uint>(drawAddress + SHALLTEAR_DRAW_FLAGS_OFFSET, 4);
+uint ShalltearLoadDrawFlags(ShalltearAddress drawAddress) {
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(drawAddress, SHALLTEAR_DRAW_FLAGS_OFFSET), 4);
 }
 
 void ShalltearClipLODFade(uint flags, float2 pixel) {
@@ -94,7 +96,7 @@ void ShalltearClipLODFade(uint flags, float2 pixel) {
 	clip((flags & SHALLTEAR_DRAW_FADE_ABOVE) != 0u ? threshold - (1.0 - keep) : keep - threshold);
 }
 
-uint ShalltearLoadDrawBlend(uint64_t drawAddress) {
+uint ShalltearLoadDrawBlend(ShalltearAddress drawAddress) {
 	return (ShalltearLoadDrawFlags(drawAddress) >> SHALLTEAR_DRAW_BLEND_SHIFT) & SHALLTEAR_DRAW_BLEND_MASK;
 }
 
@@ -124,29 +126,29 @@ float3 ShalltearTransformNormal(float4 column0, float4 column1, float4 column2, 
 	float sltDirectionalLightCount;
 	float3 sltAmbientColor;
 	float sltPunctualLightCount;
-	uint64_t sltLightAddress;
-	uint64_t sltClusterAddress;
+	ShalltearAddress sltLightAddress;
+	ShalltearAddress sltClusterAddress;
 	float4 sltViewForwardRow; // applied to float4(positionRWS, 1)
 	uint3 sltClusterDims;
 	uint sltClusterPad;
 	float2 sltClusterTileScale; // pixels2tile
 	float sltClusterSliceScale;
 	float sltClusterSliceBias;
-	uint64_t sltShadowMapAddress;
+	ShalltearAddress sltShadowMapAddress;
 	float sltShadowCascadeCount;
 	float sltShadowAtlasTexel;
 	float sltShadowPcfTaps;
 	float sltShadowFadeStart;
 	float sltShadowFadeEnd;
 	float sltTransparentReceivesShadows;
-	uint64_t sltEnvironmentAddress;
+	ShalltearAddress sltEnvironmentAddress;
 	// SV_Position = pixel center. No 1/2 texel offset should be here
 	float2 sltRenderExtentInverse;
-	uint64_t sltProbeAddress;
+	ShalltearAddress sltProbeAddress;
 	float sltProbeCount;
 	float sltFogLayerCount;
-	uint64_t sltViewDataAddress;
-	uint64_t sltDecalAddress;
+	ShalltearAddress sltViewDataAddress;
+	ShalltearAddress sltDecalAddress;
 	// positive exponent, negative exponent, bleed reduction
 	float4 sltShadowMoments;
 	float4 sltCameraClipPosition;
@@ -156,10 +158,10 @@ float3 ShalltearTransformNormal(float4 column0, float4 column1, float4 column2, 
 
 // 0 address reads 0, not losing the device
 float4 ShalltearLoadViewFloat4(uint offset) {
-	if (sltViewDataAddress == 0) {
+	if (ShalltearAddressIsNull(sltViewDataAddress)) {
 		return float4(0.0, 0.0, 0.0, 0.0);
 	}
-	return vk::RawBufferLoad<float4>(sltViewDataAddress + offset, 16);
+	return SHALLTEAR_LOAD(float4, ShalltearAddressAdd(sltViewDataAddress, offset), 16);
 }
 
 float4x4 ShalltearLoadViewMatrix(uint offset) {
@@ -177,10 +179,10 @@ float4 ShalltearProjectionParameters() { return ShalltearLoadViewFloat4(SHALLTEA
 float4 ShalltearScreenParameters() { return ShalltearLoadViewFloat4(SHALLTEAR_VIEW_DATA_SCREEN_PARAMS); }
 
 float ShalltearGetExposure() {
-	if (sltViewDataAddress == 0) {
+	if (ShalltearAddressIsNull(sltViewDataAddress)) {
 		return 1.0;
 	}
-	return ShalltearLoadExposure(vk::RawBufferLoad<uint64_t>(sltViewDataAddress + SHALLTEAR_VIEW_DATA_EXPOSURE, 8));
+	return ShalltearLoadExposure(SHALLTEAR_LOAD(ShalltearAddress, ShalltearAddressAdd(sltViewDataAddress, SHALLTEAR_VIEW_DATA_EXPOSURE), 8));
 }
 
 #define SHALLTEAR_HALF_MAX 65504.0

@@ -2,7 +2,7 @@
 #include "VisualEffects/ParticleSystem.hlsli"
 
 // 1 thread per strip
-[[vk::binding(2, 0)]] RWByteAddressBuffer sltParticleParentLists;
+SHALLTEAR_RW_BUFFER(sltParticleParentLists, 2, 0)
 
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID) {

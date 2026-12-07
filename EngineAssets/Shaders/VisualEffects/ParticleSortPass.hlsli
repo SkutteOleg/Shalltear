@@ -1,10 +1,11 @@
 #ifndef SHALLTEAR_PARTICLE_SORT_PASS_HLSLI
 #define SHALLTEAR_PARTICLE_SORT_PASS_HLSLI
 
+#include "ShalltearAddress.hlsli"
 #include "VisualEffects/ParticleOrder.hlsli"
 
-[[vk::binding(0, 0)]] RWByteAddressBuffer sltSortKeys;
-[[vk::binding(1, 0)]] RWByteAddressBuffer sltSortOrder;
+SHALLTEAR_RW_BUFFER(sltSortKeys, 0, 0)
+SHALLTEAR_RW_BUFFER(sltSortOrder, 1, 0)
 
 struct SltParticleSortFrame {
 	uint count;
@@ -13,7 +14,7 @@ struct SltParticleSortFrame {
 	uint last;
 	uint order;
 };
-[[vk::push_constant]] SltParticleSortFrame sltSort;
+SHALLTEAR_PUSH_BLOCK(SltParticleSortFrame, sltSort)
 
 #define SLT_PARTICLE_SORT_LOCAL 1024
 #define SLT_PARTICLE_SORT_LOCAL_THREADS 256

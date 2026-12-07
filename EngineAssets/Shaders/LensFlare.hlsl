@@ -9,14 +9,16 @@
 [[vk::binding(0, 2)]] Texture2D<float> sltSceneDepth;
 [[vk::binding(1, 2)]] SamplerState sltSceneSampler;
 
+#include "ShalltearAddress.hlsli"
+
 // must match LensFlarePush in LensFlarePass.cpp
 struct ShalltearLensFlarePush {
-	uint64_t base;
+	ShalltearAddress base;
 	uint quadOffset;
 	float invAspect;
 };
 
-[[vk::push_constant]] ShalltearLensFlarePush gFlare;
+SHALLTEAR_PUSH_BLOCK(ShalltearLensFlarePush, gFlare)
 
 // must match FlareSource in LensFlarePass.cpp
 struct ShalltearFlareSource {
@@ -95,8 +97,10 @@ float ShalltearFlareVisibility(ShalltearFlareSource source) {
 }
 
 VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
-	ShalltearFlareQuad quad = vk::RawBufferLoad<ShalltearFlareQuad>(gFlare.base + gFlare.quadOffset + uint64_t(instanceId) * 64, 16);
-	ShalltearFlareSource source = vk::RawBufferLoad<ShalltearFlareSource>(gFlare.base + uint64_t(quad.source) * 32, 16);
+	ShalltearFlareQuad quad = SHALLTEAR_LOAD(
+		ShalltearFlareQuad, ShalltearAddressAdd(ShalltearAddressAdd(gFlare.base, gFlare.quadOffset), ShalltearAddressOffset(instanceId) * 64), 16);
+	ShalltearFlareSource source =
+		SHALLTEAR_LOAD(ShalltearFlareSource, ShalltearAddressAdd(gFlare.base, ShalltearAddressOffset(quad.source) * 32), 16);
 	float visibility = ShalltearFlareVisibility(source);
 
 	float2 local = SHALLTEAR_FLARE_CORNERS[vertexId];
@@ -119,8 +123,8 @@ VSOutput VSMain(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID) {
 float4 ShalltearFlareGradient(uint offset, float t) {
 	float x = saturate(t) * float(SHALLTEAR_FLARE_GRADIENT_STEPS - 1);
 	uint i = min(uint(x), uint(SHALLTEAR_FLARE_GRADIENT_STEPS - 2));
-	float4 a = vk::RawBufferLoad<float4>(gFlare.base + offset + uint64_t(i) * 16, 16);
-	float4 b = vk::RawBufferLoad<float4>(gFlare.base + offset + uint64_t(i + 1) * 16, 16);
+	float4 a = SHALLTEAR_LOAD(float4, ShalltearAddressAdd(ShalltearAddressAdd(gFlare.base, offset), ShalltearAddressOffset(i) * 16), 16);
+	float4 b = SHALLTEAR_LOAD(float4, ShalltearAddressAdd(ShalltearAddressAdd(gFlare.base, offset), ShalltearAddressOffset(i + 1) * 16), 16);
 	return lerp(a, b, x - float(i));
 }
 

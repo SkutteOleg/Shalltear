@@ -1,5 +1,7 @@
 #include "TestsPCH.h"
 
+#include "GraphicsFixtures.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
@@ -158,8 +160,7 @@ TEST(PipelineCacheBlobTest, AnotherDevicesBlobIsRefused) {
 		GTEST_SKIP() << "no Vulkan ICD available";
 	}
 	ShaderAsset kernel;
-	const std::filesystem::path source = FindRepoDir("Source/Tests/Fixtures/Graphics/ComputeFixture.hlsl");
-	if (source.empty() || !kernel.Import(Path(source.generic_string()))) {
+	if (!GraphicsFixtures::ImportShader(kernel, "ComputeFixture.hlsl")) {
 		RHI::Device::Destroy(device);
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}

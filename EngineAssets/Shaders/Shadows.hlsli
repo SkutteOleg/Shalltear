@@ -30,8 +30,8 @@ struct ShalltearShadowMap {
 };
 
 ShalltearShadowMap ShalltearLoadShadowMap(uint index) {
-	return vk::RawBufferLoad<ShalltearShadowMap>(
-		sltShadowMapAddress + uint64_t(index) * SHALLTEAR_SHADOW_MAP_STRIDE, 16);
+	return SHALLTEAR_LOAD(ShalltearShadowMap,
+		ShalltearAddressAdd(sltShadowMapAddress, ShalltearAddressOffset(index) * SHALLTEAR_SHADOW_MAP_STRIDE), 16);
 }
 
 // steepest receiver slope as a tangent ~84 degrees
@@ -195,7 +195,7 @@ float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, 
 float ShalltearDirectionalShadow(uint firstMap, uint packed, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 								 float3 normalWS, float3 lightDirection, float viewDepth) {
 	uint count = packed & 0xFFu;
-	if (sltShadowMapAddress == 0 || count == 0) {
+	if (ShalltearAddressIsNull(sltShadowMapAddress) || count == 0) {
 		return 1.0;
 	}
 	uint cascade = ShalltearCascadeIndexOf(firstMap, count, viewDepth);
@@ -237,7 +237,7 @@ uint ShalltearPointFaceOf(float3 fromLight) {
 
 float ShalltearPunctualShadow(uint firstMap, uint count, float3 lightPositionRWS, float3 positionRWS,
 							  float3 positionDdx, float3 positionDdy, float3 normalWS) {
-	if (sltShadowMapAddress == 0 || count == 0) {
+	if (ShalltearAddressIsNull(sltShadowMapAddress) || count == 0) {
 		return 1.0;
 	}
 	float3 toSurface = positionRWS - lightPositionRWS;

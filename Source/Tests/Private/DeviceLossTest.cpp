@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "DeviceLossHarness.h"
+#include "GraphicsFixtures.h"
 
 #include "Graphics/DeviceLossPolicy.h"
 
@@ -22,8 +23,7 @@ using DeviceLossTest::ScopedMissingDriver;
 namespace {
 
 	bool ImportFixture(ShaderAsset& shader, const char* fileName) {
-		const std::filesystem::path directory = DeviceLossTest::RepoDir("Source/Tests/Fixtures/Graphics");
-		return !directory.empty() && shader.Import(Path((directory / fileName).generic_string()));
+		return GraphicsFixtures::ImportShader(shader, fileName);
 	}
 
 	RHI::PipelineHandle MakeColumnsPipeline(RHI::Device& device, const ShaderAsset& shader) {

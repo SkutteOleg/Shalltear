@@ -6,6 +6,7 @@
 
 #include "Color.hlsli"
 #include "CascadeSelect.hlsli"
+#include "ShalltearAddress.hlsli"
 
 // must match DebugView in RenderSystem.h
 #define SHALLTEAR_DEBUG_VIEW_NORMALS 1
@@ -24,7 +25,7 @@ struct ShalltearDebugViewPush {
 	float4 cascadeTint[4];
 };
 
-[[vk::push_constant]] ShalltearDebugViewPush gDebug;
+SHALLTEAR_PUSH_BLOCK(ShalltearDebugViewPush, gDebug)
 
 struct VSOutput {
 	float4 positionCS : SV_Position;

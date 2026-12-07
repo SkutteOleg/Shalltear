@@ -4,27 +4,27 @@
 #include "ViewData.hlsli"
 
 struct SltParticleOutputFrame {
-	uint64_t lists;
-	uint64_t attributes;
+	ShalltearAddress lists;
+	ShalltearAddress attributes;
 	uint capacity;
 	uint list;
 	uint vertices;
 	uint frame;
-	uint64_t effect;
-	uint64_t order;
+	ShalltearAddress effect;
+	ShalltearAddress order;
 	uint pass;
 	uint particlesPerStrip;
 	uint value;
 	uint reserved;
 };
-[[vk::push_constant]] SltParticleOutputFrame sltParticleOutput;
+SHALLTEAR_PUSH_BLOCK(SltParticleOutputFrame, sltParticleOutput)
 
 static const uint SLT_PARTICLE_PASS_SHADOW = 2;
 bool SltParticleShadowPass() {
 	return sltParticleOutput.pass == SLT_PARTICLE_PASS_SHADOW;
 }
 
-uint64_t SltParticleEffectAddress() {
+ShalltearAddress SltParticleEffectAddress() {
 	return sltParticleOutput.effect;
 }
 
@@ -37,11 +37,11 @@ uint SltParticleFrameIndex() {
 static const uint SLT_PARTICLE_OUTPUT_LISTS = 16;
 
 uint SltParticleOutputAt(uint slot) {
-	if (sltParticleOutput.order != 0) {
-		return vk::RawBufferLoad<uint>(sltParticleOutput.order + uint64_t(slot) * 4, 4);
+	if (!ShalltearAddressIsNull(sltParticleOutput.order)) {
+		return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(sltParticleOutput.order, ShalltearAddressOffset(slot) * 4), 4);
 	}
-	uint64_t entry = uint64_t(sltParticleOutput.list) * sltParticleOutput.capacity + slot;
-	return vk::RawBufferLoad<uint>(sltParticleOutput.lists + SLT_PARTICLE_OUTPUT_LISTS + entry * 4, 4);
+	ShalltearAddressOffset entry = ShalltearAddressOffset(sltParticleOutput.list) * sltParticleOutput.capacity + slot;
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(ShalltearAddressAdd(sltParticleOutput.lists, SLT_PARTICLE_OUTPUT_LISTS), entry * 4), 4);
 }
 
 uint SltParticleOutputIndex(uint vertexId) {
@@ -66,13 +66,14 @@ uint SltParticleOutputCorner(uint vertexId) {
 }
 
 float SltParticleOutputLoad(uint attribute, uint index) {
-	uint64_t element = uint64_t(attribute) * sltParticleOutput.capacity + index;
-	return vk::RawBufferLoad<float>(sltParticleOutput.attributes + element * 4, 4);
+	ShalltearAddressOffset element = ShalltearAddressOffset(attribute) * sltParticleOutput.capacity + index;
+	return SHALLTEAR_LOAD(float, ShalltearAddressAdd(sltParticleOutput.attributes, element * 4), 4);
 }
 
 uint SltParticleOutputStripWord(uint strip, uint field) {
-	uint64_t at = uint64_t(SLT_PARTICLE_OUTPUT_LISTS) + uint64_t(3) * sltParticleOutput.capacity * 4 + uint64_t(strip) * 24 + field;
-	return vk::RawBufferLoad<uint>(sltParticleOutput.lists + at, 4);
+	ShalltearAddressOffset at = ShalltearAddressOffset(SLT_PARTICLE_OUTPUT_LISTS) + ShalltearAddressOffset(3) * sltParticleOutput.capacity * 4 +
+								 ShalltearAddressOffset(strip) * 24 + field;
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(sltParticleOutput.lists, at), 4);
 }
 
 uint SltParticleOutputPerStrip() {
@@ -99,8 +100,8 @@ uint SltParticleOutputStripIndex(uint strip, uint place) {
 }
 
 bool SltParticleOutputSegment(uint entry, out uint index) {
-	if (sltParticleOutput.order != 0) {
-		index = vk::RawBufferLoad<uint>(sltParticleOutput.order + uint64_t(entry) * 4, 4);
+	if (!ShalltearAddressIsNull(sltParticleOutput.order)) {
+		index = SHALLTEAR_LOAD(uint, ShalltearAddressAdd(sltParticleOutput.order, ShalltearAddressOffset(entry) * 4), 4);
 		return index < sltParticleOutput.capacity;
 	}
 	uint perStrip = SltParticleOutputPerStrip();

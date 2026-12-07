@@ -2944,7 +2944,7 @@ namespace Shalltear {
 					file.Line("");
 				}
 				for (const str& buffer : buffers) {
-					file.Line(std::format("[[vk::binding({}, 0)]] RWByteAddressBuffer {};", next, buffer));
+					file.Line(std::format("SHALLTEAR_RW_BUFFER({}, {}, 0)", buffer, next));
 					bindings->push_back(next++);
 				}
 				if (!buffers.empty()) {

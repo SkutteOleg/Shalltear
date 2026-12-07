@@ -1,16 +1,18 @@
 #ifndef SHALLTEAR_PARTICLE_EFFECT_HLSLI
 #define SHALLTEAR_PARTICLE_EFFECT_HLSLI
 
+#include "ShalltearAddress.hlsli"
+
 // must match the package's C++ header layout
 
 static const uint SLT_PARTICLE_EFFECT_HEADER = 96;
 
 float SltParticleEffectFloat(uint offset) {
-	return vk::RawBufferLoad<float>(SltParticleEffectAddress() + offset, 4);
+	return SHALLTEAR_LOAD(float, ShalltearAddressAdd(SltParticleEffectAddress(), offset), 4);
 }
 
 uint SltParticleEffectWord(uint offset) {
-	return vk::RawBufferLoad<uint>(SltParticleEffectAddress() + offset, 4);
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(SltParticleEffectAddress(), offset), 4);
 }
 
 float2 SltParticleEffectFloat2(uint offset) {
@@ -71,8 +73,8 @@ float4 SltParticleCameraSize(uint record) {
 	return SltParticleEffectFloat4(record + 256);
 }
 
-uint64_t SltParticleMeshAddress(uint record, uint at) {
-	return uint64_t(SltParticleEffectWord(record + at)) | (uint64_t(SltParticleEffectWord(record + at + 4)) << 32);
+ShalltearAddress SltParticleMeshAddress(uint record, uint at) {
+	return ShalltearAddressFromWords(SltParticleEffectWord(record + at), SltParticleEffectWord(record + at + 4));
 }
 
 uint SltParticleMeshCount(uint record, uint which) {
@@ -84,7 +86,7 @@ uint SltParticleMeshIndex(uint record, float index) {
 	if (at >= SltParticleMeshCount(record, 1)) {
 		return 0;
 	}
-	return vk::RawBufferLoad<uint>(SltParticleMeshAddress(record, 8) + uint64_t(at) * 4, 4);
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(SltParticleMeshAddress(record, 8), ShalltearAddressOffset(at) * 4), 4);
 }
 
 float4 SltParticleMeshVertex(uint record, float vertex, uint channel) {
@@ -92,21 +94,21 @@ float4 SltParticleMeshVertex(uint record, float vertex, uint channel) {
 	if (at >= SltParticleMeshCount(record, 0)) {
 		return float4(0.0, 0.0, 0.0, 0.0);
 	}
-	uint64_t base = SltParticleMeshAddress(record, 0) + uint64_t(at) * 52;
+	ShalltearAddress base = ShalltearAddressAdd(SltParticleMeshAddress(record, 0), ShalltearAddressOffset(at) * 52);
 	if (channel == 0) {
-		return float4(vk::RawBufferLoad<float3>(base, 4), 0.0);
+		return float4(SHALLTEAR_LOAD(float3, base, 4), 0.0);
 	}
 	if (channel == 1) {
-		return float4(vk::RawBufferLoad<float3>(base + 16, 4), 0.0);
+		return float4(SHALLTEAR_LOAD(float3, ShalltearAddressAdd(base, 16), 4), 0.0);
 	}
 	if (channel == 2) {
-		return vk::RawBufferLoad<float4>(base + 32, 4);
+		return SHALLTEAR_LOAD(float4, ShalltearAddressAdd(base, 32), 4);
 	}
 	if (channel == 3) {
-		uint packed = vk::RawBufferLoad<uint>(base + 48, 4);
+		uint packed = SHALLTEAR_LOAD(uint, ShalltearAddressAdd(base, 48), 4);
 		return float4(uint4(packed, packed >> 8, packed >> 16, packed >> 24) & 255) / 255.0;
 	}
-	return float4(vk::RawBufferLoad<float>(base + 12, 4), vk::RawBufferLoad<float>(base + 28, 4), 0.0, 0.0);
+	return float4(SHALLTEAR_LOAD(float, ShalltearAddressAdd(base, 12), 4), SHALLTEAR_LOAD(float, ShalltearAddressAdd(base, 28), 4), 0.0, 0.0);
 }
 
 uint SltParticleEffectIdBase() {

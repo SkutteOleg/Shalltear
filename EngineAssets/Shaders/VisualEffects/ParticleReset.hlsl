@@ -1,7 +1,7 @@
 #pragma shalltear_kernel
 #include "VisualEffects/ParticleSystem.hlsli"
 
-[[vk::binding(2, 0)]] RWByteAddressBuffer sltParticleArguments;
+SHALLTEAR_RW_BUFFER(sltParticleArguments, 2, 0)
 
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID) {

@@ -3,6 +3,7 @@
 #pragma shalltear_cull off
 
 #include "Color.hlsli"
+#include "ShalltearAddress.hlsli"
 
 [[vk::binding(0, 2)]] Texture2D sltSceneColor;
 [[vk::binding(1, 2)]] SamplerState sltSceneSampler;
@@ -17,10 +18,10 @@ struct ShalltearPostProcessPush {
 	float4 extentAndStep;
 	float4 bloomTintAndIntensity;
 	float4 bloomParams;
-	uint64_t gradeAddress;
+	ShalltearAddress gradeAddress;
 };
 
-[[vk::push_constant]] ShalltearPostProcessPush gPost;
+SHALLTEAR_PUSH_BLOCK(ShalltearPostProcessPush, gPost)
 
 // must match PostProcessGrade in PostProcessPass.cpp
 struct ShalltearPostGrade {
@@ -187,7 +188,7 @@ float4 PSMain(VSOutput input) : SV_Target {
 	float3 color = sltSceneColor.Sample(sltSceneSampler, input.uv).rgb;
 
 	bool decoded = gShalltearGammaColorSpace &&
-				   (gPost.bloomTintAndIntensity.w > 0.0 || gPost.extentAndStep.w > 0.5 || gPost.gradeAddress != 0);
+				   (gPost.bloomTintAndIntensity.w > 0.0 || gPost.extentAndStep.w > 0.5 || !ShalltearAddressIsNull(gPost.gradeAddress));
 	if (decoded) {
 		color = ShalltearSrgbToLinearUnclamped(color);
 	}
@@ -206,9 +207,9 @@ float4 PSMain(VSOutput input) : SV_Target {
 		color *= lerp(gPost.vignetteColorAndIntensity.rgb, 1.0, factor);
 	}
 
-	if (gPost.gradeAddress != 0) {
+	if (!ShalltearAddressIsNull(gPost.gradeAddress)) {
 		// after bloom, before curve
-		color = ShalltearPostGradeColor(color, vk::RawBufferLoad<ShalltearPostGrade>(gPost.gradeAddress, 16));
+		color = ShalltearPostGradeColor(color, SHALLTEAR_LOAD(ShalltearPostGrade, gPost.gradeAddress, 16));
 	}
 
 	return float4(decoded ? ShalltearLinearToSrgbUnclamped(color) : color, 1.0);

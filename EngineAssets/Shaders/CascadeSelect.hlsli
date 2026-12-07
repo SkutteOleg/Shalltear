@@ -7,8 +7,10 @@
 #define SHALLTEAR_SHADOW_MAP_FAR_OFFSET 80
 
 float ShalltearCascadeFar(uint index) {
-	return vk::RawBufferLoad<float>(
-		sltShadowMapAddress + uint64_t(index) * SHALLTEAR_SHADOW_MAP_STRIDE + SHALLTEAR_SHADOW_MAP_FAR_OFFSET, 4);
+	return SHALLTEAR_LOAD(float,
+		ShalltearAddressAdd(ShalltearAddressAdd(sltShadowMapAddress, ShalltearAddressOffset(index) * SHALLTEAR_SHADOW_MAP_STRIDE),
+							SHALLTEAR_SHADOW_MAP_FAR_OFFSET),
+		4);
 }
 
 uint ShalltearCascadeIndexOf(uint firstMap, uint count, float viewDepth) {

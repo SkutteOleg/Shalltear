@@ -28,7 +28,7 @@ struct ShalltearDecal {
 
 void ShalltearApplyDecals(ShalltearSurfaceInput input, float3 positionRWS, inout ShalltearSurface surface, inout float3 normalWS,
 						  uint drawLayers, float3 positionDdx, float3 positionDdy) {
-	if (sltDecalAddress == 0) {
+	if (ShalltearAddressIsNull(sltDecalAddress)) {
 		return;
 	}
 	uint2 entry = ShalltearClusterEntry(ShalltearClusterOf(input.positionSS, ShalltearViewDepthRWS(positionRWS)));
@@ -37,7 +37,8 @@ void ShalltearApplyDecals(ShalltearSurfaceInput input, float3 positionRWS, inout
 	float4 position = float4(positionRWS, 1.0);
 	for (uint slot = 0; slot < decalCount; ++slot) {
 		uint index = ShalltearClusterLight(entry, lightCount + slot);
-		ShalltearDecal decal = vk::RawBufferLoad<ShalltearDecal>(sltDecalAddress + uint64_t(index) * SHALLTEAR_DECAL_STRIDE, 16);
+		ShalltearDecal decal =
+			SHALLTEAR_LOAD(ShalltearDecal, ShalltearAddressAdd(sltDecalAddress, ShalltearAddressOffset(index) * SHALLTEAR_DECAL_STRIDE), 16);
 		if ((decal.layers & SHALLTEAR_DECAL_EVERY_LAYER) == 0 && (decal.layers & drawLayers & 0xFFu) == 0) {
 			continue;
 		}

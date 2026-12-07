@@ -1,10 +1,12 @@
 #ifndef SHALLTEAR_PARTICLE_SYSTEM_HLSLI
 #define SHALLTEAR_PARTICLE_SYSTEM_HLSLI
 
+#include "ShalltearAddress.hlsli"
+
 #define SLT_PARTICLE_KERNEL_GROUP 64
 
-[[vk::binding(0, 0)]] RWByteAddressBuffer sltParticleLists;
-[[vk::binding(1, 0)]] RWByteAddressBuffer sltParticleAttributes;
+SHALLTEAR_RW_BUFFER(sltParticleLists, 0, 0)
+SHALLTEAR_RW_BUFFER(sltParticleAttributes, 1, 0)
 
 struct SltParticleFrame {
 	uint capacity;
@@ -15,7 +17,7 @@ struct SltParticleFrame {
 	uint outputCount;
 	uint updateGroupSize;
 	uint batchFresh;
-	uint64_t instances;
+	ShalltearAddress instances;
 	float sortViewX;
 	float sortViewY;
 	float sortViewZ;
@@ -29,7 +31,7 @@ struct SltParticleFrame {
 	uint parentCapacity;
 	uint events;
 };
-[[vk::push_constant]] SltParticleFrame sltParticle;
+SHALLTEAR_PUSH_BLOCK(SltParticleFrame, sltParticle)
 
 static const uint SLT_PARTICLE_INSTANCE_BYTES = 32;
 static const uint SLT_PARTICLE_ADVANCES = 1;
@@ -44,7 +46,7 @@ struct SltParticleInstance {
 	float deltaTime;
 	uint frame;
 	uint drawTable;
-	uint64_t effect;
+	ShalltearAddress effect;
 	uint lists;
 	uint attributes;
 	uint arguments;
@@ -71,9 +73,9 @@ uint SltParticleEnter(uint slot) {
 	uint4 words = uint4(0u, 0u, 0u, 0u);
 	uint4 more = uint4(0u, 0u, 0u, 0u);
 	if (slot - sltParticle.firstSlot < sltParticle.slots) {
-		uint64_t at = sltParticle.instances + uint64_t(slot) * SLT_PARTICLE_INSTANCE_BYTES;
-		words = vk::RawBufferLoad<uint4>(at, 4);
-		more = vk::RawBufferLoad<uint4>(at + 16, 4);
+		ShalltearAddress at = ShalltearAddressAdd(sltParticle.instances, ShalltearAddressOffset(slot) * SLT_PARTICLE_INSTANCE_BYTES);
+		words = SHALLTEAR_LOAD(uint4, at, 4);
+		more = SHALLTEAR_LOAD(uint4, ShalltearAddressAdd(at, 16), 4);
 	}
 	sltInstance.slot = slot;
 	sltInstance.flags = words.x;
@@ -82,7 +84,7 @@ uint SltParticleEnter(uint slot) {
 	sltInstance.deltaTime = asfloat(words.w);
 	sltInstance.frame = more.x;
 	sltInstance.drawTable = more.y;
-	sltInstance.effect = uint64_t(more.z) | (uint64_t(more.w) << 32);
+	sltInstance.effect = ShalltearAddressFromWords(more.z, more.w);
 	sltInstance.lists = slot * SltParticleSlotListsBytes();
 	sltInstance.attributes = slot * SltParticleSlotAttributesBytes();
 	sltInstance.arguments = slot * SltParticleSlotArgumentsBytes();
@@ -93,7 +95,7 @@ bool SltParticleEnterUpdate(uint3 id) {
 	return (SltParticleEnter(sltParticle.firstSlot + id.y) & SLT_PARTICLE_ADVANCES) != 0;
 }
 
-uint64_t SltParticleEffectAddress() {
+ShalltearAddress SltParticleEffectAddress() {
 	return sltInstance.effect;
 }
 
@@ -258,7 +260,7 @@ uint SltParticleEventIdBase() {
 	return sltParticleLists.Load(sltInstance.lists + SltParticleEventListOffset(sltParticle.capacity, sltParticle.stripCount) + SLT_PARTICLE_EVENT_ID_BASE);
 }
 
-void SltParticleAppendEvents(RWByteAddressBuffer lists, RWByteAddressBuffer arguments, uint capacity, uint strips, uint outputs, uint index, uint count) {
+void SltParticleAppendEvents(ShalltearRWBuffer lists, ShalltearRWBuffer arguments, uint capacity, uint strips, uint outputs, uint index, uint count) {
 	count = min(count, capacity);
 	if (count == 0) {
 		return;
@@ -282,7 +284,7 @@ void SltParticleAppendEvents(RWByteAddressBuffer lists, RWByteAddressBuffer argu
 	}
 }
 
-void SltParticleHoldForStrip(RWByteAddressBuffer lists, uint capacity, uint index) {
+void SltParticleHoldForStrip(ShalltearRWBuffer lists, uint capacity, uint index) {
 	lists.Store(SltParticleStripOffsetOf(capacity, index) + SLT_PARTICLE_STRIP_HELD, 1u);
 }
 

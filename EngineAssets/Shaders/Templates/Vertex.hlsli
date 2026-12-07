@@ -22,7 +22,7 @@
 #error "a surface shader declares custom interpolators and no SHALLTEAR_VERTEX_FUNCTION to write them"
 #endif
 
-[[vk::push_constant]] ShalltearDrawHeader gDraw;
+SHALLTEAR_PUSH_BLOCK(ShalltearDrawHeader, gDraw)
 
 struct ShalltearVaryings {
 	float4 positionCS : SV_Position;
@@ -43,7 +43,7 @@ struct ShalltearVaryings {
 	nointerpolation uint instance : SHALLTEAR_INSTANCE;
 };
 
-uint64_t ShalltearVaryingsDrawAddress(ShalltearVaryings input) {
+ShalltearAddress ShalltearVaryingsDrawAddress(ShalltearVaryings input) {
 	return ShalltearInstanceDrawAddress(gDraw.drawAddress, input.instance);
 }
 

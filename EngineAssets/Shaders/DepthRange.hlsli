@@ -1,6 +1,8 @@
 #ifndef SHALLTEAR_DEPTH_RANGE_HLSLI
 #define SHALLTEAR_DEPTH_RANGE_HLSLI
 
+#include "ShalltearAddress.hlsli"
+
 // must match GPUDepthRangePush in RenderSystem.cpp
 struct ShalltearDepthRangePush {
 	uint resultOffset;
@@ -10,14 +12,14 @@ struct ShalltearDepthRangePush {
 	uint height;
 	uint orthographic;
 };
-[[vk::push_constant]] ShalltearDepthRangePush gRange;
+SHALLTEAR_PUSH_BLOCK(ShalltearDepthRangePush, gRange)
 
 #ifdef SHALLTEAR_DEPTH_RANGE_MULTISAMPLED
 [[vk::binding(0, 0)]] Texture2DMS<float> gDepth;
 #else
 [[vk::binding(0, 0)]] Texture2D<float> gDepth;
 #endif
-[[vk::binding(1, 0)]] RWByteAddressBuffer gResult;
+SHALLTEAR_RW_BUFFER(gResult, 1, 0)
 
 #define SHALLTEAR_DEPTH_RANGE_SIDE 16u
 #define SHALLTEAR_DEPTH_RANGE_THREADS (SHALLTEAR_DEPTH_RANGE_SIDE * SHALLTEAR_DEPTH_RANGE_SIDE)

@@ -4,6 +4,7 @@
 
 #include "Color.hlsli"
 #include "Shadows.hlsli"
+#include "ShalltearAddress.hlsli"
 
 // must match DebugOverlay in RenderSystem.h
 #define SHALLTEAR_DEBUG_OVERLAY_DIRECTIONAL 1
@@ -20,7 +21,7 @@ struct ShalltearDebugOverlayPush {
 	float pad;
 };
 
-[[vk::push_constant]] ShalltearDebugOverlayPush gOverlay;
+SHALLTEAR_PUSH_BLOCK(ShalltearDebugOverlayPush, gOverlay)
 
 struct VSOutput {
 	float4 positionCS : SV_Position;

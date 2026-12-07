@@ -98,7 +98,7 @@ float4x4 ShalltearDrawWorldToObject(ShalltearPerDraw draw) {
 }
 
 ShalltearSurfaceInput ShalltearBuildSurfaceInputRWS(float4 positionCS, float3 positionRWS, float3 normalWS, float4 tangentWS, float2 uv,
-													 float4 color, uint64_t drawAddress) {
+													 float4 color, ShalltearAddress drawAddress) {
 	ShalltearSurfaceInput input;
 	input.positionWS = positionRWS + sltCameraPosition;
 	input.normalWS = normalize(normalWS);
@@ -119,7 +119,7 @@ ShalltearSurfaceInput ShalltearBuildSurfaceInputRWS(float4 positionCS, float3 po
 }
 
 ShalltearSurfaceInput ShalltearBuildSurfaceInput(float4 positionCS, float3 positionWS, float3 normalWS, float4 tangentWS, float2 uv,
-												  float4 color, uint64_t drawAddress) {
+												  float4 color, ShalltearAddress drawAddress) {
 	ShalltearSurfaceInput input =
 		ShalltearBuildSurfaceInputRWS(positionCS, positionWS - sltCameraPosition, normalWS, tangentWS, uv, color, drawAddress);
 	input.positionWS = positionWS;

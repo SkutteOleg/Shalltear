@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "GraphicsFixtures.h"
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Graphics/RHICommandList.h"
@@ -15,7 +16,6 @@
 
 #include <array>
 #include <cstring>
-#include <filesystem>
 
 using namespace Shalltear;
 
@@ -117,26 +117,8 @@ namespace {
 		}
 	};
 
-	std::filesystem::path RepoDir(const char* relative) {
-		std::error_code ec;
-		std::filesystem::path probe = std::filesystem::current_path(ec);
-		for (int depth = 0; depth < 6 && !probe.empty(); ++depth) {
-			std::filesystem::path candidate = probe / relative;
-			if (std::filesystem::exists(candidate, ec)) {
-				return candidate;
-			}
-			std::filesystem::path parent = probe.parent_path();
-			if (parent == probe) {
-				break;
-			}
-			probe = parent;
-		}
-		return {};
-	}
-
 	bool ImportFixtureShader(ShaderAsset& shader, const char* fileName) {
-		std::filesystem::path source = RepoDir("Source/Tests/Fixtures/Graphics") / fileName;
-		return !source.empty() && shader.Import(Path(source.generic_string()));
+		return GraphicsFixtures::ImportShader(shader, fileName);
 	}
 
 	RHI::PipelineHandle MakeFixturePipeline(RHI::Device& device, const ShaderAsset& shader, const char* debugName,

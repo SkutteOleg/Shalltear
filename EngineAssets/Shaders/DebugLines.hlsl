@@ -6,12 +6,13 @@
 #pragma shalltear_topology line
 
 #include "Color.hlsli"
+#include "ShalltearAddress.hlsli"
 
 struct ShalltearDebugLinePush {
 	float4x4 viewProjection;
-	uint64_t vertexAddress;
+	ShalltearAddress vertexAddress;
 };
-[[vk::push_constant]] ShalltearDebugLinePush gDebugLines;
+SHALLTEAR_PUSH_BLOCK(ShalltearDebugLinePush, gDebugLines)
 
 #define SHALLTEAR_DEBUG_VERTEX_STRIDE 16
 
@@ -29,9 +30,9 @@ float ShalltearSrgbToLinearChannel(float c) {
 }
 
 VSOutput VSMain(uint vertexId : SV_VertexID) {
-	uint64_t address = gDebugLines.vertexAddress + uint64_t(vertexId) * SHALLTEAR_DEBUG_VERTEX_STRIDE;
-	float3 position = vk::RawBufferLoad<float3>(address, 4);
-	uint packed = vk::RawBufferLoad<uint>(address + 12, 4);
+	ShalltearAddress address = ShalltearAddressAdd(gDebugLines.vertexAddress, ShalltearAddressOffset(vertexId) * SHALLTEAR_DEBUG_VERTEX_STRIDE);
+	float3 position = SHALLTEAR_LOAD(float3, address, 4);
+	uint packed = SHALLTEAR_LOAD(uint, ShalltearAddressAdd(address, 12), 4);
 
 	float4 srgb = float4(
 		float(packed & 0xFF) / 255.0,

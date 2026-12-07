@@ -1,6 +1,7 @@
 // colors stay SRGB display encoded
 
 #include "Color.hlsli"
+#include "ShalltearAddress.hlsli"
 
 #pragma shalltear_blend alpha
 #pragma shalltear_depth off
@@ -43,11 +44,11 @@ struct UIQuad {
 struct UIPush {
 	float2 viewportSize;
 	float2 originPx;
-	uint64_t quadAddress;
+	ShalltearAddress quadAddress;
 	uint textureFlags;
 	uint passMode;
 };
-[[vk::push_constant]] UIPush gPush;
+SHALLTEAR_PUSH_BLOCK(UIPush, gPush)
 
 [[vk::binding(1, 1)]] Texture2D sltUITexture;
 [[vk::binding(2, 1)]] SamplerState sltUISampler;
@@ -72,7 +73,7 @@ VSOutput VSMain(uint vertexId : SV_VertexID) {
 	uint quadIndex = vertexId / 6u;
 	uint cornerIndex = vertexId - quadIndex * 6u;
 
-	UIQuad quad = vk::RawBufferLoad<UIQuad>(gPush.quadAddress + uint64_t(quadIndex) * UI_QUAD_STRIDE, 4);
+	UIQuad quad = SHALLTEAR_LOAD(UIQuad, ShalltearAddressAdd(gPush.quadAddress, ShalltearAddressOffset(quadIndex) * UI_QUAD_STRIDE), 4);
 
 	float2 corner = float2(0.0, 0.0);
 	if (cornerIndex == 1u) {

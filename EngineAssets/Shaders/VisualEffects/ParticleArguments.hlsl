@@ -4,7 +4,7 @@
 static const uint SLT_PARTICLE_DRAW_PER_PARTICLE = 0;
 static const uint SLT_PARTICLE_DRAW_INSTANCED = 1;
 static const uint SLT_PARTICLE_DRAW_SEGMENTS = 2;
-[[vk::binding(2, 0)]] RWByteAddressBuffer sltParticleArguments;
+SHALLTEAR_RW_BUFFER(sltParticleArguments, 2, 0)
 
 groupshared uint sltGroups[SLT_PARTICLE_KERNEL_GROUP];
 

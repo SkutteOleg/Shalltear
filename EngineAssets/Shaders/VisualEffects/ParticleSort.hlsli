@@ -4,7 +4,7 @@
 #include "VisualEffects/ParticleSystem.hlsli"
 #include "VisualEffects/ParticleOrder.hlsli"
 
-[[vk::binding(2, 0)]] RWByteAddressBuffer sltParticleSortKeys;
+SHALLTEAR_RW_BUFFER(sltParticleSortKeys, 2, 0)
 
 #define SLT_PARTICLE_SORT_THREADS 256
 static const uint SLT_PARTICLE_SORT_MAX_GROUPS = 32768;

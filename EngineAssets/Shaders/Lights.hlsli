@@ -24,7 +24,7 @@ struct ShalltearLight {
 #define SHALLTEAR_LIGHT_FLAG_EVERY_LAYER 0x200u
 
 ShalltearLight ShalltearLoadLight(uint index) {
-	return vk::RawBufferLoad<ShalltearLight>(sltLightAddress + uint64_t(index) * SHALLTEAR_LIGHT_STRIDE, 16);
+	return SHALLTEAR_LOAD(ShalltearLight, ShalltearAddressAdd(sltLightAddress, ShalltearAddressOffset(index) * SHALLTEAR_LIGHT_STRIDE), 16);
 }
 
 bool ShalltearLightReaches(ShalltearLight light, uint drawLayers) {
@@ -48,7 +48,8 @@ float3 ShalltearLightCookieColor(ShalltearLight light, float3 positionRWS, float
 		return float3(1.0, 1.0, 1.0);
 	}
 	ShalltearLightCookie cookie =
-		vk::RawBufferLoad<ShalltearLightCookie>(sltLightAddress + uint64_t(light.info >> 16) * SHALLTEAR_LIGHT_STRIDE, 16);
+		SHALLTEAR_LOAD(ShalltearLightCookie,
+					   ShalltearAddressAdd(sltLightAddress, ShalltearAddressOffset(light.info >> 16) * SHALLTEAR_LIGHT_STRIDE), 16);
 	float4 position = float4(positionRWS, 1.0);
 	float3 h = float3(dot(cookie.row0, position), dot(cookie.row1, position), dot(cookie.row2, position));
 	float3 hDdx = float3(dot(cookie.row0.xyz, positionDdx), dot(cookie.row1.xyz, positionDdx), dot(cookie.row2.xyz, positionDdx));
@@ -105,13 +106,14 @@ uint ShalltearClusterOf(float2 positionSS, float viewZ) {
 
 // entry.y = light count in bits 0-7, decal count in 8-15
 uint2 ShalltearClusterEntry(uint cluster) {
-	return vk::RawBufferLoad<uint2>(sltClusterAddress + uint64_t(cluster) * 8, 8);
+	return SHALLTEAR_LOAD(uint2, ShalltearAddressAdd(sltClusterAddress, ShalltearAddressOffset(cluster) * 8), 8);
 }
 
 // flat list begins after the table
 uint ShalltearClusterLight(uint2 entry, uint slot) {
-	uint64_t indices = sltClusterAddress + uint64_t(sltClusterDims.x * sltClusterDims.y * sltClusterDims.z) * 8;
-	return vk::RawBufferLoad<uint>(indices + uint64_t(entry.x + slot) * 4, 4);
+	ShalltearAddress indices =
+		ShalltearAddressAdd(sltClusterAddress, ShalltearAddressOffset(sltClusterDims.x * sltClusterDims.y * sltClusterDims.z) * 8);
+	return SHALLTEAR_LOAD(uint, ShalltearAddressAdd(indices, ShalltearAddressOffset(entry.x + slot) * 4), 4);
 }
 
 float ShalltearViewDepthRWS(float3 positionRWS) {
