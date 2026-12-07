@@ -13,6 +13,7 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <link.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/file.h>
 #include <sys/mman.h>
@@ -212,6 +213,11 @@ namespace TestPlatform {
 		int descriptor = -1;
 	};
 
+	struct OutputPipe {
+		int read = -1;
+		int write = -1;
+	};
+
 	str GetEnvironment(const char* name) {
 		const char* value = std::getenv(name);
 		return value ? str(value) : str();
@@ -397,6 +403,38 @@ namespace TestPlatform {
 		if (file) {
 			::close(file->descriptor);
 			delete file;
+		}
+	}
+
+	OutputPipe* OpenOutputPipe() {
+		int ends[2] = {-1, -1};
+		if (::pipe2(ends, O_CLOEXEC) != 0) {
+			return nullptr;
+		}
+		return new OutputPipe{ends[0], ends[1]};
+	}
+
+	void CloseOutputPipeWriter(OutputPipe* pipe) {
+		if (pipe && pipe->write >= 0) {
+			::close(pipe->write);
+			pipe->write = -1;
+		}
+	}
+
+	bool OutputPipeEnds(OutputPipe* pipe, u32 timeoutMilliseconds) {
+		pollfd entry{pipe->read, POLLIN, 0};
+		if (::poll(&entry, 1, static_cast<int>(timeoutMilliseconds)) <= 0) {
+			return false;
+		}
+		char byte = 0;
+		return ::read(pipe->read, &byte, 1) == 0;
+	}
+
+	void CloseOutputPipe(OutputPipe* pipe) {
+		if (pipe) {
+			CloseOutputPipeWriter(pipe);
+			::close(pipe->read);
+			delete pipe;
 		}
 	}
 

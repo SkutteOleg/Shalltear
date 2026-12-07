@@ -26,6 +26,8 @@ namespace TestPlatform {
 
 	struct HeldFile {};
 
+	struct OutputPipe {};
+
 	struct LaunchedProcess {};
 
 	bool HasDisplay() {
@@ -250,6 +252,20 @@ namespace TestPlatform {
 	}
 
 	void ReleaseFile(HeldFile*) {
+	}
+
+	OutputPipe* OpenOutputPipe() {
+		return nullptr;
+	}
+
+	void CloseOutputPipeWriter(OutputPipe*) {
+	}
+
+	bool OutputPipeEnds(OutputPipe*, u32) {
+		return false;
+	}
+
+	void CloseOutputPipe(OutputPipe*) {
 	}
 
 	u32 GetProcessId() {

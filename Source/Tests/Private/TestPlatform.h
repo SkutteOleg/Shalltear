@@ -105,6 +105,12 @@ namespace TestPlatform {
 	HeldFile* HoldFile(const str& path);
 	void ReleaseFile(HeldFile* file);
 
+	struct OutputPipe;
+	OutputPipe* OpenOutputPipe();
+	void CloseOutputPipeWriter(OutputPipe* pipe);
+	bool OutputPipeEnds(OutputPipe* pipe, u32 timeoutMilliseconds);
+	void CloseOutputPipe(OutputPipe* pipe);
+
 	u32 GetProcessId();
 	std::vector<u32> ListProcessThreads();
 

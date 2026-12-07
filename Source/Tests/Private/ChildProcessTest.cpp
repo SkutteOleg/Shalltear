@@ -156,3 +156,16 @@ TEST_F(ChildProcessTest, SearchPathEntriesLeadPATH) {
 	EXPECT_EQ(ChildEnvironment::UnregisterOwnedBy(&_secondOwner), 1u);
 	EXPECT_EQ(Reported({"PATH"}), "PATH=" + inherited + "\n");
 }
+
+TEST_F(ChildProcessTest, ChildInheritsOnlyItsOutputPipe) {
+	TestPlatform::OutputPipe* other = TestPlatform::OpenOutputPipe();
+	ASSERT_NE(other, nullptr);
+	ChildProcess child;
+	const str command = QuoteCommandArgument(FileSystem::GetExecutablePath().ToString()) + " " + TestHelpers::EXIT_FLAG + " 0 30";
+	ASSERT_TRUE(child.Start(command, {}));
+	TestPlatform::CloseOutputPipeWriter(other);
+	const bool ended = TestPlatform::OutputPipeEnds(other, 3000);
+	child.Kill();
+	TestPlatform::CloseOutputPipe(other);
+	EXPECT_TRUE(ended);
+}

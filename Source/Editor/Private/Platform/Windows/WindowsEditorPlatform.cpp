@@ -77,9 +77,11 @@ namespace Shalltear::EditorPlatform {
 	bool SpawnProcess(const str& commandLine, const SpawnOptions& options, SpawnedProcess& out, str& outError) {
 		HANDLE readEnd = nullptr;
 		HANDLE writeEnd = nullptr;
-		STARTUPINFOW startup{};
+		STARTUPINFOEXW extended{};
+		STARTUPINFOW& startup = extended.StartupInfo;
 		startup.cb = sizeof(startup);
 		DWORD flags = 0;
+		Vector<u8> attributes{GetMemoryResource(MemTag::Editor)};
 
 		if (options.captureOutput) {
 			SECURITY_ATTRIBUTES security{};
@@ -96,6 +98,27 @@ namespace Shalltear::EditorPlatform {
 			startup.hStdError = writeEnd;
 			startup.hStdInput = nullptr;
 			flags |= CREATE_NO_WINDOW;
+
+			SIZE_T size = 0;
+			::InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+			attributes.resize(size);
+			auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
+			if (!::InitializeProcThreadAttributeList(list, 1, 0, &size)) {
+				outError = std::format("couldn't limit the inherited handles (error {})", ::GetLastError());
+				::CloseHandle(readEnd);
+				::CloseHandle(writeEnd);
+				return false;
+			}
+			extended.lpAttributeList = list;
+			if (!::UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &writeEnd, sizeof(writeEnd), nullptr, nullptr)) {
+				outError = std::format("couldn't limit the inherited handles (error {})", ::GetLastError());
+				::DeleteProcThreadAttributeList(list);
+				::CloseHandle(readEnd);
+				::CloseHandle(writeEnd);
+				return false;
+			}
+			startup.cb = sizeof(extended);
+			flags |= EXTENDED_STARTUPINFO_PRESENT;
 		}
 
 		Vector<wchar_t> environment{GetMemoryResource(MemTag::Editor)};
@@ -116,6 +139,9 @@ namespace Shalltear::EditorPlatform {
 										wideDirectory.empty() ? nullptr : wideDirectory.c_str(),
 										&startup, &process);
 		const DWORD error = created ? 0 : ::GetLastError();
+		if (extended.lpAttributeList) {
+			::DeleteProcThreadAttributeList(extended.lpAttributeList);
+		}
 		if (writeEnd) {
 			::CloseHandle(writeEnd);
 		}

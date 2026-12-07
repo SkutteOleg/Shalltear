@@ -213,6 +213,11 @@ namespace TestPlatform {
 		HANDLE handle = INVALID_HANDLE_VALUE;
 	};
 
+	struct OutputPipe {
+		HANDLE read = nullptr;
+		HANDLE write = nullptr;
+	};
+
 	bool HasDisplay() {
 		return true;
 	}
@@ -525,6 +530,46 @@ namespace TestPlatform {
 		if (file) {
 			::CloseHandle(file->handle);
 			delete file;
+		}
+	}
+
+	OutputPipe* OpenOutputPipe() {
+		SECURITY_ATTRIBUTES security{};
+		security.nLength = sizeof(security);
+		security.bInheritHandle = TRUE;
+		OutputPipe* pipe = new OutputPipe;
+		if (!::CreatePipe(&pipe->read, &pipe->write, &security, 0)) {
+			delete pipe;
+			return nullptr;
+		}
+		::SetHandleInformation(pipe->read, HANDLE_FLAG_INHERIT, 0);
+		return pipe;
+	}
+
+	void CloseOutputPipeWriter(OutputPipe* pipe) {
+		if (pipe && pipe->write) {
+			::CloseHandle(pipe->write);
+			pipe->write = nullptr;
+		}
+	}
+
+	bool OutputPipeEnds(OutputPipe* pipe, u32 timeoutMilliseconds) {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMilliseconds);
+		do {
+			DWORD available = 0;
+			if (!::PeekNamedPipe(pipe->read, nullptr, 0, nullptr, &available, nullptr)) {
+				return ::GetLastError() == ERROR_BROKEN_PIPE;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		} while (std::chrono::steady_clock::now() < deadline);
+		return false;
+	}
+
+	void CloseOutputPipe(OutputPipe* pipe) {
+		if (pipe) {
+			CloseOutputPipeWriter(pipe);
+			::CloseHandle(pipe->read);
+			delete pipe;
 		}
 	}
 
