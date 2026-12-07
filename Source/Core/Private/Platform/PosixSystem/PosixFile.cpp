@@ -1,12 +1,11 @@
 #include "Platform/NativeFile.h"
 #include "Platform/Posix/PosixFile.h"
+#include "Platform/PosixSystem/PosixFileHandle.h"
 
-#include <cerrno>
 #include <cstdint>
 
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 namespace Shalltear::Platform {
@@ -25,7 +24,7 @@ namespace Shalltear::Platform {
 	}
 
 	void* OpenFileForRead(const str& utf8Path, FileSharing) {
-		const int descriptor = ::open(utf8Path.c_str(), O_RDONLY | O_CLOEXEC);
+		const int descriptor = Posix::OpenDescriptorForRead(utf8Path.c_str());
 		if (descriptor >= 0) {
 			// no share modes here, lock probed by CanReplaceFile
 			::flock(descriptor, LOCK_SH | LOCK_NB);
@@ -34,12 +33,12 @@ namespace Shalltear::Platform {
 	}
 
 	bool CanReplaceFile(const str& utf8Path) {
-		const int descriptor = ::open(utf8Path.c_str(), O_RDONLY | O_CLOEXEC);
+		const int descriptor = Posix::OpenDescriptorForRead(utf8Path.c_str());
 		if (descriptor < 0) {
 			return true;
 		}
 		const bool unheld = ::flock(descriptor, LOCK_EX | LOCK_NB) == 0;
-		::close(descriptor);
+		Posix::CloseDescriptor(descriptor);
 		return unheld;
 	}
 
@@ -47,42 +46,21 @@ namespace Shalltear::Platform {
 		if (!file) {
 			return nullptr;
 		}
-		return FileOfDescriptor(::fcntl(ToDescriptor(file), F_DUPFD_CLOEXEC, 0));
+		return FileOfDescriptor(Posix::DuplicateDescriptor(ToDescriptor(file)));
 	}
 
 	void CloseFile(void* file) {
 		if (file) {
-			::close(ToDescriptor(file));
+			Posix::CloseDescriptor(ToDescriptor(file));
 		}
 	}
 
 	bool GetFileSize(void* file, u64& outSize) {
-		struct stat status{};
-		if (!file || ::fstat(ToDescriptor(file), &status) != 0 || !S_ISREG(status.st_mode) || status.st_size < 0) {
-			return false;
-		}
-		outSize = static_cast<u64>(status.st_size);
-		return true;
+		return file && Posix::GetDescriptorSize(ToDescriptor(file), outSize);
 	}
 
 	bool ReadFileAt(void* file, u64 offset, std::span<u8> out) {
-		const int descriptor = ToDescriptor(file);
-		u8* into = out.data();
-		size_t left = out.size();
-		u64 at = offset;
-		while (left > 0) {
-			const ssize_t read = ::pread(descriptor, into, left, static_cast<off_t>(at));
-			if (read < 0 && errno == EINTR) {
-				continue;
-			}
-			if (read <= 0) {
-				return false;
-			}
-			into += read;
-			left -= static_cast<size_t>(read);
-			at += static_cast<u64>(read);
-		}
-		return true;
+		return Posix::ReadDescriptorAt(ToDescriptor(file), offset, out);
 	}
 
 } // namespace Shalltear::Platform

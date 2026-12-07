@@ -1,7 +1,7 @@
 #include "Platform/NativeFile.h"
 
 #include "Platform/Android/AndroidBridge.h"
-#include "Platform/Posix/PosixFile.h"
+#include "Platform/PosixSystem/PosixFileHandle.h"
 
 #include "Shalltear/Core/Log.h"
 
