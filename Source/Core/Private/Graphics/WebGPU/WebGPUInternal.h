@@ -53,6 +53,7 @@ namespace Shalltear::RHI {
 	inline constexpr u32 CUBE_FACES = 6;
 	inline constexpr u32 NO_LAYOUT = ~0u;
 	inline constexpr u32 NO_SLOT = ~0u;
+	inline constexpr size_t MAX_RETIRING_FRAMES = 4;
 
 	struct HeapRange {
 		u64 offset = 0;
@@ -320,6 +321,11 @@ namespace Shalltear::RHI {
 		bool pending = false;
 	};
 
+	struct RetiredFrame {
+		WGPUFuture workDone{};
+		DeletionQueue deletions;
+	};
+
 	struct SwapChainImpl {
 		DeviceImpl* device = nullptr;
 		NativeWindowHandle window;
@@ -330,6 +336,7 @@ namespace Shalltear::RHI {
 		bool configured = false;
 		TextureHandle image;
 		bool acquired = false;
+		bool presented = false;
 	};
 
 	struct TableArray {
@@ -430,6 +437,7 @@ namespace Shalltear::RHI {
 		HashMap<u32, WGPURenderPipeline> blitPipelines{GetMemoryResource(MemTag::Graphics)};
 
 		FrameContext frames[FRAMES_IN_FLIGHT];
+		Vector<RetiredFrame> retiring{GetMemoryResource(MemTag::Graphics)};
 		u32 frameIndex = 0;
 		u64 frameNumber = 0;
 		bool inFrame = false;
@@ -440,6 +448,9 @@ namespace Shalltear::RHI {
 		std::thread::id mainThread;
 
 		bool Wait(WGPUFuture future);
+		bool Poll(WGPUFuture future);
+		void TrackWorkDone(FrameContext& frame);
+		void ReapRetiring(bool waitAll);
 		bool CreateCore(bool rebuild);
 		void DestroyCore();
 		bool CreateObjects();
@@ -501,6 +512,7 @@ namespace Shalltear::RHI {
 		void DestroyChainImage(SwapChainImpl& chain);
 		void UnconfigureSurfaces();
 		void ConfigureSurfaces();
+		void EncodeSwapChainPresents(WGPUCommandEncoder encoder, Vector<WGPUTexture>& presentedTextures);
 		static FrameSync SyncFrame(std::span<SwapChain* const> presented);
 
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);

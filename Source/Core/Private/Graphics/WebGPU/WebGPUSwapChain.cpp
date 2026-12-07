@@ -103,6 +103,7 @@ namespace Shalltear::RHI {
 		for (SwapChain* swapChain : swapChains) {
 			SwapChainImpl& chain = *swapChain->_impl;
 			chain.acquired = false;
+			chain.presented = false;
 			if (chain.configured) {
 				wgpuSurfaceUnconfigure(chain.surface);
 				chain.configured = false;
@@ -113,6 +114,39 @@ namespace Shalltear::RHI {
 	void DeviceImpl::ConfigureSurfaces() {
 		for (SwapChain* swapChain : swapChains) {
 			ConfigureSurface(*swapChain->_impl);
+		}
+	}
+
+	void DeviceImpl::EncodeSwapChainPresents(WGPUCommandEncoder encoder, Vector<WGPUTexture>& presentedTextures) {
+		if (lost || !encoder) {
+			return;
+		}
+		for (SwapChain* swapChain : swapChains) {
+			SwapChainImpl& chain = *swapChain->_impl;
+			if (!chain.acquired || chain.presented || !chain.configured) {
+				continue;
+			}
+			TextureResource* image = textures.Resolve(chain.image);
+			if (!image || !image->texture) {
+				continue;
+			}
+			// canvas texture stays valid because no wait occurs between here and queue submit
+			WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
+			wgpuSurfaceGetCurrentTexture(chain.surface, &current);
+			if (current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
+									current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)) {
+				WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+				source.texture = image->texture;
+				WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+				destination.texture = current.texture;
+				const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
+										  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
+				wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
+				chain.presented = true;
+				presentedTextures.push_back(current.texture);
+			} else if (current.texture) {
+				wgpuTextureRelease(current.texture);
+			}
 		}
 	}
 
@@ -203,6 +237,7 @@ namespace Shalltear::RHI {
 		}
 		image->state = ResourceState::Undefined;
 		chain.acquired = true;
+		chain.presented = false;
 		return chain.image;
 	}
 
@@ -214,7 +249,12 @@ namespace Shalltear::RHI {
 		if (!chain.acquired) {
 			return;
 		}
+		const bool alreadyPresented = chain.presented;
 		chain.acquired = false;
+		chain.presented = false;
+		if (alreadyPresented) {
+			return;
+		}
 		TextureResource* image = d.textures.Resolve(chain.image);
 		if (d.lost || !chain.configured || !image || !image->texture) {
 			return;
@@ -245,6 +285,8 @@ namespace Shalltear::RHI {
 		SLT_RHI_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "Recreate mid-frame is illegal");
 		chain.size = newSizePx;
+		chain.acquired = false;
+		chain.presented = false;
 		d.DestroyChainImage(chain);
 		chain.image = d.CreateChainImage(chain);
 		d.ConfigureSurface(chain);

@@ -545,7 +545,9 @@ struct Varyings {
 		if (inFrame) {
 			return frames[frameIndex].deletionQueue;
 		}
-		return frames[(frameIndex + FRAMES_IN_FLIGHT - 1) % FRAMES_IN_FLIGHT].deletionQueue;
+		FrameContext& previous = frames[(frameIndex + FRAMES_IN_FLIGHT - 1) % FRAMES_IN_FLIGHT];
+		TrackWorkDone(previous);
+		return previous.deletionQueue;
 	}
 
 	void DeviceImpl::FlushDeletionQueue(DeletionQueue& queue) {
