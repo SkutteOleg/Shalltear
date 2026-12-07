@@ -99,7 +99,7 @@ namespace Shalltear {
 		// staged beside executable, found beside SDK/editor
 		Vector<str> runtimeFiles;
 
-		// appended to embedded third-party notices in single-file builds
+		// appended to embedded third-party notices in single-file and Web builds
 		Vector<str> extraThirdPartyNotices;
 
 		Vector<u32> executableIconSizes;

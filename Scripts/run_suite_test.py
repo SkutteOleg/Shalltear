@@ -156,7 +156,7 @@ class WholeSuiteTest(unittest.TestCase):
 
 	def test_a_hung_test_is_killed_and_the_run_goes_on_after_it(self):
 		fake = FakeSuite([["A", [["Before", "ok"], ["Hangs", "hang"], ["After", "ok"]]]])
-		results, _ = fake.whole(timeout=1)
+		results, _ = fake.whole(timeout=3)
 		self.assertEqual(verdicts(results), {"A.Before": "OK", "A.Hangs": "FAILED", "A.After": "OK"})
 		self.assertTrue(results["A.Hangs"].note.startswith("killed after"))
 

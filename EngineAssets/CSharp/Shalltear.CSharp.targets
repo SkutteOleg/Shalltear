@@ -1,8 +1,5 @@
 <Project>
 	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
-		<PublishAot>true</PublishAot>
-		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' != 'true'">Shared</NativeLib>
-		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' == 'true'">Static</NativeLib>
 		<SelfContained>true</SelfContained>
 		<DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
 		<InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
@@ -14,6 +11,33 @@
 		<TrimmerSingleWarn>false</TrimmerSingleWarn>
 		<WarningsAsErrors>$(WarningsAsErrors);IL2104;IL3053</WarningsAsErrors>
 	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
+		<PublishAot>true</PublishAot>
+		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' != 'true'">Shared</NativeLib>
+		<NativeLib Condition="'$(ShalltearSingleFilePlayer)' == 'true'">Static</NativeLib>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
+		<PublishTrimmed>true</PublishTrimmed>
+		<NativeLib>Static</NativeLib>
+		<DisableUnsupportedError>true</DisableUnsupportedError>
+		<InvariantTimezone>true</InvariantTimezone>
+		<WasmEnableThreads>true</WasmEnableThreads>
+		<WasmEnableExceptionHandling>true</WasmEnableExceptionHandling>
+		<IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+		<OptimizationPreference Condition="'$(Configuration)' == 'Release'">Speed</OptimizationPreference>
+		<IlcPgoOptimize>false</IlcPgoOptimize>
+		<MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>
+		<EmscriptenSdkToolsPath Condition="'$(EmscriptenSdkToolsPath)' == ''">$(ShalltearNativeDir)</EmscriptenSdkToolsPath>
+		<RestoreAdditionalProjectFallbackFolders Condition="Exists('$(ShalltearWebPackagesRoot)')">$(RestoreAdditionalProjectFallbackFolders);$(ShalltearWebPackagesRoot)</RestoreAdditionalProjectFallbackFolders>
+	</PropertyGroup>
+
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
+		<PackageReference Include="Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+		<PackageReference Include="runtime.$(ShalltearWebHostRid).Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+		<PackageReference Include="runtime.browser-wasm.Microsoft.DotNet.ILCompiler.LLVM" Version="$(ShalltearWebLlvmVersion)" PrivateAssets="all" />
+	</ItemGroup>
 
 	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<RuntimeHostConfigurationOption Include="Shalltear.LogOrigins" Value="false" Trim="true" />
@@ -27,16 +51,16 @@
 		<RuntimeHostConfigurationOption Include="Shalltear.ThreadChecks" Value="false" Trim="true" />
 	</ItemGroup>
 
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('win')) and '$(ShalltearWindowsLinker)' != 'VisualStudio'">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('win')) and '$(ShalltearWindowsLinker)' != 'VisualStudio'">
 		<ShalltearBundledLinker>true</ShalltearBundledLinker>
 		<IlcUseEnvironmentalTools>true</IlcUseEnvironmentalTools>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('win'))">
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('win'))">
 		<LinkerArg Include="/PDBALTPATH:%25_PDB%25" />
 	</ItemGroup>
 
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
 		<DisableUnsupportedError>true</DisableUnsupportedError>
 		<CppCompilerAndLinker>clang</CppCompilerAndLinker>
 		<LinkerFlavor>lld</LinkerFlavor>
@@ -44,17 +68,17 @@
 		<SysRoot>$(ShalltearLinuxSysRoot)</SysRoot>
 		<CompressSymbols>false</CompressSymbols>
 	</PropertyGroup>
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearSingleFilePlayer)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(ShalltearSingleFilePlayer)' == 'true' and $(RuntimeIdentifier.StartsWith('linux'))">
 		<CppLibCreator>llvm-ar</CppLibCreator>
 		<StripSymbols>false</StripSymbols>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
+	<ItemGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<LinkerArg Include="-rtlib=compiler-rt" />
 		<LinkerArg Include="-unwindlib=libgcc" />
 	</ItemGroup>
 
-	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
+	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
 		<_IsPublishing>true</_IsPublishing>
 		<SysRoot>$(ShalltearAndroidSysRoot)</SysRoot>
@@ -99,7 +123,7 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="ShalltearCopyRuntimeNotices" AfterTargets="Publish" Condition="'$(ShalltearPlayerBuild)' == 'true'">
+	<Target Name="ShalltearCopyRuntimeNotices" AfterTargets="Publish" Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true'">
 		<PropertyGroup>
 			<_ShalltearRuntimePack>$([System.IO.Path]::GetFullPath('$(IlcFrameworkNativePath)../../../'))</_ShalltearRuntimePack>
 		</PropertyGroup>
@@ -107,15 +131,15 @@
 		<Copy SourceFiles="$(_ShalltearRuntimePack)LICENSE.TXT;$(_ShalltearRuntimePack)THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
 	</Target>
 
-	<Target Name="ShalltearCheckLinuxPack" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
+	<Target Name="ShalltearCheckLinuxPack" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('linux')) and !$(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<Error Condition="!Exists('$(ShalltearLinuxSysRoot)/usr/include')" Text="Linux target pack was not found at '$(ShalltearLinuxSysRoot)'. Run python Scripts/fetch_prebuilt.py --linux" />
 	</Target>
 
-	<Target Name="ShalltearCheckAndroidSysRoot" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
+	<Target Name="ShalltearCheckAndroidSysRoot" BeforeTargets="LinkNative" Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and $(RuntimeIdentifier.StartsWith('linux-bionic'))">
 		<Error Condition="!Exists('$(ShalltearAndroidSysRoot)/usr/include')" Text="the Android NDK's sysroot was not found at '$(ShalltearAndroidSysRoot)'. Fetch the Android tools" />
 	</Target>
 
-	<Target Name="ShalltearUseBundledLinker" BeforeTargets="LinkNative" Condition="'$(ShalltearBundledLinker)' == 'true' and '$(ShalltearSingleFilePlayer)' != 'true'">
+	<Target Name="ShalltearUseBundledLinker" BeforeTargets="LinkNative" Condition="'$(ShalltearBundledLinker)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(ShalltearSingleFilePlayer)' != 'true'">
 		<Error Condition="!Exists('$(ShalltearLinkerDir)lld-link.exe')" Text="lld-link.exe was not found in '$(ShalltearLinkerDir)'. Set ShalltearLinkerDir (or ShalltearWindowsLinker=VisualStudio)" />
 		<Error Condition="!Exists('$(ShalltearNativeDir)CRTShim.obj')" Text="CRTShim.obj was not found in '$(ShalltearNativeDir)'. Set ShalltearNativeDir" />
 		<PropertyGroup>
@@ -131,7 +155,7 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="ShalltearUseBundledArchiver" BeforeTargets="LinkNative" Condition="'$(ShalltearBundledLinker)' == 'true' and '$(ShalltearSingleFilePlayer)' == 'true'">
+	<Target Name="ShalltearUseBundledArchiver" BeforeTargets="LinkNative" Condition="'$(ShalltearBundledLinker)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(ShalltearSingleFilePlayer)' == 'true'">
 		<Error Condition="!Exists('$(ShalltearLinkerDir)llvm-lib.exe')" Text="llvm-lib.exe was not found in '$(ShalltearLinkerDir)'. Set ShalltearLinkerDir (or ShalltearWindowsLinker=VisualStudio)" />
 		<PropertyGroup>
 			<CppLibCreator>$(ShalltearLinkerDir)llvm-lib.exe</CppLibCreator>
@@ -139,7 +163,7 @@
 	</Target>
 
 	<Target Name="ShalltearWriteStaticLinkCMake" AfterTargets="Publish"
-			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearSingleFilePlayer)' == 'true'">
+			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' != 'true' and '$(ShalltearSingleFilePlayer)' == 'true'">
 		<Error Condition="$(RuntimeIdentifier.StartsWith('win')) and !Exists('$(ShalltearNativeDir)CRTShimStatic.obj')"
 			   Text="CRTShimStatic.obj was not found in '$(ShalltearNativeDir)'. Set ShalltearNativeDir" />
 		<PropertyGroup>
@@ -191,6 +215,71 @@
 	<PropertyGroup>
 		<ShalltearRefactorPath Condition="'$(ShalltearRefactorPath)' == ''">$(ShalltearManagedDir)Refactor/Shalltear.Refactor.dll</ShalltearRefactorPath>
 	</PropertyGroup>
+
+	<Target Name="ShalltearPublishWebNativeAOT"
+			DependsOnTargets="Build;_ComputeResolvedCopyLocalPublishAssets;_ComputeAssembliesToCompileToNative;InitializeTheListOfLlvmObjects"
+			Condition="'$(ShalltearPlayerBuild)' == 'true' and '$(ShalltearWebPlayer)' == 'true'">
+		<Error Condition="!Exists('$(ShalltearNativeDir)WebNativeAOTShim.cpp')"
+			   Text="WebAssembly runtime shim was not found in '$(ShalltearNativeDir)'" />
+		<Error Condition="!Exists('$(RuntimePackagePath)/THIRD-PARTY-NOTICES.TXT')"
+			   Text="THIRD-PARTY-NOTICES.TXT was not found in '$(RuntimePackagePath)'" />
+
+		<PropertyGroup>
+			<_ShalltearWebSdkDir>$([System.IO.Path]::GetFullPath('$(IlcSdkPath)').Replace('\', '/').TrimEnd('/'))</_ShalltearWebSdkDir>
+			<_ShalltearWebNativeSrcDir>$([System.IO.Path]::GetFullPath('$(ShalltearNativeDir)').Replace('\', '/'))</_ShalltearWebNativeSrcDir>
+			<_ShalltearWebAotOpt Condition="'$(ShalltearWebAotOpt)' == ''">-O3</_ShalltearWebAotOpt>
+		</PropertyGroup>
+
+		<RemoveDir Directories="$(PublishDir)" />
+		<MakeDir Directories="$(PublishDir);$(PublishDir)notices/" />
+		<Copy SourceFiles="$(RuntimePackagePath)/THIRD-PARTY-NOTICES.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
+		<Copy Condition="Exists('$(RuntimePackagePath)/LICENSE.TXT')" SourceFiles="$(RuntimePackagePath)/LICENSE.TXT" DestinationFolder="$(PublishDir)notices" SkipUnchangedFiles="true" />
+
+		<ItemGroup>
+			<_ShalltearWebBitcode Include="@(_IlcProducedFiles)" Condition="'%(Extension)' == '.bc'" />
+			<_ShalltearWebProducedObj Include="@(_IlcProducedFiles)" Condition="'%(Extension)' == '.o'" />
+		</ItemGroup>
+
+		<ItemGroup>
+			<_ShalltearWebCMakeLine Include="# GENERATED by Shalltear.CSharp.targets. Do not edit manually." />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_AOT_OPT &quot;$(_ShalltearWebAotOpt)&quot;)" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_AOT_BITCODE_FILES" />
+			<_ShalltearWebCMakeLine Include="@(_ShalltearWebBitcode->'	&quot;%(FullPath)&quot;')" />
+			<_ShalltearWebCMakeLine Include=")" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_OBJS" />
+			<_ShalltearWebCMakeLine Include="@(_ShalltearWebProducedObj->'	&quot;%(FullPath)&quot;')" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libbootstrapperdll.o&quot;" />
+			<_ShalltearWebCMakeLine Include=")" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_WEB_NATIVEAOT_CXX_SOURCES &quot;$(_ShalltearWebNativeSrcDir)WebNativeAOTShim.cpp&quot;)" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_LINK_OPTIONS" />
+			<_ShalltearWebCMakeLine Include="	&quot;-sSTACK_SIZE=4MB&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-sEXPORTED_RUNTIME_METHODS=HEAP16,HEAP32&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--no-check-features&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--wrap=_Z43PalGetMaximumStackBounds_SingleThreadedWasmPPvS0_&quot;" />
+			<_ShalltearWebCMakeLine Include=")" />
+			<_ShalltearWebCMakeLine Include="set(SHALLTEAR_CSHARP_STATIC_LIBS" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--start-group&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicuuc.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicui18n.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libicudata.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Globalization.Native.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Globalization.Native.Icudt.a&quot;" Condition="'$(InvariantGlobalization)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libPortableRuntime.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libstandalonegc-disabled.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libaotminipal.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libWasmExceptionHandling.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.a&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.TimeZoneData.Invariant.a&quot;" Condition="'$(InvariantTimezone)' == 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libSystem.Native.TimeZoneData.a&quot;" Condition="'$(InvariantTimezone)' != 'true'" />
+			<_ShalltearWebCMakeLine Include="	&quot;-Wl,--end-group&quot;" />
+			<_ShalltearWebCMakeLine Include="	&quot;$(_ShalltearWebSdkDir)/libStackTraceIpCanary.o&quot;" />
+			<_ShalltearWebCMakeLine Include=")" />
+		</ItemGroup>
+		<ItemGroup>
+			<_ShalltearWebCMakeNormLine Include="@(_ShalltearWebCMakeLine->Replace('\', '/'))" />
+		</ItemGroup>
+		<WriteLinesToFile File="$(PublishDir)static-link.cmake" Lines="@(_ShalltearWebCMakeNormLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+	</Target>
 
 	<Target Name="ShalltearEmitCppViews" AfterTargets="CoreCompile"
 			Condition="'$(ShalltearRootProject)' == 'true' and '$(ShalltearPlayerBuild)' != 'true' and '$(ShalltearEmitCppViews)' != 'false' and Exists('$(MSBuildProjectDirectory)/CMakeLists.txt') and Exists('$(ShalltearRefactorPath)')">

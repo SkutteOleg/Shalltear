@@ -763,5 +763,50 @@ class WebToolsTest(unittest.TestCase):
 		self.assertEqual((binaries / "wasm-ld2").read_bytes(), b"linker")
 
 
+class DotNetWasmPacksFetchTest(unittest.TestCase):
+
+	def test_skips_signed_nuget_org_illink_tasks(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		pin_path = root / "DotNetPin.json"
+		llvm_ver = "10.0.0-rc.1.26357.1"
+		host_rid = "win-x64" if fetch_prebuilt.HOST_IS_WINDOWS else "linux-x64"
+
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, "w") as zf:
+			zf.writestr("tools/ilc", b"ilc")
+		nupkg_bytes = buf.getvalue()
+		digest = hashlib.sha512(nupkg_bytes).hexdigest()
+
+		pin = {
+			"runtimeVersion": "10.0.15",
+			"wasmLlvmVersion": llvm_ver,
+			"wasmLlvmFeed": "https://example.invalid/feed/v3-flatcontainer",
+			"packs": {
+				f"microsoft.dotnet.ilcompiler.llvm/{llvm_ver}": digest,
+				f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm/{llvm_ver}": digest,
+				f"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm/{llvm_ver}": digest,
+				"microsoft.net.illink.tasks/10.0.15": digest,
+			},
+		}
+		pin_path.write_text(json.dumps(pin), encoding="utf-8")
+
+		downloaded = []
+
+		def fake_download(url, expected_hash, dest, algorithm="sha256"):
+			downloaded.append((url, algorithm))
+			dest.write_bytes(nupkg_bytes)
+
+		with mock.patch.object(fetch_prebuilt, "DOTNET_PIN_PATH", pin_path), \
+				mock.patch.object(fetch_prebuilt, "PREBUILT_DIR", root), \
+				mock.patch.object(fetch_prebuilt, "download_verified", fake_download), \
+				contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_dotnet_wasm_packs()
+
+		self.assertEqual(len(downloaded), 3)
+		self.assertTrue(all("ilcompiler.llvm" in url for url, _ in downloaded))
+		self.assertFalse((root / "nuget" / "microsoft.net.illink.tasks").exists())
+
+
 if __name__ == "__main__":
 	unittest.main()

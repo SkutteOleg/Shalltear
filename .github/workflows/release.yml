@@ -48,12 +48,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: External/Prebuilt
-          key: prebuilt-release-Windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
+          key: prebuilt-release-Windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Fetch prebuilt binaries
         shell: pwsh
         run: |
-          $fetchArgs = @('--toolchain', '--dotnet', '--libclang')
+          $fetchArgs = @('--toolchain', '--dotnet', '--libclang', '--web')
           if ('${{ inputs.bundle_dotnet }}' -eq 'true') {
             $fetchArgs += '--dotnet-packs'
           }
@@ -87,7 +87,7 @@ jobs:
       - name: Build and archive Windows SDK
         shell: pwsh
         run: |
-          $sdkArgs = @()
+          $sdkArgs = @('--no-android')
           if ('${{ inputs.bundle_dotnet }}' -eq 'true') {
             $sdkArgs += '--bundle-dotnet'
           }

@@ -15,6 +15,7 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 		str sdkVersion;
 		str runtimeVersion;
 		str targetFramework;
+		str wasmAOTVersion;
 		str hostRid;
 		str archiveURL;
 		str archiveSHA512;

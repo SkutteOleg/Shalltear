@@ -151,6 +151,7 @@ CSHARP_CASES = (
 	('HeaderBinder/Shalltear.HeaderBinder.runtimeconfig.json', build_sdk.SHIP),
 	('native/CRTShim.obj', build_sdk.SHIP),
 	('native/CRTShimStatic.obj', build_sdk.SHIP),
+	('native/WebNativeAOTShim.cpp', build_sdk.SHIP),
 	('native/libs/clang_rt.builtins-x86_64.lib', build_sdk.SHIP),
 	('native/libs/kernel32.lib', build_sdk.SHIP),
 	('Shalltear.Conformance.dll', build_sdk.DROP),
@@ -417,6 +418,7 @@ def check_android_rules(fail):
 
 WEB_SDK_CASES = (
 	('Lib/ShalltearCore.a', build_sdk.SHIP),
+	('Lib/CSharp.a', build_sdk.SHIP),
 	('Lib/freetype.a', build_sdk.SHIP),
 	('Lib/cmake/Shalltear/ShalltearConfig.cmake', build_sdk.SHIP),
 	('Lib/cmake/Shalltear/Toolchains/Web.cmake', build_sdk.SHIP),

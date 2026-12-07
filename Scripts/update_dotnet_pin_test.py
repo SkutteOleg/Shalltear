@@ -200,6 +200,7 @@ class RestoreTest(unittest.TestCase):
 		self.root = Path(tempfile.mkdtemp())
 		self.addCleanup(shutil.rmtree, self.root, True)
 		self.pin = update_dotnet_pin.build_pin(RELEASES)
+		self.pin["wasmLlvmVersion"] = "10.0.0-rc.1.26357.1"
 		self.dotnet = self.root / "dotnet" / "10.0.404" / ("dotnet" + toolchain.EXE)
 		self.commands = []
 		self.projects = []
@@ -240,8 +241,10 @@ class RestoreTest(unittest.TestCase):
 		self.assertTrue(all("-r" not in command for command in players))
 		other = "linux-x64" if toolchain.HOST_IS_WINDOWS else "win-x64"
 		for project in self.projects:
-			self.assertEqual(project.count("<PackageDownload "), 1)
+			self.assertEqual(project.count("<PackageDownload "), 1 + len(update_dotnet_pin.WASM_LLVM_PACKS))
 			self.assertIn(f'"runtime.{other}.Microsoft.DotNet.ILCompiler" Version="[10.0.15]"', project)
+			for wasm_pack in update_dotnet_pin.WASM_LLVM_PACKS:
+				self.assertIn(f'"{wasm_pack}" Version="[10.0.0-rc.1.26357.1]"', project)
 		for _, env in self.commands:
 			self.assertEqual(env["DOTNET_ROOT"], str(self.dotnet.parent))
 			self.assertEqual(env["DOTNET_CLI_TELEMETRY_OPTOUT"], "1")

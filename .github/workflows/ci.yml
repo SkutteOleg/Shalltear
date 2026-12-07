@@ -115,6 +115,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - name: Lint the workflow
         run: |
@@ -677,7 +679,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Fetch prebuilt binaries and the web tools
         run: python3 Scripts/fetch_prebuilt.py --toolchain --web --archives "$HOME/prebuilt-archives"
@@ -687,7 +689,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Put the toolchain on PATH
         run: |
@@ -751,13 +753,22 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Install browser and Vulkan dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 \
+            libnspr4 libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libgbm1 \
+            libx11-6 libxi6 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxcursor1 \
+            libxkbcommon0 libpango-1.0-0 libcairo2 libdbus-1-3 libasound2t64 libpulse0 \
+            libfontconfig1 libcurl4t64
+
       # keyed on fetch scripts + version file
       - name: Restore downloads
         id: downloads
         uses: actions/cache/restore@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Fetch prebuilt binaries, the web tools and Chrome for Testing
         run: python3 Scripts/fetch_prebuilt.py --toolchain --web --web-test --archives "$HOME/prebuilt-archives"
@@ -767,7 +778,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'CMake/Toolchains/WebVersions.json') }}
+          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Put the toolchain on PATH
         run: |

@@ -3,6 +3,7 @@
 """
 
 import argparse
+import base64
 import collections
 import ctypes
 import filecmp
@@ -518,6 +519,53 @@ def stale_packs(packages: Path, pinned: dict) -> list:
         if not archive.is_file() or file_digest(archive, "sha512") != digest:
             stale.append(name)
     return stale
+
+
+def fetch_dotnet_wasm_packs() -> None:
+    pin = json.loads(DOTNET_PIN_PATH.read_text(encoding="utf-8"))
+    llvm_version = pin.get("wasmLlvmVersion", "")
+    llvm_feed = pin.get("wasmLlvmFeed", "").rstrip("/")
+    packs = pin.get("packs") or {}
+    host_rid = "win-x64" if HOST_IS_WINDOWS else "linux-x64"
+    # only unsigned NativeAOT-LLVM packs; signed nuget.org packages (e.g. ILLink.Tasks) must be restored by dotnet so .nupkg.metadata contentHash matches lockfiles
+    wanted = [
+        (f"microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+        (f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+        (f"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
+    ]
+    packages = PREBUILT_DIR / "nuget"
+    missing = [(name, feed) for name, feed in wanted if name in packs and stale_packs(packages, {name: packs[name]})]
+    if not missing:
+        print(f".NET browser-wasm NativeAOT-LLVM packages {llvm_version} already staged. Skipping")
+        return
+    packages.mkdir(parents=True, exist_ok=True)
+    for name, feed in missing:
+        pkg_id, ver = name.split("/")
+        digest = packs[name]
+        dest_dir = packages / pkg_id / ver
+        archive = dest_dir / f"{pkg_id}.{ver}.nupkg"
+        url = f"{feed}/{pkg_id}/{ver}/{pkg_id}.{ver}.nupkg"
+        print(f"fetching {pkg_id} {ver}")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_archive = Path(tmp) / archive.name
+            download_verified(url, digest, tmp_archive, algorithm="sha512")
+            if dest_dir.exists():
+                shutil.rmtree(dest_dir)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(tmp_archive) as zf:
+                zf.extractall(dest_dir)
+            if not HOST_IS_WINDOWS:
+                ilc_bin = dest_dir / "tools" / "ilc"
+                if ilc_bin.is_file():
+                    os.chmod(ilc_bin, 0o755)
+            shutil.copy2(tmp_archive, archive)
+            content_hash = base64.b64encode(bytes.fromhex(digest)).decode("ascii")
+            (dest_dir / f"{pkg_id}.{ver}.nupkg.sha512").write_text(content_hash, encoding="ascii")
+            (dest_dir / ".nupkg.metadata").write_text(
+                json.dumps({"version": 2, "contentHash": content_hash, "source": feed}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+    print(f".NET browser-wasm NativeAOT-LLVM packages -> {packages}")
 
 
 def fetch_dotnet_packs() -> None:
@@ -1190,6 +1238,8 @@ def main() -> int:
         fetch_android_gradle()
     if args.web:
         fetch_web()
+        if DOTNET_PIN_PATH.is_file():
+            fetch_dotnet_wasm_packs()
     if args.web_test:
         fetch_web_test()
     if args.libclang or args.dotnet or args.dotnet_packs:

@@ -1062,20 +1062,40 @@ TEST_F(CSharpBuildStepsTest, LinuxTargetNeedsItsPack) {
 	fs::remove_all(root, ec);
 }
 
-TEST_F(CSharpBuildStepsTest, WebTargetRefusesScripts) {
+TEST_F(CSharpBuildStepsTest, WebTargetValidatesDotNetSDKAndPacks) {
+	const auto get = reinterpret_cast<CSharpEditor::GetEditorTestHooksFn>(
+		ModuleSystem::FindSymbol(ModuleSystem::GetNativeHandle(_package), CSharpEditor::EDITOR_TEST_HOOKS_SYMBOL));
+	ASSERT_NE(get, nullptr);
+	const CSharpEditor::EditorTestHooks* editor = get();
 	Vector<BuildStepDesc> steps{GetMemoryResource(MemTag::Debug)};
 	BuildStepRegistry::GetSteps(steps);
 	const BuildStepDesc* validate = Find(steps, "csharp-validate");
 	ASSERT_NE(validate, nullptr);
 	ResolvedProfile profile;
 	profile.name = "Page";
+
+	BuildContext hidden;
+	hidden.profile = &profile;
+	hidden.target = BuildTargetRegistry::Find("Web");
+	ASSERT_NE(hidden.target, nullptr);
+	editor->hideSDK(true);
+	const BuildStepStatus hiddenStatus = validate->fn(hidden);
+	editor->hideSDK(false);
+	EXPECT_EQ(hiddenStatus, BuildStepStatus::Failed);
+	ASSERT_EQ(hidden.GetIssues().size(), 1u);
+	EXPECT_NE(hidden.GetIssues()[0].message.find(".NET SDK"), str::npos) << hidden.GetIssues()[0].message;
+
 	BuildContext context;
 	context.profile = &profile;
-	context.target = BuildTargetRegistry::Find("Web");
-	ASSERT_NE(context.target, nullptr);
-	EXPECT_EQ(validate->fn(context), BuildStepStatus::Failed);
-	ASSERT_EQ(context.GetIssues().size(), 1u);
-	EXPECT_EQ(context.GetIssues()[0].message, "C# scripts don't build for Web yet. Build this profile for Windows (or turn off C# in Scripting > Languages...)");
+	context.target = hidden.target;
+	const BuildStepStatus status = validate->fn(context);
+	if (status == BuildStepStatus::Succeeded) {
+		EXPECT_TRUE(context.GetIssues().empty());
+	} else {
+		EXPECT_EQ(status, BuildStepStatus::Failed);
+		ASSERT_EQ(context.GetIssues().size(), 1u);
+		EXPECT_NE(context.GetIssues()[0].message.find("WebAssembly NativeAOT-LLVM packages"), str::npos) << context.GetIssues()[0].message;
+	}
 }
 
 TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {

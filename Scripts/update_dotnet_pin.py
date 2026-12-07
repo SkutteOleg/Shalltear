@@ -25,6 +25,13 @@ HOST_RID = "win-x64" if toolchain.HOST_IS_WINDOWS else "linux-x64"
 TARGET_RIDS = ("linux-x64", "win-x64", "linux-bionic-arm64", "linux-bionic-x64")
 # bionic = publishing restore (NativeAOT runtime packs only)
 BIONIC_RESTORE = ("-p:PublishAotUsingRuntimePack=true", "-p:DisableUnsupportedError=true", "-p:SelfContained=true", "-p:_IsPublishing=true")
+WASM_LLVM_SOURCE = "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-experimental/nuget/v3/index.json"
+WASM_LLVM_PACKS = (
+	"Microsoft.DotNet.ILCompiler.LLVM",
+	"runtime.linux-x64.Microsoft.DotNet.ILCompiler.LLVM",
+	"runtime.win-x64.Microsoft.DotNet.ILCompiler.LLVM",
+	"runtime.browser-wasm.Microsoft.DotNet.ILCompiler.LLVM",
+)
 SUPPORTED_PHASES = ("active", "maintenance")
 RELOAD_FIX_RUNTIME = {"10.0": "10.0.13"}
 
@@ -32,6 +39,7 @@ NUGET_CONFIG = f"""<configuration>
   <packageSources>
     <clear />
     <add key="nuget.org" value="{PACKAGE_SOURCE}" />
+    <add key="dotnet-experimental" value="{WASM_LLVM_SOURCE}" />
   </packageSources>
   <fallbackPackageFolders>
     <clear />
@@ -107,6 +115,11 @@ def build_pin(releases, sdk_version=None, previous=None):
 	for rid in HOST_RIDS:
 		archive = archive_for(sdk, rid)
 		pin["sdk"][rid] = {"url": archive["url"], "sha512": archive["hash"].lower()}
+	if previous:
+		if previous.get("wasmLlvmVersion"):
+			pin["wasmLlvmVersion"] = previous["wasmLlvmVersion"]
+		if previous.get("wasmLlvmFeed"):
+			pin["wasmLlvmFeed"] = previous["wasmLlvmFeed"]
 	if previous and previous.get("runtimeVersion") == pin["runtimeVersion"]:
 		pin["packs"] = previous.get("packs", {})
 	return pin
@@ -127,6 +140,10 @@ def restore_player_packs(dotnet, pin, work, packages):
 	downloads = "".join(
 		f'    <PackageDownload Include="runtime.{rid}.Microsoft.DotNet.ILCompiler" Version="[{pin["runtimeVersion"]}]" />\n'
 		for rid in HOST_RIDS if rid != HOST_RID)
+	if pin.get("wasmLlvmVersion"):
+		downloads += "".join(
+			f'    <PackageDownload Include="{pkg}" Version="[{pin["wasmLlvmVersion"]}]" />\n'
+			for pkg in WASM_LLVM_PACKS)
 	project = work / "Player.csproj"
 	project.write_text(PLAYER_PROJECT.format(framework=pin["targetFramework"], downloads=downloads), encoding="utf-8")
 	(work / "nuget.config").write_text(NUGET_CONFIG, encoding="utf-8")
