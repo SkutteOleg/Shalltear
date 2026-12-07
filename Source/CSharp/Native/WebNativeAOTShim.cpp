@@ -1,8 +1,11 @@
+#include <cstddef>
 #include <cstdint>
-#include <emscripten/stack.h>
-#include <unistd.h>
 
 extern "C" {
+
+int getentropy(void* buffer, size_t length);
+uintptr_t emscripten_stack_get_base(void);
+uintptr_t emscripten_stack_get_end(void);
 
 int32_t SystemJS_RandomBytes(uint8_t* buffer, int32_t length) {
 	if (!buffer || length <= 0) {
