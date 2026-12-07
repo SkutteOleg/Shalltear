@@ -25,4 +25,44 @@ addToLibrary({
 
 	ShalltearHostShowEnded__proxy: "sync",
 	ShalltearHostShowEnded: (code) => Module["shalltearPage"]?.ended(code),
+
+	ShalltearHostOpenContent__proxy: "sync",
+	ShalltearHostOpenContent__deps: ["$UTF8ToString", "$stringToUTF8", "$lengthBytesUTF8", "$setValue"],
+	ShalltearHostOpenContent: (path, address, capacity, size) => {
+		const entry = Module["shalltearContent"]?.[UTF8ToString(path)];
+		if (!entry) {
+			return 0;
+		}
+		stringToUTF8(entry.url, address, capacity);
+		setValue(size, entry.size, "double");
+		return lengthBytesUTF8(entry.url);
+	},
+
+	$shalltearContentBlobs: {},
+	// Blobs not shared between threads, 1 fetched per thread by address
+	ShalltearHostReadContent__deps: ["$UTF8ToString", "$shalltearContentBlobs"],
+	ShalltearHostReadContent: (address, offset, out, size) => {
+		const url = UTF8ToString(address);
+		let blob = shalltearContentBlobs[url];
+		if (!blob) {
+			const request = new XMLHttpRequest();
+			request.open("GET", url, false);
+			request.responseType = "blob";
+			try {
+				request.send();
+			} catch {
+				return 0;
+			}
+			if (request.status !== 200 || !(request.response instanceof Blob)) {
+				return 0;
+			}
+			blob = shalltearContentBlobs[url] = request.response;
+		}
+		const bytes = new FileReaderSync().readAsArrayBuffer(blob.slice(offset, offset + size));
+		if (bytes.byteLength !== size) {
+			return 0;
+		}
+		new Uint8Array(wasmMemory.buffer, out, size).set(new Uint8Array(bytes));
+		return 1;
+	},
 });

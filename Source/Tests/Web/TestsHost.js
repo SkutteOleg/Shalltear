@@ -54,6 +54,24 @@ addToLibrary({
 		return lengthBytesUTF8(last);
 	},
 
+	ShalltearTestsAddContent__proxy: "sync",
+	ShalltearTestsAddContent__deps: ["$UTF8ToString"],
+	ShalltearTestsAddContent: (path, bytes, size) => {
+		const blob = new Blob([new Uint8Array(wasmMemory.buffer, bytes, size).slice()]);
+		(Module["shalltearContent"] ??= {})[UTF8ToString(path)] = { url: URL.createObjectURL(blob), size: blob.size };
+	},
+
+	ShalltearTestsRemoveContent__proxy: "sync",
+	ShalltearTestsRemoveContent__deps: ["$UTF8ToString"],
+	ShalltearTestsRemoveContent: (path) => {
+		const name = UTF8ToString(path);
+		const entry = Module["shalltearContent"]?.[name];
+		if (entry) {
+			URL.revokeObjectURL(entry.url);
+			delete Module["shalltearContent"][name];
+		}
+	},
+
 	ShalltearTestsPagePrinted__proxy: "sync",
 	ShalltearTestsPagePrinted__deps: ["$UTF8ToString"],
 	ShalltearTestsPagePrinted: (text) => (Module["printed"] ?? []).includes(UTF8ToString(text)) ? 1 : 0,
