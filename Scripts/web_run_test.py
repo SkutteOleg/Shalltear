@@ -126,7 +126,7 @@ PAGE = "<!doctype html><title>stand-in</title>"
 class StandIn:
 
 	def __init__(self, suites=(), page=None, script=web_run.SUITE_SCRIPT):
-		self.root = Path(tempfile.mkdtemp())
+		self.root = Path(tempfile.mkdtemp()).resolve()
 		self.tree = self.root / "build-web-static"
 		self.folder = self.tree / "bin"
 		self.folder.mkdir(parents=True)
@@ -252,7 +252,7 @@ class PageTest(unittest.TestCase):
 			code = web_run.main([str(game), "--timeout", "30", "--log", str(stand_in.log)])
 		self.assertEqual(code, 0)
 		self.assertEqual([path.name for path in game.iterdir()], [web_run.SUITE_PAGE])
-		self.assertEqual(Path(stand_in.visits()[0]["profile"]).parent, stand_in.log.parent / "web-profiles")
+		self.assertEqual(Path(stand_in.visits()[0]["profile"]).parent.resolve(), (stand_in.log.parent / "web-profiles").resolve())
 
 	def test_a_foreign_browser_process_is_left_running(self):
 		stand_in = StandIn(page="hang", script=None)
