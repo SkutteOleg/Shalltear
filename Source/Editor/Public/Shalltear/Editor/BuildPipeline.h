@@ -99,8 +99,11 @@ namespace Shalltear {
 		// staged beside executable, found beside SDK/editor
 		Vector<str> runtimeFiles;
 
-		// appended to embedded third-party notices in single-file builds
+		// appended to embedded third-party notices in single-file and Web builds
 		Vector<str> extraThirdPartyNotices;
+
+		// WebAssembly publish folder whose managed assemblies are packed into Content.slpak
+		str managedAssembliesDir;
 
 		Vector<u32> executableIconSizes;
 		Vector<u32> windowIconSizes;

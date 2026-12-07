@@ -150,10 +150,32 @@ namespace Shalltear::WebSteps {
 				return BuildStepStatus::Failed;
 			}
 			fs::remove(output / NoticesFile, ec);
-			fs::copy_file(fs::path{notices}, staging / NoticesFile, fs::copy_options::overwrite_existing, ec);
-			if (ec) {
-				context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't stage '{}' ({})", notices, ec.message()));
-				return BuildStepStatus::Failed;
+			if (context.extraThirdPartyNotices.empty()) {
+				fs::copy_file(fs::path{notices}, staging / NoticesFile, fs::copy_options::overwrite_existing, ec);
+				if (ec) {
+					context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't stage '{}' ({})", notices, ec.message()));
+					return BuildStepStatus::Failed;
+				}
+			} else {
+				str combined = FileSystem::ReadTextFile(Path(notices), MemTag::Editor);
+				if (combined.empty()) {
+					context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't read '{}'", notices));
+					return BuildStepStatus::Failed;
+				}
+				for (const str& extra : context.extraThirdPartyNotices) {
+					if (extra.empty()) {
+						continue;
+					}
+					if (!combined.empty() && combined.back() != '\n') {
+						combined.push_back('\n');
+					}
+					combined += "\n================================================================================\n\n";
+					combined += extra;
+				}
+				if (!FileSystem::WriteTextFile(Path((staging / NoticesFile).generic_string()), combined)) {
+					context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't write '{}'", (staging / NoticesFile).generic_string()));
+					return BuildStepStatus::Failed;
+				}
 			}
 			const fs::path tree(context.intermediateDir);
 			const str debugName = context.executableName + ".wasm.debug.wasm";

@@ -46,6 +46,8 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		constexpr std::string_view NameMap = "GameScripts.map";
 		constexpr std::string_view NoticesFolder = "notices";
 		constexpr std::string_view RuntimeNotices = "THIRD-PARTY-NOTICES-DotNet.txt";
+		constexpr std::string_view ManagedFolder = "Managed";
+		constexpr std::string_view ManagedManifest = "managed-manifest.json";
 		constexpr std::string_view CommonArguments =
 			" -nologo -v:q -tl:off -clp:NoSummary -nodeReuse:false -p:UseSharedCompilation=false -p:GenerateFullPaths=true";
 		constexpr size_t UNPARSED_LINE_CAP = 30;
@@ -112,11 +114,18 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (targetId == "Windows" || targetId == "WindowsServer") {
 				return "win-x64";
 			}
-			return targetId == "Linux" || targetId == "LinuxServer" ? std::string_view("linux-x64") : std::string_view();
+			if (targetId == "Linux" || targetId == "LinuxServer") {
+				return "linux-x64";
+			}
+			return targetId == "Web" ? std::string_view("browser-wasm") : std::string_view();
 		}
 
 		bool IsLinux(const BuildContext& context) {
 			return RuntimeIdentifierOf(context).starts_with("linux") && !IsAndroid(context);
+		}
+
+		bool IsWeb(std::string_view targetId) {
+			return targetId == "Web";
 		}
 
 		// must match GetPlayerLibraryName in HostLibrary.h
@@ -148,13 +157,110 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return setting ? setting->value : str{};
 		}
 
-		bool ResolvedBool(const BuildContext& context, std::string_view key) {
-			const str lowered = StringUtil::ToLower(ResolvedString(context, key));
+		bool ResolvedBool(const BuildContext& context, std::string_view key, bool fallback = false) {
+			const ResolvedSetting* setting = context.profile ? context.profile->Find(key) : nullptr;
+			if (!setting || setting->value.empty()) {
+				return fallback;
+			}
+			const str lowered = StringUtil::ToLower(setting->value);
 			return lowered == "true" || lowered == "1" || lowered == "yes" || lowered == "on";
 		}
 
 		bool IsSingleFileBuild(const BuildContext& context) {
 			return ResolvedBool(context, "singleFile");
+		}
+
+		bool IsStaticCSharpLink(const BuildContext& context) {
+			return IsSingleFileBuild(context) || (context.target && IsWeb(context.target->GetId()));
+		}
+
+		bool FindWebMonoPacks(const BuildContext& context, const str& sdkRoot, str& outMonoPack, str& outWASMSDK, str& outLinkerPath, str& outAOTCross) {
+			outMonoPack.clear();
+			outWASMSDK.clear();
+			outLinkerPath.clear();
+			outAOTCross.clear();
+
+			const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
+			const str& runtimeVersion = pin.runtimeVersion;
+			constexpr std::string_view MonoPackageId = "microsoft.netcore.app.runtime.mono.multithread.browser-wasm";
+			const str aotPackageId = "microsoft.netcore.app.runtime.aot." + pin.hostRid + ".cross.browser-wasm";
+			const str aotExe = pin.hostRid.starts_with("win") ? "mono-aot-cross.exe" : "mono-aot-cross";
+
+			Vector<fs::path> nugetRoots{GetMemoryResource(MemTag::Editor)};
+			auto addRoot = [&](const fs::path& dir) {
+				std::error_code ec;
+				if (!dir.empty() && fs::is_directory(dir, ec)) {
+					nugetRoots.push_back(dir);
+				}
+			};
+
+			if (!sdkRoot.empty()) {
+				const CSharpProjectFiles::Options files = CSharpProjectFiles::GetDefaultOptions(context.projectRoot, sdkRoot);
+				addRoot(fs::path(files.packagesRoot));
+				addRoot(fs::path(sdkRoot).parent_path() / "NuGet");
+				addRoot(fs::path(sdkRoot).parent_path().parent_path() / "nuget");
+			}
+			if (const str cachePackages = DotNetToolchain::GetPackagesRoot(DotNetToolchain::GetCacheRoot(), DotNetToolchain::GetPin()); !cachePackages.empty()) {
+				addRoot(fs::path(cachePackages));
+			}
+			if (!context.sdkRoot.empty()) {
+				fs::path cur(context.sdkRoot);
+				for (i32 depth = 0; depth < 4 && !cur.empty(); ++depth) {
+					addRoot(cur / "Toolchain" / "NuGet");
+					addRoot(cur / "External" / "Prebuilt" / "nuget");
+					if (cur == cur.parent_path()) {
+						break;
+					}
+					cur = cur.parent_path();
+				}
+			}
+			if (const str editorExe = ScriptProjectOps::GetEditorExecutablePath(); !editorExe.empty()) {
+				fs::path cur = fs::path(editorExe).parent_path();
+				for (i32 depth = 0; depth < 4 && !cur.empty(); ++depth) {
+					addRoot(cur / "Toolchain" / "NuGet");
+					addRoot(cur / "External" / "Prebuilt" / "nuget");
+					if (cur == cur.parent_path()) {
+						break;
+					}
+					cur = cur.parent_path();
+				}
+			}
+
+			std::error_code ec;
+			for (const fs::path& root : nugetRoots) {
+				if (outMonoPack.empty()) {
+					const fs::path candidate = root / MonoPackageId / runtimeVersion;
+					if (fs::is_regular_file(candidate / "runtimes" / "browser-wasm" / "native" / "libmonosgen-2.0.a", ec)) {
+						outMonoPack = candidate.generic_string();
+					}
+					ec.clear();
+				}
+				if (outWASMSDK.empty()) {
+					const fs::path candidate = root / "microsoft.net.runtime.webassembly.sdk" / runtimeVersion;
+					if (fs::is_regular_file(candidate / "tasks" / "net10.0" / "WasmAppBuilder.dll", ec)) {
+						outWASMSDK = candidate.generic_string();
+					}
+					ec.clear();
+				}
+				if (outLinkerPath.empty()) {
+					for (const char* tfm : {"net", "net10.0", "net8.0"}) {
+						const fs::path candidate = root / "microsoft.net.illink.tasks" / runtimeVersion / "tools" / tfm / "illink.dll";
+						if (fs::is_regular_file(candidate, ec)) {
+							outLinkerPath = candidate.generic_string();
+							break;
+						}
+						ec.clear();
+					}
+				}
+				if (outAOTCross.empty()) {
+					const fs::path candidate = root / aotPackageId / runtimeVersion / "tools" / aotExe;
+					if (fs::is_regular_file(candidate, ec)) {
+						outAOTCross = candidate.generic_string();
+					}
+					ec.clear();
+				}
+			}
+			return !outMonoPack.empty() && !outWASMSDK.empty() && !outLinkerPath.empty();
 		}
 
 		str FindCompilerDirectory(const BuildContext& context, str* outToolchainFile = nullptr) {
@@ -412,15 +518,20 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				AppendExtraConfigureArg(context, "-DSHALLTEAR_HEADER_BINDER_DLL=", "-DSHALLTEAR_HEADER_BINDER_DLL=" + QuoteCommandArgument(headerBinder));
 			}
 
-			str commandLine = std::format("{} -S {} -B {} -G Ninja -DCMAKE_BUILD_TYPE={}", QuoteCommandArgument(toolchain.cmake.path),
+			str commandLine = std::format("{} -S {} -B {} -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE={}", QuoteCommandArgument(toolchain.cmake.path),
 										  QuoteCommandArgument(context.projectRoot), QuoteCommandArgument(context.intermediateDir), context.configuration);
-			commandLine += " -DCMAKE_CXX_COMPILER=" + QuoteCommandArgument(toolchain.compiler.path);
+			if (context.useEditorCompiler && !toolchain.compiler.path.empty()) {
+				commandLine += " -DCMAKE_CXX_COMPILER=" + QuoteCommandArgument(toolchain.compiler.path);
+			}
 			commandLine += " -DCMAKE_MAKE_PROGRAM=" + QuoteCommandArgument(toolchain.ninja.path);
-			commandLine += " -DShalltear_ROOT=" + QuoteCommandArgument(context.sdkRoot);
+			commandLine += " -UShalltear_DIR -DShalltear_ROOT=" + QuoteCommandArgument(context.sdkRoot);
 			if (!toolchain.sdkToolchainFile.empty()) {
 				commandLine += " -DCMAKE_TOOLCHAIN_FILE=" + QuoteCommandArgument(toolchain.sdkToolchainFile);
 			}
 			commandLine += " -DSHALLTEAR_PROJECT_ROOT=" + QuoteCommandArgument(context.projectRoot);
+			for (const str& definition : context.configureDefinitions) {
+				commandLine += " " + QuoteCommandArgument("-D" + definition);
+			}
 			commandLine += " -DSHALLTEAR_EXPECT_ENGINE_IDENTITY=" + QuoteCommandArgument(CppToolchain::GetEngineIdentity());
 			commandLine += " -DSHALLTEAR_PLAYER_TARGET=" + QuoteCommandArgument(str(context.target->GetId()));
 			commandLine += " -DSHALLTEAR_PLAYER_ENTRY=" + QuoteCommandArgument(context.entrySource);
@@ -528,28 +639,66 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return BuildStepStatus::Running;
 		}
 
-		BuildStepStatus StartShell(BuildContext& context, State& state, bool singleFile) {
-			str arguments = std::format("msbuild {} -restore -t:Publish -p:Configuration={} -p:RuntimeIdentifier={}",
-										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration, RuntimeIdentifierOf(context));
+		BuildStepStatus StartShell(BuildContext& context, State& state, bool staticLink) {
+			const std::string_view targetId = context.target->GetId();
 			const str native = fs::path(DotNetToolchain::GetRuntimeAssemblyPath()).parent_path().generic_string() + "/native/";
-			arguments += " " + QuoteCommandArgument("-p:ShalltearNativeDir=" + native) + PlayerPackagesArgument();
-			if (singleFile) {
-				arguments += " -p:ShalltearSingleFilePlayer=true";
-			}
 			std::error_code ec;
 			fs::remove_all(fs::path(state.root) / RenameFolder, ec);
-			if (context.configuration == "Release" && CSharpSettings::GetProject().renameScriptNames) {
-				arguments += " -p:ShalltearRenameScripts=true";
-			}
-			if (IsLinux(context) || IsAndroid(context)) {
-				arguments += " " + QuoteCommandArgument(IsAndroid(context) ? "-p:ShalltearAndroidSysRoot=" + FindAndroidSysRoot(context)
-																		   : "-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
-				// ILCompiler finds clang/lld/llvm-objcopy on the search path
-				ChildEnvironment::PrependSearchPath(FindCompilerDirectory(context), &state.stage);
-			} else if (CSharpSettings::GetProject().windowsLinker == WindowsLinker::VisualStudio) {
-				arguments += " -p:ShalltearWindowsLinker=VisualStudio";
+
+			str arguments;
+			if (IsWeb(targetId)) {
+				const bool wantAOT = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
+				str monoPack;
+				str wasmSDK;
+				str linkerPath;
+				str aotCross;
+				if (!FindWebMonoPacks(context, state.sdkRoot, monoPack, wasmSDK, linkerPath, aotCross)) {
+					context.AddIssue(BuildIssueSeverity::Error, "",
+									 "WebAssembly .NET runtime packs were not found. Run `python Scripts/fetch_prebuilt.py --web`");
+					state.stage = Stage::Idle;
+					return BuildStepStatus::Failed;
+				}
+				if (wantAOT && aotCross.empty()) {
+					context.AddIssue(BuildIssueSeverity::Error, "aotCompile",
+									 "WebAssembly AOT cross-compiler pack was not found. Run `python Scripts/fetch_prebuilt.py --web` (or set aotCompile = false)");
+					state.stage = Stage::Idle;
+					return BuildStepStatus::Failed;
+				}
+				arguments = std::format("msbuild {} -restore -t:Build -p:Configuration={} -p:ShalltearWebPlayer=true",
+										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearNativeDir=" + native);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearWebMonoPackDir=" + monoPack);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearWebAssemblySdkDir=" + wasmSDK);
+				arguments += " " + QuoteCommandArgument("-p:ShalltearILLinkPath=" + linkerPath);
+				if (wantAOT) {
+					arguments += " -p:ShalltearWebAot=true";
+					arguments += " " + QuoteCommandArgument("-p:ShalltearWebAotCross=" + aotCross);
+				}
+				arguments += PlayerPackagesArgument();
+				if (context.configuration == "Release" && CSharpSettings::GetProject().renameScriptNames) {
+					arguments += " -p:ShalltearRenameScripts=true";
+				}
 			} else {
-				arguments += " " + QuoteCommandArgument("-p:ShalltearLinkerDir=" + FindCompilerDirectory(context) + "/");
+				arguments = std::format("msbuild {} -restore -t:Publish -p:Configuration={} -p:RuntimeIdentifier={}",
+										QuoteCommandArgument(state.root + "/" + str(ShellProject)), context.configuration,
+										RuntimeIdentifierOf(context));
+				arguments += " " + QuoteCommandArgument("-p:ShalltearNativeDir=" + native) + PlayerPackagesArgument();
+				if (staticLink) {
+					arguments += " -p:ShalltearSingleFilePlayer=true";
+				}
+				if (context.configuration == "Release" && CSharpSettings::GetProject().renameScriptNames) {
+					arguments += " -p:ShalltearRenameScripts=true";
+				}
+				if (IsLinux(context) || IsAndroid(context)) {
+					arguments += " " + QuoteCommandArgument(IsAndroid(context) ? "-p:ShalltearAndroidSysRoot=" + FindAndroidSysRoot(context)
+																			   : "-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
+					// ILCompiler finds clang/lld/llvm-objcopy on the search path
+					ChildEnvironment::PrependSearchPath(FindCompilerDirectory(context), &state.stage);
+				} else if (CSharpSettings::GetProject().windowsLinker == WindowsLinker::VisualStudio) {
+					arguments += " -p:ShalltearWindowsLinker=VisualStudio";
+				} else {
+					arguments += " " + QuoteCommandArgument("-p:ShalltearLinkerDir=" + FindCompilerDirectory(context) + "/");
+				}
 			}
 			const bool started = Start(state, context, arguments);
 			ChildEnvironment::UnregisterOwnedBy(&state.stage);
@@ -562,10 +711,10 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return BuildStepStatus::Running;
 		}
 
-		BuildStepStatus RunCompileStep(BuildContext& context, bool singleFile);
+		BuildStepStatus RunCompileStep(BuildContext& context, bool staticLink);
 
 		BuildStepStatus FinishLoadOrStaticCompile(BuildContext& context, State& state) {
-			if (!IsSingleFileBuild(context)) {
+			if (!IsStaticCSharpLink(context)) {
 				return EndLoad(state, BuildStepStatus::Succeeded);
 			}
 			CSharpReload::SetBuildStarting(false);
@@ -685,7 +834,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				return BuildStepStatus::Failed;
 			}
 			const bool windowsHost = DotNetToolchain::GetPin().hostRid.starts_with("win");
-			if (!IsLinux(context) && !IsAndroid(context) && !windowsHost) {
+			if (!IsLinux(context) && !IsAndroid(context) && !IsWeb(context.target->GetId()) && !windowsHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
@@ -718,12 +867,30 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 											 DotNetToolchain::GetPin().sdkVersion));
 				return BuildStepStatus::Failed;
 			}
+			if (IsWeb(context.target->GetId())) {
+				const bool wantAOT = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
+				str monoPack;
+				str wasmSDK;
+				str linkerPath;
+				str aotCross;
+				if (!FindWebMonoPacks(context, state.sdkRoot, monoPack, wasmSDK, linkerPath, aotCross)) {
+					context.AddIssue(BuildIssueSeverity::Error, "target",
+									 "C# scripts for Web need the WebAssembly .NET runtime packs. Run `python Scripts/fetch_prebuilt.py --web`");
+					return BuildStepStatus::Failed;
+				}
+				if (wantAOT && aotCross.empty()) {
+					context.AddIssue(BuildIssueSeverity::Error, "aotCompile",
+									 "Release Web AOT needs the WebAssembly AOT cross-compiler pack. Run `python Scripts/fetch_prebuilt.py --web` (or set aotCompile = false)");
+					return BuildStepStatus::Failed;
+				}
+			}
 			return BuildStepStatus::Succeeded;
 		}
 
-		bool ReadDotNetNotices(BuildContext& context, const fs::path& publish, std::string_view targetArtifact, str& outNotices) {
+		bool ReadDotNetNotices(BuildContext& context, const fs::path& publish, std::string_view targetArtifact, bool isWeb, str& outNotices) {
 			std::error_code ec;
-			str notices = std::format(".NET {} runtime/libraries, compiled into {} by NativeAOT\n\n", DotNetToolchain::GetPin().runtimeVersion, targetArtifact);
+			str notices = isWeb ? std::format(".NET {} runtime/libraries, packaged with {} for WebAssembly\n\n", DotNetToolchain::GetPin().runtimeVersion, targetArtifact)
+								: std::format(".NET {} runtime/libraries, compiled into {} by NativeAOT\n\n", DotNetToolchain::GetPin().runtimeVersion, targetArtifact);
 			for (const std::string_view name : {"LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"}) {
 				const fs::path part = publish / NoticesFolder / name;
 				if (!fs::is_regular_file(part, ec)) {
@@ -736,7 +903,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return true;
 		}
 
-		BuildStepStatus RunCompileStep(BuildContext& context, bool singleFile) {
+		BuildStepStatus RunCompileStep(BuildContext& context, bool staticLink) {
 			State& state = GetState();
 			if (context.IsCancelRequested()) {
 				state.child.Kill();
@@ -757,7 +924,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				return Fail(context, state, scripts ? "C# script compile" : "C# native compile", exitCode);
 			}
 			if (scripts) {
-				return StartShell(context, state, singleFile);
+				return StartShell(context, state, staticLink);
 			}
 			state.stage = Stage::Idle;
 			if (state.warningCount > 0) {
@@ -775,27 +942,39 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					}
 				}
 			}
-			if (singleFile) {
+			if (staticLink) {
 				const fs::path publish = fs::path(state.root) / PublishFolder;
-				const fs::path staticLink = publish / "static-link.cmake";
-				if (!fs::is_regular_file(staticLink, ec)) {
+				const fs::path staticLinkFile = publish / "static-link.cmake";
+				if (!fs::is_regular_file(staticLinkFile, ec)) {
 					context.AddIssue(BuildIssueSeverity::Error, "",
-									 std::format("'{}' was not produced by NativeAOT publish", staticLink.generic_string()));
+									 std::format("'{}' was not produced by C# player publish", staticLinkFile.generic_string()));
 					return BuildStepStatus::Failed;
 				}
-				const str targetArtifact = !context.executableName.empty() ? (context.executableName + context.executableSuffix) : str("this executable");
+				const bool isWeb = context.target && IsWeb(context.target->GetId());
+				const str targetArtifact = !context.executableName.empty()
+											   ? (context.executableName + (isWeb ? str(".wasm") : context.executableSuffix))
+											   : (isWeb ? str("this WebAssembly build") : str("this executable"));
 				str dotNetNotices;
-				if (!ReadDotNetNotices(context, publish, targetArtifact, dotNetNotices)) {
+				if (!ReadDotNetNotices(context, publish, targetArtifact, isWeb, dotNetNotices)) {
 					return BuildStepStatus::Failed;
 				}
 				context.extraThirdPartyNotices.push_back(std::move(dotNetNotices));
-				context.extraConfigureArgs.push_back("-DSHALLTEAR_CSHARP_STATIC_LINK_CMAKE=" + QuoteCommandArgument(staticLink.generic_string()));
+				if (isWeb) {
+					const fs::path manifest = publish / ManagedManifest;
+					if (!fs::is_regular_file(manifest, ec)) {
+						context.AddIssue(BuildIssueSeverity::Error, "",
+										 std::format("'{}' was not produced by WebAssembly C# publish", manifest.generic_string()));
+						return BuildStepStatus::Failed;
+					}
+					context.managedAssembliesDir = publish.generic_string();
+				}
+				context.extraConfigureArgs.push_back("-DSHALLTEAR_CSHARP_STATIC_LINK_CMAKE=" + QuoteCommandArgument(staticLinkFile.generic_string()));
 			}
 			return BuildStepStatus::Succeeded;
 		}
 
 		BuildStepStatus CompileStep(BuildContext& context) {
-			if (IsSingleFileBuild(context)) {
+			if (IsStaticCSharpLink(context)) {
 				return BuildStepStatus::Succeeded;
 			}
 			return RunCompileStep(context, false);
@@ -803,9 +982,28 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 		BuildStepStatus StageStep(BuildContext& context) {
 			const fs::path publish = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / PublishFolder;
+			std::error_code ec;
+			if (IsWeb(context.target->GetId())) {
+				const fs::path managedDir = fs::path(context.stagingDir) / ManagedFolder;
+				if (fs::exists(managedDir, ec)) {
+					fs::remove_all(managedDir, ec);
+				}
+				fs::remove(fs::path(context.stagingDir) / RuntimeNotices, ec);
+				const fs::path kept = fs::path(context.intermediateDir) / SymbolsFolder;
+				const fs::path map = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / RenameFolder / NameMap;
+				fs::remove(kept / NameMap, ec);
+				if (fs::is_regular_file(map, ec)) {
+					fs::create_directories(kept, ec);
+					ec.clear();
+					fs::copy_file(map, kept / map.filename(), fs::copy_options::overwrite_existing, ec);
+					if (ec) {
+						context.AddIssue(BuildIssueSeverity::Warning, "", std::format("couldn't keep '{}' ({})", map.generic_string(), ec.message()));
+					}
+				}
+				return BuildStepStatus::Succeeded;
+			}
 			const str libraryName = LibraryNameOf(context);
 			const fs::path library = publish / PublishedNameOf(context);
-			std::error_code ec;
 			if (IsSingleFileBuild(context)) {
 				// remove stale sidecar outputs if stagingDir was previously built with singleFile=false
 				fs::remove(fs::path(context.stagingDir) / libraryName, ec);
@@ -843,7 +1041,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				}
 			}
 			str notices;
-			if (!ReadDotNetNotices(context, publish, libraryName, notices)) {
+			if (!ReadDotNetNotices(context, publish, libraryName, false, notices)) {
 				return BuildStepStatus::Failed;
 			}
 			const fs::path staged = fs::path(context.stagingDir) / RuntimeNotices;
@@ -869,6 +1067,26 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		}
 
 		BuildStepStatus GateStep(BuildContext& context) {
+			if (context.target && IsWeb(context.target->GetId())) {
+				std::error_code ec;
+				const fs::path root(context.stagingDir);
+				u32 looseAssemblies = 0;
+				for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+					std::error_code fileEc;
+					if (it->is_regular_file(fileEc) && StringUtil::ToLower(it->path().extension().generic_string()) == ".dll") {
+						const str rel = it->path().lexically_relative(root).generic_string();
+						context.AddIssue(BuildIssueSeverity::Error, "", std::format("'{}' is a loose managed assembly in Web staging output", rel));
+						++looseAssemblies;
+					}
+				}
+				if (looseAssemblies > 0) {
+					return BuildStepStatus::Failed;
+				}
+				const bool aotEnabled = context.configuration == "Release" && ResolvedBool(context, "aotCompile", true);
+				context.Log(aotEnabled ? "Web build embeds IL-stripped assemblies in Data/Content.slpak (0 loose .dll files)"
+									   : "Web build embeds assemblies in Data/Content.slpak (0 loose .dll files)");
+				return BuildStepStatus::Succeeded;
+			}
 			State& state = GetState();
 			if (context.IsCancelRequested()) {
 				state.gating = false;
