@@ -14,6 +14,7 @@
 #define SHALLTEAR_DEBUG_VIEW_CASCADES 3
 
 [[vk::binding(0, 1)]] Texture2D sltSource;
+// unused, declared for set 1's texture/sampler pairing
 [[vk::binding(1, 1)]] SamplerState sltSourceSampler;
 
 // must match GPUDebugViewPush in RenderSystem.cpp
@@ -48,7 +49,12 @@ float ShalltearDebugViewDepth(float storedZ) {
 }
 
 float4 PSMain(VSOutput input) : SV_Target {
-	float4 source = sltSource.Sample(sltSourceSampler, input.uv);
+	uint width;
+	uint height;
+	sltSource.GetDimensions(width, height);
+	// no filtered depth reads on WebGPU
+	int2 texel = min(int2(input.uv * float2(width, height)), int2(width, height) - 1);
+	float4 source = sltSource.Load(int3(texel, 0));
 	float3 display = float3(0.0, 0.0, 0.0);
 
 	if (gDebug.mode == SHALLTEAR_DEBUG_VIEW_DEPTH) {
