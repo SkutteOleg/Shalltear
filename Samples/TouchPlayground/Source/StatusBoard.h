@@ -22,6 +22,8 @@ protected:
 private:
 	void Show(std::string_view id, std::string_view text);
 	static str DescribeDevice();
+	static str DescribeSystem();
+	static str DescribeWireframe();
 	static str ReadBattery();
 
 	Net::HTTP::RequestId _request = 0;

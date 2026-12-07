@@ -2,6 +2,10 @@
 
 SLT_REGISTER_TYPE(NameForm)
 
+Path NameForm::GetSavePath() {
+	return FileSystem::GetUserDataDirectory() / "name.txt";
+}
+
 UI::Context *NameForm::GetContext() const {
 	UIPanelRenderer *panel = GetOwner()->GetComponent<UIPanelRenderer>().Get();
 	return panel ? panel->GetContext() : nullptr;
@@ -13,18 +17,41 @@ void NameForm::OnEnable() {
 		SLT_LOG_WARN("TouchPlayground", "NameForm needs a UIPanelRenderer above it on the same object");
 		return;
 	}
+	const str saved = FileSystem::Exists(GetSavePath()) ? FileSystem::ReadTextFile(GetSavePath()) : str();
 	// made in code (a document has no tag for a text field)
 	UI::Widgets::TextFieldDesc desc;
+	desc.text = saved;
 	desc.fontSizePx = 32.0f;
 	desc.kind = TextInputKind::Text;
 	Handle<NameForm> self(this);
 	desc.onCommit = [self](std::string_view text) {
 		if (NameForm *form = self.Get()) {
 			form->Greet(text);
+			Save(text);
 		}
 	};
 	_field = UI::Widgets::TextField(*panel->GetContext(), panel->FindElement("field"), desc);
 	_safeArea = {};
+	if (!saved.empty()) {
+		Greet(saved);
+	}
+	ApplicationEvents::Suspending.Subscribe(EventBus::GetGlobal(), Handle<NameForm>(this), &NameForm::OnSuspending);
+}
+
+void NameForm::OnDisable() {
+	EventBus::GetGlobal().UnsubscribeAll(GetInstanceId());
+}
+
+void NameForm::OnSuspending(const ApplicationSuspendingEvent &) {
+	if (const UI::Context *context = GetContext()) {
+		Save(context->GetTextString(_field));
+	}
+}
+
+void NameForm::Save(std::string_view name) {
+	if (!name.empty() && !FileSystem::WriteTextFile(GetSavePath(), str(name))) {
+		SLT_LOG_WARN("TouchPlayground", "the name couldn't be saved to {}", GetSavePath().ToString());
+	}
 }
 
 void NameForm::OnUpdate() {

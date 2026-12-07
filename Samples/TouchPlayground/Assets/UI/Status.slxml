@@ -6,5 +6,7 @@
 		<panel id="device" style="margin-top: 12px">GPU</panel>
 		<panel id="frame" style="margin-top: 12px">frame</panel>
 		<panel id="battery" style="margin-top: 12px">battery</panel>
+		<panel id="system" style="margin-top: 12px">system</panel>
+		<panel id="wireframe" style="margin-top: 12px">wireframe</panel>
 	</panel>
 </ui>

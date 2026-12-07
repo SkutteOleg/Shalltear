@@ -9,6 +9,8 @@ SLT_REGISTER_TYPE(StatusBoard)
 void StatusBoard::OnEnable() {
 	Show("device", DescribeDevice());
 	Show("battery", ReadBattery());
+	Show("system", DescribeSystem());
+	Show("wireframe", DescribeWireframe());
 	_frameMs = 0.0f;
 	_sinceShown = 0.0f;
 	if (!Net::HTTP::IsAvailable()) {
@@ -68,6 +70,33 @@ str StatusBoard::DescribeDevice() {
 	const str report = RenderSystem::BuildDeviceReport();
 	const size_t end = report.find('\n');
 	return "GPU: " + report.substr(0, end);
+}
+
+str StatusBoard::DescribeSystem() {
+#if defined(SLT_PLATFORM_WEB)
+	const char *system = "a browser";
+#elif defined(SLT_PLATFORM_ANDROID)
+	const char *system = "Android";
+#elif defined(SLT_PLATFORM_LINUX)
+	const char *system = "Linux";
+#else
+	const char *system = "Windows";
+#endif
+#if defined(SLT_CPU_WASM32)
+	const char *cpu = "wasm32";
+#elif defined(SLT_CPU_ARM64)
+	const char *cpu = "arm64";
+#else
+	const char *cpu = "x64";
+#endif
+	const Window *window = WindowSystem::GetPrimaryWindow().Get();
+	const bool canvas = window && window->GetNativeHandle().system == NativeWindowSystem::Web;
+	return std::format("system: {} on {}, drawn into {}", system, cpu, canvas ? "a canvas" : "a window");
+}
+
+str StatusBoard::DescribeWireframe() {
+	const RHI::Device *device = RenderSystem::GetDevice();
+	return device && device->SupportsFillMode(RHI::FillMode::Wireframe) ? "wireframe: drawn on this device" : "wireframe: not on this device";
 }
 
 str StatusBoard::ReadBattery() {

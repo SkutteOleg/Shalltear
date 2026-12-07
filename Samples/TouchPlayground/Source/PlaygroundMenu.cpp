@@ -1,5 +1,7 @@
 #include "PlaygroundMenu.h"
 
+#include "NameForm.h"
+
 SLT_REGISTER_TYPE(PlaygroundMenu)
 
 namespace {
@@ -25,6 +27,11 @@ void PlaygroundMenu::OnEnable() {
 	Wire(*menu, "tilt", tiltScene);
 	Wire(*menu, "name", nameScene);
 	Wire(*menu, "status", statusScene);
+	if (FileSystem::Exists(NameForm::GetSavePath())) {
+		const str name = FileSystem::ReadTextFile(NameForm::GetSavePath());
+		SLT_LOG_INFO("TouchPlayground", "welcome back, {}", name);
+		menu->GetContext()->SetTextString(menu->FindElement("title"), std::format("Welcome back, {}", name));
+	}
 }
 
 void PlaygroundMenu::OnDisable() {
