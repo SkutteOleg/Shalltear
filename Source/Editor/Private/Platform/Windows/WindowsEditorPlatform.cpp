@@ -119,6 +119,9 @@ namespace Shalltear::EditorPlatform {
 			}
 			startup.cb = sizeof(extended);
 			flags |= EXTENDED_STARTUPINFO_PRESENT;
+		} else {
+			// null std handles, else console children inherit editor's output pipes (ugh)
+			startup.dwFlags = STARTF_USESTDHANDLES;
 		}
 
 		Vector<wchar_t> environment{GetMemoryResource(MemTag::Editor)};

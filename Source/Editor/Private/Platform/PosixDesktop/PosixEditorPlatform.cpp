@@ -128,6 +128,9 @@ namespace Shalltear::EditorPlatform {
 		if (options.captureOutput) {
 			::posix_spawn_file_actions_adddup2(&actions, pipeEnds[1], STDOUT_FILENO);
 			::posix_spawn_file_actions_adddup2(&actions, pipeEnds[1], STDERR_FILENO);
+		} else {
+			::posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+			::posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
 		}
 		if (!options.workingDirectory.empty()) {
 			::posix_spawn_file_actions_addchdir_np(&actions, options.workingDirectory.c_str());

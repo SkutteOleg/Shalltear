@@ -10,6 +10,8 @@
 #include "Shalltear/Core/Asset/ImportTier.h"
 #include "Shalltear/Core/FileSystem.h"
 
+#include "Shalltear/Editor/ChildProcess.h"
+
 #include "ImportPipeline.h"
 #include "Graphs.h"
 #include "NodeShader.h"
@@ -78,6 +80,13 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 			}
 			std::this_thread::sleep_for(std::chrono::seconds(arg + 2 < argc ? std::atoi(argv[arg + 2]) : 0));
 			return arg + 1 < argc ? std::atoi(argv[arg + 1]) : 0;
+		}
+		if (std::strcmp(argv[arg], Shalltear::TestHelpers::START_DETACHED_FLAG) == 0) {
+			Shalltear::str command;
+			for (int part = arg + 1; part < argc; ++part) {
+				command += (command.empty() ? "" : " ") + Shalltear::QuoteCommandArgument(argv[part]);
+			}
+			return Shalltear::StartDetachedProcess(command, {}) ? 0 : 1;
 		}
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::REFLECTION_STARTUP_FLAG) == 0) {
 			return Shalltear::TestHelpers::RunReflectionStartupProbe();

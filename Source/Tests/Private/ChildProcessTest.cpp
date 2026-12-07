@@ -169,3 +169,16 @@ TEST_F(ChildProcessTest, ChildInheritsOnlyItsOutputPipe) {
 	TestPlatform::CloseOutputPipe(other);
 	EXPECT_TRUE(ended);
 }
+
+TEST_F(ChildProcessTest, DetachedChildInheritsNoOutputPipe) {
+	const str self = QuoteCommandArgument(FileSystem::GetExecutablePath().ToString());
+	ChildProcess child;
+	ASSERT_TRUE(child.Start(self + " " + TestHelpers::START_DETACHED_FLAG + " " + self + " " + TestHelpers::EXIT_FLAG + " 0 8", {}));
+	const auto started = std::chrono::steady_clock::now();
+	i32 exitCode = -1;
+	for (u32 attempt = 0; attempt < 4000 && !child.TryFinish(exitCode); ++attempt) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	EXPECT_EQ(exitCode, 0);
+	EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(4));
+}
