@@ -19,6 +19,18 @@ LLVM_SHA256 = "832aeb58d105de1cabc7b982dd2c65de0610f7377df48ae8fc2dd8e97420a15c"
 DEBIAN_SNAPSHOT = "20260601T000000Z"
 DEBIAN_URL = f"https://snapshot.debian.org/archive/debian/{DEBIAN_SNAPSHOT}"
 
+GLIBC_SOURCE_FILES = (
+	("pool/main/g/glibc/glibc_2.31-13+deb11u11.dsc", "eab21c7c387c0ebc54485974450b7ee0310ae7081f4cdb90b4591d6942e5c694"),
+	("pool/main/g/glibc/glibc_2.31.orig.tar.xz", "3dc7704b6166839c37d7047626fd199f3d4c09aca0d90e48c51c31c967dce34e"),
+	("pool/main/g/glibc/glibc_2.31-13+deb11u11.debian.tar.xz", "ff78277778ddefe1eb44680cb19d2d4dff91891effc3b59da424ae61b0bcd482"),
+)
+
+GCC_SOURCE_FILES = (
+	("pool/main/g/gcc-10/gcc-10_10.2.1-6.dsc", "24024c1e225ca968f37ce39047ff5f1058219976db9e88a807173c2f07fa6029"),
+	("pool/main/g/gcc-10/gcc-10_10.2.1.orig.tar.xz", "ea3c05faa381486e6b859c047dc14977418bf1ccda4567064e016493fd6fffec"),
+	("pool/main/g/gcc-10/gcc-10_10.2.1-6.debian.tar.xz", "a95d6b9da2be83f9751850b002021281411ff1003d9feb77298b131da47820b3"),
+)
+
 SYSROOT_PACKAGES = (
 	("pool/main/g/glibc/libc6_2.31-13+deb11u11_amd64.deb", "05f7264da867b37f4c5ce49266b558ea1e81e05a9464f623152fca70f3550282"),
 	("pool/main/g/glibc/libc6-dev_2.31-13+deb11u11_amd64.deb", "e7f7b45d9c5cfcf37609f0b6efd3c645272c812144703af89dfd32218fcb0fd3"),

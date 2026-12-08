@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 import toolchain
@@ -69,7 +70,25 @@ LLVM_BIN_ALLOWLIST = frozenset([
 	'clangd.exe',
 ])
 
-GPL_TOOL_NAMES = frozenset(['busybox.exe', 'mingw32-make.exe', 'make.exe', 'gendef.exe', 'widl.exe'])
+LLVM_LINUX_BIN_ALLOWLIST = frozenset([
+	'clang', 'clang++', 'clang-23', 'c++', 'cc', 'gcc', 'g++', 'clang-cpp',
+	'clang-target-wrapper', 'clang-target-wrapper.sh', 'llvm-wrapper',
+	'lld', 'ld.lld', 'lld-link', 'ld', 'ld-wrapper.sh',
+	'llvm-ar', 'llvm-ranlib', 'llvm-lib', 'llvm-dlltool',
+	'llvm-nm', 'llvm-objcopy', 'llvm-objdump', 'llvm-readelf', 'llvm-readobj',
+	'llvm-strip', 'llvm-symbolizer', 'llvm-rc', 'llvm-windres', 'llvm-cvtres', 'llvm-ml',
+	'ar', 'ranlib', 'dlltool', 'nm', 'objcopy', 'objdump', 'readelf', 'strip', 'windres', 'as',
+	'clang-scan-deps', 'clang-scan-deps-real', 'clang-scan-deps-wrapper',
+	'clangd',
+])
+
+GPL_TOOL_NAMES = frozenset([
+	'busybox', 'busybox.exe',
+	'mingw32-make', 'mingw32-make.exe',
+	'make', 'make.exe',
+	'gendef', 'gendef.exe',
+	'widl', 'widl.exe',
+])
 
 SYSROOT_BIN_ALLOWLIST = frozenset(['libc++.dll', 'libunwind.dll', 'libwinpthread-1.dll'])
 
@@ -116,6 +135,8 @@ LLVM_RULES = (
 		 DROP, '', "another architecture's compiler-rt"),
 	Rule(('lib/clang/*/lib/windows/*',), SHIP, LLVM_LICENSE,
 		 'the compiler-rt builtins the linker pulls for 128-bit division and stack probes'),
+	Rule(('lib/clang/*/lib/x86_64-unknown-linux-gnu/*',), SHIP, LLVM_LICENSE,
+		 'compiler-rt builtins and CRT objects placed here by the Linux target pack'),
 	Rule(('lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a', 'lib/clang/*/lib/linux/libclang_rt.builtins-x86_64-android.a',
 		  'lib/clang/*/lib/linux/aarch64/libunwind.a', 'lib/clang/*/lib/linux/x86_64/libunwind.a'), SHIP, LLVM_LICENSE,
 		 "Android builtins + unwinder placed here by the pack (linked into Android players)"),
@@ -132,6 +153,38 @@ LLVM_RULES = (
 		 'sysroot\'s other DLLs (OpenMP/AddressSanitizer runtimes, nothing here enables either)'),
 	Rule(('x86_64-w64-mingw32/share/*',), SHIP, MINGW_RUNTIME_LICENSE,
 		 "COPYING files. generate_notices.py reads them from here + COPYING.MinGW-w64.txt's cross-references resolve inside this directory"),
+)
+
+LLVM_LINUX_RULES = (
+	Rule(('python/*',), DROP, '',
+		 'embedded Python (only lldb reads it, no debugger is staged)'),
+	Rule(('busybox/*',), DROP, '',
+		 'busybox is GPLv2 + a shell is not part of compiling a module'),
+	Rule(('aarch64-w64-mingw32/*', 'armv7-w64-mingw32/*', 'arm64ec-w64-mingw32/*',
+		  'generic-w64-mingw32/*', 'i686-w64-mingw32/*', 'x86_64-w64-mingw32/*', 'include/*'),
+		 DROP, '', 'Windows/MinGW target sysroot and headers (Linux SDK compiles against Toolchain/linux-x64/sysroot)'),
+	Rule(('share/*',), DROP, '',
+		 'clang-format/clang-doc assets + COPYING files of make, gendef/widl. None staged'),
+	Rule(('.fetched',), DROP, '', "fetch_prebuilt.py's version marker"),
+	Rule(('LICENSE.TXT',), SHIP, LLVM_LICENSE,
+		 "the package's notice (covers every LLVM component below)"),
+	Rule(tuple('bin/' + name for name in LLVM_LINUX_BIN_ALLOWLIST), SHIP, LLVM_LICENSE,
+		 'drivers/linker/binutils/language server a Linux module compile spawns'),
+	Rule(('bin/*',), DROP, '',
+		 'every other tool in bin/ (not on the name allowlist)'),
+	Rule(('lib/libLLVM*.so*', 'lib/libclang-cpp.so*', 'lib/libclang.so*',
+		  'lib/libRemarks*.so*', 'lib/libc++.so*', 'lib/libc++abi.so*', 'lib/libunwind.so*'),
+		 SHIP, LLVM_LICENSE,
+		 'LLVM, Clang, and C++ shared libraries imported by the Linux compiler toolchain'),
+	Rule(('lib/clang/*/include/*',), SHIP, LLVM_LICENSE,
+		 "clang's resource headers"),
+	Rule(('lib/clang/*/lib/x86_64-unknown-linux-gnu/*',), SHIP, LLVM_LICENSE,
+		 'compiler-rt builtins and CRT objects placed here by the Linux target pack'),
+	Rule(('lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a', 'lib/clang/*/lib/linux/libclang_rt.builtins-x86_64-android.a',
+		  'lib/clang/*/lib/linux/aarch64/libunwind.a', 'lib/clang/*/lib/linux/x86_64/libunwind.a'), SHIP, LLVM_LICENSE,
+		 "Android builtins + unwinder placed here by the pack (linked into Android players)"),
+	Rule(('lib/*',), DROP, '',
+		 "rest of clang's lib/ (static LLVM archives, CMake files, and foreign OS runtimes)"),
 )
 
 
@@ -173,13 +226,20 @@ CSHARP_RULES = (
 		 'test assemblies (only the test suite loads them)'),
 )
 
+CSHARP_WINDOWS_ONLY = frozenset((
+	'native/CRTShim.obj',
+	'native/CRTShimStatic.obj',
+	'native/libs/clang_rt.builtins-x86_64.lib',
+))
+
 LIBCLANG_RULES = (
 	Rule(('LICENSE.TXT',), SHIP, LLVM_LICENSE,
 		 "libclang's LLVM license notice"),
 	Rule(('bin/libclang.dll',), SHIP, LLVM_LICENSE,
 		 'libclang shared library loaded by Shalltear.HeaderBinder on Windows'),
-	Rule(('lib/libclang.so*',), SHIP, LLVM_LICENSE,
-		 'libclang shared library loaded by Shalltear.HeaderBinder on Linux'),
+	Rule(('lib/libclang.so*', 'lib/libLLVM*.so*', 'lib/libRemarks*.so*',
+		  'lib/libc++.so*', 'lib/libc++abi.so*', 'lib/libunwind.so*'), SHIP, LLVM_LICENSE,
+		 'libclang shared library and runtime dependencies loaded by Shalltear.HeaderBinder on Linux'),
 	Rule(('python/*',), DROP, '',
 		 'developer Python bindings (not needed at SDK runtime)'),
 	Rule(('.fetched',), DROP, '',
@@ -269,7 +329,7 @@ def build_command():
 def install_prefix(is_shared):
 	return SDK_DIR if is_shared else os.path.join(SDK_DIR, 'Static')
 
-def build_engine(is_shared):
+def build_engine(is_shared, platform='windows', clean_intermediates=False):
 	mode_str = "SHARED" if is_shared else "STATIC"
 	build_path = os.path.join(BUILD_DIR, mode_str)
 	os.makedirs(build_path, exist_ok=True)
@@ -277,14 +337,19 @@ def build_engine(is_shared):
 	cmake_cmd = [
 		"cmake", ROOT_DIR,
 		"-G", "Ninja",
-		f"-DCMAKE_CXX_COMPILER={toolchain.CXX_COMPILER}",
-		f"-DCMAKE_C_COMPILER={toolchain.C_COMPILER}",
 		f"-DSHALLTEAR_BUILD_SHARED={'ON' if is_shared else 'OFF'}",
 		"-DSHALLTEAR_BUILD_TESTS=OFF",
 		"-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
 		"-DSHALLTEAR_CSHARP=ON",
 		"-DCMAKE_BUILD_TYPE=Release"
 	]
+	if platform == 'linux':
+		cmake_cmd.append(f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'Linux-x64.cmake')}")
+	else:
+		cmake_cmd += [
+			f"-DCMAKE_CXX_COMPILER={toolchain.CXX_COMPILER}",
+			f"-DCMAKE_C_COMPILER={toolchain.C_COMPILER}",
+		]
 	run_cmd(cmake_cmd, cwd=build_path)
 
 	run_cmd(build_command(), cwd=build_path)
@@ -292,6 +357,8 @@ def build_engine(is_shared):
 	install_cmd = ["cmake", "--install", ".", "--config", "Release",
 				   "--prefix", install_prefix(is_shared)]
 	run_cmd(install_cmd, cwd=build_path)
+	if clean_intermediates:
+		shutil.rmtree(build_path, ignore_errors=True)
 	return build_path
 
 
@@ -306,7 +373,7 @@ def android_missing():
 	return [path for path in needed if not os.path.isdir(path)]
 
 
-def build_android(abi):
+def build_android(abi, clean_intermediates=False):
 	build_path = os.path.join(BUILD_DIR, f"ANDROID-{abi}")
 	os.makedirs(build_path, exist_ok=True)
 	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
@@ -318,6 +385,8 @@ def build_android(abi):
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ANDROID_SDK_DIR, abi)], cwd=build_path)
+	if clean_intermediates:
+		shutil.rmtree(build_path, ignore_errors=True)
 
 
 def web_missing():
@@ -331,7 +400,7 @@ def web_missing():
 	return [path for path in needed if not os.path.exists(path)]
 
 
-def build_web():
+def build_web(clean_intermediates=False):
 	build_path = os.path.join(BUILD_DIR, 'WEB')
 	os.makedirs(build_path, exist_ok=True)
 	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
@@ -342,6 +411,8 @@ def build_web():
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", WEB_SDK_DIR], cwd=build_path)
+	if clean_intermediates:
+		shutil.rmtree(build_path, ignore_errors=True)
 
 
 def classify_staged(directory, rules, label):
@@ -418,7 +489,7 @@ def verify_nothing_fetched():
 		sys.exit(1)
 
 
-def build_linux_static():
+def build_linux_static(clean_intermediates=False):
 	build_path = os.path.join(BUILD_DIR, 'STATIC-LINUX')
 	os.makedirs(build_path, exist_ok=True)
 	toolchain_file = os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'Linux-x64.cmake')
@@ -439,6 +510,8 @@ def build_linux_static():
 		"--prefix", os.path.join(SDK_DIR, 'Static', 'linux-x86_64'),
 	]
 	run_cmd(install_cmd, cwd=build_path)
+	if clean_intermediates:
+		shutil.rmtree(build_path, ignore_errors=True)
 	return build_path
 
 
@@ -471,17 +544,18 @@ def packaged_commit():
 
 
 ARCHIVE_NAME = re.compile(r'^Shalltear-dev-[0-9a-f]{12}-windows-x64\.zip$')
+LINUX_ARCHIVE_NAME = re.compile(r'^Shalltear-dev-[0-9a-f]{12}-linux-x64\.tar\.gz$')
 
 
-def superseded_archives(names, keeping):
+def superseded_archives(names, keeping, pattern=ARCHIVE_NAME):
 	return sorted(name for name in names
-				  if name != keeping and ARCHIVE_NAME.match(name))
+				  if name != keeping and pattern.match(name))
 
 
-def archive_sdk():
+def archive_sdk(platform='windows'):
 	dirt = working_tree_dirt()
 	if dirt:
-		print("NO ARCHIVE WRITTEN: the working tree isn't clean (zip can't provide a commit).")
+		print("NO ARCHIVE WRITTEN: the working tree isn't clean (archive can't provide a commit).")
 		print("The SDK above is complete and usable.")
 		for line in dirt[:10]:
 			print(f"    {line}")
@@ -494,24 +568,49 @@ def archive_sdk():
 		print("NO ARCHIVE WRITTEN: the packaged ShalltearConfig.cmake has no commit.")
 		return
 
-	stem = f"Shalltear-dev-{commit}-windows-x64"
 	os.makedirs(DIST_DIR, exist_ok=True)
-	archive_path = os.path.join(DIST_DIR, stem + ".zip")
-	if os.path.exists(archive_path):
-		os.remove(archive_path)
-	for name in superseded_archives(os.listdir(DIST_DIR), stem + ".zip"):
-		os.remove(os.path.join(DIST_DIR, name))
+	if platform == 'linux':
+		stem = f"Shalltear-dev-{commit}-linux-x64"
+		archive_name = stem + ".tar.gz"
+		pattern = LINUX_ARCHIVE_NAME
+	else:
+		stem = f"Shalltear-dev-{commit}-windows-x64"
+		archive_name = stem + ".zip"
+		pattern = ARCHIVE_NAME
+
+	archive_path = os.path.join(DIST_DIR, archive_name)
+	for path in (archive_path, archive_path + ".sha256"):
+		if os.path.exists(path):
+			os.remove(path)
+	for name in superseded_archives(os.listdir(DIST_DIR), archive_name, pattern):
+		for stale in (os.path.join(DIST_DIR, name), os.path.join(DIST_DIR, name + ".sha256")):
+			if os.path.exists(stale):
+				os.remove(stale)
 		print(f"Removed superseded {name}. Rebuild it from its commit if you need it back")
 
 	print(f"Archiving {SDK_DIR} -> {archive_path}")
 	raw = 0
-	with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-		for directory, _, files in os.walk(SDK_DIR):
-			for file_name in sorted(files):
-				absolute = os.path.join(directory, file_name)
-				relative = os.path.relpath(absolute, SDK_DIR).replace(os.sep, '/')
-				raw += os.path.getsize(absolute)
-				archive.write(absolute, f"{stem}/{relative}")
+	for directory, _, files in os.walk(SDK_DIR):
+		for file_name in files:
+			full = os.path.join(directory, file_name)
+			if not os.path.islink(full):
+				raw += os.path.getsize(full)
+
+	if platform == 'linux':
+		with tempfile.TemporaryDirectory(dir=ROOT_DIR, prefix='.stage-tar-') as stage_parent:
+			staged_named = os.path.join(stage_parent, stem)
+			os.rename(SDK_DIR, staged_named)
+			try:
+				run_cmd(["tar", "-C", stage_parent, "-czf", archive_path, stem], cwd=ROOT_DIR)
+			finally:
+				os.rename(staged_named, SDK_DIR)
+	else:
+		with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+			for directory, _, files in os.walk(SDK_DIR):
+				for file_name in sorted(files):
+					absolute = os.path.join(directory, file_name)
+					relative = os.path.relpath(absolute, SDK_DIR).replace(os.sep, '/')
+					archive.write(absolute, f"{stem}/{relative}")
 
 	digest = hashlib.sha256()
 	with open(archive_path, 'rb') as f:
@@ -519,7 +618,7 @@ def archive_sdk():
 			digest.update(block)
 	size = os.path.getsize(archive_path)
 	sha256_hex = digest.hexdigest()
-	with open(archive_path + ".sha256", 'w', encoding='utf-8') as f:
+	with open(archive_path + ".sha256", 'w', encoding='utf-8', newline='\n') as f:
 		f.write(f"{sha256_hex}  {os.path.basename(archive_path)}\n")
 
 	print("\n======== Ready to upload ========")
@@ -527,10 +626,11 @@ def archive_sdk():
 	print(f"  bytes     {size:,}")
 	print(f"  sha256    {sha256_hex}")
 	print(f"  contents  {raw:,} B unpacked, under a single {stem}/ directory")
-	with zipfile.ZipFile(archive_path) as written:
-		parts = archive_parts((info.filename.split('/', 1)[1], info.compress_size) for info in written.infolist())
-	for part, compressed in parts:
-		print(f"  part      {part:<24} {compressed:>13,} B")
+	if platform != 'linux':
+		with zipfile.ZipFile(archive_path) as written:
+			parts = archive_parts((info.filename.split('/', 1)[1], info.compress_size) for info in written.infolist())
+		for part, compressed in parts:
+			print(f"  part      {part:<24} {compressed:>13,} B")
 
 
 def archive_parts(entries):
@@ -542,8 +642,8 @@ def archive_parts(entries):
 	return sorted(totals.items(), key=lambda item: -item[1])
 
 
-def llvm_wanted(relative, unclassified=None):
-	rule = classify(relative)
+def llvm_wanted(relative, unclassified=None, rules=LLVM_RULES):
+	rule = classify(relative, rules)
 	if rule is None:
 		if unclassified is not None:
 			unclassified.append(relative)
@@ -560,42 +660,67 @@ def libclang_wanted(relative, unclassified=None):
 	return rule.verdict
 
 
-def copy_tree(source, destination, wanted=None):
+def copy_tree(source, destination, wanted=None, preserve_symlinks=False):
 	copied = 0
-	for directory, _, files in os.walk(source):
-		for file_name in files:
+	for directory, dirnames, files in os.walk(source):
+		entries = list(files)
+		if preserve_symlinks:
+			dir_links = [d for d in dirnames if os.path.islink(os.path.join(directory, d))]
+			entries += dir_links
+			for d in dir_links:
+				dirnames.remove(d)
+		for file_name in sorted(entries):
 			absolute = os.path.join(directory, file_name)
 			relative = os.path.relpath(absolute, source).replace(os.sep, '/')
 			if wanted and not wanted(relative):
 				continue
 			target = os.path.join(destination, relative.replace('/', os.sep))
 			os.makedirs(os.path.dirname(target), exist_ok=True)
-			shutil.copy2(absolute, target)
+			if preserve_symlinks and os.path.islink(absolute):
+				if os.path.lexists(target):
+					os.unlink(target)
+				os.symlink(os.readlink(absolute), target)
+			else:
+				shutil.copy2(absolute, target)
 			copied += 1
 	return copied
 
 
-def verify_toolchain(bundle_dotnet=False, bundle_linux=False):
+def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'):
 	llvm_root = os.path.join(TOOLCHAIN_DIR, 'LLVM')
 	libclang_root = os.path.join(TOOLCHAIN_DIR, 'libclang')
+	cmake_share_root = os.path.join(TOOLCHAIN_DIR, 'CMake', 'share')
 	optional_roots = tuple(
 		os.path.join(TOOLCHAIN_DIR, name) + os.sep
 		for name in ('DotNet', 'NuGet', 'linux-x64')
 	)
-	allowed = LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe', 'libclang.dll'}
+	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else LLVM_RULES
+	allowed = (
+		(LLVM_LINUX_BIN_ALLOWLIST | {'cmake', 'ctest', 'cpack', 'ninja'})
+		if platform == 'linux'
+		else (LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe', 'libclang.dll'})
+	)
 	offenders = []
 	executables = 0
 	staged = 0
-	for directory, _, files in os.walk(TOOLCHAIN_DIR):
+	for directory, dirnames, files in os.walk(TOOLCHAIN_DIR):
+		if platform == 'linux':
+			for name in dirnames:
+				full_dir = os.path.join(directory, name)
+				if os.path.islink(full_dir) and not os.path.exists(full_dir):
+					offenders.append(f"  broken directory symlink: {full_dir} -> {os.readlink(full_dir)}")
 		for file_name in files:
 			absolute = os.path.join(directory, file_name)
 			staged += 1
 			if file_name in GPL_TOOL_NAMES:
 				offenders.append(f"  GPL tool: {absolute}")
 				continue
+			if platform == 'linux' and os.path.islink(absolute) and not os.path.exists(absolute):
+				offenders.append(f"  broken symlink: {absolute} -> {os.readlink(absolute)}")
+				continue
 			if absolute.startswith(llvm_root + os.sep):
 				relative = os.path.relpath(absolute, llvm_root).replace(os.sep, '/')
-				rule = classify(relative)
+				rule = classify(relative, llvm_rules)
 				if rule is None:
 					offenders.append(f"  staged but no rule classifies it: {relative}")
 				elif rule.verdict is DROP:
@@ -607,25 +732,63 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False):
 					offenders.append(f"  staged in libclang/ but no rule classifies it: {relative}")
 				elif rule.verdict is DROP:
 					offenders.append(f"  staged in libclang/ although a rule drops it ({rule.why}): {relative}")
-			if not file_name.lower().endswith(('.exe', '.dll')):
-				continue
 			if absolute.startswith(optional_roots):
 				continue
-			executables += 1
-			if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
-				offenders.append(f"  not on the allowlist: {absolute}")
-	required = [
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'lld-link.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'libclang', 'bin', 'libclang.dll'),
-		os.path.join(TOOLCHAIN_DIR, 'libclang', 'LICENSE.TXT'),
-	]
+			if platform == 'linux':
+				is_exec = (not os.path.islink(absolute)) and os.access(absolute, os.X_OK)
+				if not is_exec:
+					continue
+				if absolute.startswith(cmake_share_root + os.sep):
+					continue
+				executables += 1
+				if (file_name not in allowed
+						and not absolute.startswith(llvm_root + os.sep)
+						and not absolute.startswith(libclang_root + os.sep)):
+					offenders.append(f"  executable not on the allowlist: {absolute}")
+			else:
+				if not file_name.lower().endswith(('.exe', '.dll')):
+					continue
+				executables += 1
+				if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
+					offenders.append(f"  not on the allowlist: {absolute}")
+	if platform == 'linux':
+		required_execs = [
+			os.path.join(SDK_DIR, 'Shalltear'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'clang++'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld'),
+			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake'),
+			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja'),
+		]
+		for exe in required_execs:
+			if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
+				offenders.append(f"  missing or not +x: {exe}")
+		required = [
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'LICENSE.TXT'),
+			os.path.join(TOOLCHAIN_DIR, 'libclang', 'lib', 'libclang.so'),
+			os.path.join(TOOLCHAIN_DIR, 'libclang', 'LICENSE.TXT'),
+			os.path.join(TOOLCHAIN_DIR, 'linux-x64', 'sysroot', 'usr', 'include',
+						 'x86_64-unknown-linux-gnu', 'c++', 'v1', '__config_site'),
+			os.path.join(TOOLCHAIN_DIR, 'linux-x64', 'sysroot', 'usr', 'lib', 'x86_64-linux-gnu', 'Scrt1.o'),
+			os.path.join(TOOLCHAIN_DIR, 'linux-x64', 'sysroot', 'usr', 'lib', 'x86_64-linux-gnu', 'libc_nonshared.a'),
+			os.path.join(TOOLCHAIN_DIR, 'linux-x64', 'sysroot', 'lib', 'x86_64-linux-gnu', 'libgcc_s.so.1'),
+			os.path.join(SDK_DIR, 'ShalltearCore.so'),
+			os.path.join(SDK_DIR, 'libdxcompiler.so'),
+			os.path.join(SDK_DIR, 'libc++.so.1'),
+			os.path.join(SDK_DIR, 'libc++abi.so.1'),
+		]
+	else:
+		required = [
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'lld-link.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'libclang', 'bin', 'libclang.dll'),
+			os.path.join(TOOLCHAIN_DIR, 'libclang', 'LICENSE.TXT'),
+		]
 	if bundle_dotnet:
-		required.append(os.path.join(TOOLCHAIN_DIR, 'DotNet', 'dotnet.exe' if os.name == 'nt' else 'dotnet'))
-	if bundle_linux:
+		required.append(os.path.join(TOOLCHAIN_DIR, 'DotNet', 'dotnet' if platform == 'linux' else 'dotnet.exe'))
+	if bundle_linux and platform != 'linux':
 		required.append(os.path.join(
 			TOOLCHAIN_DIR, 'linux-x64', 'sysroot', 'usr', 'include',
 			'x86_64-unknown-linux-gnu', 'c++', 'v1', '__config_site'
@@ -638,7 +801,8 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False):
 	return executables, staged
 
 
-def stage_optional_bundles(bundle_dotnet=False, bundle_linux=False):
+def stage_optional_bundles(bundle_dotnet=False, bundle_linux=False, platform='windows'):
+	preserve = (platform == 'linux')
 	if bundle_dotnet:
 		with open(DOTNET_PIN_PATH, 'r', encoding='utf-8') as f:
 			sdk_version = json.load(f)['sdkVersion']
@@ -648,31 +812,33 @@ def stage_optional_bundles(bundle_dotnet=False, bundle_linux=False):
 			print("  fix: python Scripts/fetch_prebuilt.py --dotnet")
 			sys.exit(1)
 		count = copy_tree(dotnet_src, os.path.join(TOOLCHAIN_DIR, 'DotNet'),
-						  lambda rel: rel != '.fetched')
+						  lambda rel: rel != '.fetched', preserve_symlinks=preserve)
 		print(f"  DotNet {count:>5} file(s)")
 		nuget_src = os.path.join(PREBUILT_DIR, 'nuget')
 		if os.path.isdir(nuget_src):
-			nuget_count = copy_tree(nuget_src, os.path.join(TOOLCHAIN_DIR, 'NuGet'))
+			nuget_count = copy_tree(nuget_src, os.path.join(TOOLCHAIN_DIR, 'NuGet'), preserve_symlinks=preserve)
 			print(f"  NuGet  {nuget_count:>5} file(s)")
-	if bundle_linux:
+	if bundle_linux or platform == 'linux':
 		linux_src = os.path.join(PREBUILT_DIR, 'linux-x64')
 		if not os.path.isdir(linux_src):
-			print(f"Error: --bundle-linux requested but {linux_src} is absent.")
+			print(f"Error: Linux target pack is required but {linux_src} is absent.")
 			print("  fix: python Scripts/fetch_prebuilt.py --toolchain --linux")
 			sys.exit(1)
 		count = copy_tree(linux_src, os.path.join(TOOLCHAIN_DIR, 'linux-x64'),
-						  lambda rel: rel != '.fetched')
+						  lambda rel: rel != '.fetched', preserve_symlinks=preserve)
 		print(f"  Linux  {count:>5} file(s)")
 
 
-def stage_toolchain(bundle_dotnet=False, bundle_linux=False):
+def stage_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'):
 	unclassified = []
 	libclang_unclassified = []
+	preserve = (platform == 'linux')
+	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else LLVM_RULES
 	sources = {
 		'LLVM': (os.path.join(PREBUILT_DIR, 'llvm-mingw'),
-				 lambda relative: llvm_wanted(relative, unclassified)),
-		'CMake': (os.path.join(PREBUILT_DIR, 'cmake'), None),
-		'Ninja': (os.path.join(PREBUILT_DIR, 'ninja'), None),
+				 lambda relative: llvm_wanted(relative, unclassified, llvm_rules)),
+		'CMake': (os.path.join(PREBUILT_DIR, 'cmake'), lambda rel: rel != '.fetched'),
+		'Ninja': (os.path.join(PREBUILT_DIR, 'ninja'), lambda rel: rel != '.fetched'),
 		'libclang': (os.path.join(PREBUILT_DIR, 'libclang'),
 					 lambda relative: libclang_wanted(relative, libclang_unclassified)),
 	}
@@ -683,11 +849,12 @@ def stage_toolchain(bundle_dotnet=False, bundle_linux=False):
 		sys.exit(1)
 
 	for name, (path, wanted) in sources.items():
-		count = copy_tree(path, os.path.join(TOOLCHAIN_DIR, name), wanted)
+		count = copy_tree(path, os.path.join(TOOLCHAIN_DIR, name), wanted, preserve_symlinks=preserve)
 		print(f"  {name:<8} {count:>5} file(s)")
 
 	if unclassified:
-		print(f"Error: {len(unclassified)} path(s) in llvm-mingw match no rule in LLVM_RULES.")
+		rules_name = 'LLVM_LINUX_RULES' if platform == 'linux' else 'LLVM_RULES'
+		print(f"Error: {len(unclassified)} path(s) in llvm-mingw match no rule in {rules_name}.")
 		print("  Likely a toolchain bump. Read each one,")
 		print("  decide whether it may ship and under what license, then add a rule")
 		print("  (or a name to Scripts/toolchain_sysroot_lib.txt) saying so.")
@@ -703,14 +870,14 @@ def stage_toolchain(bundle_dotnet=False, bundle_linux=False):
 			print(f"    {relative}")
 		sys.exit(1)
 
-	stage_optional_bundles(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux)
+	stage_optional_bundles(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux, platform=platform)
 
-	executables, staged = verify_toolchain(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux)
+	executables, staged = verify_toolchain(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux, platform=platform)
 	print(f"  verified {staged} staged file(s) (each has a rule shipping it)")
 	print(f"           {executables} of them executables (all on the allowlist)")
 
 
-def stage_csharp(directory):
+def stage_csharp(directory, platform='windows'):
 	unclassified = []
 	shipped = 0
 	for root, _, files in os.walk(directory):
@@ -731,18 +898,22 @@ def stage_csharp(directory):
 			print(f"    {relative}")
 		sys.exit(1)
 	missing = [pattern for rule in CSHARP_RULES if rule.verdict is SHIP for pattern in rule.patterns
-			   if '*' not in pattern and not os.path.exists(os.path.join(directory, pattern))]
+			   if '*' not in pattern
+			   and (platform != 'linux' or pattern not in CSHARP_WINDOWS_ONLY)
+			   and not os.path.exists(os.path.join(directory, pattern))]
 	if missing:
 		print(f"Error: CSharp/ lacks {', '.join(missing)}")
 		sys.exit(1)
 	print(f"  CSharp {shipped:>5} file(s)")
 
 
-def finish_sdk():
-
-	dxc_dll = os.path.join(ROOT_DIR, 'External', 'Prebuilt', 'dxc', 'bin', 'x64', 'dxcompiler.dll')
-	if not os.path.exists(dxc_dll):
-		print("Warning: dxcompiler.dll prebuilt missing (run Scripts/fetch_prebuilt.py)")
+def finish_sdk(platform='windows'):
+	if platform == 'linux':
+		dxc_path = os.path.join(PREBUILT_DIR, 'dxc', 'lib', 'libdxcompiler.so')
+	else:
+		dxc_path = os.path.join(PREBUILT_DIR, 'dxc', 'bin', 'x64', 'dxcompiler.dll')
+	if not os.path.exists(dxc_path):
+		print(f"Warning: {os.path.basename(dxc_path)} prebuilt missing (run Scripts/fetch_prebuilt.py)")
 
 	print(f"SDK successfully packaged to: {SDK_DIR}")
 	print("  consume it with:  find_package(Shalltear 0.0.0 REQUIRED)")
@@ -750,7 +921,10 @@ def finish_sdk():
 	print(f"  toolchain:        {TOOLCHAIN_DIR} (found before PATH)")
 
 if __name__ == "__main__":
+	default_platform = 'windows' if os.name == 'nt' else 'linux'
 	parser = argparse.ArgumentParser(description="Builds the engine's SDK (ShalltearSDK/) and its archive (Dist/)")
+	parser.add_argument("--platform", choices=('windows', 'linux'), default=default_platform,
+						help="host platform SDK to package (default: current host OS)")
 	parser.add_argument("--jobs", type=int, help="parallel jobs of each build (the build tool's default if omitted)")
 	parser.add_argument("--no-android", action="store_true", help="leave the Android part out")
 	parser.add_argument("--no-web", action="store_true", help="leave the Web part out")
@@ -758,10 +932,14 @@ if __name__ == "__main__":
 						help="bundle the pinned .NET SDK and offline NuGet cache under Toolchain/")
 	parser.add_argument("--bundle-linux", action="store_true",
 						help="cross-compile the Linux static player target and bundle the Linux target pack")
+	parser.add_argument("--clean-intermediates", action="store_true",
+						help="remove each build subdirectory after install to keep peak disk usage low")
 	parser.add_argument("--no-archive", action="store_true",
 						help="skip creating the Dist/ archive after staging")
 	args = parser.parse_args()
 	JOBS = args.jobs
+	platform = args.platform
+	clean_intermediates = args.clean_intermediates
 
 	toolchain.prepare("the SDK package")
 	if not args.no_android and android_missing():
@@ -785,26 +963,26 @@ if __name__ == "__main__":
 		shutil.rmtree(SDK_DIR)
 
 	print("======== Building Shalltear Engine (SHARED) ========")
-	build_engine(is_shared=True)
+	build_engine(is_shared=True, platform=platform, clean_intermediates=clean_intermediates)
 
 	print("\n======== Building Shalltear Engine (STATIC) ========")
-	build_engine(is_shared=False)
+	build_engine(is_shared=False, platform=platform, clean_intermediates=clean_intermediates)
 
 	if not args.no_android:
 		for abi in ANDROID_ABIS:
 			print(f"\n======== Building Shalltear Engine (Android {abi}, STATIC) ========")
-			build_android(abi)
+			build_android(abi, clean_intermediates=clean_intermediates)
 
 	if web:
 		print("\n======== Building Shalltear Engine (Web, STATIC) ========")
-		build_web()
-	if args.bundle_linux:
+		build_web(clean_intermediates=clean_intermediates)
+	if args.bundle_linux and platform != 'linux':
 		print("\n======== Building Shalltear Engine (STATIC LINUX) ========")
-		build_linux_static()
+		build_linux_static(clean_intermediates=clean_intermediates)
 
 	print("\n======== Staging the toolchain ========")
-	stage_toolchain(bundle_dotnet=args.bundle_dotnet, bundle_linux=args.bundle_linux)
-	stage_csharp(os.path.join(SDK_DIR, 'CSharp'))
+	stage_toolchain(bundle_dotnet=args.bundle_dotnet, bundle_linux=args.bundle_linux, platform=platform)
+	stage_csharp(os.path.join(SDK_DIR, 'CSharp'), platform=platform)
 	if not args.no_android:
 		stage_android()
 	if web:
@@ -812,8 +990,8 @@ if __name__ == "__main__":
 	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")
-	finish_sdk()
+	finish_sdk(platform=platform)
 
 	if not args.no_archive:
 		print("\n---- Archiving ----")
-		archive_sdk()
+		archive_sdk(platform=platform)

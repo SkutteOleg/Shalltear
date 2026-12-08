@@ -1172,12 +1172,25 @@ def fetch_libclang() -> Path:
     return dll_path
 
 
+def fetch_debian_sources(dest_dir: Path) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for rel_url, sha256 in linux_pack.GLIBC_SOURCE_FILES + linux_pack.GCC_SOURCE_FILES:
+        name = Path(rel_url).name
+        out = dest_dir / name
+        if out.is_file() and file_digest(out, "sha256") == sha256:
+            print(f"  {name} already verified")
+            continue
+        download_verified(f"{linux_pack.DEBIAN_URL}/{rel_url}", sha256, out)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lavapipe", action="store_true", help="also fetch the CI software Vulkan driver + loader")
     parser.add_argument("--skip-dxc", action="store_true", help="skip the DXC fetch")
     parser.add_argument("--toolchain", action="store_true", help="also fetch llvm-mingw/cmake/ninja (what the SDK bundles)")
     parser.add_argument("--linux", action="store_true", help="also build the Linux target pack (sysroot + C++ runtime). Needs --toolchain once")
+    parser.add_argument("--debian-sources", type=Path,
+                        help="download SHA-verified glibc and gcc-10 corresponding source packages into this directory")
     parser.add_argument("--dotnet", action="store_true", help="also fetch the pinned .NET SDK (C# scripting)")
     parser.add_argument("--dotnet-packs", action="store_true",
                         help="also restore the pinned NativeAOT packages (C# players then build offline). Implies --dotnet")
@@ -1205,6 +1218,10 @@ def main() -> int:
     if args.archives:
         ARCHIVES_DIR = args.archives.resolve()
         ARCHIVES_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.debian_sources:
+        fetch_debian_sources(args.debian_sources.resolve())
+        return 0
 
     PREBUILT_DIR.mkdir(parents=True, exist_ok=True)
     if not args.skip_dxc:
