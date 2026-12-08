@@ -1,3 +1,4 @@
+#include "AsyncCallbackQueue.h"
 #include "HostLibrary.h"
 
 #include "Shalltear/Core/FileSystem.h"
@@ -14,6 +15,12 @@ namespace Shalltear::CSharpImpl {
 		const str library = FileSystem::GetExecutablePath().GetDirectory() + "/" + name;
 		std::error_code ec;
 		return std::filesystem::is_regular_file(std::filesystem::path(library), ec) ? library : str();
+	}
+
+	void PumpPlatformAsync() {
+	}
+
+	void ClearPlatformAsync() {
 	}
 
 } // namespace Shalltear::CSharpImpl

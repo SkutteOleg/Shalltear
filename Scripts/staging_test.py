@@ -430,6 +430,7 @@ WEB_SDK_CASES = (
 	('bin/Web/ShalltearHost.js', build_sdk.SHIP),
 	('bin/Web/ShalltearPage.js', build_sdk.SHIP),
 	('bin/Web/WebAudioHost.js', build_sdk.SHIP),
+	('bin/Web/WebCSharpHost.js', build_sdk.SHIP),
 	('bin/Web/WebNetworkHost.js', build_sdk.SHIP),
 	('LICENSE.txt', build_sdk.SHIP),
 	('THIRD-PARTY-NOTICES-Web.txt', build_sdk.SHIP),

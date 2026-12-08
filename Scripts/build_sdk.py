@@ -222,7 +222,8 @@ WEB_SDK_RULES = (
 	Rule(('Include/*',), SHIP, ENGINE_LICENSE, "the engine's public headers"),
 	Rule(('PlayerSource/*',), SHIP, ENGINE_LICENSE, 'entry sources (compiled by each player build)'),
 	Rule(('Packages/*/package.json',), SHIP, ENGINE_LICENSE, "each package's manifest"),
-	Rule(('bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js', 'bin/Web/WebAudioHost.js', 'bin/Web/WebNetworkHost.js'), SHIP, ENGINE_LICENSE,
+	Rule(('bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js', 'bin/Web/WebAudioHost.js', 'bin/Web/WebCSharpHost.js',
+		  'bin/Web/WebNetworkHost.js'), SHIP, ENGINE_LICENSE,
 		 "host/package scripts (linked into each web module using them)"),
 	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt', 'THIRD-PARTY-NOTICES-Web.txt'),
 		 SHIP, ENGINE_LICENSE, 'notices (THIRD-PARTY-NOTICES-Web.txt copied into web games)'),
@@ -241,7 +242,7 @@ WEB_SDK_DIR = os.path.join(SDK_DIR, 'Web')
 WEB_TOOL_FOLDERS = frozenset(('emscripten', 'emdawnwebgpu', 'node', 'python', 'tint', 'chrome'))
 WEB_REQUIRED = ('Lib/ShalltearCore.a', 'Lib/CSharp.a', 'Lib/cmake/Shalltear/Toolchains/Web.cmake', 'Lib/cmake/Shalltear/Toolchains/WebRules.cmake',
 				'Lib/cmake/Shalltear/Toolchains/WebVersions.json', 'bin/Web/ShalltearHost.js', 'bin/Web/ShalltearPage.js',
-				'bin/Web/WebAudioHost.js', 'bin/Web/WebNetworkHost.js', 'THIRD-PARTY-NOTICES-Web.txt')
+				'bin/Web/WebAudioHost.js', 'bin/Web/WebCSharpHost.js', 'bin/Web/WebNetworkHost.js', 'THIRD-PARTY-NOTICES-Web.txt')
 
 
 def classify(relative, rules=LLVM_RULES):
