@@ -292,6 +292,28 @@ function(_shalltear_finalize_header_bindings MODULE_NAME PROJECT_ROOT BINDER_DLL
 		string(APPEND rspContent "--clang-arg=--target=wasm32-unknown-emscripten\n")
 		string(APPEND rspContent "--clang-arg=-D__EMSCRIPTEN__=1\n")
 		set(emSysrootInclude "")
+		# Emscripten populates cache/sysroot lazily on first compile; build headers up front for libclang
+		if(EMSCRIPTEN_ROOT_PATH AND NOT IS_DIRECTORY "${EMSCRIPTEN_ROOT_PATH}/cache/sysroot/include/c++/v1")
+			set(embuilderPy "${EMSCRIPTEN_ROOT_PATH}/embuilder.py")
+			if(EXISTS "${embuilderPy}")
+				set(emPython "$ENV{EMSDK_PYTHON}")
+				if(NOT emPython)
+					find_program(SHALLTEAR_EMSCRIPTEN_PYTHON NAMES python3 python)
+					set(emPython "${SHALLTEAR_EMSCRIPTEN_PYTHON}")
+				endif()
+				if(emPython)
+					message(STATUS "Shalltear: populating Emscripten sysroot headers for C# header bindings")
+					execute_process(
+						COMMAND "${emPython}" "${embuilderPy}" build sysroot
+						RESULT_VARIABLE emSysrootResult
+						OUTPUT_QUIET
+						ERROR_VARIABLE emSysrootError)
+					if(NOT emSysrootResult EQUAL 0)
+						message(WARNING "Shalltear: failed to populate Emscripten sysroot headers (${emSysrootResult}): ${emSysrootError}")
+					endif()
+				endif()
+			endif()
+		endif()
 		if(EMSCRIPTEN_ROOT_PATH AND IS_DIRECTORY "${EMSCRIPTEN_ROOT_PATH}/cache/sysroot/include/c++/v1")
 			set(emSysrootInclude "${EMSCRIPTEN_ROOT_PATH}/cache/sysroot/include")
 		endif()
