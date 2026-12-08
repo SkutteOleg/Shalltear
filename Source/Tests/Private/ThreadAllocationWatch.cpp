@@ -8,7 +8,6 @@
 
 #include <atomic>
 #include <cstdlib>
-#include <malloc.h>
 #include <new>
 
 namespace {

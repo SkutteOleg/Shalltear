@@ -1,6 +1,7 @@
 #include "Shalltear/Editor/EditorTheme.h"
 
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/ParseFloat.h"
 #include "Shalltear/Core/UI/Docking.h"
 #include "Shalltear/Core/UI/UISystem.h"
 #include "Shalltear/Core/UI/Widgets.h"
@@ -184,7 +185,7 @@ namespace Shalltear::EditorTheme {
 
 		f32 ParseMetric(std::string_view text) {
 			f32 value = 0.0f;
-			std::from_chars(text.data(), text.data() + text.size(), value);
+			Shalltear::ParseFloat(text.data(), text.data() + text.size(), value);
 			return value;
 		}
 

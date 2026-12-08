@@ -239,7 +239,7 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	elseif(MINGW)
 		target_link_options(${playerTarget} PRIVATE -Wl,-s)
-	elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Android|Emscripten)$")
+	elseif(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Android|Emscripten)$")
 		# Android's copy stripped at packaging, this one saved for symbols
 		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-s>)
 	endif()
@@ -279,6 +279,8 @@ function(_shalltear_add_player_impl MODULE_NAME)
 	# game archive is whole so reflection initializers survive linking
 	if(WIN32 AND NOT MINGW)
 		target_link_options(${playerTarget} PRIVATE "-Wl,/WHOLEARCHIVE:$<TARGET_FILE:${MODULE_NAME}>")
+	elseif(APPLE)
+		target_link_options(${playerTarget} PRIVATE "-Wl,-force_load,$<TARGET_FILE:${MODULE_NAME}>")
 	else()
 		target_link_options(${playerTarget} PRIVATE
 			"-Wl,--whole-archive" "$<TARGET_FILE:${MODULE_NAME}>" "-Wl,--no-whole-archive")

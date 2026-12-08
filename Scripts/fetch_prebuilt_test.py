@@ -18,7 +18,7 @@ import update_dotnet_pin
 
 VERSION = "9.9.100"
 DOTNET = "dotnet.exe" if fetch_prebuilt.HOST_IS_WINDOWS else "dotnet"
-RID = "win-x64" if fetch_prebuilt.HOST_IS_WINDOWS else "linux-x64"
+RID = fetch_prebuilt.DOTNET_HOST_RID
 
 
 class DotNetFetchTest(unittest.TestCase):

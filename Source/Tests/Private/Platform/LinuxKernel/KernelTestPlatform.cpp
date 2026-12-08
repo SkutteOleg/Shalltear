@@ -4,9 +4,11 @@
 
 #include "Platform/LinuxKernel/KernelTestPlatform.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -548,6 +550,12 @@ namespace TestPlatform {
 
 	std::vector<IconImage> ReadExecutableIcon(const str&) {
 		return {};
+	}
+
+	void SleepFor(f64 seconds) {
+		if (seconds > 0.0) {
+			std::this_thread::sleep_for(std::chrono::duration<f64>(seconds));
+		}
 	}
 
 } // namespace TestPlatform

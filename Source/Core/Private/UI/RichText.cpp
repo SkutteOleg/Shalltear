@@ -2,6 +2,8 @@
 
 #include "UI/UIInternal.h"
 
+#include "Shalltear/Core/ParseFloat.h"
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -149,7 +151,7 @@ namespace Shalltear::UI {
 				return false;
 			}
 			const char* end = text.data() + text.size();
-			const std::from_chars_result result = std::from_chars(text.data(), end, out);
+			const std::from_chars_result result = ParseFloat(text.data(), end, out);
 			return result.ec == std::errc{} && result.ptr == end;
 		}
 

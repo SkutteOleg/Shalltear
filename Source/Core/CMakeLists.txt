@@ -1,7 +1,7 @@
-file(GLOB_RECURSE CORE_SOURCES "Private/*.cpp" "Private/*.h" "Public/*.h")
+file(GLOB_RECURSE CORE_SOURCES "Private/*.cpp" "Private/*.mm" "Private/*.h" "Public/*.h")
 shalltear_select_platform_sources(CORE_SOURCES)
 # 1 RHI backend per binary
-foreach(slt_backend Vulkan WebGPU)
+foreach(slt_backend Vulkan Metal WebGPU)
     if(NOT slt_backend STREQUAL SHALLTEAR_RHI_BACKEND)
         list(FILTER CORE_SOURCES EXCLUDE REGEX "/Private/Graphics/${slt_backend}/")
     endif()
@@ -23,6 +23,26 @@ elseif(ANDROID)
         SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Android/Java
         DEX ${CMAKE_BINARY_DIR}/bin/Android/classes.dex
         JAR ${CMAKE_BINARY_DIR}/bin/Android/shalltear-player.jar)
+elseif(APPLE)
+    target_link_libraries(ShalltearCore PRIVATE
+        "-framework Foundation"
+        "-framework CoreFoundation"
+        "-framework CoreText"
+        "-framework CoreGraphics"
+        "-framework GameController"
+        "-framework Metal"
+        "-framework QuartzCore")
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_link_libraries(ShalltearCore PRIVATE
+            "-framework UIKit"
+            "-framework CoreMotion"
+            "-framework CoreHaptics")
+    else()
+        target_link_libraries(ShalltearCore PRIVATE
+            "-framework AppKit"
+            "-framework CoreServices"
+            "-framework IOKit")
+    endif()
 elseif(EMSCRIPTEN)
     # GL's canvas registry for hand-over, otherwise absent at -O0
     target_link_options(ShalltearCore INTERFACE "-sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=$GL")
@@ -109,6 +129,8 @@ target_include_directories(ShalltearCore
 
 if(CMAKE_HOST_WIN32)
     set(SHALLTEAR_DXC_LIBRARY ${CMAKE_SOURCE_DIR}/External/Prebuilt/dxc/bin/x64/dxcompiler.dll)
+elseif(CMAKE_HOST_APPLE)
+    set(SHALLTEAR_DXC_LIBRARY ${CMAKE_SOURCE_DIR}/External/Prebuilt/dxc/lib/libdxcompiler.dylib)
 else()
     set(SHALLTEAR_DXC_LIBRARY ${CMAKE_SOURCE_DIR}/External/Prebuilt/dxc/lib/libdxcompiler.so)
 endif()

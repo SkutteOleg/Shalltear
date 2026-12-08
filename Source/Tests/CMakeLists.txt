@@ -23,7 +23,7 @@ endif()
 
 include(GoogleTest)
 
-file(GLOB_RECURSE TEST_SOURCES "Private/*.cpp" "Private/*.h")
+file(GLOB_RECURSE TEST_SOURCES "Private/*.cpp" "Private/*.mm" "Private/*.h")
 shalltear_select_platform_sources(TEST_SOURCES)
 if(NOT TARGET CSharp)
     list(FILTER TEST_SOURCES EXCLUDE REGEX "/(CSharp|ManagedCodeGate)[^/]*$")
@@ -62,6 +62,9 @@ target_include_directories(ShalltearTests PRIVATE
 if(WIN32)
     set(sltTestHostTarget "Windows")
     set(sltTestPlayerSuffix ".exe")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(sltTestHostTarget "MacOS")
+    set(sltTestPlayerSuffix "")
 else()
     set(sltTestHostTarget "${CMAKE_SYSTEM_NAME}")
     set(sltTestPlayerSuffix ".${CMAKE_SYSTEM_PROCESSOR}")
@@ -85,6 +88,13 @@ target_compile_definitions(ShalltearTests PRIVATE
 if(NOT WIN32 AND NOT EMSCRIPTEN)
     # probes exported for test modules to find by name
     set_target_properties(ShalltearTests PROPERTIES ENABLE_EXPORTS ON)
+endif()
+
+if(APPLE)
+    target_link_libraries(ShalltearTests PRIVATE "-framework Foundation" "-framework CoreText" "-framework CoreGraphics")
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_link_libraries(ShalltearTests PRIVATE "-framework AppKit")
+    endif()
 endif()
 
 if(NOT SHALLTEAR_DISABLE_PCH)

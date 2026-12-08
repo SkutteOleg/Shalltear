@@ -25,12 +25,16 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 PREBUILT_DIR = ROOT_DIR / "External" / "Prebuilt"
 
 HOST_IS_WINDOWS = os.name == "nt"
+HOST_IS_MACOS = sys.platform == "darwin"
 
 DXC_VERSION = "v1.9.2602.24"
 DXC_URL = f"https://github.com/microsoft/DirectXShaderCompiler/releases/download/{DXC_VERSION}/dxc_2026_05_27.zip"
 DXC_SHA256 = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
 DXC_LINUX_URL = f"https://github.com/microsoft/DirectXShaderCompiler/releases/download/{DXC_VERSION}/linux_dxc_2026_05_26.x86_64.tar.gz"
 DXC_LINUX_SHA256 = "928b3e9986d11dc4279050e02340950c29bcbd1e5efb9d3ded9669dade37639d"
+DXC_MACOS_SDK_VERSION = "1.4.363.1"
+DXC_MACOS_URL = f"https://sdk.lunarg.com/sdk/download/{DXC_MACOS_SDK_VERSION}/mac/vulkansdk-macos-{DXC_MACOS_SDK_VERSION}.zip"
+DXC_MACOS_SHA256 = "a65c707cf0a32bf8c2ca6b9af1985b7af61dbadfc19b352dae51a323f3a547a6"
 
 LAVAPIPE_VERSION = "26.1.3"
 LAVAPIPE_URL = f"https://github.com/pal1000/mesa-dist-win/releases/download/{LAVAPIPE_VERSION}/mesa3d-{LAVAPIPE_VERSION}-release-msvc.7z"
@@ -55,12 +59,17 @@ CMAKE_SHA256 = "cf35a516c4f5f4646b301e51c8e24b168cc012c3b1453b8f675303b54eb0ef45
 CMAKE_LINUX_ARCHIVE = f"cmake-{CMAKE_VERSION}-linux-x86_64"
 CMAKE_LINUX_URL = f"https://github.com/Kitware/CMake/releases/download/v{CMAKE_VERSION}/{CMAKE_LINUX_ARCHIVE}.tar.gz"
 CMAKE_LINUX_SHA256 = "bbcebd4c433eab3af03a8c80bb5d84e8dfc3ff8a4ab9d01547b21240c23f7c2c"
+CMAKE_MACOS_ARCHIVE = f"cmake-{CMAKE_VERSION}-macos-universal"
+CMAKE_MACOS_URL = f"https://github.com/Kitware/CMake/releases/download/v{CMAKE_VERSION}/{CMAKE_MACOS_ARCHIVE}.tar.gz"
+CMAKE_MACOS_SHA256 = "b8b040a06343b2b6bc090b03a9c2bb4e98037518846989fb7c40ebbf30655c5d"
 
 NINJA_VERSION = "1.13.2"
 NINJA_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-win.zip"
 NINJA_SHA256 = "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
 NINJA_LINUX_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-linux.zip"
 NINJA_LINUX_SHA256 = "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6"
+NINJA_MACOS_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-mac.zip"
+NINJA_MACOS_SHA256 = "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b"
 NINJA_COPYING_URL = f"https://raw.githubusercontent.com/ninja-build/ninja/v{NINJA_VERSION}/COPYING"
 NINJA_COPYING_SHA256 = "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
 
@@ -74,7 +83,8 @@ VULKANRT_SHA256 = "f8ba79303face4b72a2f302f1a46e8c918995b54fbf24c0c9fc6c3d3ef525
 
 DOTNET_PIN_PATH = ROOT_DIR / "Source" / "CSharp" / "DotNetPin.json"
 
-HOST = "windows" if HOST_IS_WINDOWS else "linux"
+HOST = "windows" if HOST_IS_WINDOWS else ("macos" if HOST_IS_MACOS else "linux")
+DOTNET_HOST_RID = "win-x64" if HOST_IS_WINDOWS else ("osx-arm64" if HOST_IS_MACOS else "linux-x64")
 
 ANDROID_VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "AndroidVersions.json"
 ANDROID_LICENSE_URL = "https://developer.android.com/studio/terms"
@@ -171,7 +181,65 @@ def fetch_dxc_linux() -> None:
     print(f"dxc -> {target}")
 
 
+def fetch_dxc_macos() -> None:
+    target = PREBUILT_DIR / "dxc"
+    if is_current(target, DXC_MACOS_SDK_VERSION) and (target / "lib" / "libdxcompiler.dylib").is_file():
+        print(f"dxc (Vulkan SDK {DXC_MACOS_SDK_VERSION}) already fetched. Skipping")
+        return
+    print(f"fetching dxc from LunarG macOS Vulkan SDK {DXC_MACOS_SDK_VERSION} (~398 MB)")
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+        archive = tmp / f"vulkansdk-macos-{DXC_MACOS_SDK_VERSION}.zip"
+        download_verified(DXC_MACOS_URL, DXC_MACOS_SHA256, archive)
+        installer_dir = tmp / "installer"
+        installer_dir.mkdir(parents=True)
+        # macOS zip preserves .app bundle permissions/symlinks via ditto
+        subprocess.run(["ditto", "-x", "-k", str(archive), str(installer_dir)], check=True)
+        apps = sorted(installer_dir.glob("*.app"))
+        if not apps:
+            raise RuntimeError("Vulkan SDK installer .app not found in archive. Layout changed?")
+        installer_bin = apps[0] / "Contents" / "MacOS" / apps[0].stem
+        if not installer_bin.is_file():
+            raise RuntimeError(f"installer binary {installer_bin} missing. Layout changed?")
+        sdk_root = tmp / "sdk"
+        result = subprocess.run(
+            [
+                str(installer_bin),
+                "--root", str(sdk_root),
+                "--accept-licenses",
+                "--default-answer",
+                "--confirm-command",
+                "install",
+                "com.lunarg.vulkan.core",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"LunarG macOS Vulkan SDK installer failed (exit {result.returncode}):\n{result.stdout}{result.stderr}"
+            )
+        dylib = sdk_root / "macOS" / "lib" / "libdxcompiler.dylib"
+        if not dylib.is_file():
+            raise RuntimeError("macOS/lib/libdxcompiler.dylib not found after Vulkan SDK extraction. Layout changed?")
+        if target.exists():
+            shutil.rmtree(target)
+        (target / "lib").mkdir(parents=True)
+        shutil.copy2(dylib.resolve(), target / "lib" / "libdxcompiler.dylib")
+        for lic in sorted((sdk_root / "macOS" / "share" / "vulkan").rglob("*LICENSE*")) if (sdk_root / "macOS" / "share" / "vulkan").is_dir() else []:
+            if lic.is_file():
+                shutil.copyfile(lic, target / lic.name)
+        for lic in sorted(sdk_root.glob("LICENSE*")):
+            if lic.is_file():
+                shutil.copyfile(lic, target / lic.name)
+    write_marker(target, DXC_MACOS_SDK_VERSION)
+    print(f"dxc -> {target}")
+
+
 def fetch_dxc() -> None:
+    if HOST_IS_MACOS:
+        fetch_dxc_macos()
+        return
     if not HOST_IS_WINDOWS:
         fetch_dxc_linux()
         return
@@ -305,6 +373,48 @@ def fetch_cmake_linux() -> None:
         raise RuntimeError("bin/cmake not found in the CMake archive. Layout changed?")
     write_marker(target, CMAKE_VERSION)
     print(f"cmake -> {target}")
+
+
+def fetch_cmake_macos() -> None:
+    target = PREBUILT_DIR / "cmake"
+    if is_current(target, CMAKE_VERSION) and (target / "bin" / "cmake").is_file():
+        print(f"cmake {CMAKE_VERSION} already fetched. Skipping")
+        return
+    print(f"fetching cmake {CMAKE_VERSION} (84 MB)")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / (CMAKE_MACOS_ARCHIVE + ".tar.gz")
+        download_verified(CMAKE_MACOS_URL, CMAKE_MACOS_SHA256, archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        extract_tar(archive, target, CMAKE_MACOS_ARCHIVE + "/CMake.app/Contents/",
+                    lambda name: name in ("bin/cmake", "bin/ctest") or _cmake_wanted(name))
+    if not (target / "bin" / "cmake").exists():
+        raise RuntimeError("bin/cmake not found in the macOS CMake archive. Layout changed?")
+    write_marker(target, CMAKE_VERSION)
+    print(f"cmake -> {target}")
+
+
+def fetch_ninja_macos() -> None:
+    target = PREBUILT_DIR / "ninja"
+    if is_current(target, NINJA_VERSION) and (target / "ninja").is_file():
+        print(f"ninja {NINJA_VERSION} already fetched. Skipping")
+        return
+    print(f"fetching ninja {NINJA_VERSION}")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "ninja-mac.zip"
+        download_verified(NINJA_MACOS_URL, NINJA_MACOS_SHA256, archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        with zipfile.ZipFile(archive) as zf:
+            (target / "ninja").write_bytes(zf.read("ninja"))
+        os.chmod(target / "ninja", 0o755)
+        copying = Path(tmp) / "COPYING"
+        download_verified(NINJA_COPYING_URL, NINJA_COPYING_SHA256, copying)
+        shutil.copyfile(copying, target / "COPYING")
+    write_marker(target, NINJA_VERSION)
+    print(f"ninja -> {target}")
 
 
 def fetch_ninja_linux() -> None:
@@ -465,7 +575,7 @@ def stop_build_servers(dotnet_dir: Path) -> None:
 def fetch_dotnet() -> None:
     pin = json.loads(DOTNET_PIN_PATH.read_text(encoding="utf-8"))
     version = pin["sdkVersion"]
-    host = pin["sdk"]["win-x64" if HOST_IS_WINDOWS else "linux-x64"]
+    host = pin["sdk"][DOTNET_HOST_RID]
     lld = PREBUILT_DIR / "llvm-mingw" / "bin" / "ld.lld.exe"
     if HOST_IS_WINDOWS and not lld.exists():
         raise RuntimeError(f"{lld} is absent. Run python Scripts/fetch_prebuilt.py --toolchain")
@@ -903,11 +1013,14 @@ def main() -> int:
             fetch_toolchain()
             fetch_cmake()
             fetch_ninja()
+        elif HOST_IS_MACOS:
+            fetch_cmake_macos()
+            fetch_ninja_macos()
         else:
             fetch_toolchain_linux()
             fetch_cmake_linux()
             fetch_ninja_linux()
-    if args.linux or (args.toolchain and not HOST_IS_WINDOWS):
+    if args.linux or (args.toolchain and not HOST_IS_WINDOWS and not HOST_IS_MACOS):
         fetch_linux_pack()
     if args.dotnet or args.dotnet_packs:
         fetch_dotnet()

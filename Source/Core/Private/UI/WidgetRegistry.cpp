@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/SpriteAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/ParseFloat.h"
 #include "Shalltear/Core/UI/Context.h"
 #include "Shalltear/Core/UI/UIDocument.h"
 #include "Shalltear/Core/UI/Widgets.h"
@@ -36,7 +37,7 @@ namespace Shalltear::UI {
 			}
 			f64 parsed = 0.0;
 			const char* end = text.data() + text.size();
-			std::from_chars_result result = std::from_chars(text.data(), end, parsed);
+			std::from_chars_result result = ParseDouble(text.data(), end, parsed);
 			if (result.ec != std::errc{} || result.ptr != end) {
 				return false;
 			}

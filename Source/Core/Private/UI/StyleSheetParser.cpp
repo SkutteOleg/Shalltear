@@ -1,6 +1,7 @@
 #include "UI/UIInternal.h"
 
 #include "Shalltear/Core/Math/Color.h"
+#include "Shalltear/Core/ParseFloat.h"
 #include "Shalltear/Core/UI/FontAsset.h"
 
 #include <algorithm>
@@ -17,7 +18,7 @@ namespace Shalltear::UI {
 
 		f32 ParseFloat(std::string_view value) {
 			f32 result = 0.0f;
-			std::from_chars(value.data(), value.data() + value.size(), result);
+			Shalltear::ParseFloat(value.data(), value.data() + value.size(), result);
 			return result;
 		}
 
@@ -328,7 +329,7 @@ namespace Shalltear::UI {
 				}
 			}
 			f32 parsed = 0.0f;
-			const std::from_chars_result result = std::from_chars(number.data(), number.data() + number.size(), parsed);
+			const std::from_chars_result result = Shalltear::ParseFloat(number.data(), number.data() + number.size(), parsed);
 			if (number.empty() || result.ec != std::errc{} || result.ptr != number.data() + number.size()) {
 				return false;
 			}

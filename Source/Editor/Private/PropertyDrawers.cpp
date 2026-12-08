@@ -220,7 +220,8 @@ namespace Shalltear {
 			if (!context.IsAlive(entry.row)) {
 				continue;
 			}
-			entry.refresh(context);
+			PropertyDrawerRefreshFn refresh = entry.refresh;
+			refresh(context);
 		}
 		_state->refreshing = false;
 		std::erase_if(_state->rows, [&context](const RowEntry& entry) {

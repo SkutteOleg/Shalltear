@@ -1,6 +1,7 @@
 #include "Shalltear/Core/Serialization/JSON.h"
 
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/ParseFloat.h"
 
 #include <charconv>
 #include <cmath>
@@ -436,7 +437,7 @@ namespace Shalltear {
 
 			std::string_view token = _text.substr(start, _pos - start);
 			f64 number = 0.0;
-			auto result = std::from_chars(token.data(), token.data() + token.size(), number);
+			auto result = ParseDouble(token.data(), token.data() + token.size(), number);
 			if (result.ec != std::errc{} || result.ptr != token.data() + token.size()) {
 				_error = true;
 				return JSONValue{};

@@ -1,4 +1,4 @@
-file(GLOB_RECURSE EDITOR_SOURCES "Private/*.cpp" "Private/*.h" "Public/*.h")
+file(GLOB_RECURSE EDITOR_SOURCES "Private/*.cpp" "Private/*.mm" "Private/*.h" "Public/*.h")
 shalltear_select_platform_sources(EDITOR_SOURCES)
 
 add_library(ShalltearEditor ${SHALLTEAR_LIB_TYPE} ${EDITOR_SOURCES})
@@ -22,4 +22,6 @@ target_link_libraries(ShalltearEditor PUBLIC ShalltearCore)
 
 if(WIN32)
     target_link_libraries(ShalltearEditor PRIVATE ole32 uuid ws2_32)
+elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_link_libraries(ShalltearEditor PRIVATE "-framework AppKit" "-framework Foundation")
 endif()

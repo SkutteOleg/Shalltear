@@ -26,21 +26,27 @@ function(shalltear_enforce_toolchain target_name)
 	endif()
 
 	if(NOT CMAKE_CXX_COMPILER_ID STREQUAL SHALLTEAR_COMPILER_ID)
+		set(compilerHint "-DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang")
+		if(SHALLTEAR_COMPILER_ID STREQUAL "AppleClang")
+			set(compilerHint "-DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_C_COMPILER=/usr/bin/clang")
+		endif()
 		message(FATAL_ERROR
 			"Shalltear: '${target_name}' is being built with ${CMAKE_CXX_COMPILER_ID}, but this SDK was built with "
 			"${SHALLTEAR_COMPILER_ID}. A module exchanges C++ objects with the engine, so the compilers must match.\n"
-			"  Fix: configure with -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang")
+			"  Fix: configure with ${compilerHint}")
 	endif()
 
-	# major only because minor releases keep ABI
-	string(REGEX MATCH "^[0-9]+" theirMajor "${CMAKE_CXX_COMPILER_VERSION}")
-	string(REGEX MATCH "^[0-9]+" ourMajor "${SHALLTEAR_COMPILER_VERSION}")
-	if(NOT theirMajor STREQUAL ourMajor)
-		message(FATAL_ERROR
-			"Shalltear: '${target_name}' is being built with ${SHALLTEAR_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, "
-			"but this SDK was built with ${SHALLTEAR_COMPILER_ID} ${SHALLTEAR_COMPILER_VERSION}. "
-			"Major versions must match.\n"
-			"  Fix: install ${SHALLTEAR_COMPILER_ID} ${ourMajor}.x, or rebuild the engine with your compiler.")
+	# major only because minor releases keep ABI; AppleClang links system libc++.1.dylib (ABI v1 across Xcode releases)
+	if(NOT SHALLTEAR_COMPILER_ID STREQUAL "AppleClang")
+		string(REGEX MATCH "^[0-9]+" theirMajor "${CMAKE_CXX_COMPILER_VERSION}")
+		string(REGEX MATCH "^[0-9]+" ourMajor "${SHALLTEAR_COMPILER_VERSION}")
+		if(NOT theirMajor STREQUAL ourMajor)
+			message(FATAL_ERROR
+				"Shalltear: '${target_name}' is being built with ${SHALLTEAR_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, "
+				"but this SDK was built with ${SHALLTEAR_COMPILER_ID} ${SHALLTEAR_COMPILER_VERSION}. "
+				"Major versions must match.\n"
+				"  Fix: install ${SHALLTEAR_COMPILER_ID} ${ourMajor}.x, or rebuild the engine with your compiler.")
+		endif()
 	endif()
 endfunction()
 

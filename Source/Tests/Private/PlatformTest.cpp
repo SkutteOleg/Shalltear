@@ -9,7 +9,21 @@ TEST(PlatformTest, CorrectPlatformMacroIsDefined) {
 	FAIL() << "SLT_PLATFORM_WEB disagrees with the compiler";
 #elif (defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)) != defined(SLT_PLATFORM_LINUX)
 	FAIL() << "SLT_PLATFORM_LINUX disagrees with the compiler";
-#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) + defined(SLT_PLATFORM_WEB) != 1
+#elif defined(__APPLE__)
+#if TARGET_OS_IPHONE != defined(SLT_PLATFORM_IOS)
+	FAIL() << "SLT_PLATFORM_IOS disagrees with the compiler";
+#elif (!TARGET_OS_IPHONE) != defined(SLT_PLATFORM_MACOS)
+	FAIL() << "SLT_PLATFORM_MACOS disagrees with the compiler";
+#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) + defined(SLT_PLATFORM_WEB) + \
+		defined(SLT_PLATFORM_MACOS) + defined(SLT_PLATFORM_IOS) !=                                                              \
+	1
+	FAIL() << "1 platform macro should be defined";
+#else
+	SUCCEED();
+#endif
+#elif defined(SLT_PLATFORM_WINDOWS) + defined(SLT_PLATFORM_LINUX) + defined(SLT_PLATFORM_ANDROID) + defined(SLT_PLATFORM_WEB) + \
+		defined(SLT_PLATFORM_MACOS) + defined(SLT_PLATFORM_IOS) !=                                                              \
+	1
 	FAIL() << "1 platform macro should be defined";
 #else
 	SUCCEED();
