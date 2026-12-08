@@ -3,16 +3,25 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERB="${1:-editor}"
-TREE="$ROOT/build-linux"
+HOST_OS="$(uname -s)"
+if [ "$HOST_OS" = "Darwin" ]; then
+	PRESET="macos-debug"
+	TREE="$ROOT/build-macos"
+	TREE_LABEL="build-macos/"
+else
+	PRESET="linux-debug"
+	TREE="$ROOT/build-linux"
+	TREE_LABEL="build-linux/"
+fi
 
 usage() {
 	echo
-	echo "  ./Build.sh            build the editor into build-linux/ (Debug)"
+	echo "  ./Build.sh            build the editor into $TREE_LABEL (Debug)"
 	echo "  ./Build.sh tests      ...run the test suite"
 	echo "  ./Build.sh run        launch the editor"
 	echo "  ./Build.sh sdk        package ShalltearSDK/ (Release, shared + static)"
 	echo "  ./Build.sh shell      shell with pinned toolchain on PATH"
-	echo "  ./Build.sh clean      delete build-linux/, start over"
+	echo "  ./Build.sh clean      delete $TREE_LABEL, start over"
 	echo
 	echo "  README.md has the same steps"
 }
@@ -67,19 +76,32 @@ if ! command -v git > /dev/null 2>&1; then
 	echo "  git was not found on PATH (submodules cannot be fetched)."
 	exit 1
 fi
-echo "[2/4] submodules  googletest, Vulkan-Headers, VMA, freetype, ufbx, box3d"
+echo "[2/4] submodules  googletest, Vulkan-Headers, VMA, freetype, ufbx, box3d, mbedtls, SPIRV-Cross"
 git -C "$ROOT" submodule update --init --recursive || failed
 
-echo "[3/4] prebuilts   dxc, llvm-mingw, cmake, ninja, linux-x64"
-python3 "$ROOT/Scripts/fetch_prebuilt.py" --toolchain || failed
+if [ "$HOST_OS" = "Darwin" ]; then
+	echo "[3/4] prebuilts   dxc, cmake, ninja"
+	python3 "$ROOT/Scripts/fetch_prebuilt.py" --toolchain || failed
 
-export PATH="$ROOT/External/Prebuilt/llvm-mingw/bin:$ROOT/External/Prebuilt/cmake/bin:$ROOT/External/Prebuilt/ninja:$PATH"
-if [ ! -x "$ROOT/External/Prebuilt/llvm-mingw/bin/clang++" ]; then
-	echo "  compiler is still missing after the fetch -> expected it at"
-	echo "  $ROOT/External/Prebuilt/llvm-mingw/bin"
-	exit 1
+	export PATH="$ROOT/External/Prebuilt/cmake/bin:$ROOT/External/Prebuilt/ninja:$PATH"
+	APPLE_CXX="$(xcrun --sdk macosx --find clang++ 2> /dev/null)"
+	if [ -z "$APPLE_CXX" ] || [ ! -x "$APPLE_CXX" ]; then
+		echo "  Apple Clang not found via xcrun -> install Xcode and run xcode-select."
+		exit 1
+	fi
+	echo "[4/4] toolchain   $APPLE_CXX"
+else
+	echo "[3/4] prebuilts   dxc, llvm-mingw, cmake, ninja, linux-x64"
+	python3 "$ROOT/Scripts/fetch_prebuilt.py" --toolchain || failed
+
+	export PATH="$ROOT/External/Prebuilt/llvm-mingw/bin:$ROOT/External/Prebuilt/cmake/bin:$ROOT/External/Prebuilt/ninja:$PATH"
+	if [ ! -x "$ROOT/External/Prebuilt/llvm-mingw/bin/clang++" ]; then
+		echo "  compiler is still missing after the fetch -> expected it at"
+		echo "  $ROOT/External/Prebuilt/llvm-mingw/bin"
+		exit 1
+	fi
+	echo "[4/4] toolchain   $ROOT/External/Prebuilt/llvm-mingw/bin/clang++"
 fi
-echo "[4/4] toolchain   $ROOT/External/Prebuilt/llvm-mingw/bin/clang++"
 echo
 
 if [ "$VERB" = "shell" ]; then
@@ -99,7 +121,7 @@ fi
 
 if [ "$VERB" = "run" ]; then
 	if [ ! -x "$TREE/bin/Shalltear" ]; then
-		echo "  build-linux/bin/Shalltear doesn't exist yet -> run ./Build.sh."
+		echo "  ${TREE_LABEL}bin/Shalltear doesn't exist yet -> run ./Build.sh."
 		failed
 	fi
 	echo "==== Launching the editor ===="
@@ -108,8 +130,8 @@ if [ "$VERB" = "run" ]; then
 	exit 0
 fi
 
-echo "==== Configuring build-linux/ ===="
-cmake -S "$ROOT" --preset linux-debug || failed
+echo "==== Configuring $TREE_LABEL ===="
+cmake -S "$ROOT" --preset "$PRESET" || failed
 echo
 echo "==== Building ===="
 cmake --build "$TREE" --parallel || failed

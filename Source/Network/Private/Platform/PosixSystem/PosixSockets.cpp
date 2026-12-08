@@ -71,10 +71,20 @@ namespace Shalltear::Net::SocketBackend {
 			return code == ECONNRESET || code == EPIPE || code == ECONNABORTED || code == ENOTCONN;
 		}
 
+#ifdef MSG_NOSIGNAL
+		constexpr int SEND_FLAGS = MSG_NOSIGNAL;
+#else
+		constexpr int SEND_FLAGS = 0;
+#endif
+
 		void MakeNonBlocking(int fd) {
 			const int flags = fcntl(fd, F_GETFL, 0);
 			fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 			fcntl(fd, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+			const int one = 1;
+			setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
 		}
 
 	} // anonymous namespace
@@ -143,7 +153,7 @@ namespace Shalltear::Net::SocketBackend {
 		if (data.empty()) {
 			return Result::Done;
 		}
-		const ssize_t written = ::send(ToFd(handle), data.data(), data.size(), MSG_NOSIGNAL);
+		const ssize_t written = ::send(ToFd(handle), data.data(), data.size(), SEND_FLAGS);
 		if (written >= 0) {
 			sent = static_cast<size_t>(written);
 			return Result::Done;
@@ -216,7 +226,7 @@ namespace Shalltear::Net::SocketBackend {
 	Result SendTo(Handle handle, const Address& to, std::span<const u8> datagram, str& error) {
 		sockaddr_storage storage{};
 		const socklen_t length = ToSockaddr(to, storage);
-		if (::sendto(ToFd(handle), datagram.data(), datagram.size(), MSG_NOSIGNAL, reinterpret_cast<const sockaddr*>(&storage), length) >= 0) {
+		if (::sendto(ToFd(handle), datagram.data(), datagram.size(), SEND_FLAGS, reinterpret_cast<const sockaddr*>(&storage), length) >= 0) {
 			return Result::Done;
 		}
 		if (Blocked(errno)) {

@@ -29,6 +29,10 @@
 
 SLT_DECLARE_LINKED_PACKAGE(Audio)
 
+namespace TestPlatform {
+	void SleepFor(Shalltear::f64 seconds);
+} // namespace TestPlatform
+
 namespace AudioTesting {
 
 	using namespace Shalltear;
@@ -117,7 +121,7 @@ namespace AudioTesting {
 				if (std::chrono::steady_clock::now() > giveUp) {
 					return condition();
 				}
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				TestPlatform::SleepFor(0.001);
 			}
 			return true;
 		}

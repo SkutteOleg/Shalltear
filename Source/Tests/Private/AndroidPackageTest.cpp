@@ -654,6 +654,10 @@ TEST_F(AndroidSigningTest, DebugKeyIsMadeOnce) {
 }
 
 TEST_F(AndroidSigningTest, LogHasNoPassword) {
+	str reason;
+	if (!AndroidTarget().IsAvailable(reason)) {
+		GTEST_SKIP() << reason;
+	}
 	const str store = "pw-logged-Q4m";
 	const fs::path project = _root / "Game";
 	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
@@ -842,6 +846,10 @@ TEST(AndroidBundleTest, OverLimitIsDescribed) {
 }
 
 TEST_F(AndroidSigningTest, PromptedPasswordsStayInMemory) {
+	str reason;
+	if (!AndroidTarget().IsAvailable(reason)) {
+		GTEST_SKIP() << reason;
+	}
 	const str store = "pw-typed-W7c";
 	const fs::path project = _root / "Game";
 	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
@@ -878,6 +886,10 @@ TEST_F(AndroidSigningTest, PromptedPasswordsStayInMemory) {
 }
 
 TEST_F(AndroidSigningTest, ReleaseBundleRefusesTheDebugKey) {
+	str reason;
+	if (!AndroidTarget().IsAvailable(reason)) {
+		GTEST_SKIP() << reason;
+	}
 	const fs::path project = _root / "Game";
 	WriteFile(project / "Project.ini", "[Project]\nname = Pocket Game\n");
 	BuildProfile profile = PhoneProfile();

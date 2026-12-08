@@ -2,6 +2,7 @@
 #include "Shalltear/Core/Jobs/JobSystem.h"
 
 #include "Platform/Process.h"
+#include "TestPlatform.h"
 
 #include <algorithm>
 #include <array>
@@ -90,7 +91,7 @@ TEST(JobSystemTest, ParallelExecutionScalesCorrectly) {
 
 	for (int i = 0; i < NUM_JOBS; ++i) {
 		handles.push_back(JobSystem::Submit([&]() {
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			TestPlatform::SleepFor(0.010);
 			completed++;
 		}));
 	}

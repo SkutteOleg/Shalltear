@@ -161,6 +161,46 @@ namespace Shalltear::CppToolchain {
 			return {};
 		}
 
+		str FindAppleClangCompiler() {
+			if (EditorPlatform::GetHostPlatformName() != "MacOS") {
+				return {};
+			}
+			const str xcrun = EditorPlatform::FindSystemTool("xcrun");
+			if (!xcrun.empty()) {
+				ChildProcess process;
+				if (process.Start(QuoteCommandArgument(xcrun) + " --sdk macosx --find clang++", {})) {
+					Vector<str> lines{GetMemoryResource(MemTag::Editor)};
+					i32 exitCode = -1;
+					bool finished = false;
+					for (int waited = 0; waited < PROBE_TIMEOUT_MS; waited += PROBE_POLL_MS) {
+						process.DrainLines(lines);
+						if ((finished = process.TryFinish(exitCode))) {
+							process.DrainLines(lines);
+							break;
+						}
+						std::this_thread::sleep_for(std::chrono::milliseconds(PROBE_POLL_MS));
+					}
+					if (!finished) {
+						process.Kill();
+					} else if (exitCode == 0) {
+						for (const str& line : lines) {
+							const str trimmed = StringUtil::Trim(line);
+							std::error_code ec;
+							if (!trimmed.empty() && fs::is_regular_file(fs::path(trimmed), ec)) {
+								return fs::path(trimmed).generic_string();
+							}
+						}
+					}
+				}
+			}
+			const str fallback = EditorPlatform::FindSystemTool("clang++");
+			std::error_code ec;
+			if (!fallback.empty() && fs::path(fallback).is_absolute() && fs::is_regular_file(fs::path(fallback), ec)) {
+				return fs::path(fallback).generic_string();
+			}
+			return {};
+		}
+
 		ToolInfo ResolveTool(std::string_view name, const Vector<std::string_view>& executableNames, const str& overridePath,
 							 const Vector<str>& bundledDirectories, const Vector<str>& pathDirectories,
 							 const Vector<str>& extraDirectories, bool probeVersions) {
@@ -265,9 +305,17 @@ namespace Shalltear::CppToolchain {
 			compilerNames.push_back("clang++");
 		}
 
+		Vector<str> compilerBundledDirectories = bundledDirectories;
+		if (info.sdkCompilerId == "AppleClang") {
+			// packaged macOS SDKs do not bundle LLVM; resolve AppleClang ahead of PATH so Homebrew clang++ cannot hijack builds
+			if (const str appleCompiler = FindAppleClangCompiler(); !appleCompiler.empty()) {
+				compilerBundledDirectories.push_back(fs::path(appleCompiler).parent_path().generic_string());
+			}
+		}
+
 		info.cmake = ResolveTool("cmake", cmakeNames, options.cmakePath, bundledDirectories, pathDirectories, extraDirectories, options.probeVersions);
 		info.ninja = ResolveTool("ninja", ninjaNames, options.ninjaPath, bundledDirectories, pathDirectories, extraDirectories, options.probeVersions);
-		info.compiler = ResolveTool("clang++", compilerNames, options.compilerPath, bundledDirectories, pathDirectories, extraDirectories, options.probeVersions);
+		info.compiler = ResolveTool("clang++", compilerNames, options.compilerPath, compilerBundledDirectories, pathDirectories, extraDirectories, options.probeVersions);
 		return info;
 	}
 
@@ -303,8 +351,12 @@ namespace Shalltear::CppToolchain {
 			out += "  ninja    install Ninja and put it on PATH (https://ninja-build.org/)\n";
 		}
 		if (info.compiler.status != ToolStatus::Found) {
-			out += std::format("  clang++  install LLVM/Clang {} and put its bin/ on PATH (https://releases.llvm.org/)\n",
-							   info.sdkCompilerVersion.empty() ? str("(matching this SDK)") : info.sdkCompilerVersion);
+			if (info.sdkCompilerId == "AppleClang") {
+				out += "  clang++  install Xcode or Command Line Tools (`xcode-select --install`)\n";
+			} else {
+				out += std::format("  clang++  install LLVM/Clang {} and put its bin/ on PATH (https://releases.llvm.org/)\n",
+								   info.sdkCompilerVersion.empty() ? str("(matching this SDK)") : info.sdkCompilerVersion);
+			}
 		}
 		out += "Or set explicit paths in Edit > Settings > Editor > Scripting.\n";
 		return out;

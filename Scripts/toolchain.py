@@ -4,15 +4,17 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PREBUILT_DIR = ROOT_DIR / "External" / "Prebuilt"
 
 HOST_IS_WINDOWS = os.name == "nt"
+HOST_IS_MACOS = sys.platform == "darwin"
 EXE = ".exe" if HOST_IS_WINDOWS else ""
 
-# Linux target set by CMake/Toolchains/Linux-x64.cmake
+# Linux target set by CMake/Toolchains/Linux-x64.cmake; macOS uses Apple Clang via Xcode
 CXX_COMPILER = "x86_64-w64-mingw32-clang++" if HOST_IS_WINDOWS else "clang++"
 C_COMPILER = "x86_64-w64-mingw32-clang" if HOST_IS_WINDOWS else "clang"
 
@@ -20,6 +22,7 @@ _BIN_DIRECTORIES = (
 	PREBUILT_DIR / "llvm-mingw" / "bin",
 	PREBUILT_DIR / "cmake" / "bin",
 	PREBUILT_DIR / "ninja",
+	PREBUILT_DIR / "libclang" / "bin",
 )
 
 FETCH_HINT = "python Scripts/fetch_prebuilt.py --toolchain"

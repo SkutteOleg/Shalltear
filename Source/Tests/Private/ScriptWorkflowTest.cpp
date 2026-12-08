@@ -22,6 +22,7 @@
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "BuildProfileInternal.h"
+#include "Platform/EditorPlatform.h"
 
 #include <algorithm>
 #include <array>
@@ -1368,6 +1369,71 @@ TEST_F(ScriptWorkflowFixture, ToolchainFileSDKUsesPlainDriver) {
 	EXPECT_EQ(CppToolchain::GetCompilerDriverName(CppToolchain::ToolchainInfo{}), "x86_64-w64-mingw32-clang++");
 }
 
+TEST_F(ScriptWorkflowFixture, ToolchainPrefersAppleClangOverPathForAppleSDK) {
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+		GTEST_SKIP() << "AppleClang discovery applies to macOS hosts";
+	}
+	const std::filesystem::path shadowed = _root / "homebrew-bin";
+	WriteStub(shadowed / "clang++");
+	WriteStub(shadowed / "cmake");
+	WriteStub(shadowed / "ninja");
+
+	WriteSource("project://ShalltearConfig.cmake",
+				"set(SHALLTEAR_COMPILER_ID \"AppleClang\")\n"
+				"set(SHALLTEAR_COMPILER_PATH \"\")\n"
+				"set(SHALLTEAR_TOOLCHAIN_FILE \"${SHALLTEAR_PACKAGE_ROOT}/Lib/cmake/Shalltear/Toolchains/MacOS-arm64.cmake\")\n");
+
+	CppToolchain::DiscoveryOptions options;
+	options.sdkRoot = Root();
+	options.extraSearchDirectories.push_back(shadowed.generic_string());
+	options.probeVersions = false;
+
+	CppToolchain::ToolchainInfo info;
+	{
+		ScopedPath scoped(shadowed.generic_string());
+		info = CppToolchain::Discover(options);
+	}
+
+	EXPECT_EQ(info.compiler.status, CppToolchain::ToolStatus::Found);
+	EXPECT_NE(info.compiler.path, (shadowed / "clang++").generic_string());
+	EXPECT_TRUE(std::filesystem::path(info.compiler.path).is_absolute());
+	EXPECT_EQ(info.cmake.path, (shadowed / "cmake").generic_string());
+	EXPECT_EQ(info.ninja.path, (shadowed / "ninja").generic_string());
+
+	// explicit Settings override still wins over AppleClang discovery
+	options.compilerPath = (shadowed / "clang++").generic_string();
+	{
+		ScopedPath scoped(shadowed.generic_string());
+		info = CppToolchain::Discover(options);
+	}
+	EXPECT_EQ(info.compiler.path, (shadowed / "clang++").generic_string());
+}
+
+TEST_F(ScriptWorkflowFixture, FindSystemToolResolvesSystemDirectoryOverPath) {
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+		GTEST_SKIP() << "checks macOS system tools under /usr/bin";
+	}
+	const std::filesystem::path shadowed = _root / "shadow-bin";
+	WriteStub(shadowed / "xcrun");
+	WriteStub(shadowed / "codesign");
+	WriteStub(shadowed / "security");
+	WriteStub(shadowed / "open");
+
+	{
+		ScopedPath scoped(shadowed.generic_string());
+		EXPECT_EQ(EditorPlatform::FindSystemTool("xcrun"), "/usr/bin/xcrun");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("codesign"), "/usr/bin/codesign");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("security"), "/usr/bin/security");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("open"), "/usr/bin/open");
+	}
+	{
+		ScopedPath scoped("");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("xcrun"), "/usr/bin/xcrun");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("codesign"), "/usr/bin/codesign");
+		EXPECT_EQ(EditorPlatform::FindSystemTool("security"), "/usr/bin/security");
+	}
+}
+
 TEST_F(ScriptWorkflowFixture, StaticSDKProbeMatchesTargetTriple) {
 	WriteSource("project://Static/ShalltearConfig.cmake",
 				"set(SHALLTEAR_COMPILER_TARGET \"probe-unknown-none\")\nset(SHALLTEAR_LINK_MODE \"STATIC\")\n");
@@ -1639,6 +1705,7 @@ namespace {
 		{"Shalltear/Core/Module/ModuleEvents.h", "image unload events"},
 		{"Shalltear/Core/Module/ModuleSystem.h", "loader"},
 		{"Shalltear/Core/Module/TypeReplacement.h", "package type swap"},
+		{"Shalltear/Core/ParseFloat.h", "locale-independent float parse"},
 		{"Shalltear/Core/Profiler.h", "zone instrument"},
 		{"Shalltear/Core/ProjectLayout.h", "project root layout"},
 		{"Shalltear/Core/Serialization/HandleResolver.h", "serializer"},

@@ -28,12 +28,16 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 PREBUILT_DIR = ROOT_DIR / "External" / "Prebuilt"
 
 HOST_IS_WINDOWS = os.name == "nt"
+HOST_IS_MACOS = sys.platform == "darwin"
 
 DXC_VERSION = "v1.9.2602.24"
 DXC_URL = f"https://github.com/microsoft/DirectXShaderCompiler/releases/download/{DXC_VERSION}/dxc_2026_05_27.zip"
 DXC_SHA256 = "cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4"
 DXC_LINUX_URL = f"https://github.com/microsoft/DirectXShaderCompiler/releases/download/{DXC_VERSION}/linux_dxc_2026_05_26.x86_64.tar.gz"
 DXC_LINUX_SHA256 = "928b3e9986d11dc4279050e02340950c29bcbd1e5efb9d3ded9669dade37639d"
+DXC_MACOS_SDK_VERSION = "1.4.363.1"
+DXC_MACOS_URL = f"https://sdk.lunarg.com/sdk/download/{DXC_MACOS_SDK_VERSION}/mac/vulkansdk-macos-{DXC_MACOS_SDK_VERSION}.zip"
+DXC_MACOS_SHA256 = "a65c707cf0a32bf8c2ca6b9af1985b7af61dbadfc19b352dae51a323f3a547a6"
 
 LAVAPIPE_VERSION = "26.1.3"
 LAVAPIPE_URL = f"https://github.com/pal1000/mesa-dist-win/releases/download/{LAVAPIPE_VERSION}/mesa3d-{LAVAPIPE_VERSION}-release-msvc.7z"
@@ -58,6 +62,11 @@ LIBCLANG_WIN_URL = (
 )
 LIBCLANG_WIN_SHA256 = "c54ac8146b420fe72e11e6fdd56498d6818011ad23267196b6ab37b5ac9264c3"
 LIBCLANG_WIN_DLL_SHA256 = "952b2672e67f4153e3c54a33621c8733557ff83957191e17fb0905ed752d2c21"
+LIBCLANG_MACOS_ARCHIVE = f"LLVM-{LIBCLANG_VERSION}-macOS-ARM64"
+LIBCLANG_MACOS_URL = (
+    f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LIBCLANG_VERSION}/{LIBCLANG_MACOS_ARCHIVE}.tar.xz"
+)
+LIBCLANG_MACOS_SHA256 = "64220f1c99132ef7e580447781b84f96fbba6862a43a8f6522b423052cd67502"
 LLVM_LICENSE_URL = f"https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-{LIBCLANG_VERSION}/llvm/LICENSE.TXT"
 LLVM_LICENSE_SHA256 = "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
 LIBCLANG_PY_FILES = (
@@ -72,12 +81,17 @@ CMAKE_SHA256 = "cf35a516c4f5f4646b301e51c8e24b168cc012c3b1453b8f675303b54eb0ef45
 CMAKE_LINUX_ARCHIVE = f"cmake-{CMAKE_VERSION}-linux-x86_64"
 CMAKE_LINUX_URL = f"https://github.com/Kitware/CMake/releases/download/v{CMAKE_VERSION}/{CMAKE_LINUX_ARCHIVE}.tar.gz"
 CMAKE_LINUX_SHA256 = "bbcebd4c433eab3af03a8c80bb5d84e8dfc3ff8a4ab9d01547b21240c23f7c2c"
+CMAKE_MACOS_ARCHIVE = f"cmake-{CMAKE_VERSION}-macos-universal"
+CMAKE_MACOS_URL = f"https://github.com/Kitware/CMake/releases/download/v{CMAKE_VERSION}/{CMAKE_MACOS_ARCHIVE}.tar.gz"
+CMAKE_MACOS_SHA256 = "b8b040a06343b2b6bc090b03a9c2bb4e98037518846989fb7c40ebbf30655c5d"
 
 NINJA_VERSION = "1.13.2"
 NINJA_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-win.zip"
 NINJA_SHA256 = "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
 NINJA_LINUX_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-linux.zip"
 NINJA_LINUX_SHA256 = "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6"
+NINJA_MACOS_URL = f"https://github.com/ninja-build/ninja/releases/download/v{NINJA_VERSION}/ninja-mac.zip"
+NINJA_MACOS_SHA256 = "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b"
 NINJA_COPYING_URL = f"https://raw.githubusercontent.com/ninja-build/ninja/v{NINJA_VERSION}/COPYING"
 NINJA_COPYING_SHA256 = "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
 
@@ -91,7 +105,8 @@ VULKANRT_SHA256 = "f8ba79303face4b72a2f302f1a46e8c918995b54fbf24c0c9fc6c3d3ef525
 
 DOTNET_PIN_PATH = ROOT_DIR / "Source" / "CSharp" / "DotNetPin.json"
 
-HOST = "windows" if HOST_IS_WINDOWS else "linux"
+HOST = "windows" if HOST_IS_WINDOWS else ("macos" if HOST_IS_MACOS else "linux")
+DOTNET_HOST_RID = "win-x64" if HOST_IS_WINDOWS else ("osx-arm64" if HOST_IS_MACOS else "linux-x64")
 
 ANDROID_VERSIONS_PATH = ROOT_DIR / "CMake" / "Toolchains" / "AndroidVersions.json"
 ANDROID_LICENSE_URL = "https://developer.android.com/studio/terms"
@@ -188,7 +203,65 @@ def fetch_dxc_linux() -> None:
     print(f"dxc -> {target}")
 
 
+def fetch_dxc_macos() -> None:
+    target = PREBUILT_DIR / "dxc"
+    if is_current(target, DXC_MACOS_SDK_VERSION) and (target / "lib" / "libdxcompiler.dylib").is_file():
+        print(f"dxc (Vulkan SDK {DXC_MACOS_SDK_VERSION}) already fetched. Skipping")
+        return
+    print(f"fetching dxc from LunarG macOS Vulkan SDK {DXC_MACOS_SDK_VERSION} (~398 MB)")
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+        archive = tmp / f"vulkansdk-macos-{DXC_MACOS_SDK_VERSION}.zip"
+        download_verified(DXC_MACOS_URL, DXC_MACOS_SHA256, archive)
+        installer_dir = tmp / "installer"
+        installer_dir.mkdir(parents=True)
+        # macOS zip preserves .app bundle permissions/symlinks via ditto
+        subprocess.run(["ditto", "-x", "-k", str(archive), str(installer_dir)], check=True)
+        apps = sorted(installer_dir.glob("*.app"))
+        if not apps:
+            raise RuntimeError("Vulkan SDK installer .app not found in archive. Layout changed?")
+        installer_bin = apps[0] / "Contents" / "MacOS" / apps[0].stem
+        if not installer_bin.is_file():
+            raise RuntimeError(f"installer binary {installer_bin} missing. Layout changed?")
+        sdk_root = tmp / "sdk"
+        result = subprocess.run(
+            [
+                str(installer_bin),
+                "--root", str(sdk_root),
+                "--accept-licenses",
+                "--default-answer",
+                "--confirm-command",
+                "install",
+                "com.lunarg.vulkan.core",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"LunarG macOS Vulkan SDK installer failed (exit {result.returncode}):\n{result.stdout}{result.stderr}"
+            )
+        dylib = sdk_root / "macOS" / "lib" / "libdxcompiler.dylib"
+        if not dylib.is_file():
+            raise RuntimeError("macOS/lib/libdxcompiler.dylib not found after Vulkan SDK extraction. Layout changed?")
+        if target.exists():
+            shutil.rmtree(target)
+        (target / "lib").mkdir(parents=True)
+        shutil.copy2(dylib.resolve(), target / "lib" / "libdxcompiler.dylib")
+        for lic in sorted((sdk_root / "macOS" / "share" / "vulkan").rglob("*LICENSE*")) if (sdk_root / "macOS" / "share" / "vulkan").is_dir() else []:
+            if lic.is_file():
+                shutil.copyfile(lic, target / lic.name)
+        for lic in sorted(sdk_root.glob("LICENSE*")):
+            if lic.is_file():
+                shutil.copyfile(lic, target / lic.name)
+    write_marker(target, DXC_MACOS_SDK_VERSION)
+    print(f"dxc -> {target}")
+
+
 def fetch_dxc() -> None:
+    if HOST_IS_MACOS:
+        fetch_dxc_macos()
+        return
     if not HOST_IS_WINDOWS:
         fetch_dxc_linux()
         return
@@ -322,6 +395,48 @@ def fetch_cmake_linux() -> None:
         raise RuntimeError("bin/cmake not found in the CMake archive. Layout changed?")
     write_marker(target, CMAKE_VERSION)
     print(f"cmake -> {target}")
+
+
+def fetch_cmake_macos() -> None:
+    target = PREBUILT_DIR / "cmake"
+    if is_current(target, CMAKE_VERSION) and (target / "bin" / "cmake").is_file():
+        print(f"cmake {CMAKE_VERSION} already fetched. Skipping")
+        return
+    print(f"fetching cmake {CMAKE_VERSION} (84 MB)")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / (CMAKE_MACOS_ARCHIVE + ".tar.gz")
+        download_verified(CMAKE_MACOS_URL, CMAKE_MACOS_SHA256, archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        extract_tar(archive, target, CMAKE_MACOS_ARCHIVE + "/CMake.app/Contents/",
+                    lambda name: name in ("bin/cmake", "bin/ctest") or _cmake_wanted(name))
+    if not (target / "bin" / "cmake").exists():
+        raise RuntimeError("bin/cmake not found in the macOS CMake archive. Layout changed?")
+    write_marker(target, CMAKE_VERSION)
+    print(f"cmake -> {target}")
+
+
+def fetch_ninja_macos() -> None:
+    target = PREBUILT_DIR / "ninja"
+    if is_current(target, NINJA_VERSION) and (target / "ninja").is_file():
+        print(f"ninja {NINJA_VERSION} already fetched. Skipping")
+        return
+    print(f"fetching ninja {NINJA_VERSION}")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "ninja-mac.zip"
+        download_verified(NINJA_MACOS_URL, NINJA_MACOS_SHA256, archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        with zipfile.ZipFile(archive) as zf:
+            (target / "ninja").write_bytes(zf.read("ninja"))
+        os.chmod(target / "ninja", 0o755)
+        copying = Path(tmp) / "COPYING"
+        download_verified(NINJA_COPYING_URL, NINJA_COPYING_SHA256, copying)
+        shutil.copyfile(copying, target / "COPYING")
+    write_marker(target, NINJA_VERSION)
+    print(f"ninja -> {target}")
 
 
 def fetch_ninja_linux() -> None:
@@ -482,7 +597,7 @@ def stop_build_servers(dotnet_dir: Path) -> None:
 def fetch_dotnet() -> None:
     pin = json.loads(DOTNET_PIN_PATH.read_text(encoding="utf-8"))
     version = pin["sdkVersion"]
-    host = pin["sdk"]["win-x64" if HOST_IS_WINDOWS else "linux-x64"]
+    host = pin["sdk"][DOTNET_HOST_RID]
     lld = PREBUILT_DIR / "llvm-mingw" / "bin" / "ld.lld.exe"
     if HOST_IS_WINDOWS and not lld.exists():
         raise RuntimeError(f"{lld} is absent. Run python Scripts/fetch_prebuilt.py --toolchain")
@@ -526,7 +641,7 @@ def fetch_dotnet_wasm_packs() -> None:
     llvm_version = pin.get("wasmLlvmVersion", "")
     llvm_feed = pin.get("wasmLlvmFeed", "").rstrip("/")
     packs = pin.get("packs") or {}
-    host_rid = "win-x64" if HOST_IS_WINDOWS else "linux-x64"
+    host_rid = DOTNET_HOST_RID
     # only unsigned NativeAOT-LLVM packs; signed nuget.org packages (e.g. ILLink.Tasks) must be restored by dotnet so .nupkg.metadata contentHash matches lockfiles
     wanted = [
         (f"microsoft.dotnet.ilcompiler.llvm/{llvm_version}", llvm_feed),
@@ -1118,7 +1233,115 @@ def fetch_libclang_linux() -> Path:
     return so_link
 
 
+def fetch_libclang_macos() -> Path:
+    target = PREBUILT_DIR / "libclang"
+    dylib_path = target / "lib" / "libclang.dylib"
+    clang_format_path = target / "bin" / "clang-format"
+    license_path = target / "LICENSE.TXT"
+    py_cindex = target / "python" / "clang" / "cindex.py"
+    if (
+        is_current(target, LIBCLANG_VERSION)
+        and dylib_path.exists()
+        and clang_format_path.is_file()
+        and license_path.is_file()
+        and py_cindex.is_file()
+    ):
+        loaded = ctypes.CDLL(str(dylib_path))
+        if not hasattr(loaded, "clang_createIndex"):
+            raise RuntimeError(f"{dylib_path} does not export clang_createIndex")
+        print(f"libclang {LIBCLANG_VERSION} already fetched. Skipping")
+        return dylib_path
+    print(f"fetching libclang + clang-format {LIBCLANG_VERSION} (macOS arm64)")
+    prefix = f"{LIBCLANG_MACOS_ARCHIVE}/"
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+        if not dylib_path.exists() or not clang_format_path.is_file():
+            archive = tmp / f"{LIBCLANG_MACOS_ARCHIVE}.tar.xz"
+            download_verified(LIBCLANG_MACOS_URL, LIBCLANG_MACOS_SHA256, archive)
+            if target.exists():
+                shutil.rmtree(target)
+            (target / "lib").mkdir(parents=True)
+            (target / "bin").mkdir(parents=True)
+            with tarfile.open(archive, mode="r|xz") as tar:
+                for member in tar:
+                    name = member.name[2:] if member.name.startswith("./") else member.name
+                    if not name.startswith(prefix):
+                        continue
+                    rel = name[len(prefix):]
+                    is_license = rel == "LICENSE.TXT"
+                    is_clang_format = rel == "bin/clang-format"
+                    is_candidate_lib = rel.startswith("lib/") and "/" not in rel[4:] and (
+                        rel[4:].startswith(("libclang", "libLLVM", "libRemarks", "libc++", "libunwind"))
+                        and rel.endswith(".dylib")
+                    )
+                    if not (is_license or is_clang_format or is_candidate_lib):
+                        continue
+                    out = target / rel
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    if member.issym():
+                        if out.is_symlink() or out.exists():
+                            out.unlink()
+                        os.symlink(member.linkname, out)
+                    elif member.isfile():
+                        out.write_bytes(tar.extractfile(member).read())
+                        os.chmod(out, member.mode & 0o777)
+        if not license_path.is_file():
+            lic_tmp = tmp / "LICENSE.TXT"
+            download_verified(LLVM_LICENSE_URL, LLVM_LICENSE_SHA256, lic_tmp)
+            shutil.copyfile(lic_tmp, license_path)
+        _ensure_libclang_python_bindings(target, tmp)
+
+    if not dylib_path.exists():
+        raise RuntimeError(f"lib/libclang.dylib not found in {LIBCLANG_MACOS_ARCHIVE}.tar.xz")
+    if not clang_format_path.is_file():
+        raise RuntimeError(f"bin/clang-format not found in {LIBCLANG_MACOS_ARCHIVE}.tar.xz")
+
+    # prune unused dylibs by walking otool -L dependencies from libclang.dylib and clang-format
+    lib_dir = target / "lib"
+    keep = set()
+    queue = [entry.name for entry in lib_dir.iterdir() if entry.name.startswith("libclang")]
+
+    def otool_rpath_deps(binary: Path) -> list[str]:
+        proc = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True, check=True)
+        deps = []
+        for line in proc.stdout.splitlines()[1:]:
+            dep = line.strip().split(" ", 1)[0]
+            if dep.startswith(("@rpath/", "@loader_path/")):
+                deps.append(os.path.basename(dep))
+        return deps
+
+    for dep in otool_rpath_deps(clang_format_path):
+        if (lib_dir / dep).exists() or (lib_dir / dep).is_symlink():
+            queue.append(dep)
+    while queue:
+        name = queue.pop()
+        if name in keep:
+            continue
+        entry = lib_dir / name
+        if not entry.exists() and not entry.is_symlink():
+            continue
+        keep.add(name)
+        if entry.is_symlink():
+            queue.append(os.path.basename(os.readlink(entry)))
+        if entry.exists():
+            for dep in otool_rpath_deps(entry):
+                if (lib_dir / dep).exists() or (lib_dir / dep).is_symlink():
+                    queue.append(dep)
+    for entry in list(lib_dir.iterdir()):
+        if entry.name not in keep:
+            entry.unlink()
+
+    loaded = ctypes.CDLL(str(dylib_path))
+    if not hasattr(loaded, "clang_createIndex"):
+        raise RuntimeError(f"{dylib_path} does not export clang_createIndex")
+    write_marker(target, LIBCLANG_VERSION)
+    print(f"libclang -> {target}")
+    return dylib_path
+
+
 def fetch_libclang() -> Path:
+    if HOST_IS_MACOS:
+        return fetch_libclang_macos()
     if not HOST_IS_WINDOWS:
         return fetch_libclang_linux()
     target = PREBUILT_DIR / "libclang"
@@ -1237,11 +1460,14 @@ def main() -> int:
             fetch_toolchain()
             fetch_cmake()
             fetch_ninja()
+        elif HOST_IS_MACOS:
+            fetch_cmake_macos()
+            fetch_ninja_macos()
         else:
             fetch_toolchain_linux()
             fetch_cmake_linux()
             fetch_ninja_linux()
-    if args.linux or (args.toolchain and not HOST_IS_WINDOWS):
+    if args.linux or (args.toolchain and not HOST_IS_WINDOWS and not HOST_IS_MACOS):
         fetch_linux_pack()
     if args.dotnet or args.dotnet_packs:
         fetch_dotnet()

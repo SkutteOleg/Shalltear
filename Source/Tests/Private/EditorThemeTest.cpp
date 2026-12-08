@@ -3,6 +3,7 @@
 #include "Checkout.h"
 #include "UITestUtil.h"
 
+#include "Shalltear/Core/ParseFloat.h"
 #include "Shalltear/Core/UI.h"
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/SceneAnnotations.h"
@@ -572,7 +573,7 @@ TEST(EditorThemeTest, EveryDefaultValueParses) {
 		EditorTheme::MetricToken token = static_cast<EditorTheme::MetricToken>(i);
 		const str& text = authored.metrics[i];
 		f32 parsed = 0.0f;
-		std::from_chars_result result = std::from_chars(text.data(), text.data() + text.size(), parsed);
+		std::from_chars_result result = ParseFloat(text.data(), text.data() + text.size(), parsed);
 		EXPECT_EQ(result.ec, std::errc()) << EditorTheme::GetVarName(token) << " ('" << text;
 		EXPECT_EQ(result.ptr, text.data() + text.size()) << EditorTheme::GetVarName(token) << " ('" << text;
 		EXPECT_FLOAT_EQ(EditorTheme::GetMetric(token), parsed) << EditorTheme::GetVarName(token);

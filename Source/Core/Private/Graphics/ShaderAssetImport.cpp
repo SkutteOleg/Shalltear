@@ -12,6 +12,7 @@
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/ParseFloat.h"
 #include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Core/StringUtil.h"
 
@@ -42,7 +43,7 @@ namespace Shalltear {
 			const char* begin = text.data();
 			const char* end = begin + text.size();
 			f32 parsed = 0.0f;
-			auto result = std::from_chars(begin, end, parsed);
+			auto result = Shalltear::ParseFloat(begin, end, parsed);
 			if (result.ec != std::errc{} || result.ptr != end) {
 				return false;
 			}

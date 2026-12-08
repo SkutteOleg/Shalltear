@@ -1,4 +1,4 @@
-file(GLOB_RECURSE PLAYER_SOURCES "Private/*.cpp" "Private/*.h")
+file(GLOB_RECURSE PLAYER_SOURCES "Private/*.cpp" "Private/*.mm" "Private/*.h")
 shalltear_select_platform_sources(PLAYER_SOURCES)
 
 add_library(ShalltearPlayerEntry STATIC ${PLAYER_SOURCES})

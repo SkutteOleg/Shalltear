@@ -18,7 +18,7 @@ import update_dotnet_pin
 
 VERSION = "9.9.100"
 DOTNET = "dotnet.exe" if fetch_prebuilt.HOST_IS_WINDOWS else "dotnet"
-RID = "win-x64" if fetch_prebuilt.HOST_IS_WINDOWS else "linux-x64"
+RID = fetch_prebuilt.DOTNET_HOST_RID
 
 
 class DotNetFetchTest(unittest.TestCase):
@@ -799,7 +799,7 @@ class DotNetWasmPacksFetchTest(unittest.TestCase):
 		self.addCleanup(shutil.rmtree, root, True)
 		pin_path = root / "DotNetPin.json"
 		llvm_ver = "10.0.0-rc.1.26357.1"
-		host_rid = "win-x64" if fetch_prebuilt.HOST_IS_WINDOWS else "linux-x64"
+		host_rid = fetch_prebuilt.DOTNET_HOST_RID
 
 		buf = io.BytesIO()
 		with zipfile.ZipFile(buf, "w") as zf:

@@ -20,3 +20,6 @@
 	path = External/Submodules/box3d
 	url = https://github.com/mewiof/box3d.git
 	branch = shalltear
+[submodule "External/Submodules/mbedtls"]
+	path = External/Submodules/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls.git

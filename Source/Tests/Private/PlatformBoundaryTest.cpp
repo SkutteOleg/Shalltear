@@ -101,7 +101,7 @@ namespace {
 
 	bool IsSource(const std::filesystem::path& path) {
 		const std::string extension = path.extension().string();
-		return extension == ".cpp" || extension == ".h" || extension == ".c" || extension == ".inl";
+		return extension == ".cpp" || extension == ".mm" || extension == ".h" || extension == ".c" || extension == ".inl";
 	}
 
 	std::string ReadAll(const std::filesystem::path& path) {

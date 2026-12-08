@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include <fcntl.h>
@@ -64,6 +66,19 @@ namespace Shalltear::EditorPlatform {
 			return false;
 		}
 
+		bool CreatePipe(int ends[2], bool nonBlocking) {
+			if (::pipe(ends) != 0) {
+				return false;
+			}
+			for (int i = 0; i < 2; ++i) {
+				::fcntl(ends[i], F_SETFD, FD_CLOEXEC);
+				if (nonBlocking) {
+					::fcntl(ends[i], F_SETFL, ::fcntl(ends[i], F_GETFL, 0) | O_NONBLOCK);
+				}
+			}
+			return true;
+		}
+
 		int ExitCodeOf(int status) {
 			if (WIFEXITED(status)) {
 				return WEXITSTATUS(status);
@@ -113,7 +128,7 @@ namespace Shalltear::EditorPlatform {
 
 		int pipeEnds[2] = {-1, -1};
 		int wake[2] = {-1, -1};
-		if (options.captureOutput && (::pipe2(pipeEnds, O_CLOEXEC) != 0 || ::pipe2(wake, O_CLOEXEC | O_NONBLOCK) != 0)) {
+		if (options.captureOutput && (!CreatePipe(pipeEnds, false) || !CreatePipe(wake, true))) {
 			outError = std::string("couldn't create the output pipe (") + std::strerror(errno) + ")";
 			if (pipeEnds[0] >= 0) {
 				::close(pipeEnds[0]);
@@ -140,7 +155,12 @@ namespace Shalltear::EditorPlatform {
 		::posix_spawnattr_init(&attributes);
 		// own group to kill children too, own session to outlive editor
 		::posix_spawnattr_setpgroup(&attributes, 0);
-		::posix_spawnattr_setflags(&attributes, options.captureOutput ? POSIX_SPAWN_SETPGROUP : POSIX_SPAWN_SETSID);
+#ifdef POSIX_SPAWN_SETSID
+		const short spawnFlags = options.captureOutput ? POSIX_SPAWN_SETPGROUP : POSIX_SPAWN_SETSID;
+#else
+		const short spawnFlags = POSIX_SPAWN_SETPGROUP;
+#endif
+		::posix_spawnattr_setflags(&attributes, spawnFlags);
 
 		std::vector<char*> argv;
 		for (const str& argument : arguments) {
@@ -291,6 +311,17 @@ namespace Shalltear::EditorPlatform {
 	}
 
 	str FindSystemTool(std::string_view name) {
+		if (name.empty() || name.find('/') != std::string_view::npos) {
+			return str(name);
+		}
+		std::error_code ec;
+		for (const char* directory : {"/usr/bin", "/bin"}) {
+			const std::filesystem::path candidate = std::filesystem::path(directory) / name;
+			if (std::filesystem::is_regular_file(candidate, ec) && ::access(candidate.c_str(), X_OK) == 0) {
+				return candidate.generic_string();
+			}
+			ec.clear();
+		}
 		return str(name);
 	}
 

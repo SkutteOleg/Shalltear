@@ -1113,3 +1113,43 @@ TEST_F(ScriptCompileIntegrationTest, CMakeMessageArrivesWhole) {
 	EXPECT_NE(error->message.find("stop here, before a compiler is needed"), str::npos) << error->message;
 	EXPECT_EQ(error->line, 4u);
 }
+
+TEST_F(ScriptCompileIntegrationTest, ToolchainGuardAllowsCrossMajorAppleClangVersions) {
+	std::filesystem::path guardPath = std::filesystem::path(SDKRoot()) / "ShalltearToolchainGuard.cmake";
+	if (!std::filesystem::exists(guardPath)) {
+		guardPath = std::filesystem::path(SDKRoot()) / "Lib" / "cmake" / "Shalltear" / "ShalltearToolchainGuard.cmake";
+	}
+	ASSERT_TRUE(std::filesystem::exists(guardPath)) << guardPath.generic_string();
+
+	WriteFile("ToolchainGuardProbe.cmake",
+			  "set(CMAKE_CXX_COMPILER \"${TEST_COMPILER}\")\n"
+			  "set(CMAKE_CXX_COMPILER_ID \"${TEST_COMPILER_ID}\")\n"
+			  "set(CMAKE_CXX_COMPILER_VERSION \"${TEST_COMPILER_VERSION}\")\n"
+			  "set(SHALLTEAR_COMPILER_ID \"${TEST_SDK_COMPILER_ID}\")\n"
+			  "set(SHALLTEAR_COMPILER_VERSION \"${TEST_SDK_COMPILER_VERSION}\")\n"
+			  "include(\"${TEST_GUARD}\")\n"
+			  "shalltear_enforce_toolchain(\"GuardProbe\")\n");
+
+	const str probePath = (std::filesystem::path(Root()) / "ToolchainGuardProbe.cmake").generic_string();
+	auto runGuard = [&](const char* compilerId, const char* compilerVersion, const char* sdkCompilerId,
+						const char* sdkCompilerVersion, i32& outExitCode) {
+		return RunCMake("-DTEST_COMPILER=\"" + CompilerPath() + "\"" + " -DTEST_GUARD=\"" +
+							guardPath.generic_string() + "\"" + " -DTEST_COMPILER_ID=" + compilerId +
+							" -DTEST_COMPILER_VERSION=" + compilerVersion + " -DTEST_SDK_COMPILER_ID=" + sdkCompilerId +
+							" -DTEST_SDK_COMPILER_VERSION=" + sdkCompilerVersion + " -P \"" + probePath + "\"",
+						&outExitCode);
+	};
+
+	i32 exitCode = -1;
+	str output = runGuard("AppleClang", "21.0.0.21000401", "AppleClang", "17.0.0.17000603", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+
+	output = runGuard("Clang", "21.0.0", "AppleClang", "17.0.0.17000603", exitCode);
+	EXPECT_NE(exitCode, 0) << output;
+	EXPECT_NE(output.find("compilers must match"), str::npos) << output;
+	EXPECT_NE(output.find("/usr/bin/clang++"), str::npos) << output;
+
+	output = runGuard("Clang", "21.0.0", "Clang", "20.1.8", exitCode);
+	EXPECT_NE(exitCode, 0) << output;
+	EXPECT_NE(output.find("Major versions must match"), str::npos) << output;
+}

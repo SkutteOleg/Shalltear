@@ -4,17 +4,36 @@ import fnmatch
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 
 import naming
+
+_PREBUILT_PYTHON = os.path.join(
+	os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+	"External", "Prebuilt", "libclang", "python",
+)
+if os.path.isdir(_PREBUILT_PYTHON) and _PREBUILT_PYTHON not in sys.path:
+	sys.path.insert(0, _PREBUILT_PYTHON)
 
 try:
 	from clang import cindex
 except ImportError:
 	sys.exit("clang.cindex not importable. Run pip install libclang or point PYTHONPATH at it")
 
-LIBCLANG = r"C:\Program Files\LLVM\bin\libclang.dll"
+
+def _default_libclang():
+	root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+	if sys.platform == "darwin":
+		candidate = os.path.join(root, "External", "Prebuilt", "libclang", "lib", "libclang.dylib")
+		if os.path.exists(candidate):
+			return candidate
+		return "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib"
+	return r"C:\Program Files\LLVM\bin\libclang.dll"
+
+
+LIBCLANG = _default_libclang()
 
 K = cindex.CursorKind
 
@@ -100,7 +119,7 @@ def compile_args(entry):
 		if a == "-c":
 			i += 1
 			continue
-		if a.endswith((".cpp", ".cc", ".cxx")) and os.path.abspath(a) == src:
+		if a.endswith((".cpp", ".cc", ".cxx", ".mm")) and os.path.abspath(a) == src:
 			i += 1
 			continue
 		if a == "-Xclang" and i + 3 < len(cmd) and cmd[i + 1] in ("-include-pch", "-include") \
@@ -369,13 +388,25 @@ def main():
 
 	source_root = norm(os.path.join(root, "Source"))
 	tus = [e for e in entries
-		   if norm(e["file"]).startswith(source_root) and e["file"].endswith(".cpp")]
+		   if norm(e["file"]).startswith(source_root) and e["file"].endswith((".cpp", ".mm"))]
 	tus.sort(key=lambda e: e["file"])
 	if not tus:
 		sys.exit("no Source/ translation units in %s (%d entries). Wrong --build tree, "
 				 "or one configured before Source/ existed" % (db_path, len(entries)))
 	if args.limit:
 		tus = tus[:args.limit]
+
+	darwin_extra = []
+	if sys.platform == "darwin":
+		try:
+			sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
+			res = subprocess.check_output(["xcrun", "clang++", "-print-resource-dir"], text=True).strip()
+			if res:
+				darwin_extra.extend(["-resource-dir", res])
+			if sdk:
+				darwin_extra.extend(["-isystem", os.path.join(sdk, "usr", "include", "c++", "v1")])
+		except Exception:
+			pass
 
 	sys.stderr.write("  %d TUs to parse (build=%s)\n" % (len(tus), args.build))
 	sys.stderr.flush()
@@ -386,7 +417,7 @@ def main():
 	failed = []
 
 	for i, e in enumerate(tus, 1):
-		cargs = compile_args(e)
+		cargs = darwin_extra + compile_args(e)
 		t_parse = time.time()
 		if args.verbose:
 			sys.stderr.write("  [%d/%d] parsing %s (%d arg(s))\n"

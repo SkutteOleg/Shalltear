@@ -1,6 +1,7 @@
 #include "Shalltear/Core/Config.h"
 
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/ParseFloat.h"
 
 #include <charconv>
 
@@ -168,7 +169,7 @@ namespace Shalltear {
 		f64 parsed = 0.0;
 		const char* begin = value->data();
 		const char* end = begin + value->size();
-		auto result = std::from_chars(begin, end, parsed);
+		auto result = ParseDouble(begin, end, parsed);
 		if (result.ec != std::errc{} || result.ptr != end) {
 			return fallback;
 		}

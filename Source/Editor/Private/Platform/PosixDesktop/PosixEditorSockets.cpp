@@ -16,6 +16,20 @@ namespace Shalltear::EditorPlatform {
 
 	namespace {
 
+#ifdef MSG_NOSIGNAL
+		constexpr int SEND_FLAGS = MSG_NOSIGNAL;
+#else
+		constexpr int SEND_FLAGS = 0;
+#endif
+
+		void ConfigureSocket(int handle) {
+			::fcntl(handle, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+			const int one = 1;
+			::setsockopt(handle, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#endif
+		}
+
 		bool WaitFor(int handle, short events, u32 timeoutMs) {
 			pollfd entry{handle, events, 0};
 			int ready = 0;
@@ -33,6 +47,7 @@ namespace Shalltear::EditorPlatform {
 		if (handle < 0) {
 			return false;
 		}
+		ConfigureSocket(handle);
 		::fcntl(handle, F_SETFL, ::fcntl(handle, F_GETFL, 0) | O_NONBLOCK);
 		sockaddr_in address{};
 		address.sin_family = AF_INET;
@@ -44,7 +59,7 @@ namespace Shalltear::EditorPlatform {
 			socklen_t size = sizeof(failure);
 			connected = ::getsockopt(handle, SOL_SOCKET, SO_ERROR, &failure, &size) == 0 && failure == 0;
 		}
-		if (connected && !request.empty() && ::send(handle, request.data(), request.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(request.size())) {
+		if (connected && !request.empty() && ::send(handle, request.data(), request.size(), SEND_FLAGS) == static_cast<ssize_t>(request.size())) {
 			char buffer[256];
 			while (reply.size() < sizeof(buffer) && WaitFor(handle, POLLIN, timeoutMs)) {
 				const ssize_t got = ::recv(handle, buffer, sizeof(buffer) - reply.size(), 0);
@@ -60,11 +75,12 @@ namespace Shalltear::EditorPlatform {
 
 	bool ListenLocal(u16 port, i64& outListener, u16& outPort, str& outError) {
 		// not inherited by children (listener would outlive Stop)
-		const int handle = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+		const int handle = ::socket(AF_INET, SOCK_STREAM, 0);
 		if (handle < 0) {
 			outError = std::format("no socket ({})", std::strerror(errno));
 			return false;
 		}
+		ConfigureSocket(handle);
 		sockaddr_in address{};
 		address.sin_family = AF_INET;
 		address.sin_port = htons(port);
@@ -85,10 +101,11 @@ namespace Shalltear::EditorPlatform {
 		if (!WaitFor(static_cast<int>(listener), POLLIN, timeoutMs)) {
 			return false;
 		}
-		const int client = ::accept4(static_cast<int>(listener), nullptr, nullptr, SOCK_CLOEXEC);
+		const int client = ::accept(static_cast<int>(listener), nullptr, nullptr);
 		if (client < 0) {
 			return false;
 		}
+		ConfigureSocket(client);
 		timeval timeout{10, 0};
 		::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 		outClient = client;
@@ -111,7 +128,7 @@ namespace Shalltear::EditorPlatform {
 	bool SendLocal(i64 socket, std::string_view bytes) {
 		size_t sent = 0;
 		while (sent < bytes.size()) {
-			const ssize_t done = ::send(static_cast<int>(socket), bytes.data() + sent, std::min<size_t>(bytes.size() - sent, size_t(1) << 20), MSG_NOSIGNAL);
+			const ssize_t done = ::send(static_cast<int>(socket), bytes.data() + sent, std::min<size_t>(bytes.size() - sent, size_t(1) << 20), SEND_FLAGS);
 			if (done <= 0) {
 				if (done < 0 && errno == EINTR) {
 					continue;

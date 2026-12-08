@@ -12,10 +12,8 @@
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 #define SLT_PLATFORM_IOS
-#error "Shalltear: iOS support isn't yet implemented"
 #else
 #define SLT_PLATFORM_MACOS
-#error "Shalltear: macOS support isn't yet implemented"
 #endif
 #else
 #error "Shalltear: unsupported platform"

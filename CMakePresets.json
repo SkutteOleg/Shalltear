@@ -93,6 +93,46 @@
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_BUILD_SHARED": "OFF" }
 		},
 		{
+			"name": "macos-toolchain",
+			"hidden": true,
+			"description": "Apple Clang via Xcode + prebuilt ninja/cmake from Scripts/fetch_prebuilt.py --toolchain",
+			"generator": "Ninja",
+			"toolchainFile": "${sourceDir}/CMake/Toolchains/MacOS-arm64.cmake",
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+			"environment": {
+				"PATH": "${sourceDir}/External/Prebuilt/cmake/bin:${sourceDir}/External/Prebuilt/ninja:$penv{PATH}"
+			},
+			"cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+		},
+		{
+			"name": "macos-debug",
+			"inherits": "macos-toolchain",
+			"displayName": "macOS Debug (shared)",
+			"binaryDir": "${sourceDir}/build-macos",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SHALLTEAR_BUILD_SHARED": "ON" }
+		},
+		{
+			"name": "macos-release",
+			"inherits": "macos-toolchain",
+			"displayName": "macOS Release (shared)",
+			"binaryDir": "${sourceDir}/build-macos-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_BUILD_SHARED": "ON" }
+		},
+		{
+			"name": "macos-static-debug",
+			"inherits": "macos-toolchain",
+			"displayName": "macOS Debug (static)",
+			"binaryDir": "${sourceDir}/build-macos-static",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SHALLTEAR_BUILD_SHARED": "OFF" }
+		},
+		{
+			"name": "macos-static-release",
+			"inherits": "macos-toolchain",
+			"displayName": "macOS Release (static)",
+			"binaryDir": "${sourceDir}/build-macos-static-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_BUILD_SHARED": "OFF" }
+		},
+		{
 			"name": "android-toolchain",
 			"hidden": true,
 			"description": "Same toolchain + the Android tools from Scripts/fetch_prebuilt.py --android. Configures on Windows and Linux",
@@ -167,6 +207,10 @@
 		{ "name": "linux-release", "configurePreset": "linux-release" },
 		{ "name": "linux-static-debug", "configurePreset": "linux-static-debug" },
 		{ "name": "linux-static-release", "configurePreset": "linux-static-release" },
+		{ "name": "macos-debug", "configurePreset": "macos-debug" },
+		{ "name": "macos-release", "configurePreset": "macos-release" },
+		{ "name": "macos-static-debug", "configurePreset": "macos-static-debug" },
+		{ "name": "macos-static-release", "configurePreset": "macos-static-release" },
 		{ "name": "android-arm64-static-debug", "configurePreset": "android-arm64-static-debug" },
 		{ "name": "android-arm64-static-release", "configurePreset": "android-arm64-static-release" },
 		{ "name": "android-x64-static-debug", "configurePreset": "android-x64-static-debug" },
@@ -187,6 +231,10 @@
 			"configurePreset": "linux-static-release",
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
 			"output": { "outputOnFailure": true }
-		}
+		},
+		{ "name": "macos-debug", "configurePreset": "macos-debug", "output": { "outputOnFailure": true } },
+		{ "name": "macos-release", "configurePreset": "macos-release", "output": { "outputOnFailure": true } },
+		{ "name": "macos-static-debug", "configurePreset": "macos-static-debug", "output": { "outputOnFailure": true } },
+		{ "name": "macos-static-release", "configurePreset": "macos-static-release", "output": { "outputOnFailure": true } }
 	]
 }
