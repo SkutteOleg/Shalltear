@@ -27,6 +27,9 @@ if (ENVIRONMENT_IS_WEB) {
 		const KIND_TEXT_SUBMIT = 15;
 		const FLAG_DOWN = 1;
 		const FLAG_REPEAT = 2;
+		const FLAG_BUTTONS = 4;
+		// PointerEvent.buttons bit for each DOM MouseEvent.button (0..4)
+		const MOUSE_BUTTON_BITS = [1, 4, 2, 8, 16];
 		const POINTER_MOUSE = 0;
 		const POINTER_TOUCH = 1;
 		const POINTER_PEN = 2;
@@ -104,6 +107,8 @@ if (ENVIRONMENT_IS_WEB) {
 		let textCount = 0;
 		let composingFrom = -1;
 		const keysDown = new Set();
+		const mouseButtonsDown = new Set();
+		let lockClick = null;
 		let audioContext = null;
 		let audioWanted = false;
 
@@ -171,6 +176,10 @@ if (ENVIRONMENT_IS_WEB) {
 		function setVisible(shown, cause, event) {
 			if (shown !== visible) {
 				visible = shown;
+				if (!shown) {
+					keysDown.clear();
+					mouseButtonsDown.clear();
+				}
 				post({ kind: KIND_VISIBILITY, values: [shown ? 1 : 0, cause], time: now(event) });
 			}
 		}
@@ -286,7 +295,10 @@ if (ENVIRONMENT_IS_WEB) {
 		}
 
 		// refused requests retried inside next key press/click
-		function performPending() {
+		function performPending(event) {
+			if (event?.type === "pointerdown" && event.target === canvas && pointerType(event) === POINTER_MOUSE && pending.has("lock")) {
+				lockClick = event;
+			}
 			for (const waiting of [...pending.values()]) {
 				perform(waiting);
 			}
@@ -480,13 +492,53 @@ if (ENVIRONMENT_IS_WEB) {
 			return [Math.floor(x), Math.floor(y)];
 		}
 
+		function postMouseButton(event, pointerId, button, action) {
+			const [x, y] = position(event);
+			post({
+				kind: KIND_POINTER_BUTTON, values: [x, y, pointerId, POINTER_MOUSE, button, action],
+				axes: [event.pressure ?? 0], time: now(event),
+			});
+		}
+
+		function releaseMouseButtons(event, pointerId, buttonsMask = 0) {
+			for (const button of [...mouseButtonsDown]) {
+				const bit = MOUSE_BUTTON_BITS[button];
+				if (bit && (buttonsMask & bit) !== 0) {
+					continue;
+				}
+				mouseButtonsDown.delete(button);
+				postMouseButton(event, pointerId, button, ACTION_UP);
+			}
+		}
+
+		function syncMouseButtons(event, pointerId, buttonsMask, allowPress) {
+			// chorded pointer events report extra presses/releases via buttons bitmask
+			for (let button = 0; button < MOUSE_BUTTON_BITS.length; ++button) {
+				const down = (buttonsMask & MOUSE_BUTTON_BITS[button]) !== 0;
+				if (down && allowPress && !mouseButtonsDown.has(button)) {
+					mouseButtonsDown.add(button);
+					postMouseButton(event, pointerId, button, ACTION_DOWN);
+				} else if (!down && mouseButtonsDown.has(button)) {
+					mouseButtonsDown.delete(button);
+					postMouseButton(event, pointerId, button, ACTION_UP);
+				}
+			}
+		}
+
 		function onPointerMove(event) {
 			const ratio = window.devicePixelRatio || 1;
+			const type = pointerType(event);
 			const samples = event.getCoalescedEvents?.() ?? [];
 			for (const sample of samples.length > 0 ? samples : [event]) {
+				const buttons = sample.buttons ?? event.buttons ?? 0;
+				if (type === POINTER_MOUSE) {
+					const allowPress = mouseButtonsDown.size > 0 || document.pointerLockElement === canvas;
+					syncMouseButtons(sample, event.pointerId, buttons, allowPress);
+				}
 				const [x, y] = position(sample);
 				post({
-					kind: KIND_POINTER_MOVE, values: [x, y, event.pointerId, pointerType(event), sample.buttons],
+					kind: KIND_POINTER_MOVE, flags: type === POINTER_MOUSE ? FLAG_BUTTONS : 0,
+					values: [x, y, event.pointerId, type, buttons],
 					axes: [sample.pressure, (sample.movementX ?? 0) * ratio, (sample.movementY ?? 0) * ratio], time: now(sample),
 				});
 			}
@@ -494,6 +546,39 @@ if (ENVIRONMENT_IS_WEB) {
 
 		function onPointerButton(event) {
 			const action = event.type === "pointerdown" ? ACTION_DOWN : event.type === "pointerup" ? ACTION_UP : ACTION_CANCEL;
+			const type = pointerType(event);
+			if (type === POINTER_MOUSE) {
+				const reacquireLock = event === lockClick || (lockWanted && Boolean(canvas?.requestPointerLock) && document.pointerLockElement !== canvas);
+				if (event === lockClick) {
+					lockClick = null;
+				}
+				if (action === ACTION_DOWN) {
+					(textField ?? canvas).focus({ preventScroll: true });
+					if (reacquireLock) {
+						return;
+					}
+					if (document.pointerLockElement !== canvas) {
+						try {
+							canvas.setPointerCapture(event.pointerId);
+						} catch {
+							// inactive pointer (a synthetic event's) can't be captured
+						}
+					}
+					mouseButtonsDown.add(event.button);
+					postMouseButton(event, event.pointerId, event.button, ACTION_DOWN);
+					return;
+				}
+				if (action === ACTION_CANCEL) {
+					releaseMouseButtons(event, event.pointerId, 0);
+					return;
+				}
+				if (mouseButtonsDown.has(event.button)) {
+					mouseButtonsDown.delete(event.button);
+					postMouseButton(event, event.pointerId, event.button, ACTION_UP);
+				}
+				releaseMouseButtons(event, event.pointerId, event.buttons ?? 0);
+				return;
+			}
 			if (action === ACTION_DOWN) {
 				(textField ?? canvas).focus({ preventScroll: true });
 				try {
@@ -504,9 +589,24 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 			const [x, y] = position(event);
 			post({
-				kind: KIND_POINTER_BUTTON, values: [x, y, event.pointerId, pointerType(event), event.button, action],
+				kind: KIND_POINTER_BUTTON, values: [x, y, event.pointerId, type, event.button, action],
 				axes: [event.pressure], time: now(event),
 			});
+		}
+
+		function onWindowMouseUp(event) {
+			if (mouseButtonsDown.size === 0) {
+				return;
+			}
+			if (event.type === "pointerup" && pointerType(event) !== POINTER_MOUSE) {
+				return;
+			}
+			const pointerId = event.pointerId ?? 0;
+			if (mouseButtonsDown.has(event.button)) {
+				mouseButtonsDown.delete(event.button);
+				postMouseButton(event, pointerId, event.button, ACTION_UP);
+			}
+			releaseMouseButtons(event, pointerId, event.buttons ?? 0);
 		}
 
 		function onWheel(event) {
@@ -561,6 +661,11 @@ if (ENVIRONMENT_IS_WEB) {
 			canvas.addEventListener("pointerdown", onPointerButton);
 			canvas.addEventListener("pointerup", onPointerButton);
 			canvas.addEventListener("pointercancel", onPointerButton);
+			canvas.addEventListener("lostpointercapture", (event) => {
+				if (pointerType(event) === POINTER_MOUSE && mouseButtonsDown.size > 0) {
+					releaseMouseButtons(event, event.pointerId, event.buttons ?? 0);
+				}
+			});
 			canvas.addEventListener("pointermove", onPointerMove);
 			canvas.addEventListener("pointerleave", (event) => {
 				if (pointerType(event) === POINTER_MOUSE) {
@@ -801,6 +906,10 @@ if (ENVIRONMENT_IS_WEB) {
 			});
 			document.addEventListener("pointerlockchange", (event) => {
 				const locked = canvas !== null && document.pointerLockElement === canvas;
+				if (!locked && lockWanted) {
+					keysDown.clear();
+					mouseButtonsDown.clear();
+				}
 				post({ kind: KIND_POINTER_LOCK, values: [locked ? 1 : 0], time: now(event) });
 				// lock released by browser asked again at next key press/click
 				if (!locked && lockWanted) {
@@ -810,6 +919,8 @@ if (ENVIRONMENT_IS_WEB) {
 			document.addEventListener("pointerlockerror", () => lockWanted && refuse({ kind: LOCK_POINTER, text: "" }));
 			window.addEventListener("keydown", performPending, true);
 			window.addEventListener("pointerdown", performPending, true);
+			window.addEventListener("pointerup", onWindowMouseUp);
+			window.addEventListener("mouseup", onWindowMouseUp);
 			window.addEventListener("pointerup", resumeAudio, true);
 			window.addEventListener("touchend", resumeAudio, true);
 			window.addEventListener("keydown", onKey, true);
@@ -830,6 +941,7 @@ if (ENVIRONMENT_IS_WEB) {
 			window.addEventListener("focus", (event) => setFocus(true, event));
 			window.addEventListener("blur", (event) => {
 				keysDown.clear();
+				mouseButtonsDown.clear();
 				setFocus(false, event);
 			});
 			setVisible(document.visibilityState === "visible", CAUSE_VISIBILITY_CHANGE);

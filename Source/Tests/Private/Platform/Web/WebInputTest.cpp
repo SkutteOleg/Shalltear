@@ -17,9 +17,15 @@ using namespace Shalltear;
 extern "C" {
 void ShalltearTestsDispatchKey(const char* type, const char* key, const char* code, i32 shift);
 void ShalltearTestsDispatchPointer(const char* type, const char* pointerType, i32 id, i32 x, i32 y, f32 pressure);
+void ShalltearTestsDispatchMousePointer(const char* type, i32 button, i32 buttons, i32 x, i32 y);
+void ShalltearTestsDispatchWindowMouseUp(i32 button, i32 buttons);
 void ShalltearTestsDispatchWheel(i32 mode, f64 deltaY);
+void ShalltearTestsPostRecord(u32 kind, i32 first, i32 second);
+void ShalltearTestsPostFull(u32 kind, u32 flags, const i32* values, const f32* axes);
 void ShalltearTestsInstallStandIns(i32 refusals, i32 missing);
 void ShalltearTestsRemoveStandIns();
+void ShalltearTestsReleaseLock();
+i32 ShalltearTestsStandInCalls(char* buffer, i32 size);
 void ShalltearTestsFakePad(i32 standard);
 void ShalltearTestsChurnPads(i32 milliseconds);
 void ShalltearTestsRepostFocus();
@@ -43,6 +49,7 @@ namespace {
 
 		void TearDown() override {
 			ShalltearTestsRemoveStandIns();
+			ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::Visibility), 1, 0);
 			ShalltearTestsRepostFocus();
 			WindowSystem::PumpEvents();
 			if (_window.IsValid()) {
@@ -227,4 +234,144 @@ TEST_F(WebInputTest, NonStandardPadIgnoredWithOneLine) {
 	WindowSystem::PumpEvents();
 	EXPECT_FALSE(Input::GetGamepad(0).connected);
 	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::GamepadDisconnected; }), nullptr);
+}
+
+TEST_F(WebInputTest, ChordedMouseButtonsPressAndReleaseIndependently) {
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Right));
+
+	// chorded second button reports as pointermove with updated buttons bitmask
+	ShalltearTestsDispatchMousePointer("pointermove", 2, 3, 12, 10);
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_TRUE(Input::IsMouseButtonDown(MouseButton::Right));
+
+	// releasing first button while second stays held reports as pointermove
+	ShalltearTestsDispatchMousePointer("pointermove", 0, 2, 14, 10);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_TRUE(Input::IsMouseButtonDown(MouseButton::Right));
+	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::MouseUp && event.button == MouseButton::Left; }), nullptr);
+
+	ShalltearTestsDispatchMousePointer("pointerup", 2, 0, 14, 10);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Right));
+}
+
+TEST_F(WebInputTest, MouseMoveReconcilesReleasedButton) {
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	// synthetic PostMouseMove without Buttons flag preserves drag state
+	TestPlatform::PostMouseMove(_window, {12, 10});
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	// real pointermove with buttons == 0 reconciles missed pointerup
+	ShalltearTestsDispatchMousePointer("pointermove", -1, 0, 16, 12);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::MouseUp && event.button == MouseButton::Left; }), nullptr);
+
+	// locked raw-delta pointermove with Buttons flag also reconciles missed pointerup
+	ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::PointerLock), 1, 0);
+	TestPlatform::PostMouseButton(_window, MouseButton::Left, true, {16, 12});
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	const i32 values[Web::RECORD_VALUES] = {18, 12, 1, static_cast<i32>(Web::PointerType::Mouse), 0, 0};
+	const f32 axes[Web::RECORD_VALUES] = {0.0f, 3.0f, -2.0f, 0.0f, 0.0f, 0.0f};
+	ShalltearTestsPostFull(static_cast<u32>(Web::RecordKind::PointerMove), static_cast<u32>(Web::InputFlag::Buttons), values, axes);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::MouseUp && event.button == MouseButton::Left; }), nullptr);
+	ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::PointerLock), 0, 0);
+	WindowSystem::PumpEvents();
+}
+
+TEST_F(WebInputTest, WindowMouseUpAndLostCaptureReleaseMouseButtons) {
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	ShalltearTestsDispatchWindowMouseUp(0, 0);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::MouseUp && event.button == MouseButton::Left; }), nullptr);
+
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	ShalltearTestsDispatchMousePointer("lostpointercapture", 0, 0, 10, 10);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+	EXPECT_NE(Find([](const InputEvent& event) { return event.type == InputEventType::MouseUp && event.button == MouseButton::Left; }), nullptr);
+}
+
+TEST_F(WebInputTest, PointerLockLossAndReacquireDoNotStickMouseButtons) {
+	auto standInCalls = [] {
+		char buffer[256];
+		return ShalltearTestsStandInCalls(buffer, static_cast<i32>(sizeof(buffer))) > 0 ? str(buffer) : str();
+	};
+	ShalltearTestsInstallStandIns(0, 0);
+	_window->SetCursorMode(CursorMode::Locked);
+	ASSERT_TRUE(Within(2.0, [&] {
+		WindowSystem::PumpEvents();
+		return standInCalls() == "requestPointerLock";
+	})) << standInCalls();
+	WindowSystem::PumpEvents();
+
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	ShalltearTestsReleaseLock();
+	ASSERT_TRUE(Within(2.0, [&] {
+		WindowSystem::PumpEvents();
+		return !_window->IsFocused();
+	}));
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	// resume click with dropped pointerup re-locks without sticking the button
+	ShalltearTestsDispatchMousePointer("pointerdown", 0, 1, 10, 10);
+	ASSERT_TRUE(Within(2.0, [&] {
+		WindowSystem::PumpEvents();
+		return _window->IsFocused();
+	})) << standInCalls();
+	EXPECT_EQ(standInCalls(), "requestPointerLock,requestPointerLock");
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	_window->SetCursorMode(CursorMode::Normal);
+	ASSERT_TRUE(Within(2.0, [&] {
+		WindowSystem::PumpEvents();
+		return standInCalls() == "requestPointerLock,requestPointerLock,exitPointerLock";
+	})) << standInCalls();
+}
+
+TEST_F(WebInputTest, SameBatchFocusBounceAndVisibilityLossReleaseHeldInput) {
+	TestPlatform::PostKey(_window, Key::W, true);
+	TestPlatform::PostMouseButton(_window, MouseButton::Left, true, {10, 10});
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsKeyDown(Key::W));
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	TestPlatform::PostFocus(_window, false);
+	TestPlatform::PostFocus(_window, true);
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(_window->IsFocused());
+	EXPECT_FALSE(Input::IsKeyDown(Key::W));
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	TestPlatform::PostMouseButton(_window, MouseButton::Left, true, {10, 10});
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(Input::IsMouseButtonDown(MouseButton::Left));
+
+	ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::Visibility), 0, 0);
+	WindowSystem::PumpEvents();
+	EXPECT_FALSE(Input::IsMouseButtonDown(MouseButton::Left));
 }

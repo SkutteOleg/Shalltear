@@ -73,6 +73,10 @@ namespace Shalltear {
 		constinit std::atomic<i32> _clipboardAnswer{0};
 
 		static_assert(static_cast<size_t>(SystemCursor::Count) == 10, "update ShalltearPage.js's CURSORS");
+		static_assert(static_cast<u8>(MouseButton::Left) == 0 && static_cast<u8>(MouseButton::Right) == 1 &&
+						  static_cast<u8>(MouseButton::Middle) == 2 && static_cast<u8>(MouseButton::X1) == 3 &&
+						  static_cast<u8>(MouseButton::X2) == 4,
+					  "MouseButton order must match DOM PointerEvent.buttons bit positions");
 
 		bool IsLockMode(CursorMode mode) {
 			return mode == CursorMode::Locked || mode == CursorMode::Wrapped;
@@ -194,6 +198,9 @@ namespace Shalltear {
 				SLT_LOG_INFO("Application", "{}", transition ? "page shown from the back/forward cache" : "page shown");
 				ApplicationEvents::Resumed.Publish(bus, ApplicationResumedEvent{});
 			} else {
+				if (_window) {
+					InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
+				}
 				SLT_LOG_INFO("Application", "{}", transition ? "page hidden by a navigation" : "page hidden");
 				ApplicationEvents::Suspending.Publish(bus, ApplicationSuspendingEvent{});
 			}
@@ -221,6 +228,9 @@ namespace Shalltear {
 			InputInternal::SetRawDeltaActive(locked);
 			if (!locked && wanted && !_lockLost) {
 				SLT_LOG_INFO("Platform", "the browser released the pointer lock (locked again at the next key press/click)");
+			}
+			if (!locked && wanted) {
+				InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
 			}
 			_lockLost = wanted && !locked;
 		}
@@ -343,6 +353,25 @@ namespace Shalltear {
 			InputInternal::PushEvent(event);
 		}
 
+		void ReconcileMouseButtons(i32 buttonsMask, Vec2I posPx) {
+			if (!_window) {
+				return;
+			}
+			const InputInternal::State& state = InputInternal::GetState();
+			for (u8 i = 0; i < static_cast<u8>(MouseButton::Count); ++i) {
+				if (!state.mouseDown[i] || (buttonsMask & (1 << i)) != 0) {
+					continue;
+				}
+				InputEvent event;
+				event.type = InputEventType::MouseUp;
+				event.window = _window->self;
+				event.mods = InputInternal::CurrentMods();
+				event.mousePosPx = posPx;
+				event.button = static_cast<MouseButton>(i);
+				InputInternal::PushEvent(event);
+			}
+		}
+
 		void HandlePointerMove(const Web::Record& record) {
 			if (!_window) {
 				return;
@@ -351,16 +380,24 @@ namespace Shalltear {
 				PushTouch(InputEventType::TouchMove, record);
 				return;
 			}
+			const bool hasButtons = (record.flags & static_cast<u32>(Web::InputFlag::Buttons)) != 0;
 			if (InputInternal::GetState().rawDeltaActive) {
+				if (hasButtons) {
+					ReconcileMouseButtons(record.values[4], InputInternal::GetState().mouseScreenPos);
+				}
 				InputInternal::AddRawMouseDelta(Vec2(record.axes[1], record.axes[2]));
 				return;
 			}
-			EnterMouse(Vec2I{record.values[0], record.values[1]});
+			const Vec2I posPx{record.values[0], record.values[1]};
+			EnterMouse(posPx);
+			if (hasButtons) {
+				ReconcileMouseButtons(record.values[4], posPx);
+			}
 			InputEvent event;
 			event.type = InputEventType::MouseMove;
 			event.window = _window->self;
 			event.mods = InputInternal::CurrentMods();
-			event.mousePosPx = Vec2I{record.values[0], record.values[1]};
+			event.mousePosPx = posPx;
 			InputInternal::SetMouseScreenPosition(event.mousePosPx);
 			InputInternal::PushEvent(event);
 		}
@@ -375,6 +412,9 @@ namespace Shalltear {
 						  : action == Web::PointerAction::Up ? InputEventType::TouchUp
 															 : InputEventType::TouchCancel,
 						  record);
+				return;
+			}
+			if (action == Web::PointerAction::Down && _lockLost) {
 				return;
 			}
 			InputEvent event;
@@ -433,7 +473,7 @@ namespace Shalltear {
 			case Web::RecordKind::Focus:
 				_pageFocused = record.values[0] != 0;
 				SLT_LOG_INFO("Application", "page focus {}", _pageFocused ? "gained" : "lost");
-				if (!_pageFocused && _window && !_window->focused) {
+				if (!_pageFocused && _window) {
 					InputInternal::ReleaseHeldInput(_window->self, InputInternal::GetState().mouseScreenPos);
 				}
 				break;

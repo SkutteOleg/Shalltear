@@ -43,6 +43,7 @@ namespace Shalltear::Web {
 	enum class InputFlag : u32 {
 		Down = 1,
 		Repeat = 2,
+		Buttons = 4,
 	};
 
 	// must match ShalltearPage.js's constants
