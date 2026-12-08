@@ -164,6 +164,13 @@ namespace Shalltear::BuildIcon {
 			Put16(out, value >> 16);
 		}
 
+		void PutBigEndian32(Vector<u8>& out, u32 value) {
+			out.push_back(static_cast<u8>((value >> 24) & 0xFFu));
+			out.push_back(static_cast<u8>((value >> 16) & 0xFFu));
+			out.push_back(static_cast<u8>((value >> 8) & 0xFFu));
+			out.push_back(static_cast<u8>(value & 0xFFu));
+		}
+
 		void WriteDib(const SquareImage& image, Vector<u8>& out) {
 			const u32 size = image.size;
 			const u32 maskStride = (size + 31) / 32 * 4;
@@ -312,6 +319,50 @@ namespace Shalltear::BuildIcon {
 			std::memcpy(outRGBA.data() + ((static_cast<size_t>(offset) + y) * canvas + offset) * 4,
 						fitted.rgba.data() + static_cast<size_t>(y) * content * 4, static_cast<size_t>(content) * 4);
 		}
+	}
+
+	bool WriteIcns(const TextureAsset& source, Vector<u8>& out) {
+		struct IcnsEntry {
+			char tag[4];
+			u32 size;
+		};
+		static constexpr IcnsEntry ENTRIES[] = {
+			{{'i', 'c', 'p', '4'}, 16},
+			{{'i', 'c', 'p', '5'}, 32},
+			{{'i', 'c', 'p', '6'}, 64},
+			{{'i', 'c', '0', '7'}, 128},
+			{{'i', 'c', '0', '8'}, 256},
+			{{'i', 'c', '0', '9'}, 512},
+			{{'i', 'c', '1', '0'}, 1024},
+			{{'i', 'c', '1', '1'}, 32},
+			{{'i', 'c', '1', '2'}, 64},
+			{{'i', 'c', '1', '3'}, 256},
+			{{'i', 'c', '1', '4'}, 512},
+		};
+
+		out.clear();
+		out.insert(out.end(), {'i', 'c', 'n', 's'});
+		PutBigEndian32(out, 0);
+
+		for (const IcnsEntry& entry : ENTRIES) {
+			SquareImage resized;
+			Resample({source.pixels.data(), source.pixels.size()}, source.size, entry.size, resized);
+			Vector<u8> png{GetMemoryResource(MemTag::Editor)};
+			if (!ImageEncoding::EncodePNG(resized.rgba, Vec2I(static_cast<i32>(entry.size), static_cast<i32>(entry.size)), png)) {
+				out.clear();
+				return false;
+			}
+			out.insert(out.end(), entry.tag, entry.tag + 4);
+			PutBigEndian32(out, static_cast<u32>(8 + png.size()));
+			out.insert(out.end(), png.begin(), png.end());
+		}
+
+		const u32 totalBytes = static_cast<u32>(out.size());
+		out[4] = static_cast<u8>((totalBytes >> 24) & 0xFFu);
+		out[5] = static_cast<u8>((totalBytes >> 16) & 0xFFu);
+		out[6] = static_cast<u8>((totalBytes >> 8) & 0xFFu);
+		out[7] = static_cast<u8>(totalBytes & 0xFFu);
+		return true;
 	}
 
 	BuildStepStatus Step(BuildContext& context) {

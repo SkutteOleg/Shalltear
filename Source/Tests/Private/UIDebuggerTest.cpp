@@ -1375,7 +1375,7 @@ namespace {
 			WindowDesc desc;
 			desc.title = "UIDebuggerTestWindow";
 			desc.clientSize = {1200, 800};
-			desc.flags = WindowFlags::Hidden;
+			desc.flags = WindowFlags::Hidden | WindowFlags::ScaleToMonitor;
 			if (!TestPlatform::HasDisplay()) {
 				GTEST_SKIP() << "no display in this process";
 			}

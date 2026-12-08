@@ -693,6 +693,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool IsExecutableRunning(const str& path) {
+		return !std::fstream(std::filesystem::path(path), std::ios::in | std::ios::out | std::ios::binary).is_open();
+	}
+
 	str FindSystemFont(std::string_view fileName) {
 		int exitCode = 0;
 		str found = RunCommand("fc-list --format '%{file}\\n' | grep -i -m1 '/" + str(fileName) + "$'", exitCode);

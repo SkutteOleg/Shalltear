@@ -33,6 +33,7 @@
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include "GameModuleHost.h"
+#include "Platform/EditorPlatform.h"
 #include "ScriptFlows.h"
 #include "Shalltear/Editor/PlayModeController.h"
 #include "SceneFileFlows.h"
@@ -65,7 +66,16 @@ namespace Shalltear {
 		constexpr f32 TASK_TRACK_WIDTH = 72.0f;
 		constexpr f32 TASK_TRACK_HEIGHT = 4.0f;
 
-		constexpr std::string_view GraphicsAPILabel = "Vulkan";
+		std::string_view GraphicsAPILabel() {
+			const std::string_view host = EditorPlatform::GetHostPlatformName();
+			if (host == "MacOS" || host == "iOS") {
+				return "Metal";
+			}
+			if (host == "Web") {
+				return "WebGPU";
+			}
+			return "Vulkan";
+		}
 
 		Color CompileGlyphColor(CompileState state, u32 warningCount) {
 			switch (state) {
@@ -492,8 +502,9 @@ namespace Shalltear {
 		UI::ElementHandle graphicsAPI = context.CreateElement();
 		context.AppendChild(statusBar, graphicsAPI);
 		context.SetStyle(graphicsAPI, readoutStyle);
-		context.SetText(graphicsAPI, font, EditorTheme::GetMetric(MetricToken::FontBody), TextDim(), GraphicsAPILabel);
-		str graphicsTooltip = std::format("Graphics API: {}", GraphicsAPILabel);
+		const std::string_view apiLabel = GraphicsAPILabel();
+		context.SetText(graphicsAPI, font, EditorTheme::GetMetric(MetricToken::FontBody), TextDim(), apiLabel);
+		str graphicsTooltip = std::format("Graphics API: {}", apiLabel);
 		if (RHI::Device* device = RenderSystem::GetDevice()) {
 			graphicsTooltip += " on " + device->GetSelectedAdapter().name;
 		}

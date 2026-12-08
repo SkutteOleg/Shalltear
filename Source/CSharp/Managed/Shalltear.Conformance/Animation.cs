@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 using Shalltear.Interop;
 
@@ -22,7 +23,7 @@ static class AnimationProbe {
 	}
 
 	static void Hear(AnimationEvent step) {
-		BindingProbe.Record("heard " + step.time);
+		BindingProbe.Record("heard " + step.time.ToString(CultureInfo.InvariantCulture));
 	}
 
 	static void Remember(AnimationEvent step) {

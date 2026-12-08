@@ -152,8 +152,13 @@ namespace Shalltear::CSharpEditor {
 	}
 
 	bool CSharpCompile::StartChild(const str& arguments) {
+		const str sdkRoot = fs::path(_options.muxer).parent_path().generic_string();
 		const ChildVariable variables[] = {
+			{"DOTNET_ROOT", sdkRoot},
 			{"DOTNET_CLI_UI_LANGUAGE", "en-us"},
+			{"DOTNET_CLI_TELEMETRY_OPTOUT", "1"},
+			{"DOTNET_NOLOGO", "1"},
+			{"DOTNET_MULTILEVEL_LOOKUP", "0"},
 			{"DOTNET_CLI_USE_MSBUILD_SERVER", _options.buildServers ? "1" : "0"},
 		};
 		_unparsed.clear();

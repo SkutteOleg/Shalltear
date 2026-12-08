@@ -782,13 +782,25 @@ public sealed class ComponentGenerator : IIncrementalGenerator {
 		text.Append(offsets).Append("\t}\n");
 	}
 
+	static string StripMacOSPrivate(string path) {
+		return path.StartsWith("/private/", StringComparison.OrdinalIgnoreCase) ? path.Substring("/private".Length) : path;
+	}
+
 	static string ScriptOf(Component component, string root) {
 		string file = component.script.Replace('\\', '/');
 		string folder = root.Replace('\\', '/').TrimEnd('/') + "/";
-		if (folder.Length == 1 || !file.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) {
+		if (folder.Length == 1) {
 			return "null";
 		}
-		return Literal(file.Substring(folder.Length));
+		if (file.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) {
+			return Literal(file.Substring(folder.Length));
+		}
+		string strippedFile = StripMacOSPrivate(file);
+		string strippedFolder = StripMacOSPrivate(folder);
+		if (strippedFile.StartsWith(strippedFolder, StringComparison.OrdinalIgnoreCase)) {
+			return Literal(strippedFile.Substring(strippedFolder.Length));
+		}
+		return "null";
 	}
 
 	static string Render(List<Component> components, Target target) {

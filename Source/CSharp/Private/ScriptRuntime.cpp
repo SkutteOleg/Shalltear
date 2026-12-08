@@ -5,6 +5,7 @@
 #include "DerivedTypes.h"
 #include "EventBridge.h"
 #include "FunctionBindings.h"
+#include "HostLibrary.h"
 
 #include "ManagedBehavior.h"
 #include "ManagedDataAsset.h"
@@ -51,9 +52,12 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 		bool _attached = false;
 		ScriptRuntime::OwnerSweep _sweeps[MAX_OWNER_SWEEPS]{};
 		u32 _sweepCount = 0;
-		// glibc won't unmap a library holding live thread_local destructors
-		[[clang::no_destroy]] thread_local str _lastError;
-		[[clang::no_destroy]] thread_local str _keptString;
+		struct RuntimeScratch {
+			str lastError;
+			str keptString;
+		};
+
+		ThreadLocalStorage<RuntimeScratch> _scratch;
 
 		std::string_view View(SltString text) {
 			return text.ptr && text.length > 0 ? std::string_view(text.ptr, static_cast<size_t>(text.length)) : std::string_view{};
@@ -135,7 +139,8 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 		}
 
 		void GetLastError(SltString* outText) noexcept {
-			*outText = SltString{_lastError.data(), static_cast<int32_t>(_lastError.size())};
+			const str& lastError = _scratch.Get().lastError;
+			*outText = SltString{lastError.data(), static_cast<int32_t>(lastError.size())};
 		}
 
 #ifdef SLT_CSHARP_TEST_HOOKS
@@ -147,12 +152,13 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 	} // anonymous namespace
 
 	void SetLastError(std::string_view text) {
-		_lastError.assign(text);
+		_scratch.Get().lastError.assign(text);
 	}
 
 	SltString KeepString(std::string_view text) {
-		_keptString.assign(text);
-		return SltString{_keptString.data(), static_cast<int32_t>(_keptString.size())};
+		str& kept = _scratch.Get().keptString;
+		kept.assign(text);
+		return SltString{kept.data(), static_cast<int32_t>(kept.size())};
 	}
 
 	void Tick() {

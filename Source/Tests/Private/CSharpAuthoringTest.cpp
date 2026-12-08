@@ -156,8 +156,8 @@ namespace {
 		}
 
 		bool ServerRuns() const {
-			const auto runs = [](const fs::path& image) { return !std::fstream(image, std::ios::in | std::ios::out | std::ios::binary).is_open(); };
-			return runs(CompilerServer()) || runs(fs::path(_sdk) / _editor->muxerName);
+			return TestPlatform::IsExecutableRunning(CompilerServer().generic_string()) ||
+				   TestPlatform::IsExecutableRunning((fs::path(_sdk) / _editor->muxerName).generic_string());
 		}
 	};
 

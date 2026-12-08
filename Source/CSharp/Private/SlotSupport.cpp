@@ -1,5 +1,6 @@
 #include "SlotSupport.h"
 
+#include "HostLibrary.h"
 #include "ScriptRuntime.h"
 
 #include <algorithm>
@@ -15,11 +16,14 @@ namespace Shalltear::CSharpImpl::Slots {
 		constexpr u32 KEPT_LIST_COUNT = 8;
 		constexpr u32 KEPT_TEXT_COUNT = 16;
 
-		// damn glibc won't unmap a lib with live thread_local destructors
-		[[clang::no_destroy]] thread_local std::vector<u64> _keptBytes[KEPT_LIST_COUNT];
-		thread_local u32 _keptBytesAt = 0;
-		[[clang::no_destroy]] thread_local str _keptTexts[KEPT_TEXT_COUNT];
-		thread_local u32 _keptTextAt = 0;
+		struct SlotScratch {
+			std::vector<u64> keptBytes[KEPT_LIST_COUNT];
+			u32 keptBytesAt = 0;
+			str keptTexts[KEPT_TEXT_COUNT];
+			u32 keptTextAt = 0;
+		};
+
+		ThreadLocalStorage<SlotScratch> _scratch;
 
 		struct SharedEntry {
 			std::shared_ptr<void> held;
@@ -53,13 +57,15 @@ namespace Shalltear::CSharpImpl::Slots {
 	} // anonymous namespace
 
 	void* KeepBytes(size_t size) {
-		std::vector<u64>& kept = _keptBytes[_keptBytesAt++ % KEPT_LIST_COUNT];
+		SlotScratch& scratch = _scratch.Get();
+		std::vector<u64>& kept = scratch.keptBytes[scratch.keptBytesAt++ % KEPT_LIST_COUNT];
 		kept.resize(size / sizeof(u64) + 1);
 		return kept.data();
 	}
 
 	SltString KeepText(std::string_view text) {
-		str& kept = _keptTexts[_keptTextAt++ % KEPT_TEXT_COUNT];
+		SlotScratch& scratch = _scratch.Get();
+		str& kept = scratch.keptTexts[scratch.keptTextAt++ % KEPT_TEXT_COUNT];
 		kept.assign(text);
 		return SltString{kept.data(), static_cast<int32_t>(kept.size())};
 	}

@@ -2,52 +2,55 @@
 # 1 line per declaration the codemod would rewrite
 
 [run]
-translation_units = 1046
+translation_units = 2049
 parse_failures = 0
-named_declarations_seen = 217291
-dictionary_sha256 = 510e49d361c8f3b40a7c9a41a2d8cc60e6c8d659a27055174737cd12a28a97d5
+named_declarations_seen = 234234
+dictionary_sha256 = 97387187438023ce24bef31ce9d49034a5f20f81e72a0bf8c3a5ff03767f70ef
 
 [dispositions]
 finding = 0
-conforming = 95767
+conforming = 103978
 unresolved = 0
-nonIdentifier = 48001
-noBindingRow = 56586
+nonIdentifier = 51309
+noBindingRow = 61257
 styleNotBound = 0
-vendor = 11
-generated = 13689
-reserved = 33
+vendor = 12
+generated = 14392
+reserved = 43
 kept = 19
 foreignNamespace = 42
-foreignOverride = 3143
-TOTAL = 217291
+foreignOverride = 3182
+TOTAL = 234234
 balances = True
 
 [unmapped_cursor_kinds]
 # reached no binding row. A kind here that OUGHT to be renamed is
 # an unhandled case (not a skip). Check this list before each phase
-DECL_REF_EXPR = 18473
-CALL_EXPR = 12217
-CONSTRUCTOR = 7505
-CXX_BASE_SPECIFIER = 4745
-NAMESPACE_REF = 3354
-UNEXPOSED_EXPR = 3048
-TEMPLATE_REF = 2284
-VISIBILITY_ATTR = 1964
-MEMBER_REF_EXPR = 1169
-TYPE_REF = 587
-OVERLOADED_DECL_REF = 505
-USING_DECLARATION = 389
+DECL_REF_EXPR = 19875
+CALL_EXPR = 13094
+CONSTRUCTOR = 7878
+CXX_BASE_SPECIFIER = 5105
+NAMESPACE_REF = 3831
+UNEXPOSED_EXPR = 3472
+TEMPLATE_REF = 2591
+VISIBILITY_ATTR = 2012
+MEMBER_REF_EXPR = 1188
+TYPE_REF = 827
+OVERLOADED_DECL_REF = 520
+USING_DECLARATION = 401
 MEMBER_REF = 213
-NAMESPACE_ALIAS = 112
-OBJC_CLASS_REF = 11
-OBJC_PROTOCOL_REF = 2
-SIZE_OF_PACK_EXPR = 2
+NAMESPACE_ALIAS = 143
+OBJC_CLASS_REF = 40
+OBJC_PROTOCOL_REF = 31
+OBJC_INSTANCE_METHOD_DECL = 12
+OBJC_IVAR_DECL = 5
+OBJC_IMPLEMENTATION_DECL = 4
+OBJC_INTERFACE_DECL = 4
+OBJC_SUPER_CLASS_REF = 4
+SIZE_OF_PACK_EXPR = 3
 CONCEPT_DECL = 1
-OBJC_IMPLEMENTATION_DECL = 1
-OBJC_INTERFACE_DECL = 1
-OBJC_IVAR_DECL = 1
-OBJC_SUPER_CLASS_REF = 1
+OBJC_PROPERTY_DECL = 1
+OBJC_SYNTHESIZE_DECL = 1
 UNEXPOSED_DECL = 1
 
 [unresolved]

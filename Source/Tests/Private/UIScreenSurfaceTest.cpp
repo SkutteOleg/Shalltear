@@ -561,8 +561,9 @@ TEST_F(UIScreenFixture, RenderSizeMapsClicks) {
 	EXPECT_EQ(context->GetSize(), Vec2I(160, 60));
 	EXPECT_FLOAT_EQ(context->GetContentScale(), window->GetContentScale() * 0.5f);
 	const UI::Rect box = context->GetLayout(probe.element).borderBox;
-	ASSERT_GT(box.h, 25.0f);
-	ASSERT_LT(box.h, 80.0f);
+	const f32 windowScale = window->GetContentScale();
+	ASSERT_GT(box.h, 25.0f * windowScale);
+	ASSERT_LT(box.h, 80.0f * windowScale);
 
 	auto click = [&](i32 x, i32 y) {
 		TestPlatform::PostMouseMove(window, {x, y});

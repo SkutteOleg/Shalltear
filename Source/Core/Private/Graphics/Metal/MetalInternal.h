@@ -339,6 +339,7 @@ namespace Shalltear::RHI {
 
 		Vector<AdapterInfo> adapters{GetMemoryResource(MemTag::Graphics)};
 		u32 selectedAdapter = 0;
+		i32 forceAdapterIndex = -1;
 		bool headless = false;
 		bool enableValidation = false;
 		bool supportsBC = false;

@@ -21,4 +21,6 @@ namespace Shalltear::BuildIcon {
 
 	void Fit(const TextureAsset& source, u32 canvas, u32 content, Vector<u8>& outRGBA);
 
+	SHALLTEAR_EDITOR_API bool WriteIcns(const TextureAsset& source, Vector<u8>& out);
+
 } // namespace Shalltear::BuildIcon

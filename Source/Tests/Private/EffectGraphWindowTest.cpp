@@ -126,7 +126,7 @@ namespace {
 			desc.title = "EffectGraphHost";
 			desc.clientSize = {1400, 900};
 			desc.position = Parked;
-			desc.flags = WindowFlags::Resizable;
+			desc.flags = WindowFlags::Resizable | WindowFlags::ScaleToMonitor;
 			_main = WindowSystem::Create(desc);
 			ASSERT_TRUE(_main.IsValid());
 			ASSERT_NE(UISystem::CreateDockManager(_main), nullptr);

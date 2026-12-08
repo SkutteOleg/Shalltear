@@ -20,6 +20,7 @@
 #include "CookFamilies.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/MacOSTarget.h"
 #include "Targets/WebTarget.h"
 
 #include <chrono>
@@ -629,7 +630,8 @@ namespace Shalltear {
 											static_cast<f64>(report.familyMicros) / 1.0e6));
 				}
 				if (desc.shaderTarget != ShaderTarget::Spirv) {
-					context.Log(std::format("imported {} asset(s) for WGSL in {:.1f} s (cache hits included)", report.targetAssets,
+					const char* shaderLabel = desc.shaderTarget == ShaderTarget::MSL ? "MSL" : "WGSL";
+					context.Log(std::format("imported {} asset(s) for {} in {:.1f} s (cache hits included)", report.targetAssets, shaderLabel,
 											static_cast<f64>(report.targetMicros) / 1.0e6));
 				}
 				context.Log(std::format("cooked {} asset(s) of {} into Data/{} ({} byte(s), {} not reached)", closure.assets.size(), candidates,
@@ -653,6 +655,7 @@ namespace Shalltear {
 		Register("stage-runtime", BuildPhase::Stage, &StageRuntimeStep, nullptr);
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
 		AndroidTarget::RegisterSteps();
+		MacOSTarget::RegisterSteps();
 		WebTarget::RegisterSteps();
 	}
 

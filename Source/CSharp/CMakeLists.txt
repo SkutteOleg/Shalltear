@@ -115,6 +115,12 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	set(sltAOTDepends "")
 	# ILCompiler finds clang/lld/llvm-objcopy on PATH
 	set(sltAOTEnvironment --modify "PATH=path_list_prepend:${sltToolchainBin}")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+	set(sltAOTRid "osx-arm64")
+	set(sltAOTSuffix ".dylib")
+	set(sltAOTArguments "")
+	set(sltAOTDepends "")
+	set(sltAOTEnvironment "")
 elseif(ANDROID)
 	get_filename_component(sltToolchainBin "${CMAKE_CXX_COMPILER}" DIRECTORY)
 	if(SHALLTEAR_ANDROID_ABI STREQUAL "x86_64")
@@ -145,7 +151,7 @@ if(SHALLTEAR_BUILD_TESTS AND NOT SHALLTEAR_BUILD_SHARED AND sltAOTRid)
 	add_custom_command(
 		OUTPUT ${sltAOTOutputs}
 		COMMAND ${CMAKE_COMMAND} -E env ${sltAOTEnvironment}
-			"DOTNET_ROOT=${sltDotNetRoot}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_UI_LANGUAGE=en-us
+			"DOTNET_ROOT=${sltDotNetRoot}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_CLI_UI_LANGUAGE=en-us
 			"${sltDotNet}" msbuild "${sltAOTProject}" -restore -t:Publish
 			-nologo -v:q -tl:off -clp:NoSummary -warnaserror -nodeReuse:false
 			-p:Configuration=${sltManagedConfig} -p:UseSharedCompilation=false -p:RuntimeIdentifier=${sltAOTRid}
@@ -166,7 +172,7 @@ if(SHALLTEAR_BUILD_TESTS AND NOT SHALLTEAR_BUILD_SHARED AND sltAOTRid)
 	add_custom_command(
 		OUTPUT "${sltAudioAOTLibrary}"
 		COMMAND ${CMAKE_COMMAND} -E env ${sltAOTEnvironment}
-			"DOTNET_ROOT=${sltDotNetRoot}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_UI_LANGUAGE=en-us
+			"DOTNET_ROOT=${sltDotNetRoot}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_CLI_UI_LANGUAGE=en-us
 			"${sltDotNet}" msbuild "${sltAudioAOTProject}" -restore -t:Publish
 			-nologo -v:q -tl:off -clp:NoSummary -warnaserror -nodeReuse:false
 			-p:Configuration=${sltManagedConfig} -p:UseSharedCompilation=false -p:RuntimeIdentifier=${sltAOTRid}
@@ -213,8 +219,10 @@ if(SHALLTEAR_BUILD_SHARED)
 	target_compile_definitions(CSharp PRIVATE SLT_WITH_EDITOR)
 	install(DIRECTORY "${sltManagedOutput}/" DESTINATION ${SHALLTEAR_INSTALL_BIN}/CSharp)
 
-	if(WIN32)
+	if(CMAKE_HOST_WIN32)
 		set(sltHostRid "win-x64")
+	elseif(CMAKE_HOST_APPLE)
+		set(sltHostRid "osx-arm64")
 	else()
 		set(sltHostRid "linux-x64")
 	endif()

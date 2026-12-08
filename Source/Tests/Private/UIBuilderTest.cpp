@@ -229,7 +229,7 @@ namespace {
 			WindowDesc windowDesc;
 			windowDesc.title = "UIBuilderTest";
 			windowDesc.clientSize = {1200, 800};
-			windowDesc.flags = WindowFlags::Hidden;
+			windowDesc.flags = WindowFlags::Hidden | WindowFlags::ScaleToMonitor;
 			if (!TestPlatform::HasDisplay()) {
 				GTEST_SKIP() << "no display in this process";
 			}

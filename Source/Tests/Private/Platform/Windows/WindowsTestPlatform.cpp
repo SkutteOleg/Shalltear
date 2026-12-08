@@ -16,7 +16,9 @@
 
 #include <tlhelp32.h>
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 
 namespace TestPlatform {
 
@@ -480,6 +482,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool IsExecutableRunning(const str& path) {
+		return !std::fstream(std::filesystem::path(path), std::ios::in | std::ios::out | std::ios::binary).is_open();
+	}
+
 	void* AllocateAligned(size_t size, size_t alignment) {
 		return ::_aligned_malloc(size, alignment);
 	}
@@ -922,6 +928,12 @@ namespace TestPlatform {
 		}
 		::FreeLibrary(module);
 		return out;
+	}
+
+	void SleepFor(f64 seconds) {
+		if (seconds > 0.0) {
+			std::this_thread::sleep_for(std::chrono::duration<f64>(seconds));
+		}
 	}
 
 } // namespace TestPlatform

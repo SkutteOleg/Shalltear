@@ -52,9 +52,12 @@ namespace Shalltear::RHI {
 					info.apiVersion = 0x00030100u;
 					outAdapters.push_back(std::move(info));
 				}
-				if (desc.forceAdapterIndex >= 0 && static_cast<NSUInteger>(desc.forceAdapterIndex) < devices.count) {
-					outSelected = static_cast<u32>(desc.forceAdapterIndex);
-					return devices[outSelected];
+				if (desc.forceAdapterIndex >= 0) {
+					if (static_cast<NSUInteger>(desc.forceAdapterIndex) < devices.count) {
+						outSelected = static_cast<u32>(desc.forceAdapterIndex);
+						return devices[outSelected];
+					}
+					SLT_LOG_WARN("Graphics", "forced adapter idx {} unusable (falling back to scored selection)", desc.forceAdapterIndex);
 				}
 				id<MTLDevice> preferred = MTLCreateSystemDefaultDevice();
 				if (preferred) {
@@ -99,6 +102,7 @@ namespace Shalltear::RHI {
 			DeviceDesc desc;
 			desc.headless = headless;
 			desc.enableValidation = enableValidation;
+			desc.forceAdapterIndex = forceAdapterIndex;
 			device = SelectMetalDevice(desc, adapters, selectedAdapter);
 			if (!device) {
 				rebuildFailure = "no Metal device available";
@@ -245,6 +249,7 @@ namespace Shalltear::RHI {
 		impl->ownerThread = std::this_thread::get_id();
 		impl->headless = desc.headless;
 		impl->enableValidation = desc.enableValidation;
+		impl->forceAdapterIndex = desc.forceAdapterIndex;
 
 		if (!impl->CreateCore()) {
 			SLT_LOG_ERROR("Graphics", "Metal Device::Create failed: {}", impl->rebuildFailure);
@@ -522,7 +527,7 @@ namespace Shalltear::RHI {
 
 		if (impl->simulatedRebuildFailures > 0) {
 			--impl->simulatedRebuildFailures;
-			impl->rebuildFailure = "simulated rebuild failure";
+			impl->rebuildFailure = "simulated";
 			impl->nextRebuild = started + std::chrono::milliseconds(REBUILD_RETRY_MS);
 			++impl->failedRebuilds;
 			if (LogsFailedRebuild(impl->failedRebuilds)) {
