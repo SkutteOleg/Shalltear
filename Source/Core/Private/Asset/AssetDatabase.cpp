@@ -501,13 +501,17 @@ namespace Shalltear {
 			return out;
 		}
 
-		ImportArtifactRequest ArtifactRequestFor(const Identity& identity, const str& virtualKey) {
+		ImportArtifactRequest ArtifactRequestFor(const Identity& identity, const str& virtualKey, bool applyDeviceShaderTarget = true) {
 			ImportArtifactRequest artifact;
 			artifact.guid = identity.guid;
 			artifact.virtualKey = &virtualKey;
 			artifact.physSource = identity.physSource;
 			artifact.settingsHash = ImportArtifactHashSettings(identity.metaRoot["importer"]["settings"]);
 			artifact.importerVersion = identity.importer->GetImporterVersion();
+			if (applyDeviceShaderTarget && identity.importer->DependsOnShaderTarget()) {
+				const ShaderTarget target = RHI::GetDeviceShaderTarget();
+				artifact.settingsHash = ImportArtifactHashShaderTarget(artifact.settingsHash, target, ShaderTranslators::GetStamp(target));
+			}
 			return artifact;
 		}
 
@@ -760,24 +764,27 @@ namespace Shalltear {
 				return nullptr;
 			}
 
-			if (FileSystem::Exists(ImportArtifactPath(sourceGuid))) {
+			{
 				IdentityScratch scratch;
 				Identity identity = ResolveIdentityLocked(data, sourceKey, scratch);
 				if (identity.ok && identity.guid == sourceGuid) {
-					Asset* cached = nullptr;
-					ImportArtifactProductResult result = ImportArtifactStore::TryLoadProduct(
-						ArtifactRequestFor(identity, sourceKey), key, guid, ProductDisplayPath(sourceKey, key, name), cached);
-					if (result == ImportArtifactProductResult::Loaded) {
-						if (_loadSink) {
-							_loadSink->push_back(sourceGuid);
+					ImportArtifactRequest artifact = ArtifactRequestFor(identity, sourceKey);
+					if (FileSystem::Exists(ImportArtifactPath(sourceGuid, artifact.variant))) {
+						Asset* cached = nullptr;
+						ImportArtifactProductResult result = ImportArtifactStore::TryLoadProduct(
+							artifact, key, guid, ProductDisplayPath(sourceKey, key, name), cached);
+						if (result == ImportArtifactProductResult::Loaded) {
+							if (_loadSink) {
+								_loadSink->push_back(sourceGuid);
+							}
+							RegisterProductLocked(data, cached, guid, ProductDisplayPath(sourceKey, key, name));
+							cached->AddRef();
+							return cached;
 						}
-						RegisterProductLocked(data, cached, guid, ProductDisplayPath(sourceKey, key, name));
-						cached->AddRef();
-						return cached;
-					}
-					if (result == ImportArtifactProductResult::NotProduced) {
-						SLT_LOG_WARN("Asset", "AssetDatabase: '{}' is no longer in '{}'", key, sourceKey);
-						return nullptr;
+						if (result == ImportArtifactProductResult::NotProduced) {
+							SLT_LOG_WARN("Asset", "AssetDatabase: '{}' is no longer in '{}'", key, sourceKey);
+							return nullptr;
+						}
 					}
 				}
 			}
@@ -1305,7 +1312,7 @@ namespace Shalltear {
 			if (!identity.ok || !(identity.importer->*request.depends)()) {
 				return nullptr;
 			}
-			ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey);
+			ImportArtifactRequest artifact = ArtifactRequestFor(identity, virtualKey, false);
 			artifact.settingsHash = ImportArtifactHashShaderTarget(ImportArtifactHashFamily(artifact.settingsHash, request.family), request.target,
 																   ShaderTranslators::GetStamp(request.target));
 			artifact.variant = ImportArtifactHashShaderTarget(ImportArtifactHashFamily(0, request.family), request.target, 0);
@@ -1351,14 +1358,28 @@ namespace Shalltear {
 		return ImportVariant(assetId, request);
 	}
 
+	ShaderTarget AssetDatabase::GetDefaultShaderTarget() {
+		return RHI::GetDeviceShaderTarget();
+	}
+
 	Asset* AssetDatabase::ImportForShaderTarget(const Guid& assetId, ShaderTarget target) {
-		if (target == ShaderTarget::Spirv) {
+		if (target == RHI::GetDeviceShaderTarget()) {
 			return nullptr;
 		}
 		ImportVariantRequest request;
 		request.depends = &IAssetImporter::DependsOnShaderTarget;
 		request.target = target;
-		request.purpose = "for WGSL shaders";
+		switch (target) {
+		case ShaderTarget::MSL:
+			request.purpose = "for MSL shaders";
+			break;
+		case ShaderTarget::WGSL:
+			request.purpose = "for WGSL shaders";
+			break;
+		default:
+			request.purpose = "for SPIR-V shaders";
+			break;
+		}
 		return ImportVariant(assetId, request);
 	}
 

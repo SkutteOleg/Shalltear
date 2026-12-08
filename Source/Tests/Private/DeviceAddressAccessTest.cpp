@@ -305,14 +305,60 @@ TEST_F(DeviceAddressAccessFixture, KernelLoadsAndStoresWholeRecords) {
 
 TEST(DeviceAddressAccessTest, FixtureKernelAccessesMembersOnly) {
 	const std::filesystem::path source = RepoDir(STRUCT_FIXTURE);
-	ShaderAsset kernel;
-	if (source.empty() || !kernel.Import(Path(source.generic_string()))) {
-		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	if (source.empty()) {
+		GTEST_SKIP() << "fixture shader unavailable";
 	}
-	const AddressAccesses counts = CountAddressAccesses(kernel.variants[SHADER_BASE_VARIANT].computeCode);
+	if (AssetDatabase::GetDefaultShaderTarget() == ShaderTarget::Spirv) {
+		ShaderAsset kernel;
+		if (!kernel.Import(Path(source.generic_string()))) {
+			GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+		}
+		const AddressAccesses counts = CountAddressAccesses(kernel.variants[SHADER_BASE_VARIANT].computeCode);
+		EXPECT_EQ(counts.whole, 0u);
+		EXPECT_GT(counts.loads, 0u);
+		EXPECT_GT(counts.stores, 0u);
+		return;
+	}
+	const std::filesystem::path engineAssets = RepoDir("EngineAssets");
+	const std::filesystem::path tempDir =
+		std::filesystem::temp_directory_path() / "shalltear_device_address_access_test";
+	std::error_code ec;
+	std::filesystem::remove_all(tempDir, ec);
+	std::filesystem::create_directories(tempDir, ec);
+	const std::filesystem::path tempSource = tempDir / source.filename();
+	std::filesystem::copy_file(source, tempSource, std::filesystem::copy_options::overwrite_existing, ec);
+	FileSystem::Mount("project", Path(tempDir.generic_string()));
+	if (!engineAssets.empty()) {
+		FileSystem::Mount("engine", Path(engineAssets.generic_string()));
+	}
+	AssetDatabase::Initialize();
+	Asset* loaded = AssetDatabase::LoadAsset(Path("project://" + source.filename().generic_string()));
+	Asset* spirv = loaded ? AssetDatabase::ImportForShaderTarget(loaded->assetId, ShaderTarget::Spirv) : nullptr;
+	if (!spirv) {
+		if (loaded) {
+			AssetDatabase::UnloadAsset(loaded);
+		}
+		AssetDatabase::Terminate();
+		if (!engineAssets.empty()) {
+			FileSystem::Unmount("engine");
+		}
+		FileSystem::Unmount("project");
+		std::filesystem::remove_all(tempDir, ec);
+		GTEST_SKIP() << "dxcompiler unavailable";
+	}
+	const auto* kernel = static_cast<const ShaderAsset*>(spirv);
+	const AddressAccesses counts = CountAddressAccesses(kernel->variants[SHADER_BASE_VARIANT].computeCode);
 	EXPECT_EQ(counts.whole, 0u);
 	EXPECT_GT(counts.loads, 0u);
 	EXPECT_GT(counts.stores, 0u);
+	Delete(spirv);
+	AssetDatabase::UnloadAsset(loaded);
+	AssetDatabase::Terminate();
+	if (!engineAssets.empty()) {
+		FileSystem::Unmount("engine");
+	}
+	FileSystem::Unmount("project");
+	std::filesystem::remove_all(tempDir, ec);
 }
 
 TEST_F(EngineShaderSplitFixture, EngineShadersAccessMembersOnly) {
@@ -333,7 +379,12 @@ TEST_F(EngineShaderSplitFixture, EngineShadersAccessMembersOnly) {
 			GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 		}
 		ASSERT_NE(asset, nullptr) << relative;
-		ShaderAsset* shader = static_cast<ShaderAsset*>(asset);
+		ShaderAsset* loaded = static_cast<ShaderAsset*>(asset);
+		Asset* spirvOwned = loaded->target == ShaderTarget::Spirv
+								? nullptr
+								: AssetDatabase::ImportForShaderTarget(loaded->assetId, ShaderTarget::Spirv);
+		ASSERT_TRUE(loaded->target == ShaderTarget::Spirv || spirvOwned != nullptr) << relative;
+		ShaderAsset* shader = spirvOwned ? static_cast<ShaderAsset*>(spirvOwned) : loaded;
 		for (size_t index = 0; index < shader->keywords.size(); ++index) {
 			const str keyword = shader->keywords[index];
 			shader->GetOrCompileVariant({&keyword, 1});
@@ -345,6 +396,9 @@ TEST_F(EngineShaderSplitFixture, EngineShadersAccessMembersOnly) {
 				EXPECT_EQ(counts.whole, 0u) << relative;
 				uiLoads += relative == "UI.hlsl" && program == &variant.vertexCode ? counts.loads : 0u;
 			}
+		}
+		if (spirvOwned) {
+			Delete(spirvOwned);
 		}
 		++shaders;
 		AssetDatabase::UnloadAsset(asset);

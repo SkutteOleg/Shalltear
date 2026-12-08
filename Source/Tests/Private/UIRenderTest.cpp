@@ -1204,14 +1204,20 @@ TEST_F(UIRenderFixture, AuthoredTranslucentTokensCompositeWayCssDoes) {
 		GTEST_SKIP() << "engine://Shaders/UI.hlsl unavailable (dxcompiler not staged)";
 	}
 	const u16* halves = reinterpret_cast<const u16*>(texels.data());
-	auto sRGB8 = [&](i32 x, i32 y, i32 c) {
-		f32 encoded = HalfToFloat(halves[(static_cast<size_t>(y) * size.x + x) * 4 + c]);
-		return static_cast<i32>(encoded * 255.0f + 0.5f);
+	auto sRGBFloat = [&](i32 x, i32 y, i32 c) {
+		return HalfToFloat(halves[(static_cast<size_t>(y) * size.x + x) * 4 + c]) * 255.0f;
 	};
+	auto sRGB8 = [&](i32 x, i32 y, i32 c) { return static_cast<i32>(sRGBFloat(x, y, c) + 0.5f); };
 
 	EXPECT_EQ(sRGB8(16, 16, 0), 0x2b);
 	EXPECT_EQ(sRGB8(16, 16, 1), 0x2c);
 	EXPECT_EQ(sRGB8(16, 16, 2), 0x2f);
+
+	// exact CSS sRGB-over values; RTZ FP16 targets can sit 1 half-ULP (~0.05/255) below exact
+	const f32 alpha = ch(0x08);
+	const f32 expectedR = (alpha + ch(0x2b) * (1.0f - alpha)) * 255.0f;
+	const f32 expectedG = (alpha + ch(0x2c) * (1.0f - alpha)) * 255.0f;
+	const f32 expectedB = (alpha + ch(0x2f) * (1.0f - alpha)) * 255.0f;
 
 	struct Probe {
 		i32 x, y;
@@ -1219,9 +1225,9 @@ TEST_F(UIRenderFixture, AuthoredTranslucentTokensCompositeWayCssDoes) {
 	};
 	const Probe probes[] = {{16, 4, "top"}, {4, 16, "left"}, {27, 16, "right"}, {16, 27, "bottom"}};
 	for (const Probe& probe : probes) {
-		EXPECT_EQ(sRGB8(probe.x, probe.y, 0), 0x32) << probe.edge << " stroke red";
-		EXPECT_EQ(sRGB8(probe.x, probe.y, 1), 0x33) << probe.edge << " stroke green";
-		EXPECT_EQ(sRGB8(probe.x, probe.y, 2), 0x36) << probe.edge << " stroke blue";
+		EXPECT_NEAR(sRGBFloat(probe.x, probe.y, 0), expectedR, 0.15f) << probe.edge << " stroke red";
+		EXPECT_NEAR(sRGBFloat(probe.x, probe.y, 1), expectedG, 0.15f) << probe.edge << " stroke green";
+		EXPECT_NEAR(sRGBFloat(probe.x, probe.y, 2), expectedB, 0.15f) << probe.edge << " stroke blue";
 	}
 
 	EXPECT_GT(sRGB8(16, 4, 0), sRGB8(16, 16, 0));

@@ -8,4 +8,6 @@ namespace GraphicsFixtures {
 
 	bool OnSwiftShader();
 
+	bool OnParavirtualMetal();
+
 } // namespace GraphicsFixtures

@@ -559,13 +559,22 @@ namespace Shalltear {
 			return first;
 		}
 
-		void ReportUntranslatable(const Path& assetPath, std::string_view toolMessage) {
+		void ReportUntranslatable(const Path& assetPath, ShaderTarget target, std::string_view toolMessage) {
+			if (target == ShaderTarget::MSL) {
+				SLT_LOG_ERROR("Graphics", "'{}' uses a form the Metal target can't translate ({}).",
+							  assetPath.ToString(), FirstErrorLine(toolMessage));
+				return;
+			}
 			SLT_LOG_ERROR("Graphics", "'{}' uses a form the Web target can't translate ({}).\n"
 									  "Fix: use SHALLTEAR_LOAD/SHALLTEAR_PUSH_BLOCK/SHALLTEAR_RW_BUFFER from ShalltearAddress.hlsli.",
 						  assetPath.ToString(), FirstErrorLine(toolMessage));
 		}
 
-		void ReportMissingTranslator(const Path& assetPath) {
+		void ReportMissingTranslator(const Path& assetPath, ShaderTarget target) {
+			if (target == ShaderTarget::MSL) {
+				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}': no translator is registered for MSL shaders.", assetPath.ToString());
+				return;
+			}
 			SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}': no translator is registered for WGSL shaders.\n"
 									  "Fix: python Scripts/fetch_prebuilt.py --web",
 						  assetPath.ToString());
@@ -575,7 +584,7 @@ namespace Shalltear {
 						 ShaderStageKind stage, std::span<const str> keywordDefines, ShaderCompileMode mode, ShaderTarget target,
 						 Vector<ShaderAsset::Dependency>& dependencies, Vector<u8>& outCode, SpirvReflection& outReflection) {
 			if (target != ShaderTarget::Spirv && !ShaderTranslators::IsRegistered(target)) {
-				ReportMissingTranslator(assetPath);
+				ReportMissingTranslator(assetPath, target);
 				return false;
 			}
 			Vector<str> defines{GetMemoryResource(MemTag::Asset)};
@@ -615,10 +624,10 @@ namespace Shalltear {
 								 stage == ShaderStageKind::Vertex ? "VS" : "PS", compiled.errors);
 				}
 				if (!compiled.success) {
-					if (target == ShaderTarget::Spirv) {
+					if (target != ShaderTarget::WGSL) {
 						SLT_LOG_ERROR("Graphics", "ShaderAsset: compilation failed for '{}'", assetPath.ToString());
 					} else {
-						ReportUntranslatable(assetPath, compiled.errors);
+						ReportUntranslatable(assetPath, target, compiled.errors);
 					}
 					return false;
 				}
@@ -640,7 +649,7 @@ namespace Shalltear {
 				return true;
 			}
 			if (!outReflection.valid) {
-				ReportUntranslatable(assetPath, outReflection.error);
+				ReportUntranslatable(assetPath, target, outReflection.error);
 				return false;
 			}
 			const u64 stamp = ShaderTranslators::GetStamp(target);
@@ -653,12 +662,12 @@ namespace Shalltear {
 				ShaderCache::StoreTranslated(entryKey, {manifest.data(), manifest.size()}, stamp, {outCode.data(), outCode.size()});
 				return true;
 			case ShaderTranslators::TranslateResult::Refused:
-				ReportUntranslatable(assetPath, error);
+				ReportUntranslatable(assetPath, target, error);
 				return false;
 			case ShaderTranslators::TranslateResult::Missing:
 				break;
 			}
-			ReportMissingTranslator(assetPath);
+			ReportMissingTranslator(assetPath, target);
 			return false;
 		}
 

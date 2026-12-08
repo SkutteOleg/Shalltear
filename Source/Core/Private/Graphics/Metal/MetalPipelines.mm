@@ -1,0 +1,436 @@
+#include "Graphics/Metal/MetalInternal.h"
+#include "Graphics/RHIValidation.h"
+
+#include <charconv>
+#include <cstring>
+#include <string_view>
+
+namespace Shalltear::RHI {
+
+	namespace {
+
+		struct SpecTypeEntry {
+			u32 id = 0;
+			char type = 'u';
+		};
+
+		struct ParsedMSLHeader {
+			str entry;
+			MTLSize threadGroupSize = MTLSizeMake(1, 1, 1);
+			SpecTypeEntry specTypes[MAX_SPECIALIZATION_CONSTANTS]{};
+			u32 specTypeCount = 0;
+		};
+
+		bool ParseU32(std::string_view token, u32& out) {
+			if (token.empty()) {
+				return false;
+			}
+			const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
+			return ec == std::errc{} && ptr == token.data() + token.size();
+		}
+
+		ParsedMSLHeader ParseMSLHeader(std::span<const u8> code, const char* defaultEntry) {
+			ParsedMSLHeader info;
+			info.entry = defaultEntry;
+			const std::string_view text(reinterpret_cast<const char*>(code.data()), code.size());
+			constexpr std::string_view PREFIX = "// slt-msl ";
+			if (!text.starts_with(PREFIX)) {
+				return info;
+			}
+			const size_t eol = text.find('\n');
+			std::string_view line = text.substr(PREFIX.size(), eol == std::string_view::npos ? text.size() - PREFIX.size() : eol - PREFIX.size());
+			if (!line.empty() && line.back() == '\r') {
+				line.remove_suffix(1);
+			}
+
+			size_t pos = 0;
+			while (pos < line.size()) {
+				while (pos < line.size() && line[pos] == ' ') {
+					++pos;
+				}
+				const size_t next = line.find(' ', pos);
+				const std::string_view field = line.substr(pos, next == std::string_view::npos ? line.size() - pos : next - pos);
+				pos = next == std::string_view::npos ? line.size() : next + 1;
+
+				if (field.starts_with("entry=")) {
+					info.entry = str(field.substr(6));
+				} else if (field.starts_with("tg=")) {
+					const std::string_view dims = field.substr(3);
+					const size_t c1 = dims.find(',');
+					const size_t c2 = c1 == std::string_view::npos ? std::string_view::npos : dims.find(',', c1 + 1);
+					u32 x = 1;
+					u32 y = 1;
+					u32 z = 1;
+					if (c1 != std::string_view::npos && c2 != std::string_view::npos &&
+						ParseU32(dims.substr(0, c1), x) && ParseU32(dims.substr(c1 + 1, c2 - c1 - 1), y) &&
+						ParseU32(dims.substr(c2 + 1), z)) {
+						info.threadGroupSize = MTLSizeMake(std::max(1u, x), std::max(1u, y), std::max(1u, z));
+					}
+				} else if (field.starts_with("spec=")) {
+					std::string_view list = field.substr(5);
+					while (!list.empty() && info.specTypeCount < MAX_SPECIALIZATION_CONSTANTS) {
+						const size_t comma = list.find(',');
+						const std::string_view item = comma == std::string_view::npos ? list : list.substr(0, comma);
+						const size_t colon = item.find(':');
+						u32 id = 0;
+						if (colon != std::string_view::npos && colon + 1 < item.size() && ParseU32(item.substr(0, colon), id)) {
+							info.specTypes[info.specTypeCount++] = {id, item[colon + 1]};
+						}
+						if (comma == std::string_view::npos) {
+							break;
+						}
+						list.remove_prefix(comma + 1);
+					}
+				}
+			}
+			return info;
+		}
+
+		id<MTLFunction> CompileMetalFunction(id<MTLDevice> device, std::span<const u8> code, const ParsedMSLHeader& header,
+											 std::span<const SpecializationConstant> constants, const char* debugName) {
+			if (code.empty()) {
+				return nil;
+			}
+			NSString* source = [[NSString alloc] initWithBytes:code.data() length:code.size() encoding:NSUTF8StringEncoding];
+			if (!source) {
+				SLT_LOG_ERROR("Graphics", "Metal shader source isn't valid UTF-8 ('{}')", DebugNameOf(debugName));
+				return nil;
+			}
+			MTLCompileOptions* options = [[MTLCompileOptions alloc] init];
+			options.languageVersion = MTLLanguageVersion3_1;
+			if (@available(macOS 15.0, iOS 18.0, *)) {
+				options.mathMode = MTLMathModeSafe;
+				options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
+			} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+				options.fastMathEnabled = NO;
+#pragma clang diagnostic pop
+			}
+
+			NSError* error = nil;
+			id<MTLLibrary> library = [device newLibraryWithSource:source options:options error:&error];
+			if (!library) {
+				SLT_LOG_ERROR("Graphics", "Metal shader compile failed ('{}'): {}", DebugNameOf(debugName),
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+				return nil;
+			}
+
+			NSString* entryName = [NSString stringWithUTF8String:header.entry.c_str()];
+			if (header.specTypeCount == 0) {
+				id<MTLFunction> fn = [library newFunctionWithName:entryName];
+				if (!fn) {
+					SLT_LOG_ERROR("Graphics", "Metal entry point '{}' not found ('{}')", header.entry, DebugNameOf(debugName));
+				}
+				return fn;
+			}
+
+			MTLFunctionConstantValues* values = [[MTLFunctionConstantValues alloc] init];
+			for (const SpecializationConstant& sc : constants) {
+				char type = 0;
+				for (u32 i = 0; i < header.specTypeCount; ++i) {
+					if (header.specTypes[i].id == sc.id) {
+						type = header.specTypes[i].type;
+						break;
+					}
+				}
+				if (type == 0) {
+					continue;
+				}
+				if (type == 'b') {
+					const bool bval = sc.value != 0;
+					[values setConstantValue:&bval type:MTLDataTypeBool atIndex:sc.id];
+				} else if (type == 'i') {
+					const i32 ival = static_cast<i32>(sc.value);
+					[values setConstantValue:&ival type:MTLDataTypeInt atIndex:sc.id];
+				} else if (type == 'f') {
+					f32 fval = 0.0f;
+					std::memcpy(&fval, &sc.value, sizeof(fval));
+					[values setConstantValue:&fval type:MTLDataTypeFloat atIndex:sc.id];
+				} else {
+					[values setConstantValue:&sc.value type:MTLDataTypeUInt atIndex:sc.id];
+				}
+			}
+
+			id<MTLFunction> fn = [library newFunctionWithName:entryName constantValues:values error:&error];
+			if (!fn) {
+				SLT_LOG_ERROR("Graphics", "Metal specialized entry '{}' failed ('{}'): {}", header.entry, DebugNameOf(debugName),
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+			}
+			return fn;
+		}
+
+		MTLCompareFunction ToMetalCompare(DepthCompare compare) {
+			switch (compare) {
+			case DepthCompare::Nearer:
+				return MTLCompareFunctionGreater;
+			case DepthCompare::Farther:
+				return MTLCompareFunctionLess;
+			case DepthCompare::FartherOrEqual:
+				return MTLCompareFunctionLessEqual;
+			case DepthCompare::Equal:
+				return MTLCompareFunctionEqual;
+			case DepthCompare::NotEqual:
+				return MTLCompareFunctionNotEqual;
+			case DepthCompare::Always:
+				return MTLCompareFunctionAlways;
+			case DepthCompare::NearerOrEqual:
+			case DepthCompare::Count:
+				break;
+			}
+			return MTLCompareFunctionGreaterEqual;
+		}
+
+		void ConfigureBlend(MTLRenderPipelineColorAttachmentDescriptor* attachment, BlendMode blend) {
+			attachment.writeMask = MTLColorWriteMaskAll;
+			switch (blend) {
+			case BlendMode::Opaque:
+			case BlendMode::Count:
+				attachment.blendingEnabled = NO;
+				break;
+			case BlendMode::Alpha:
+				attachment.blendingEnabled = YES;
+				attachment.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+				attachment.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+				attachment.rgbBlendOperation = MTLBlendOperationAdd;
+				attachment.sourceAlphaBlendFactor = MTLBlendFactorOne;
+				attachment.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+				attachment.alphaBlendOperation = MTLBlendOperationAdd;
+				break;
+			case BlendMode::Additive:
+				attachment.blendingEnabled = YES;
+				attachment.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+				attachment.destinationRGBBlendFactor = MTLBlendFactorOne;
+				attachment.rgbBlendOperation = MTLBlendOperationAdd;
+				attachment.sourceAlphaBlendFactor = MTLBlendFactorZero;
+				attachment.destinationAlphaBlendFactor = MTLBlendFactorOne;
+				attachment.alphaBlendOperation = MTLBlendOperationAdd;
+				break;
+			case BlendMode::Premultiplied:
+				attachment.blendingEnabled = YES;
+				attachment.sourceRGBBlendFactor = MTLBlendFactorOne;
+				attachment.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+				attachment.rgbBlendOperation = MTLBlendOperationAdd;
+				attachment.sourceAlphaBlendFactor = MTLBlendFactorOne;
+				attachment.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+				attachment.alphaBlendOperation = MTLBlendOperationAdd;
+				break;
+			case BlendMode::Multiply:
+				attachment.blendingEnabled = YES;
+				attachment.sourceRGBBlendFactor = MTLBlendFactorDestinationColor;
+				attachment.destinationRGBBlendFactor = MTLBlendFactorZero;
+				attachment.rgbBlendOperation = MTLBlendOperationAdd;
+				attachment.sourceAlphaBlendFactor = MTLBlendFactorDestinationAlpha;
+				attachment.destinationAlphaBlendFactor = MTLBlendFactorZero;
+				attachment.alphaBlendOperation = MTLBlendOperationAdd;
+				break;
+			}
+		}
+
+		MTLPrimitiveType ToMetalPrimitive(PrimitiveTopology topology) {
+			switch (topology) {
+			case PrimitiveTopology::LineList:
+				return MTLPrimitiveTypeLine;
+			case PrimitiveTopology::PointList:
+				return MTLPrimitiveTypePoint;
+			case PrimitiveTopology::TriangleList:
+				break;
+			}
+			return MTLPrimitiveTypeTriangle;
+		}
+
+		MTLCullMode ToMetalCull(CullMode cull) {
+			switch (cull) {
+			case CullMode::Front:
+				return MTLCullModeFront;
+			case CullMode::Off:
+				return MTLCullModeNone;
+			case CullMode::Back:
+			case CullMode::Count:
+				break;
+			}
+			return MTLCullModeBack;
+		}
+
+		bool BindsTableSet(std::span<const DescriptorBindingDesc> bindings) {
+			for (const DescriptorBindingDesc& binding : bindings) {
+				if (binding.set == TABLE_SET) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		bool ValidateBindingSets(std::span<const DescriptorBindingDesc> bindings) {
+			for (const DescriptorBindingDesc& binding : bindings) {
+				if (binding.set >= MAX_DESCRIPTOR_SETS) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+	} // anonymous namespace
+
+	PipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
+		DeviceImpl* impl = _impl;
+		SLT_MTL_ASSERT_MAIN_THREAD(impl);
+		if (!CheckGraphicsPipelineDesc(desc)) {
+			return {};
+		}
+		if (!ValidateBindingSets(desc.bindings)) {
+			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: set idx exceeds the set-{} convention", MAX_DESCRIPTOR_SETS - 1);
+			return {};
+		}
+		if (impl->lost) {
+			return {};
+		}
+
+		@autoreleasepool {
+			const bool depthOnly = desc.pixelCode.empty();
+			const ParsedMSLHeader vertexHeader = ParseMSLHeader(desc.vertexCode, "VSMain");
+			id<MTLFunction> vertexFn = CompileMetalFunction(impl->device, desc.vertexCode, vertexHeader, {}, desc.debugName);
+			if (!vertexFn) {
+				return {};
+			}
+
+			id<MTLFunction> fragmentFn = nil;
+			if (!depthOnly) {
+				const ParsedMSLHeader pixelHeader = ParseMSLHeader(desc.pixelCode, "PSMain");
+				fragmentFn = CompileMetalFunction(impl->device, desc.pixelCode, pixelHeader, desc.pixelConstants, desc.debugName);
+				if (!fragmentFn) {
+					return {};
+				}
+			}
+
+			MTLRenderPipelineDescriptor* psoDesc = [[MTLRenderPipelineDescriptor alloc] init];
+			if (desc.debugName) {
+				psoDesc.label = [NSString stringWithUTF8String:desc.debugName];
+			}
+			psoDesc.vertexFunction = vertexFn;
+			psoDesc.fragmentFunction = fragmentFn;
+			psoDesc.rasterSampleCount = static_cast<NSUInteger>(desc.samples);
+			for (u32 i = 0; i < desc.colorFormatCount; ++i) {
+				const MTLPixelFormat fmt = ToMetalPixelFormat(desc.colorFormats[i]);
+				if (fmt == MTLPixelFormatInvalid) {
+					SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: invalid color format ({})", DebugNameOf(desc.debugName));
+					return {};
+				}
+				psoDesc.colorAttachments[i].pixelFormat = fmt;
+				ConfigureBlend(psoDesc.colorAttachments[i], desc.blend);
+			}
+			if (desc.depthFormat != Format::Unknown) {
+				psoDesc.depthAttachmentPixelFormat = ToMetalPixelFormat(desc.depthFormat);
+			}
+			if (impl->binaryArchive) {
+				psoDesc.binaryArchives = @[ impl->binaryArchive ];
+			}
+
+			NSError* error = nil;
+			id<MTLRenderPipelineState> renderState = [impl->device newRenderPipelineStateWithDescriptor:psoDesc error:&error];
+			if (!renderState) {
+				SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline failed ({}): {}", DebugNameOf(desc.debugName),
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+				return {};
+			}
+			if (impl->binaryArchive) {
+				if ([impl->binaryArchive addRenderPipelineFunctionsWithDescriptor:psoDesc error:nil]) {
+					impl->binaryArchiveHasEntries = true;
+					impl->binaryArchiveDirty = true;
+				}
+			}
+
+			MTLDepthStencilDescriptor* dsDesc = [[MTLDepthStencilDescriptor alloc] init];
+			if (desc.depth == DepthMode::Off || desc.depthFormat == Format::Unknown) {
+				dsDesc.depthCompareFunction = MTLCompareFunctionAlways;
+				dsDesc.depthWriteEnabled = NO;
+			} else {
+				dsDesc.depthCompareFunction = ToMetalCompare(desc.depthCompare);
+				dsDesc.depthWriteEnabled = desc.depth == DepthMode::TestWrite ? YES : NO;
+			}
+			id<MTLDepthStencilState> depthStencilState = [impl->device newDepthStencilStateWithDescriptor:dsDesc];
+
+			auto [index, generation] = impl->pipelines.Acquire();
+			PipelineResource& resource = impl->pipelines.slots[index].resource;
+			resource.renderState = renderState;
+			resource.depthStencilState = depthStencilState;
+			resource.primitiveType = ToMetalPrimitive(desc.topology);
+			resource.cullMode = ToMetalCull(desc.cull);
+			resource.fillMode = desc.fill == FillMode::Wireframe ? MTLTriangleFillModeLines : MTLTriangleFillModeFill;
+			resource.depthBiasConstant = desc.depthBiasConstant;
+			resource.depthBiasSlope = desc.depthBiasSlope;
+			resource.dynamicDepthBias = desc.dynamicDepthBias;
+			resource.isCompute = false;
+			resource.bindsTable = BindsTableSet(desc.bindings);
+			resource.pushConstantSize = desc.pushConstantSize;
+			resource.colorFormatCount = desc.colorFormatCount;
+			for (u32 i = 0; i < desc.colorFormatCount; ++i) {
+				resource.colorFormats[i] = desc.colorFormats[i];
+			}
+			resource.depthFormat = desc.depthFormat;
+			resource.samples = desc.samples;
+			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+			return PipelineHandle{index, generation};
+		}
+	}
+
+	PipelineHandle Device::CreateComputePipeline(const ComputePipelineDesc& desc) {
+		DeviceImpl* impl = _impl;
+		SLT_MTL_ASSERT_MAIN_THREAD(impl);
+		if (!CheckComputePipelineDesc(desc)) {
+			return {};
+		}
+		if (!ValidateBindingSets(desc.bindings)) {
+			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: set idx exceeds the set-{} convention", MAX_DESCRIPTOR_SETS - 1);
+			return {};
+		}
+		if (impl->lost) {
+			return {};
+		}
+
+		@autoreleasepool {
+			const ParsedMSLHeader header = ParseMSLHeader(desc.code, "CSMain");
+			id<MTLFunction> computeFn = CompileMetalFunction(impl->device, desc.code, header, {}, desc.debugName);
+			if (!computeFn) {
+				return {};
+			}
+
+			MTLComputePipelineDescriptor* psoDesc = [[MTLComputePipelineDescriptor alloc] init];
+			if (desc.debugName) {
+				psoDesc.label = [NSString stringWithUTF8String:desc.debugName];
+			}
+			psoDesc.computeFunction = computeFn;
+			if (impl->binaryArchive) {
+				psoDesc.binaryArchives = @[ impl->binaryArchive ];
+			}
+
+			NSError* error = nil;
+			id<MTLComputePipelineState> computeState = [impl->device newComputePipelineStateWithDescriptor:psoDesc
+																								   options:MTLPipelineOptionNone
+																								reflection:nil
+																									 error:&error];
+			if (!computeState) {
+				SLT_LOG_ERROR("Graphics", "CreateComputePipeline failed ({}): {}", DebugNameOf(desc.debugName),
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+				return {};
+			}
+			if (impl->binaryArchive) {
+				if ([impl->binaryArchive addComputePipelineFunctionsWithDescriptor:psoDesc error:nil]) {
+					impl->binaryArchiveHasEntries = true;
+					impl->binaryArchiveDirty = true;
+				}
+			}
+
+			auto [index, generation] = impl->pipelines.Acquire();
+			PipelineResource& resource = impl->pipelines.slots[index].resource;
+			resource.computeState = computeState;
+			resource.threadsPerThreadgroup = header.threadGroupSize;
+			resource.isCompute = true;
+			resource.bindsTable = BindsTableSet(desc.bindings);
+			resource.pushConstantSize = desc.pushConstantSize;
+			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+			return PipelineHandle{index, generation};
+		}
+	}
+
+} // namespace Shalltear::RHI

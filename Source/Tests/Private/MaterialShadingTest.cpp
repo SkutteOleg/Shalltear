@@ -94,17 +94,21 @@ namespace {
 		return (diffuse + specular) * lightColor * (attenuation * noL);
 	}
 
-	bool DeclaresAnOutputAtALocation(const Vector<u8>& spirv) {
+	bool DeclaresAnOutputAtALocation(const Vector<u8>& code, ShaderTarget target = ShaderTarget::Spirv) {
+		if (target == ShaderTarget::MSL) {
+			std::string_view text(reinterpret_cast<const char*>(code.data()), code.size());
+			return text.find("[[color(") != std::string_view::npos;
+		}
 		constexpr u32 OP_DECORATE = 71;
 		constexpr u32 OP_VARIABLE = 59;
 		constexpr u32 DECORATION_LOCATION = 30;
 		constexpr u32 STORAGE_CLASS_OUTPUT = 3;
 		constexpr size_t HEADER_WORDS = 5;
-		if (spirv.size() < HEADER_WORDS * 4 || spirv.size() % 4 != 0) {
+		if (code.size() < HEADER_WORDS * 4 || code.size() % 4 != 0) {
 			return false;
 		}
-		const u32* words = reinterpret_cast<const u32*>(spirv.data());
-		const size_t wordCount = spirv.size() / 4;
+		const u32* words = reinterpret_cast<const u32*>(code.data());
+		const size_t wordCount = code.size() / 4;
 		std::vector<u32> located;
 		std::vector<u32> outputs;
 		for (size_t at = HEADER_WORDS; at < wordCount;) {
@@ -1850,7 +1854,7 @@ TEST_F(MaterialShadingFixture, TemplatedShadersCarryDepthProgram) {
 		EXPECT_TRUE(base.HasProgram(ShaderProgramKind::Depth));
 		EXPECT_FALSE(base.depthPixelCode.empty()) << name;
 		EXPECT_FALSE(base.depthClipPixelCode.empty()) << name;
-		EXPECT_FALSE(DeclaresAnOutputAtALocation(base.depthClipPixelCode)) << name;
+		EXPECT_FALSE(DeclaresAnOutputAtALocation(base.depthClipPixelCode, shader->target)) << name;
 		EXPECT_NE(base.pixelCode, base.depthPixelCode) << name;
 	}
 
@@ -1915,7 +1919,10 @@ TEST_F(MaterialShadingFixture, DepthProgramsInterfaceFitsInsideForwardOnes) {
 	Asset* asset = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
 	ASSERT_NE(asset, nullptr);
 	ShaderAsset* lit = static_cast<ShaderAsset*>(asset);
-	const ShaderVariant& base = lit->variants[SHADER_BASE_VARIANT];
+	Asset* spirvOwned = lit->target == ShaderTarget::Spirv ? nullptr : AssetDatabase::ImportForShaderTarget(lit->assetId, ShaderTarget::Spirv);
+	ShaderAsset* spirvLit = spirvOwned ? static_cast<ShaderAsset*>(spirvOwned) : lit;
+	ASSERT_NE(spirvLit, nullptr);
+	const ShaderVariant& base = spirvLit->variants[SHADER_BASE_VARIANT];
 	ASSERT_TRUE(base.HasProgram(ShaderProgramKind::Depth));
 
 	SpirvReflection depthVertex = ReflectSpirv({base.depthVertexCode.data(), base.depthVertexCode.size()});
@@ -1934,6 +1941,9 @@ TEST_F(MaterialShadingFixture, DepthProgramsInterfaceFitsInsideForwardOnes) {
 			}
 		}
 		EXPECT_TRUE(found);
+	}
+	if (spirvOwned) {
+		Delete(spirvOwned);
 	}
 
 	auto declares = [](const ShaderAsset& shader, u32 set, u32 binding) {
@@ -1970,11 +1980,17 @@ TEST_F(MaterialShadingFixture, ClipDepthStageHasNoOutput) {
 	ASSERT_FALSE(clipped.depthClipPixelCode.empty());
 	EXPECT_NE(clipped.depthClipPixelCode, clipped.depthPixelCode);
 
-	EXPECT_TRUE(DeclaresAnOutputAtALocation(clipped.depthPixelCode));
-	EXPECT_FALSE(DeclaresAnOutputAtALocation(clipped.depthClipPixelCode));
+	EXPECT_TRUE(DeclaresAnOutputAtALocation(clipped.depthPixelCode, lit->target));
+	EXPECT_FALSE(DeclaresAnOutputAtALocation(clipped.depthClipPixelCode, lit->target));
 
-	SpirvReflection depthVertex = ReflectSpirv({clipped.depthVertexCode.data(), clipped.depthVertexCode.size()});
-	SpirvReflection clipPixel = ReflectSpirv({clipped.depthClipPixelCode.data(), clipped.depthClipPixelCode.size()});
+	Asset* spirvOwned = lit->target == ShaderTarget::Spirv ? nullptr : AssetDatabase::ImportForShaderTarget(lit->assetId, ShaderTarget::Spirv);
+	ShaderAsset* spirvLit = spirvOwned ? static_cast<ShaderAsset*>(spirvOwned) : lit;
+	ASSERT_NE(spirvLit, nullptr);
+	const u32 spirvIndex = spirvLit == lit ? index : spirvLit->GetOrCompileVariant({clip, 1});
+	ASSERT_NE(spirvIndex, SHADER_BASE_VARIANT);
+	const ShaderVariant& spirvClipped = spirvLit->variants[spirvIndex];
+	SpirvReflection depthVertex = ReflectSpirv({spirvClipped.depthVertexCode.data(), spirvClipped.depthVertexCode.size()});
+	SpirvReflection clipPixel = ReflectSpirv({spirvClipped.depthClipPixelCode.data(), spirvClipped.depthClipPixelCode.size()});
 	Vector<RHI::DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Asset)};
 	u32 pushConstantSize = 0;
 	str error;
@@ -1989,6 +2005,9 @@ TEST_F(MaterialShadingFixture, ClipDepthStageHasNoOutput) {
 			}
 		}
 		EXPECT_TRUE(found);
+	}
+	if (spirvOwned) {
+		Delete(spirvOwned);
 	}
 }
 

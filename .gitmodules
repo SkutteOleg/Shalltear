@@ -23,3 +23,6 @@
 [submodule "External/Submodules/mbedtls"]
 	path = External/Submodules/mbedtls
 	url = https://github.com/Mbed-TLS/mbedtls.git
+[submodule "External/Submodules/SPIRV-Cross"]
+	path = External/Submodules/SPIRV-Cross
+	url = https://github.com/KhronosGroup/SPIRV-Cross.git

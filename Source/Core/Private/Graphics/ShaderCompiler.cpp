@@ -330,9 +330,9 @@ namespace Shalltear {
 		if (mode != ShaderCompileMode::Optimized) {
 			args.push_back(L"-Od");
 		}
-		// NonSemantic debug info refused by Tint
+		// NonSemantic debug info refused by Tint; line info avoids DXC DebugSource column-end validation bugs
 		if (mode == ShaderCompileMode::Debug && target == ShaderTarget::Spirv) {
-			args.push_back(L"-fspv-debug=vulkan-with-source");
+			args.push_back(L"-fspv-debug=line");
 		}
 		for (const str& define : defines) {
 			args.push_back(L"-D" + UTF8ToWide(define));
