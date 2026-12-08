@@ -12,6 +12,8 @@
 
 #include "Shalltear/Editor/ChildProcess.h"
 
+#include "Metal/MetalShaderTranslator.h"
+
 #include "ImportPipeline.h"
 #include "Graphs.h"
 #include "NodeShader.h"
@@ -57,6 +59,17 @@ namespace {
 		}
 
 		void TearDown() override { Shalltear::PrebuiltShaders::Unmount(); }
+	};
+
+	class MetalShaderTranslatorEnvironment : public ::testing::Environment {
+	public:
+		void SetUp() override {
+			if (TestPlatform::CompilesShaders()) {
+				Shalltear::MetalShaderTranslator::Install();
+			}
+		}
+
+		void TearDown() override { Shalltear::MetalShaderTranslator::Uninstall(); }
 	};
 
 } // anonymous namespace
@@ -121,6 +134,7 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 	}
 	::testing::AddGlobalTestEnvironment(new PendingTypeRegistrationEnvironment());
 	::testing::AddGlobalTestEnvironment(new ImportPipelineEnvironment());
+	::testing::AddGlobalTestEnvironment(new MetalShaderTranslatorEnvironment());
 	::testing::AddGlobalTestEnvironment(new PrebuiltShaderEnvironment());
 	return RUN_ALL_TESTS();
 }

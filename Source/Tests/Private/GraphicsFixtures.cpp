@@ -25,6 +25,18 @@ bool GraphicsFixtures::OnSwiftShader() {
 	return name.find("swiftshader") != str::npos;
 }
 
+bool GraphicsFixtures::OnParavirtualMetal() {
+	const RHI::Device* device = RenderSystem::GetDevice();
+	if (!device) {
+		return false;
+	}
+	str name = device->GetSelectedAdapter().name;
+	for (char& c : name) {
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	}
+	return name.find("paravirtual") != str::npos;
+}
+
 bool GraphicsFixtures::ImportShader(ShaderAsset& shader, const char* fileName) {
 	const std::filesystem::path fixtures = Checkout::Find("Source/Tests/Fixtures/Graphics");
 	const std::filesystem::path engineAssets = Checkout::Find("EngineAssets");

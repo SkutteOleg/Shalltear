@@ -45,6 +45,7 @@ namespace Shalltear {
 		static Asset* ImportForTextureFamily(const Guid& assetId, TextureFamily family);
 		// caller owns result (Delete), null for an importer without shader targets
 		static Asset* ImportForShaderTarget(const Guid& assetId, ShaderTarget target);
+		static ShaderTarget GetDefaultShaderTarget();
 
 		// weak lookup, no import, no AddRef
 		static Asset* FindLoadedByGuid(const Guid& assetId);

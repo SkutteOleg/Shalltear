@@ -527,7 +527,7 @@ namespace Shalltear {
 		integrator = readIntegrator <= static_cast<u8>(ShaderTemplate::Sky) ? static_cast<ShaderTemplate>(readIntegrator)
 																			: ShaderTemplate::None;
 		memberDefaults = std::move(readDefaults);
-		target = readTarget <= static_cast<u8>(ShaderTarget::WGSL) ? static_cast<ShaderTarget>(readTarget) : ShaderTarget::Spirv;
+		target = readTarget <= static_cast<u8>(ShaderTarget::MSL) ? static_cast<ShaderTarget>(readTarget) : ShaderTarget::Spirv;
 		renderState = state;
 		bindings = std::move(readBindings);
 		uniformBlocks = std::move(readBlocks);

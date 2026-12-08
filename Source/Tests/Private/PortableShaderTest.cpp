@@ -403,12 +403,17 @@ TEST_F(PortableShaderTest, BlockOffsetsMatchBetweenTargets) {
 	u32 blocks = 0;
 	u32 shaders = 0;
 	for (const str& path : EngineShaders()) {
-		ShaderAsset* spirv = Load(path);
-		if (!spirv && shaders == 0) {
+		ShaderAsset* loaded = Load(path);
+		if (!loaded && shaders == 0) {
 			GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 		}
-		ASSERT_NE(spirv, nullptr) << path;
-		ShaderAsset* wgsl = ImportWGSL(spirv->assetId);
+		ASSERT_NE(loaded, nullptr) << path;
+		Asset* spirvOwned = loaded->target == ShaderTarget::Spirv ? nullptr
+																  : AssetDatabase::ImportForShaderTarget(loaded->assetId, ShaderTarget::Spirv);
+		ShaderAsset* spirv = spirvOwned ? static_cast<ShaderAsset*>(spirvOwned) : loaded;
+		ASSERT_NE(spirv, nullptr) << path << "\n"
+								  << _log.Delivered().Joined();
+		ShaderAsset* wgsl = ImportWGSL(loaded->assetId);
 		ASSERT_NE(wgsl, nullptr) << path << "\n"
 								 << _log.Delivered().Joined();
 		const std::vector<const Vector<u8>*> vulkan = Programs(spirv->variants[SHADER_BASE_VARIANT]);
@@ -426,7 +431,10 @@ TEST_F(PortableShaderTest, BlockOffsetsMatchBetweenTargets) {
 			}
 		}
 		Delete(wgsl);
-		AssetDatabase::UnloadAsset(spirv);
+		if (spirvOwned) {
+			Delete(spirvOwned);
+		}
+		AssetDatabase::UnloadAsset(loaded);
 		++shaders;
 	}
 	EXPECT_GE(blocks, 40u);
@@ -758,7 +766,7 @@ TEST_F(ShaderTargetCookTest, CookAsksTheTargetsShaders) {
 	EXPECT_TRUE(contains({reinterpret_cast<const u8*>(CookMarker.data()), CookMarker.size()}));
 	EXPECT_FALSE(contains({desktop.data() + 20, 44}));
 
-	desc.shaderTarget = ShaderTarget::Spirv;
+	desc.shaderTarget = AssetDatabase::GetDefaultShaderTarget();
 	report = {};
 	package.clear();
 	ASSERT_TRUE(CookOps::CookPackage(closure, desc, package, error, &report)) << error;

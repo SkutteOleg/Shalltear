@@ -409,7 +409,7 @@ namespace Shalltear {
 				break;
 			}
 			case StoragePushConstant: {
-				if (target != ShaderTarget::Spirv) {
+				if (target == ShaderTarget::WGSL) {
 					reflection.error = "a [[vk::push_constant]] block";
 					return reflection;
 				}

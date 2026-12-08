@@ -62,7 +62,7 @@ namespace Shalltear {
 				reader.Read(target);
 				reader.Read(record.dependencyCount);
 				record.target = static_cast<ShaderTarget>(target);
-				if (reader.Failed() || target > static_cast<u8>(ShaderTarget::WGSL) || record.dependencyCount > reader.Remaining() / DEPENDENCY_BYTES) {
+				if (reader.Failed() || target > static_cast<u8>(ShaderTarget::MSL) || record.dependencyCount > reader.Remaining() / DEPENDENCY_BYTES) {
 					return false;
 				}
 				record.dependencies = reader.ReadSpan(record.dependencyCount * DEPENDENCY_BYTES);

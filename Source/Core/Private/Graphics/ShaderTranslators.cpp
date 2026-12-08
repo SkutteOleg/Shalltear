@@ -12,7 +12,7 @@ namespace Shalltear::ShaderTranslators {
 			const void* owner = nullptr;
 		};
 
-		constexpr size_t TARGET_COUNT = static_cast<size_t>(ShaderTarget::WGSL) + 1;
+		constexpr size_t TARGET_COUNT = static_cast<size_t>(ShaderTarget::MSL) + 1;
 
 		struct Registry {
 			std::mutex mutex;

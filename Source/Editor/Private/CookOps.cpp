@@ -6,6 +6,7 @@
 #include "Shalltear/Core/Assert.h"
 #include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
+#include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
@@ -765,7 +766,8 @@ namespace Shalltear {
 					outError = std::format("{} didn't load", guid.ToString());
 					return false;
 				}
-				if (desc.shaderTarget == ShaderTarget::Spirv && loaded->GetAssetTypeId() == StringHash("ShaderAsset")) {
+				const ShaderTarget hostTarget = AssetDatabase::GetDefaultShaderTarget();
+				if (desc.shaderTarget == hostTarget && loaded->GetAssetTypeId() == StringHash("ShaderAsset")) {
 					ShaderAsset& shader = *static_cast<ShaderAsset*>(loaded);
 					for (const CookClosure::ShaderVariantRequest& request : closure.variantRequests) {
 						if (request.shader == guid) {
@@ -776,12 +778,15 @@ namespace Shalltear {
 
 				Asset* variant = nullptr;
 				const IAssetImporter* importer = AssetImporterRegistry::FindByExtension(Path(loaded->virtualPath).GetExtension());
-				if (desc.shaderTarget != ShaderTarget::Spirv && importer && importer->DependsOnShaderTarget()) {
+				if (desc.shaderTarget != hostTarget && importer && importer->DependsOnShaderTarget()) {
 					const auto began = std::chrono::steady_clock::now();
 					variant = AssetDatabase::ImportForShaderTarget(guid, desc.shaderTarget);
 					if (!variant) {
 						AssetDatabase::UnloadAsset(loaded);
-						outError = std::format("{} didn't import for WGSL", guid.ToString());
+						const char* targetName = desc.shaderTarget == ShaderTarget::MSL	   ? "MSL"
+												 : desc.shaderTarget == ShaderTarget::WGSL ? "WGSL"
+																						   : "SPIR-V";
+						outError = std::format("{} didn't import for {}", guid.ToString(), targetName);
 						return false;
 					}
 					if (variant->GetAssetTypeId() == StringHash("ShaderAsset")) {
