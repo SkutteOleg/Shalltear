@@ -116,7 +116,7 @@ namespace Shalltear::RHI {
 		}
 	}
 
-	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented) {
+	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds) {
 		FrameSync sync;
 		if (presented.empty()) {
 			return sync;
@@ -124,6 +124,9 @@ namespace Shalltear::RHI {
 		DeviceImpl& d = *presented[0]->_impl->device;
 		SLT_RHI_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "SyncFrame must be called after EndFrame");
+		if (refreshSeconds > 0.0) {
+			d.refreshSeconds = refreshSeconds;
+		}
 		sync.waitable = static_cast<u32>(presented.size());
 		// canvas shown only once this thread returns to its event loop
 		if (ShalltearHostAwaitFrame(FRAME_WAIT_MS) >= 0.0) {
@@ -132,8 +135,8 @@ namespace Shalltear::RHI {
 		return sync;
 	}
 
-	FrameSync SyncFrame(std::span<SwapChain* const> presented, f64, u64) {
-		return DeviceImpl::SyncFrame(presented);
+	FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64) {
+		return DeviceImpl::SyncFrame(presented, refreshSeconds);
 	}
 
 	SwapChain* Device::CreateSwapChainForWindow(const NativeSwapChainDesc& desc) {

@@ -303,46 +303,50 @@ namespace Shalltear::RHI {
 		return &frame.staging.back();
 	}
 
-	void DeviceImpl::RefreshReadbacks(FrameContext& frame) {
-		if (frame.readbacks.empty()) {
+	void DeviceImpl::RequestReadbackMaps(FrameContext& frame) {
+		if (frame.readbacks.empty() || lost || !device) {
 			return;
 		}
-		if (lost || !device) {
-			frame.readbacks.clear();
-			for (StagingPage& page : frame.staging) {
-				page.used = 0;
-			}
-			return;
-		}
-		struct Mapping {
-			bool mapped = false;
-			const u8* data = nullptr;
-		};
-		Vector<Mapping> mappings{GetMemoryResource(MemTag::Graphics)};
-		mappings.resize(frame.staging.size());
-		for (u32 i = 0; i < frame.staging.size(); ++i) {
-			StagingPage& page = frame.staging[i];
+		for (StagingPage& page : frame.staging) {
 			if (page.used == 0) {
 				continue;
 			}
 			WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
 			callback.mode = WGPUCallbackMode_WaitAnyOnly;
-			callback.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void* userdata1, void*) {
-				static_cast<Mapping*>(userdata1)->mapped = status == WGPUMapAsyncStatus_Success;
-			};
-			callback.userdata1 = &mappings[i];
-			Wait(wgpuBufferMapAsync(page.buffer, WGPUMapMode_Read, 0, static_cast<size_t>(page.used), callback));
+			callback.callback = [](WGPUMapAsyncStatus, WGPUStringView, void*, void*) {};
+			page.map = wgpuBufferMapAsync(page.buffer, WGPUMapMode_Read, 0, static_cast<size_t>(page.used), callback);
+		}
+	}
+
+	void DeviceImpl::CollectReadbacks(FrameContext& frame) {
+		if (frame.readbacks.empty()) {
+			for (StagingPage& page : frame.staging) {
+				page.used = 0;
+			}
+			return;
+		}
+		Vector<const u8*> mapped{GetMemoryResource(MemTag::Graphics)};
+		mapped.resize(frame.staging.size(), nullptr);
+		for (u32 i = 0; i < frame.staging.size(); ++i) {
+			StagingPage& page = frame.staging[i];
+			if (page.map.id == 0) {
+				continue;
+			}
+			if (!IsDone(page.map)) {
+				Wait(page.map);
+			}
+			page.map = {};
 			// fetch range once per mapping (overlapping 2nd fetch refused)
-			if (mappings[i].mapped) {
-				mappings[i].data = static_cast<const u8*>(wgpuBufferGetConstMappedRange(page.buffer, 0, static_cast<size_t>(page.used)));
+			if (wgpuBufferGetMapState(page.buffer) == WGPUBufferMapState_Mapped) {
+				mapped[i] = static_cast<const u8*>(wgpuBufferGetConstMappedRange(page.buffer, 0, static_cast<size_t>(page.used)));
 			}
 		}
 		for (const ReadbackCopy& copy : frame.readbacks) {
 			BufferResource* target = buffers.Resolve(copy.target);
-			if (!target || !target->cpu || copy.page >= frame.staging.size() || !mappings[copy.page].data) {
+			if (!target || !target->cpu || copy.page >= frame.staging.size() || !mapped[copy.page]) {
 				continue;
 			}
-			const u8* source = mappings[copy.page].data + copy.stagingOffset;
+			const u8* source = mapped[copy.page] + copy.stagingOffset;
 			if (copy.rows == 0) {
 				const u64 bytes = std::min(copy.bytes, target->size > copy.targetOffset ? target->size - copy.targetOffset : 0);
 				std::memcpy(target->cpu + copy.targetOffset, source, static_cast<size_t>(bytes));
@@ -356,11 +360,11 @@ namespace Shalltear::RHI {
 				std::memcpy(target->cpu + at, source + static_cast<u64>(row) * copy.paddedRowBytes, copy.rowBytes);
 			}
 		}
-		for (u32 i = 0; i < frame.staging.size(); ++i) {
-			if (mappings[i].mapped) {
-				wgpuBufferUnmap(frame.staging[i].buffer);
+		for (StagingPage& page : frame.staging) {
+			if (page.buffer && wgpuBufferGetMapState(page.buffer) == WGPUBufferMapState_Mapped) {
+				wgpuBufferUnmap(page.buffer);
 			}
-			frame.staging[i].used = 0;
+			page.used = 0;
 		}
 		frame.readbacks.clear();
 	}
