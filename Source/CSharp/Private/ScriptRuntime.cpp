@@ -1,5 +1,6 @@
 #include "ScriptRuntime.h"
 
+#include "AsyncCallbackQueue.h"
 #include "ScriptLog.h"
 
 #include "DerivedTypes.h"
@@ -165,6 +166,9 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 
 	void Pump(i32 phase) {
 		if (_attached) {
+			if (phase == SLT_PUMP_UPDATE) {
+				PumpPlatformAsync();
+			}
 			FunctionBindings::Poll();
 			_managed.pump(phase);
 		}
@@ -230,6 +234,7 @@ namespace Shalltear::CSharpImpl::ScriptRuntime {
 			UnloadUserAssemblies();
 		}
 		_managed.shutdown();
+		ClearPlatformAsync();
 		ScriptEvents::Reset();
 		ScriptProfile::Reset();
 		FunctionBindings::Reset();
