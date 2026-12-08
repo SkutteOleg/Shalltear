@@ -316,7 +316,9 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	elseif(MINGW)
 		target_link_options(${playerTarget} PRIVATE -Wl,-s)
-	elseif(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Android|Emscripten)$")
+	elseif(APPLE)
+		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-S>)
+	elseif(NOT WIN32 AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Android|Emscripten)$")
 		# Android's copy stripped at packaging, this one saved for symbols
 		target_link_options(${playerTarget} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wl,-s>)
 	endif()
@@ -337,6 +339,16 @@ function(_shalltear_add_player_impl MODULE_NAME)
 				COMMAND ${CMAKE_OBJCOPY} --only-keep-debug "$<TARGET_FILE:${playerTarget}>" "$<TARGET_FILE:${playerTarget}>.debug"
 				COMMAND ${CMAKE_OBJCOPY} --strip-all "--add-gnu-debuglink=$<TARGET_FILE:${playerTarget}>.debug" "$<TARGET_FILE:${playerTarget}>"
 				VERBATIM)
+		endif()
+	elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+		if(SHALLTEAR_PLAYER_DEBUG_SYMBOLS)
+			find_program(sltDsymutil dsymutil)
+			if(sltDsymutil)
+				add_custom_command(TARGET ${playerTarget} POST_BUILD
+					COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/symbols"
+					COMMAND "${sltDsymutil}" "$<TARGET_FILE:${playerTarget}>" -o "${CMAKE_CURRENT_BINARY_DIR}/symbols/$<TARGET_FILE_NAME:${playerTarget}>.dSYM"
+					VERBATIM)
+			endif()
 		endif()
 	elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
 		# called by name from page's boot script

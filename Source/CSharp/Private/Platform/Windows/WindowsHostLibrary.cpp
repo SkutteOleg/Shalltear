@@ -30,4 +30,25 @@ namespace Shalltear::CSharpImpl {
 		return ".dll";
 	}
 
+	ThreadSlot CreateThreadSlot(ThreadSlotDestructor destructor) {
+		const DWORD index = ::FlsAlloc(reinterpret_cast<PFLS_CALLBACK_FUNCTION>(destructor));
+		return index == FLS_OUT_OF_INDEXES ? 0 : static_cast<ThreadSlot>(index) + 1;
+	}
+
+	void DestroyThreadSlot(ThreadSlot slot) {
+		if (slot != 0) {
+			::FlsFree(static_cast<DWORD>(slot - 1));
+		}
+	}
+
+	void* GetThreadSlot(ThreadSlot slot) {
+		return slot != 0 ? ::FlsGetValue(static_cast<DWORD>(slot - 1)) : nullptr;
+	}
+
+	void SetThreadSlot(ThreadSlot slot, void* value) {
+		if (slot != 0) {
+			::FlsSetValue(static_cast<DWORD>(slot - 1), value);
+		}
+	}
+
 } // namespace Shalltear::CSharpImpl

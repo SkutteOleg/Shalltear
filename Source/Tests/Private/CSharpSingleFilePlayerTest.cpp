@@ -100,20 +100,29 @@ public sealed class Probe : Behavior {
 		return value;
 	}
 
-	bool IsLinuxTargetPackage(const str& packageText) {
+	str ReadTargetTriple(const str& packageText) {
 		constexpr std::string_view Marker = "set(SHALLTEAR_COMPILER_TARGET \"";
 		const size_t at = packageText.find(Marker);
 		if (at == str::npos) {
-			return false;
+			return {};
 		}
 		const size_t start = at + Marker.size();
 		const size_t end = packageText.find('"', start);
-		const std::string_view triple = end == str::npos ? std::string_view(packageText).substr(start)
-														 : std::string_view(packageText).substr(start, end - start);
-		return triple.find("linux") != std::string_view::npos;
+		return end == str::npos ? packageText.substr(start) : packageText.substr(start, end - start);
 	}
 
-	str FindStaticTreeWithCSharp(str& outConfig, bool wantLinux = std::string_view(SLT_TEST_HOST_TARGET) == "Linux") {
+	bool MatchesStaticTarget(const str& packageText, std::string_view hostTarget) {
+		const str triple = ReadTargetTriple(packageText);
+		if (hostTarget == "Linux") {
+			return triple.find("linux") != str::npos && triple.find("android") == str::npos;
+		}
+		if (hostTarget == "MacOS") {
+			return triple.find("macos") != str::npos;
+		}
+		return triple.find("windows") != str::npos;
+	}
+
+	str FindStaticTreeWithCSharp(str& outConfig, std::string_view wantTarget = SLT_TEST_HOST_TARGET) {
 		const fs::path tree = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path().parent_path();
 		const str expectedCommit = std::format("set(SHALLTEAR_GIT_COMMIT \"{}\")", BuildInfo::GetGitCommit());
 		std::error_code ec;
@@ -125,7 +134,7 @@ public sealed class Probe : Behavior {
 			}
 			const str package = ReadFileBytes(entry.path() / "ShalltearConfig.cmake");
 			if (package.find("set(SHALLTEAR_LINK_MODE \"STATIC\")") == str::npos ||
-				package.find(expectedCommit) == str::npos || IsLinuxTargetPackage(package) != wantLinux) {
+				package.find(expectedCommit) == str::npos || !MatchesStaticTarget(package, wantTarget)) {
 				continue;
 			}
 			if (!fs::is_regular_file(entry.path() / "lib" / "CSharp.a", ec) &&
@@ -261,8 +270,9 @@ public sealed class Probe : Behavior {
 		static void SetUpTestSuite() {
 			_singleSuite = new SingleFileSuite();
 			SingleFileSuite& suite = *_singleSuite;
-			if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
-				suite.skip = "single-file player test targets Windows or Linux host";
+			if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux" &&
+				std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+				suite.skip = "single-file player test targets Windows, Linux, or macOS host";
 				return;
 			}
 			const str staticTree = FindStaticTreeWithCSharp(suite.config);
@@ -340,7 +350,10 @@ public sealed class Probe : Behavior {
 				"\"" + suite.editor + "\" --project \"" + suite.project.generic_string() + "\" --build Sidecar",
 				suite.sidecarBuildExit);
 			if (suite.sidecarBuildExit == 0) {
-				const fs::path builtExe = suite.project / "Builds" / "Sidecar" / ("SingleFileDemo" SLT_TEST_PLAYER_SUFFIX);
+				const fs::path staging = suite.project / "Builds" / "Sidecar";
+				const fs::path builtExe = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS"
+											  ? staging / "SingleFileDemo.app" / "Contents" / "MacOS" / "SingleFileDemo"
+											  : staging / ("SingleFileDemo" SLT_TEST_PLAYER_SUFFIX);
 				suite.sidecarRunLog = TestPlatform::RunCommand("\"" + builtExe.generic_string() + "\" --frames 5", suite.sidecarRunExit);
 			}
 		}
@@ -390,8 +403,9 @@ public sealed class Probe : Behavior {
 
 		void SetUp() override {
 			CSharpRuntimeFixture::SetUp();
-			if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
-				_skip = "single-file player test targets Windows or Linux host";
+			if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux" &&
+				std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+				_skip = "single-file player test targets Windows, Linux, or macOS host";
 				return;
 			}
 			const str staticTree = FindStaticTreeWithCSharp(_config);
@@ -583,9 +597,20 @@ TEST_F(CSharpSingleFilePlayerTest, SidecarModeProducesGameScriptsLibraryAndRuns)
 	ASSERT_EQ(_singleSuite->sidecarBuildExit, 0) << _singleSuite->sidecarBuildLog;
 
 	const fs::path staging = _singleSuite->project / "Builds" / "Sidecar";
-	EXPECT_TRUE(fs::is_regular_file(staging / ("SingleFileDemo" SLT_TEST_PLAYER_SUFFIX)));
-	EXPECT_TRUE(fs::is_regular_file(staging / SCRIPTS_LIBRARY));
-	EXPECT_TRUE(fs::is_regular_file(staging / "Data" / "Content.slpak"));
+	if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+		const fs::path app = staging / "SingleFileDemo.app";
+		EXPECT_TRUE(fs::is_regular_file(app / "Contents" / "Info.plist"));
+		EXPECT_TRUE(fs::is_regular_file(app / "Contents" / "MacOS" / "SingleFileDemo"));
+		EXPECT_TRUE(fs::is_regular_file(app / "Contents" / "MacOS" / SCRIPTS_LIBRARY));
+		EXPECT_TRUE(fs::is_regular_file(app / "Contents" / "Resources" / "Data" / "Content.slpak"));
+		int verifyExit = -1;
+		const str verifyLog = TestPlatform::RunCommand("codesign --verify --deep --strict \"" + app.generic_string() + "\"", verifyExit);
+		EXPECT_EQ(verifyExit, 0) << verifyLog;
+	} else {
+		EXPECT_TRUE(fs::is_regular_file(staging / ("SingleFileDemo" SLT_TEST_PLAYER_SUFFIX)));
+		EXPECT_TRUE(fs::is_regular_file(staging / SCRIPTS_LIBRARY));
+		EXPECT_TRUE(fs::is_regular_file(staging / "Data" / "Content.slpak"));
+	}
 	EXPECT_EQ(_singleSuite->sidecarRunExit, 0) << _singleSuite->sidecarRunLog;
 	EXPECT_NE(_singleSuite->sidecarRunLog.find("SHALLTEAR_SINGLE_FILE_ENABLED owner=Runner"), str::npos) << _singleSuite->sidecarRunLog;
 	EXPECT_NE(_singleSuite->sidecarRunLog.find("SHALLTEAR_SINGLE_FILE_TICK frame=2"), str::npos) << _singleSuite->sidecarRunLog;
@@ -596,7 +621,7 @@ TEST_F(CSharpSingleFilePlayerTest, LinuxSingleFileCrossBuildProducesSelfContaine
 		GTEST_SKIP() << "cross-build test runs from a Windows host";
 	}
 	str linuxConfig;
-	const str linuxStaticTree = FindStaticTreeWithCSharp(linuxConfig, true);
+	const str linuxStaticTree = FindStaticTreeWithCSharp(linuxConfig, "Linux");
 	if (linuxStaticTree.empty()) {
 		GTEST_SKIP() << "no sibling Linux static tree with C# package";
 	}

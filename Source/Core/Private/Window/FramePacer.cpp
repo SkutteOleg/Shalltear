@@ -85,18 +85,20 @@ namespace Shalltear {
 			const f64 target = inputs.targetFrameRate > 0 ? 1.0 / static_cast<f64>(inputs.targetFrameRate) : 0.0;
 			Platform::Services::ReportFrameWork(work, pacing.intervalSeconds > 0.0 ? pacing.intervalSeconds : std::max(refresh, target));
 		}
-		if (interval > 0 && _anchorTicks != 0) {
+		const bool reanchorAfterPump = !(interval > 0 && _anchorTicks != 0);
+		if (!reanchorAfterPump) {
 			const u64 due = _anchorTicks + interval;
 			while (now < due) {
 				WindowBackend::Sleep(static_cast<f64>(due - now) / static_cast<f64>(frequency));
 				now = Time::GetTicks();
 			}
 			_anchorTicks = now - due < interval ? due : now;
-		} else {
-			_anchorTicks = now;
 		}
 
 		WindowSystem::PumpEvents();
+		if (reanchorAfterPump) {
+			_anchorTicks = Time::GetTicks();
+		}
 		if (resumed) {
 			_timer = FrameTimer();
 		}

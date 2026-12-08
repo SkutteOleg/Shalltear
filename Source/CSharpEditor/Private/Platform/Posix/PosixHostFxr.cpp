@@ -30,10 +30,6 @@ namespace Shalltear::CSharpEditor::HostFxr {
 		return reinterpret_cast<LoadFn>(function)(assembly.c_str(), type, method, UNMANAGED_CALLERS_ONLY, nullptr, outFunction);
 	}
 
-	std::string_view GetLibraryName() {
-		return "libhostfxr.so";
-	}
-
 	std::string_view GetMuxerName() {
 		return "dotnet";
 	}

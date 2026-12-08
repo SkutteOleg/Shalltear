@@ -2166,9 +2166,9 @@ TEST_F(GraphEffectLibraryFixture, FlipbookAdvancesTexIndex) {
 		ASSERT_TRUE(Begin(run, EffectWith("", "", update), "FlipbookRandom"));
 		Advance(run, 0.0f, 0.1f, {16}, 4);
 		Advance(run, 0.1f, 0.1f, {}, 4);
-		const Vector<f32> once = Values(run, "texIndex");
+		const Vector<f32> once = Sorted(Values(run, "texIndex"));
 		Advance(run, 0.2f, 0.1f, {}, 4);
-		const Vector<f32> twice = Values(run, "texIndex");
+		const Vector<f32> twice = Sorted(Values(run, "texIndex"));
 		ASSERT_EQ(once.size(), 16u);
 		ASSERT_EQ(twice.size(), 16u);
 		for (size_t i = 0; i < once.size(); ++i) {

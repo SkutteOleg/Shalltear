@@ -112,22 +112,27 @@ namespace Shalltear {
 	}
 
 	int PrintThirdPartyNotices(const str& executableRoot) {
+		const auto readNotice = [&](std::string_view fileName) -> str {
+			const Path direct(executableRoot + "/" + str(fileName));
+			if (FileSystem::Exists(direct)) {
+				return FileSystem::ReadTextFile(direct, MemTag::Core);
+			}
+			const Path bundled(executableRoot + "/../Resources/" + str(fileName));
+			if (FileSystem::Exists(bundled)) {
+				return FileSystem::ReadTextFile(bundled, MemTag::Core);
+			}
+			return {};
+		};
 		str notices;
 		if (!AssetDatabase::ReadPackageDocument(PakDocumentKind::ThirdPartyNotices, notices) || notices.empty()) {
-			const Path runtimeFile(executableRoot + "/THIRD-PARTY-NOTICES.txt");
-			if (FileSystem::Exists(runtimeFile)) {
-				notices = FileSystem::ReadTextFile(runtimeFile, MemTag::Core);
-			}
-			const Path dotNetFile(executableRoot + "/THIRD-PARTY-NOTICES-DotNet.txt");
-			if (FileSystem::Exists(dotNetFile)) {
-				const str dotNet = FileSystem::ReadTextFile(dotNetFile, MemTag::Core);
-				if (!dotNet.empty()) {
-					if (!notices.empty() && notices.back() != '\n') {
-						notices.push_back('\n');
-					}
-					notices += "\n================================================================================\n\n";
-					notices += dotNet;
+			notices = readNotice("THIRD-PARTY-NOTICES.txt");
+			const str dotNet = readNotice("THIRD-PARTY-NOTICES-DotNet.txt");
+			if (!dotNet.empty()) {
+				if (!notices.empty() && notices.back() != '\n') {
+					notices.push_back('\n');
 				}
+				notices += "\n================================================================================\n\n";
+				notices += dotNet;
 			}
 		}
 		if (notices.empty()) {

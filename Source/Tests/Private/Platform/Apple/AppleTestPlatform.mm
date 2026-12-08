@@ -19,6 +19,7 @@
 #include <mach/mach.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
+#include <mach-o/nlist.h>
 #include <poll.h>
 #include <signal.h>
 #include <sys/file.h>
@@ -542,6 +543,26 @@ namespace TestPlatform {
 				const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
 				if (std::strcmp(seg->segname, "__DWARF") == 0 && seg->fileoff + seg->filesize <= binary.size()) {
 					std::memset(binary.data() + seg->fileoff, 0, static_cast<size_t>(seg->filesize));
+				}
+			} else if (cmd->cmd == LC_SYMTAB && cmd->cmdsize >= sizeof(symtab_command)) {
+				const auto* symtab = reinterpret_cast<const symtab_command*>(cmd);
+				const size_t symsEnd = static_cast<size_t>(symtab->symoff) + static_cast<size_t>(symtab->nsyms) * sizeof(nlist_64);
+				const size_t strsEnd = static_cast<size_t>(symtab->stroff) + static_cast<size_t>(symtab->strsize);
+				if (symsEnd <= binary.size() && strsEnd <= binary.size()) {
+					const auto* syms = reinterpret_cast<const nlist_64*>(binary.data() + symtab->symoff);
+					for (u32 s = 0; s < symtab->nsyms; ++s) {
+						if ((syms[s].n_type & N_STAB) == 0) {
+							continue;
+						}
+						const u32 strx = syms[s].n_un.n_strx;
+						if (strx == 0 || strx >= symtab->strsize) {
+							continue;
+						}
+						char* text = binary.data() + symtab->stroff + strx;
+						const size_t maxLen = static_cast<size_t>(symtab->strsize - strx);
+						const size_t len = ::strnlen(text, maxLen);
+						std::memset(text, 0, len);
+					}
 				}
 			}
 			cursor += cmd->cmdsize;

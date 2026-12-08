@@ -10,6 +10,10 @@
 			"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz",
 			"sha512": "577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50"
 		},
+		"osx-arm64": {
+			"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz",
+			"sha512": "1c9a13f625d0c08f08ef5a53597bababe3d2473527e98db2199210940c69dd5fc599a39a4d7c30ebf297ca2334a81b2f64b9bf05ff99585de9af4a5d85215e96"
+		},
 		"win-x64": {
 			"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
 			"sha512": "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee"
@@ -23,12 +27,15 @@
 		"microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/10.0.15": "7760472af8960d8b12bcfe9499ddd704eea3e6645254c3574251d2e0212fe4df3c3dfb4e5e7a77cdb5fdb9fb1c256b13cf88f7e8640a31578c28f2e9a0378e70",
 		"microsoft.netcore.app.runtime.nativeaot.linux-bionic-x64/10.0.15": "5fa519bdd379670080948100f94d5f5f7807b6930f4a06e324c1fc167470af1c2685729d365c9018a2391a97ffa199110785f4e8ede441e9f0cce3a9d687c508",
 		"microsoft.netcore.app.runtime.nativeaot.linux-x64/10.0.15": "988fc2d67953713b6b538ee9f830e026fe067b14122f9a366db878c6a104211dc189bcca9fc20b652236ae5dfbee25c1c7cb50544561350198fdbfa2c2cb97d1",
+		"microsoft.netcore.app.runtime.nativeaot.osx-arm64/10.0.15": "6da3641e2b38d17121d9711d38f4c9b6a5ffc879ed9ac066ed048d4ef60839bb9a2a55ec266174ea705538cdc4f22369447a50c2b7a010e4050ac8d9421336db",
 		"microsoft.netcore.app.runtime.nativeaot.win-x64/10.0.15": "e92191555ad41f4c53a07117ca670d9ecbdaa2366e9d84d8345666464d7f7982cb4c3d77df36c2010c590b31cb0088ca4b80043109a8afcc03a2eb8d968c91fc",
+		"microsoft.netcore.app.runtime.osx-arm64/10.0.15": "50345fbd1faed1b7ffedc9ff81b171386fb63f2ea90065c704ae29fff9ab106268a5f4d0e9ca214cf2fb2c271777269a392330d208187d4c0a8791328f34d09a",
 		"microsoft.netcore.app.runtime.win-x64/10.0.15": "304180911187ac05d8036b7f2e8d260f11fefcee4d2ea8164dc561ef488e6494e9a0e08bfe329f3a00ea6280e2dd6f56727be22f80e1325fb99560bc731b6d4b",
 		"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "6929a1b060ccb009cc3f14f5f1bb5c6a7a9a9e67345564c7c90d6546e2590ad4fd8af46ef6cd07846e15597717494b3790334463be4fb3b0c4888e3c8274e5e4",
 		"runtime.linux-arm64.microsoft.dotnet.ilcompiler/10.0.15": "c1d057ea611a3b2f9de729be8dbfaf41d6a5ed920be03680be545d9383b302f98c48453be36487e7ce3db0d7e489156147ddbe9766e634da57283844283f0488",
 		"runtime.linux-x64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "b75889ae7400ffae4f7a61b56401edbdd1a1b5da577b582d5253d7fddaa66eb138bb02162402b1bc76dae7d72dda60b41c4686c566faecf90893af023205f842",
 		"runtime.linux-x64.microsoft.dotnet.ilcompiler/10.0.15": "74246e3b731c21802d7afc1351adac6c2c40bb472404712531e918d20c9ee3cef56bbff3c922c3da53f6a5454732f092bd3f569e0235e2e2960e41b045056c49",
+		"runtime.osx-arm64.microsoft.dotnet.ilcompiler/10.0.15": "399774bfc33e52b4c24bd2f2dabcf9b9e6e5b80d76a7e8b9da398fcdbf30f5679df459d029505fdcf6efd4f7713f805b01f7e80ff3c985e91161adb6ad45fd0a",
 		"runtime.win-x64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "cf26f92d9bc9004cbc3f42cd861cba88db63dfa1c2ac79292139ba1c92be5cdfe895eca250a71226fcb6cf0e3d4138072eaeb55aa6ca93c53b8f81c5c33d7370",
 		"runtime.win-x64.microsoft.dotnet.ilcompiler/10.0.15": "e0d85bf6e60cfaab9bc398f03451309d884a50c279730d8ecbc6e8c6942a4d4d89257cfde7233e790e50adcdf63062a35bad1f6f8b3fef60138816b2f13b3815"
 	}

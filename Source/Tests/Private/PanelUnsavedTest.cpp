@@ -40,10 +40,14 @@ namespace {
 		bool saveFails = false;
 		u32 saves = 0;
 		u32 discards = 0;
+		u32* externalSaves = nullptr;
 
 		bool HasUnsavedChanges() const override { return unsaved; }
 		void SaveChanges() override {
 			++saves;
+			if (externalSaves) {
+				++(*externalSaves);
+			}
 			unsaved = saveFails;
 		}
 		void DiscardChanges() override {
@@ -145,12 +149,13 @@ TEST_F(PanelUnsavedFixture, UnsavedPanelAsks) {
 	EXPECT_EQ(PanelManager::GetOpenPanelCount(), 0u);
 
 	Handle<EditorPanel> second = Open();
+	u32 secondSaves = 0;
 	Probe(second)->unsaved = true;
+	Probe(second)->externalSaves = &secondSaves;
 	PanelManager::CloseByDockId(second->GetDockId());
 	Frame();
-	UnsavedProbePanel* probe = Probe(second);
 	ASSERT_TRUE(Answer("Save"));
-	EXPECT_EQ(probe->saves, 1u);
+	EXPECT_EQ(secondSaves, 1u);
 	EXPECT_EQ(PanelManager::GetOpenPanelCount(), 0u);
 }
 

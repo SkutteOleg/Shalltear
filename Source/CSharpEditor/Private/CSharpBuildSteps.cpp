@@ -116,11 +116,18 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (targetId == "Linux" || targetId == "LinuxServer") {
 				return "linux-x64";
 			}
+			if (targetId == "MacOS" || targetId == "MacOSServer") {
+				return "osx-arm64";
+			}
 			return targetId == "Web" ? std::string_view("browser-wasm") : std::string_view();
 		}
 
 		bool IsLinux(const BuildContext& context) {
 			return RuntimeIdentifierOf(context).starts_with("linux") && !IsAndroid(context);
+		}
+
+		bool IsMacOS(const BuildContext& context) {
+			return RuntimeIdentifierOf(context).starts_with("osx");
 		}
 
 		bool IsWeb(std::string_view targetId) {
@@ -132,11 +139,18 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (IsAndroid(context)) {
 				return "libGameScripts.so";
 			}
+			if (IsMacOS(context)) {
+				return "GameScripts.dylib";
+			}
 			return IsLinux(context) ? "GameScripts.so" : "GameScripts.dll";
 		}
 
 		str PublishedNameOf(const BuildContext& context) {
-			return RuntimeIdentifierOf(context).starts_with("linux") ? "GameScripts.so" : "GameScripts.dll";
+			const std::string_view rid = RuntimeIdentifierOf(context);
+			if (rid.starts_with("osx")) {
+				return "GameScripts.dylib";
+			}
+			return rid.starts_with("linux") ? "GameScripts.so" : "GameScripts.dll";
 		}
 
 		// NDK handed to player build by the Android target
@@ -673,6 +687,8 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 																			   : "-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
 					// ILCompiler finds clang/lld/llvm-objcopy on the search path
 					ChildEnvironment::PrependSearchPath(FindCompilerDirectory(context), &state.stage);
+				} else if (IsMacOS(context)) {
+					// native Apple Clang / Xcode toolchain drives linking directly
 				} else if (CSharpSettings::GetProject().windowsLinker == WindowsLinker::VisualStudio) {
 					arguments += " -p:ShalltearWindowsLinker=VisualStudio";
 				} else {
@@ -812,8 +828,16 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}
-			const bool windowsHost = DotNetToolchain::GetPin().hostRid.starts_with("win");
-			if (!IsLinux(context) && !IsAndroid(context) && !IsWeb(context.target->GetId()) && !windowsHost) {
+			const str& hostRid = DotNetToolchain::GetPin().hostRid;
+			const bool windowsHost = hostRid.starts_with("win");
+			const bool macHost = hostRid.starts_with("osx");
+			if (IsMacOS(context) && !macHost) {
+				context.AddIssue(BuildIssueSeverity::Error, "target",
+								 std::format("C# scripts for {} compile on a macOS editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
+											 context.target->GetDisplayName()));
+				return BuildStepStatus::Failed;
+			}
+			if (!IsMacOS(context) && !IsLinux(context) && !IsAndroid(context) && !IsWeb(context.target->GetId()) && !windowsHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
@@ -1030,6 +1054,17 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				fs::copy_file(symbols, kept / symbols.filename(), fs::copy_options::overwrite_existing, ec);
 				if (ec) {
 					context.AddIssue(BuildIssueSeverity::Warning, "", std::format("couldn't keep '{}' ({})", symbols.generic_string(), ec.message()));
+				}
+			}
+			const fs::path dsym(library.generic_string() + ".dSYM");
+			if (fs::is_directory(dsym, ec)) {
+				fs::create_directories(kept, ec);
+				ec.clear();
+				fs::remove_all(kept / dsym.filename(), ec);
+				ec.clear();
+				fs::copy(dsym, kept / dsym.filename(), fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+				if (ec) {
+					context.AddIssue(BuildIssueSeverity::Warning, "", std::format("couldn't keep '{}' ({})", dsym.generic_string(), ec.message()));
 				}
 			}
 			return BuildStepStatus::Succeeded;

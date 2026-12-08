@@ -11,6 +11,9 @@ namespace Shalltear::Platform {
 			return nullptr;
 		}
 		void* file = OpenFileForRead(directory + "/" + str(relativePath), FileSharing::ReadDelete);
+		if (!file) {
+			file = OpenFileForRead(directory + "/../Resources/" + str(relativePath), FileSharing::ReadDelete);
+		}
 		u64 size = 0;
 		if (file && !GetFileSize(file, size)) {
 			CloseFile(file);

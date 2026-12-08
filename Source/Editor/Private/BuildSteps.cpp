@@ -21,6 +21,7 @@
 #include "CookFamilies.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/MacOSTarget.h"
 #include "Targets/WebTarget.h"
 
 #include <chrono>
@@ -705,7 +706,7 @@ namespace Shalltear {
 									 "couldn't write single-file executable '" + exePath + "'");
 					return BuildStepStatus::Failed;
 				}
-				if (context.executableSuffix == ".x86_64") {
+				if (context.executableSuffix != ".exe") {
 					fs::permissions(fs::path{exePath},
 									fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
 									fs::perm_options::add, ec);
@@ -734,7 +735,7 @@ namespace Shalltear {
 											 "couldn't strip stale content overlay from '" + exePath + "'");
 							return BuildStepStatus::Failed;
 						}
-						if (context.executableSuffix == ".x86_64") {
+						if (context.executableSuffix != ".exe") {
 							fs::permissions(fs::path{exePath},
 											fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
 											fs::perm_options::add, ec);
@@ -779,7 +780,8 @@ namespace Shalltear {
 											static_cast<f64>(report.familyMicros) / 1.0e6));
 				}
 				if (desc.shaderTarget != ShaderTarget::Spirv) {
-					context.Log(std::format("imported {} asset(s) for WGSL in {:.1f} s (cache hits included)", report.targetAssets,
+					const char* shaderLabel = desc.shaderTarget == ShaderTarget::MSL ? "MSL" : "WGSL";
+					context.Log(std::format("imported {} asset(s) for {} in {:.1f} s (cache hits included)", report.targetAssets, shaderLabel,
 											static_cast<f64>(report.targetMicros) / 1.0e6));
 				}
 				const str targetLabel = singleFile ? (context.executableName + context.executableSuffix)
@@ -805,6 +807,7 @@ namespace Shalltear {
 		Register("stage-runtime", BuildPhase::Stage, &StageRuntimeStep, nullptr);
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
 		AndroidTarget::RegisterSteps();
+		MacOSTarget::RegisterSteps();
 		WebTarget::RegisterSteps();
 	}
 

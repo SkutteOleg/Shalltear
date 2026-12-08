@@ -115,7 +115,7 @@ namespace {
 			WindowDesc desc;
 			desc.title = "EditorShellTest";
 			desc.clientSize = {1280, 720};
-			desc.flags = WindowFlags::Hidden;
+			desc.flags = WindowFlags::Hidden | WindowFlags::ScaleToMonitor;
 			if (!TestPlatform::HasDisplay()) {
 				GTEST_SKIP() << "no display in this process";
 			}
@@ -270,7 +270,8 @@ TEST_F(EditorShellTest, FrameRateWaitsForWindow) {
 }
 
 TEST_F(EditorShellTest, StatusBarNamesApiAtOnce) {
-	EXPECT_TRUE(ChromeSays("Vulkan"));
+	const std::string_view expected = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "Metal" : "Vulkan";
+	EXPECT_TRUE(ChromeSays(expected));
 }
 
 TEST_F(EditorShellTest, StatusBarShowsBackgroundTasks) {

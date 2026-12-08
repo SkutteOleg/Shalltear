@@ -193,7 +193,9 @@ internal static unsafe class LibClang {
 		}
 		string[] fileNames = OperatingSystem.IsWindows()
 			? ["libclang.dll"]
-			: ["libclang.so", "libclang.so.23", "libclang.so.22", "libclang.so.21", "libclang.so.20", "libclang.so.19", "libclang.so.18"];
+			: OperatingSystem.IsMacOS()
+				? ["libclang.dylib"]
+				: ["libclang.so", "libclang.so.23", "libclang.so.22", "libclang.so.21", "libclang.so.20", "libclang.so.19", "libclang.so.18"];
 
 		if (!string.IsNullOrWhiteSpace(_searchDir)) {
 			string[] probeDirs = [_searchDir!, Path.Combine(_searchDir!, "bin"), Path.Combine(_searchDir!, "lib")];

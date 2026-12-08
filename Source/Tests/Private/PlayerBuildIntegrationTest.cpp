@@ -64,6 +64,27 @@ namespace {
 	constexpr f64 BUILD_TIMEOUT_SECONDS = 600.0;
 	constexpr const char* ANDROID_UPLOAD_PASSWORD = "pw-upload-5Rz";
 
+	std::filesystem::path StagedPlayerExe(const std::filesystem::path& staging, std::string_view name) {
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			return staging / (str(name) + ".app") / "Contents" / "MacOS" / name;
+		}
+		return staging / (str(name) + SLT_TEST_PLAYER_SUFFIX);
+	}
+
+	std::filesystem::path StagedContentPak(const std::filesystem::path& staging, std::string_view name) {
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			return staging / (str(name) + ".app") / "Contents" / "Resources" / "Data" / "Content.slpak";
+		}
+		return staging / "Data" / "Content.slpak";
+	}
+
+	std::filesystem::path StagedNotices(const std::filesystem::path& staging, std::string_view name) {
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			return staging / (str(name) + ".app") / "Contents" / "Resources" / "THIRD-PARTY-NOTICES.txt";
+		}
+		return staging / "THIRD-PARTY-NOTICES.txt";
+	}
+
 	constexpr const char* PLAYER_MARKER = "SHALLTEAR_PLAYER_PROBE";
 
 	constexpr const char* HUD_MARKER = "SHALLTEAR_HUD_PROBE";
@@ -989,19 +1010,20 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	std::filesystem::path staging = _root / "Builds" / "Windows";
 	EXPECT_EQ(result.profiles[0].outputPath, staging.generic_string());
 
-	std::filesystem::path playerExe = staging / "PlayerProbe" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(staging, "PlayerProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << playerExe.generic_string();
 	std::printf("[player] PlayerProbe.exe %llu B\n", static_cast<unsigned long long>(std::filesystem::file_size(playerExe)));
 
 	EXPECT_TRUE(std::filesystem::exists(std::filesystem::path(modulePath)));
 
-	EXPECT_TRUE(std::filesystem::exists(staging / "Data" / "Content.slpak"));
+	const std::filesystem::path stagedPak = StagedContentPak(staging, "PlayerProbe");
+	EXPECT_TRUE(std::filesystem::exists(stagedPak));
 	EXPECT_FALSE(std::filesystem::exists(staging / "Boot.json"));
 
 	{
 		PakReader shipped;
 		str packageError;
-		ASSERT_TRUE(shipped.Mount(Path((staging / "Data" / "Content.slpak").generic_string()), packageError))
+		ASSERT_TRUE(shipped.Mount(Path(stagedPak.generic_string()), packageError))
 			<< packageError;
 		const PakSuperblock& sb = shipped.GetSuperblock();
 		std::printf("[cook] Content.slpak %llu B, payload %llu B, %u regions, %u pages, %u assets\n",
@@ -1028,7 +1050,7 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 			ASSERT_TRUE(CookOps::ReadReportJSON(reportJSON, report, reportError)) << reportError;
 
 			EXPECT_EQ(report.fileBytes, sb.fileSize);
-			EXPECT_EQ(report.fileBytes, std::filesystem::file_size(staging / "Data" / "Content.slpak"));
+			EXPECT_EQ(report.fileBytes, std::filesystem::file_size(stagedPak));
 			EXPECT_EQ(report.tocBytes, sb.tocSizeRaw);
 			EXPECT_EQ(report.payloadBytes, sb.payloadSize);
 			EXPECT_EQ(report.regionCount, sb.regionCount);
@@ -1098,7 +1120,7 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	EXPECT_FALSE(std::filesystem::exists(staging / "ProjectSettings.ini"));
 
 	{
-		std::filesystem::path notices = staging / "THIRD-PARTY-NOTICES.txt";
+		std::filesystem::path notices = StagedNotices(staging, "PlayerProbe");
 		ASSERT_TRUE(std::filesystem::exists(notices));
 		std::ifstream stream(notices, std::ios::binary);
 		const str text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
@@ -1197,15 +1219,18 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	ASSERT_FALSE(ninjaFile.empty());
 	constexpr std::string_view WholeArchive = "/WHOLEARCHIVE:";
 	constexpr std::string_view GnuWholeArchive = "-Wl,--whole-archive ";
+	constexpr std::string_view AppleForceLoad = "-Wl,-force_load,";
 	size_t at = ninjaFile.find(WholeArchive);
 	if (at != str::npos) {
 		at += WholeArchive.size();
-	} else {
-		at = ninjaFile.find(GnuWholeArchive);
-		ASSERT_NE(at, str::npos);
+	} else if ((at = ninjaFile.find(GnuWholeArchive)) != str::npos) {
 		at += GnuWholeArchive.size();
+	} else {
+		at = ninjaFile.find(AppleForceLoad);
+		ASSERT_NE(at, str::npos);
+		at += AppleForceLoad.size();
 	}
-	size_t end = ninjaFile.find_first_of(" \r\n", at);
+	size_t end = ninjaFile.find_first_of("\" \r\n", at);
 	str archivePath = ninjaFile.substr(at, end == str::npos ? str::npos : end - at);
 	str archiveBytes = FileSystem::ReadTextFile(Path(archivePath), MemTag::Editor);
 	EXPECT_NE(archiveBytes.find(PLAYER_MARKER), str::npos);
@@ -1266,7 +1291,7 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	}
 
 	{
-		std::filesystem::path packagePath = staging / "Data" / "Content.slpak";
+		std::filesystem::path packagePath = StagedContentPak(staging, "PlayerProbe");
 		str originalBytes;
 		{
 			std::ifstream in(packagePath, std::ios::binary);
@@ -1358,13 +1383,13 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 
 		PakReader batched;
 		str batchError;
-		std::filesystem::path batchPackage = batchOutput / "Windows" / "Data" / "Content.slpak";
+		std::filesystem::path batchPackage = StagedContentPak(batchOutput / "Windows", "PlayerProbe");
 		ASSERT_TRUE(batched.Mount(Path(batchPackage.generic_string()), batchError)) << batchError;
 		EXPECT_NE(batched.FindAsset(hudGuid), PAK_INVALID_INDEX) << withCodeLog;
 
 		PakReader staged;
 		str stagedError;
-		ASSERT_TRUE(staged.Mount(Path((staging / "Data" / "Content.slpak").generic_string()), stagedError))
+		ASSERT_TRUE(staged.Mount(Path(StagedContentPak(staging, "PlayerProbe").generic_string()), stagedError))
 			<< stagedError;
 		EXPECT_EQ(batched.GetSuperblock().assetCount, staged.GetSuperblock().assetCount) << withCodeLog;
 	}
@@ -1407,7 +1432,7 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	EXPECT_TRUE(std::filesystem::exists(contentOnly / "Library" / "Player" / "Windows" / "CMakeLists.txt"));
 	EXPECT_FALSE(std::filesystem::exists(contentOnly / "CMakeLists.txt"));
 
-	std::filesystem::path standaloneExe = contentOnly / "Builds" / "Windows" / "Standalone" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path standaloneExe = StagedPlayerExe(contentOnly / "Builds" / "Windows", "Standalone");
 	ASSERT_TRUE(std::filesystem::exists(standaloneExe)) << batchLog;
 
 	str standaloneLog = RunCommand("\"" + standaloneExe.generic_string() + "\" --frames 4", exitCode);
@@ -1448,7 +1473,7 @@ TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 	str buildLog = RunCommand(
 		"\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "CloseProbe" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "CloseProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	struct Game {
@@ -1494,7 +1519,7 @@ TEST_F(PlayerBuildIntegrationTest, LinkMatchesEnabledPackages) {
 	}
 
 	int exitCode = 0;
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "PackageProbe" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "PackageProbe");
 
 	str disabledBuild = RunCommand(
 		"\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
@@ -1566,7 +1591,8 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 	constexpr const char* PACKAGE_ID = "dev.shalltear.csharp";
 	constexpr const char* PACKAGE_ARCHIVE = "CSharp.a";
 	constexpr const char* PACKAGE_OBJECT = "ScriptRuntime.cpp.o";
-	constexpr const char* PACKAGE_SYMBOL = "Shalltear::CSharpImpl::";
+	const char* const packageSymbol = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "9Shalltear10CSharpImpl" : "Shalltear::CSharpImpl::";
+	const char* const registrySymbol = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "9Shalltear12TypeRegistry" : "Shalltear::TypeRegistry::";
 	constexpr const char* BRIDGED_PACKAGES = "dev.shalltear.animation;dev.shalltear.audio;dev.shalltear.physics3d;dev.shalltear.network;"
 											 "dev.shalltear.postprocessing;dev.shalltear.visualeffects";
 	constexpr const char* BRIDGED_OBJECTS[] = {"Animator.cpp.o", "AudioSystem.cpp.o", "PhysicsWorld.cpp.o", "Network.cpp.o", "PostProcessing.cpp.o", "VisualEffects.cpp.o"};
@@ -1598,7 +1624,8 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 	const str command = "\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows";
 	const auto build = [&](const std::filesystem::path& map, int& exitCode) {
 		const str previous = TestPlatform::GetEnvironment("LDFLAGS");
-		TestPlatform::SetEnvironment("LDFLAGS", "-Wl,-Map=" + map.generic_string());
+		const str mapFlag = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "-Wl,-map," : "-Wl,-Map=";
+		TestPlatform::SetEnvironment("LDFLAGS", mapFlag + map.generic_string());
 		str log = RunCommand(command, exitCode);
 		TestPlatform::SetEnvironment("LDFLAGS", previous);
 		return log;
@@ -1610,7 +1637,7 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 	ASSERT_EQ(exitCode, 0) << plainLog;
 	const str plain = ReadAllBytes(plainMap);
 	ASSERT_NE(plain.find("TypeRegistry.cpp.o"), str::npos) << plainLog;
-	ASSERT_NE(plain.find("Shalltear::TypeRegistry::"), str::npos) << plainLog;
+	ASSERT_NE(plain.find(registrySymbol), str::npos) << plainLog;
 	for (const char* object : BRIDGED_OBJECTS) {
 		EXPECT_NE(plain.find(object), str::npos) << object << plainLog;
 	}
@@ -1618,7 +1645,7 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 		EXPECT_EQ(plain.find(object), str::npos) << object;
 	}
 	EXPECT_EQ(plain.find(PACKAGE_OBJECT), str::npos);
-	EXPECT_EQ(plain.find(PACKAGE_SYMBOL), str::npos);
+	EXPECT_EQ(plain.find(packageSymbol), str::npos);
 	EXPECT_EQ(plain.find("NativeAOTHost"), str::npos);
 	std::error_code ec;
 	for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(staging, ec)) {
@@ -1640,7 +1667,7 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 	ASSERT_EQ(exitCode, 0) << scriptedLog;
 	const str scripted = ReadAllBytes(scriptedMap);
 	EXPECT_NE(scripted.find(PACKAGE_OBJECT), str::npos) << scriptedLog;
-	EXPECT_NE(scripted.find(PACKAGE_SYMBOL), str::npos) << scriptedLog;
+	EXPECT_NE(scripted.find(packageSymbol), str::npos) << scriptedLog;
 	for (const char* object : BRIDGE_OBJECTS) {
 		EXPECT_NE(scripted.find(object), str::npos) << object << scriptedLog;
 	}
@@ -1736,7 +1763,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoImportPipeline) {
 		"\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
 
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "ToolStrip" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "ToolStrip");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	str bytes = ReadAllBytes(playerExe);
@@ -1778,7 +1805,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoBuildMachinePath) {
 	int exitCode = 0;
 	str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + Root() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	std::filesystem::path playerExe = _root / "Builds" / "Windows" / "PathStrip" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(_root / "Builds" / "Windows", "PathStrip");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	str binary = ReadAllBytes(playerExe);
@@ -1831,7 +1858,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerLinksNoneOfCoresImportTier) {
 		"\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
 
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "TierStrip" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "TierStrip");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 	str bytes = ReadAllBytes(playerExe);
 	ASSERT_FALSE(bytes.empty());
@@ -1892,13 +1919,13 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoGraphCode) {
 	int exitCode = 0;
 	str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + Root() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	std::filesystem::path playerExe = _root / "Builds" / "Windows" / "GraphStrip" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(_root / "Builds" / "Windows", "GraphStrip");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	{
 		PakReader shipped;
 		str packageError;
-		ASSERT_TRUE(shipped.Mount(Path((_root / "Builds" / "Windows" / "Data" / "Content.slpak").generic_string()), packageError))
+		ASSERT_TRUE(shipped.Mount(Path(StagedContentPak(_root / "Builds" / "Windows", "GraphStrip").generic_string()), packageError))
 			<< packageError;
 		u32 index = shipped.FindAsset(graph);
 		ASSERT_NE(index, PAK_INVALID_INDEX) << buildLog;
@@ -1973,7 +2000,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerHasNoOpusEncoder) {
 	int exitCode = 0;
 	str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "OpusProbe" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "OpusProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	str bytes = ReadAllBytes(playerExe);
@@ -2020,7 +2047,7 @@ TEST_F(PlayerBuildIntegrationTest, BuildRefusesSDKFromDifferentEngineBuild) {
 	}
 	EXPECT_TRUE(refusedAtConfigure) << DescribeFailure(result);
 
-	EXPECT_FALSE(std::filesystem::exists(_root / "Builds" / "Windows" / "StaleSDKPlayer" SLT_TEST_PLAYER_SUFFIX));
+	EXPECT_FALSE(std::filesystem::exists(StagedPlayerExe(_root / "Builds" / "Windows", "StaleSDKPlayer")));
 }
 
 TEST_F(PlayerBuildIntegrationTest, SwitchedSDKReachesTheNextBuild) {
@@ -2097,7 +2124,7 @@ TEST_F(PlayerBuildIntegrationTest, BatchCompileLetsAFreshProjectBuild) {
 
 	const str built = RunCommand(editor + " --compile --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << built;
-	EXPECT_TRUE(std::filesystem::exists(_root / "Builds" / "Windows" / "BatchCompiled" SLT_TEST_PLAYER_SUFFIX)) << built;
+	EXPECT_TRUE(std::filesystem::exists(StagedPlayerExe(_root / "Builds" / "Windows", "BatchCompiled"))) << built;
 }
 
 TEST_F(PlayerBuildIntegrationTest, BatchIndexLetsAnUnopenedProjectBuild) {
@@ -2125,7 +2152,7 @@ TEST_F(PlayerBuildIntegrationTest, BatchIndexLetsAnUnopenedProjectBuild) {
 	const str built = RunCommand(editor + " --index --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << built;
 	EXPECT_TRUE(std::filesystem::exists(_root / ".assets.db"));
-	EXPECT_TRUE(std::filesystem::exists(_root / "Builds" / "Windows" / "Unopened" SLT_TEST_PLAYER_SUFFIX)) << built;
+	EXPECT_TRUE(std::filesystem::exists(StagedPlayerExe(_root / "Builds" / "Windows", "Unopened"))) << built;
 }
 
 TEST_F(PlayerBuildIntegrationTest, PlayerCarriesLoadableCoreTypes) {
@@ -2153,7 +2180,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerCarriesLoadableCoreTypes) {
 		"\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
 	ASSERT_EQ(exitCode, 0) << build;
 
-	std::filesystem::path playerExe = project / "Builds" / "Windows" / "AnchorProbe" SLT_TEST_PLAYER_SUFFIX;
+	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "AnchorProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << build;
 	str bytes = ReadAllBytes(playerExe);
 	ASSERT_FALSE(bytes.empty());
@@ -2211,8 +2238,8 @@ TEST_F(PlayerBuildIntegrationTest, BuiltGameShowsIcon) {
 								  "\" --build Iconic --build Plain",
 							  exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	const std::filesystem::path playerExe = project / "Builds" / "Iconic" / "IconProbe" SLT_TEST_PLAYER_SUFFIX;
-	const std::filesystem::path plainExe = project / "Builds" / "Plain" / "IconProbe" SLT_TEST_PLAYER_SUFFIX;
+	const std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Iconic", "IconProbe");
+	const std::filesystem::path plainExe = StagedPlayerExe(project / "Builds" / "Plain", "IconProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 	ASSERT_TRUE(std::filesystem::exists(plainExe)) << buildLog;
 
@@ -2241,10 +2268,14 @@ TEST_F(PlayerBuildIntegrationTest, BuiltGameShowsIcon) {
 	for (const char* name : {"Iconic", "Plain"}) {
 		PakReader package;
 		str error;
-		ASSERT_TRUE(package.Mount(Path((project / "Builds" / name / "Data" / "Content.slpak").generic_string()), error))
+		ASSERT_TRUE(package.Mount(Path(StagedContentPak(project / "Builds" / name, "IconProbe").generic_string()), error))
 			<< error;
 		const bool packaged = !package.GetDocument(PakDocumentKind::Icon).empty();
 		EXPECT_EQ(packaged, std::string_view(name) == "Iconic" && !TestPlatform::ExecutablesCarryIcons()) << name;
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			const std::filesystem::path icns = project / "Builds" / name / "IconProbe.app" / "Contents" / "Resources" / "AppIcon.icns";
+			EXPECT_EQ(std::filesystem::is_regular_file(icns), std::string_view(name) == "Iconic") << name;
+		}
 	}
 
 	struct Game {
@@ -2310,7 +2341,7 @@ TEST_F(PlayerBuildIntegrationTest, ProjectOutsideAsciiBuildsAndRuns) {
 	const str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Plain",
 									exitCode);
 	ASSERT_EQ(exitCode, 0) << buildLog;
-	const std::filesystem::path playerExe = project / "Builds" / "Plain" / "NamesProbe" SLT_TEST_PLAYER_SUFFIX;
+	const std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Plain", "NamesProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
 	const str run = RunCommand("\"" + playerExe.generic_string() +

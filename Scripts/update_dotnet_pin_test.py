@@ -16,8 +16,10 @@ import update_dotnet_pin
 SDK_URL = "https://builds.dotnet.microsoft.com/dotnet/Sdk/"
 
 LINUX_404 = "577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50"
+MACOS_404 = "1c9a13f625d0c08f08ef5a53597bababe3d2473527e98db2199210940c69dd5fc599a39a4d7c30ebf297ca2334a81b2f64b9bf05ff99585de9af4a5d85215e96"
 WINDOWS_404 = "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee"
 LINUX_115 = "01bf048cf0495a7ce76be07b9623d385c9d9f172237d0267ded25c31f4b19604d74f1d328d0ee5fe6bcfb23cb20c41fb072c9b84fce6582c20edb1e3d93ea012"
+MACOS_115 = "2a4f8b9012c34d567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef123456"
 WINDOWS_115 = "f9547ed219c7bb08603adc1eea8bd92f21a02b684dd4088131f89cede677326bcfa84960a027d01e0c51091eaf27d4f41aa38a51ff15abc271c1025bc5df198e"
 
 RELEASES = {
@@ -32,6 +34,8 @@ RELEASES = {
 				 "hash": "3533a3869da219cac45c567aadac3d8e96cdf1c6a04fe1c1d5fdeefea5d45af8424488f0144730d11b4a751f7ad546fb11e4c2b2725cd8401efee726711f8f11"},
 				{"name": "dotnet-sdk-linux-x64.tar.gz", "rid": "linux-x64",
 				 "url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz", "hash": LINUX_404},
+				{"name": "dotnet-sdk-osx-arm64.tar.gz", "rid": "osx-arm64",
+				 "url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz", "hash": MACOS_404},
 				{"name": "dotnet-sdk-win-x64.exe", "rid": "win-x64",
 				 "url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-win-x64.exe",
 				 "hash": "c86b0aeb8c5ce0cd6dd290fb2b10bb112302d849d05cbcbcbc0ed4e5a15f66d1376e05bc77910bf66580d6a779390ec863e2bd6e51e7e21880d587b8b30c7b08"},
@@ -41,6 +45,8 @@ RELEASES = {
 			{"version": "10.0.115", "runtime-version": "10.0.15", "files": [
 				{"name": "dotnet-sdk-linux-x64.tar.gz", "rid": "linux-x64",
 				 "url": SDK_URL + "10.0.115/dotnet-sdk-10.0.115-linux-x64.tar.gz", "hash": LINUX_115},
+				{"name": "dotnet-sdk-osx-arm64.tar.gz", "rid": "osx-arm64",
+				 "url": SDK_URL + "10.0.115/dotnet-sdk-10.0.115-osx-arm64.tar.gz", "hash": MACOS_115},
 				{"name": "dotnet-sdk-win-x64.zip", "rid": "win-x64",
 				 "url": SDK_URL + "10.0.115/dotnet-sdk-10.0.115-win-x64.zip", "hash": WINDOWS_115},
 			]},
@@ -82,6 +88,7 @@ class PinTest(unittest.TestCase):
 			"targetFramework": "net10.0",
 			"sdk": {
 				"linux-x64": {"url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz", "sha512": LINUX_404},
+				"osx-arm64": {"url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz", "sha512": MACOS_404},
 				"win-x64": {"url": SDK_URL + "10.0.404/dotnet-sdk-10.0.404-win-x64.zip", "sha512": WINDOWS_404},
 			},
 			"packs": {},
@@ -236,13 +243,14 @@ class RestoreTest(unittest.TestCase):
 		players = [command for command, _ in self.commands if "--packages" in command]
 		bionic = ["-p:PublishAotUsingRuntimePack=true", "-p:DisableUnsupportedError=true", "-p:SelfContained=true", "-p:_IsPublishing=true"]
 		self.assertEqual([[part for part in command if part.startswith("-p:")] for command in players],
-						 [["-p:RuntimeIdentifier=linux-x64"], ["-p:RuntimeIdentifier=win-x64"], ["-p:RuntimeIdentifier=linux-bionic-arm64"] + bionic,
-						  ["-p:RuntimeIdentifier=linux-bionic-x64"] + bionic])
+						 [["-p:RuntimeIdentifier=linux-x64"], ["-p:RuntimeIdentifier=osx-arm64"], ["-p:RuntimeIdentifier=win-x64"],
+						  ["-p:RuntimeIdentifier=linux-bionic-arm64"] + bionic, ["-p:RuntimeIdentifier=linux-bionic-x64"] + bionic])
 		self.assertTrue(all("-r" not in command for command in players))
-		other = "linux-x64" if toolchain.HOST_IS_WINDOWS else "win-x64"
+		others = [rid for rid in update_dotnet_pin.HOST_RIDS if rid != update_dotnet_pin.HOST_RID]
 		for project in self.projects:
-			self.assertEqual(project.count("<PackageDownload "), 1 + len(update_dotnet_pin.WASM_LLVM_PACKS))
-			self.assertIn(f'"runtime.{other}.Microsoft.DotNet.ILCompiler" Version="[10.0.15]"', project)
+			self.assertEqual(project.count("<PackageDownload "), len(others) + len(update_dotnet_pin.WASM_LLVM_PACKS))
+			for other in others:
+				self.assertIn(f'"runtime.{other}.Microsoft.DotNet.ILCompiler" Version="[10.0.15]"', project)
 			for wasm_pack in update_dotnet_pin.WASM_LLVM_PACKS:
 				self.assertIn(f'"{wasm_pack}" Version="[10.0.0-rc.1.26357.1]"', project)
 		for _, env in self.commands:

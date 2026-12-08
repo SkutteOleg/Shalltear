@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -50,7 +51,7 @@ namespace Shalltear {
 			// textures imported again for this family through the import cache
 			TextureFamily textureFamily = TextureFamily::Desktop;
 			// shaders imported again for this target through the import cache
-			ShaderTarget shaderTarget = ShaderTarget::Spirv;
+			ShaderTarget shaderTarget = AssetDatabase::GetDefaultShaderTarget();
 			Vector<str> strings{GetMemoryResource(MemTag::Editor)};
 
 			Vector<PakDocumentSource> documents{GetMemoryResource(MemTag::Editor)};

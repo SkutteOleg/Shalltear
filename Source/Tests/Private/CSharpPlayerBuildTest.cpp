@@ -265,7 +265,7 @@ public sealed partial class Reader : Behavior {
 				package.find(target) == str::npos) {
 				continue;
 			}
-			if (fs::is_regular_file(entry.path() / "lib" / "CSharp.a", ec)) {
+			if (fs::is_regular_file(entry.path() / "lib" / "CSharp.a", ec) || fs::is_regular_file(entry.path() / "lib" / "libCSharp.a", ec)) {
 				return entry.path().generic_string();
 			}
 		}
@@ -273,7 +273,7 @@ public sealed partial class Reader : Behavior {
 	}
 
 	bool HeldOpen(const fs::path& image) {
-		return !std::fstream(image, std::ios::in | std::ios::out | std::ios::binary).is_open();
+		return TestPlatform::IsExecutableRunning(image.generic_string());
 	}
 
 	Vector<fs::path> FindBuildServerImages() {
@@ -528,7 +528,10 @@ public sealed partial class Reader : Behavior {
 
 			suite.buildLog = TestPlatform::RunCommand("\"" + suite.editor + "\" --project \"" + suite.project.generic_string() + "\" --build Game", suite.buildExit);
 			if (suite.buildExit == 0) {
-				const fs::path player = suite.project / "Builds" / "Game" / ("MixedGame" SLT_TEST_PLAYER_SUFFIX);
+				const fs::path staging = suite.project / "Builds" / "Game";
+				const fs::path player = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS"
+											? staging / "MixedGame.app" / "Contents" / "MacOS" / "MixedGame"
+											: staging / ("MixedGame" SLT_TEST_PLAYER_SUFFIX);
 				suite.playerLog = TestPlatform::RunCommand("\"" + player.generic_string() + "\" --frames 8", suite.playerExit);
 			}
 		}
@@ -840,7 +843,10 @@ TEST_F(CSharpMixedPlayerTest, PlayerRunsBothLanguages) {
 	EXPECT_EQ(_mixed->playerLog.find("[ERROR]"), str::npos) << _mixed->playerLog;
 	EXPECT_EQ(_mixed->buildLog.find("compile FAILED"), str::npos) << _mixed->buildLog;
 	EXPECT_NE(_mixed->buildLog.find("staged file(s) have no managed code"), str::npos) << _mixed->buildLog;
-	EXPECT_TRUE(fs::is_regular_file(_mixed->project / "Builds" / "Game" / LIBRARY)) << _mixed->buildLog;
+	const fs::path scriptsLib = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS"
+									? _mixed->project / "Builds" / "Game" / "MixedGame.app" / "Contents" / "MacOS" / LIBRARY
+									: _mixed->project / "Builds" / "Game" / LIBRARY;
+	EXPECT_TRUE(fs::is_regular_file(scriptsLib)) << _mixed->buildLog;
 	const str wrappers = ReadBytes(_mixed->project / "Library" / "CSharp" / "Generated" / "Native" / "NativeTypes.g.cs");
 	EXPECT_NE(wrappers.find("public sealed class Meter : global::Shalltear.Interop.NativeComponent"), str::npos) << wrappers;
 }
