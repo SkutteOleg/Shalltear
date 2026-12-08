@@ -1,4 +1,5 @@
 import contextlib
+import io
 import json
 import os
 import subprocess
@@ -59,6 +60,10 @@ def flush():
 
 say("headers " + json.dumps(headers, sort_keys=True))
 say("visits " + str(len(open(os.path.join(profile, "visits.txt")).read().split())))
+if spec.get("page") == "exits":
+	sys.stderr.write("starting\nFATAL: No usable sandbox!\n")
+	sys.stderr.flush()
+	sys.exit(7)
 if spec.get("page") == "file":
 	urllib.request.urlopen(urllib.request.Request(origin + "/file/shot.png", data=bytes(range(256)), method="POST")).read()
 	try:
@@ -209,6 +214,17 @@ class PageTest(unittest.TestCase):
 		self.assertEqual(runner.aborted, "RuntimeError: unreachable")
 		self.assertFalse(alive(stand_in.visits()[0]["pid"]))
 
+	def test_an_exited_browser_leaves_its_output(self):
+		stand_in = StandIn(page="exits", script=None)
+		runner = stand_in.runner("game.html")
+		code, _, killed = web_run.run_page(runner, [], 30, stand_in.log, echo=False)
+		self.assertEqual((code, killed), (None, None))
+		self.assertEqual(runner.aborted, "browser exited (exit 7)")
+		self.assertEqual(runner.browser_lines, ["starting", "FATAL: No usable sandbox!"])
+		logged = stand_in.log.read_bytes()
+		self.assertIn(b"[web_run] page stopped: browser exited (exit 7), its output:\n", logged)
+		self.assertIn(b"[web_run] FATAL: No usable sandbox!\n", logged)
+
 	def test_a_posted_file_lands_in_the_files_folder(self):
 		stand_in = StandIn(page="file", script=None)
 		files = stand_in.root / "files"
@@ -298,6 +314,14 @@ class SuiteTest(unittest.TestCase):
 			code = web_run.main([str(stand_in.tree), "--timeout", "30", "--log", str(stand_in.log)])
 		self.assertEqual(code, 1)
 		self.assertIn(b"[  FAILED  ] A.Fails", stand_in.log.read_bytes())
+
+	def test_a_failed_listing_shows_the_browser_output(self):
+		stand_in = StandIn([["A", [["Passes", "ok"]]]], page="exits")
+		with stand_in.as_browser(), contextlib.redirect_stdout(io.StringIO()) as printed:
+			code = web_run.main([str(stand_in.tree), "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 1)
+		self.assertIn(f"{web_run.SUITE_SCRIPT} won't list its tests (browser exited (exit 7))\n  starting\n  FATAL: No usable sandbox!\n",
+					  printed.getvalue())
 
 
 class LaunchTest(unittest.TestCase):

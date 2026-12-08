@@ -322,11 +322,21 @@ class DesktopProcess:
 			self._desktop = None
 
 
-def start_browser(command, headed, desktop):
+def start_browser(command, headed, desktop, output=None):
 	if headed and toolchain.HOST_IS_WINDOWS:
 		return DesktopProcess(command, desktop)
-	return subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+	return subprocess.Popen(command, stdout=output or subprocess.DEVNULL, stderr=subprocess.STDOUT if output else subprocess.DEVNULL,
 							start_new_session=not toolchain.HOST_IS_WINDOWS)
+
+
+def output_excerpt(path, edge=20):
+	try:
+		lines = [line.rstrip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+	except OSError:
+		return []
+	if len(lines) <= 2 * edge:
+		return lines
+	return lines[:edge] + [f"... {len(lines) - 2 * edge} more line(s) in {path} ..."] + lines[-edge:]
 
 
 # events in order: ("lines", text), ("exit", code), ("abort", reason)
@@ -604,10 +614,14 @@ class PageRunner:
 		code, killed, aborted = None, None, None
 		started = last_output = time.monotonic()
 		prepare_profile(self.kind, profile)
+		output_path = Path(str(log) + ".browser")
+		output = open(output_path, "wb")
+		self.browser_lines = []
 		try:
 			process = start_browser(launch_command(self.browser, self.kind, profile, url, self.headed, self.software, self.browser_args), self.headed,
-									f"ShalltearWeb-{profile.name}")
+									f"ShalltearWeb-{profile.name}", output)
 		except (OSError, RunError):
+			output.close()
 			server.shutdown()
 			server.server_close()
 			raise
@@ -646,6 +660,15 @@ class PageRunner:
 						break
 					if process.poll() is not None and self.kind != "firefox":
 						aborted = f"browser exited ({run_suite.describe(process.returncode)})"
+						output.flush()
+						self.browser_lines = output_excerpt(output_path)
+						header = f"page stopped: {aborted}" + (", its output:" if self.browser_lines else " with no output")
+						note = "".join(f"[web_run] {line}\n" for line in [header] + self.browser_lines)
+						out.write(note.encode("utf-8"))
+						combined.write(note.encode("utf-8"))
+						if echo:
+							sys.stdout.buffer.write(note.encode("utf-8"))
+							sys.stdout.flush()
 						break
 					begin = reader.test_started if reader.current else last_output
 					limit = timeout if (reader.current or self.lines) else max(timeout, START_TIMEOUT)
@@ -654,6 +677,7 @@ class PageRunner:
 						break
 		finally:
 			end_browser(process, profile)
+			output.close()
 			if isinstance(process, DesktopProcess):
 				process.close()
 			server.shutdown()
@@ -752,6 +776,8 @@ def main(argv=None):
 	declared = list_tests(runner, args.timeout, log)
 	if not declared:
 		print(f"{SUITE_SCRIPT} won't list its tests" + (f" ({runner.aborted})" if getattr(runner, "aborted", None) else ""))
+		for line in getattr(runner, "browser_lines", []):
+			print(f"  {line}")
 		return 1
 	positive, _, negative = (args.filter or "").partition("-")
 	patterns, excluded = run_suite.names_in(positive), run_suite.names_in(negative)
