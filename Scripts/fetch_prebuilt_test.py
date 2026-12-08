@@ -763,5 +763,34 @@ class WebToolsTest(unittest.TestCase):
 		self.assertEqual((binaries / "wasm-ld2").read_bytes(), b"linker")
 
 
+class DebianSourcesFetchTest(unittest.TestCase):
+
+	def test_fetches_all_pinned_sources_and_skips_verified_files(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		expected = fetch_prebuilt.linux_pack.GLIBC_SOURCE_FILES + fetch_prebuilt.linux_pack.GCC_SOURCE_FILES
+		self.assertEqual(len(expected), 6)
+
+		first_name = Path(expected[0][0]).name
+		downloaded = []
+
+		def fake_download(url, sha256, out):
+			downloaded.append((url, sha256, out.name))
+			out.write_bytes(b"source-payload")
+
+		(root / first_name).write_bytes(b"already-present")
+		real_digest = fetch_prebuilt.file_digest
+
+		def fake_digest(path, algorithm="sha256"):
+			return expected[0][1] if path.name == first_name else real_digest(path, algorithm)
+
+		with mock.patch.object(fetch_prebuilt, "download_verified", fake_download), \
+				mock.patch.object(fetch_prebuilt, "file_digest", fake_digest), \
+				contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_debian_sources(root)
+
+		self.assertEqual([name for _, _, name in downloaded], [Path(u).name for u, _ in expected[1:]])
+
+
 if __name__ == "__main__":
 	unittest.main()

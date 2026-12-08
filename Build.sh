@@ -10,6 +10,7 @@ usage() {
 	echo "  ./Build.sh            build the editor into build-linux/ (Debug)"
 	echo "  ./Build.sh tests      ...run the test suite"
 	echo "  ./Build.sh run        launch the editor"
+	echo "  ./Build.sh sdk        package ShalltearSDK/ (Release, shared + static)"
 	echo "  ./Build.sh shell      shell with pinned toolchain on PATH"
 	echo "  ./Build.sh clean      delete build-linux/, start over"
 	echo
@@ -38,7 +39,7 @@ clean)
 	echo "  gone. Run ./Build.sh to configure/build again."
 	exit 0
 	;;
-editor | tests | run | shell) ;;
+editor | tests | run | sdk | shell) ;;
 *)
 	echo
 	echo "  \"$VERB\" is not something this script knows how to build."
@@ -87,6 +88,13 @@ if [ "$VERB" = "shell" ]; then
 	echo "  Type \`exit\` to leave it."
 	echo
 	cd "$ROOT" && exec "${SHELL:-bash}"
+fi
+
+if [ "$VERB" = "sdk" ]; then
+	echo "==== Packaging the SDK ===="
+	shift
+	python3 "$ROOT/Scripts/build_sdk.py" "$@" || failed
+	exit 0
 fi
 
 if [ "$VERB" = "run" ]; then

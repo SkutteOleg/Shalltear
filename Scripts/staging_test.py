@@ -49,6 +49,7 @@ CASES = (
 	('include/c++/v1/vector', build_sdk.SHIP, 'libc++'),
 	('lib/clang/23/include/stddef.h', build_sdk.SHIP, "clang's resource headers"),
 	('lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a', build_sdk.SHIP, 'compiler-rt builtins'),
+	('lib/clang/23/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a', build_sdk.SHIP, 'Linux cross-target compiler-rt builtins'),
 	('lib/clang/23/lib/linux/libclang_rt.builtins-aarch64-android.a', build_sdk.SHIP, 'the Android builtins the pack placed'),
 	('lib/clang/23/lib/linux/x86_64/libunwind.a', build_sdk.SHIP, 'the Android unwinder the pack placed'),
 	('lib/clang/23/lib/linux/libclang_rt.asan-x86_64.a', build_sdk.DROP, 'a Linux sanitizer runtime'),
@@ -69,6 +70,44 @@ UNGOVERNED = (
 	'somethingnew/tool.exe',
 	'x86_64-w64-mingw32/include/newheader.h',
 )
+
+
+LINUX_LLVM_CASES = (
+	('LICENSE.TXT', build_sdk.SHIP, "LLVM's notice"),
+	('bin/clang++', build_sdk.SHIP, 'Linux C++ driver'),
+	('bin/ld.lld', build_sdk.SHIP, 'Linux linker'),
+	('bin/clangd', build_sdk.SHIP, 'language server'),
+	('bin/gendef', build_sdk.DROP, 'GPL tool'),
+	('bin/x86_64-w64-mingw32-clang++', build_sdk.DROP, 'MinGW cross-driver not needed on Linux host'),
+	('busybox/bin/busybox', build_sdk.DROP, 'GPLv2 busybox'),
+	('x86_64-w64-mingw32/lib/libkernel32.a', build_sdk.DROP, 'MinGW sysroot not shipped on Linux host'),
+	('include/windows.h', build_sdk.DROP, 'MinGW headers not shipped on Linux host'),
+	('lib/libLLVM-23.so', build_sdk.SHIP, 'LLVM shared runtime'),
+	('lib/libc++.so.1', build_sdk.SHIP, 'libc++ shared runtime'),
+	('lib/clang/23/include/stddef.h', build_sdk.SHIP, 'clang resource headers'),
+	('lib/clang/23/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a', build_sdk.SHIP, 'Linux compiler-rt builtins'),
+	('lib/clang/23/lib/linux/libclang_rt.builtins-aarch64-android.a', build_sdk.SHIP, 'Android compiler-rt builtins'),
+	('lib/clang/23/lib/linux/libclang_rt.builtins-x86_64.a', build_sdk.DROP, 'foreign runtime archive'),
+	('lib/libLLVMCore.a', build_sdk.DROP, 'static LLVM archive'),
+)
+
+
+def check_linux_llvm_rules(fail):
+	checks = 0
+	for relative, expected, why in LINUX_LLVM_CASES:
+		rule = build_sdk.classify(relative, build_sdk.LLVM_LINUX_RULES)
+		if rule is None or rule.verdict is not expected:
+			fail("Linux LLVM %s: expected %s (%s)" % (relative, 'SHIP' if expected else 'DROP', why))
+		checks += 1
+	for rule in build_sdk.LLVM_LINUX_RULES:
+		if rule.verdict is build_sdk.SHIP and rule.license != build_sdk.LLVM_LICENSE:
+			fail("a Linux LLVM rule ships under undeclared license %r" % rule.license)
+		if rule.verdict is build_sdk.DROP and rule.license:
+			fail("a Linux LLVM DROP rule names a license %r" % rule.license)
+		if not rule.why.strip():
+			fail("a Linux LLVM rule carries no reason: %r" % (rule.patterns[:2],))
+		checks += 1
+	return checks
 
 
 def check_rules(fail):
@@ -248,7 +287,7 @@ def check_csharp_rules(fail):
 		fail("compiler-rt's builtins ship under LLVM's license, not the import libs'")
 	checks += 1
 
-	def staged(names):
+	def staged(names, platform='windows'):
 		directory = tempfile.mkdtemp()
 		for name in names:
 			target = os.path.join(directory, name)
@@ -258,7 +297,7 @@ def check_csharp_rules(fail):
 		left = None
 		try:
 			with contextlib.redirect_stdout(io.StringIO()):
-				build_sdk.stage_csharp(directory)
+				build_sdk.stage_csharp(directory, platform=platform)
 			left = sorted(os.path.relpath(os.path.join(root, name), directory).replace(os.sep, '/')
 						  for root, _, files in os.walk(directory) for name in files)
 		except SystemExit:
@@ -279,16 +318,24 @@ def check_csharp_rules(fail):
 		fail("staging CSharp/ accepted a build without the link shim")
 	if staged([name for name in built if name != 'native/CRTShimStatic.obj']) is not None:
 		fail("staging CSharp/ accepted a build without the static link shim")
-	return checks + 5
+	linux_built = [name for name in built if name not in build_sdk.CSHARP_WINDOWS_ONLY and not name.startswith('native/libs/')]
+	linux_shipped = sorted(name for name in shipped if name not in build_sdk.CSHARP_WINDOWS_ONLY and not name.startswith('native/libs/'))
+	if staged(linux_built, platform='linux') != linux_shipped:
+		fail("staging Linux CSharp/ should succeed without Windows shims/import libs")
+	if staged([name for name in linux_built if name != 'native/WebNativeAOTShim.cpp'], platform='linux') is not None:
+		fail("staging Linux CSharp/ accepted a build without native/WebNativeAOTShim.cpp")
+	return checks + 7
 
 
 def check_real_tree(fail):
 	checks = 0
+	is_linux = os.name != 'nt'
+	rules = build_sdk.LLVM_LINUX_RULES if is_linux else build_sdk.LLVM_RULES
 	unclassified, shipped = [], 0
 	for directory, _, files in os.walk(PREBUILT):
 		for name in files:
 			relative = os.path.relpath(os.path.join(directory, name), PREBUILT).replace(os.sep, '/')
-			rule = build_sdk.classify(relative)
+			rule = build_sdk.classify(relative, rules)
 			if rule is None:
 				unclassified.append(relative)
 			elif rule.verdict is build_sdk.SHIP:
@@ -301,18 +348,20 @@ def check_real_tree(fail):
 	for relative in GPL_PROFILING:
 		if not os.path.exists(os.path.join(PREBUILT, relative.replace('/', os.sep))):
 			continue
-		rule = build_sdk.classify(relative)
+		rule = build_sdk.classify(relative, rules)
 		if rule is None or rule.verdict is not build_sdk.DROP:
 			fail("%s exists in the prebuilt and isn't dropped" % relative)
 		checks += 1
 
-	share = os.path.join(PREBUILT, 'x86_64-w64-mingw32', 'share', 'mingw32')
-	for name in ('COPYING.LGPLv2.1', 'COPYING.GPLv2'):
-		if not os.path.exists(os.path.join(share, name)):
-			fail("%s isn't staged. Run python Scripts/fetch_prebuilt.py --toolchain" % name)
-		checks += 1
+	if not is_linux:
+		share = os.path.join(PREBUILT, 'x86_64-w64-mingw32', 'share', 'mingw32')
+		for name in ('COPYING.LGPLv2.1', 'COPYING.GPLv2'):
+			if not os.path.exists(os.path.join(share, name)):
+				fail("%s isn't staged. Run python Scripts/fetch_prebuilt.py --toolchain" % name)
+			checks += 1
 
-	if shipped < 4000:
+	floor = 200 if is_linux else 4000
+	if shipped < floor:
 		fail("only %d files classify as shipped. The rules can't be describing "
 			 "a working toolchain" % shipped)
 	checks += 1
@@ -325,11 +374,12 @@ def list_unclassified():
 	if not os.path.isdir(PREBUILT):
 		print("the prebuilt is absent: python Scripts/fetch_prebuilt.py --toolchain")
 		return 1
+	rules = build_sdk.LLVM_LINUX_RULES if os.name != 'nt' else build_sdk.LLVM_RULES
 	found = []
 	for directory, _, files in os.walk(PREBUILT):
 		for name in files:
 			relative = os.path.relpath(os.path.join(directory, name), PREBUILT).replace(os.sep, '/')
-			if build_sdk.classify(relative) is None:
+			if build_sdk.classify(relative, rules) is None:
 				found.append(relative)
 	for relative in sorted(found):
 		print(relative)
@@ -562,13 +612,23 @@ def check_archive_pruning(fail):
 	if survivors != [keeping]:
 		fail("Dist/ would hold %r. The publisher accepts only one" % survivors)
 
+	linux_keep = 'Shalltear-dev-3ec63f529c4c-linux-x64.tar.gz'
+	linux_names = [
+		'Shalltear-dev-d1665b421639-linux-x64.tar.gz',
+		linux_keep,
+		keeping,
+		'notes.txt',
+	]
+	if build_sdk.superseded_archives(linux_names, linux_keep, build_sdk.LINUX_ARCHIVE_NAME) != ['Shalltear-dev-d1665b421639-linux-x64.tar.gz']:
+		fail("Linux archive pruning should remove only superseded linux-x64 .tar.gz archives")
+
 	parts = build_sdk.archive_parts([('Android/x86_64/Lib/ShalltearCore.a', 10), ('Android/arm64-v8a/Lib/ShalltearCore.a', 6),
 									 ('Toolchain/Android/pack/x86_64/lib/libc++.a', 3), ('Toolchain/LLVM/bin/clang.exe', 7),
 									 ('Shalltear.exe', 2), ('Static/Lib/ShalltearCore.a', 4), ('Static/Include/Shalltear.h', 1)])
 	if parts != [('Android/x86_64', 10), ('Toolchain/LLVM', 7), ('Android/arm64-v8a', 6), ('Static', 5), ('Toolchain/Android', 3),
 				 ('(top level)', 2)]:
 		fail("the archive's parts, largest first, by ABI and toolchain: got %r" % (parts,))
-	return len(cases) + 2
+	return len(cases) + 3
 
 
 def main():
@@ -581,6 +641,7 @@ def main():
 		failures.append(message)
 
 	total = check_rules(fail)
+	total += check_linux_llvm_rules(fail)
 	total += check_csharp_rules(fail)
 	total += check_libclang_rules(fail)
 	total += check_archive_pruning(fail)

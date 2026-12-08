@@ -1,13 +1,17 @@
 name: Release
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   push:
     tags:
       - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (defaults to dev-<short-sha>)'
+        description: 'Release tag name (defaults to latest-dev)'
         required: false
         type: string
       prerelease:
@@ -16,7 +20,7 @@ on:
         default: true
         type: boolean
       bundle_dotnet:
-        description: 'Bundle offline .NET SDK and NuGet packages into the SDK archive'
+        description: 'Bundle offline .NET SDK and NuGet packages into the SDK archives'
         required: false
         default: false
         type: boolean
@@ -27,8 +31,8 @@ on:
         type: boolean
 
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-${{ github.event_name == 'workflow_run' && 'latest-dev' || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions:
   contents: read
@@ -36,24 +40,45 @@ permissions:
 jobs:
   package-windows:
     name: Build Windows x64 SDK
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           submodules: recursive
 
-      - name: Cache prebuilt binaries
-        uses: actions/cache@v4
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
         with:
-          path: External/Prebuilt
-          key: prebuilt-release-Windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
+          path: ~/prebuilt-archives
+          key: prebuilt-release-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-windows-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
 
       - name: Fetch prebuilt binaries
         shell: pwsh
         run: |
-          $fetchArgs = @('--toolchain', '--dotnet', '--libclang', '--web')
+          $fetchArgs = @(
+            '--toolchain',
+            '--dotnet',
+            '--libclang',
+            '--web',
+            '--android',
+            '--accept-android-sdk-license',
+            '--archives', "$HOME/prebuilt-archives"
+          )
           if ('${{ inputs.bundle_dotnet }}' -eq 'true') {
             $fetchArgs += '--dotnet-packs'
           }
@@ -61,6 +86,18 @@ jobs:
             $fetchArgs += '--linux'
           }
           python Scripts/fetch_prebuilt.py @fetchArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-release-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Free archive scratch space
+        shell: pwsh
+        run: Remove-Item -Recurse -Force "$HOME/prebuilt-archives" -ErrorAction SilentlyContinue
 
       - name: Put the toolchain on PATH
         shell: pwsh
@@ -87,7 +124,7 @@ jobs:
       - name: Build and archive Windows SDK
         shell: pwsh
         run: |
-          $sdkArgs = @('--no-android')
+          $sdkArgs = @('--clean-intermediates')
           if ('${{ inputs.bundle_dotnet }}' -eq 'true') {
             $sdkArgs += '--bundle-dotnet'
           }
@@ -95,9 +132,33 @@ jobs:
             $sdkArgs += '--bundle-linux'
           }
           python Scripts/build_sdk.py @sdkArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify staged Windows SDK layout
+        shell: pwsh
+        run: |
+          $required = @(
+            'ShalltearSDK/Shalltear.exe',
+            'ShalltearSDK/ShalltearCore.dll',
+            'ShalltearSDK/Static/Lib/ShalltearCore.a',
+            'ShalltearSDK/Web/Lib/ShalltearCore.a',
+            'ShalltearSDK/Web/Lib/CSharp.a',
+            'ShalltearSDK/Android/arm64-v8a/Lib/ShalltearCore.a',
+            'ShalltearSDK/Android/x86_64/Lib/ShalltearCore.a',
+            'ShalltearSDK/Toolchain/libclang/bin/libclang.dll'
+          )
+          if ('${{ inputs.bundle_linux }}' -ne 'false') {
+            $required += 'ShalltearSDK/Static/linux-x86_64/Lib/ShalltearCore.a'
+          }
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              Write-Error "Missing expected staged SDK file: $path"
+              exit 1
+            }
+          }
 
       - name: Upload Windows SDK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sdk-windows-x64
           path: |
@@ -105,19 +166,141 @@ jobs:
             Dist/Shalltear-dev-*-windows-x64.zip.sha256
           if-no-files-found: error
 
+      - name: Disk space
+        if: always()
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+
+  package-linux:
+    name: Build Linux x64 SDK
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          submodules: recursive
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android
+
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-release-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-linux-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries
+        run: |
+          fetch_args=(
+            --toolchain
+            --linux
+            --dotnet
+            --libclang
+            --web
+            --android
+            --accept-android-sdk-license
+            --archives "$HOME/prebuilt-archives"
+          )
+          if [ "${{ inputs.bundle_dotnet }}" = "true" ]; then
+            fetch_args+=(--dotnet-packs)
+          fi
+          python3 Scripts/fetch_prebuilt.py "${fetch_args[@]}"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-release-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
+
+      - name: Free archive scratch space
+        run: rm -rf "$HOME/prebuilt-archives"
+
+      - name: Put the toolchain on PATH
+        run: |
+          echo "$PWD/External/Prebuilt/llvm-mingw/bin" >> "$GITHUB_PATH"
+          echo "$PWD/External/Prebuilt/cmake/bin" >> "$GITHUB_PATH"
+          echo "$PWD/External/Prebuilt/ninja" >> "$GITHUB_PATH"
+
+      - name: Verify notices, bindings, and staging rules
+        run: |
+          python3 Scripts/generate_notices.py --check
+          python3 Scripts/generate_csharp_bindings.py --check
+          (cd Scripts && python3 staging_test.py)
+
+      - name: Build and archive Linux SDK
+        run: |
+          sdk_args=(--platform linux --clean-intermediates)
+          if [ "${{ inputs.bundle_dotnet }}" = "true" ]; then
+            sdk_args+=(--bundle-dotnet)
+          fi
+          python3 Scripts/build_sdk.py "${sdk_args[@]}"
+
+      - name: Verify staged Linux SDK layout
+        run: |
+          for path in \
+            ShalltearSDK/Shalltear \
+            ShalltearSDK/libShalltearCore.so \
+            ShalltearSDK/Static/Lib/ShalltearCore.a \
+            ShalltearSDK/Web/Lib/ShalltearCore.a \
+            ShalltearSDK/Web/Lib/CSharp.a \
+            ShalltearSDK/Android/arm64-v8a/Lib/ShalltearCore.a \
+            ShalltearSDK/Android/x86_64/Lib/ShalltearCore.a \
+            ShalltearSDK/Toolchain/libclang/lib/libclang.so \
+            ShalltearSDK/Toolchain/linux-x64/sysroot/usr/lib/x86_64-linux-gnu/Scrt1.o; do
+            if [ ! -e "$path" ]; then
+              echo "Missing expected staged SDK file: $path" >&2
+              exit 1
+            fi
+          done
+          test -x ShalltearSDK/Shalltear
+
+      - name: Stage SHA-verified glibc and gcc-10 corresponding sources
+        run: python3 Scripts/fetch_prebuilt.py --debian-sources Dist/debian-sources
+
+      - name: Upload Linux SDK and corresponding source artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdk-linux-x64
+          path: |
+            Dist/Shalltear-dev-*-linux-x64.tar.gz
+            Dist/Shalltear-dev-*-linux-x64.tar.gz.sha256
+            Dist/debian-sources/*
+          if-no-files-found: error
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
   publish-release:
     name: Publish GitHub Release
-    needs: [package-windows]
-    runs-on: ubuntu-latest
+    needs: [package-windows, package-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Download SDK artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: Dist
           merge-multiple: true
@@ -125,39 +308,122 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: |
           set -euo pipefail
           shopt -s nullglob
 
-          archives=(Dist/Shalltear-dev-*-windows-x64.zip)
-          if [ ${#archives[@]} -ne 1 ]; then
-            echo "Expected 1 Windows SDK archive, found ${#archives[@]}"
+          win_zips=(Dist/Shalltear-dev-*-windows-x64.zip)
+          linux_tars=(Dist/Shalltear-dev-*-linux-x64.tar.gz)
+          debian_srcs=(Dist/debian-sources/*)
+
+          if [ ${#win_zips[@]} -ne 1 ]; then
+            echo "Expected 1 Windows SDK archive, found ${#win_zips[@]}" >&2
+            exit 1
+          fi
+          if [ ${#linux_tars[@]} -ne 1 ]; then
+            echo "Expected 1 Linux SDK archive, found ${#linux_tars[@]}" >&2
+            exit 1
+          fi
+          if [ ${#debian_srcs[@]} -ne 6 ]; then
+            echo "Expected 6 SHA-verified Debian corresponding source files, found ${#debian_srcs[@]}" >&2
             exit 1
           fi
 
+          win_zip="${win_zips[0]}"
+          win_sha="${win_zip}.sha256"
+          linux_tar="${linux_tars[0]}"
+          linux_sha="${linux_tar}.sha256"
+
+          for f in "$win_zip" "$win_sha" "$linux_tar" "$linux_sha" "${debian_srcs[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "Missing expected release file: $f" >&2
+              exit 1
+            fi
+          done
+
           short_sha="$(git rev-parse --short=12 HEAD)"
-          if [ "$REF_TYPE" = "tag" ]; then
+          rolling="false"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
             tag="$REF_NAME"
             prerelease="false"
             if [[ "$tag" == *-* ]]; then
               prerelease="true"
             fi
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            tag="latest-dev"
+            prerelease="true"
+            rolling="true"
           else
-            tag="${INPUT_TAG:-dev-${short_sha}}"
+            tag="${INPUT_TAG:-latest-dev}"
             prerelease="${INPUT_PRERELEASE:-true}"
+            if [ "$tag" = "latest-dev" ]; then
+              rolling="true"
+            fi
           fi
 
-          files=("${archives[0]}" "${archives[0]}.sha256")
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "${files[@]}" --clobber
-          else
-            flags=(--title "Shalltear ${tag}" --generate-notes)
-            if [ "$prerelease" = "true" ]; then
-              flags+=(--prerelease)
-            fi
-            gh release create "$tag" "${files[@]}" "${flags[@]}"
+          title="Shalltear ${tag} (${short_sha})"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            title="Shalltear ${tag}"
           fi
+
+          notes_file="$(mktemp)"
+          {
+            echo "Prebuilt **Windows x64** (\`.zip\`) and **Linux x64** (\`.tar.gz\`) Shalltear Editor & SDK archives built from commit \`${short_sha}\`."
+            echo ""
+            echo "### Included targets"
+            echo "- **Windows x64 SDK:** Windows Editor + Windows, Web (WebGPU + NativeAOT-LLVM C#), Android (\`arm64-v8a\`, \`x86_64\`), and Linux x64 cross-compilation targets (slim on-demand .NET SDK)."
+            echo "- **Linux x64 SDK:** Linux Editor + Linux, Web (WebGPU + NativeAOT-LLVM C#), and Android (\`arm64-v8a\`, \`x86_64\`) targets (slim on-demand .NET SDK)."
+            echo ""
+            echo "### SHA-256"
+            echo '```'
+            cat "$win_sha"
+            cat "$linux_sha"
+            echo '```'
+            echo ""
+            echo "### Corresponding sources"
+            echo "SHA-verified Debian corresponding source packages for the bundled Linux target sysroot (\`glibc 2.31-13+deb11u11\` under LGPL-2.1-or-later and \`gcc-10 10.2.1-6\` under GPL-3.0-or-later WITH GCC-exception-3.1) are attached directly to this release."
+          } > "$notes_file"
+
+          assets=("$win_zip" "$win_sha" "$linux_tar" "$linux_sha" "${debian_srcs[@]}")
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$rolling" = "true" ]; then
+              git tag -f "$tag" "$TARGET_SHA"
+              git push -f origin "refs/tags/$tag"
+              keep_win="$(basename "$win_zip")"
+              keep_win_sha="$(basename "$win_sha")"
+              keep_linux="$(basename "$linux_tar")"
+              keep_linux_sha="$(basename "$linux_sha")"
+              while IFS= read -r existing; do
+                case "$existing" in
+                  "$keep_win"|"$keep_win_sha"|"$keep_linux"|"$keep_linux_sha")
+                    continue
+                    ;;
+                  Shalltear-dev-*.zip|Shalltear-dev-*.zip.sha256|Shalltear-dev-*.tar.gz|Shalltear-dev-*.tar.gz.sha256)
+                    gh release delete-asset "$tag" "$existing" -y
+                    ;;
+                esac
+              done < <(gh release view "$tag" --json assets --jq '.assets[].name')
+            fi
+            gh release upload "$tag" "${assets[@]}" --clobber
+            edit_args=(release edit "$tag" --title "$title" --notes-file "$notes_file")
+            if [ "$prerelease" = "true" ]; then
+              edit_args+=(--prerelease)
+            else
+              edit_args+=(--prerelease=false)
+            fi
+            gh "${edit_args[@]}"
+          else
+            create_args=(release create "$tag" "${assets[@]}" --target "$TARGET_SHA" --title "$title" --notes-file "$notes_file")
+            if [ "$prerelease" = "true" ]; then
+              create_args+=(--prerelease)
+            fi
+            gh "${create_args[@]}"
+          fi
+          rm -f "$notes_file"
