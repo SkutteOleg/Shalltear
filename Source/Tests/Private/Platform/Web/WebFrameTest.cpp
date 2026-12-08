@@ -35,6 +35,7 @@ extern "C" {
 void ShalltearTestsPostRecord(u32 kind, i32 first, i32 second);
 void ShalltearTestsPostLater(u32 kind, i32 first, i32 delayMs);
 void ShalltearTestsHoldFrames(i32 hold);
+i32 ShalltearTestsCountSubmits();
 void ShalltearTestsRepostSize();
 void ShalltearTestsMeasureRefresh();
 i32 ShalltearTestsSaveFile(const char* name, const u8* bytes, i32 size);
@@ -320,6 +321,17 @@ TEST_F(WebFrameTest, WaitAfterAcquireKeepsTheFrame) {
 	RHI::SwapChain* presented[] = {_chain};
 	EXPECT_EQ(RHI::SyncFrame(presented, 1.0 / 60.0, 0).waitable, 1u);
 	_device->WaitIdle();
+	EXPECT_EQ(_log.Delivered().Count("validation error"), 0u) << _log.Delivered().Joined();
+}
+
+TEST_F(WebFrameTest, PresentedFrameSubmitsOnce) {
+	if (!MakeChain()) {
+		GTEST_SKIP() << "no WebGPU adapter in this browser";
+	}
+	Frame(Color::Black());
+	ShalltearTestsCountSubmits();
+	ASSERT_EQ(Frame(Color::Red()).synced, 1u);
+	EXPECT_EQ(ShalltearTestsCountSubmits(), 1);
 	EXPECT_EQ(_log.Delivered().Count("validation error"), 0u) << _log.Delivered().Joined();
 }
 

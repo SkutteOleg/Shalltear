@@ -3,9 +3,12 @@
 #include "Checkout.h"
 #include "WebGPUTestSupport.h"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <fstream>
 #include <iterator>
+#include <thread>
 
 using namespace Shalltear;
 
@@ -118,6 +121,32 @@ TEST_F(WebGPUDeviceTest, ReadbackRingIsReadyTwoFramesLater) {
 
 	_device->DestroyResource(ring);
 	_device->DestroyResource(source);
+}
+
+TEST_F(WebGPUDeviceTest, FramesQueueToTheLimitWithoutWaits) {
+	size_t most = 0;
+	for (size_t frame = 0; frame < RHI::QUEUED_FRAMES_LIMIT * 2; ++frame) {
+		_device->BeginFrame();
+		_device->EndFrame();
+		most = std::max(most, RHI::WebGPUInternal::GetQueuedFrameCount(*_device));
+	}
+	EXPECT_GT(most, 2u);
+	EXPECT_LE(most, RHI::QUEUED_FRAMES_LIMIT);
+	_device->WaitIdle();
+	EXPECT_EQ(RHI::WebGPUInternal::GetQueuedFrameCount(*_device), 0u);
+}
+
+TEST_F(WebGPUDeviceTest, BeginFrameWaitsOnlyForOldFrames) {
+	_device->BeginFrame();
+	_device->EndFrame();
+	_device->BeginFrame();
+	EXPECT_EQ(RHI::WebGPUInternal::GetQueuedFrameCount(*_device), 1u);
+	_device->EndFrame();
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	_device->BeginFrame();
+	EXPECT_EQ(RHI::WebGPUInternal::GetQueuedFrameCount(*_device), 0u);
+	_device->EndFrame();
+	_device->WaitIdle();
 }
 
 TEST_F(WebGPUDeviceTest, RowPaddingIsStripped) {

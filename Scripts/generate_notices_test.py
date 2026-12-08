@@ -25,16 +25,21 @@ LINKED = {
 }
 
 
+SUBMODULES_CHECKED_OUT = (generate_notices.ROOT / generate_notices.FREETYPE_H).is_file()
+
+
 def web_text():
 	return generate_notices.emit(("runtime", "runtime-web"), "a web game", generate_notices.WEB_SCOPE_NOTE, "web")
 
 
 class WebNoticesTest(unittest.TestCase):
+	@unittest.skipUnless(SUBMODULES_CHECKED_OUT, "the notices read licenses from the submodules (not checked out)")
 	def test_each_library_a_web_link_names_is_listed(self):
 		text = web_text()
 		for library, name in LINKED.items():
 			self.assertIn(name, text, library)
 
+	@unittest.skipUnless(SUBMODULES_CHECKED_OUT, "the notices read licenses from the submodules (not checked out)")
 	def test_engine_components_of_a_web_build_are_listed(self):
 		text = web_text()
 		for name in ("FreeType", "stb_image", "miniaudio", "Opus (libopus)", "Box3D", "Inter", "GPU-Noise-Lib"):

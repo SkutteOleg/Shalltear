@@ -103,7 +103,7 @@ namespace Shalltear::RHI {
 		for (SwapChain* swapChain : swapChains) {
 			SwapChainImpl& chain = *swapChain->_impl;
 			chain.acquired = false;
-			chain.presented = false;
+			chain.copyRecorded = false;
 			if (chain.configured) {
 				wgpuSurfaceUnconfigure(chain.surface);
 				chain.configured = false;
@@ -117,40 +117,41 @@ namespace Shalltear::RHI {
 		}
 	}
 
-	void DeviceImpl::EncodeSwapChainPresents(WGPUCommandEncoder encoder, Vector<WGPUTexture>& presentedTextures) {
-		if (lost || !encoder) {
-			return;
+	bool DeviceImpl::CopyToCanvas(SwapChainImpl& chain, WGPUCommandEncoder encoder) {
+		TextureResource* image = textures.Resolve(chain.image);
+		if (lost || !chain.configured || !image || !image->texture) {
+			return false;
 		}
+		// bloody canvas texture valid only until next wait (error scopes too)
+		WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
+		wgpuSurfaceGetCurrentTexture(chain.surface, &current);
+		const bool copied = current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
+												current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal);
+		if (copied) {
+			WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+			source.texture = image->texture;
+			WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+			destination.texture = current.texture;
+			const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
+									  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
+			wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
+		}
+		if (current.texture) {
+			wgpuTextureRelease(current.texture);
+		}
+		return copied;
+	}
+
+	void DeviceImpl::RecordCanvasCopies(WGPUCommandEncoder encoder) {
 		for (SwapChain* swapChain : swapChains) {
 			SwapChainImpl& chain = *swapChain->_impl;
-			if (!chain.acquired || chain.presented || !chain.configured) {
-				continue;
-			}
-			TextureResource* image = textures.Resolve(chain.image);
-			if (!image || !image->texture) {
-				continue;
-			}
-			// canvas texture stays valid because no wait occurs between here and queue submit
-			WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
-			wgpuSurfaceGetCurrentTexture(chain.surface, &current);
-			if (current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
-									current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)) {
-				WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-				source.texture = image->texture;
-				WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-				destination.texture = current.texture;
-				const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
-										  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
-				wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
-				chain.presented = true;
-				presentedTextures.push_back(current.texture);
-			} else if (current.texture) {
-				wgpuTextureRelease(current.texture);
+			if (chain.acquired && !chain.copyRecorded) {
+				chain.copyRecorded = CopyToCanvas(chain, encoder);
 			}
 		}
 	}
 
-	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented) {
+	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds) {
 		FrameSync sync;
 		if (presented.empty()) {
 			return sync;
@@ -158,6 +159,9 @@ namespace Shalltear::RHI {
 		DeviceImpl& d = *presented[0]->_impl->device;
 		SLT_RHI_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "SyncFrame must be called after EndFrame");
+		if (refreshSeconds > 0.0) {
+			d.refreshSeconds = refreshSeconds;
+		}
 		sync.waitable = static_cast<u32>(presented.size());
 		// canvas shown only once this thread returns to its event loop
 		if (ShalltearHostAwaitFrame(FRAME_WAIT_MS) >= 0.0) {
@@ -166,8 +170,8 @@ namespace Shalltear::RHI {
 		return sync;
 	}
 
-	FrameSync SyncFrame(std::span<SwapChain* const> presented, f64, u64) {
-		return DeviceImpl::SyncFrame(presented);
+	FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64) {
+		return DeviceImpl::SyncFrame(presented, refreshSeconds);
 	}
 
 	SwapChain* Device::CreateSwapChainForWindow(const NativeSwapChainDesc& desc) {
@@ -237,7 +241,7 @@ namespace Shalltear::RHI {
 		}
 		image->state = ResourceState::Undefined;
 		chain.acquired = true;
-		chain.presented = false;
+		chain.copyRecorded = false;
 		return chain.image;
 	}
 
@@ -249,34 +253,17 @@ namespace Shalltear::RHI {
 		if (!chain.acquired) {
 			return;
 		}
-		const bool alreadyPresented = chain.presented;
 		chain.acquired = false;
-		chain.presented = false;
-		if (alreadyPresented) {
+		if (chain.copyRecorded) {
+			chain.copyRecorded = false;
 			return;
 		}
-		TextureResource* image = d.textures.Resolve(chain.image);
-		if (d.lost || !chain.configured || !image || !image->texture) {
+		if (d.lost || !chain.configured || !d.textures.Resolve(chain.image)) {
 			return;
 		}
-		// bloody canvas texture valid only until next wait (error scopes too)
-		WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
-		wgpuSurfaceGetCurrentTexture(chain.surface, &current);
-		if (current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
-								current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)) {
-			WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-			source.texture = image->texture;
-			WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-			destination.texture = current.texture;
-			const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
-									  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
-			WGPUCommandEncoder encoder = d.BeginImmediate();
-			wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
-			d.SubmitImmediate(encoder, false);
-		}
-		if (current.texture) {
-			wgpuTextureRelease(current.texture);
-		}
+		WGPUCommandEncoder encoder = d.BeginImmediate();
+		d.CopyToCanvas(chain, encoder);
+		d.SubmitImmediate(encoder, false);
 	}
 
 	void SwapChain::Recreate(Vec2I newSizePx, bool) {
@@ -284,9 +271,8 @@ namespace Shalltear::RHI {
 		DeviceImpl& d = *chain.device;
 		SLT_RHI_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "Recreate mid-frame is illegal");
+		chain.copyRecorded = false;
 		chain.size = newSizePx;
-		chain.acquired = false;
-		chain.presented = false;
 		d.DestroyChainImage(chain);
 		chain.image = d.CreateChainImage(chain);
 		d.ConfigureSurface(chain);

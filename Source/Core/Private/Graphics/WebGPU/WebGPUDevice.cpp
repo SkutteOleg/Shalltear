@@ -4,6 +4,7 @@
 #include "Shalltear/Core/Memory.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <format>
 #include <mutex>
@@ -90,6 +91,10 @@ namespace Shalltear::RHI {
 		struct WorkDone {
 			bool done = false;
 		};
+
+		f64 NowSeconds() {
+			return std::chrono::duration<f64>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
 
 		struct RequiredFeature {
 			const char* name = nullptr;
@@ -238,41 +243,28 @@ namespace Shalltear::RHI {
 		return wgpuInstanceWaitAny(instance, 1, &info, UINT64_MAX) == WGPUWaitStatus_Success;
 	}
 
-	bool DeviceImpl::Poll(WGPUFuture future) {
+	bool DeviceImpl::IsDone(WGPUFuture future) {
 		if (!instance || future.id == 0) {
 			return true;
 		}
 		WGPUFutureWaitInfo info = WGPU_FUTURE_WAIT_INFO_INIT;
 		info.future = future;
+		// timeout 0 = poll, no suspension (others suspended even when done)
 		return wgpuInstanceWaitAny(instance, 1, &info, 0) == WGPUWaitStatus_Success;
 	}
 
-	void DeviceImpl::TrackWorkDone(FrameContext& frame) {
-		if (frame.pending || lost || !queue) {
-			return;
+	void DeviceImpl::RetireQueuedFrames(bool all) {
+		size_t retired = 0;
+		while (retired < queuedFrames.size() && IsDone(queuedFrames[retired].workDone)) {
+			++retired;
 		}
-		WGPUQueueWorkDoneCallbackInfo callback = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
-		callback.mode = WGPUCallbackMode_WaitAnyOnly;
-		callback.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void*, void*) {};
-		frame.workDone = wgpuQueueOnSubmittedWorkDone(queue, callback);
-		frame.pending = true;
-	}
-
-	void DeviceImpl::ReapRetiring(bool waitAll) {
-		size_t keep = 0;
-		for (size_t i = 0; i < retiring.size(); ++i) {
-			RetiredFrame& entry = retiring[i];
-			const bool ready = waitAll ? (Wait(entry.workDone), true) : Poll(entry.workDone);
-			if (ready) {
-				FlushDeletionQueue(entry.deletions);
-			} else {
-				if (keep != i) {
-					retiring[keep] = std::move(entry);
-				}
-				++keep;
-			}
+		const f64 oldestAllowed = NowSeconds() - std::max(QUEUED_REFRESHES_LIMIT * refreshSeconds, QUEUED_SECONDS_FLOOR);
+		while (retired < queuedFrames.size() &&
+			   (all || queuedFrames.size() - retired >= QUEUED_FRAMES_LIMIT || queuedFrames[retired].submitted < oldestAllowed)) {
+			Wait(queuedFrames[retired].workDone);
+			++retired;
 		}
-		retiring.erase(retiring.begin() + static_cast<std::ptrdiff_t>(keep), retiring.end());
+		queuedFrames.erase(queuedFrames.begin(), queuedFrames.begin() + static_cast<std::ptrdiff_t>(retired));
 	}
 
 	namespace {
@@ -516,12 +508,9 @@ namespace Shalltear::RHI {
 			Wait(wgpuQueueOnSubmittedWorkDone(queue, callback));
 		}
 		UnconfigureSurfaces();
-		ReapRetiring(true);
+		RetireQueuedFrames(true);
 		for (FrameContext& frame : frames) {
-			if (frame.pending) {
-				Wait(frame.workDone);
-				frame.pending = false;
-			}
+			CollectReadbacks(frame);
 			CommandListImpl& list = frame.commandListImpl;
 			if (list.renderPass) {
 				wgpuRenderPassEncoderRelease(list.renderPass);
@@ -995,13 +984,10 @@ namespace Shalltear::RHI {
 		callback.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void* userdata1, void*) { static_cast<WorkDone*>(userdata1)->done = true; };
 		callback.userdata1 = &done;
 		impl->Wait(wgpuQueueOnSubmittedWorkDone(impl->queue, callback));
-		impl->ReapRetiring(true);
+		impl->RetireQueuedFrames(true);
 		for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
-			FrameContext& frame = impl->frames[i];
-			if (frame.pending && !(impl->inFrame && i == impl->frameIndex)) {
-				impl->Wait(frame.workDone);
-				frame.pending = false;
-				impl->RefreshReadbacks(frame);
+			if (!(impl->inFrame && i == impl->frameIndex)) {
+				impl->CollectReadbacks(impl->frames[i]);
 			}
 		}
 	}
@@ -1028,34 +1014,11 @@ namespace Shalltear::RHI {
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		SLT_CORE_ASSERT_MSG(!impl->inFrame, "BeginFrame called twice without EndFrame");
 
-		if (impl->instance) {
-			wgpuInstanceProcessEvents(impl->instance);
-		}
-		impl->ReapRetiring(false);
-
+		impl->RetireQueuedFrames(false);
 		FrameContext& frame = impl->frames[impl->frameIndex];
-		if (frame.pending) {
-			if (!frame.readbacks.empty()) {
-				impl->Wait(frame.workDone);
-				frame.pending = false;
-				impl->RefreshReadbacks(frame);
-				impl->FlushDeletionQueue(frame.deletionQueue);
-			} else if (impl->Poll(frame.workDone)) {
-				frame.pending = false;
-				impl->FlushDeletionQueue(frame.deletionQueue);
-			} else if (impl->retiring.size() < MAX_RETIRING_FRAMES) {
-				impl->retiring.push_back(RetiredFrame{frame.workDone, std::move(frame.deletionQueue)});
-				frame.deletionQueue = DeletionQueue{};
-				frame.workDone = {};
-				frame.pending = false;
-			} else {
-				impl->Wait(frame.workDone);
-				frame.pending = false;
-				impl->FlushDeletionQueue(frame.deletionQueue);
-			}
-		} else {
-			impl->FlushDeletionQueue(frame.deletionQueue);
-		}
+		impl->CollectReadbacks(frame);
+		// no fence wait (writes ordered after submits, submitted objects kept alive)
+		impl->FlushDeletionQueue(frame.deletionQueue);
 		if (!impl->lost) {
 			std::erase_if(frame.ring, [impl](const RingBlock& block) {
 				BufferResource* resource = impl->buffers.Resolve(block.handle);
@@ -1115,25 +1078,20 @@ namespace Shalltear::RHI {
 			return;
 		}
 
+		impl->RecordCanvasCopies(list.encoder);
 		impl->FlushCPUWrites();
-		Vector<WGPUTexture> presentedTextures{GetMemoryResource(MemTag::Graphics)};
-		impl->EncodeSwapChainPresents(list.encoder, presentedTextures);
 		WGPUCommandBufferDescriptor bufferDesc = WGPU_COMMAND_BUFFER_DESCRIPTOR_INIT;
 		WGPUCommandBuffer commands = wgpuCommandEncoderFinish(list.encoder, &bufferDesc);
 		wgpuCommandEncoderRelease(list.encoder);
 		list.encoder = nullptr;
 		wgpuQueueSubmit(impl->queue, 1, &commands);
 		wgpuCommandBufferRelease(commands);
-		for (WGPUTexture texture : presentedTextures) {
-			wgpuTextureRelease(texture);
-		}
 
-		if (!frame.readbacks.empty() || !frame.deletionQueue.IsEmpty()) {
-			impl->TrackWorkDone(frame);
-		} else {
-			frame.workDone = {};
-			frame.pending = false;
-		}
+		WGPUQueueWorkDoneCallbackInfo callback = WGPU_QUEUE_WORK_DONE_CALLBACK_INFO_INIT;
+		callback.mode = WGPUCallbackMode_WaitAnyOnly;
+		callback.callback = [](WGPUQueueWorkDoneStatus, WGPUStringView, void*, void*) {};
+		impl->queuedFrames.push_back({wgpuQueueOnSubmittedWorkDone(impl->queue, callback), NowSeconds()});
+		impl->RequestReadbackMaps(frame);
 		impl->heapPeak = std::max(impl->heapPeak, impl->frameHeapGrowth);
 
 		impl->inFrame = false;
@@ -1198,6 +1156,11 @@ namespace Shalltear::RHI {
 	bool WebGPUInternal::GrowHeapForTest(Device& device, u64 capacity) {
 		DeviceImpl* impl = ImplOf(device);
 		return impl && capacity > impl->heapCapacity && impl->GrowHeap(capacity - impl->heapCapacity);
+	}
+
+	size_t WebGPUInternal::GetQueuedFrameCount(const Device& device) {
+		const DeviceImpl* impl = ImplOf(device);
+		return impl ? impl->queuedFrames.size() : 0;
 	}
 
 } // namespace Shalltear::RHI

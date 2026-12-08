@@ -28,6 +28,10 @@ namespace Shalltear::RHI {
 	inline constexpr u64 SLOT_SIZE = 256;
 	inline constexpr u64 SLOT_PAGE_SIZE = 512ull << 10;
 	inline constexpr u64 STAGING_PAGE_SIZE = 1ull << 20;
+	inline constexpr size_t QUEUED_FRAMES_LIMIT = 16;
+	inline constexpr f64 QUEUED_REFRESHES_LIMIT = 2.0;
+	// above delay of a work-done future reaching game thread
+	inline constexpr f64 QUEUED_SECONDS_FLOOR = 0.008;
 	inline constexpr u64 INDIRECT_ARGUMENT_STRIDE = 16;
 	inline constexpr u32 MAX_DYNAMIC_OFFSETS = 12;
 	inline constexpr u32 BASES_WORDS = static_cast<u32>(SLOT_SIZE / 4);
@@ -53,7 +57,6 @@ namespace Shalltear::RHI {
 	inline constexpr u32 CUBE_FACES = 6;
 	inline constexpr u32 NO_LAYOUT = ~0u;
 	inline constexpr u32 NO_SLOT = ~0u;
-	inline constexpr size_t MAX_RETIRING_FRAMES = 4;
 
 	struct HeapRange {
 		u64 offset = 0;
@@ -232,6 +235,7 @@ namespace Shalltear::RHI {
 		WGPUBuffer buffer = nullptr;
 		u64 capacity = 0;
 		u64 used = 0;
+		WGPUFuture map{};
 	};
 
 	struct ReadbackCopy {
@@ -243,6 +247,11 @@ namespace Shalltear::RHI {
 		u32 rowBytes = 0;
 		u32 paddedRowBytes = 0;
 		u32 rows = 0;
+	};
+
+	struct QueuedFrame {
+		WGPUFuture workDone{};
+		f64 submitted = 0.0;
 	};
 
 	struct RingBlock {
@@ -317,13 +326,6 @@ namespace Shalltear::RHI {
 		Vector<StagingPage> staging{GetMemoryResource(MemTag::Graphics)};
 		Vector<ReadbackCopy> readbacks{GetMemoryResource(MemTag::Graphics)};
 		HashMap<u64, u32> recordByKey{GetMemoryResource(MemTag::Graphics)};
-		WGPUFuture workDone{};
-		bool pending = false;
-	};
-
-	struct RetiredFrame {
-		WGPUFuture workDone{};
-		DeletionQueue deletions;
 	};
 
 	struct SwapChainImpl {
@@ -336,7 +338,7 @@ namespace Shalltear::RHI {
 		bool configured = false;
 		TextureHandle image;
 		bool acquired = false;
-		bool presented = false;
+		bool copyRecorded = false;
 	};
 
 	struct TableArray {
@@ -437,7 +439,8 @@ namespace Shalltear::RHI {
 		HashMap<u32, WGPURenderPipeline> blitPipelines{GetMemoryResource(MemTag::Graphics)};
 
 		FrameContext frames[FRAMES_IN_FLIGHT];
-		Vector<RetiredFrame> retiring{GetMemoryResource(MemTag::Graphics)};
+		Vector<QueuedFrame> queuedFrames{GetMemoryResource(MemTag::Graphics)};
+		f64 refreshSeconds = 1.0 / 60.0;
 		u32 frameIndex = 0;
 		u64 frameNumber = 0;
 		bool inFrame = false;
@@ -448,9 +451,8 @@ namespace Shalltear::RHI {
 		std::thread::id mainThread;
 
 		bool Wait(WGPUFuture future);
-		bool Poll(WGPUFuture future);
-		void TrackWorkDone(FrameContext& frame);
-		void ReapRetiring(bool waitAll);
+		bool IsDone(WGPUFuture future);
+		void RetireQueuedFrames(bool all);
 		bool CreateCore(bool rebuild);
 		void DestroyCore();
 		bool CreateObjects();
@@ -481,7 +483,8 @@ namespace Shalltear::RHI {
 		bool EnsureIndirectSpace(u64& outOffset);
 		bool EnsureCopyScratch(u64 size);
 		StagingPage* AllocateStaging(FrameContext& frame, u64 size, u32& outPage, u64& outOffset);
-		void RefreshReadbacks(FrameContext& frame);
+		void RequestReadbackMaps(FrameContext& frame);
+		void CollectReadbacks(FrameContext& frame);
 		RingBlock& EnsureRingSpace(u64 size, u64 alignment);
 
 		u32 FindOrCreateGroupLayout(Vector<ShaderBinding>& entries);
@@ -512,8 +515,9 @@ namespace Shalltear::RHI {
 		void DestroyChainImage(SwapChainImpl& chain);
 		void UnconfigureSurfaces();
 		void ConfigureSurfaces();
-		void EncodeSwapChainPresents(WGPUCommandEncoder encoder, Vector<WGPUTexture>& presentedTextures);
-		static FrameSync SyncFrame(std::span<SwapChain* const> presented);
+		bool CopyToCanvas(SwapChainImpl& chain, WGPUCommandEncoder encoder);
+		void RecordCanvasCopies(WGPUCommandEncoder encoder);
+		static FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds);
 
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);
 		bool EnsureBlitObjects();
@@ -555,6 +559,7 @@ namespace Shalltear::RHI {
 		u32 GetTableCapacity(const Device& device, u32 array);
 		u32 GetPipelineVariantCount(const Device& device, PipelineHandle pipeline);
 		bool GrowHeapForTest(Device& device, u64 capacity);
+		size_t GetQueuedFrameCount(const Device& device);
 	} // namespace WebGPUInternal
 
 } // namespace Shalltear::RHI

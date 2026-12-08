@@ -53,6 +53,22 @@ addToLibrary({
 		self.requestAnimationFrame = hold ? () => 0 : shalltearTestsFrames;
 	},
 
+	$shalltearTestsSubmits: null,
+	ShalltearTestsCountSubmits__deps: ["$shalltearTestsSubmits"],
+	ShalltearTestsCountSubmits: () => {
+		if (!shalltearTestsSubmits) {
+			shalltearTestsSubmits = { count: 0 };
+			const submit = GPUQueue.prototype.submit;
+			GPUQueue.prototype.submit = function (buffers) {
+				shalltearTestsSubmits.count += 1;
+				return submit.call(this, buffers);
+			};
+		}
+		const count = shalltearTestsSubmits.count;
+		shalltearTestsSubmits.count = 0;
+		return count;
+	},
+
 	ShalltearTestsSaveFile__deps: ["$UTF8ToString"],
 	ShalltearTestsSaveFile: (name, bytes, size) => {
 		const request = new XMLHttpRequest();
