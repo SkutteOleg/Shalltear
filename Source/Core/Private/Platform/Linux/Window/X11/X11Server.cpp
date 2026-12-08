@@ -826,6 +826,7 @@ namespace Shalltear::Linux {
 		}
 		if (total == 0) {
 			x.XDeleteProperty(display, w.handle, atoms.netWmIcon);
+			x.XFlush(display);
 			return;
 		}
 		// Xlib format 32 data = long (8 bytes on 64 bit)
@@ -847,6 +848,7 @@ namespace Shalltear::Linux {
 		}
 		x.XChangeProperty(display, w.handle, atoms.netWmIcon, XA_CARDINAL, 32, PropModeReplace,
 						  reinterpret_cast<const unsigned char*>(cardinals.data()), static_cast<int>(cardinals.size()));
+		x.XFlush(display);
 	}
 
 	NativeWindowHandle X11Server::GetNativeHandle(const Window::Impl& impl) {

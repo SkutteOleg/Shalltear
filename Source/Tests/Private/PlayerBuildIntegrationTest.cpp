@@ -2259,12 +2259,25 @@ TEST_F(PlayerBuildIntegrationTest, BuiltGameShowsIcon) {
 		GTEST_SKIP() << (windowsSeen.empty() ? str("\n    <none>") : windowsSeen);
 	}
 
-	std::vector<TestPlatform::IconImage> windowIcon;
-	for (int attempt = 0; attempt < 50 && windowIcon.empty(); ++attempt) {
-		windowIcon = TestPlatform::ReadWindowIcon(game.process);
-		if (windowIcon.empty()) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	const auto matchesPackaged = [&isColor](const std::vector<TestPlatform::IconImage>& images) {
+		if (images.empty()) {
+			return false;
 		}
+		for (const TestPlatform::IconImage& image : images) {
+			if (!isColor(image)) {
+				return false;
+			}
+		}
+		return true;
+	};
+	// X11 WMs (e.g. Openbox) can seed a fallback _NET_WM_ICON on map before ApplyPackagedIcon replaces it
+	std::vector<TestPlatform::IconImage> windowIcon;
+	for (int attempt = 0; attempt < 50; ++attempt) {
+		windowIcon = TestPlatform::ReadWindowIcon(game.process);
+		if (matchesPackaged(windowIcon)) {
+			break;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
 	ASSERT_FALSE(windowIcon.empty());
 	for (const TestPlatform::IconImage& image : windowIcon) {
