@@ -1078,6 +1078,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 
+		impl->RecordCanvasCopies(list.encoder);
 		impl->FlushCPUWrites();
 		WGPUCommandBufferDescriptor bufferDesc = WGPU_COMMAND_BUFFER_DESCRIPTOR_INIT;
 		WGPUCommandBuffer commands = wgpuCommandEncoderFinish(list.encoder, &bufferDesc);

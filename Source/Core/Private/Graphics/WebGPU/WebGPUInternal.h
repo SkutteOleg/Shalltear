@@ -338,6 +338,7 @@ namespace Shalltear::RHI {
 		bool configured = false;
 		TextureHandle image;
 		bool acquired = false;
+		bool copyRecorded = false;
 	};
 
 	struct TableArray {
@@ -514,6 +515,8 @@ namespace Shalltear::RHI {
 		void DestroyChainImage(SwapChainImpl& chain);
 		void UnconfigureSurfaces();
 		void ConfigureSurfaces();
+		bool CopyToCanvas(SwapChainImpl& chain, WGPUCommandEncoder encoder);
+		void RecordCanvasCopies(WGPUCommandEncoder encoder);
 		static FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds);
 
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);

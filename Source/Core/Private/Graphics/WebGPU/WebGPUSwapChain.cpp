@@ -103,6 +103,7 @@ namespace Shalltear::RHI {
 		for (SwapChain* swapChain : swapChains) {
 			SwapChainImpl& chain = *swapChain->_impl;
 			chain.acquired = false;
+			chain.copyRecorded = false;
 			if (chain.configured) {
 				wgpuSurfaceUnconfigure(chain.surface);
 				chain.configured = false;
@@ -113,6 +114,40 @@ namespace Shalltear::RHI {
 	void DeviceImpl::ConfigureSurfaces() {
 		for (SwapChain* swapChain : swapChains) {
 			ConfigureSurface(*swapChain->_impl);
+		}
+	}
+
+	bool DeviceImpl::CopyToCanvas(SwapChainImpl& chain, WGPUCommandEncoder encoder) {
+		TextureResource* image = textures.Resolve(chain.image);
+		if (lost || !chain.configured || !image || !image->texture) {
+			return false;
+		}
+		// bloody canvas texture valid only until next wait (error scopes too)
+		WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
+		wgpuSurfaceGetCurrentTexture(chain.surface, &current);
+		const bool copied = current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
+												current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal);
+		if (copied) {
+			WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+			source.texture = image->texture;
+			WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+			destination.texture = current.texture;
+			const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
+									  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
+			wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
+		}
+		if (current.texture) {
+			wgpuTextureRelease(current.texture);
+		}
+		return copied;
+	}
+
+	void DeviceImpl::RecordCanvasCopies(WGPUCommandEncoder encoder) {
+		for (SwapChain* swapChain : swapChains) {
+			SwapChainImpl& chain = *swapChain->_impl;
+			if (chain.acquired && !chain.copyRecorded) {
+				chain.copyRecorded = CopyToCanvas(chain, encoder);
+			}
 		}
 	}
 
@@ -206,6 +241,7 @@ namespace Shalltear::RHI {
 		}
 		image->state = ResourceState::Undefined;
 		chain.acquired = true;
+		chain.copyRecorded = false;
 		return chain.image;
 	}
 
@@ -218,28 +254,16 @@ namespace Shalltear::RHI {
 			return;
 		}
 		chain.acquired = false;
-		TextureResource* image = d.textures.Resolve(chain.image);
-		if (d.lost || !chain.configured || !image || !image->texture) {
+		if (chain.copyRecorded) {
+			chain.copyRecorded = false;
 			return;
 		}
-		// bloody canvas texture valid only until next wait (error scopes too)
-		WGPUSurfaceTexture current = WGPU_SURFACE_TEXTURE_INIT;
-		wgpuSurfaceGetCurrentTexture(chain.surface, &current);
-		if (current.texture && (current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal ||
-								current.status == WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)) {
-			WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-			source.texture = image->texture;
-			WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
-			destination.texture = current.texture;
-			const WGPUExtent3D extent{std::min(static_cast<u32>(image->size.x), wgpuTextureGetWidth(current.texture)),
-									  std::min(static_cast<u32>(image->size.y), wgpuTextureGetHeight(current.texture)), 1};
-			WGPUCommandEncoder encoder = d.BeginImmediate();
-			wgpuCommandEncoderCopyTextureToTexture(encoder, &source, &destination, &extent);
-			d.SubmitImmediate(encoder, false);
+		if (d.lost || !chain.configured || !d.textures.Resolve(chain.image)) {
+			return;
 		}
-		if (current.texture) {
-			wgpuTextureRelease(current.texture);
-		}
+		WGPUCommandEncoder encoder = d.BeginImmediate();
+		d.CopyToCanvas(chain, encoder);
+		d.SubmitImmediate(encoder, false);
 	}
 
 	void SwapChain::Recreate(Vec2I newSizePx, bool) {
@@ -247,6 +271,7 @@ namespace Shalltear::RHI {
 		DeviceImpl& d = *chain.device;
 		SLT_RHI_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "Recreate mid-frame is illegal");
+		chain.copyRecorded = false;
 		chain.size = newSizePx;
 		d.DestroyChainImage(chain);
 		chain.image = d.CreateChainImage(chain);
