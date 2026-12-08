@@ -322,6 +322,23 @@ addToLibrary({
 		}));
 	},
 
+	ShalltearTestsDispatchMousePointer__proxy: "sync",
+	ShalltearTestsDispatchMousePointer__deps: ["$UTF8ToString"],
+	ShalltearTestsDispatchMousePointer: (type, button, buttons, x, y) => {
+		const canvas = document.querySelector("#canvas");
+		const rect = canvas.getBoundingClientRect();
+		const ratio = window.devicePixelRatio || 1;
+		canvas.dispatchEvent(new PointerEvent(UTF8ToString(type), {
+			pointerType: "mouse", pointerId: 1, clientX: rect.left + (x + 0.25) / ratio, clientY: rect.top + (y + 0.25) / ratio,
+			button, buttons, bubbles: true,
+		}));
+	},
+
+	ShalltearTestsDispatchWindowMouseUp__proxy: "sync",
+	ShalltearTestsDispatchWindowMouseUp: (button, buttons) => {
+		window.dispatchEvent(new MouseEvent("mouseup", { button, buttons, bubbles: true }));
+	},
+
 	ShalltearTestsDispatchWheel__proxy: "sync",
 	ShalltearTestsDispatchWheel: (mode, deltaY) => {
 		document.querySelector("#canvas").dispatchEvent(new WheelEvent("wheel", { deltaMode: mode, deltaY, bubbles: true, cancelable: true }));
