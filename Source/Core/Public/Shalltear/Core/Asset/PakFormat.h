@@ -496,6 +496,12 @@ namespace Shalltear {
 		PakResidency _residency = PakResidency::Hot;
 	};
 
+	namespace PakReadDetail {
+
+		SHALLTEAR_CORE_API void AssignBytes(Vector<u8>& out, const u8* bytes, size_t size);
+
+	} // namespace PakReadDetail
+
 	class CookReader {
 	public:
 		CookReader() = default;
@@ -543,9 +549,13 @@ namespace Shalltear {
 			}
 			const size_t size = static_cast<size_t>(count) * sizeof(T);
 			const u8* bytes = ReadSpan(size);
-			out.resize(static_cast<size_t>(count));
-			if (size > 0) {
-				std::memcpy(out.data(), bytes, size);
+			if constexpr (std::is_same_v<T, u8>) {
+				PakReadDetail::AssignBytes(out, bytes, size);
+			} else {
+				out.resize(static_cast<size_t>(count));
+				if (size > 0) {
+					std::memcpy(out.data(), bytes, size);
+				}
 			}
 			return true;
 		}

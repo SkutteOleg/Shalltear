@@ -188,5 +188,6 @@ if(NOT SHALLTEAR_DISABLE_PCH)
     target_precompile_headers(ShalltearCore PRIVATE Private/CorePCH.h)
 endif()
 # clang can't use a PCH built at another -O level
-set_source_files_properties(Private/Graphics/StbImage.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+set_source_files_properties(Private/Graphics/StbImage.cpp Private/Asset/PakBytes.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 shalltear_optimize_vendored_sources(${CMAKE_CURRENT_SOURCE_DIR}/Private/Graphics/StbImage.cpp)
+set_property(SOURCE Private/Asset/PakBytes.cpp APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
