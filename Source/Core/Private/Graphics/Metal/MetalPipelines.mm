@@ -11,9 +11,12 @@ namespace Shalltear::RHI {
 
 	namespace {
 
+		constexpr u32 PIPELINE_CACHE_MAGIC = 0x434D4C53u; // "SLMC"
+		constexpr u32 PIPELINE_CACHE_VERSION = 3;
+
 		struct PipelineCacheHeader {
-			u32 magic = 0x434D4C53u; // "SLMC"
-			u32 version = 2;
+			u32 magic = PIPELINE_CACHE_MAGIC;
+			u32 version = PIPELINE_CACHE_VERSION;
 			u64 registryId = 0;
 		};
 
@@ -115,12 +118,13 @@ namespace Shalltear::RHI {
 			MTLCompileOptions* options = [[MTLCompileOptions alloc] init];
 			options.languageVersion = MTLLanguageVersion3_1;
 			if (@available(macOS 15.0, iOS 18.0, *)) {
-				options.mathMode = MTLMathModeSafe;
+				// relaxed keeps NaN/Inf semantics intact while enabling FMA and algebraic fusion
+				options.mathMode = MTLMathModeRelaxed;
 				options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsFast;
 			} else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-				options.fastMathEnabled = NO;
+				options.fastMathEnabled = YES;
 #pragma clang diagnostic pop
 			}
 
@@ -515,7 +519,8 @@ namespace Shalltear::RHI {
 			return;
 		}
 		std::memcpy(&header, blob.data(), sizeof(header));
-		if (header.magic != 0x434D4C53u || header.version != 2 || header.registryId != static_cast<u64>(_impl->device.registryID)) {
+		if (header.magic != PIPELINE_CACHE_MAGIC || header.version != PIPELINE_CACHE_VERSION ||
+			header.registryId != static_cast<u64>(_impl->device.registryID)) {
 			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is another device's or driver's. Starting with an empty one", blob.size());
 			return;
 		}

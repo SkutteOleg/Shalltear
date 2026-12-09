@@ -196,3 +196,66 @@ TEST(PipelineCacheBlobTest, AnotherDevicesBlobIsRefused) {
 	device->WaitIdle();
 	RHI::Device::Destroy(device);
 }
+
+TEST(PipelineCacheBlobTest, OutdatedVersionBlobIsRefused) {
+	RHI::DeviceDesc deviceDesc;
+	deviceDesc.headless = true;
+	RHI::Device* device = RHI::Device::Create(deviceDesc);
+	if (!device) {
+		GTEST_SKIP() << "no Vulkan ICD available";
+	}
+	ShaderAsset kernel;
+	if (!GraphicsFixtures::ImportShader(kernel, "ComputeFixture.hlsl")) {
+		RHI::Device::Destroy(device);
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	const Vector<u8>& spirv = kernel.variants[SHADER_BASE_VARIANT].computeCode;
+	RHI::ComputePipelineDesc pipelineDesc;
+	pipelineDesc.code = {spirv.data(), spirv.size()};
+	pipelineDesc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
+	pipelineDesc.pushConstantSize = kernel.pushConstantSize;
+	RHI::PipelineHandle pipeline = device->CreateComputePipeline(pipelineDesc);
+	ASSERT_TRUE(pipeline.IsValid());
+
+	const size_t held = device->SavePipelineCache({});
+	Vector<u8> blob{GetMemoryResource(MemTag::Graphics)};
+	blob.resize(held);
+	ASSERT_EQ(device->SavePipelineCache({blob.data(), blob.size()}), held);
+	if (held <= 32) {
+		device->DestroyResource(pipeline);
+		RHI::Device::Destroy(device);
+		GTEST_SKIP() << "driver cache has no pipeline data";
+	}
+
+	Vector<u8> older = blob;
+	constexpr u32 METAL_CACHE_MAGIC = 0x434D4C53u;
+	u32 magic = 0;
+	u32 version = 0;
+	std::memcpy(&magic, blob.data(), sizeof(magic));
+	std::memcpy(&version, blob.data() + sizeof(magic), sizeof(version));
+	if (magic == METAL_CACHE_MAGIC) {
+		EXPECT_GE(version, 3u);
+		const u32 staleVersion = 2u;
+		std::memcpy(older.data() + sizeof(magic), &staleVersion, sizeof(staleVersion));
+	} else {
+		older[4] = static_cast<u8>(older[4] - 1);
+	}
+
+	device->LoadPipelineCache({older.data(), older.size()});
+	EXPECT_EQ(device->SavePipelineCache({}), held);
+
+	RHI::Device* fresh = RHI::Device::Create(deviceDesc);
+	ASSERT_NE(fresh, nullptr);
+	const size_t empty = fresh->SavePipelineCache({});
+	fresh->LoadPipelineCache({older.data(), older.size()});
+	EXPECT_EQ(fresh->SavePipelineCache({}), empty);
+	RHI::Device::Destroy(fresh);
+
+	device->DestroyResource(pipeline);
+	for (int i = 0; i < 2; ++i) {
+		device->BeginFrame();
+		device->EndFrame();
+	}
+	device->WaitIdle();
+	RHI::Device::Destroy(device);
+}
