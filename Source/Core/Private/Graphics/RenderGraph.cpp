@@ -514,8 +514,12 @@ namespace Shalltear::GraphicsInternal {
 				if (pass.resolveTarget.IsValid()) {
 					cmd.TransitionTexture(pass.resolveTarget, RHI::ResourceState::RenderTarget);
 				}
+				exec.resolveSource = pass.resolveSource;
+				exec.resolveTarget = pass.resolveTarget;
 				exec.resolveAttached = false;
 				pass.record(exec, pass);
+				exec.resolveSource = {};
+				exec.resolveTarget = {};
 				if (pass.resolveTarget.IsValid() && !exec.resolveAttached) {
 					cmd.TransitionTexture(pass.resolveSource, RHI::ResourceState::TransferSrc);
 					cmd.TransitionTexture(pass.resolveTarget, RHI::ResourceState::TransferDst);
