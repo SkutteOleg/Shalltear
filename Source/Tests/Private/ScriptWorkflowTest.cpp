@@ -1346,6 +1346,42 @@ TEST_F(ScriptWorkflowFixture, ToolchainPrefersRecordedCompiler) {
 	EXPECT_EQ(info.ninja.path, (onPath / "ninja" SLT_TEST_EXE_SUFFIX).generic_string());
 }
 
+TEST_F(ScriptWorkflowFixture, ToolchainFindsCheckoutPrebuiltsFromConfig) {
+	const std::filesystem::path recorded = _root / "recorded-bin";
+	WriteStub(recorded / "clang++" SLT_TEST_EXE_SUFFIX);
+
+	const std::filesystem::path checkout = _root / "checkout";
+	const std::filesystem::path prebuiltCMake = checkout / "External" / "Prebuilt" / "cmake" / "bin" / "cmake" SLT_TEST_EXE_SUFFIX;
+	const std::filesystem::path prebuiltNinja = checkout / "External" / "Prebuilt" / "ninja" / "ninja" SLT_TEST_EXE_SUFFIX;
+	WriteStub(prebuiltCMake);
+	WriteStub(prebuiltNinja);
+
+	WriteSource("project://ShalltearConfig.cmake",
+				"set(SHALLTEAR_COMPILER_PATH \"" + (recorded / "clang++" SLT_TEST_EXE_SUFFIX).generic_string() +
+					"\")\n"
+					"set(SHALLTEAR_TOOLCHAIN_FILE \"" +
+					checkout.generic_string() +
+					"/CMake/Toolchains/MacOS-arm64.cmake\")\n"
+					"set(SHALLTEAR_ENGINE_SOURCE_DIR \"" +
+					checkout.generic_string() + "\")\n");
+
+	CppToolchain::DiscoveryOptions options;
+	options.sdkRoot = Root();
+	options.extraSearchDirectories.push_back((_root / "empty-bin").generic_string());
+	options.probeVersions = false;
+
+	CppToolchain::ToolchainInfo info;
+	{
+		ScopedPath scoped("");
+		info = CppToolchain::Discover(options);
+	}
+
+	EXPECT_TRUE(info.IsComplete());
+	EXPECT_EQ(info.compiler.path, (recorded / "clang++" SLT_TEST_EXE_SUFFIX).generic_string());
+	EXPECT_EQ(info.cmake.path, prebuiltCMake.generic_string());
+	EXPECT_EQ(info.ninja.path, prebuiltNinja.generic_string());
+}
+
 TEST_F(ScriptWorkflowFixture, ToolchainFileSDKUsesPlainDriver) {
 	const std::filesystem::path recorded = _root / "recorded-bin";
 	WriteStub(recorded / "x86_64-w64-mingw32-clang++" SLT_TEST_EXE_SUFFIX);

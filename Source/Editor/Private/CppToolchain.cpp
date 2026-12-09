@@ -75,15 +75,28 @@ namespace Shalltear::CppToolchain {
 
 		Vector<str> RecordedToolchainDirectories(const str& configText) {
 			Vector<str> directories{GetMemoryResource(MemTag::Editor)};
-			str compiler = ReadPackageVariable(configText, "SHALLTEAR_COMPILER_PATH");
-			if (compiler.empty()) {
-				return directories;
-			}
 			std::error_code ec;
-			if (!fs::is_regular_file(fs::path(compiler), ec)) {
-				return directories;
+			str compiler = ReadPackageVariable(configText, "SHALLTEAR_COMPILER_PATH");
+			if (!compiler.empty() && fs::is_regular_file(fs::path(compiler), ec)) {
+				directories.push_back(fs::path(compiler).parent_path().generic_string());
 			}
-			directories.push_back(fs::path(compiler).parent_path().generic_string());
+			// source-tree builds resolve pinned tools from External/Prebuilt just like DotNetToolchain
+			str engineSource = ReadPackageVariable(configText, "SHALLTEAR_ENGINE_SOURCE_DIR");
+			if (!engineSource.empty()) {
+				const fs::path prebuilt = fs::path(engineSource) / "External" / "Prebuilt";
+				if (fs::is_directory(prebuilt, ec)) {
+					const fs::path candidates[] = {
+						prebuilt / "llvm-mingw" / "bin",
+						prebuilt / "cmake" / "bin",
+						prebuilt / "ninja",
+					};
+					for (const fs::path& dir : candidates) {
+						if (fs::is_directory(dir, ec)) {
+							directories.push_back(dir.generic_string());
+						}
+					}
+				}
+			}
 			return directories;
 		}
 
