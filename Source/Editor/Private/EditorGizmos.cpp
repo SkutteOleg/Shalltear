@@ -212,8 +212,28 @@ namespace Shalltear {
 											EditorTheme::GetColor32(ColorToken::GizmoVolumeWire));
 		}
 
+		struct WalkType {
+			const TypeInfo* type = nullptr;
+			const ComponentGizmoFn* gizmo = nullptr;
+			bool wantsIcon = false;
+		};
+
 		struct WalkContext {
 			GizmoDrawContext* draw = nullptr;
+			bool anySelected = false;
+			Vector<WalkType> types{GetMemoryResource(MemTag::Editor)};
+
+			WalkType Classify(const TypeInfo* type) {
+				for (const WalkType& known : types) {
+					if (known.type == type) {
+						return known;
+					}
+				}
+				const WalkType added{type, EditorGizmos::FindComponentGizmo(type->name),
+									 draw->icons && _state->sceneIcons.contains(type->name)};
+				types.push_back(added);
+				return added;
+			}
 		};
 
 		void GizmoVisitor(SceneObject& object, void* user) {
@@ -221,7 +241,7 @@ namespace Shalltear {
 			if (!object.IsActiveInHierarchy()) {
 				return;
 			}
-			const bool ownerSelected = EditorSelection::IsSelected(Handle<Object>(&object));
+			i32 ownerSelected = -1;
 			const u32 count = object.GetComponentCount();
 			for (u32 i = 0; i < count; ++i) {
 				Handle<Component> component = object.GetComponentAt(i);
@@ -233,20 +253,24 @@ namespace Shalltear {
 				if (!type) {
 					continue;
 				}
-				const StringHash key(type->name);
-				const ComponentGizmoFn* gizmo = EditorGizmos::FindComponentGizmo(key);
-				const bool wantsIcon = walk.draw->icons && _state->sceneIcons.contains(key);
-				if (!gizmo && !wantsIcon) {
+				const WalkType entry = walk.Classify(type);
+				if (!entry.gizmo && !entry.wantsIcon) {
 					continue;
 				}
-				const bool selected = ownerSelected || EditorSelection::IsSelected(Handle<Object>(raw));
-				if (wantsIcon) {
+				bool selected = false;
+				if (walk.anySelected) {
+					if (ownerSelected < 0) {
+						ownerSelected = EditorSelection::IsSelected(Handle<Object>(&object)) ? 1 : 0;
+					}
+					selected = ownerSelected == 1 || EditorSelection::IsSelected(Handle<Object>(raw));
+				}
+				if (entry.wantsIcon) {
 					walk.draw->icons->push_back(
 						SceneIcon{Handle<SceneObject>(&object), type, object.GetWorldPosition()});
 				}
-				if (gizmo) {
+				if (entry.gizmo) {
 					walk.draw->selected = selected;
-					(*gizmo)(*walk.draw, component);
+					(*entry.gizmo)(*walk.draw, component);
 				}
 			}
 		}
@@ -570,6 +594,7 @@ namespace Shalltear {
 		}
 		WalkContext walk;
 		walk.draw = &context;
+		walk.anySelected = EditorSelection::GetSelectionCount() > 0;
 		Vector<Handle<Scene>> scenes{GetMemoryResource(MemTag::Editor)};
 		EditorSceneOps::GetStageScenes(scenes);
 		for (const Handle<Scene>& sceneHandle : scenes) {

@@ -59,10 +59,8 @@ namespace Shalltear {
 					return;
 				}
 				visitor(node, user);
-				for (u32 i = 0; i < node.GetChildCount(); ++i) {
-					if (SceneObject* child = node.GetChild(i).Get()) {
-						Visit(*child);
-					}
+				for (size_t i = 0; i < node._children.size(); ++i) {
+					Visit(*node._children[i]);
 				}
 			}
 		};
