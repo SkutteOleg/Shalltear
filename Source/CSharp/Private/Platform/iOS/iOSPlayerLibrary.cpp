@@ -1,4 +1,3 @@
-#include "AsyncCallbackQueue.h"
 #include "HostLibrary.h"
 
 namespace Shalltear::CSharpImpl {
@@ -10,12 +9,6 @@ namespace Shalltear::CSharpImpl {
 
 	str FindPlayerLibrary(const str&) {
 		return {};
-	}
-
-	void PumpPlatformAsync() {
-	}
-
-	void ClearPlatformAsync() {
 	}
 
 } // namespace Shalltear::CSharpImpl

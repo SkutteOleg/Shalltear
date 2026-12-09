@@ -1,5 +1,7 @@
 #include "EditorConfig.h"
 
+#include "iOS/iOSDevices.h"
+
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Serialization/TextSerializer.h"
@@ -156,6 +158,7 @@ namespace Shalltear {
 		(void)PlayCategory();
 		(void)GeneralCategory();
 		(void)GraphCategory();
+		iOSDevices::DeclareSettings();
 		PackageOps::DeclareSettings();
 	}
 

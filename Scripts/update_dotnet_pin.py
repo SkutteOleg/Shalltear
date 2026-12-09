@@ -22,8 +22,8 @@ METADATA_URL = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/{cha
 PACKAGE_SOURCE = "https://api.nuget.org/v3/index.json"
 HOST_RIDS = ("linux-x64", "osx-arm64", "win-x64")
 HOST_RID = "win-x64" if toolchain.HOST_IS_WINDOWS else ("osx-arm64" if toolchain.HOST_IS_MACOS else "linux-x64")
-TARGET_RIDS = ("linux-x64", "osx-arm64", "win-x64", "linux-bionic-arm64", "linux-bionic-x64")
-# bionic = publishing restore (NativeAOT runtime packs only)
+TARGET_RIDS = ("linux-x64", "osx-arm64", "win-x64", "linux-bionic-arm64", "linux-bionic-x64", "ios-arm64", "iossimulator-arm64")
+# bionic/ios = publishing restore (NativeAOT runtime packs only)
 BIONIC_RESTORE = ("-p:PublishAotUsingRuntimePack=true", "-p:DisableUnsupportedError=true", "-p:SelfContained=true", "-p:_IsPublishing=true")
 SUPPORTED_PHASES = ("active", "maintenance")
 RELOAD_FIX_RUNTIME = {"10.0": "10.0.13"}
@@ -134,8 +134,9 @@ def restore_player_packs(dotnet, pin, work, packages):
 			   DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1", MSBUILDDISABLENODEREUSE="1")
 	for rid in TARGET_RIDS:
 		print(f"  restoring player packages for {rid}")
+		extra = list(BIONIC_RESTORE) if ("-bionic-" in rid or rid.startswith("ios")) else []
 		subprocess.run([str(dotnet), "restore", str(project), f"-p:RuntimeIdentifier={rid}", "--packages", str(packages),
-						"-v", "quiet"] + (list(BIONIC_RESTORE) if "-bionic-" in rid else []), check=True, env=env)
+						"-v", "quiet"] + extra, check=True, env=env)
 	return env
 
 

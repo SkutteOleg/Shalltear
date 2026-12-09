@@ -243,7 +243,8 @@ class RestoreTest(unittest.TestCase):
 		bionic = ["-p:PublishAotUsingRuntimePack=true", "-p:DisableUnsupportedError=true", "-p:SelfContained=true", "-p:_IsPublishing=true"]
 		self.assertEqual([[part for part in command if part.startswith("-p:")] for command in players],
 						 [["-p:RuntimeIdentifier=linux-x64"], ["-p:RuntimeIdentifier=osx-arm64"], ["-p:RuntimeIdentifier=win-x64"],
-						  ["-p:RuntimeIdentifier=linux-bionic-arm64"] + bionic, ["-p:RuntimeIdentifier=linux-bionic-x64"] + bionic])
+						  ["-p:RuntimeIdentifier=linux-bionic-arm64"] + bionic, ["-p:RuntimeIdentifier=linux-bionic-x64"] + bionic,
+						  ["-p:RuntimeIdentifier=ios-arm64"] + bionic, ["-p:RuntimeIdentifier=iossimulator-arm64"] + bionic])
 		self.assertTrue(all("-r" not in command for command in players))
 		others = [rid for rid in update_dotnet_pin.HOST_RIDS if rid != update_dotnet_pin.HOST_RID]
 		for project in self.projects:

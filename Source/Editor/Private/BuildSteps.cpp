@@ -20,6 +20,7 @@
 #include "CookFamilies.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/iOSTarget.h"
 #include "Targets/MacOSTarget.h"
 #include "Targets/WebTarget.h"
 
@@ -629,8 +630,10 @@ namespace Shalltear {
 					context.Log(std::format("imported {} texture(s) for mobile in {:.1f} s (cache hits included)", report.familyAssets,
 											static_cast<f64>(report.familyMicros) / 1.0e6));
 				}
-				if (desc.shaderTarget != ShaderTarget::Spirv) {
-					const char* shaderLabel = desc.shaderTarget == ShaderTarget::MSL ? "MSL" : "WGSL";
+				if (desc.shaderTarget != AssetDatabase::GetDefaultShaderTarget()) {
+					const char* shaderLabel = desc.shaderTarget == ShaderTarget::MSL
+												  ? "MSL"
+												  : (desc.shaderTarget == ShaderTarget::WGSL ? "WGSL" : "SPIR-V");
 					context.Log(std::format("imported {} asset(s) for {} in {:.1f} s (cache hits included)", report.targetAssets, shaderLabel,
 											static_cast<f64>(report.targetMicros) / 1.0e6));
 				}
@@ -656,6 +659,7 @@ namespace Shalltear {
 		Register("post-build-command", BuildPhase::PostBuild, [](BuildContext& context) { return RunProfileCommand(context, "postBuildCommand", "postBuildCommand"); }, nullptr);
 		AndroidTarget::RegisterSteps();
 		MacOSTarget::RegisterSteps();
+		iOSTarget::RegisterSteps();
 		WebTarget::RegisterSteps();
 	}
 

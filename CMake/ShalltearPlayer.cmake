@@ -29,11 +29,15 @@ function(_shalltear_player_entry_sources OUT_VAR)
 			"  Looked in: ${SHALLTEAR_PLAYER_SOURCE_DIR}")
 	endif()
 
-	set(${OUT_VAR}
+	set(entrySources
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${entrySource}"
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${platformEntry}"
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/BootManifest.cpp"
-		PARENT_SCOPE)
+	)
+	if(APPLE)
+		list(APPEND entrySources "${SHALLTEAR_PLAYER_SOURCE_DIR}/Platform/Apple/AppleCoreExtensions.cpp")
+	endif()
+	set(${OUT_VAR} ${entrySources} PARENT_SCOPE)
 endfunction()
 
 # both modes generate (only the values differ)
@@ -75,11 +79,21 @@ function(_shalltear_write_linked_packages TARGET_NAME OUT_SOURCE OUT_LINK_TARGET
 	set(anchorCalls "")
 	_shalltear_enabled_package_targets(linkTargets packageAnchors)
 
+	set(hasStaticCSharp FALSE)
+	set(extraDeclarations "")
+	if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE AND "CSharp" IN_LIST packageAnchors)
+		set(hasStaticCSharp TRUE)
+		set(extraDeclarations "extern \"C\" {\n\tShalltear::i32 ShalltearScriptsInitialize(const void*, void*);\n\tvoid ShalltearSetCSharpStaticEntry(Shalltear::i32 (*)(const void*, void*)) noexcept;\n}\n\n")
+	endif()
+
 	foreach(packageAnchor ${packageAnchors})
 		string(APPEND anchorDeclarations "SLT_DECLARE_LINKED_PACKAGE(${packageAnchor})\n")
 		# registrations are attributable
 		string(APPEND anchorCalls "\t\tstatic const char token${packageAnchor} = 0;\n")
 		string(APPEND anchorCalls "\t\tSLT_CALL_LINKED_PACKAGE(${packageAnchor}, &token${packageAnchor});\n")
+		if(hasStaticCSharp AND packageAnchor STREQUAL "CSharp")
+			string(APPEND anchorCalls "\t\t::ShalltearSetCSharpStaticEntry(&ShalltearScriptsInitialize);\n")
+		endif()
 	endforeach()
 
 	set(generatedFile "${CMAKE_CURRENT_BINARY_DIR}/ShalltearGenerated/LinkedPackages.generated.cpp")
@@ -90,7 +104,7 @@ function(_shalltear_write_linked_packages TARGET_NAME OUT_SOURCE OUT_LINK_TARGET
 
 #include \"Shalltear/Core/Module/ModuleAPI.h\"
 
-${anchorDeclarations}
+${extraDeclarations}${anchorDeclarations}
 namespace Shalltear {
 
 	void InitializeLinkedPackages() {
@@ -227,6 +241,22 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	endif()
 	target_link_libraries(${playerTarget} PRIVATE ${MODULE_NAME} ${playerPackageTargets} Shalltear::Core)
+	if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE)
+		if(NOT EXISTS "${SHALLTEAR_CSHARP_STATIC_LINK_CMAKE}")
+			message(FATAL_ERROR "Shalltear: SHALLTEAR_CSHARP_STATIC_LINK_CMAKE not found: '${SHALLTEAR_CSHARP_STATIC_LINK_CMAKE}'")
+		endif()
+		include("${SHALLTEAR_CSHARP_STATIC_LINK_CMAKE}")
+		if(SHALLTEAR_CSHARP_STATIC_OBJS)
+			set_source_files_properties(${SHALLTEAR_CSHARP_STATIC_OBJS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+			target_sources(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_STATIC_OBJS})
+		endif()
+		if(SHALLTEAR_CSHARP_STATIC_LINK_OPTIONS)
+			target_link_options(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_STATIC_LINK_OPTIONS})
+		endif()
+		if(SHALLTEAR_CSHARP_STATIC_LIBS)
+			target_link_libraries(${playerTarget} PRIVATE ${SHALLTEAR_CSHARP_STATIC_LIBS})
+		endif()
+	endif()
 	target_compile_options(${playerTarget} PRIVATE ${playerPrefixMaps})
 	if(SHALLTEAR_PLAYER_DEFINES)
 		target_compile_definitions(${playerTarget} PRIVATE ${SHALLTEAR_PLAYER_DEFINES})
