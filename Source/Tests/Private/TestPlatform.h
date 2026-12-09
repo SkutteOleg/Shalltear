@@ -50,6 +50,7 @@ namespace TestPlatform {
 	bool RunsEditor();
 	bool CompilesShaders();
 	bool RendersWithVulkan();
+	bool OptimizesDebugBuilds();
 	bool PresentsFrames();
 	bool HasUserHome();
 	bool HasContentFolder();

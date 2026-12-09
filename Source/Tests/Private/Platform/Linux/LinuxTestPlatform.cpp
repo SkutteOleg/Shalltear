@@ -452,6 +452,10 @@ namespace TestPlatform {
 		return true;
 	}
 
+	bool OptimizesDebugBuilds() {
+		return true;
+	}
+
 	bool PresentsFrames() {
 		return true;
 	}

@@ -395,6 +395,31 @@ TEST_F(ScriptCompileIntegrationTest, TheScaffoldBuildsWithPrecompiledHeadersDisa
 	EXPECT_NE(control.find("Behavior"), str::npos) << control;
 }
 
+TEST_F(ScriptCompileIntegrationTest, DebugModulesCompileWithoutOptimization) {
+	Config projectFile;
+	projectFile.SetString("Project", "name", "LevelProbe");
+	ASSERT_TRUE(projectFile.Save(Path(Root() + "/Project.ini")));
+
+	ScriptProjectOps::ScaffoldOptions options;
+	options.moduleName = "LevelProbe";
+	options.sdkRoot = SDKRoot();
+	ScriptProjectOps::ScaffoldResult scaffolded;
+	ASSERT_TRUE(ScriptProjectOps::ScaffoldScriptProject(Root(), options, scaffolded));
+
+	str binaryDirectory = Root() + "/Library/Compile/Level";
+	i32 exitCode = -1;
+	str configured = RunCMake("-S \"" + Root() + "\" -B \"" + binaryDirectory + "\" -G Ninja" +
+								  " -DCMAKE_BUILD_TYPE=" + _config + " -DCMAKE_CXX_COMPILER=\"" + CompilerPath() + "\"" +
+								  " -DCMAKE_MAKE_PROGRAM=\"" + NinjaPath() + "\"" + ToolchainFileArgument() + " -DShalltear_ROOT=\"" + SDKRoot() + "\"" +
+								  " -DSHALLTEAR_EXPECT_ENGINE_IDENTITY=\"" + CppToolchain::GetEngineIdentity() + "\"",
+							  &exitCode);
+	ASSERT_EQ(exitCode, 0) << configured;
+
+	str database = ReadWholeFile(std::filesystem::path(binaryDirectory) / "compile_commands.json");
+	ASSERT_FALSE(database.empty());
+	EXPECT_EQ(database.find(" -O") == str::npos, _config == "Debug") << database;
+}
+
 namespace {
 
 	str LspMessage(const str& json) {

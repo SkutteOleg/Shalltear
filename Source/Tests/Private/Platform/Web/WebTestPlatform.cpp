@@ -84,6 +84,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool OptimizesDebugBuilds() {
+		return false;
+	}
+
 	bool HasUserHome() {
 		return false;
 	}

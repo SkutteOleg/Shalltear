@@ -40,6 +40,10 @@ if(SHALLTEAR_WARNINGS_AS_ERRORS)
     set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
 endif()
 
+if(NOT EMSCRIPTEN)
+    add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:-Og>")
+endif()
+
 set(slt_targetArgument "")
 if(CMAKE_CXX_COMPILER_TARGET)
     set(slt_targetArgument --target=${CMAKE_CXX_COMPILER_TARGET})

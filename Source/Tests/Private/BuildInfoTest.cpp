@@ -5,6 +5,8 @@
 #include "Shalltear/Editor/CppToolchain.h"
 #include "Shalltear/Editor/EngineVersionOps.h"
 
+#include "TestPlatform.h"
+
 using namespace Shalltear;
 
 TEST(BuildInfoTest, VersionStringIsRealSemanticVersion) {
@@ -36,6 +38,15 @@ TEST(BuildInfoTest, BuildConfigAndTimestampArePresent) {
 	const char* timestamp = BuildInfo::GetBuildTimestamp();
 	ASSERT_NE(timestamp, nullptr);
 	EXPECT_EQ(std::string_view(timestamp).size(), 20u);
+}
+
+TEST(BuildInfoTest, EngineCodeIsOptimized) {
+	if (!TestPlatform::OptimizesDebugBuilds()) {
+		GTEST_SKIP() << "this platform's Debug trees compile at -O0";
+	}
+#ifndef __OPTIMIZE__
+	FAIL() << BuildInfo::GetBuildConfig() << " engine code compiled at -O0";
+#endif
 }
 
 TEST(BuildInfoTest, EngineHashStableFromIdentity) {
