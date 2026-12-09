@@ -11,8 +11,10 @@
 #include "Window/WindowInternal.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include <unistd.h>
 
@@ -361,6 +363,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool IsExecutableRunning(const str&) {
+		return false;
+	}
+
 	str FindSystemFont(std::string_view) {
 		return {};
 	}
@@ -484,6 +490,16 @@ namespace TestPlatform {
 
 	std::vector<IconImage> ReadExecutableIcon(const str&) {
 		return {};
+	}
+
+	int RunTestMain(int argc, char** argv, int (*entry)(int, char**)) {
+		return entry(argc, argv);
+	}
+
+	void SleepFor(f64 seconds) {
+		if (seconds > 0.0) {
+			std::this_thread::sleep_for(std::chrono::duration<f64>(seconds));
+		}
 	}
 
 } // namespace TestPlatform

@@ -222,6 +222,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool IsExecutableRunning(const str&) {
+		return false;
+	}
+
 	str FindSystemFont(std::string_view fileName) {
 		const std::filesystem::path font = std::filesystem::path("/system/fonts") / fileName;
 		std::error_code ec;
@@ -289,6 +293,10 @@ namespace TestPlatform {
 
 	std::vector<IconImage> ReadWindowIcon(LaunchedProcess*) {
 		return {};
+	}
+
+	int RunTestMain(int argc, char** argv, int (*entry)(int, char**)) {
+		return entry(argc, argv);
 	}
 
 } // namespace TestPlatform

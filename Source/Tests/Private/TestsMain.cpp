@@ -105,7 +105,8 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 			return Shalltear::TestHelpers::RunReflectionStartupProbe();
 		}
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::COOK_TEST_SHADERS_FLAG) == 0) {
-			return Shalltear::TestHelpers::CookTestShaders(arg + 1 < argc ? argv[arg + 1] : nullptr);
+			return Shalltear::TestHelpers::CookTestShaders(arg + 1 < argc ? argv[arg + 1] : nullptr,
+														   arg + 2 < argc ? argv[arg + 2] : nullptr);
 		}
 #ifdef SLT_TEST_CSHARP_AOT
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::CSHARP_AOT_HOST_FLAG) == 0) {
@@ -140,5 +141,5 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-	return Shalltear::TestHelpers::RunTestBinary(argc, argv);
+	return TestPlatform::RunTestMain(argc, argv, &Shalltear::TestHelpers::RunTestBinary);
 }

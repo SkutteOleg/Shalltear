@@ -31,4 +31,8 @@ namespace TestPlatform {
 		InputInternal::PushEvent(event);
 	}
 
+	int RunTestMain(int argc, char** argv, int (*entry)(int, char**)) {
+		return entry(argc, argv);
+	}
+
 } // namespace TestPlatform

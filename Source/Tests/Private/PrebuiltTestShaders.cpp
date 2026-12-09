@@ -13,6 +13,7 @@
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Graphics/ShaderTarget.h"
 
+#include "Metal/MetalShaderTranslator.h"
 #include "Web/WebShaderTranslator.h"
 
 #include <algorithm>
@@ -42,12 +43,15 @@ namespace {
 
 } // anonymous namespace
 
-int Shalltear::TestHelpers::CookTestShaders(const char* output) {
+int Shalltear::TestHelpers::CookTestShaders(const char* output, const char* targetName) {
 	namespace fs = std::filesystem;
 	if (!output) {
-		std::fprintf(stderr, "usage: %s <file>\n", COOK_TEST_SHADERS_FLAG);
+		std::fprintf(stderr, "usage: %s <file> [wgsl|msl]\n", COOK_TEST_SHADERS_FLAG);
 		return 2;
 	}
+	const bool cookMSL = targetName && (std::strcmp(targetName, "msl") == 0 || std::strcmp(targetName, "MSL") == 0);
+	const ShaderTarget shaderTarget = cookMSL ? ShaderTarget::MSL : ShaderTarget::WGSL;
+	const char* targetLabel = cookMSL ? "MSL" : "WGSL";
 	const fs::path engineAssets = Checkout::Find("EngineAssets");
 	const fs::path fixtures = Checkout::Find("Source/Tests/Fixtures/Graphics");
 	if (engineAssets.empty() || fixtures.empty()) {
@@ -56,10 +60,23 @@ int Shalltear::TestHelpers::CookTestShaders(const char* output) {
 	}
 	ImportTier::Install();
 	TypeRegistry::RegisterPendingTypes();
-	if (!WebShaderTranslator::Install()) {
+	if (cookMSL) {
+		if (!MetalShaderTranslator::Install()) {
+			std::fprintf(stderr, "MetalShaderTranslator is unavailable in this build\n");
+			return 4;
+		}
+	} else if (!WebShaderTranslator::Install()) {
 		std::fprintf(stderr, "Tint not found. Fix: python Scripts/fetch_prebuilt.py --web\n");
 		return 4;
 	}
+
+	auto uninstallTranslator = [cookMSL]() {
+		if (cookMSL) {
+			MetalShaderTranslator::Uninstall();
+		} else {
+			WebShaderTranslator::Uninstall();
+		}
+	};
 
 	std::error_code ec;
 	const fs::path root = fs::temp_directory_path() /
@@ -72,7 +89,7 @@ int Shalltear::TestHelpers::CookTestShaders(const char* output) {
 	}
 	if (!WriteNewShaderSource(root / NEW_SHADER)) {
 		std::fprintf(stderr, "%s couldn't be written\n", (root / NEW_SHADER).string().c_str());
-		WebShaderTranslator::Uninstall();
+		uninstallTranslator();
 		fs::remove_all(root, ec);
 		return 6;
 	}
@@ -93,30 +110,44 @@ int Shalltear::TestHelpers::CookTestShaders(const char* output) {
 	}
 	std::sort(sources.begin(), sources.end());
 
-	std::vector<ShaderAsset*> shaders;
+	const bool sameAsHostTarget = shaderTarget == AssetDatabase::GetDefaultShaderTarget();
+	std::vector<const ShaderAsset*> written;
+	std::vector<ShaderAsset*> owned;
 	u32 skipped = 0;
 	for (const str& source : sources) {
 		const Guid guid = AssetDatabase::EnsureAssetIdentity(Path(source));
-		Asset* translated = guid.IsValid() ? AssetDatabase::ImportForShaderTarget(guid, ShaderTarget::WGSL) : nullptr;
+		Asset* translated = nullptr;
+		if (guid.IsValid()) {
+			if (sameAsHostTarget) {
+				translated = AssetDatabase::LoadAssetByGuid(guid);
+			} else {
+				translated = AssetDatabase::ImportForShaderTarget(guid, shaderTarget);
+				if (translated) {
+					owned.push_back(static_cast<ShaderAsset*>(translated));
+				}
+			}
+		}
 		if (!translated) {
-			std::printf("skipped %s (no WGSL form)\n", source.c_str());
+			std::printf("skipped %s (no %s form)\n", source.c_str(), targetLabel);
 			++skipped;
 			continue;
 		}
-		shaders.push_back(static_cast<ShaderAsset*>(translated));
+		written.push_back(static_cast<const ShaderAsset*>(translated));
 	}
 	Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 	str error;
-	const std::vector<const ShaderAsset*> written(shaders.begin(), shaders.end());
-	const bool built = PrebuiltShaders::Write({written.data(), written.size()}, bytes, error);
-	for (ShaderAsset* shader : shaders) {
+	const bool built = !written.empty() && PrebuiltShaders::Write({written.data(), written.size()}, bytes, error);
+	if (written.empty()) {
+		error = "no shaders cooked";
+	}
+	for (ShaderAsset* shader : owned) {
 		Delete(shader);
 	}
 
 	AssetDatabase::Terminate();
 	FileSystem::Unmount("engine");
 	FileSystem::Unmount("project");
-	WebShaderTranslator::Uninstall();
+	uninstallTranslator();
 	fs::remove_all(root, ec);
 	if (!built) {
 		std::fprintf(stderr, "test shaders weren't written: %s\n", error.c_str());
@@ -137,6 +168,6 @@ int Shalltear::TestHelpers::CookTestShaders(const char* output) {
 		std::fprintf(stderr, "%s couldn't be replaced: %s\n", target.string().c_str(), ec.message().c_str());
 		return 6;
 	}
-	std::printf("cooked %zu shader(s) into %s (%u skipped, %zu bytes)\n", shaders.size(), target.string().c_str(), skipped, bytes.size());
+	std::printf("cooked %zu shader(s) into %s (%u skipped, %zu bytes)\n", written.size(), target.string().c_str(), skipped, bytes.size());
 	return 0;
 }

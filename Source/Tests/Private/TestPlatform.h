@@ -108,6 +108,7 @@ namespace TestPlatform {
 	bool MonitorsAlwaysReportRefreshRate();
 	bool ChangesDisplayModes();
 	bool BuildsCSharpPlayers();
+	bool IsExecutableRunning(const str& path);
 
 	str FindSystemFont(std::string_view fileName);
 	bool SystemFontsCover(char32_t codepoint);
@@ -139,6 +140,8 @@ namespace TestPlatform {
 	str RunCommand(const str& commandLine, int& outExitCode);
 
 	bool RunHelperProcess(int argc, char** argv, int& outExitCode);
+	int RunTestMain(int argc, char** argv, int (*entry)(int, char**));
+	void SleepFor(Shalltear::f64 seconds);
 	str GetEnvironmentProbeCommand(const char* name, const str& receiptPath, str& outUnsetText);
 	str GetEditorProbeCommand(const str& receiptPath);
 	str StageExternalEditor(const str& root, str& outVariable);

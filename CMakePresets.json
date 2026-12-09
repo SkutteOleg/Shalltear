@@ -133,6 +133,50 @@
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_BUILD_SHARED": "OFF" }
 		},
 		{
+			"name": "ios-toolchain",
+			"hidden": true,
+			"description": "Apple Clang via Xcode iOS SDK + prebuilt ninja/cmake from Scripts/fetch_prebuilt.py --toolchain",
+			"generator": "Ninja",
+			"toolchainFile": "${sourceDir}/CMake/Toolchains/IOS.cmake",
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+			"environment": {
+				"PATH": "${sourceDir}/External/Prebuilt/cmake/bin:${sourceDir}/External/Prebuilt/ninja:$penv{PATH}"
+			},
+			"cacheVariables": {
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+				"SHALLTEAR_BUILD_SHARED": "OFF",
+				"SHALLTEAR_BUILD_BENCHMARKS": "OFF"
+			}
+		},
+		{
+			"name": "ios-arm64-static-debug",
+			"inherits": "ios-toolchain",
+			"displayName": "iOS Device arm64 Debug (static)",
+			"binaryDir": "${sourceDir}/build-ios-arm64-static",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SHALLTEAR_IOS_PLATFORM": "OS" }
+		},
+		{
+			"name": "ios-arm64-static-release",
+			"inherits": "ios-toolchain",
+			"displayName": "iOS Device arm64 Release (static)",
+			"binaryDir": "${sourceDir}/build-ios-arm64-static-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_IOS_PLATFORM": "OS" }
+		},
+		{
+			"name": "iossimulator-arm64-static-debug",
+			"inherits": "ios-toolchain",
+			"displayName": "iOS Simulator arm64 Debug (static)",
+			"binaryDir": "${sourceDir}/build-iossimulator-arm64-static",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SHALLTEAR_IOS_PLATFORM": "SIMULATOR" }
+		},
+		{
+			"name": "iossimulator-arm64-static-release",
+			"inherits": "ios-toolchain",
+			"displayName": "iOS Simulator arm64 Release (static)",
+			"binaryDir": "${sourceDir}/build-iossimulator-arm64-static-release",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "SHALLTEAR_IOS_PLATFORM": "SIMULATOR" }
+		},
+		{
 			"name": "android-toolchain",
 			"hidden": true,
 			"description": "Same toolchain + the Android tools from Scripts/fetch_prebuilt.py --android. Configures on Windows and Linux",
@@ -211,6 +255,10 @@
 		{ "name": "macos-release", "configurePreset": "macos-release" },
 		{ "name": "macos-static-debug", "configurePreset": "macos-static-debug" },
 		{ "name": "macos-static-release", "configurePreset": "macos-static-release" },
+		{ "name": "ios-arm64-static-debug", "configurePreset": "ios-arm64-static-debug" },
+		{ "name": "ios-arm64-static-release", "configurePreset": "ios-arm64-static-release" },
+		{ "name": "iossimulator-arm64-static-debug", "configurePreset": "iossimulator-arm64-static-debug" },
+		{ "name": "iossimulator-arm64-static-release", "configurePreset": "iossimulator-arm64-static-release" },
 		{ "name": "android-arm64-static-debug", "configurePreset": "android-arm64-static-debug" },
 		{ "name": "android-arm64-static-release", "configurePreset": "android-arm64-static-release" },
 		{ "name": "android-x64-static-debug", "configurePreset": "android-x64-static-debug" },

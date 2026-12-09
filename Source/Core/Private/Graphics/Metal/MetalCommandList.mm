@@ -52,8 +52,20 @@ namespace Shalltear::RHI {
 					[encoder useResource:entry.writes[i].resource usage:entry.writes[i].usage stages:stages];
 				}
 			}
-			[encoder setVertexBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
-			[encoder setFragmentBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
+			if (entry.argBuffer) {
+				[encoder setVertexBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
+			}
+#if TARGET_OS_SIMULATOR
+			id<MTLBuffer> fragBuffer = entry.fragArgBuffer ? entry.fragArgBuffer : entry.argBuffer;
+			const u64 fragOffset = entry.fragArgBuffer ? entry.fragArgOffset : entry.argOffset;
+			if (fragBuffer) {
+				[encoder setFragmentBuffer:fragBuffer offset:static_cast<NSUInteger>(fragOffset) atIndex:setIndex];
+			}
+#else
+			if (entry.argBuffer) {
+				[encoder setFragmentBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
+			}
+#endif
 		}
 
 		void BindTransientSetToCompute(DeviceImpl& d, id<MTLComputeCommandEncoder> encoder, u32 setIndex, TransientSet set) {
@@ -67,7 +79,9 @@ namespace Shalltear::RHI {
 					[encoder useResource:entry.writes[i].resource usage:entry.writes[i].usage];
 				}
 			}
-			[encoder setBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
+			if (entry.argBuffer) {
+				[encoder setBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
+			}
 		}
 
 		id<MTLComputeCommandEncoder> EnsureComputeEncoder(CommandListImpl& impl) {
@@ -705,7 +719,7 @@ namespace Shalltear::RHI {
 			passDesc.colorAttachments[0].texture = srcResource->texture;
 			passDesc.colorAttachments[0].loadAction = MTLLoadActionLoad;
 			passDesc.colorAttachments[0].resolveTexture = dstResource->texture;
-			passDesc.colorAttachments[0].storeAction = MTLStoreActionMultisampleResolve;
+			passDesc.colorAttachments[0].storeAction = MTLStoreActionStoreAndMultisampleResolve;
 			id<MTLRenderCommandEncoder> enc = [_impl->commandBuffer renderCommandEncoderWithDescriptor:passDesc];
 			[enc endEncoding];
 		}

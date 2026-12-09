@@ -42,7 +42,7 @@ target_link_libraries(ShalltearTests
         GTest::gtest
 )
 
-if(NOT EMSCRIPTEN)
+if(NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(ShalltearToolStandIn Helpers/ToolStandIn.c)
     add_dependencies(ShalltearTests ShalltearToolStandIn)
 endif()
@@ -64,6 +64,9 @@ if(WIN32)
     set(sltTestPlayerSuffix ".exe")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(sltTestHostTarget "MacOS")
+    set(sltTestPlayerSuffix "")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(sltTestHostTarget "iOS")
     set(sltTestPlayerSuffix "")
 else()
     set(sltTestHostTarget "${CMAKE_SYSTEM_NAME}")
@@ -92,7 +95,9 @@ endif()
 
 if(APPLE)
     target_link_libraries(ShalltearTests PRIVATE "-framework Foundation" "-framework CoreText" "-framework CoreGraphics")
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        target_link_libraries(ShalltearTests PRIVATE "-framework UIKit" "-framework QuartzCore")
+    else()
         target_link_libraries(ShalltearTests PRIVATE "-framework AppKit")
     endif()
 endif()
@@ -229,7 +234,7 @@ if(EMSCRIPTEN)
     add_custom_command(TARGET ShalltearTests POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             ${CMAKE_CURRENT_SOURCE_DIR}/Web/index.html ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/index.html)
-else()
+elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     gtest_discover_tests(ShalltearTests
         DISCOVERY_MODE PRE_TEST
         WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
