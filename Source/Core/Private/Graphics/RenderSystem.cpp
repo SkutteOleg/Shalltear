@@ -1530,19 +1530,27 @@ namespace Shalltear {
 			return key;
 		}
 
-		bool ReadsInstanceIndex(std::span<const u8> spirv) {
+		bool ReadsInstanceIndex(std::span<const u8> code, ShaderTarget target) {
+			if (target == ShaderTarget::MSL) {
+				std::string_view text(reinterpret_cast<const char*>(code.data()), code.size());
+				return text.find("[[instance_id]]") != std::string_view::npos;
+			}
+			if (target == ShaderTarget::WGSL) {
+				std::string_view text(reinterpret_cast<const char*>(code.data()), code.size());
+				return text.find("@builtin(instance_index)") != std::string_view::npos;
+			}
 			constexpr u32 OP_LOAD = 61;
 			constexpr u32 OP_DECORATE = 71;
 			constexpr u32 DECORATION_BUILT_IN = 11;
 			constexpr u32 BUILT_IN_INSTANCE_INDEX = 43;
 			constexpr size_t HEADER_WORDS = 5;
-			if (spirv.size() % 4 != 0 || spirv.size() / 4 <= HEADER_WORDS) {
+			if (code.size() % 4 != 0 || code.size() / 4 <= HEADER_WORDS) {
 				return false;
 			}
-			const size_t count = spirv.size() / 4;
+			const size_t count = code.size() / 4;
 			auto word = [&](size_t at) {
 				u32 value = 0;
-				std::memcpy(&value, spirv.data() + at * 4, 4);
+				std::memcpy(&value, code.data() + at * 4, 4);
 				return value;
 			};
 			u32 instanceIndex = 0;
@@ -1685,7 +1693,7 @@ namespace Shalltear {
 			desc.samples = samples;
 			desc.debugName = shader->virtualPath.c_str();
 
-			return remember(state.device->CreateGraphicsPipeline(desc), ReadsInstanceIndex(desc.vertexCode));
+			return remember(state.device->CreateGraphicsPipeline(desc), ReadsInstanceIndex(desc.vertexCode, shader->target));
 		}
 
 		void WriteShaderGlobals(RenderState& state, RHI::Device& device, RHI::TransientSetWriter& writer, const ShaderAsset& shader);
@@ -9945,15 +9953,17 @@ namespace Shalltear {
 			environmentDesc.debugName = "DefaultEnvironment";
 			state.defaultEnvironmentCube = state.device->CreateTextureResource(environmentDesc);
 
-			RHI::TextureDesc probeArrayDesc;
-			probeArrayDesc.size = {1, 1};
-			probeArrayDesc.format = RHI::Format::RGBA16Float;
-			probeArrayDesc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
-			probeArrayDesc.arrayLayers = GraphicsInternal::CUBE_FACE_COUNT;
-			probeArrayDesc.cube = true;
-			probeArrayDesc.cubeArray = true;
-			probeArrayDesc.debugName = "DefaultReflectionProbes";
-			state.defaultReflectionProbeArray = state.device->CreateTextureResource(probeArrayDesc);
+			if (state.device->SupportsCubeArray()) {
+				RHI::TextureDesc probeArrayDesc;
+				probeArrayDesc.size = {1, 1};
+				probeArrayDesc.format = RHI::Format::RGBA16Float;
+				probeArrayDesc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
+				probeArrayDesc.arrayLayers = GraphicsInternal::CUBE_FACE_COUNT;
+				probeArrayDesc.cube = true;
+				probeArrayDesc.cubeArray = true;
+				probeArrayDesc.debugName = "DefaultReflectionProbes";
+				state.defaultReflectionProbeArray = state.device->CreateTextureResource(probeArrayDesc);
+			}
 
 			RHI::TextureDesc occlusionDesc;
 			occlusionDesc.size = {1, 1};

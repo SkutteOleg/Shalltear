@@ -2,28 +2,12 @@
 
 #include "Shalltear/Core/Profiler.h"
 
-#include <cstring>
-#include <filesystem>
+#include <cctype>
 #include <format>
-#include <fstream>
 
 namespace Shalltear::RHI {
 
 	namespace {
-
-		struct PipelineCacheHeader {
-			u32 magic = 0x434D4C53u; // "SLMC"
-			u32 version = 1;
-			u64 registryId = 0;
-		};
-
-		str MakeTempArchivePath() {
-			static std::atomic<u64> counter{0};
-			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
-			const auto path = std::filesystem::temp_directory_path() /
-							  ("shalltear_mtl_cache_" + std::to_string(stamp) + "_" + std::to_string(counter.fetch_add(1)) + ".metallib");
-			return path.generic_string();
-		}
 
 		bool SupportsASTC(id<MTLDevice> device) {
 			return [device supportsFamily:MTLGPUFamilyApple2];
@@ -117,6 +101,13 @@ namespace Shalltear::RHI {
 				rebuildFailure = "no Metal device available";
 				return false;
 			}
+#if !TARGET_OS_SIMULATOR
+			if (device.argumentBuffersSupport != MTLArgumentBuffersTier2) {
+				rebuildFailure = "Metal device lacks required Tier 2 argument buffer support";
+				device = nil;
+				return false;
+			}
+#endif
 
 			queue = [device newCommandQueue];
 			if (!queue) {
@@ -128,8 +119,13 @@ namespace Shalltear::RHI {
 			timelineEvent = [device newSharedEvent];
 			timelineCounter = 0;
 
+#if !TARGET_OS_SIMULATOR
+			// Apple Simulator Metal runtime asserts during MTLBinaryArchive serialization
 			MTLBinaryArchiveDescriptor* archiveDesc = [[MTLBinaryArchiveDescriptor alloc] init];
 			binaryArchive = [device newBinaryArchiveWithDescriptor:archiveDesc error:nil];
+#else
+			binaryArchive = nil;
+#endif
 			binaryArchiveDirty = false;
 			binaryArchiveHasEntries = false;
 
@@ -137,7 +133,20 @@ namespace Shalltear::RHI {
 			supportsASTC = SupportsASTC(device);
 			supportsCubeArray = SupportsCubeArray(device);
 			supportsWireframe = true;
+#if TARGET_OS_SIMULATOR
 			supportsTier2ArgumentBuffers = (device.argumentBuffersSupport == MTLArgumentBuffersTier2);
+#endif
+#if TARGET_OS_SIMULATOR
+			supportsDisplaySync = false;
+#else
+			{
+				str adapterLower = adapters[selectedAdapter].name;
+				for (char& ch : adapterLower) {
+					ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+				}
+				supportsDisplaySync = adapterLower.find("paravirtual") == str::npos;
+			}
+#endif
 
 			if (!CreateTable()) {
 				rebuildFailure = "failed to create Metal descriptor table";
@@ -183,44 +192,6 @@ namespace Shalltear::RHI {
 		}
 	}
 
-	void DeviceImpl::ReleaseAllObjects() {
-		for (SwapChain* swapChain : swapChains) {
-			if (swapChain && swapChain->_impl) {
-				ReleaseSwapChainDrawable(*swapChain->_impl);
-			}
-		}
-		for (u32 i = 1; i < buffers.slots.size(); ++i) {
-			if (buffers.slots[i].alive) {
-				BufferResource& r = buffers.slots[i].resource;
-				r.buffer = nil;
-				r.mapped = nullptr;
-				r.deviceAddress = 0;
-			}
-		}
-		for (u32 i = 1; i < textures.slots.size(); ++i) {
-			if (textures.slots[i].alive) {
-				TextureResource& r = textures.slots[i].resource;
-				r.texture = nil;
-				r.view = nil;
-				r.state = ResourceState::Undefined;
-			}
-		}
-		for (u32 i = 1; i < samplers.slots.size(); ++i) {
-			if (samplers.slots[i].alive) {
-				samplers.slots[i].resource.sampler = nil;
-			}
-		}
-		for (u32 i = 1; i < pipelines.slots.size(); ++i) {
-			if (pipelines.slots[i].alive) {
-				PipelineResource& r = pipelines.slots[i].resource;
-				r.renderState = nil;
-				r.depthStencilState = nil;
-				r.computeState = nil;
-			}
-		}
-		residentListDirty = true;
-	}
-
 	void DeviceImpl::WaitForSubmission(u64 targetValue) {
 		if (lost || targetValue == 0) {
 			return;
@@ -232,26 +203,6 @@ namespace Shalltear::RHI {
 				return;
 			}
 		}
-	}
-
-	void DeviceImpl::MarkLost(const char* call) {
-		if (lost) {
-			return;
-		}
-		lost = true;
-		lossSimulated = call == nullptr;
-		const auto now = std::chrono::steady_clock::now();
-		lostAt = now;
-		if (lossSimulated) {
-			nextRebuild = now;
-			SLT_LOG_WARN("Graphics", "device loss simulated");
-			return;
-		}
-		const u32 inWindow = losses.Note(static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(now - created).count()));
-		const u64 delayMs = RebuildDelayMs(inWindow);
-		nextRebuild = now + std::chrono::milliseconds(delayMs);
-		SLT_LOG_ERROR("Graphics", "device lost ({}, {} loss(es) in last {} s). Rebuilding in {} s", call, inWindow,
-					  LOSS_WINDOW_MS / 1000, delayMs / 1000);
 	}
 
 	Device* Device::Create(const DeviceDesc& desc) {
@@ -348,6 +299,10 @@ namespace Shalltear::RHI {
 		return fill == FillMode::Solid || _impl->supportsWireframe;
 	}
 
+	bool Device::SupportsCubeArray() const {
+		return _impl->supportsCubeArray;
+	}
+
 	str Device::BuildReport() const {
 		const DeviceImpl& impl = *_impl;
 		if (!impl.device) {
@@ -361,7 +316,11 @@ namespace Shalltear::RHI {
 		};
 		auto limit = [&out](std::string_view name, u64 value) { out += std::format("limit {}: {}\n", name, value); };
 		row("required", "Metal 3", true);
+#if TARGET_OS_SIMULATOR
+		row("optional", "Tier 2 argument buffers", impl.supportsTier2ArgumentBuffers);
+#else
 		row("required", "Tier 2 argument buffers", impl.device.argumentBuffersSupport == MTLArgumentBuffersTier2);
+#endif
 		row("optional", "textureCompressionBC", impl.supportsBC);
 		row("optional", "textureCompressionASTC_LDR", impl.supportsASTC);
 		row("optional", "fillModeNonSolid", impl.supportsWireframe);
@@ -414,197 +373,6 @@ namespace Shalltear::RHI {
 		for (FrameContext& frame : _impl->frames) {
 			_impl->FlushDeletionQueue(frame.deletionQueue);
 		}
-	}
-
-	void Device::LoadPipelineCache(std::span<const u8> blob) {
-		SLT_MTL_ASSERT_MAIN_THREAD(_impl);
-		if (blob.empty() || _impl->lost || !_impl->device) {
-			return;
-		}
-		PipelineCacheHeader header{};
-		if (blob.size() < sizeof(header)) {
-			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is malformed. Starting with an empty one", blob.size());
-			return;
-		}
-		std::memcpy(&header, blob.data(), sizeof(header));
-		if (header.magic != 0x434D4C53u || header.version != 1 || header.registryId != static_cast<u64>(_impl->device.registryID)) {
-			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is another device's or driver's. Starting with an empty one", blob.size());
-			return;
-		}
-		const size_t payloadSize = blob.size() - sizeof(header);
-		if (payloadSize == 0) {
-			return;
-		}
-		@autoreleasepool {
-			const str tempPath = MakeTempArchivePath();
-			{
-				std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
-				out.write(reinterpret_cast<const char*>(blob.data() + sizeof(header)), static_cast<std::streamsize>(payloadSize));
-			}
-			NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:tempPath.c_str()]];
-			MTLBinaryArchiveDescriptor* desc = [[MTLBinaryArchiveDescriptor alloc] init];
-			desc.url = url;
-			NSError* error = nil;
-			id<MTLBinaryArchive> loaded = [_impl->device newBinaryArchiveWithDescriptor:desc error:&error];
-			std::error_code ec;
-			std::filesystem::remove(tempPath, ec);
-			if (!loaded) {
-				SLT_LOG_INFO("Graphics", "pipeline cache of {} B couldn't be loaded. Starting with an empty one", blob.size());
-				return;
-			}
-			_impl->binaryArchive = loaded;
-			_impl->binaryArchiveHasEntries = true;
-			_impl->binaryArchiveDirty = false;
-			_impl->cachedPipelineBlob.assign(blob.begin(), blob.end());
-		}
-	}
-
-	size_t Device::SavePipelineCache(std::span<u8> out) const {
-		SLT_MTL_ASSERT_MAIN_THREAD(_impl);
-		if (_impl->lost || !_impl->device || !_impl->binaryArchive || !_impl->binaryArchiveHasEntries) {
-			return 0;
-		}
-		if (_impl->binaryArchiveDirty || _impl->cachedPipelineBlob.empty()) {
-			@autoreleasepool {
-				const str tempPath = MakeTempArchivePath();
-				NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:tempPath.c_str()]];
-				NSError* error = nil;
-				const BOOL ok = [_impl->binaryArchive serializeToURL:url error:&error];
-				std::error_code ec;
-				if (!ok || !std::filesystem::exists(tempPath, ec)) {
-					std::filesystem::remove(tempPath, ec);
-					return 0;
-				}
-				const size_t fileSize = static_cast<size_t>(std::filesystem::file_size(tempPath, ec));
-				if (ec || fileSize == 0) {
-					std::filesystem::remove(tempPath, ec);
-					return 0;
-				}
-				const size_t totalSize = sizeof(PipelineCacheHeader) + fileSize;
-				_impl->cachedPipelineBlob.resize(totalSize);
-				PipelineCacheHeader header{};
-				header.registryId = static_cast<u64>(_impl->device.registryID);
-				std::memcpy(_impl->cachedPipelineBlob.data(), &header, sizeof(header));
-				std::ifstream in(tempPath, std::ios::binary);
-				in.read(reinterpret_cast<char*>(_impl->cachedPipelineBlob.data() + sizeof(header)), static_cast<std::streamsize>(fileSize));
-				const bool readOk = in.gcount() == static_cast<std::streamsize>(fileSize);
-				in.close();
-				std::filesystem::remove(tempPath, ec);
-				if (!readOk) {
-					_impl->cachedPipelineBlob.clear();
-					return 0;
-				}
-				_impl->binaryArchiveDirty = false;
-			}
-		}
-		const size_t totalSize = _impl->cachedPipelineBlob.size();
-		if (out.empty()) {
-			return totalSize;
-		}
-		if (out.size() < totalSize) {
-			return 0;
-		}
-		std::memcpy(out.data(), _impl->cachedPipelineBlob.data(), totalSize);
-		return totalSize;
-	}
-
-	bool Device::IsLost() const {
-		return _impl->lost;
-	}
-
-	u32 Device::GetFailedRebuildCount() const {
-		return _impl->failedRebuilds;
-	}
-
-	void Device::SimulateLoss(u32 failedRebuilds) {
-		SLT_MTL_ASSERT_MAIN_THREAD(_impl);
-		_impl->simulatedRebuildFailures = failedRebuilds;
-		_impl->MarkLost(nullptr);
-	}
-
-	bool Device::Recover() {
-		DeviceImpl* impl = _impl;
-		SLT_MTL_ASSERT_MAIN_THREAD(impl);
-		SLT_CORE_ASSERT_MSG(!impl->inFrame, "Recover inside a frame");
-		if (!impl->lost) {
-			return true;
-		}
-		const auto started = std::chrono::steady_clock::now();
-		if (started < impl->nextRebuild) {
-			return false;
-		}
-		const auto lostAt = impl->lostAt;
-
-		if (impl->simulatedRebuildFailures > 0) {
-			--impl->simulatedRebuildFailures;
-			impl->rebuildFailure = "simulated";
-			impl->nextRebuild = started + std::chrono::milliseconds(REBUILD_RETRY_MS);
-			++impl->failedRebuilds;
-			if (LogsFailedRebuild(impl->failedRebuilds)) {
-				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->rebuildFailure, impl->failedRebuilds,
-							 std::chrono::duration_cast<std::chrono::seconds>(started - lostAt).count());
-			}
-			return false;
-		}
-
-		WaitIdle();
-		impl->ReleaseAllObjects();
-		impl->DestroyCore();
-
-		bool rebuilt = impl->CreateCore();
-		if (rebuilt) {
-			impl->lost = false;
-			for (u32 i = 1; i < impl->buffers.slots.size() && rebuilt; ++i) {
-				if (impl->buffers.slots[i].alive) {
-					rebuilt = impl->CreateBufferObject(impl->buffers.slots[i].resource, "RecoveredBuffer");
-				}
-			}
-			for (u32 i = 1; i < impl->textures.slots.size() && rebuilt; ++i) {
-				if (impl->textures.slots[i].alive && !impl->textures.slots[i].resource.external) {
-					TextureResource& tex = impl->textures.slots[i].resource;
-					rebuilt = impl->CreateTextureObjects(tex, "RecoveredTexture");
-					if (rebuilt && tex.tableIndex != TABLE_NONE) {
-						impl->WriteTableSlot(TableBindingOf(tex.dimension), tex.tableIndex, tex.view.gpuResourceID._impl);
-					}
-				}
-			}
-			for (u32 i = 1; i < impl->samplers.slots.size() && rebuilt; ++i) {
-				if (impl->samplers.slots[i].alive) {
-					SamplerResource& samp = impl->samplers.slots[i].resource;
-					rebuilt = impl->CreateSamplerObject(samp);
-					if (rebuilt && samp.tableIndex != TABLE_NONE) {
-						impl->WriteTableSlot(TABLE_SAMPLERS_BINDING, samp.tableIndex, samp.sampler.gpuResourceID._impl);
-					}
-				}
-			}
-			for (SwapChain* swapChain : impl->swapChains) {
-				if (swapChain && swapChain->_impl) {
-					ConfigureMetalLayer(*swapChain->_impl);
-				}
-			}
-			impl->residentListDirty = true;
-		}
-
-		if (!rebuilt) {
-			impl->ReleaseAllObjects();
-			impl->DestroyCore();
-			impl->lost = true;
-			impl->lostAt = lostAt;
-			impl->nextRebuild = started + std::chrono::milliseconds(REBUILD_RETRY_MS);
-			++impl->failedRebuilds;
-			if (LogsFailedRebuild(impl->failedRebuilds)) {
-				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->rebuildFailure, impl->failedRebuilds,
-							 std::chrono::duration_cast<std::chrono::seconds>(started - lostAt).count());
-			}
-			return false;
-		}
-
-		impl->failedRebuilds = 0;
-		impl->deadPipelineWarned = false;
-		const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started);
-		SLT_LOG_INFO("Graphics", "device rebuilt in {} ms ({} buffer(s), {} texture(s), {} sampler(s), {} swapchain(s))", elapsed.count(),
-					 impl->buffers.liveCount, impl->textures.liveCount, impl->samplers.liveCount, impl->swapChains.size());
-		return true;
 	}
 
 	CommandList* Device::BeginFrame() {
@@ -708,6 +476,16 @@ namespace Shalltear::RHI {
 		}
 
 		const u64 capacity = std::max(UPLOAD_RING_BLOCK_SIZE, size + alignment);
+		if (lost) {
+			UploadRingBlock block;
+			block.buffer = nil;
+			block.mapped = static_cast<u8*>(Allocate(capacity, MemTag::Graphics, 16));
+			block.capacity = capacity;
+			block.used = 0;
+			frame.uploadRing.push_back(block);
+			frame.uploadRingActiveBlock = static_cast<u32>(frame.uploadRing.size() - 1);
+			return frame.uploadRing.back();
+		}
 		BufferResource created;
 		created.size = capacity;
 		created.usage = BufferUsage::Uniform | BufferUsage::Storage | BufferUsage::TransferSrc | BufferUsage::DeviceAddress;
@@ -733,6 +511,8 @@ namespace Shalltear::RHI {
 				if (BufferResource* resource = buffers.Resolve(block.handle)) {
 					*resource = BufferResource{};
 					buffers.Release(block.handle.index);
+				} else if (!block.buffer && block.mapped) {
+					Free(block.mapped);
 				}
 				block.buffer = nil;
 				block.mapped = nullptr;
@@ -749,9 +529,6 @@ namespace Shalltear::RHI {
 		SLT_CORE_ASSERT_MSG(impl->inFrame, "AllocateTransient outside a frame");
 		SLT_CORE_ASSERT(size > 0 && IsPowerOfTwo(alignment));
 
-		if (impl->lost) {
-			return {};
-		}
 		UploadRingBlock& block = impl->EnsureUploadSpace(size, alignment);
 		const u64 offset = (block.used + alignment - 1) & ~(alignment - 1);
 		block.used = offset + size;
@@ -764,7 +541,10 @@ namespace Shalltear::RHI {
 	}
 
 	DeletionQueue& DeviceImpl::DeletionQueueForDestroy() {
-		return frames[frameIndex].deletionQueue;
+		if (inFrame) {
+			return frames[frameIndex].deletionQueue;
+		}
+		return frames[(frameIndex + FRAMES_IN_FLIGHT - 1) % FRAMES_IN_FLIGHT].deletionQueue;
 	}
 
 	void DeviceImpl::FlushDeletionQueue(DeletionQueue& deletionQueue) {

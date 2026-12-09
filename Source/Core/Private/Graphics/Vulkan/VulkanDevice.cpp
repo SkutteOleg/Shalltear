@@ -1405,6 +1405,10 @@ namespace Shalltear::RHI {
 		return fill == FillMode::Solid || _impl->fillModeNonSolid;
 	}
 
+	bool Device::SupportsCubeArray() const {
+		return _impl->imageCubeArray;
+	}
+
 	str Device::BuildReport() const {
 		const DeviceImpl& impl = *_impl;
 		str out;

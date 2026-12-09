@@ -50,6 +50,7 @@ namespace Shalltear::RHI {
 		u32 GetSupportedSampleCounts(Format format, TextureUsage usage) const;
 		bool SupportsFormat(Format format, TextureUsage usage) const;
 		bool SupportsFillMode(FillMode fill) const;
+		bool SupportsCubeArray() const;
 		str BuildReport() const;
 
 		// not CreateBuffer (Win32 macros collide, ugh)
