@@ -72,6 +72,8 @@ namespace Shalltear::GraphicsInternal {
 		u32 triangles = 0;
 		// set by recorder attaching pass's folded resolve (else resolved after pass)
 		bool resolveAttached = false;
+		RHI::TextureHandle resolveSource;
+		RHI::TextureHandle resolveTarget;
 	};
 
 	using PassRecordFn = void (*)(GraphExecution& exec, const GraphPass& pass);

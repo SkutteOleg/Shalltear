@@ -6515,6 +6515,7 @@ namespace Shalltear {
 				if (declared.target == PASS_SCENE_TARGET) {
 					graph.Write(frame.sceneTarget, RHI::ResourceState::RenderTarget);
 					graph.Write(frame.depth, RHI::ResourceState::DepthWrite);
+					graph.AllowResolveOnPass();
 				} else {
 					graph.Write(state.rowPlanTargets[plan.firstTarget + declared.target].resource,
 								RHI::ResourceState::RenderTarget);
@@ -6764,10 +6765,14 @@ namespace Shalltear {
 			copyDesc.usage = copyDesc.usage | RHI::TextureUsage::TransferDst;
 			copyDesc.debugName = "SceneColorCopy";
 			const GraphResourceId copy = graph.CreateTransient(copyDesc);
-			work.flag = resolve;
-			graph.AddPass(name, zoneSite, &PassRecordSceneColorCopy, work);
-			graph.Read(sceneTarget, resolve ? RHI::ResourceState::TransferSrc : RHI::ResourceState::ShaderResource);
-			graph.WriteWhole(copy, resolve ? RHI::ResourceState::TransferDst : RHI::ResourceState::RenderTarget);
+			if (resolve) {
+				graph.AddResolve(name, zoneSite, sceneTarget, copy, work);
+			} else {
+				work.flag = false;
+				graph.AddPass(name, zoneSite, &PassRecordSceneColorCopy, work);
+				graph.Read(sceneTarget, RHI::ResourceState::ShaderResource);
+				graph.WriteWhole(copy, RHI::ResourceState::RenderTarget);
+			}
 			return copy;
 		}
 
@@ -9321,7 +9326,9 @@ namespace Shalltear {
 						 asset->virtualPath, pushConstants.size(), asset->pushConstantSize);
 			return false;
 		}
-		RHI::PipelineHandle pipeline = GetOrCreatePipeline(asset, _colorFormat, _depthFormat, nullptr, _samples);
+		const bool usesDepth = _depth.IsValid() && asset->renderState.depth != RHI::DepthMode::Off;
+		RHI::PipelineHandle pipeline =
+			GetOrCreatePipeline(asset, _colorFormat, usesDepth ? _depthFormat : RHI::Format::Unknown, nullptr, _samples);
 		if (!pipeline.IsValid()) {
 			return false;
 		}
@@ -9331,6 +9338,10 @@ namespace Shalltear {
 		colorAttachment.load = RHI::LoadOp::Load;
 		// another draw of this row may follow
 		colorAttachment.store = RHI::StoreOp::Store;
+		const bool resolves = _samples > 1 && _exec->resolveTarget.IsValid() && _exec->resolveSource == _color;
+		if (resolves) {
+			colorAttachment.resolve = _exec->resolveTarget;
+		}
 		RHI::RenderPassDesc::DepthAttachment depthAttachment;
 		depthAttachment.texture = _depth;
 		depthAttachment.load = RHI::LoadOp::Load;
@@ -9338,7 +9349,7 @@ namespace Shalltear {
 
 		RHI::RenderPassDesc desc;
 		desc.colorAttachments = {&colorAttachment, 1};
-		desc.depth = _depth.IsValid() ? &depthAttachment : nullptr;
+		desc.depth = usesDepth ? &depthAttachment : nullptr;
 		RHI::CommandList& cmd = *_exec->cmd;
 		cmd.BeginRenderPass(desc);
 		cmd.SetPipeline(pipeline);
@@ -9350,6 +9361,9 @@ namespace Shalltear {
 		}
 		cmd.Draw(vertexCount, instanceCount);
 		cmd.EndRenderPass();
+		if (resolves) {
+			_exec->resolveAttached = true;
+		}
 		++_exec->drawCalls;
 		return true;
 	}
@@ -9378,7 +9392,9 @@ namespace Shalltear {
 		}
 		const RHI::ShaderRenderState renderState = asset->ResolveRenderState(shader->renderState);
 		const u32 variant = shader->FindVariant(asset->keywordHash);
-		RHI::PipelineHandle pipeline = GetOrCreatePipeline(shader, _colorFormat, _depthFormat, &renderState, _samples, variant);
+		const bool usesDepth = _depth.IsValid() && renderState.depth != RHI::DepthMode::Off;
+		RHI::PipelineHandle pipeline =
+			GetOrCreatePipeline(shader, _colorFormat, usesDepth ? _depthFormat : RHI::Format::Unknown, &renderState, _samples, variant);
 		if (!pipeline.IsValid()) {
 			return false;
 		}
@@ -9391,6 +9407,10 @@ namespace Shalltear {
 		colorAttachment.texture = _color;
 		colorAttachment.load = RHI::LoadOp::Load;
 		colorAttachment.store = RHI::StoreOp::Store;
+		const bool resolves = _samples > 1 && _exec->resolveTarget.IsValid() && _exec->resolveSource == _color;
+		if (resolves) {
+			colorAttachment.resolve = _exec->resolveTarget;
+		}
 		RHI::RenderPassDesc::DepthAttachment depthAttachment;
 		depthAttachment.texture = _depth;
 		depthAttachment.load = RHI::LoadOp::Load;
@@ -9398,7 +9418,7 @@ namespace Shalltear {
 
 		RHI::RenderPassDesc desc;
 		desc.colorAttachments = {&colorAttachment, 1};
-		desc.depth = _depth.IsValid() ? &depthAttachment : nullptr;
+		desc.depth = usesDepth ? &depthAttachment : nullptr;
 		RHI::CommandList& cmd = *_exec->cmd;
 		RHI::Device& device = *_exec->device;
 		cmd.BeginRenderPass(desc);
@@ -9412,6 +9432,9 @@ namespace Shalltear {
 		}
 		cmd.Draw(vertexCount, instanceCount);
 		cmd.EndRenderPass();
+		if (resolves) {
+			_exec->resolveAttached = true;
+		}
 		++_exec->drawCalls;
 		return true;
 	}
@@ -9448,6 +9471,9 @@ namespace Shalltear {
 											  ScenePassReads{_sceneColor, _sceneDepth, _sceneNormals, false});
 		_exec->drawCalls += drawCalls;
 		_exec->triangles += triangles;
+		if (drawCalls > 0) {
+			_exec->resolveAttached = false;
+		}
 		return drawCalls > 0;
 	}
 

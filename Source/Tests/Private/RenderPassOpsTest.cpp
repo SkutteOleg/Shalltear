@@ -4,8 +4,11 @@
 #include "Graphics/GraphicsSettings.h"
 #include "Graphics/RenderGraph.h"
 
+#include "PassProbes.h"
+
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
+#include "Shalltear/Core/Graphics/FullScreenPass.h"
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/Window.h"
@@ -417,4 +420,89 @@ TEST_F(RenderPassOpsTest, NoPassLoadsWhatItOverwrites) {
 			EXPECT_TRUE(audit.needlessLoads.empty()) << Joined(audit.needlessLoads);
 		}
 	}
+}
+
+TEST_F(RenderPassOpsTest, SceneColorAndDepthlessProceduralRowFoldBothResolves) {
+	if (!InitializeAt(4)) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	RenderFrames(1, Extras::None);
+	if (RenderSystem::GetSampleCount() != 4) {
+		GTEST_SKIP() << "adapter doesn't offer 4x on the scene chain";
+	}
+
+	FileSystem::WriteTextFile(Path((_root / "Rotate.hlsl").generic_string()), PassProbes::CHANNEL_ROTATE_SHADER);
+	Asset* shader = AssetDatabase::LoadAsset(Path("project://Rotate.hlsl"));
+	if (!shader) {
+		GTEST_SKIP() << "dxcompiler unavailable";
+	}
+	FileSystem::WriteTextFile(Path((_root / "Rotate.mat").generic_string()),
+							  str("{\n\t\"shader\": \"") + shader->assetId.ToString() + "\"\n}\n");
+	auto* material = static_cast<MaterialAsset*>(AssetDatabase::LoadAsset(Path("project://Rotate.mat")));
+	ASSERT_NE(material, nullptr);
+	material->SetColor("tint", Color::White());
+
+	FullScreenPass row;
+	row.point = PassPoint::Post;
+	row.material = Handle<MaterialAsset>(material);
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+
+	auto submit = [&](const Color& clear) {
+		const Vec3 eye(-5.0f, 6.0f, -9.0f);
+		ViewDesc desc;
+		desc.view = Mat4::LookAt(eye, Vec3::Zero());
+		desc.projection = Mat4::PerspectiveReverseZ(55.0f, 1.0f, 0.1f, 200.0f);
+		desc.cameraPosition = eye;
+		desc.clearColor = clear;
+		desc.passes = rows;
+		RenderSystem::SubmitView(_target, desc);
+		RenderSystem::RenderAll();
+	};
+
+	const Color clear(0.8f, 0.2f, 0.1f, 1.0f);
+	submit(clear);
+
+	RenderPassLog log;
+	submit(clear);
+
+	EXPECT_EQ(log.resolves, 0u);
+	ASSERT_NE(GetFrameGraph(), nullptr);
+	EXPECT_EQ(GetFrameGraph()->GetFoldedPassCount(), 2u);
+
+	u32 attachedResolves = 0;
+	bool sawRowPass = false;
+	bool rowResolved = false;
+	bool rowAttachedDepth = false;
+	for (const SeenRenderPass& seen : log.passes) {
+		const bool isRow = seen.group >= 0 && static_cast<size_t>(seen.group) < log.groups.size() &&
+						   log.groups[static_cast<size_t>(seen.group)] == "Render.View.Row";
+		for (const SeenAttachment& attachment : seen.attachments) {
+			if (!attachment.depth && attachment.resolve.IsValid()) {
+				++attachedResolves;
+				if (isRow) {
+					rowResolved = true;
+				}
+			}
+			if (isRow && attachment.depth) {
+				rowAttachedDepth = true;
+			}
+		}
+		if (isRow) {
+			sawRowPass = true;
+		}
+	}
+	EXPECT_EQ(attachedResolves, 2u);
+	EXPECT_TRUE(sawRowPass);
+	EXPECT_TRUE(rowResolved);
+	EXPECT_FALSE(rowAttachedDepth);
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(_target, pixels, size));
+	ASSERT_GT(size.x, 0);
+	ASSERT_GT(size.y, 0);
+	// top-left corner sees clear color rotated from (R=0.8, G=0.2, B=0.1) to (G=0.2, B=0.1, R=0.8)
+	const u8* corner = pixels.data();
+	EXPECT_GT(corner[2], corner[0]);
+	EXPECT_GT(corner[2], 180);
 }
