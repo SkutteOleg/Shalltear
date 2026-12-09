@@ -1,12 +1,22 @@
 #include "Platform/MacOS/Window/MacOSWindowInternal.h"
 
 #include "Input/InputInternal.h"
+#include "UI/UIScreenInternal.h"
 
 #include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/UI/UISystem.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
 #include <algorithm>
 #include <cmath>
+
+namespace {
+
+	bool WantsTextInput(const Shalltear::Window::Impl& impl) {
+		return Shalltear::UISystem::WantsKeyboard(impl.self) || Shalltear::UIScreenInternal::ScreenWantsKeyboard();
+	}
+
+} // anonymous namespace
 
 @interface ShalltearWindow : NSWindow
 @property(nonatomic, strong) NSImage* shalltearIconImage;
@@ -275,7 +285,15 @@
 	Shalltear::MacOS::DispatchKey(*_impl, key, Shalltear::MacOS::ScancodeFromKey(key), true, event.isARepeat == YES, mods);
 	const bool ctrlChord = Shalltear::HasFlag(mods, Shalltear::KeyMod::Ctrl) && !Shalltear::HasFlag(mods, Shalltear::KeyMod::Alt);
 	if (!ctrlChord && !Shalltear::HasFlag(mods, Shalltear::KeyMod::Super)) {
-		[self interpretKeyEvents:@[ event ]];
+		if (WantsTextInput(*_impl)) {
+			[self interpretKeyEvents:@[ event ]];
+		} else {
+			if (_markedRange.location != NSNotFound) {
+				[[self inputContext] discardMarkedText];
+				_markedRange = NSMakeRange(NSNotFound, 0);
+			}
+			Shalltear::MacOS::DispatchTextString(*_impl, event.characters, mods);
+		}
 	}
 }
 

@@ -1470,14 +1470,7 @@ namespace Shalltear {
 		if (context && context->WantsKeyboard()) {
 			return true;
 		}
-		if (_state && _state->ScreenIsWindow(window)) {
-			for (u32 index : _state->screenOrder) {
-				if (_state->surfaces[index].context->WantsKeyboard()) {
-					return true;
-				}
-			}
-		}
-		return false;
+		return _state && _state->ScreenIsWindow(window) && UIScreenInternal::ScreenWantsKeyboard();
 	}
 
 	void UISystem::SetPanelDetachEnabled(bool enabled) {
@@ -1537,6 +1530,18 @@ namespace Shalltear {
 				return {};
 			}
 			return size;
+		}
+
+		bool ScreenWantsKeyboard() {
+			if (!_state) {
+				return false;
+			}
+			for (u32 index : _state->screenOrder) {
+				if (_state->surfaces[index].context->WantsKeyboard()) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 	} // namespace UIScreenInternal

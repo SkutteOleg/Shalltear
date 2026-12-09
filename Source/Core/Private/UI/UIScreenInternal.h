@@ -7,5 +7,6 @@ namespace Shalltear::UIScreenInternal {
 
 	UIScreenDesc::Target GetTarget();
 	Vec2I GetSize();
+	bool ScreenWantsKeyboard();
 
 } // namespace Shalltear::UIScreenInternal
