@@ -892,6 +892,10 @@ namespace Shalltear::RHI {
 		return fill == FillMode::Solid;
 	}
 
+	bool Device::SupportsCubeArray() const {
+		return true;
+	}
+
 	bool DeviceImpl::SupportsTextureFormat(Format format, TextureUsage usage) const {
 		if (ToWebGPUFormat(format) == WGPUTextureFormat_Undefined) {
 			return false;

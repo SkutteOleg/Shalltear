@@ -519,11 +519,17 @@ TEST(RHIFormatTest, LevelCountedInBlocksOrTexels) {
 
 TEST_F(RHIFixture, BlockChainRoundTrips) {
 	constexpr u32 LEVELS = 4;
-	for (RHI::Format format : {RHI::Format::BC7Unorm, RHI::Format::BC6HUFloat}) {
+	const RHI::TextureUsage usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	u32 tested = 0;
+	for (RHI::Format format : {RHI::Format::BC7Unorm, RHI::Format::BC6HUFloat, RHI::Format::ASTC4x4Unorm}) {
+		if (!_device->SupportsFormat(format, usage)) {
+			continue;
+		}
+		++tested;
 		RHI::TextureDesc desc;
 		desc.size = {8, 8};
 		desc.format = format;
-		desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+		desc.usage = usage;
 		desc.mipLevels = LEVELS;
 		desc.debugName = "blocks";
 		RHI::TextureHandle texture = _device->CreateTextureResource(desc);
@@ -548,14 +554,28 @@ TEST_F(RHIFixture, BlockChainRoundTrips) {
 		EXPECT_EQ(levels[3].size(), 16u);
 		_device->DestroyResource(texture);
 	}
+	if (tested == 0) {
+		GTEST_SKIP() << "device supports no tested block-compressed format";
+	}
 }
 
 TEST_F(RHIFixture, BlockFormatRefusesInvalid) {
-	auto blocksWith = [this](auto&& mutate) {
+	const RHI::TextureUsage usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	RHI::Format format = RHI::Format::Unknown;
+	for (RHI::Format candidate : {RHI::Format::BC5Unorm, RHI::Format::ASTC4x4Unorm}) {
+		if (_device->SupportsFormat(candidate, usage)) {
+			format = candidate;
+			break;
+		}
+	}
+	if (format == RHI::Format::Unknown) {
+		GTEST_SKIP() << "device supports no tested block-compressed format";
+	}
+	auto blocksWith = [this, format, usage](auto&& mutate) {
 		RHI::TextureDesc desc;
 		desc.size = {8, 8};
-		desc.format = RHI::Format::BC5Unorm;
-		desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+		desc.format = format;
+		desc.usage = usage;
 		desc.debugName = "refusedBlocks";
 		mutate(desc);
 		return _device->CreateTextureResource(desc);

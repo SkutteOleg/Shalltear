@@ -41,9 +41,13 @@ env:
     UIRenderFixture.AuthoredTranslucentTokensCompositeWayCssDoes
     AmbientOcclusionRenderFixture.AfterOpaqueSurvivesPostRow
     NodeShaderGPUFixture.EveryNodeMatchesReferenceOnGPU
+  # Apple Silicon TBDR merges adjacent triangles into 2x2 quads so dfdx/dfdy crosses facet seams
+  MACOS_TBDR_QUADS: >-
+    MaterialReadbackFixture.SphereTerminatorHasNoAcne
   # skipped device tier/player builds should fail the lane
-  DEVICE_SKIPS: "no (Vulkan )?(device|ICD)"
+  DEVICE_SKIPS: "no (Vulkan |Metal )?(device|ICD)"
   ANDROID_SKIPS: "Android tools are missing|no static SDK built for Android|no network|pinned .NET SDK not found|curl isn't on this machine"
+  IOS_SKIPS: "no (STATIC|static) SDK built for iOS|iOS builds need a macOS host|no available iOS Simulator|C# package not built|no editor exe"
   WEB_SKIPS: "Web tools are missing|no static SDK built for Web"
 
 jobs:
@@ -78,7 +82,7 @@ jobs:
       - name: Check formatting
         shell: pwsh
         run: |
-          $files = @(git ls-files 'Source/*.h' 'Source/*.hpp' 'Source/*.inl' 'Source/*.cpp' 'Samples/*.h' 'Samples/*.cpp' |
+          $files = @(git ls-files 'Source/*.h' 'Source/*.hpp' 'Source/*.inl' 'Source/*.cpp' 'Source/*.mm' 'Samples/*.h' 'Samples/*.cpp' |
             Where-Object { $_ -notmatch '/ThirdParty/|\.generated\.|/stb_image\.h$' })
           $failed = 0
           # batched (32767 char command line limit on Windows)
@@ -396,6 +400,195 @@ jobs:
         with:
           name: ${{ matrix.name }}-tests
           path: ${{ matrix.tree }}/Testing/suite.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  macos:
+    name: ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.isolated) && 330 || 150 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-shared-debug
+            preset: macos-debug
+            tree: build-macos
+            siblings: macos-static-debug
+            sibling_skips: "|no sibling static"
+          - name: macos-static-release
+            preset: macos-static-release
+            tree: build-macos-static-release
+            siblings: ""
+            sibling_skips: ""
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Restore NuGet packages
+        id: nuget
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Build sibling trees
+        if: matrix.siblings != ''
+        run: |
+          for preset in ${{ matrix.siblings }}; do
+            echo "==== $preset ===="
+            cmake --preset "$preset" -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_TESTS=OFF -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+            cmake --build --preset "$preset"
+          done
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Keep NuGet packages
+        if: steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Test
+        run: python3 Scripts/run_suite.py ${{ matrix.tree }} --exclude "${{ env.MACOS_TBDR_QUADS }}" --fail-skips "^(${{ env.DEVICE_SKIPS }}${{ matrix.sibling_skips }})" ${{ env.EACH }}
+
+      - name: Keep the test log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}-tests
+          path: ${{ matrix.tree }}/Testing/suite.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"
+
+  ios:
+    name: ios (build & simulator)
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Restore NuGet packages
+        id: nuget
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang --archives "$HOME/prebuilt-archives"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Build iOS Device and Simulator trees
+        id: build_ios
+        run: |
+          for preset in ios-arm64-static-release iossimulator-arm64-static-release; do
+            echo "==== $preset ===="
+            cmake --preset "$preset" -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_CSHARP=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+            cmake --build --preset "$preset"
+          done
+
+      - name: Build macOS host tools and tests
+        id: build_host
+        run: |
+          cmake --preset macos-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_CSHARP=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
+          cmake --build --preset macos-release --target Shalltear ShalltearTests
+
+      - name: Keep NuGet packages
+        if: steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Script tests for iOS runner
+        working-directory: Scripts
+        run: python3 ios_run_test.py
+
+      - name: iOS Simulator test suite
+        run: |
+          mkdir -p build-iossimulator-arm64-static-release/Testing
+          set -o pipefail
+          python3 Scripts/ios_run.py --build build-iossimulator-arm64-static-release --no-build \
+            --host-binary build-macos-release/bin/ShalltearTests \
+            --filter "iOSPlatformTest.*:RHIFixture.*:UIRenderFixture.*:PostProcessRenderFixture.*:TouchInputTest.*:AudioDeviceTest.*:AudioMixTest.*:NetworkTLS*:NetworkHTTPFixture.*:PresentRotationTest.*:DeviceLossFixture.*:MaterialReadbackFixture.TableIndex*" \
+            2>&1 | tee build-iossimulator-arm64-static-release/Testing/ios-suite.log
+
+      - name: Host iOS target, Xcode export, and iOS Simulator C# NativeAOT tests
+        if: ${{ !cancelled() && steps.build_ios.outcome == 'success' && steps.build_host.outcome == 'success' }}
+        run: |
+          python3 Scripts/run_suite.py build-macos-release --only "iOSTargetTest.*:iOSCSharpSimulatorTest.*" \
+            --fail-skips "^(${{ env.DEVICE_SKIPS }}|${{ env.IOS_SKIPS }})" ${{ env.EACH }}
+
+      - name: Keep the test log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-tests
+          path: |
+            build-macos-release/Testing/suite.log
+            build-iossimulator-arm64-static-release/Testing/ios-suite.log
           if-no-files-found: ignore
           retention-days: 14
 
