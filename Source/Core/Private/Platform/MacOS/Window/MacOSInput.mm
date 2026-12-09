@@ -447,6 +447,7 @@ namespace Shalltear::MacOS {
 			state.focused = nullptr;
 		}
 		ReleaseCursorMode(impl);
+		impl.commandHeldKeys.clear();
 		const Vec2I mousePos = Input::GetMousePosition(impl.self);
 		InputInternal::ReleaseHeldInput(impl.self, mousePos);
 		if (wasFocused && CanPublish(impl)) {

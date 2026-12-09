@@ -61,16 +61,19 @@ namespace Shalltear {
 				return static_cast<u32>(chord) < PANEL_CHORD_COUNT;
 			}
 
-			ActionId BindExact(InputActionMap& map, StringHash name, Key key, KeyMod mods) {
+			void BindChord(InputActionMap& map, ActionId id, Key key, KeyMod mods) {
 				InputBinding binding;
 				binding.source = InputBinding::Source::Key;
 				binding.code = static_cast<u16>(key);
 				binding.requiredMods = mods;
 				binding.exactMods = true;
+				map.Bind(id, binding);
+			}
 
+			ActionId BindExact(InputActionMap& map, StringHash name, Key key, KeyMod mods) {
 				const ActionId id = map.RegisterAction(name, ActionType::Button);
 				map.ClearBindings(id);
-				map.Bind(id, binding);
+				BindChord(map, id, key, mods);
 				return id;
 			}
 
@@ -189,7 +192,16 @@ namespace Shalltear {
 		void EditorShortcuts::Build() {
 			for (u32 i = 0; i < SHORTCUT_COUNT; ++i) {
 				const ShortcutDef& def = Shortcuts[i];
-				_ids[i] = BindExact(def.document ? _document : _global, def.name, def.key, def.mods);
+				InputActionMap& map = def.document ? _document : _global;
+				_ids[i] = BindExact(map, def.name, def.key, def.mods);
+				if (HasFlag(def.mods, KeyMod::Ctrl) && !HasFlag(def.mods, KeyMod::Super)) {
+					const KeyMod superMods =
+						static_cast<KeyMod>(static_cast<u8>(def.mods) & ~static_cast<u8>(KeyMod::Ctrl)) | KeyMod::Super;
+					BindChord(map, _ids[i], def.key, superMods);
+				}
+				if (static_cast<Shortcut>(i) == Shortcut::Redo) {
+					BindChord(map, _ids[i], Key::Z, KeyMod::Super | KeyMod::Shift);
+				}
 			}
 		}
 

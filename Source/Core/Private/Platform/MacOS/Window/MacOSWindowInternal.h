@@ -107,6 +107,7 @@ namespace Shalltear {
 		void* hitTestUser = nullptr;
 
 		char16_t pendingHighSurrogate = 0;
+		Vector<Key> commandHeldKeys{GetMemoryResource(MemTag::Platform)};
 		bool constructed = false;
 		bool destroying = false;
 		bool visible = false;

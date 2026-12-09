@@ -257,12 +257,14 @@ namespace {
 				}
 			};
 			modKey(KeyMod::Ctrl, Key::LeftCtrl, true);
+			modKey(KeyMod::Super, Key::LeftSuper, true);
 			modKey(KeyMod::Shift, Key::LeftShift, true);
 			modKey(KeyMod::Alt, Key::LeftAlt, true);
 			TestPlatform::PostKey(_window, key, true);
 			TestPlatform::PostKey(_window, key, false);
 			modKey(KeyMod::Alt, Key::LeftAlt, false);
 			modKey(KeyMod::Shift, Key::LeftShift, false);
+			modKey(KeyMod::Super, Key::LeftSuper, false);
 			modKey(KeyMod::Ctrl, Key::LeftCtrl, false);
 			WindowSystem::PumpEvents();
 		}
@@ -420,4 +422,21 @@ TEST_F(EditorShortcutTest, MissedShortcutDoesNotFireLater) {
 	WindowSystem::PumpEvents();
 	RouteAndEvaluate(false);
 	EXPECT_FALSE(_shortcuts.WasPerformed(Shortcut::Undo));
+}
+
+TEST_F(EditorShortcutTest, SuperChordsFirePrimaryShortcutsAndCmdShiftZRedo) {
+	for (const ChordCase& chord : allChords) {
+		if (!HasFlag(chord.mods, KeyMod::Ctrl)) {
+			continue;
+		}
+		const KeyMod superMods =
+			static_cast<KeyMod>(static_cast<u8>(chord.mods) & ~static_cast<u8>(KeyMod::Ctrl)) | KeyMod::Super;
+		PostChord(chord.key, superMods);
+		RouteAndEvaluate(false);
+		EXPECT_TRUE(_shortcuts.WasPerformed(chord.shortcut)) << chord.name;
+	}
+
+	PostChord(Key::Z, KeyMod::Super | KeyMod::Shift);
+	RouteAndEvaluate(false);
+	EXPECT_TRUE(_shortcuts.WasPerformed(Shortcut::Redo));
 }

@@ -5,6 +5,7 @@
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Window/WindowEvents.h"
 
+#include <algorithm>
 #include <cmath>
 
 @interface ShalltearWindow : NSWindow
@@ -241,6 +242,30 @@
 	Shalltear::MacOS::DispatchMouseWheel(*_impl, {-dx, dy}, pt, Shalltear::MacOS::ModsFromFlags(event.modifierFlags));
 }
 
+- (BOOL)performKeyEquivalent:(NSEvent*)event {
+	if (!_impl || !event || event.type != NSEventTypeKeyDown) {
+		return NO;
+	}
+	if ((event.modifierFlags & NSEventModifierFlagCommand) == 0) {
+		return NO;
+	}
+	const Shalltear::Key key = Shalltear::MacOS::KeyFromMacKeyCode(event.keyCode);
+	if (key == Shalltear::Key::Unknown) {
+		return NO;
+	}
+	const Shalltear::KeyMod mods = Shalltear::MacOS::ModsFromFlags(event.modifierFlags);
+	// let Cmd+Q reach the app menu so quit triggers applicationShouldTerminate:
+	if (key == Shalltear::Key::Q && mods == Shalltear::KeyMod::Super) {
+		return NO;
+	}
+	if (!Shalltear::MacOS::IsModifierKey(key) &&
+		std::find(_impl->commandHeldKeys.begin(), _impl->commandHeldKeys.end(), key) == _impl->commandHeldKeys.end()) {
+		_impl->commandHeldKeys.push_back(key);
+	}
+	Shalltear::MacOS::DispatchKey(*_impl, key, Shalltear::MacOS::ScancodeFromKey(key), true, event.isARepeat == YES, mods);
+	return YES;
+}
+
 - (void)keyDown:(NSEvent*)event {
 	if (!_impl) {
 		return;
@@ -260,6 +285,8 @@
 	}
 	const Shalltear::Key key = Shalltear::MacOS::KeyFromMacKeyCode(event.keyCode);
 	const Shalltear::KeyMod mods = Shalltear::MacOS::ModsFromFlags(event.modifierFlags);
+	auto& held = _impl->commandHeldKeys;
+	held.erase(std::remove(held.begin(), held.end(), key), held.end());
 	Shalltear::MacOS::DispatchKey(*_impl, key, Shalltear::MacOS::ScancodeFromKey(key), false, false, mods);
 }
 
@@ -273,6 +300,14 @@
 	}
 	const bool down = Shalltear::MacOS::ModifierDownFromDeviceMask(key, event.modifierFlags);
 	const Shalltear::KeyMod mods = Shalltear::MacOS::ModsFromFlags(event.modifierFlags);
+	// AppKit omits keyUp: for non-modifier keys pressed while Command is held
+	if ((event.modifierFlags & NSEventModifierFlagCommand) == 0 && !_impl->commandHeldKeys.empty()) {
+		Shalltear::Vector<Shalltear::Key> releaseKeys{Shalltear::GetMemoryResource(Shalltear::MemTag::Platform)};
+		releaseKeys.swap(_impl->commandHeldKeys);
+		for (Shalltear::Key heldKey : releaseKeys) {
+			Shalltear::MacOS::DispatchKey(*_impl, heldKey, Shalltear::MacOS::ScancodeFromKey(heldKey), false, false, mods);
+		}
+	}
 	Shalltear::MacOS::DispatchKey(*_impl, key, Shalltear::MacOS::ScancodeFromKey(key), down, false, mods);
 }
 

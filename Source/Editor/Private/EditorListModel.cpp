@@ -126,7 +126,7 @@ namespace Shalltear {
 			return SelectOnly(row);
 		}
 
-		const bool ctrl = (mods & KeyMod::Ctrl) != KeyMod::None;
+		const bool ctrl = (mods & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None;
 		const bool shift = (mods & KeyMod::Shift) != KeyMod::None;
 
 		if (ctrl) {
