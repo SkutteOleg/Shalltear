@@ -45,11 +45,7 @@ namespace Shalltear {
 				}
 
 				if (scene) {
-					Vector<SceneObject*>& objects = SceneInternalAccess::ObjectsOf(*scene);
-					auto it = std::find(objects.begin(), objects.end(), &node);
-					if (it != objects.end()) {
-						objects.erase(it);
-					}
+					UnlistSceneObject(*scene, node);
 				}
 				state.ownerById.erase(node.GetInstanceId());
 

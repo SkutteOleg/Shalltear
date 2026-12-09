@@ -323,7 +323,7 @@ namespace Shalltear {
 						siblings.insert(siblings.begin() + index, &object);
 					}
 					SceneInternalAccess::SceneOf(object) = ctx.scene;
-					SceneInternalAccess::ObjectsOf(*ctx.scene).push_back(&object);
+					ListSceneObject(*ctx.scene, object);
 					GetState().ownerById[object.GetInstanceId()] = ctx.scene;
 					for (const auto& slot : SceneInternalAccess::ComponentsOf(object)) {
 						GetState().ownerById[slot.ptr->GetInstanceId()] = ctx.scene;

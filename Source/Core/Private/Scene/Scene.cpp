@@ -30,7 +30,7 @@ namespace Shalltear {
 
 	Handle<SceneObject> Scene::FindObjectByName(std::string_view objectName) const {
 		for (SceneObject* object : _objects) {
-			if (!object->IsPendingDestroy() && object->name == objectName) {
+			if (object && !object->IsPendingDestroy() && object->name == objectName) {
 				return Handle<SceneObject>(object);
 			}
 		}
@@ -40,7 +40,7 @@ namespace Shalltear {
 	u32 Scene::GetObjectCount() const {
 		u32 count = 0;
 		for (const SceneObject* object : _objects) {
-			if (!object->IsPendingDestroy()) {
+			if (object && !object->IsPendingDestroy()) {
 				++count;
 			}
 		}
@@ -71,6 +71,34 @@ namespace Shalltear {
 	}
 
 	namespace SceneInternal {
+
+		void ListSceneObject(Scene& scene, SceneObject& node) {
+			Vector<SceneObject*>& objects = SceneInternalAccess::ObjectsOf(scene);
+			SceneInternalAccess::ObjectIndexOf(node) = static_cast<u32>(objects.size());
+			objects.push_back(&node);
+		}
+
+		void UnlistSceneObject(Scene& scene, SceneObject& node) {
+			Vector<SceneObject*>& objects = SceneInternalAccess::ObjectsOf(scene);
+			const u32 index = SceneInternalAccess::ObjectIndexOf(node);
+			if (index >= objects.size() || objects[index] != &node) {
+				return;
+			}
+			objects[index] = nullptr;
+			u32& holes = SceneInternalAccess::ObjectHolesOf(scene);
+			if (++holes * 2 <= objects.size()) {
+				return;
+			}
+			size_t kept = 0;
+			for (size_t i = 0; i < objects.size(); ++i) {
+				if (SceneObject* object = objects[i]) {
+					SceneInternalAccess::ObjectIndexOf(*object) = static_cast<u32>(kept);
+					objects[kept++] = object;
+				}
+			}
+			objects.resize(kept);
+			holes = 0;
+		}
 
 		namespace {
 

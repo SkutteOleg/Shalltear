@@ -100,9 +100,8 @@ namespace Shalltear {
 						}
 						GetState().ownerById[slot.ptr->GetInstanceId()] = to;
 					}
-					Vector<SceneObject*>& objects = from->_objects;
-					objects.erase(std::find(objects.begin(), objects.end(), &node));
-					to->_objects.push_back(&node);
+					UnlistSceneObject(*from, node);
+					ListSceneObject(*to, node);
 					GetState().ownerById[node.GetInstanceId()] = to;
 					node._scene = to;
 					for (SceneObject* child : node._children) {
@@ -408,7 +407,7 @@ namespace Shalltear {
 				Scene* scene;
 				void Visit(SceneObject& node) {
 					SceneInternalAccess::SceneOf(node) = scene;
-					SceneInternalAccess::ObjectsOf(*scene).push_back(&node);
+					ListSceneObject(*scene, node);
 					GetState().ownerById[node.GetInstanceId()] = scene;
 					for (const auto& slot : SceneInternalAccess::ComponentsOf(node)) {
 						GetState().ownerById[slot.ptr->GetInstanceId()] = scene;

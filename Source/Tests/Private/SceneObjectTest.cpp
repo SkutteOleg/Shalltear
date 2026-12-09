@@ -558,6 +558,42 @@ TEST_F(SceneObjectFixture, ForEachIsDepthFirst) {
 	(void)b;
 }
 
+TEST_F(SceneObjectFixture, MassDestroyKeepsNameLookupsInOrder) {
+	Vector<Handle<SceneObject>> objects{GetMemoryResource(MemTag::Scene)};
+	for (int i = 0; i < 12; ++i) {
+		objects.push_back(Make(i % 3 == 0 ? "Same" : "Other" + std::to_string(i)));
+	}
+	for (int i : {1, 3, 4, 7, 8, 10, 11}) {
+		SceneSystem::Destroy(objects[i]);
+	}
+	SceneSystem::EndFrame();
+	EXPECT_EQ(_scene->GetObjectCount(), 5u);
+	EXPECT_EQ(_scene->FindObjectByName("Same"), objects[0]);
+	EXPECT_EQ(_scene->FindObjectByName("Other5"), objects[5]);
+	EXPECT_FALSE(_scene->FindObjectByName("Other4").IsValid());
+
+	SceneSystem::Destroy(objects[0]);
+	SceneSystem::EndFrame();
+	EXPECT_EQ(_scene->FindObjectByName("Same"), objects[6]);
+	Handle<SceneObject> late = Make("Same");
+	EXPECT_EQ(_scene->GetObjectCount(), 5u);
+	EXPECT_EQ(_scene->FindObjectByName("Same"), objects[6]);
+
+	Handle<Scene> other = SceneSystem::CreateScene("Other");
+	Handle<SceneObject> anchor = SceneSystem::CreateObject("Anchor", other);
+	objects[6].Get()->SetParent(anchor);
+	EXPECT_EQ(_scene->GetObjectCount(), 4u);
+	EXPECT_EQ(_scene->FindObjectByName("Same"), objects[9]);
+	EXPECT_EQ(other->GetObjectCount(), 2u);
+	EXPECT_EQ(other->FindObjectByName("Same"), objects[6]);
+
+	SceneSystem::Destroy(objects[9]);
+	SceneSystem::EndFrame();
+	EXPECT_EQ(_scene->FindObjectByName("Same"), late);
+	SceneSystem::UnloadScene(other);
+	SceneSystem::EndFrame();
+}
+
 TEST_F(SceneObjectFixture, SetComponentIndexMovesAndClamps) {
 	Handle<SceneObject> object = Make("Ordered");
 	Handle<SoMarkComponent> first = object.Get()->AddComponent<SoMarkComponent>();

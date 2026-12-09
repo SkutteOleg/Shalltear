@@ -164,6 +164,7 @@ namespace Shalltear {
 		u64 _localId = 0;
 		u64 _prefabKey = 0;
 		u32 _prefabRecord = 0;
+		u32 _objectIndex = 0;
 		Vec3 _localPosition{};
 		Quat _localRotation = Quat::Identity();
 		Vec3 _localScale{1.0f, 1.0f, 1.0f};

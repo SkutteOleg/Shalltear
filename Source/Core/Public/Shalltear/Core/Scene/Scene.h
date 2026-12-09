@@ -62,6 +62,7 @@ namespace Shalltear {
 		Vector<PrefabInstanceRecord*> _instances{GetMemoryResource(MemTag::Scene)};
 		Vector<Handle<Asset>> _retainedAssets{GetMemoryResource(MemTag::Scene)};
 		u64 _nextLocalId = 1;
+		u32 _objectHoles = 0;
 		Guid _sourceGuid{};
 		Handle<SceneAsset> _sourceAsset;
 		SceneState _state = SceneState::Loaded;
