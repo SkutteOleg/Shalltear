@@ -658,6 +658,7 @@ namespace Shalltear {
 				bool isolated = false;
 			};
 			Vector<SceneReader> sceneReaders{GetMemoryResource(MemTag::Graphics)};
+			HashMap<u64, PassRequests> sceneReadsByMaterial{GetMemoryResource(MemTag::Graphics)};
 
 			Vector<Handle<ProceduralRenderer>> proceduralRenderers{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<ProceduralRenderer>> isolatedProceduralRenderers{GetMemoryResource(MemTag::Graphics)};
@@ -7537,6 +7538,7 @@ namespace Shalltear {
 
 		void GatherSceneReaders(RenderState& state) {
 			state.sceneReaders.clear();
+			state.sceneReadsByMaterial.clear();
 			if (SceneRequests::CountLiveMeshReaders() == 0) {
 				return;
 			}
@@ -7548,7 +7550,12 @@ namespace Shalltear {
 					}
 					PassRequests reads = PassRequests::None;
 					for (u32 slot = 0; slot < renderer->GetMaterialCount(); ++slot) {
-						reads |= TransparentSceneReads(renderer->GetRenderedMaterial(slot).Get());
+						const Handle<MaterialAsset> material = renderer->GetRenderedMaterial(slot);
+						auto [known, added] = state.sceneReadsByMaterial.try_emplace(material.GetInstanceId(), PassRequests::None);
+						if (added) {
+							known->second = TransparentSceneReads(material.Get());
+						}
+						reads |= known->second;
 					}
 					const SceneObject* owner = reads != PassRequests::None ? renderer->GetOwner().Get() : nullptr;
 					const MeshAsset* mesh = owner ? renderer->GetMesh().Get() : nullptr;
