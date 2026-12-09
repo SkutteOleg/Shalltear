@@ -56,6 +56,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RenderSystemSetValidationDefault(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool enabled = arguments[0] != 0;
+				::Shalltear::RenderSystem::SetValidationDefault(enabled);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RenderSystemIsRenderingAvailable([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = (::Shalltear::RenderSystem::IsRenderingAvailable()) ? 1 : 0;
@@ -457,6 +466,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.renderSystemIsInitialized = &RenderSystemIsInitialized;
 		table.renderSystemBuildDeviceReport = &RenderSystemBuildDeviceReport;
 		table.renderSystemSetPipelineCacheFile = &RenderSystemSetPipelineCacheFile;
+		table.renderSystemSetValidationDefault = &RenderSystemSetValidationDefault;
 		table.renderSystemIsRenderingAvailable = &RenderSystemIsRenderingAvailable;
 		table.renderSystemGetDevice = &RenderSystemGetDevice;
 		table.renderSystemSetWindowOverlay = &RenderSystemSetWindowOverlay;

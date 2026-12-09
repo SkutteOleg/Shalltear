@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Graphics/PrimitiveMesh.h"
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/Math/HalfFloat.h"
 #include "Shalltear/Core/Serialization/TextSerializer.h"
@@ -63,6 +64,46 @@ TEST(RenderSystemHeadlessTest, ComponentsRegisterWithoutARenderer) {
 		SceneSystem::EndFrame();
 	}
 	SceneSystem::Terminate();
+}
+
+namespace {
+
+	class ValidationNoticeSink : public ILogSink {
+	public:
+		void ReceiveLog(const LogEvent& event) override {
+			if (event.message.find("Vulkan validation is off in the editor") != str::npos) {
+				++notices;
+			}
+		}
+		void Flush() override {}
+
+		std::atomic<u32> notices{0};
+	};
+
+	u32 ValidationNoticesOverOneRenderSystem(bool editorDefault) {
+		JobSystem::Initialize();
+		LogManager::Initialize({false, false});
+		auto sink = std::make_shared<ValidationNoticeSink>();
+		LogManager::AddSink(sink);
+		if (editorDefault) {
+			RenderSystem::SetValidationDefault(false);
+		}
+		RenderSystem::Initialize();
+		RenderSystem::Terminate();
+		LogManager::Terminate();
+		JobSystem::Terminate();
+		return sink->notices.load();
+	}
+
+} // anonymous namespace
+
+TEST(RenderSystemHeadlessTest, ValidationDefaultLastsUntilTerminate) {
+#if defined(NDEBUG) || defined(SHALLTEAR_CONFIG_RELEASE)
+	EXPECT_EQ(ValidationNoticesOverOneRenderSystem(true), 0u);
+#else
+	EXPECT_EQ(ValidationNoticesOverOneRenderSystem(true), 1u);
+#endif
+	EXPECT_EQ(ValidationNoticesOverOneRenderSystem(false), 0u);
 }
 
 TEST(RenderSystemHeadlessTest, CameraBuildsReverseZProjection) {

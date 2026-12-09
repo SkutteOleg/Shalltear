@@ -83,6 +83,7 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <optional>
 
 namespace Shalltear {
 
@@ -1303,6 +1304,7 @@ namespace Shalltear {
 		};
 
 		RenderState* _state = nullptr;
+		std::optional<bool> _validationDefault;
 
 		template <typename T>
 		void SwapRemoveHandle(Vector<Handle<T>>& list, Handle<T> handle) {
@@ -9859,6 +9861,13 @@ namespace Shalltear {
 
 		RHI::DeviceDesc desc;
 		desc.enableValidation = graphics.validation;
+		SettingFieldState validationState;
+		if (_validationDefault && !(Settings::GetFieldState("Graphics", "validation", validationState) && validationState.isOverride)) {
+			desc.enableValidation = *_validationDefault;
+			if (!desc.enableValidation && graphics.validation) {
+				SLT_LOG_INFO("Graphics", "Vulkan validation is off in the editor. Set [Graphics] validation = true to turn it on");
+			}
+		}
 		desc.forceAdapterIndex = graphics.adapter;
 
 		state.vsyncOverride = ResolveVSyncOverride(state);
@@ -9967,6 +9976,7 @@ namespace Shalltear {
 	}
 
 	void RenderSystem::Terminate() {
+		_validationDefault.reset();
 		if (!_state) {
 			return;
 		}
@@ -10743,6 +10753,10 @@ namespace Shalltear {
 			}
 		}
 	}
+	void RenderSystem::SetValidationDefault(bool enabled) {
+		_validationDefault = enabled;
+	}
+
 	ColorSpace RenderSystem::GetColorSpace() {
 		return _state ? _state->colorSpace : ColorSpace::Linear;
 	}

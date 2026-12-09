@@ -57,6 +57,19 @@ public static unsafe partial class RenderSystem {
 		}
 	}
 
+	/// <summary>Vulkan validation default (read at Initialize, cleared at Terminate, ignored while [Graphics] validation is stored).</summary>
+	public static void SetValidationDefault(bool enabled) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RenderSystem.SetValidationDefault");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = enabled ? 1UL : 0UL;
+		int status = Bindings.table.renderSystemSetValidationDefault(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RenderSystem.SetValidationDefault");
+		}
+	}
+
 	public static bool IsRenderingAvailable {
 		get {
 			if (Bridge.OffMainThread) {

@@ -125,7 +125,7 @@ namespace Shalltear {
 
 			SettingsFieldPresentation validation;
 			validation.label = "Validation Layers";
-			validation.tooltip = "Enables Vulkan validation. On by default in Debug builds. Requires the Vulkan validation layer.";
+			validation.tooltip = "Enables Vulkan validation. Off in the editor unless set here, on by default in other Debug builds. Requires the Vulkan validation layer.";
 			validation.keywords = "vulkan debug layers khronos";
 			RegisterField("Graphics", "validation", std::move(validation));
 

@@ -50,6 +50,14 @@
 			"doc": "Pipeline cache file (read at Initialize, written at Terminate + on suspend, empty for none)."
 		},
 		{
+			"id": "SetValidationDefault",
+			"cpp": "::Shalltear::RenderSystem::SetValidationDefault(enabled)",
+			"returns": "void",
+			"params": [{ "name": "enabled", "type": "bool" }],
+			"csharp": { "member": "SetValidationDefault", "kind": "method" },
+			"doc": "Vulkan validation default (read at Initialize, cleared at Terminate, ignored while [Graphics] validation is stored)."
+		},
+		{
 			"id": "IsRenderingAvailable",
 			"cpp": "::Shalltear::RenderSystem::IsRenderingAvailable()",
 			"returns": "bool",

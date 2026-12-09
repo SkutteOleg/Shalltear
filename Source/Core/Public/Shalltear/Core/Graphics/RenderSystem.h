@@ -165,6 +165,9 @@ namespace Shalltear {
 		// set before Initialize, written at Terminate and on Suspending
 		static void SetPipelineCacheFile(const Path& file);
 
+		// set before Initialize, cleared at Terminate, ignored while [Graphics] validation is stored
+		static void SetValidationDefault(bool enabled);
+
 		static bool IsRenderingAvailable();
 
 		static void RenderAll();

@@ -99,6 +99,7 @@ namespace Shalltear {
 			if (!userData.ToString().empty()) {
 				Shalltear::RenderSystem::SetPipelineCacheFile(userData / "Shalltear" / "PipelineCache.bin");
 			}
+			Shalltear::RenderSystem::SetValidationDefault(false);
 			Shalltear::RenderSystem::Initialize();
 			Shalltear::UISystem::Initialize();
 			Shalltear::UISystem::SetContextInitializer(
