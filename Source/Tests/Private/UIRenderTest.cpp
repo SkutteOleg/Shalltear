@@ -333,7 +333,8 @@ namespace {
 	}
 
 	bool RenderListOffscreen(RHI::Device& device, const UI::RenderList& list,
-							 Vec2I size, Vector<u8>& outTexels) {
+							 Vec2I size, Vector<u8>& outTexels,
+							 RHI::Format format = RHI::Format::RGBA16Float) {
 		Asset* asset = AssetDatabase::LoadAsset(Path("engine://Shaders/UI.hlsl"));
 		if (!asset || asset->GetAssetTypeId() != StringHash("ShaderAsset")) {
 			if (asset) {
@@ -351,7 +352,7 @@ namespace {
 		pipelineDesc.blend = shader->renderState.blend;
 		pipelineDesc.depth = shader->renderState.depth;
 		pipelineDesc.cull = shader->renderState.cull;
-		pipelineDesc.colorFormats[0] = RHI::Format::RGBA16Float;
+		pipelineDesc.colorFormats[0] = format;
 		pipelineDesc.colorFormatCount = 1;
 		pipelineDesc.depthFormat = RHI::Format::Unknown;
 		pipelineDesc.debugName = "UIPixelTestPipeline";
@@ -359,7 +360,7 @@ namespace {
 
 		RHI::TextureDesc targetDesc;
 		targetDesc.size = size;
-		targetDesc.format = RHI::Format::RGBA16Float;
+		targetDesc.format = format;
 		targetDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferSrc;
 		targetDesc.debugName = "UIPixelTestTarget";
 		RHI::TextureHandle target = device.CreateTextureResource(targetDesc);
@@ -424,7 +425,7 @@ namespace {
 						Vec2I layerSize{std::max(1, x1 - x0), std::max(1, y1 - y0)};
 						RHI::TextureDesc layerDesc;
 						layerDesc.size = layerSize;
-						layerDesc.format = RHI::Format::RGBA16Float;
+						layerDesc.format = format;
 						layerDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::Sampled;
 						layerDesc.debugName = "UIPixelTestLayer";
 						RHI::TextureHandle layer = device.CreateTextureResource(layerDesc);
@@ -478,7 +479,8 @@ namespace {
 			device.WaitIdle();
 
 			if (ok) {
-				outTexels.resize(static_cast<size_t>(size.x) * size.y * 8);
+				const size_t bytesPerPixel = format == RHI::Format::RGBA16Float ? 8u : 4u;
+				outTexels.resize(static_cast<size_t>(size.x) * size.y * bytesPerPixel);
 				device.ReadbackTexture(target, {outTexels.data(), outTexels.size()});
 			}
 		}
@@ -2647,4 +2649,144 @@ TEST_F(UIRenderLogFixture, DestroyedTextureFallsBack) {
 
 	WindowSystem::RequestDestroy(window);
 	WindowSystem::PumpEvents();
+}
+
+TEST_F(UIRenderFixture, SimpleRectAndHollowRingMatchBaseShader) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	Asset* simpleShader = AssetDatabase::LoadAsset(Path("engine://Shaders/UISimple.hlsl"));
+	if (!simpleShader || simpleShader->GetAssetTypeId() != StringHash("ShaderAsset")) {
+		if (simpleShader) {
+			AssetDatabase::UnloadAsset(simpleShader);
+		}
+		GTEST_SKIP() << "engine://Shaders/UISimple.hlsl unavailable (dxcompiler not staged)";
+	}
+	AssetDatabase::UnloadAsset(simpleShader);
+
+	constexpr Vec2I SURFACE_SIZE{160, 160};
+	const UISurfaceId surface = UISystem::CreateSurface(SURFACE_SIZE, 1.0f);
+	ASSERT_NE(surface, INVALID_UI_SURFACE);
+	UI::Context* ctx = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(ctx, nullptr);
+
+	UI::ElementHandle background = ctx->CreateElement();
+	ctx->AppendChild(ctx->GetRoot(), background);
+	UI::Style bgStyle;
+	bgStyle.position = UI::Position::Absolute;
+	bgStyle.left = UI::Length::Pixel(0.0f);
+	bgStyle.top = UI::Length::Pixel(0.0f);
+	bgStyle.width = UI::Length::Pixel(160.0f);
+	bgStyle.height = UI::Length::Pixel(160.0f);
+	bgStyle.background = UI::Brush::SolidColor(Color(0.12f, 0.16f, 0.22f, 1.0f));
+	ctx->SetStyle(background, bgStyle);
+
+	UI::ElementHandle clipper = ctx->CreateElement();
+	ctx->AppendChild(ctx->GetRoot(), clipper);
+	UI::Style clipStyle;
+	clipStyle.position = UI::Position::Absolute;
+	clipStyle.left = UI::Length::Pixel(20.0f);
+	clipStyle.top = UI::Length::Pixel(20.0f);
+	clipStyle.width = UI::Length::Pixel(80.0f);
+	clipStyle.height = UI::Length::Pixel(60.0f);
+	clipStyle.overflow = UI::Overflow::Hidden;
+	ctx->SetStyle(clipper, clipStyle);
+
+	// partially clipped horizontal gradient exercises simple-rect vertex clipping and interpolation
+	UI::ElementHandle gradient = ctx->CreateElement();
+	ctx->AppendChild(clipper, gradient);
+	UI::Style gradStyle;
+	gradStyle.position = UI::Position::Absolute;
+	gradStyle.left = UI::Length::Pixel(-10.0f);
+	gradStyle.top = UI::Length::Pixel(-10.0f);
+	gradStyle.width = UI::Length::Pixel(100.0f);
+	gradStyle.height = UI::Length::Pixel(80.0f);
+	gradStyle.background = UI::Brush::Gradient(Color(0.95f, 0.15f, 0.10f, 1.0f), Color(0.10f, 0.30f, 0.95f, 1.0f));
+	ctx->SetStyle(gradient, gradStyle);
+
+	// fully clipped rect verifies degenerate triangle discard
+	UI::ElementHandle hidden = ctx->CreateElement();
+	ctx->AppendChild(clipper, hidden);
+	UI::Style hiddenStyle;
+	hiddenStyle.position = UI::Position::Absolute;
+	hiddenStyle.left = UI::Length::Pixel(100.0f);
+	hiddenStyle.top = UI::Length::Pixel(100.0f);
+	hiddenStyle.width = UI::Length::Pixel(20.0f);
+	hiddenStyle.height = UI::Length::Pixel(20.0f);
+	hiddenStyle.background = UI::Brush::SolidColor(Color::White());
+	ctx->SetStyle(hidden, hiddenStyle);
+
+	// large rounded border ring has hole area > 4096 px -> hollow ring 4-strip pass
+	UI::ElementHandle ring = ctx->CreateElement();
+	ctx->AppendChild(ctx->GetRoot(), ring);
+	UI::Style ringStyle;
+	ringStyle.position = UI::Position::Absolute;
+	ringStyle.left = UI::Length::Pixel(12.0f);
+	ringStyle.top = UI::Length::Pixel(12.0f);
+	ringStyle.width = UI::Length::Pixel(136.0f);
+	ringStyle.height = UI::Length::Pixel(136.0f);
+	ringStyle.borderWidth = UI::Edges::All(4.0f);
+	ringStyle.borderRadius = UI::Radii::All(8.0f);
+	ringStyle.borderColor = Color(0.20f, 0.90f, 0.40f, 1.0f);
+	ctx->SetStyle(ring, ringStyle);
+
+	// rounded fill stays on base UI shader path
+	UI::ElementHandle badge = ctx->CreateElement();
+	ctx->AppendChild(ctx->GetRoot(), badge);
+	UI::Style badgeStyle;
+	badgeStyle.position = UI::Position::Absolute;
+	badgeStyle.left = UI::Length::Pixel(50.0f);
+	badgeStyle.top = UI::Length::Pixel(95.0f);
+	badgeStyle.width = UI::Length::Pixel(24.0f);
+	badgeStyle.height = UI::Length::Pixel(24.0f);
+	badgeStyle.borderRadius = UI::Radii::All(5.0f);
+	badgeStyle.background = UI::Brush::SolidColor(Color(0.95f, 0.85f, 0.15f, 1.0f));
+	ctx->SetStyle(badge, badgeStyle);
+
+	UISystem::Update();
+	RenderSystem::RenderAll();
+
+	const UISystem::Stats stats = UISystem::GetStats();
+	EXPECT_GE(stats.drawCalls, 3u);
+
+	RHI::Device* device = RenderSystem::GetDevice();
+	ASSERT_NE(device, nullptr);
+	const RHI::TextureHandle surfaceTexture = UISystem::GetSurfaceTexture(surface);
+	ASSERT_TRUE(surfaceTexture.IsValid());
+	Vector<u8> actual{GetMemoryResource(MemTag::Debug)};
+	actual.resize(static_cast<size_t>(SURFACE_SIZE.x) * SURFACE_SIZE.y * 4);
+	device->ReadbackTexture(surfaceTexture, {actual.data(), actual.size()});
+
+	UI::RenderList list;
+	ctx->BuildRenderList(list);
+	Vector<u8> reference{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(RenderListOffscreen(*device, list, SURFACE_SIZE, reference, RHI::Format::RGBA8Unorm));
+
+	i32 maxDiff = 0;
+	for (i32 y = 0; y < SURFACE_SIZE.y; ++y) {
+		for (i32 x = 0; x < SURFACE_SIZE.x; ++x) {
+			const size_t base = (static_cast<size_t>(y) * SURFACE_SIZE.x + x) * 4;
+			for (i32 c = 0; c < 4; ++c) {
+				const i32 refByte = static_cast<i32>(reference[base + c]);
+				const i32 gotByte = static_cast<i32>(actual[base + c]);
+				const i32 diff = std::abs(gotByte - refByte);
+				maxDiff = std::max(maxDiff, diff);
+				ASSERT_LE(diff, 1) << "pixel (" << x << ", " << y << ") ch " << c
+								   << " got=" << gotByte << " ref=" << refByte;
+			}
+		}
+	}
+	EXPECT_LE(maxDiff, 1);
+
+	// verify ring borders landed on all four edges and interior hole stays untouched
+	auto pixelAt = [&](i32 x, i32 y) -> const u8* {
+		return actual.data() + (static_cast<size_t>(y) * SURFACE_SIZE.x + x) * 4;
+	};
+	EXPECT_GT(pixelAt(80, 14)[1], 200);
+	EXPECT_GT(pixelAt(80, 145)[1], 200);
+	EXPECT_GT(pixelAt(14, 80)[1], 200);
+	EXPECT_GT(pixelAt(145, 80)[1], 200);
+	EXPECT_LT(pixelAt(120, 120)[1], 60);
+
+	UISystem::DestroySurface(surface);
 }

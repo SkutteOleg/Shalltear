@@ -43,6 +43,7 @@ namespace {
 		{"Shaders/Wireframe.hlsl", EngineBuiltins::WireframeShader},
 		{"Shaders/Sky.hlsl", EngineBuiltins::SkyShader},
 		{"Shaders/UI.hlsl", EngineBuiltins::UIShader},
+		{"Shaders/UISimple.hlsl", EngineBuiltins::UISimpleShader},
 		{"Shaders/Blit.hlsl", EngineBuiltins::BlitShader},
 		{"Shaders/DebugView.hlsl", EngineBuiltins::DebugViewShader},
 		{"Shaders/DebugOverlay.hlsl", EngineBuiltins::DebugOverlayShader},
