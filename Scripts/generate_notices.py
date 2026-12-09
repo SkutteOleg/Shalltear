@@ -374,6 +374,23 @@ COMPONENTS: tuple[Component, ...] = (
 		not_on=("web",),
 	),
 	Component(
+		name="Mbed TLS",
+		scope="runtime",
+		license="Apache License 2.0, elected from Apache-2.0 OR GPL-2.0-or-later",
+		where="raw TLS 1.3 transport backend on macOS and iOS, linked into the "
+			  "network package on Apple platforms",
+		version=lambda: capture(
+			"External/Submodules/mbedtls/include/mbedtls/build_info.h",
+			r'#define MBEDTLS_VERSION_STRING\s+"([^"]+)"',
+		)[0],
+		text=lambda: slice_between(
+			"External/Submodules/mbedtls/LICENSE",
+			"Mbed TLS files are provided under a dual",
+			"===============================================================================",
+		),
+		not_on=("android", "web"),
+	),
+	Component(
 		name="Inter",
 		scope="runtime",
 		license="SIL Open Font License 1.1",
@@ -621,6 +638,15 @@ COMPONENTS: tuple[Component, ...] = (
 		text=lambda: read("Source/ImportPipeline/Private/ThirdParty/astcenc/astcenc-LICENSE"),
 	),
 	Component(
+		name="SPIRV-Cross",
+		scope="editor",
+		license="Apache License 2.0",
+		where="SPIR-V to Metal Shading Language (MSL) shader translation for "
+			  "macOS and iOS targets. Linked into the editor only",
+		version=lambda: "upstream commit " + submodule_head("External/Submodules/SPIRV-Cross"),
+		text=lambda: read("External/Submodules/SPIRV-Cross/LICENSE"),
+	),
+	Component(
 		name="DirectX Shader Compiler (dxcompiler.dll)",
 		scope="editor",
 		license="University of Illinois/NCSA Open Source License",
@@ -797,8 +823,9 @@ attribution/notice terms.
 FULL_SCOPE_NOTE = """\
 This is the notices file for the editor/the SDK. A game you build and ship
 may carry a SMALLER set, and its own THIRD-PARTY-NOTICES.txt is staged beside the
-executable (Windows and Linux), in the package's assets (Android) or in the
-build folder (web) when the game is built. Ship that file with your game.
+executable (Windows and Linux), inside the app bundle (macOS and iOS), in the
+package's assets (Android) or in the build folder (web) when the game is built.
+Ship that file with your game.
 """
 
 RUNTIME_SCOPE_NOTE = """\
@@ -886,6 +913,7 @@ def main() -> None:
 			("runtime", "runtime-android"),
 			"a game built with Shalltear for Android",
 			ANDROID_SCOPE_NOTE,
+			"android",
 		),
 		WEB_OUTPUT: emit(
 			("runtime", "runtime-web"),

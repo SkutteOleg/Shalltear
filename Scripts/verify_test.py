@@ -154,6 +154,17 @@ class TreeChoiceTest(unittest.TestCase):
 		self.assertEqual(verify.rebuild_all.system_name(self.make_tree(root, "build", "Android")), "Android")
 		self.assertIsNone(verify.rebuild_all.system_name(root))
 
+	def test_darwin_host_excludes_ios_trees_and_uses_macos_presets(self):
+		root = self.scratch()
+		self.make_tree(root, "build-ios-arm64-static-release", "iOS")
+		macos = self.make_tree(root, "build-macos-static-release", "Darwin")
+		with mock.patch.object(verify, "REPO", root), mock.patch.object(verify.platform, "system", lambda: "Darwin"):
+			trees = verify.test_trees()
+		self.assertEqual(trees, [macos])
+		with mock.patch.object(verify.toolchain, "HOST_IS_WINDOWS", False), mock.patch.object(verify.toolchain, "HOST_IS_MACOS", True):
+			self.assertEqual(verify.configure_hint("build", "Debug", "ON"), "cmake --preset macos-debug")
+			self.assertEqual(verify.configure_hint("build-static-release", "Release", "OFF"), "cmake --preset macos-static-release")
+
 
 class CSharpGateTest(unittest.TestCase):
 
