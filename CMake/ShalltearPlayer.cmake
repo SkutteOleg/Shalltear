@@ -29,11 +29,15 @@ function(_shalltear_player_entry_sources OUT_VAR)
 			"  Looked in: ${SHALLTEAR_PLAYER_SOURCE_DIR}")
 	endif()
 
-	set(${OUT_VAR}
+	set(entrySources
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${entrySource}"
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/${platformEntry}"
 		"${SHALLTEAR_PLAYER_SOURCE_DIR}/BootManifest.cpp"
-		PARENT_SCOPE)
+	)
+	if(APPLE)
+		list(APPEND entrySources "${SHALLTEAR_PLAYER_SOURCE_DIR}/Platform/Apple/AppleCoreExtensions.cpp")
+	endif()
+	set(${OUT_VAR} ${entrySources} PARENT_SCOPE)
 endfunction()
 
 # both modes generate (only the values differ)
@@ -78,7 +82,7 @@ function(_shalltear_write_linked_packages TARGET_NAME OUT_SOURCE OUT_LINK_TARGET
 	_shalltear_enabled_package_targets(linkTargets packageAnchors)
 
 	set(hasStaticCSharp FALSE)
-	if((SHALLTEAR_PLAYER_SINGLE_FILE OR EMSCRIPTEN) AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE AND "CSharp" IN_LIST packageAnchors)
+	if((SHALLTEAR_PLAYER_SINGLE_FILE OR EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "iOS") AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE AND "CSharp" IN_LIST packageAnchors)
 		set(hasStaticCSharp TRUE)
 		set(extraIncludes "#include \"Shalltear/CSharp/StaticHost.h\"\n")
 		set(extraDeclarations "extern \"C\" Shalltear::i32 ShalltearScriptsInitialize(const void*, void*);\n\n")
@@ -248,7 +252,7 @@ function(_shalltear_add_player_impl MODULE_NAME)
 		endif()
 	endif()
 	target_link_libraries(${playerTarget} PRIVATE ${MODULE_NAME} ${playerPackageTargets} Shalltear::Core)
-	if((SHALLTEAR_PLAYER_SINGLE_FILE OR EMSCRIPTEN) AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE)
+	if((SHALLTEAR_PLAYER_SINGLE_FILE OR EMSCRIPTEN OR CMAKE_SYSTEM_NAME STREQUAL "iOS") AND SHALLTEAR_CSHARP_STATIC_LINK_CMAKE)
 		if(NOT EXISTS "${SHALLTEAR_CSHARP_STATIC_LINK_CMAKE}")
 			message(FATAL_ERROR "Shalltear: SHALLTEAR_CSHARP_STATIC_LINK_CMAKE not found: '${SHALLTEAR_CSHARP_STATIC_LINK_CMAKE}'")
 		endif()

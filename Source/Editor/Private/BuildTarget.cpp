@@ -5,6 +5,7 @@
 
 #include "Platform/EditorPlatform.h"
 #include "Targets/AndroidTarget.h"
+#include "Targets/iOSTarget.h"
 #include "Targets/LinuxTarget.h"
 #include "Targets/MacOSTarget.h"
 #include "Targets/WebTarget.h"
@@ -35,6 +36,7 @@ namespace Shalltear {
 		const LinuxServerTarget _LinuxServer;
 		const MacOSTarget _MacOS;
 		const MacOSServerTarget _MacOSServer;
+		const iOSTarget _iOS;
 		const AndroidTarget _Android;
 		const WebTarget _Web;
 
@@ -70,6 +72,7 @@ namespace Shalltear {
 		Register(&_LinuxServer, nullptr);
 		Register(&_MacOS, nullptr);
 		Register(&_MacOSServer, nullptr);
+		Register(&_iOS, nullptr);
 		Register(&_Android, nullptr);
 		Register(&_Web, nullptr);
 	}

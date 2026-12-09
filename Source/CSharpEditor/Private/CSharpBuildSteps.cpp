@@ -96,10 +96,6 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return *_state;
 		}
 
-		str GetPlayerRoot(const str& projectRoot, const str& profileName) {
-			return projectRoot + "/Library/CSharp/Player/" + profileName;
-		}
-
 		bool IsAndroid(const BuildContext& context) {
 			return context.target->GetId() == "Android";
 		}
@@ -119,6 +115,10 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (targetId == "MacOS" || targetId == "MacOSServer") {
 				return "osx-arm64";
 			}
+			if (targetId == "iOS") {
+				const ResolvedSetting* sdk = context.profile ? context.profile->Find("targetSDK") : nullptr;
+				return sdk && sdk->value == "Simulator" ? "iossimulator-arm64" : "ios-arm64";
+			}
 			return targetId == "Web" ? std::string_view("browser-wasm") : std::string_view();
 		}
 
@@ -128,6 +128,20 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 		bool IsMacOS(const BuildContext& context) {
 			return RuntimeIdentifierOf(context).starts_with("osx");
+		}
+
+		bool IsAppleMobile(const BuildContext& context) {
+			return context.target && context.target->GetId() == "iOS";
+		}
+
+		str GetPlayerRoot(const BuildContext& context) {
+			// stay one level below Library/CSharp/Player/ so GameScripts.csproj relative imports resolve
+			str root = context.projectRoot + "/Library/CSharp/Player/" + context.profile->name;
+			if (IsAppleMobile(context)) {
+				root += "-";
+				root += RuntimeIdentifierOf(context);
+			}
+			return root;
 		}
 
 		bool IsWeb(std::string_view targetId) {
@@ -184,7 +198,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		}
 
 		bool IsStaticCSharpLink(const BuildContext& context) {
-			return IsSingleFileBuild(context) || (context.target && IsWeb(context.target->GetId()));
+			return IsSingleFileBuild(context) || (context.target && (IsWeb(context.target->GetId()) || IsAppleMobile(context)));
 		}
 
 		bool FindWebNativeAOTPacks(const BuildContext& context, const str& sdkRoot, str& outPackagesRoot) {
@@ -624,7 +638,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				assemblies.push_back(definition.name);
 			}
 			assemblies.push_back(fs::path(project).replace_extension().generic_string());
-			state.root = GetPlayerRoot(context.projectRoot, context.profile->name);
+			state.root = GetPlayerRoot(context);
 			if (!RenderShell(state, assemblies)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't write C# project files under '{}'. Check folder is writable", state.root));
 				return BuildStepStatus::Failed;
@@ -687,7 +701,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 																			   : "-p:ShalltearLinuxSysRoot=" + FindLinuxSysRoot(context));
 					// ILCompiler finds clang/lld/llvm-objcopy on the search path
 					ChildEnvironment::PrependSearchPath(FindCompilerDirectory(context), &state.stage);
-				} else if (IsMacOS(context)) {
+				} else if (IsMacOS(context) || IsAppleMobile(context)) {
 					// native Apple Clang / Xcode toolchain drives linking directly
 				} else if (CSharpSettings::GetProject().windowsLinker == WindowsLinker::VisualStudio) {
 					arguments += " -p:ShalltearWindowsLinker=VisualStudio";
@@ -831,13 +845,13 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			const str& hostRid = DotNetToolchain::GetPin().hostRid;
 			const bool windowsHost = hostRid.starts_with("win");
 			const bool macHost = hostRid.starts_with("osx");
-			if (IsMacOS(context) && !macHost) {
+			if ((IsMacOS(context) || IsAppleMobile(context)) && !macHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts for {} compile on a macOS editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
 				return BuildStepStatus::Failed;
 			}
-			if (!IsMacOS(context) && !IsLinux(context) && !IsAndroid(context) && !IsWeb(context.target->GetId()) && !windowsHost) {
+			if (!IsMacOS(context) && !IsAppleMobile(context) && !IsLinux(context) && !IsAndroid(context) && !IsWeb(context.target->GetId()) && !windowsHost) {
 				context.AddIssue(BuildIssueSeverity::Error, "target",
 								 std::format("C# scripts for {} compile on a Windows editor only. Build this profile there (or turn off C# in Scripting > Languages...)",
 											 context.target->GetDisplayName()));
@@ -974,7 +988,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 		}
 
 		BuildStepStatus StageStep(BuildContext& context) {
-			const fs::path publish = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / PublishFolder;
+			const fs::path publish = fs::path(GetPlayerRoot(context)) / PublishFolder;
 			std::error_code ec;
 			if (IsWeb(context.target->GetId())) {
 				const fs::path managedDir = fs::path(context.stagingDir) / ManagedFolder;
@@ -983,7 +997,33 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				}
 				fs::remove(fs::path(context.stagingDir) / RuntimeNotices, ec);
 				const fs::path kept = fs::path(context.intermediateDir) / SymbolsFolder;
-				const fs::path map = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / RenameFolder / NameMap;
+				const fs::path map = fs::path(GetPlayerRoot(context)) / RenameFolder / NameMap;
+				fs::remove(kept / NameMap, ec);
+				if (fs::is_regular_file(map, ec)) {
+					fs::create_directories(kept, ec);
+					ec.clear();
+					fs::copy_file(map, kept / map.filename(), fs::copy_options::overwrite_existing, ec);
+					if (ec) {
+						context.AddIssue(BuildIssueSeverity::Warning, "", std::format("couldn't keep '{}' ({})", map.generic_string(), ec.message()));
+					}
+				}
+				return BuildStepStatus::Succeeded;
+			}
+			if (IsAppleMobile(context)) {
+				str notices;
+				const str targetArtifact = !context.executableName.empty() ? context.executableName : str("this executable");
+				if (!ReadDotNetNotices(context, publish, targetArtifact, false, notices)) {
+					return BuildStepStatus::Failed;
+				}
+				fs::create_directories(fs::path(context.stagingDir), ec);
+				ec.clear();
+				const fs::path staged = fs::path(context.stagingDir) / RuntimeNotices;
+				if (!FileSystem::WriteTextFile(Path(staged.generic_string()), notices)) {
+					context.AddIssue(BuildIssueSeverity::Error, "", std::format("couldn't write '{}'. Check staging folder is writable", staged.generic_string()));
+					return BuildStepStatus::Failed;
+				}
+				const fs::path kept = fs::path(context.intermediateDir) / SymbolsFolder;
+				const fs::path map = fs::path(GetPlayerRoot(context)) / RenameFolder / NameMap;
 				fs::remove(kept / NameMap, ec);
 				if (fs::is_regular_file(map, ec)) {
 					fs::create_directories(kept, ec);
@@ -1002,7 +1042,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				fs::remove(fs::path(context.stagingDir) / libraryName, ec);
 				fs::remove(fs::path(context.stagingDir) / RuntimeNotices, ec);
 				const fs::path kept = fs::path(context.intermediateDir) / SymbolsFolder;
-				const fs::path map = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / RenameFolder / NameMap;
+				const fs::path map = fs::path(GetPlayerRoot(context)) / RenameFolder / NameMap;
 				fs::remove(kept / NameMap, ec);
 				if (fs::is_regular_file(map, ec)) {
 					fs::create_directories(kept, ec);
@@ -1043,7 +1083,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				return BuildStepStatus::Failed;
 			}
 			const fs::path kept = fs::path(context.intermediateDir) / SymbolsFolder;
-			const fs::path map = fs::path(GetPlayerRoot(context.projectRoot, context.profile->name)) / RenameFolder / NameMap;
+			const fs::path map = fs::path(GetPlayerRoot(context)) / RenameFolder / NameMap;
 			fs::remove(kept / NameMap, ec);
 			for (const fs::path& symbols : {fs::path(library).replace_extension(".pdb"), fs::path(library.generic_string() + ".dbg"), map}) {
 				if (!fs::is_regular_file(symbols, ec)) {

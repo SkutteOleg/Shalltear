@@ -888,6 +888,11 @@ namespace Shalltear {
 					out.source = "the SDK's Android flavor";
 					return;
 				}
+				if (str flavor = BuildProfileInternal::FindPackagedFlavor(sdkRoot + "/iOS", targetTriple); !flavor.empty()) {
+					out.root = std::move(flavor);
+					out.source = "the SDK's iOS flavor";
+					return;
+				}
 				if (str web = BuildProfileInternal::FindPackagedWebFlavor(sdkRoot, targetTriple); !web.empty()) {
 					out.root = std::move(web);
 					out.source = "the SDK's Web flavor";

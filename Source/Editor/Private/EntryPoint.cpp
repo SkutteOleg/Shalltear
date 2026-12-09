@@ -32,6 +32,8 @@
 #include "Android/AndroidKeyFlow.h"
 #include "Android/AndroidRun.h"
 #include "Android/AndroidToolsFlow.h"
+#include "iOS/iOSDevices.h"
+#include "Metal/MetalShaderTranslator.h"
 #include "Web/WebShaderTranslator.h"
 #include "Web/WebRun.h"
 #include "Web/WebToolsFlow.h"
@@ -68,10 +70,12 @@ namespace Shalltear {
 		// before either path's 1st import, never in a player
 		Shalltear::ImportTier::Install();
 		Shalltear::WebShaderTranslator::Install();
+		Shalltear::MetalShaderTranslator::Install();
 
 		BatchBuildOptions batch = ParseBatchBuildOptions(argc, argv);
 		if (batch.requested) {
 			const int batchExitCode = RunBatchBuild(batch);
+			Shalltear::MetalShaderTranslator::Uninstall();
 			Shalltear::WebShaderTranslator::Uninstall();
 			return batchExitCode;
 		}
@@ -132,6 +136,7 @@ namespace Shalltear {
 		Shalltear::WebRun::Shutdown();
 		Shalltear::AndroidKeyFlow::Shutdown();
 		Shalltear::AndroidRun::Shutdown();
+		Shalltear::iOSDevices::Shutdown();
 		Shalltear::ComponentMenu::Shutdown();
 		Shalltear::AuthoringDefaults::Shutdown();
 		Shalltear::EditorFonts::Shutdown();
@@ -148,6 +153,7 @@ namespace Shalltear {
 		Shalltear::BuildStepRegistry::Shutdown();
 		Shalltear::BuildTargetRegistry::Shutdown();
 		Shalltear::BuildIssueActions::Shutdown();
+		Shalltear::MetalShaderTranslator::Uninstall();
 		Shalltear::WebShaderTranslator::Uninstall();
 
 		Shalltear::MemoryManager::LogReport();
