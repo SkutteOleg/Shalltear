@@ -189,7 +189,7 @@ def check_csharp_rules(fail):
 		fail("compiler-rt's builtins ship under LLVM's license, not the import libs'")
 	checks += 1
 
-	def staged(names):
+	def staged(names, platform='windows'):
 		directory = tempfile.mkdtemp()
 		for name in names:
 			target = os.path.join(directory, name)
@@ -199,7 +199,7 @@ def check_csharp_rules(fail):
 		left = None
 		try:
 			with contextlib.redirect_stdout(io.StringIO()):
-				build_sdk.stage_csharp(directory)
+				build_sdk.stage_csharp(directory, platform=platform)
 			left = sorted(os.path.relpath(os.path.join(root, name), directory).replace(os.sep, '/')
 						  for root, _, files in os.walk(directory) for name in files)
 		except SystemExit:
@@ -218,7 +218,11 @@ def check_csharp_rules(fail):
 		fail("staging CSharp/ accepted a build without %s" % built[0])
 	if staged([name for name in built if name != 'native/CRTShim.obj']) is not None:
 		fail("staging CSharp/ accepted a build without the link shim")
-	return checks + 4
+	macos_built = [name for name in built if name not in build_sdk.CSHARP_WINDOWS_ONLY and not name.startswith('native/libs/')]
+	macos_shipped = sorted(name for name in shipped if name not in build_sdk.CSHARP_WINDOWS_ONLY and not name.startswith('native/libs/'))
+	if staged(macos_built, platform='macos') != macos_shipped:
+		fail("staging macOS CSharp/ should succeed without Windows shims/import libs")
+	return checks + 5
 
 
 def check_real_tree(fail):
@@ -459,6 +463,80 @@ def check_web_rules(fail):
 	return checks + 5
 
 
+IOS_SDK_CASES = (
+	('Lib/ShalltearCore.a', build_sdk.SHIP),
+	('Lib/CSharp.a', build_sdk.SHIP),
+	('Lib/mbedtls.a', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/ShalltearConfig.cmake', build_sdk.SHIP),
+	('Lib/cmake/Shalltear/Toolchains/IOS.cmake', build_sdk.SHIP),
+	('Include/Shalltear/Core/Application.h', build_sdk.SHIP),
+	('PlayerSource/Platform/iOS/iOSEntry.mm', build_sdk.SHIP),
+	('Packages/Audio/package.json', build_sdk.SHIP),
+	('LICENSE.txt', build_sdk.SHIP),
+	('THIRD-PARTY-NOTICES-Runtime.txt', build_sdk.SHIP),
+	('EngineAssets/Shaders/Common.hlsl', build_sdk.DROP),
+)
+
+IOS_SDK_UNGOVERNED = (
+	'libdxcompiler.dylib',
+	'Shalltear',
+	'Lib/ShalltearCore.dylib',
+)
+
+
+def staged_ios(names):
+	directory = tempfile.mkdtemp()
+	for name in names:
+		target = os.path.join(directory, name)
+		os.makedirs(os.path.dirname(target), exist_ok=True)
+		with open(target, 'w', encoding='utf-8') as out:
+			out.write(name)
+	left = None
+	try:
+		with contextlib.redirect_stdout(io.StringIO()):
+			build_sdk.stage_ios(directory, 'iOS/iphoneos-arm64')
+		left = sorted(os.path.relpath(os.path.join(root, name), directory).replace(os.sep, '/')
+					  for root, _, files in os.walk(directory) for name in files)
+	except SystemExit:
+		pass
+	finally:
+		shutil.rmtree(directory, True)
+	return left
+
+
+def check_ios_rules(fail):
+	checks = 0
+	for relative, expected in IOS_SDK_CASES:
+		rule = build_sdk.classify(relative, build_sdk.IOS_SDK_RULES)
+		if rule is None or rule.verdict is not expected:
+			fail("iOS %s: expected %s" % (relative, 'SHIP' if expected else 'DROP'))
+		checks += 1
+	for relative in IOS_SDK_UNGOVERNED:
+		if build_sdk.classify(relative, build_sdk.IOS_SDK_RULES) is not None:
+			fail("iOS %s: an unknown file must stop the package" % relative)
+		checks += 1
+	for rule in build_sdk.IOS_SDK_RULES:
+		if rule.verdict is build_sdk.SHIP and rule.license not in (build_sdk.ENGINE_LICENSE, build_sdk.ENGINE_APPLE_RUNTIME_LICENSE):
+			fail("an iOS rule ships under %r. Add the Component to Scripts/generate_notices.py first" % rule.license)
+		if rule.verdict is build_sdk.DROP and rule.license:
+			fail("a DROP rule of iOS has a license %r" % rule.license)
+		if not rule.why.strip():
+			fail("an iOS rule carries no reason: %r" % (rule.patterns[:2],))
+		checks += 1
+
+	built = [relative for relative, _ in IOS_SDK_CASES]
+	shipped = sorted(relative for relative, verdict in IOS_SDK_CASES if verdict is build_sdk.SHIP)
+	if staged_ios(built) != shipped:
+		fail("staging iOS should leave %s" % ', '.join(shipped))
+	if staged_ios(built + ['libdxcompiler.dylib']) is not None:
+		fail("staging iOS accepted a file no rule governs")
+	for required in build_sdk.IOS_REQUIRED:
+		if staged_ios([name for name in built if name != required]) is not None:
+			fail("staging iOS accepted a build without %s" % required)
+		checks += 1
+	return checks + 2
+
+
 def check_real_pack(fail):
 	checks = 0
 	for abi in build_sdk.ANDROID_ABIS:
@@ -499,13 +577,24 @@ def check_archive_pruning(fail):
 	if survivors != [keeping]:
 		fail("Dist/ would hold %r. The publisher accepts only one" % survivors)
 
+	macos_keep = 'Shalltear-dev-3ec63f529c4c-macos-arm64.tar.gz'
+	macos_names = [
+		'Shalltear-dev-d1665b421639-macos-arm64.tar.gz',
+		macos_keep,
+		keeping,
+		'notes.txt',
+	]
+	if build_sdk.superseded_archives(macos_names, macos_keep, build_sdk.MACOS_ARCHIVE_NAME) != ['Shalltear-dev-d1665b421639-macos-arm64.tar.gz']:
+		fail("macOS archive pruning should remove only superseded macos-arm64 .tar.gz archives")
+
 	parts = build_sdk.archive_parts([('Android/x86_64/Lib/ShalltearCore.a', 10), ('Android/arm64-v8a/Lib/ShalltearCore.a', 6),
+									 ('iOS/iphoneos-arm64/Lib/ShalltearCore.a', 8),
 									 ('Toolchain/Android/pack/x86_64/lib/libc++.a', 3), ('Toolchain/LLVM/bin/clang.exe', 7),
 									 ('Shalltear.exe', 2), ('Static/Lib/ShalltearCore.a', 4), ('Static/Include/Shalltear.h', 1)])
-	if parts != [('Android/x86_64', 10), ('Toolchain/LLVM', 7), ('Android/arm64-v8a', 6), ('Static', 5), ('Toolchain/Android', 3),
+	if parts != [('Android/x86_64', 10), ('iOS/iphoneos-arm64', 8), ('Toolchain/LLVM', 7), ('Android/arm64-v8a', 6), ('Static', 5), ('Toolchain/Android', 3),
 				 ('(top level)', 2)]:
 		fail("the archive's parts, largest first, by ABI and toolchain: got %r" % (parts,))
-	return len(cases) + 2
+	return len(cases) + 3
 
 
 def main():
@@ -522,6 +611,7 @@ def main():
 	total += check_archive_pruning(fail)
 	total += check_android_rules(fail)
 	total += check_web_rules(fail)
+	total += check_ios_rules(fail)
 	total += check_real_pack(fail)
 	if os.path.isdir(PREBUILT):
 		total += check_real_tree(fail)

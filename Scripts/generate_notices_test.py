@@ -44,8 +44,19 @@ class WebNoticesTest(unittest.TestCase):
 		text = web_text()
 		for name in ("FreeType", "stb_image", "miniaudio", "Opus (libopus)", "Box3D", "Inter", "GPU-Noise-Lib"):
 			self.assertIn(name, text)
-		for name in ("Vulkan Memory Allocator", "Vulkan-Headers", "mingw-w64", "bionic", "ufbx", "libc++.dll"):
+		for name in ("Vulkan Memory Allocator", "Vulkan-Headers", "Mbed TLS", "SPIRV-Cross", "mingw-w64", "bionic", "ufbx", "libc++.dll"):
 			self.assertNotIn(name, text)
+
+	@unittest.skipUnless(SUBMODULES_CHECKED_OUT, "the notices read licenses from the submodules (not checked out)")
+	def test_apple_dependencies_are_in_committed_notices(self):
+		full = generate_notices.FULL_OUTPUT.read_text(encoding="utf-8")
+		runtime = generate_notices.RUNTIME_OUTPUT.read_text(encoding="utf-8")
+		android = generate_notices.ANDROID_OUTPUT.read_text(encoding="utf-8")
+		self.assertIn("Mbed TLS", full)
+		self.assertIn("SPIRV-Cross", full)
+		self.assertIn("Mbed TLS", runtime)
+		self.assertNotIn("SPIRV-Cross", runtime)
+		self.assertNotIn("Mbed TLS", android)
 
 	def test_notice_of_another_version_fails(self):
 		with mock.patch.object(generate_notices, "web_versions", return_value="0.0.0"):

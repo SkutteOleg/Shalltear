@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 import toolchain
@@ -163,9 +164,14 @@ CSHARP_RULES = (
 		 'test assemblies (only the test suite loads them)'),
 )
 
+CSHARP_WINDOWS_ONLY = frozenset((
+	'native/CRTShim.obj',
+	'native/libs/clang_rt.builtins-x86_64.lib',
+))
 
 ENGINE_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Android.txt)"
 ENGINE_WEB_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Web.txt)"
+ENGINE_APPLE_RUNTIME_LICENSE = "MIT, with third-party code compiled in (listed in THIRD-PARTY-NOTICES-Runtime.txt)"
 
 ANDROID_PACK_RULES = (
 	Rule(('include/c++/v1/*',), SHIP, LLVM_LICENSE,
@@ -206,7 +212,23 @@ WEB_SDK_RULES = (
 	Rule(('EngineAssets/*',), DROP, '', "copy of the editor's EngineAssets (builds read the editor's, the page templates among them)"),
 )
 
+IOS_SDK_RULES = (
+	Rule(('Lib/cmake/Shalltear/*',), SHIP, ENGINE_LICENSE, "package's CMake files (found by iOS player builds, IOS.cmake among them)"),
+	Rule(('Lib/*.a',), SHIP, ENGINE_APPLE_RUNTIME_LICENSE, "engine/package/mbedTLS archives (linked statically into iOS players)"),
+	Rule(('Include/*',), SHIP, ENGINE_LICENSE, "the engine's public headers"),
+	Rule(('PlayerSource/*',), SHIP, ENGINE_LICENSE, 'entry sources (compiled by each iOS player build)'),
+	Rule(('Packages/*/package.json',), SHIP, ENGINE_LICENSE, "each package's manifest"),
+	Rule(('LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'THIRD-PARTY-NOTICES-Runtime.txt', 'THIRD-PARTY-NOTICES-Android.txt', 'THIRD-PARTY-NOTICES-Web.txt'),
+		 SHIP, ENGINE_LICENSE, 'notices (THIRD-PARTY-NOTICES-Runtime.txt copied into iOS app bundles)'),
+	Rule(('EngineAssets/*',), DROP, '', "copy of the editor's EngineAssets (builds read the editor's)"),
+)
+
 ANDROID_ABIS = ('arm64-v8a', 'x86_64')
+IOS_PLATFORMS = (('iphoneos-arm64', 'OS'), ('iphonesimulator-arm64', 'SIMULATOR'))
+IOS_SDK_DIR = os.path.join(SDK_DIR, 'iOS')
+IOS_REQUIRED = ('Lib/ShalltearCore.a', 'Lib/CSharp.a', 'Lib/cmake/Shalltear/ShalltearConfig.cmake',
+				'Lib/cmake/Shalltear/Toolchains/IOS.cmake', 'PlayerSource/Platform/iOS/iOSEntry.mm',
+				'THIRD-PARTY-NOTICES-Runtime.txt')
 ANDROID_TOOLS_DIR = os.path.join(PREBUILT_DIR, 'android')
 ANDROID_SDK_DIR = os.path.join(SDK_DIR, 'Android')
 ANDROID_PACK_DIR = os.path.join(TOOLCHAIN_DIR, 'Android', 'pack')
@@ -245,7 +267,7 @@ def build_command():
 def install_prefix(is_shared):
 	return SDK_DIR if is_shared else os.path.join(SDK_DIR, 'Static')
 
-def build_engine(is_shared):
+def build_engine(is_shared, platform='windows'):
 	mode_str = "SHARED" if is_shared else "STATIC"
 	build_path = os.path.join(BUILD_DIR, mode_str)
 	os.makedirs(build_path, exist_ok=True)
@@ -261,6 +283,13 @@ def build_engine(is_shared):
 		"-DSHALLTEAR_CSHARP=ON",
 		"-DCMAKE_BUILD_TYPE=Release"
 	]
+	if platform == 'macos':
+		cmake_cmd.append(f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'MacOS-arm64.cmake')}")
+	else:
+		cmake_cmd += [
+			f"-DCMAKE_CXX_COMPILER={toolchain.CXX_COMPILER}",
+			f"-DCMAKE_C_COMPILER={toolchain.C_COMPILER}",
+		]
 	run_cmd(cmake_cmd, cwd=build_path)
 
 	run_cmd(build_command(), cwd=build_path)
@@ -319,6 +348,23 @@ def build_web():
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", WEB_SDK_DIR], cwd=build_path)
 
 
+def build_ios(folder, ios_platform, clean_intermediates=False):
+	build_path = os.path.join(BUILD_DIR, f"IOS-{folder}")
+	os.makedirs(build_path, exist_ok=True)
+	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
+			 f"-DCMAKE_TOOLCHAIN_FILE={os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'IOS.cmake')}",
+			 f"-DSHALLTEAR_IOS_PLATFORM={ios_platform}",
+			 "-DSHALLTEAR_BUILD_SHARED=OFF",
+			 "-DSHALLTEAR_BUILD_TESTS=OFF",
+			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
+			 "-DSHALLTEAR_CSHARP=ON",
+			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
+	run_cmd(build_command(), cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(IOS_SDK_DIR, folder)], cwd=build_path)
+	if clean_intermediates:
+		shutil.rmtree(build_path, ignore_errors=True)
+
+
 def classify_staged(directory, rules, label):
 	unclassified = []
 	shipped = 0
@@ -366,6 +412,15 @@ def stage_web(directory):
 		print(f"Error: Web lacks {', '.join(missing)}")
 		sys.exit(1)
 	print(f"  Web               {shipped:>5} file(s)")
+
+
+def stage_ios(directory, label="iOS"):
+	shipped = classify_staged(directory, IOS_SDK_RULES, label)
+	missing = [relative for relative in IOS_REQUIRED if not os.path.isfile(os.path.join(directory, relative.replace('/', os.sep)))]
+	if missing:
+		print(f"Error: {label} lacks {', '.join(missing)}")
+		sys.exit(1)
+	print(f"  {label:<18} {shipped:>5} file(s)")
 
 
 def fetched_paths(directory, folders=FETCHED_FOLDERS):
@@ -422,14 +477,15 @@ def packaged_commit():
 
 
 ARCHIVE_NAME = re.compile(r'^Shalltear-dev-[0-9a-f]{12}-windows-x64\.zip$')
+MACOS_ARCHIVE_NAME = re.compile(r'^Shalltear-dev-[0-9a-f]{12}-macos-arm64\.tar\.gz$')
 
 
-def superseded_archives(names, keeping):
+def superseded_archives(names, keeping, pattern=ARCHIVE_NAME):
 	return sorted(name for name in names
-				  if name != keeping and ARCHIVE_NAME.match(name))
+				  if name != keeping and pattern.match(name))
 
 
-def archive_sdk():
+def archive_sdk(platform='windows'):
 	dirt = working_tree_dirt()
 	if dirt:
 		print("NO ARCHIVE WRITTEN: the working tree isn't clean (zip can't provide a commit).")
@@ -445,24 +501,44 @@ def archive_sdk():
 		print("NO ARCHIVE WRITTEN: the packaged ShalltearConfig.cmake has no commit.")
 		return
 
-	stem = f"Shalltear-dev-{commit}-windows-x64"
 	os.makedirs(DIST_DIR, exist_ok=True)
-	archive_path = os.path.join(DIST_DIR, stem + ".zip")
+	if platform == 'macos':
+		stem = f"Shalltear-dev-{commit}-macos-arm64"
+		archive_name = stem + ".tar.gz"
+		pattern = MACOS_ARCHIVE_NAME
+	else:
+		stem = f"Shalltear-dev-{commit}-windows-x64"
+		archive_name = stem + ".zip"
+		pattern = ARCHIVE_NAME
+	archive_path = os.path.join(DIST_DIR, archive_name)
 	if os.path.exists(archive_path):
 		os.remove(archive_path)
-	for name in superseded_archives(os.listdir(DIST_DIR), stem + ".zip"):
+	for name in superseded_archives(os.listdir(DIST_DIR), archive_name, pattern):
 		os.remove(os.path.join(DIST_DIR, name))
 		print(f"Removed superseded {name}. Rebuild it from its commit if you need it back")
 
 	print(f"Archiving {SDK_DIR} -> {archive_path}")
 	raw = 0
-	with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-		for directory, _, files in os.walk(SDK_DIR):
-			for file_name in sorted(files):
-				absolute = os.path.join(directory, file_name)
-				relative = os.path.relpath(absolute, SDK_DIR).replace(os.sep, '/')
-				raw += os.path.getsize(absolute)
-				archive.write(absolute, f"{stem}/{relative}")
+	for directory, _, files in os.walk(SDK_DIR):
+		for file_name in files:
+			full = os.path.join(directory, file_name)
+			if not os.path.islink(full):
+				raw += os.path.getsize(full)
+	if platform == 'macos':
+		with tempfile.TemporaryDirectory(dir=ROOT_DIR, prefix='.stage-tar-') as stage_parent:
+			staged_named = os.path.join(stage_parent, stem)
+			os.rename(SDK_DIR, staged_named)
+			try:
+				run_cmd(["tar", "-C", stage_parent, "-czf", archive_path, stem], cwd=ROOT_DIR)
+			finally:
+				os.rename(staged_named, SDK_DIR)
+	else:
+		with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+			for directory, _, files in os.walk(SDK_DIR):
+				for file_name in sorted(files):
+					absolute = os.path.join(directory, file_name)
+					relative = os.path.relpath(absolute, SDK_DIR).replace(os.sep, '/')
+					archive.write(absolute, f"{stem}/{relative}")
 
 	digest = hashlib.sha256()
 	with open(archive_path, 'rb') as f:
@@ -475,17 +551,18 @@ def archive_sdk():
 	print(f"  bytes     {size:,}")
 	print(f"  sha256    {digest.hexdigest()}")
 	print(f"  contents  {raw:,} B unpacked, under a single {stem}/ directory")
-	with zipfile.ZipFile(archive_path) as written:
-		parts = archive_parts((info.filename.split('/', 1)[1], info.compress_size) for info in written.infolist())
-	for part, compressed in parts:
-		print(f"  part      {part:<24} {compressed:>13,} B")
+	if platform == 'windows':
+		with zipfile.ZipFile(archive_path) as written:
+			parts = archive_parts((info.filename.split('/', 1)[1], info.compress_size) for info in written.infolist())
+		for part, compressed in parts:
+			print(f"  part      {part:<24} {compressed:>13,} B")
 
 
 def archive_parts(entries):
 	totals = collections.Counter()
 	for relative, compressed in entries:
 		pieces = relative.split('/')
-		depth = 2 if pieces[0] in ('Android', 'Toolchain') and len(pieces) > 2 else 1
+		depth = 2 if pieces[0] in ('Android', 'iOS', 'Toolchain') and len(pieces) > 2 else 1
 		totals['/'.join(pieces[:depth]) if len(pieces) > depth else '(top level)'] += compressed
 	return sorted(totals.items(), key=lambda item: -item[1])
 
@@ -514,18 +591,27 @@ def copy_tree(source, destination, wanted=None):
 	return copied
 
 
-def verify_toolchain():
+def verify_toolchain(platform='windows'):
 	llvm_root = os.path.join(TOOLCHAIN_DIR, 'LLVM')
-	allowed = LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe'}
+	cmake_share_root = os.path.join(TOOLCHAIN_DIR, 'CMake', 'share') + os.sep
+	allowed = {'cmake', 'ctest', 'cpack', 'ccmake', 'ninja'} if platform == 'macos' else (LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe'})
 	offenders = []
 	executables = 0
 	staged = 0
-	for directory, _, files in os.walk(TOOLCHAIN_DIR):
+	for directory, dirnames, files in os.walk(TOOLCHAIN_DIR):
+		if platform == 'macos':
+			for name in dirnames:
+				full_dir = os.path.join(directory, name)
+				if os.path.islink(full_dir) and not os.path.exists(full_dir):
+					offenders.append(f"  broken directory symlink: {full_dir} -> {os.readlink(full_dir)}")
 		for file_name in files:
 			absolute = os.path.join(directory, file_name)
 			staged += 1
 			if file_name in GPL_TOOL_NAMES:
 				offenders.append(f"  GPL tool: {absolute}")
+				continue
+			if platform == 'macos' and os.path.islink(absolute) and not os.path.exists(absolute):
+				offenders.append(f"  broken symlink: {absolute} -> {os.readlink(absolute)}")
 				continue
 			if absolute.startswith(llvm_root + os.sep):
 				relative = os.path.relpath(absolute, llvm_root).replace(os.sep, '/')
@@ -534,18 +620,40 @@ def verify_toolchain():
 					offenders.append(f"  staged but no rule classifies it: {relative}")
 				elif rule.verdict is DROP:
 					offenders.append(f"  staged although a rule drops it ({rule.why}): {relative}")
-			if not file_name.lower().endswith(('.exe', '.dll')):
-				continue
-			executables += 1
-			if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
-				offenders.append(f"  not on the allowlist: {absolute}")
-	required = [
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'lld-link.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake.exe'),
-		os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja.exe'),
-	]
+			if platform == 'macos':
+				is_exec = (not os.path.islink(absolute)) and os.access(absolute, os.X_OK)
+				if not is_exec or absolute.startswith(cmake_share_root):
+					continue
+				executables += 1
+				if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
+					offenders.append(f"  executable not on the allowlist: {absolute}")
+			else:
+				if not file_name.lower().endswith(('.exe', '.dll')):
+					continue
+				executables += 1
+				if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
+					offenders.append(f"  not on the allowlist: {absolute}")
+	if platform == 'macos':
+		required_execs = [
+			os.path.join(SDK_DIR, 'Shalltear'),
+			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake'),
+			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja'),
+		]
+		for exe in required_execs:
+			if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
+				offenders.append(f"  missing or not +x: {exe}")
+		required = [
+			os.path.join(SDK_DIR, 'libdxcompiler.dylib'),
+			os.path.join(SDK_DIR, 'ShalltearCore.dylib'),
+		]
+	else:
+		required = [
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'lld-link.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake.exe'),
+			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja.exe'),
+		]
 	offenders += [f"  missing: {path}" for path in required if not os.path.exists(path)]
 	if offenders:
 		print("Error: the staged toolchain isn't distributable:")
@@ -554,14 +662,18 @@ def verify_toolchain():
 	return executables, staged
 
 
-def stage_toolchain():
+def stage_toolchain(platform='windows'):
 	unclassified = []
 	sources = {
-		'LLVM': (os.path.join(PREBUILT_DIR, 'llvm-mingw'),
-				 lambda relative: llvm_wanted(relative, unclassified)),
 		'CMake': (os.path.join(PREBUILT_DIR, 'cmake'), None),
 		'Ninja': (os.path.join(PREBUILT_DIR, 'ninja'), None),
 	}
+	if platform != 'macos':
+		sources = {
+			'LLVM': (os.path.join(PREBUILT_DIR, 'llvm-mingw'),
+					 lambda relative: llvm_wanted(relative, unclassified)),
+			**sources,
+		}
 	missing = [name for name, (path, _) in sources.items() if not os.path.isdir(path)]
 	if missing:
 		print(f"Error: the SDK bundles a toolchain and these prebuilts are absent: {', '.join(missing)}")
@@ -583,12 +695,12 @@ def stage_toolchain():
 			print(f"    ... and {len(unclassified) - 40} more")
 		sys.exit(1)
 
-	executables, staged = verify_toolchain()
+	executables, staged = verify_toolchain(platform=platform)
 	print(f"  verified {staged} staged file(s) (each has a rule shipping it)")
 	print(f"           {executables} of them executables (all on the allowlist)")
 
 
-def stage_csharp(directory):
+def stage_csharp(directory, platform='windows'):
 	unclassified = []
 	shipped = 0
 	for root, _, files in os.walk(directory):
@@ -609,18 +721,19 @@ def stage_csharp(directory):
 			print(f"    {relative}")
 		sys.exit(1)
 	missing = [pattern for rule in CSHARP_RULES if rule.verdict is SHIP for pattern in rule.patterns
-			   if '*' not in pattern and not os.path.exists(os.path.join(directory, pattern))]
+			   if '*' not in pattern
+			   and (platform == 'windows' or pattern not in CSHARP_WINDOWS_ONLY)
+			   and not os.path.exists(os.path.join(directory, pattern))]
 	if missing:
 		print(f"Error: CSharp/ lacks {', '.join(missing)}")
 		sys.exit(1)
 	print(f"  CSharp {shipped:>5} file(s)")
 
 
-def finish_sdk():
-
-	dxc_dll = os.path.join(ROOT_DIR, 'External', 'Prebuilt', 'dxc', 'bin', 'x64', 'dxcompiler.dll')
-	if not os.path.exists(dxc_dll):
-		print("Warning: dxcompiler.dll prebuilt missing (run Scripts/fetch_prebuilt.py)")
+def finish_sdk(platform='windows'):
+	dxc_path = os.path.join(PREBUILT_DIR, 'dxc', 'lib', 'libdxcompiler.dylib') if platform == 'macos' else os.path.join(PREBUILT_DIR, 'dxc', 'bin', 'x64', 'dxcompiler.dll')
+	if not os.path.exists(dxc_path):
+		print(f"Warning: {os.path.basename(dxc_path)} prebuilt missing (run Scripts/fetch_prebuilt.py)")
 
 	print(f"SDK successfully packaged to: {SDK_DIR}")
 	print("  consume it with:  find_package(Shalltear 0.0.0 REQUIRED)")
@@ -628,26 +741,34 @@ def finish_sdk():
 	print(f"  toolchain:        {TOOLCHAIN_DIR} (found before PATH)")
 
 if __name__ == "__main__":
+	default_platform = 'macos' if sys.platform == 'darwin' else 'windows'
 	parser = argparse.ArgumentParser(description="Builds the engine's SDK (ShalltearSDK/) and its archive (Dist/)")
+	parser.add_argument("--platform", choices=('windows', 'macos'), default=default_platform,
+						help="host platform SDK to package (default: current host OS)")
 	parser.add_argument("--jobs", type=int, help="parallel jobs of each build (the build tool's default if omitted)")
 	parser.add_argument("--no-android", action="store_true", help="leave the Android part out")
 	parser.add_argument("--no-web", action="store_true", help="leave the Web part out")
+	parser.add_argument("--no-ios", action="store_true", help="leave the iOS Device and Simulator parts out (macOS host)")
 	args = parser.parse_args()
 	JOBS = args.jobs
+	platform = args.platform
 	toolchain.prepare("the SDK package")
-	if not args.no_android and android_missing():
+	build_android_sdk = (platform != 'macos') and not args.no_android
+	build_web_sdk = (platform != 'macos') and not args.no_web
+	build_ios_sdk = (platform == 'macos') and not args.no_ios
+
+	if build_android_sdk and android_missing():
 		print("Error: the Android part needs the Android tools and pack. Missing:")
 		for path in android_missing():
 			print(f"    {path}")
 		print("  fix: python Scripts/fetch_prebuilt.py --android --accept-android-sdk-license (or pass --no-android)")
 		sys.exit(1)
-	web = not args.no_web
-	if web and web_missing():
+	if build_web_sdk and web_missing():
 		print("NOTE: no Web part, the Web tools are missing:")
 		for path in web_missing():
 			print(f"    {path}")
 		print("  fix: python Scripts/fetch_prebuilt.py --toolchain --web (or pass --no-web)\n")
-		web = False
+		build_web_sdk = False
 
 	if working_tree_dirt():
 		print("NOTE: the working tree is dirty -> no archive at the end.\n")
@@ -656,31 +777,38 @@ if __name__ == "__main__":
 		shutil.rmtree(SDK_DIR)
 
 	print("======== Building Shalltear Engine (SHARED) ========")
-	build_engine(is_shared=True)
+	build_engine(is_shared=True, platform=platform)
 
 	print("\n======== Building Shalltear Engine (STATIC) ========")
-	build_engine(is_shared=False)
+	build_engine(is_shared=False, platform=platform)
 
-	if not args.no_android:
+	if build_android_sdk:
 		for abi in ANDROID_ABIS:
 			print(f"\n======== Building Shalltear Engine (Android {abi}, STATIC) ========")
 			build_android(abi)
 
-	if web:
+	if build_web_sdk:
 		print("\n======== Building Shalltear Engine (Web, STATIC) ========")
 		build_web()
+	if build_ios_sdk:
+		for folder, ios_platform in IOS_PLATFORMS:
+			print(f"\n======== Building Shalltear Engine (iOS {folder}, STATIC) ========")
+			build_ios(folder, ios_platform)
 
 	print("\n======== Staging the toolchain ========")
-	stage_toolchain()
-	stage_csharp(os.path.join(SDK_DIR, 'CSharp'))
-	if not args.no_android:
+	stage_toolchain(platform=platform)
+	stage_csharp(os.path.join(SDK_DIR, 'CSharp'), platform=platform)
+	if build_android_sdk:
 		stage_android()
-	if web:
+	if build_web_sdk:
 		stage_web(WEB_SDK_DIR)
+	if build_ios_sdk:
+		for folder, _ in IOS_PLATFORMS:
+			stage_ios(os.path.join(IOS_SDK_DIR, folder), f"iOS/{folder}")
 	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")
-	finish_sdk()
+	finish_sdk(platform=platform)
 
 	print("\n---- Archiving ----")
-	archive_sdk()
+	archive_sdk(platform=platform)

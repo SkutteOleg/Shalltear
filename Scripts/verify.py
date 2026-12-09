@@ -25,6 +25,7 @@ CONFIGURE_HINT = ("cmake -B {name} -G Ninja -DCMAKE_CXX_COMPILER=x86_64-w64-ming
 				  "-DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang -DCMAKE_BUILD_TYPE={config} "
 				  "-DSHALLTEAR_BUILD_SHARED={shared}")
 LINUX_PRESETS = {("Release", "OFF"): "linux-static-release", ("Debug", "ON"): "linux-debug"}
+MACOS_PRESETS = {("Release", "OFF"): "macos-static-release", ("Debug", "ON"): "macos-debug"}
 
 TEST_BINARY = "ShalltearTests" + toolchain.EXE
 
@@ -32,7 +33,8 @@ TEST_BINARY = "ShalltearTests" + toolchain.EXE
 def configure_hint(name, config, shared):
 	if toolchain.HOST_IS_WINDOWS:
 		return CONFIGURE_HINT.format(name=name, config=config, shared=shared)
-	return f"cmake --preset {LINUX_PRESETS[(config, shared)]}"
+	presets = MACOS_PRESETS if toolchain.HOST_IS_MACOS else LINUX_PRESETS
+	return f"cmake --preset {presets[(config, shared)]}"
 
 
 def test_trees():
