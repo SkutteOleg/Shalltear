@@ -1,0 +1,283 @@
+name: Release (macOS)
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing GitHub Release tag to attach the macOS SDK to (defaults to latest-dev)'
+        required: false
+        type: string
+      bundle_dotnet:
+        description: 'Bundle offline .NET SDK and NuGet packages into the macOS SDK archive'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: release-macos-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.tag || 'latest-dev' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_run' }}
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve Release Target
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      should_run: ${{ steps.meta.outputs.should_run }}
+      tag: ${{ steps.meta.outputs.tag }}
+      sha: ${{ steps.meta.outputs.sha }}
+      rolling: ${{ steps.meta.outputs.rolling }}
+      bundle_dotnet: ${{ steps.meta.outputs.bundle_dotnet }}
+
+    steps:
+      - name: Load release metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BUNDLE_DOTNET: ${{ inputs.bundle_dotnet }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            meta_dir="$(mktemp -d)"
+            if ! gh run download "$TRIGGER_RUN_ID" --repo "$REPO" --name release-meta --dir "$meta_dir"; then
+              echo "No release-meta artifact on Release run $TRIGGER_RUN_ID (release did not publish); skipping macOS build."
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            python3 - "$meta_dir/release-meta.json" "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, sys
+          meta = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          out = pathlib.Path(sys.argv[2])
+          with out.open("a", encoding="utf-8") as f:
+              f.write("should_run=true\n")
+              f.write(f"tag={meta['tag']}\n")
+              f.write(f"sha={meta['sha']}\n")
+              f.write(f"rolling={'true' if meta.get('rolling') else 'false'}\n")
+              f.write(f"bundle_dotnet={'true' if meta.get('bundle_dotnet') else 'false'}\n")
+          PY
+          else
+            tag="${INPUT_TAG:-latest-dev}"
+            rolling="false"
+            if [ "$tag" = "latest-dev" ]; then
+              rolling="true"
+            fi
+            bundle_dotnet="false"
+            if [ "$INPUT_BUNDLE_DOTNET" = "true" ]; then
+              bundle_dotnet="true"
+            fi
+            {
+              echo "should_run=true"
+              echo "tag=$tag"
+              echo "sha=$SHA"
+              echo "rolling=$rolling"
+              echo "bundle_dotnet=$bundle_dotnet"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+  package-macos:
+    name: Build & Attach macOS arm64 SDK
+    needs: [resolve]
+    if: needs.resolve.outputs.should_run == 'true'
+    runs-on: ${{ vars.SHALLTEAR_MACOS_RUNNER || 'macos-15' }}
+    timeout-minutes: 150
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          submodules: recursive
+
+      - name: Restore downloads
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Restore NuGet packages
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/nuget
+          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Fetch prebuilt binaries
+        run: |
+          fetch_args=(
+            --toolchain
+            --dotnet
+            --libclang
+            --archives "$HOME/prebuilt-archives"
+          )
+          if [ "${{ needs.resolve.outputs.bundle_dotnet }}" = "true" ]; then
+            fetch_args+=(--dotnet-packs)
+          fi
+          python3 Scripts/fetch_prebuilt.py "${fetch_args[@]}"
+
+      - name: Keep downloads
+        if: steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/prebuilt-archives
+          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Free archive scratch space
+        run: rm -rf "$HOME/prebuilt-archives"
+
+      - name: Put the toolchain on PATH
+        run: |
+          {
+            echo "$PWD/External/Prebuilt/cmake/bin"
+            echo "$PWD/External/Prebuilt/ninja"
+          } >> "$GITHUB_PATH"
+
+      - name: Verify notices, bindings, and staging rules
+        run: |
+          python3 Scripts/generate_csharp_bindings.py --check
+          (cd Scripts && python3 generate_notices_test.py)
+          (cd Scripts && python3 staging_test.py)
+
+      - name: Build and archive macOS SDK
+        run: |
+          sdk_args=(--platform macos --clean-intermediates)
+          if [ "${{ needs.resolve.outputs.bundle_dotnet }}" = "true" ]; then
+            sdk_args+=(--bundle-dotnet)
+          fi
+          python3 Scripts/build_sdk.py "${sdk_args[@]}"
+
+      - name: Verify staged macOS SDK layout
+        run: |
+          for path in \
+            ShalltearSDK/Shalltear \
+            ShalltearSDK/ShalltearCore.dylib \
+            ShalltearSDK/libdxcompiler.dylib \
+            ShalltearSDK/Static/Lib/ShalltearCore.a \
+            ShalltearSDK/iOS/iphoneos-arm64/Lib/ShalltearCore.a \
+            ShalltearSDK/iOS/iphoneos-arm64/Lib/CSharp.a \
+            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/ShalltearCore.a \
+            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/CSharp.a \
+            ShalltearSDK/Toolchain/libclang/lib/libclang.dylib \
+            ShalltearSDK/Toolchain/CMake/bin/cmake \
+            ShalltearSDK/Toolchain/Ninja/ninja; do
+            if [ ! -e "$path" ]; then
+              echo "Missing expected staged SDK file: $path" >&2
+              exit 1
+            fi
+          done
+          test -x ShalltearSDK/Shalltear
+
+      - name: Upload macOS SDK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdk-macos-arm64
+          path: |
+            Dist/Shalltear-dev-*-macos-arm64.tar.gz
+            Dist/Shalltear-dev-*-macos-arm64.tar.gz.sha256
+          if-no-files-found: error
+
+      - name: Attach macOS SDK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          ROLLING: ${{ needs.resolve.outputs.rolling }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          macos_tars=(Dist/Shalltear-dev-*-macos-arm64.tar.gz)
+          if [ ${#macos_tars[@]} -ne 1 ]; then
+            echo "Expected 1 macOS SDK archive, found ${#macos_tars[@]}" >&2
+            exit 1
+          fi
+          macos_tar="${macos_tars[0]}"
+          macos_sha="${macos_tar}.sha256"
+          if [ ! -f "$macos_sha" ]; then
+            echo "Missing expected checksum file: $macos_sha" >&2
+            exit 1
+          fi
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release '$TAG' does not exist; run the Release workflow first." >&2
+            exit 1
+          fi
+
+          if [ "$ROLLING" = "true" ]; then
+            keep_macos="$(basename "$macos_tar")"
+            keep_macos_sha="$(basename "$macos_sha")"
+            while IFS= read -r existing; do
+              case "$existing" in
+                "$keep_macos"|"$keep_macos_sha")
+                  continue
+                  ;;
+                Shalltear-dev-*-macos-arm64.tar.gz|Shalltear-dev-*-macos-arm64.tar.gz.sha256)
+                  gh release delete-asset "$TAG" "$existing" -y
+                  ;;
+              esac
+            done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
+          fi
+
+          gh release upload "$TAG" "$macos_tar" "$macos_sha" --clobber
+
+          body_file="$(mktemp)"
+          updated_file="$(mktemp)"
+          gh release view "$TAG" --json body --jq '.body' > "$body_file"
+          python3 - "$body_file" "$macos_sha" "$updated_file" <<'PY'
+          import pathlib, re, sys
+
+          body = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").replace("\r\n", "\n")
+          sha_line = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").strip()
+
+          body = body.replace(
+              "Prebuilt **Windows x64** (`.zip`) and **Linux x64** (`.tar.gz`)",
+              "Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64** (`.tar.gz`)",
+          )
+
+          macos_bullet = "- **macOS arm64 SDK:** macOS Editor (Metal 3 + CoreCLR C#) + macOS Player/Server and iOS Device/Simulator (`arm64`, static NativeAOT C#) targets (slim on-demand .NET SDK)."
+          if "**macOS arm64 SDK:**" not in body:
+              body = re.sub(
+                  r"(^- \*\*Linux x64 SDK:\*\*.*$)",
+                  r"\1\n" + macos_bullet,
+                  body,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+
+          def update_sha_block(match):
+              block = match.group(1)
+              lines = [l for l in block.splitlines() if "macos-arm64.tar.gz" not in l]
+              lines.append(sha_line)
+              return "### SHA-256\n```\n" + "\n".join(lines) + "\n```"
+
+          body = re.sub(
+              r"### SHA-256\n```\n(.*?)\n```",
+              update_sha_block,
+              body,
+              count=1,
+              flags=re.DOTALL,
+          )
+
+          pathlib.Path(sys.argv[3]).write_text(body, encoding="utf-8")
+          PY
+
+          gh release edit "$TAG" --notes-file "$updated_file"
+          rm -f "$body_file" "$updated_file"
+
+      - name: Disk space
+        if: always()
+        run: df -h / "$GITHUB_WORKSPACE"

@@ -29,11 +29,6 @@ on:
         required: false
         default: true
         type: boolean
-      include_macos:
-        description: 'Build and attach macOS arm64 SDK (requires a macOS runner)'
-        required: false
-        default: false
-        type: boolean
 
 concurrency:
   group: release-${{ github.event_name == 'workflow_run' && 'latest-dev' || github.ref }}
@@ -292,122 +287,9 @@ jobs:
         if: always()
         run: df -h / "$GITHUB_WORKSPACE"
 
-  package-macos:
-    name: Build macOS arm64 SDK
-    if: >-
-      (vars.SHALLTEAR_CI_MACOS == 'true' || inputs.include_macos == true) &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_branch == 'main'))
-    runs-on: ${{ vars.SHALLTEAR_MACOS_RUNNER || 'macos-15' }}
-    timeout-minutes: 150
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-          submodules: recursive
-
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
-
-      - name: Restore NuGet packages
-        uses: actions/cache/restore@v6
-        with:
-          path: External/Prebuilt/nuget
-          key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
-
-      - name: Fetch prebuilt binaries
-        run: |
-          fetch_args=(
-            --toolchain
-            --dotnet
-            --libclang
-            --archives "$HOME/prebuilt-archives"
-          )
-          if [ "${{ inputs.bundle_dotnet }}" = "true" ]; then
-            fetch_args+=(--dotnet-packs)
-          fi
-          python3 Scripts/fetch_prebuilt.py "${fetch_args[@]}"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
-
-      - name: Free archive scratch space
-        run: rm -rf "$HOME/prebuilt-archives"
-
-      - name: Put the toolchain on PATH
-        run: |
-          {
-            echo "$PWD/External/Prebuilt/cmake/bin"
-            echo "$PWD/External/Prebuilt/ninja"
-          } >> "$GITHUB_PATH"
-
-      - name: Verify notices, bindings, and staging rules
-        run: |
-          python3 Scripts/generate_csharp_bindings.py --check
-          (cd Scripts && python3 generate_notices_test.py)
-          (cd Scripts && python3 staging_test.py)
-
-      - name: Build and archive macOS SDK
-        run: |
-          sdk_args=(--platform macos --clean-intermediates)
-          if [ "${{ inputs.bundle_dotnet }}" = "true" ]; then
-            sdk_args+=(--bundle-dotnet)
-          fi
-          python3 Scripts/build_sdk.py "${sdk_args[@]}"
-
-      - name: Verify staged macOS SDK layout
-        run: |
-          for path in \
-            ShalltearSDK/Shalltear \
-            ShalltearSDK/ShalltearCore.dylib \
-            ShalltearSDK/libdxcompiler.dylib \
-            ShalltearSDK/Static/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphoneos-arm64/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphoneos-arm64/Lib/CSharp.a \
-            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/CSharp.a \
-            ShalltearSDK/Toolchain/libclang/lib/libclang.dylib \
-            ShalltearSDK/Toolchain/CMake/bin/cmake \
-            ShalltearSDK/Toolchain/Ninja/ninja; do
-            if [ ! -e "$path" ]; then
-              echo "Missing expected staged SDK file: $path" >&2
-              exit 1
-            fi
-          done
-          test -x ShalltearSDK/Shalltear
-
-      - name: Upload macOS SDK artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sdk-macos-arm64
-          path: |
-            Dist/Shalltear-dev-*-macos-arm64.tar.gz
-            Dist/Shalltear-dev-*-macos-arm64.tar.gz.sha256
-          if-no-files-found: error
-
-      - name: Disk space
-        if: always()
-        run: df -h / "$GITHUB_WORKSPACE"
-
   publish-release:
     name: Publish GitHub Release
-    needs: [package-windows, package-linux, package-macos]
-    if: >-
-      !cancelled() &&
-      needs.package-windows.result == 'success' &&
-      needs.package-linux.result == 'success' &&
-      (needs.package-macos.result == 'success' || needs.package-macos.result == 'skipped')
+    needs: [package-windows, package-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -430,17 +312,16 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_BUNDLE_DOTNET: ${{ inputs.bundle_dotnet }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-          HAS_MACOS: ${{ needs.package-macos.result == 'success' }}
         run: |
           set -euo pipefail
           shopt -s nullglob
 
           win_zips=(Dist/Shalltear-dev-*-windows-x64.zip)
           linux_tars=(Dist/Shalltear-dev-*-linux-x64.tar.gz)
-          macos_tars=(Dist/Shalltear-dev-*-macos-arm64.tar.gz)
           debian_srcs=(Dist/debian-sources/*)
 
           if [ ${#win_zips[@]} -ne 1 ]; then
@@ -449,10 +330,6 @@ jobs:
           fi
           if [ ${#linux_tars[@]} -ne 1 ]; then
             echo "Expected 1 Linux SDK archive, found ${#linux_tars[@]}" >&2
-            exit 1
-          fi
-          if [ "$HAS_MACOS" = "true" ] && [ ${#macos_tars[@]} -ne 1 ]; then
-            echo "Expected 1 macOS SDK archive, found ${#macos_tars[@]}" >&2
             exit 1
           fi
           if [ ${#debian_srcs[@]} -ne 6 ]; then
@@ -464,17 +341,8 @@ jobs:
           win_sha="${win_zip}.sha256"
           linux_tar="${linux_tars[0]}"
           linux_sha="${linux_tar}.sha256"
-          macos_tar=""
-          macos_sha=""
-          assets=("$win_zip" "$win_sha" "$linux_tar" "$linux_sha")
-          if [ "$HAS_MACOS" = "true" ]; then
-            macos_tar="${macos_tars[0]}"
-            macos_sha="${macos_tar}.sha256"
-            assets+=("$macos_tar" "$macos_sha")
-          fi
-          assets+=("${debian_srcs[@]}")
 
-          for f in "${assets[@]}"; do
+          for f in "$win_zip" "$win_sha" "$linux_tar" "$linux_sha" "${debian_srcs[@]}"; do
             if [ ! -f "$f" ]; then
               echo "Missing expected release file: $f" >&2
               exit 1
@@ -508,31 +376,23 @@ jobs:
 
           notes_file="$(mktemp)"
           {
-            if [ "$HAS_MACOS" = "true" ]; then
-              echo "Prebuilt **Windows x64** (\`.zip\`), **Linux x64** (\`.tar.gz\`), and **macOS arm64** (\`.tar.gz\`) Shalltear Editor & SDK archives built from commit \`${short_sha}\`."
-            else
-              echo "Prebuilt **Windows x64** (\`.zip\`) and **Linux x64** (\`.tar.gz\`) Shalltear Editor & SDK archives built from commit \`${short_sha}\`."
-            fi
+            echo "Prebuilt **Windows x64** (\`.zip\`) and **Linux x64** (\`.tar.gz\`) Shalltear Editor & SDK archives built from commit \`${short_sha}\`."
             echo ""
             echo "### Included targets"
             echo "- **Windows x64 SDK:** Windows Editor + Windows, Web (WebGPU + NativeAOT-LLVM C#), Android (\`arm64-v8a\`, \`x86_64\`), and Linux x64 cross-compilation targets (slim on-demand .NET SDK)."
             echo "- **Linux x64 SDK:** Linux Editor + Linux, Web (WebGPU + NativeAOT-LLVM C#), and Android (\`arm64-v8a\`, \`x86_64\`) targets (slim on-demand .NET SDK)."
-            if [ "$HAS_MACOS" = "true" ]; then
-              echo "- **macOS arm64 SDK:** macOS Editor (Metal 3 + CoreCLR C#) + macOS Player/Server and iOS Device/Simulator (\`arm64\`, static NativeAOT C#) targets (slim on-demand .NET SDK)."
-            fi
             echo ""
             echo "### SHA-256"
             echo '```'
             cat "$win_sha"
             cat "$linux_sha"
-            if [ "$HAS_MACOS" = "true" ]; then
-              cat "$macos_sha"
-            fi
             echo '```'
             echo ""
             echo "### Corresponding sources"
             echo "SHA-verified Debian corresponding source packages for the bundled Linux target sysroot (\`glibc 2.31-13+deb11u11\` under LGPL-2.1-or-later and \`gcc-10 10.2.1-6\` under GPL-3.0-or-later WITH GCC-exception-3.1) are attached directly to this release."
           } > "$notes_file"
+
+          assets=("$win_zip" "$win_sha" "$linux_tar" "$linux_sha" "${debian_srcs[@]}")
 
           if gh release view "$tag" >/dev/null 2>&1; then
             if [ "$rolling" = "true" ]; then
@@ -542,19 +402,11 @@ jobs:
               keep_win_sha="$(basename "$win_sha")"
               keep_linux="$(basename "$linux_tar")"
               keep_linux_sha="$(basename "$linux_sha")"
-              keep_macos=""
-              keep_macos_sha=""
-              if [ "$HAS_MACOS" = "true" ]; then
-                keep_macos="$(basename "$macos_tar")"
-                keep_macos_sha="$(basename "$macos_sha")"
-              fi
               while IFS= read -r existing; do
-                if [ "$existing" = "$keep_win" ] || [ "$existing" = "$keep_win_sha" ] || \
-                   [ "$existing" = "$keep_linux" ] || [ "$existing" = "$keep_linux_sha" ] || \
-                   { [ "$HAS_MACOS" = "true" ] && { [ "$existing" = "$keep_macos" ] || [ "$existing" = "$keep_macos_sha" ]; }; }; then
-                  continue
-                fi
                 case "$existing" in
+                  "$keep_win"|"$keep_win_sha"|"$keep_linux"|"$keep_linux_sha")
+                    continue
+                    ;;
                   Shalltear-dev-*.zip|Shalltear-dev-*.zip.sha256|Shalltear-dev-*.tar.gz|Shalltear-dev-*.tar.gz.sha256)
                     gh release delete-asset "$tag" "$existing" -y
                     ;;
@@ -577,3 +429,27 @@ jobs:
             gh "${create_args[@]}"
           fi
           rm -f "$notes_file"
+
+          bundle_dotnet="false"
+          if [ "$INPUT_BUNDLE_DOTNET" = "true" ]; then
+            bundle_dotnet="true"
+          fi
+          python3 - "$tag" "$TARGET_SHA" "$short_sha" "$rolling" "$bundle_dotnet" <<'PY'
+          import json, pathlib, sys
+          tag, sha, short_sha, rolling, bundle_dotnet = sys.argv[1:6]
+          pathlib.Path("Dist/release-meta.json").write_text(json.dumps({
+              "tag": tag,
+              "sha": sha,
+              "short_sha": short_sha,
+              "rolling": rolling == "true",
+              "bundle_dotnet": bundle_dotnet == "true",
+          }) + "\n")
+          PY
+
+      - name: Upload release metadata
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-meta
+          path: Dist/release-meta.json
+          if-no-files-found: error
+          retention-days: 7
