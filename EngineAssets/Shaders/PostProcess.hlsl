@@ -157,8 +157,8 @@ float3 ShalltearBloomUpsample(Texture2D source, float2 uv, float2 texel) {
 float3 ShalltearBloomThreshold(float3 color) {
 	float threshold = gPost.bloomParams.x;
 	float knee = gPost.bloomParams.y;
-	// knee should not amplify a firefly
-	color = min(color, gPost.bloomParams.w);
+	// knee should not amplify a firefly; ordered > 0 maps NaN to 0 even when optimized
+	color = select(color > 0.0, min(color, gPost.bloomParams.w), 0.0);
 	float brightness = max(color.r, max(color.g, color.b));
 	float soft = brightness - threshold + knee;
 	soft = clamp(soft, 0.0, 2.0 * knee);

@@ -1198,4 +1198,103 @@ TEST_F(PostProcessRenderFixture, PyramidLevelsPooled) {
 #endif
 }
 
+TEST_F(PostProcessRenderFixture, NegativeBaseSquarePowAndNaNDoNotBlowUpBloom) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler unavailable";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	Asset* quadMesh = AssetDatabase::LoadAsset(Path(GetPrimitiveMeshPath(PrimitiveShape::Quad)));
+	ASSERT_NE(quadMesh, nullptr);
+
+	auto addCustomQuad = [&](const char* name, const char* hlsl, const Vec3& position) -> bool {
+		const str shaderFile = str(name) + ".hlsl";
+		FileSystem::WriteTextFile(Path((_root / shaderFile.c_str()).generic_string()), hlsl);
+		Asset* shader = AssetDatabase::LoadAsset(Path(str("project://") + shaderFile));
+		if (!shader) {
+			return false;
+		}
+		const str matFile = str(name) + ".mat";
+		FileSystem::WriteTextFile(Path((_root / matFile.c_str()).generic_string()),
+								  str("{\n\t\"shader\": \"") + shader->assetId.ToString() + "\"\n}\n");
+		auto* material = static_cast<MaterialAsset*>(AssetDatabase::LoadAsset(Path(str("project://") + matFile)));
+		if (!material) {
+			return false;
+		}
+		material->SetColor("tint", Color(0.0f, 0.0f, 0.0f, 0.0f));
+		Handle<SceneObject> object = SceneSystem::CreateObject(name, _scene);
+		object->SetLocalPosition(position);
+		object->SetLocalScale(Vec3(0.75f, 0.75f, 0.75f));
+		Handle<MeshRenderer> renderer = object->AddComponent<MeshRenderer>();
+		renderer->SetMesh(Handle<MeshAsset>(static_cast<MeshAsset*>(quadMesh)));
+		renderer->SetMaterial(0, Handle<MaterialAsset>(material));
+		SceneSystem::EndFrame();
+		return true;
+	};
+
+	// negative base raised to power 2.0 must evaluate finitely without NaN-to-HALF_MAX bloom blowout
+	ASSERT_TRUE(addCustomQuad(
+		"NegPowSquare",
+		"#pragma shalltear_template unlit\n"
+		"#pragma shalltear_blend opaque\n"
+		"#pragma shalltear_depth test_write\n"
+		"#pragma shalltear_cull off\n"
+		"[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 tint; };\n"
+		"void ShalltearSurfaceFunction(ShalltearSurfaceInput input, inout ShalltearSurface surface) {\n"
+		"\tfloat delta = input.uv.x * 0.01 - 0.115;\n"
+		"\tfloat ring = exp(-pow(delta / 0.016, 2.0));\n"
+		"\tsurface.baseColor = float3(0.0, 0.25 + ring, 0.0);\n"
+		"\tsurface.alpha = 1.0;\n"
+		"}\n",
+		Vec3(-1.1f, 0.0f, 0.0f)));
+
+	// genuine runtime NaN radiance (two distinct cbuffer zeroes defeat -O3 a/a -> 1 folding) must clamp to 0
+	ASSERT_TRUE(addCustomQuad(
+		"NaNRadiance",
+		"#pragma shalltear_template unlit\n"
+		"#pragma shalltear_blend opaque\n"
+		"#pragma shalltear_depth test_write\n"
+		"#pragma shalltear_cull off\n"
+		"[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 tint; };\n"
+		"void ShalltearSurfaceFunction(ShalltearSurfaceInput input, inout ShalltearSurface surface) {\n"
+		"\tfloat bad = tint.x / tint.y;\n"
+		"\tsurface.baseColor = float3(bad, bad, bad);\n"
+		"\tsurface.alpha = 1.0;\n"
+		"}\n",
+		Vec3(1.1f, 0.0f, 0.0f)));
+
+	PostProcessProfile* profile = MakeProfile("NaNGuardBloom.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomThreshold = 0.86f;
+	profile->bloomIntensity = 0.5f;
+	profile->bloomScatter = 0.72f;
+	AddVolume(profile);
+
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
+
+	// left quad stays green (linear ~0.25 -> sRGB ~137), no nuclear white blowout anywhere in frame
+	Vec2I greenHit{};
+	ASSERT_TRUE(FindColorTexel(pixels, size, ColorBytes(Color(0.0f, 0.25f, 0.0f)), greenHit));
+	u8 maxRed = 0;
+	u8 maxBlue = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			const u8* px = Texel(pixels, size, x, y);
+			maxRed = std::max(maxRed, px[0]);
+			maxBlue = std::max(maxBlue, px[2]);
+		}
+	}
+	EXPECT_LE(maxRed, 4);
+	EXPECT_LE(maxBlue, 4);
+}
+
 #endif

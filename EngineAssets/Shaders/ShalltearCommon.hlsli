@@ -187,9 +187,10 @@ float ShalltearGetExposure() {
 
 #define SHALLTEAR_HALF_MAX 65504.0
 
-// writers clamp to finite 1/2 range after fog
+// writers clamp to finite 1/2 range after fog; ordered > 0 maps NaN to 0 even when optimized
 float3 ShalltearExpose(float3 radiance) {
-	return min(radiance * ShalltearGetExposure(), SHALLTEAR_HALF_MAX);
+	float3 exposed = radiance * ShalltearGetExposure();
+	return select(exposed > 0.0, min(exposed, SHALLTEAR_HALF_MAX), 0.0);
 }
 
 float4 ShalltearExpose(float4 color, uint blend) {

@@ -13,7 +13,7 @@ namespace Shalltear::RHI {
 
 		struct PipelineCacheHeader {
 			u32 magic = 0x434D4C53u; // "SLMC"
-			u32 version = 1;
+			u32 version = 2;
 			u64 registryId = 0;
 		};
 
@@ -116,7 +116,7 @@ namespace Shalltear::RHI {
 			options.languageVersion = MTLLanguageVersion3_1;
 			if (@available(macOS 15.0, iOS 18.0, *)) {
 				options.mathMode = MTLMathModeSafe;
-				options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
+				options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsFast;
 			} else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -515,7 +515,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 		std::memcpy(&header, blob.data(), sizeof(header));
-		if (header.magic != 0x434D4C53u || header.version != 1 || header.registryId != static_cast<u64>(_impl->device.registryID)) {
+		if (header.magic != 0x434D4C53u || header.version != 2 || header.registryId != static_cast<u64>(_impl->device.registryID)) {
 			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is another device's or driver's. Starting with an empty one", blob.size());
 			return;
 		}
