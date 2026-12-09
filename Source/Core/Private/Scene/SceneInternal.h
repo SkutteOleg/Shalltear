@@ -65,6 +65,7 @@ namespace Shalltear {
 		static Vector<SceneObject*>& RootsOf(Scene& s) { return s._roots; }
 		static Vector<SceneObject*>& ObjectsOf(Scene& s) { return s._objects; }
 		static u32& ObjectHolesOf(Scene& s) { return s._objectHoles; }
+		static u64& StructureVersionOf(Scene& s) { return s._structureVersion; }
 		static u32& ObjectIndexOf(SceneObject& o) { return o._objectIndex; }
 		static Vector<Behavior*>& TickListOf(Scene& s, u32 index) { return s._tickLists[index]; }
 		static Vector<PrefabInstanceRecord*>& InstancesOf(Scene& s) { return s._instances; }
@@ -193,6 +194,7 @@ namespace Shalltear {
 
 		void FinalizeSubtree(SceneObject& root, bool dispatchHooks);
 
+		void MarkStructureChanged(Scene* scene);
 		void ListSceneObject(Scene& scene, SceneObject& node);
 		// readers of Scene::_objects must skip null holes
 		void UnlistSceneObject(Scene& scene, SceneObject& node);

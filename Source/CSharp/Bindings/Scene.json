@@ -80,6 +80,15 @@
 			"doc": "Number of objects, children included."
 		},
 		{
+			"id": "GetStructureVersion",
+			"cpp": "self->GetStructureVersion()",
+			"returns": "u64",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "StructureVersion", "kind": "getter" },
+			"doc": "Bumped by adding/removing/reordering objects/components (not by activation)."
+		},
+		{
 			"id": "FillObjects",
 			"cpp": "::Shalltear::CSharpImpl::SceneBindings::FillObjects(*self, ids)",
 			"returns": "i32",

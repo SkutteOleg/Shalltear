@@ -72,7 +72,14 @@ namespace Shalltear {
 
 	namespace SceneInternal {
 
+		void MarkStructureChanged(Scene* scene) {
+			if (scene) {
+				++SceneInternalAccess::StructureVersionOf(*scene);
+			}
+		}
+
 		void ListSceneObject(Scene& scene, SceneObject& node) {
+			MarkStructureChanged(&scene);
 			Vector<SceneObject*>& objects = SceneInternalAccess::ObjectsOf(scene);
 			SceneInternalAccess::ObjectIndexOf(node) = static_cast<u32>(objects.size());
 			objects.push_back(&node);
@@ -85,6 +92,7 @@ namespace Shalltear {
 				return;
 			}
 			objects[index] = nullptr;
+			MarkStructureChanged(&scene);
 			u32& holes = SceneInternalAccess::ObjectHolesOf(scene);
 			if (++holes * 2 <= objects.size()) {
 				return;

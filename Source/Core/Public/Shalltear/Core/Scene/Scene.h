@@ -46,6 +46,8 @@ namespace Shalltear {
 		Handle<SceneObject> FindObjectByName(std::string_view objectName) const;
 		u32 GetObjectCount() const;
 		void ForEachObject(void (*visitor)(SceneObject&, void*), void* user) const;
+		// bumped by adding/removing/reordering objects/components (not activation)
+		u64 GetStructureVersion() const { return _structureVersion; }
 	private:
 		friend class SceneObject;
 		friend class SceneSystem;
@@ -63,6 +65,7 @@ namespace Shalltear {
 		Vector<Handle<Asset>> _retainedAssets{GetMemoryResource(MemTag::Scene)};
 		u64 _nextLocalId = 1;
 		u32 _objectHoles = 0;
+		u64 _structureVersion = 0;
 		Guid _sourceGuid{};
 		Handle<SceneAsset> _sourceAsset;
 		SceneState _state = SceneState::Loaded;

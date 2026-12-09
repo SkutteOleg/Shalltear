@@ -245,6 +245,7 @@ namespace Shalltear::SceneInternal {
 					if (it != slots.end()) {
 						slots.erase(it);
 					}
+					MarkStructureChanged(SceneInternalAccess::SceneOf(*candidate.owner));
 					bool detached = ObjectRegistry::DetachPreservingSlot(*candidate.preserved);
 					SLT_CORE_ASSERT_MSG(detached, "upgrade sweep failed to detach a preserved row's registry slot");
 					TypeRegistry::DestroyObjectInstance(candidate.preserved);
@@ -403,6 +404,7 @@ namespace Shalltear::SceneInternal {
 				if (it != slots.end()) {
 					slots.erase(it);
 				}
+				MarkStructureChanged(SceneInternalAccess::SceneOf(*owner));
 			}
 
 			state.ownerById.erase(envelope.componentId);

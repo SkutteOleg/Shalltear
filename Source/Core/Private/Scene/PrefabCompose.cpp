@@ -312,6 +312,7 @@ namespace Shalltear {
 						Vector<SceneObject*>& siblings = parent ? SceneInternalAccess::ChildrenOf(*parent)
 																: SceneInternalAccess::RootsOf(*SceneInternalAccess::SceneOf(object));
 						siblings.push_back(&object);
+						MarkStructureChanged(SceneInternalAccess::SceneOf(object));
 					}
 				} else if (ctx.scene && !ctx.detached) {
 					SceneInternalAccess::ParentOf(object) = parent;
@@ -466,6 +467,7 @@ namespace Shalltear {
 					auto& slots = SceneInternalAccess::ComponentsOf(*owner);
 					slots.erase(std::find_if(slots.begin(), slots.end(),
 											 [&](const auto& slot) { return slot.ptr == component; }));
+					MarkStructureChanged(SceneInternalAccess::SceneOf(*owner));
 					ctx.newComponents.erase(std::remove_if(ctx.newComponents.begin(), ctx.newComponents.end(),
 														   [&](const auto& pair) { return pair.first == component; }),
 											ctx.newComponents.end());
@@ -1571,6 +1573,7 @@ namespace Shalltear {
 			roots.erase(roots.begin() + rootCountBefore);
 			SceneInternalAccess::ParentOf(*clone) = parent;
 			SceneInternalAccess::ChildrenOf(*parent).push_back(clone);
+			MarkStructureChanged(SceneInternalAccess::SceneOf(*clone));
 		}
 		DeriveActiveSubtree(*clone);
 		DispatchIslandAttach(*clone);

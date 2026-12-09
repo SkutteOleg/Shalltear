@@ -119,6 +119,7 @@ namespace Shalltear {
 		} else {
 			_scene->_roots.push_back(this);
 		}
+		MarkStructureChanged(_scene);
 
 		if (worldStays) {
 			if (_parent) {
@@ -190,6 +191,7 @@ namespace Shalltear {
 		siblings.erase(it);
 		index = std::min(index, static_cast<u32>(siblings.size()));
 		siblings.insert(siblings.begin() + index, this);
+		MarkStructureChanged(_scene);
 	}
 
 	Handle<SceneObject> SceneObject::FindChildByName(std::string_view childName) const {
@@ -354,6 +356,7 @@ namespace Shalltear {
 		_components.erase(it);
 		index = std::min(index, static_cast<u32>(_components.size()));
 		_components.insert(_components.begin() + index, slot);
+		MarkStructureChanged(_scene);
 	}
 
 	namespace SceneInternal {
@@ -378,6 +381,7 @@ namespace Shalltear {
 		void AttachComponentRaw(SceneObject& owner, const TypeInfo* type, Component& component) {
 			SceneInternalAccess::OwnerOf(component) = &owner;
 			SceneInternalAccess::ComponentsOf(owner).push_back({type, &component});
+			MarkStructureChanged(SceneInternalAccess::SceneOf(owner));
 			if (Scene* scene = SceneInternalAccess::SceneOf(owner)) {
 				GetState().ownerById[component.GetInstanceId()] = scene;
 			}

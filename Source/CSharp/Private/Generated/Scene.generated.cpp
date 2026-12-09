@@ -93,6 +93,16 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t SceneGetStructureVersion(uint64_t selfId, uint64_t* outResult) noexcept {
+			::Shalltear::Scene* const self = ResolveObject<::Shalltear::Scene>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			return ScriptRuntime::Guard([&] {
+				*outResult = static_cast<uint64_t>(self->GetStructureVersion());
+			});
+		}
+
 		int32_t SceneFillObjects(uint64_t selfId, uint64_t* idsData, int32_t idsCount, int32_t* outResult) noexcept {
 			::Shalltear::Scene* const self = ResolveObject<::Shalltear::Scene>(selfId);
 			if (!self) {
@@ -114,6 +124,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.sceneGetRoot = &SceneGetRoot;
 		table.sceneFindObjectByName = &SceneFindObjectByName;
 		table.sceneGetObjectCount = &SceneGetObjectCount;
+		table.sceneGetStructureVersion = &SceneGetStructureVersion;
 		table.sceneFillObjects = &SceneFillObjects;
 	}
 

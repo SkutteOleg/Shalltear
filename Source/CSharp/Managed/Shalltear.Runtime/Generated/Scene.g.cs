@@ -137,6 +137,21 @@ public unsafe partial class Scene {
 		}
 	}
 
+	/// <summary>Bumped by adding/removing/reordering objects/components (not by activation).</summary>
+	public ulong StructureVersion {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Scene.StructureVersion");
+			}
+			ulong result;
+			int status = Bindings.table.sceneGetStructureVersion(_id, &result);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Scene.StructureVersion");
+			}
+			return result;
+		}
+	}
+
 	internal int FillObjects(Span<ulong> ids) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("Scene.FillObjects");

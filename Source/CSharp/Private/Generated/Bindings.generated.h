@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x409723571172b947ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x8510b66db07c66f9ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x0dea95f68dbce460ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x5a91087a25905f8eull
 
 typedef struct SltString SltString;
 
@@ -2153,6 +2153,7 @@ typedef struct SltBindings {
 	int32_t (*sceneGetRoot)(uint64_t self, int32_t index, uint64_t* outResult);
 	int32_t (*sceneFindObjectByName)(uint64_t self, SltString objectName, uint64_t* outResult);
 	int32_t (*sceneGetObjectCount)(uint64_t self, int32_t* outResult);
+	int32_t (*sceneGetStructureVersion)(uint64_t self, uint64_t* outResult);
 	int32_t (*sceneFillObjects)(uint64_t self, uint64_t* ids, int32_t idsCount, int32_t* outResult);
 	int32_t (*sceneAssetGetDocument)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*sceneEventsSubscribeLoaded)(const uint64_t* arguments, uint64_t* results);

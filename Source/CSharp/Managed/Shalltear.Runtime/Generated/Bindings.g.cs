@@ -2101,6 +2101,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, int, ulong*, int> sceneGetRoot;
 	public delegate* unmanaged<ulong, SltString, ulong*, int> sceneFindObjectByName;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, int*, int> sceneGetObjectCount;
+	public delegate* unmanaged[SuppressGCTransition]<ulong, ulong*, int> sceneGetStructureVersion;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, ulong*, int, int*, int> sceneFillObjects;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneAssetGetDocument;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneEventsSubscribeLoaded;
@@ -4414,7 +4415,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x409723571172b947;
+	internal const ulong LAYOUT_HASH = 0x0dea95f68dbce460;
 
 	internal static SltBindings table;
 

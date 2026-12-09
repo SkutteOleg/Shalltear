@@ -594,6 +594,41 @@ TEST_F(SceneObjectFixture, MassDestroyKeepsNameLookupsInOrder) {
 	SceneSystem::EndFrame();
 }
 
+TEST_F(SceneObjectFixture, StructureVersionMovesOnStructuralChanges) {
+	u64 version = _scene->GetStructureVersion();
+	auto moved = [&]() {
+		const u64 now = _scene->GetStructureVersion();
+		const bool changed = now != version;
+		version = now;
+		return changed;
+	};
+	Handle<SceneObject> parent = Make("Parent");
+	EXPECT_TRUE(moved());
+	Handle<SceneObject> child = Make("Child");
+	EXPECT_TRUE(moved());
+	child.Get()->SetParent(parent);
+	EXPECT_TRUE(moved());
+	Handle<SoMarkComponent> first = child.Get()->AddComponent<SoMarkComponent>();
+	EXPECT_TRUE(moved());
+	child.Get()->AddComponent<SoMarkComponent>();
+	EXPECT_TRUE(moved());
+	child.Get()->SetComponentIndex(Handle<Component>(first.Get()), 1);
+	EXPECT_TRUE(moved());
+	Handle<SceneObject> sibling = Make("Sibling", parent);
+	EXPECT_TRUE(moved());
+	sibling.Get()->SetSiblingIndex(0);
+	EXPECT_TRUE(moved());
+	child.Get()->SetActive(false);
+	EXPECT_FALSE(moved());
+
+	SceneSystem::Destroy(Handle<Component>(first.Get()));
+	SceneSystem::EndFrame();
+	EXPECT_TRUE(moved());
+	SceneSystem::Destroy(child);
+	SceneSystem::EndFrame();
+	EXPECT_TRUE(moved());
+}
+
 TEST_F(SceneObjectFixture, SetComponentIndexMovesAndClamps) {
 	Handle<SceneObject> object = Make("Ordered");
 	Handle<SoMarkComponent> first = object.Get()->AddComponent<SoMarkComponent>();

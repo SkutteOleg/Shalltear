@@ -143,6 +143,7 @@ namespace Shalltear {
 						if (it != slots.end()) {
 							slots.erase(it);
 						}
+						MarkStructureChanged(SceneInternalAccess::SceneOf(*owner));
 					}
 					state.ownerById.erase(component->GetInstanceId());
 					TypeRegistry::DestroyObjectInstance(component);
