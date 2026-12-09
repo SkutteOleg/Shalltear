@@ -434,6 +434,17 @@ jobs:
           path: External/Prebuilt/nuget
           key: nuget-linux-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
 
+      # Gradle test's plugin + libraries, rate limited by Maven Central (429)
+      - name: Restore Gradle's downloads
+        id: gradle
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-android-${{ hashFiles('CMake/Toolchains/AndroidVersions.json', 'EngineAssets/Android/Gradle/**') }}
+
       - name: Fetch prebuilt binaries and the Android tools
         run: |
           python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-gradle --accept-android-sdk-license \
@@ -496,6 +507,17 @@ jobs:
           python3 Scripts/run_suite.py build-linux-release --only "CSharpMixedPlayerTest.Android*" \
             --fail-skips "^(${{ env.DEVICE_SKIPS }}|${{ env.ANDROID_SKIPS }}|no sibling static)" ${{ env.EACH }} || failed=1
           exit $failed
+
+      # partial download should not be saved
+      - name: Keep Gradle's downloads
+        if: steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-android-${{ hashFiles('CMake/Toolchains/AndroidVersions.json', 'EngineAssets/Android/Gradle/**') }}
 
       - name: Package the sample
         run: |
