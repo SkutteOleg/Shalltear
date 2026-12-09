@@ -37,12 +37,57 @@ namespace Shalltear::RHI {
 		bool SameWrites(const ResolvedWrite* a, const ResolvedWrite* b, u32 count) {
 			for (u32 i = 0; i < count; ++i) {
 				if (a[i].binding != b[i].binding || a[i].type != b[i].type || a[i].slotValue != b[i].slotValue ||
-					a[i].resource != b[i].resource || a[i].usage != b[i].usage) {
+					a[i].bufferOffset != b[i].bufferOffset || a[i].resource != b[i].resource || a[i].sampler != b[i].sampler ||
+					a[i].usage != b[i].usage) {
 					return false;
 				}
 			}
 			return true;
 		}
+
+#if TARGET_OS_SIMULATOR
+		void EncodeTier1ArgumentBuffer(DeviceImpl& impl, id<MTLArgumentEncoder> encoder, const ResolvedWrite* writes, u32 count,
+									   __strong id<MTLBuffer>& outBuffer, u64& outOffset) {
+			if (!encoder) {
+				return;
+			}
+			const u64 length = std::max<u64>(16, static_cast<u64>(encoder.encodedLength));
+			const u64 align = std::max<u64>(16, static_cast<u64>(encoder.alignment));
+			UploadRingBlock& block = impl.EnsureUploadSpace(length, align);
+			const u64 offset = (block.used + align - 1) & ~(align - 1);
+			block.used = offset + length;
+			std::memset(block.mapped + offset, 0, static_cast<size_t>(length));
+
+			[encoder setArgumentBuffer:block.buffer offset:static_cast<NSUInteger>(offset)];
+			for (u32 i = 0; i < count; ++i) {
+				const ResolvedWrite& w = writes[i];
+				switch (w.type) {
+				case DescriptorType::UniformBuffer:
+				case DescriptorType::StorageBuffer:
+					if (w.resource) {
+						[encoder setBuffer:static_cast<id<MTLBuffer>>(w.resource)
+									offset:static_cast<NSUInteger>(w.bufferOffset)
+								   atIndex:w.binding];
+					}
+					break;
+				case DescriptorType::SampledTexture:
+					if (w.resource) {
+						[encoder setTexture:static_cast<id<MTLTexture>>(w.resource) atIndex:w.binding];
+					}
+					break;
+				case DescriptorType::Sampler:
+					if (w.sampler) {
+						[encoder setSamplerState:w.sampler atIndex:w.binding];
+					}
+					break;
+				default:
+					break;
+				}
+			}
+			outBuffer = block.buffer;
+			outOffset = offset;
+		}
+#endif
 
 	} // anonymous namespace
 
@@ -159,6 +204,10 @@ namespace Shalltear::RHI {
 		}
 		if (!HasFlag(resource->usage, TextureUsage::Sampled)) {
 			SLT_LOG_ERROR("Graphics", "GetTableIndex: texture isn't Sampled");
+			return TABLE_NONE;
+		}
+		if (IsDepthFormat(resource->format)) {
+			SLT_LOG_ERROR("Graphics", "GetTableIndex: depth textures aren't in the bindless table");
 			return TABLE_NONE;
 		}
 		if (resource->dimension == TextureDimension::Texture2DArray || resource->dimension == TextureDimension::CubeArray) {
@@ -281,6 +330,7 @@ namespace Shalltear::RHI {
 					continue;
 				}
 				item.slotValue = static_cast<u64>([buf->buffer gpuAddress]) + staged.a;
+				item.bufferOffset = staged.a;
 				item.resource = buf->buffer;
 				item.usage = staged.type == DescriptorType::StorageBuffer ? (MTLResourceUsageRead | MTLResourceUsageWrite) : MTLResourceUsageRead;
 				break;
@@ -308,6 +358,7 @@ namespace Shalltear::RHI {
 				}
 				item.slotValue = samp->sampler.gpuResourceID._impl;
 				item.resource = nil;
+				item.sampler = samp->sampler;
 				item.usage = MTLResourceUsageRead;
 				break;
 			}
@@ -326,6 +377,11 @@ namespace Shalltear::RHI {
 			hash ^= value;
 			hash *= 1099511628211ull;
 		};
+#if TARGET_OS_SIMULATOR
+		if (!impl.supportsTier2ArgumentBuffers) {
+			mix(_pipelineIndex);
+		}
+#endif
 		mix(_setIndex);
 		mix(count);
 		for (u32 i = 0; i < count; ++i) {
@@ -337,7 +393,12 @@ namespace Shalltear::RHI {
 		FrameContext& frame = impl.frames[impl.frameIndex];
 		for (size_t idx = 0; idx < frame.transientSets.size(); ++idx) {
 			const TransientSetEntry& existing = frame.transientSets[idx];
-			if (existing.setIndex == _setIndex && existing.hash == hash && existing.writeCount == count &&
+#if TARGET_OS_SIMULATOR
+			const bool pipelineMatch = impl.supportsTier2ArgumentBuffers || existing.pipelineIndex == _pipelineIndex;
+#else
+			const bool pipelineMatch = true;
+#endif
+			if (pipelineMatch && existing.setIndex == _setIndex && existing.hash == hash && existing.writeCount == count &&
 				SameWrites(existing.writes, resolved, count)) {
 				TransientSet result;
 				result.opaque = static_cast<u64>(idx + 1);
@@ -345,26 +406,44 @@ namespace Shalltear::RHI {
 			}
 		}
 
-		UploadRingBlock& block = impl.EnsureUploadSpace(TRANSIENT_SET_BYTES, 16);
-		const u64 offset = (block.used + 15) & ~u64(15);
-		block.used = offset + TRANSIENT_SET_BYTES;
-
-		u64* slots = reinterpret_cast<u64*>(block.mapped + offset);
-		std::memset(slots, 0, static_cast<size_t>(TRANSIENT_SET_BYTES));
-		for (u32 i = 0; i < count; ++i) {
-			slots[resolved[i].binding] = resolved[i].slotValue;
-		}
-
 		TransientSetEntry entry;
+#if TARGET_OS_SIMULATOR
 		entry.pipelineIndex = _pipelineIndex;
+#endif
 		entry.setIndex = _setIndex;
 		entry.hash = hash;
 		entry.writeCount = count;
 		for (u32 i = 0; i < count; ++i) {
 			entry.writes[i] = resolved[i];
 		}
-		entry.argBuffer = block.buffer;
-		entry.argOffset = offset;
+
+#if TARGET_OS_SIMULATOR
+		if (!impl.supportsTier2ArgumentBuffers) {
+			if (_pipelineIndex < impl.pipelines.slots.size() && impl.pipelines.slots[_pipelineIndex].alive &&
+				_setIndex < TABLE_SET) {
+				PipelineResource& pipe = impl.pipelines.slots[_pipelineIndex].resource;
+				if (pipe.isCompute) {
+					EncodeTier1ArgumentBuffer(impl, pipe.computeArgEncoders[_setIndex], resolved, count, entry.argBuffer, entry.argOffset);
+				} else {
+					EncodeTier1ArgumentBuffer(impl, pipe.vertexArgEncoders[_setIndex], resolved, count, entry.argBuffer, entry.argOffset);
+					EncodeTier1ArgumentBuffer(impl, pipe.fragmentArgEncoders[_setIndex], resolved, count, entry.fragArgBuffer, entry.fragArgOffset);
+				}
+			}
+		} else
+#endif
+		{
+			UploadRingBlock& block = impl.EnsureUploadSpace(TRANSIENT_SET_BYTES, 16);
+			const u64 offset = (block.used + 15) & ~u64(15);
+			block.used = offset + TRANSIENT_SET_BYTES;
+
+			u64* slots = reinterpret_cast<u64*>(block.mapped + offset);
+			std::memset(slots, 0, static_cast<size_t>(TRANSIENT_SET_BYTES));
+			for (u32 i = 0; i < count; ++i) {
+				slots[resolved[i].binding] = resolved[i].slotValue;
+			}
+			entry.argBuffer = block.buffer;
+			entry.argOffset = offset;
+		}
 		frame.transientSets.push_back(std::move(entry));
 
 		TransientSet result;

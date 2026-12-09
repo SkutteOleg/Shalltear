@@ -66,7 +66,7 @@ namespace Shalltear::TestHelpers {
 	};
 
 	int RunReflectionStartupProbe();
-	int CookTestShaders(const char* output);
+	int CookTestShaders(const char* output, const char* targetName = nullptr);
 
 	inline constexpr const char* CSHARP_AOT_HOST_FLAG = "--shalltear-csharp-aot-host";
 

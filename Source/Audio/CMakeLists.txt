@@ -1,4 +1,4 @@
-file(GLOB_RECURSE AUDIO_SOURCES "Private/*.cpp" "Private/*.c" "Private/*.h")
+file(GLOB_RECURSE AUDIO_SOURCES "Private/*.cpp" "Private/*.mm" "Private/*.c" "Private/*.h")
 shalltear_select_platform_sources(AUDIO_SOURCES)
 
 shalltear_add_package(Audio SOURCES ${AUDIO_SOURCES})
@@ -29,6 +29,15 @@ elseif(ANDROID)
 	target_link_libraries(Audio PRIVATE aaudio)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
+elseif(APPLE)
+	target_compile_definitions(Audio PRIVATE MA_ENABLE_COREAUDIO MA_NO_RUNTIME_LINKING)
+	target_link_libraries(Audio PRIVATE
+		"-framework CoreFoundation"
+		"-framework CoreAudio"
+		"-framework AudioToolbox")
+	if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+		target_link_libraries(Audio PRIVATE "-framework AVFoundation")
+	endif()
 elseif(EMSCRIPTEN)
 	target_compile_definitions(Audio PRIVATE MA_ENABLE_CUSTOM)
 	set(sltAudioHost ${CMAKE_CURRENT_SOURCE_DIR}/Private/Platform/Web/WebAudioHost.js)
@@ -54,6 +63,10 @@ set_source_files_properties(
 	${CMAKE_CURRENT_SOURCE_DIR}/Private/Miniaudio.c
 	${CMAKE_CURRENT_SOURCE_DIR}/Private/QOA.c
 	PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "-w")
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+	set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/Private/Miniaudio.c
+		PROPERTIES COMPILE_OPTIONS "-w;-x;objective-c")
+endif()
 shalltear_optimize_vendored_sources(${CMAKE_CURRENT_SOURCE_DIR}/Private/Miniaudio.c ${CMAKE_CURRENT_SOURCE_DIR}/Private/QOA.c)
 
 set(AUDIO_OPUS_DIR ${CMAKE_SOURCE_DIR}/External/Submodules/opus)
@@ -86,7 +99,13 @@ set_source_files_properties(${AUDIO_OPUS_SOURCES} PROPERTIES
 shalltear_optimize_vendored_sources(${AUDIO_OPUS_SOURCES})
 target_include_directories(Audio PRIVATE ${AUDIO_OPUS_DIR}/include)
 
-target_compile_options(Audio PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wfunction-effects -Werror=function-effects>)
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-Wfunction-effects -Werror=function-effects")
+check_cxx_source_compiles("void f() [[clang::nonblocking]]; void f() {} int main() { f(); return 0; }" SLT_CXX_INHERITS_FUNCTION_EFFECTS)
+unset(CMAKE_REQUIRED_FLAGS)
+if(SLT_CXX_INHERITS_FUNCTION_EFFECTS)
+	target_compile_options(Audio PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wfunction-effects -Werror=function-effects>)
+endif()
 
 if(SHALLTEAR_BUILD_SHARED)
 	file(GLOB_RECURSE AUDIO_EDITOR_SOURCES

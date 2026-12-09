@@ -17,10 +17,12 @@ option(SHALLTEAR_BUILD_BENCHMARKS "Build Shalltear micro-benchmarks" ON)
 
 option(SHALLTEAR_DISABLE_PCH "Disable precompiled headers" OFF)
 
-set(SHALLTEAR_RHI_BACKEND "Vulkan" CACHE STRING "RHI backend: Vulkan or WebGPU")
-set_property(CACHE SHALLTEAR_RHI_BACKEND PROPERTY STRINGS "Vulkan" "WebGPU")
+set(SHALLTEAR_RHI_BACKEND "Vulkan" CACHE STRING "RHI backend: Vulkan, Metal or WebGPU")
+set_property(CACHE SHALLTEAR_RHI_BACKEND PROPERTY STRINGS "Vulkan" "Metal" "WebGPU")
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     set(slt_rhiBackend WebGPU)
+elseif(APPLE)
+    set(slt_rhiBackend Metal)
 else()
     set(slt_rhiBackend Vulkan)
 endif()
@@ -163,6 +165,34 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
     set(SHALLTEAR_CXX_RUNTIME_FILES "")
+elseif(APPLE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND SHALLTEAR_BUILD_SHARED)
+        message(FATAL_ERROR "Shalltear: iOS trees are static. Set SHALLTEAR_BUILD_SHARED=OFF.")
+    endif()
+
+    set(CMAKE_OBJCXX_STANDARD 20)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+    add_compile_options($<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    # match x86_64 IEEE-754 rounding without implicit ARM64 FMA contraction
+    add_compile_options(-ffp-contract=off)
+
+    set(CMAKE_SHARED_LIBRARY_PREFIX "")
+    set(CMAKE_SHARED_MODULE_PREFIX "")
+    set(CMAKE_STATIC_LIBRARY_PREFIX "")
+
+    set(CMAKE_C_VISIBILITY_PRESET hidden)
+    set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_OBJCXX_VISIBILITY_PRESET hidden)
+    set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(CMAKE_MACOSX_RPATH ON)
+        set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+        set(CMAKE_INSTALL_RPATH "@loader_path")
+    endif()
+
+    set(SHALLTEAR_CXX_RUNTIME_FILES "")
 endif()
 
 if(SHALLTEAR_BUILD_SHARED)
@@ -219,14 +249,38 @@ add_subdirectory(Source/PostProcessingCSharp)
 add_subdirectory(Source/VisualEffectsCSharp)
 add_subdirectory(Source/ImportPipelineCSharp)
 add_subdirectory(Source/Editor)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_subdirectory(Source/EditorExecutable)
 endif()
 add_subdirectory(Source/PlayerExecutable)
 
+# on Apple static builds, SHARED test modules resolve engine symbols from the host executable (ENABLE_EXPORTS)
+# instead of statically duplicating ShalltearCore.a and its ObjC classes into each dylib
+if(APPLE AND NOT SHALLTEAR_BUILD_SHARED AND SHALLTEAR_BUILD_TESTS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    foreach(exportedLib ShalltearCore Physics3D)
+        if(TARGET ${exportedLib})
+            set_target_properties(${exportedLib} PROPERTIES
+                CXX_VISIBILITY_PRESET default
+                VISIBILITY_INLINES_HIDDEN OFF)
+        endif()
+    endforeach()
+endif()
+
+function(shalltear_link_test_module target)
+    if(APPLE AND NOT SHALLTEAR_BUILD_SHARED)
+        foreach(dep IN LISTS ARGN)
+            target_link_libraries(${target} PRIVATE $<COMPILE_ONLY:${dep}>)
+            add_dependencies(${target} ${dep})
+        endforeach()
+        target_link_options(${target} PRIVATE "-Wl,-undefined,dynamic_lookup")
+    else()
+        target_link_libraries(${target} PRIVATE ${ARGN})
+    endif()
+endfunction()
+
 if(SHALLTEAR_BUILD_TESTS)
     enable_testing()
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten" AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
         add_subdirectory(Source/SampleModule)
         add_subdirectory(Source/HotReloadModule)
         # after Physics3D
@@ -421,6 +475,11 @@ target_sources(ShalltearEditor PRIVATE ${SHALLTEAR_EDITOR_LINKED_FILE})
 if(NOT SHALLTEAR_BUILD_SHARED)
     # exported for "linking only" because freetype headers never public
     list(APPEND SHALLTEAR_EXPORTED_TARGETS freetype)
+    foreach(slt_mbedTarget mbedtls mbedx509 mbedcrypto everest p256m spirv-cross-core spirv-cross-glsl spirv-cross-msl)
+        if(TARGET ${slt_mbedTarget})
+            list(APPEND SHALLTEAR_EXPORTED_TARGETS ${slt_mbedTarget})
+        endif()
+    endforeach()
 endif()
 
 install(TARGETS ${SHALLTEAR_EXPORTED_TARGETS}
@@ -441,7 +500,7 @@ install(DIRECTORY ${SHALLTEAR_GENERATED_PUBLIC_DIR}/ DESTINATION ${SHALLTEAR_INS
 
 install(DIRECTORY EngineAssets DESTINATION ${SHALLTEAR_INSTALL_BIN})
 
-if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT ANDROID AND NOT EMSCRIPTEN)
+if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT ANDROID AND NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     install(FILES ${SHALLTEAR_DXC_LIBRARY} DESTINATION ${SHALLTEAR_INSTALL_BIN})
 endif()
 
@@ -466,7 +525,7 @@ install(FILES
 
 install(DIRECTORY Source/PlayerExecutable/Private/
     DESTINATION ${SHALLTEAR_INSTALL_PLAYER_SOURCE}
-    FILES_MATCHING PATTERN "*.cpp" PATTERN "*.h")
+    FILES_MATCHING PATTERN "*.cpp" PATTERN "*.mm" PATTERN "*.h")
 
 set(SHALLTEAR_PACKAGE_IMPORTED_LIST "")
 foreach(packageTarget ${SHALLTEAR_PACKAGE_TARGET_LIST})
@@ -522,6 +581,14 @@ elseif(SHALLTEAR_ANDROID_PACK)
 elseif(SHALLTEAR_WEB_TOOLS)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/Web.cmake")
     install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/Web.cmake ${CMAKE_SOURCE_DIR}/CMake/Toolchains/WebRules.cmake
+        DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/MacOS-arm64.cmake")
+    install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/MacOS-arm64.cmake
+        DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "\${SHALLTEAR_PACKAGE_ROOT}/${SHALLTEAR_INSTALL_CMAKE}/Toolchains/IOS.cmake")
+    install(FILES ${CMAKE_SOURCE_DIR}/CMake/Toolchains/IOS.cmake
         DESTINATION ${SHALLTEAR_INSTALL_CMAKE}/Toolchains)
 endif()
 # in each SDK flavor, for editor's AndroidVersions.json lookup
@@ -590,6 +657,10 @@ elseif(SHALLTEAR_ANDROID_PACK)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Android.cmake")
 elseif(SHALLTEAR_WEB_TOOLS)
     set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/Web.cmake")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/MacOS-arm64.cmake")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(SHALLTEAR_CONFIG_TOOLCHAIN_FILE "${CMAKE_SOURCE_DIR}/CMake/Toolchains/IOS.cmake")
 endif()
 configure_file(
     ${CMAKE_SOURCE_DIR}/CMake/ShalltearConfig.cmake.in

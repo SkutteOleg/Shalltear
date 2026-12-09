@@ -3,10 +3,15 @@
 #include "TestPlatform.h"
 
 #include "Platform/Apple/AppleTestPlatform.h"
+#include "Platform/TextInputBackend.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <CoreText/CoreText.h>
 
+#include <TargetConditionals.h>
+
+#include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +27,7 @@
 #include <mach-o/nlist.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/event.h>
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -34,6 +40,7 @@ namespace TestPlatform {
 
 	namespace {
 
+#if !TARGET_OS_IPHONE
 		std::vector<str> SplitCommandLine(const str& commandLine) {
 			std::vector<str> arguments;
 			str current;
@@ -59,6 +66,7 @@ namespace TestPlatform {
 			}
 			return arguments;
 		}
+#endif
 
 		struct OpenedLibrary {
 			void* base = nullptr;
@@ -101,6 +109,10 @@ namespace TestPlatform {
 		}
 
 		pid_t Spawn(const str& commandLine) {
+#if TARGET_OS_IPHONE
+			(void)commandLine;
+			return -1;
+#else
 			std::vector<str> arguments = SplitCommandLine(commandLine);
 			if (arguments.empty()) {
 				return -1;
@@ -116,6 +128,7 @@ namespace TestPlatform {
 			argv.push_back(nullptr);
 			::execvp(argv[0], argv.data());
 			::_exit(127);
+#endif
 		}
 
 		bool WaitPid(pid_t child, u32 timeoutMs, i32& outExitCode) {
@@ -336,7 +349,11 @@ namespace TestPlatform {
 	}
 
 	bool ChangesDisplayModes() {
+#if TARGET_OS_IPHONE
 		return false;
+#else
+		return true;
+#endif
 	}
 
 	bool FileNamesFoldCase() {
@@ -361,6 +378,10 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool OptimizesDebugBuilds() {
+		return true;
+	}
+
 	bool HasGuardPages() {
 		return true;
 	}
@@ -370,7 +391,11 @@ namespace TestPlatform {
 	}
 
 	bool LoadsModules() {
+#if TARGET_OS_IPHONE
+		return false;
+#else
 		return true;
+#endif
 	}
 
 	bool WatchesDirectories() {
@@ -382,7 +407,12 @@ namespace TestPlatform {
 	}
 
 	const Shalltear::TextInputBackend* DefaultTextInputBackend() {
+#if TARGET_OS_IPHONE
+		static const Shalltear::TextInputBackend unshared{};
+		return &unshared;
+#else
 		return nullptr;
+#endif
 	}
 
 	bool HasSockets() {
@@ -394,25 +424,46 @@ namespace TestPlatform {
 	}
 
 	bool DenyDirectoryWrites(const str& directory) {
-		int exitCode = 0;
-		RunCommand("chmod -R a-w \"" + directory + "\"", exitCode);
-		return exitCode == 0;
+		std::error_code ec;
+		const std::filesystem::path root(directory);
+		std::filesystem::permissions(root, std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write,
+									 std::filesystem::perm_options::remove, ec);
+		if (ec) {
+			return false;
+		}
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(root, ec)) {
+			std::error_code itemEc;
+			std::filesystem::permissions(entry.path(),
+										 std::filesystem::perms::owner_write | std::filesystem::perms::group_write |
+											 std::filesystem::perms::others_write,
+										 std::filesystem::perm_options::remove, itemEc);
+		}
+		return true;
 	}
 
 	void AllowDirectoryWrites(const str& directory) {
-		int exitCode = 0;
-		RunCommand("chmod -R u+w \"" + directory + "\"", exitCode);
+		std::error_code ec;
+		const std::filesystem::path root(directory);
+		std::filesystem::permissions(root, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, ec);
+		for (const auto& entry : std::filesystem::recursive_directory_iterator(root, ec)) {
+			std::error_code itemEc;
+			std::filesystem::permissions(entry.path(), std::filesystem::perms::owner_write, std::filesystem::perm_options::add, itemEc);
+		}
 	}
 
 	bool DenyFileReads(const str& file) {
-		int exitCode = 0;
-		RunCommand("chmod a-r \"" + file + "\"", exitCode);
-		return exitCode == 0;
+		std::error_code ec;
+		std::filesystem::permissions(std::filesystem::path(file),
+									 std::filesystem::perms::owner_read | std::filesystem::perms::group_read |
+										 std::filesystem::perms::others_read,
+									 std::filesystem::perm_options::remove, ec);
+		return !ec;
 	}
 
 	void AllowFileReads(const str& file) {
-		int exitCode = 0;
-		RunCommand("chmod u+r \"" + file + "\"", exitCode);
+		std::error_code ec;
+		std::filesystem::permissions(std::filesystem::path(file), std::filesystem::perms::owner_read, std::filesystem::perm_options::add,
+									 ec);
 	}
 
 	bool OpenFileRefusesDelete() {
@@ -659,6 +710,11 @@ namespace TestPlatform {
 	}
 
 	str RunCommand(const str& commandLine, int& outExitCode) {
+#if TARGET_OS_IPHONE
+		(void)commandLine;
+		outExitCode = -1;
+		return {};
+#else
 		const str command = commandLine + " 2>&1";
 		str output;
 		FILE* pipe = ::popen(command.c_str(), "r");
@@ -673,6 +729,7 @@ namespace TestPlatform {
 		const int status = ::pclose(pipe);
 		outExitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 		return output;
+#endif
 	}
 
 	bool RunHelperProcess(int, char**, int&) {
@@ -694,6 +751,46 @@ namespace TestPlatform {
 
 	std::vector<IconImage> ReadExecutableIcon(const str&) {
 		return {};
+	}
+
+	void SleepFor(f64 seconds) {
+		if (seconds <= 0.0) {
+			return;
+		}
+		constexpr f64 MAX_SLEEP_SECONDS = 1.0e7;
+		constexpr i64 NS_PER_SECOND = 1000000000ll;
+		const i64 totalNs = static_cast<i64>(std::min(seconds, MAX_SLEEP_SECONDS) * 1.0e9);
+		if (totalNs <= 0) {
+			return;
+		}
+		timespec start{};
+		::clock_gettime(CLOCK_MONOTONIC, &start);
+		const i64 deadlineNs = static_cast<i64>(start.tv_sec) * NS_PER_SECOND + static_cast<i64>(start.tv_nsec) + totalNs;
+		const int kq = ::kqueue();
+		if (kq >= 0) {
+			for (;;) {
+				timespec now{};
+				::clock_gettime(CLOCK_MONOTONIC, &now);
+				const i64 remainNs = deadlineNs - (static_cast<i64>(now.tv_sec) * NS_PER_SECOND + static_cast<i64>(now.tv_nsec));
+				if (remainNs <= 0) {
+					break;
+				}
+				struct kevent64_s timer{};
+				EV_SET64(&timer, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS | NOTE_CRITICAL, remainNs, 0, 0, 0);
+				struct kevent64_s fired{};
+				const int rc = ::kevent64(kq, &timer, 1, &fired, 1, 0, nullptr);
+				if (rc == -1 && errno != EINTR) {
+					break;
+				}
+			}
+			::close(kq);
+			return;
+		}
+		timespec remaining{};
+		remaining.tv_sec = static_cast<time_t>(totalNs / NS_PER_SECOND);
+		remaining.tv_nsec = static_cast<long>(totalNs % NS_PER_SECOND);
+		while (::nanosleep(&remaining, &remaining) == -1 && errno == EINTR) {
+		}
 	}
 
 } // namespace TestPlatform

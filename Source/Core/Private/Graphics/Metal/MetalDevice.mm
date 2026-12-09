@@ -29,6 +29,15 @@ namespace Shalltear::RHI {
 			return [device supportsFamily:MTLGPUFamilyApple2];
 		}
 
+		bool SupportsCubeArray(id<MTLDevice> device) {
+#if TARGET_OS_SIMULATOR
+			(void)device;
+			return false;
+#else
+			return [device supportsFamily:MTLGPUFamilyApple4] || [device supportsFamily:MTLGPUFamilyMac2];
+#endif
+		}
+
 		bool SupportsBC(id<MTLDevice> device) {
 #if !TARGET_OS_IPHONE
 			return [device supportsBCTextureCompression];
@@ -126,8 +135,9 @@ namespace Shalltear::RHI {
 
 			supportsBC = SupportsBC(device);
 			supportsASTC = SupportsASTC(device);
-			supportsCubeArray = true;
+			supportsCubeArray = SupportsCubeArray(device);
 			supportsWireframe = true;
+			supportsTier2ArgumentBuffers = (device.argumentBuffersSupport == MTLArgumentBuffersTier2);
 
 			if (!CreateTable()) {
 				rebuildFailure = "failed to create Metal descriptor table";

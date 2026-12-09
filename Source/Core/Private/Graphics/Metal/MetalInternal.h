@@ -187,6 +187,11 @@ namespace Shalltear::RHI {
 		u32 colorFormatCount = 0;
 		Format depthFormat = Format::Unknown;
 		u32 samples = 1;
+#if TARGET_OS_SIMULATOR
+		id<MTLArgumentEncoder> vertexArgEncoders[TABLE_SET] = {};
+		id<MTLArgumentEncoder> fragmentArgEncoders[TABLE_SET] = {};
+		id<MTLArgumentEncoder> computeArgEncoders[TABLE_SET] = {};
+#endif
 		Vector<DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Graphics)};
 	};
 
@@ -224,18 +229,26 @@ namespace Shalltear::RHI {
 		u32 binding = 0;
 		DescriptorType type = DescriptorType::UniformBuffer;
 		u64 slotValue = 0;
+		u64 bufferOffset = 0;
 		id<MTLResource> resource = nil;
+		id<MTLSamplerState> sampler = nil;
 		MTLResourceUsage usage = MTLResourceUsageRead;
 	};
 
 	struct TransientSetEntry {
+#if TARGET_OS_SIMULATOR
 		u32 pipelineIndex = 0;
+#endif
 		u32 setIndex = 0;
 		u64 hash = 0;
 		u32 writeCount = 0;
 		ResolvedWrite writes[TransientSetWriter::MAX_WRITES]{};
 		id<MTLBuffer> argBuffer = nil;
 		u64 argOffset = 0;
+#if TARGET_OS_SIMULATOR
+		id<MTLBuffer> fragArgBuffer = nil;
+		u64 fragArgOffset = 0;
+#endif
 	};
 
 	struct UploadRingBlock {
@@ -313,6 +326,7 @@ namespace Shalltear::RHI {
 		NativeWindowHandle window{};
 		CAMetalLayer* layer = nil;
 		Format format = Format::BGRA8Unorm;
+		Vec2I nativeSize{};
 		Vec2I size{};
 		bool vsync = true;
 		SurfaceRotation rotation = SurfaceRotation::None;
@@ -346,6 +360,10 @@ namespace Shalltear::RHI {
 		bool supportsASTC = false;
 		bool supportsCubeArray = true;
 		bool supportsWireframe = true;
+#if TARGET_OS_SIMULATOR
+		bool supportsTier2ArgumentBuffers = false;
+#endif
+		bool supportsDisplaySync = true;
 
 		std::thread::id ownerThread;
 

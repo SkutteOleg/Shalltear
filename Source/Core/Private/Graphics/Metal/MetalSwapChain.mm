@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Memory.h"
 
 #include <chrono>
+#include <cmath>
 
 namespace Shalltear::RHI {
 
@@ -22,13 +23,13 @@ namespace Shalltear::RHI {
 			return false;
 		}
 		chain.rotation = chain.simulatedRotation;
-		const Vec2I native = NativeExtent(chain.size, chain.rotation);
+		chain.size = NativeExtent(chain.nativeSize, chain.rotation);
 		chain.layer.device = chain.device->device;
 		chain.layer.pixelFormat = ToMetalPixelFormat(chain.format);
 		// readback / screen capture needs CopyTextureToBuffer from swapchain images
 		chain.layer.framebufferOnly = NO;
-		if (native.x > 0 && native.y > 0) {
-			chain.layer.drawableSize = CGSizeMake(static_cast<CGFloat>(native.x), static_cast<CGFloat>(native.y));
+		if (chain.nativeSize.x > 0 && chain.nativeSize.y > 0) {
+			chain.layer.drawableSize = CGSizeMake(static_cast<CGFloat>(chain.nativeSize.x), static_cast<CGFloat>(chain.nativeSize.y));
 		}
 #if !TARGET_OS_IPHONE
 		if ([chain.layer respondsToSelector:@selector(setDisplaySyncEnabled:)]) {
@@ -65,6 +66,7 @@ namespace Shalltear::RHI {
 		chain->window = desc.window;
 		chain->layer = (__bridge CAMetalLayer*)desc.window.window;
 		chain->format = Format::BGRA8Unorm;
+		chain->nativeSize = desc.sizePx;
 		chain->size = desc.sizePx;
 		chain->vsync = desc.vsync;
 		if (!impl->lost) {
@@ -97,11 +99,19 @@ namespace Shalltear::RHI {
 		SLT_MTL_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(d.inFrame, "AcquireNextImage outside BeginFrame/EndFrame");
 		SLT_CORE_ASSERT_MSG(!chain.acquired, "AcquireNextImage called twice in one frame");
-		if (d.lost || !chain.layer || chain.size.x <= 0 || chain.size.y <= 0) {
+		if (d.lost || !chain.layer || chain.nativeSize.x <= 0 || chain.nativeSize.y <= 0) {
 			return {};
 		}
 		if (chain.needsRecreate) {
 			ConfigureMetalLayer(chain);
+		} else {
+			const CGSize drawableSize = chain.layer.drawableSize;
+			const Vec2I layerNative{static_cast<i32>(std::lround(drawableSize.width)),
+									static_cast<i32>(std::lround(drawableSize.height))};
+			if (layerNative.x > 0 && layerNative.y > 0 && layerNative != chain.nativeSize) {
+				chain.nativeSize = layerNative;
+				chain.size = NativeExtent(layerNative, chain.rotation);
+			}
 		}
 		@autoreleasepool {
 			id<CAMetalDrawable> drawable = [chain.layer nextDrawable];
@@ -150,18 +160,30 @@ namespace Shalltear::RHI {
 				std::lock_guard lock(syncState->mutex);
 				presentId = ++syncState->submitted;
 			}
+			auto markPresented = [syncState, presentId]() {
+				std::lock_guard lock(syncState->mutex);
+				if (presentId > syncState->completed) {
+					syncState->completed = presentId;
+				}
+				syncState->cv.notify_all();
+			};
+#if !TARGET_OS_SIMULATOR
 			[drawable addPresentedHandler:^(id<MTLDrawable>) {
-			  std::lock_guard lock(syncState->mutex);
-			  if (presentId > syncState->completed) {
-				  syncState->completed = presentId;
-			  }
-			  syncState->cv.notify_all();
+			  markPresented();
 			}];
+#endif
 
 			if (!d.lost && d.queue) {
 				id<MTLCommandBuffer> cmdBuf = [d.queue commandBuffer];
+#if TARGET_OS_SIMULATOR
+				[cmdBuf addCompletedHandler:^(id<MTLCommandBuffer>) {
+				  markPresented();
+				}];
+#endif
 				[cmdBuf presentDrawable:drawable];
 				[cmdBuf commit];
+			} else {
+				markPresented();
 			}
 			ReleaseSwapChainDrawable(chain);
 		}
@@ -171,7 +193,8 @@ namespace Shalltear::RHI {
 		SwapChainImpl& chain = *_impl;
 		DeviceImpl& d = *chain.device;
 		SLT_MTL_ASSERT_MAIN_THREAD(&d);
-		chain.size = newSizePx;
+		chain.nativeSize = newSizePx;
+		chain.size = NativeExtent(newSizePx, chain.rotation);
 		chain.vsync = vsync;
 		if (!d.lost) {
 			ConfigureMetalLayer(chain);
@@ -214,7 +237,7 @@ namespace Shalltear::RHI {
 
 		for (SwapChain* swapChain : presented) {
 			SwapChainImpl& chain = *swapChain->_impl;
-			if (!chain.vsync) {
+			if (!chain.vsync || !d.supportsDisplaySync) {
 				continue;
 			}
 			++sync.waitable;

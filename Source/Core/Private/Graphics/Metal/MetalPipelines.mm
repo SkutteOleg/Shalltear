@@ -3,11 +3,27 @@
 
 #include <charconv>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string_view>
 
 namespace Shalltear::RHI {
 
 	namespace {
+
+		struct PipelineCacheHeader {
+			u32 magic = 0x434D4C53u; // "SLMC"
+			u32 version = 1;
+			u64 registryId = 0;
+		};
+
+		str MakeTempArchivePath() {
+			static std::atomic<u64> counter{0};
+			const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+			const auto path = std::filesystem::temp_directory_path() /
+							  ("shalltear_mtl_cache_" + std::to_string(stamp) + "_" + std::to_string(counter.fetch_add(1)) + ".metallib");
+			return path.generic_string();
+		}
 
 		struct SpecTypeEntry {
 			u32 id = 0;
@@ -270,6 +286,25 @@ namespace Shalltear::RHI {
 			return true;
 		}
 
+#if TARGET_OS_SIMULATOR
+		void PopulateTier1Encoders(id<MTLFunction> fn, NSArray<id<MTLBinding>>* bindings, __strong id<MTLArgumentEncoder>* out) {
+			if (!fn || !bindings) {
+				return;
+			}
+			for (id<MTLBinding> binding in bindings) {
+				if (binding.type != MTLBindingTypeBuffer || binding.index >= TABLE_SET) {
+					continue;
+				}
+				if ([binding conformsToProtocol:@protocol(MTLBufferBinding)]) {
+					id<MTLBufferBinding> bufBinding = static_cast<id<MTLBufferBinding>>(binding);
+					if (bufBinding.bufferStructType != nil) {
+						out[binding.index] = [fn newArgumentEncoderWithBufferIndex:binding.index];
+					}
+				}
+			}
+		}
+#endif
+
 	} // anonymous namespace
 
 	PipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
@@ -327,7 +362,19 @@ namespace Shalltear::RHI {
 			}
 
 			NSError* error = nil;
-			id<MTLRenderPipelineState> renderState = [impl->device newRenderPipelineStateWithDescriptor:psoDesc error:&error];
+			id<MTLRenderPipelineState> renderState = nil;
+#if TARGET_OS_SIMULATOR
+			MTLRenderPipelineReflection* reflection = nil;
+			if (!impl->supportsTier2ArgumentBuffers) {
+				renderState = [impl->device newRenderPipelineStateWithDescriptor:psoDesc
+																		 options:MTLPipelineOptionBindingInfo
+																	  reflection:&reflection
+																		   error:&error];
+			} else
+#endif
+			{
+				renderState = [impl->device newRenderPipelineStateWithDescriptor:psoDesc error:&error];
+			}
 			if (!renderState) {
 				SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline failed ({}): {}", DebugNameOf(desc.debugName),
 							  error ? error.localizedDescription.UTF8String : "unknown error");
@@ -369,6 +416,12 @@ namespace Shalltear::RHI {
 			}
 			resource.depthFormat = desc.depthFormat;
 			resource.samples = desc.samples;
+#if TARGET_OS_SIMULATOR
+			if (!impl->supportsTier2ArgumentBuffers && reflection) {
+				PopulateTier1Encoders(vertexFn, reflection.vertexBindings, resource.vertexArgEncoders);
+				PopulateTier1Encoders(fragmentFn, reflection.fragmentBindings, resource.fragmentArgEncoders);
+			}
+#endif
 			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
 			return PipelineHandle{index, generation};
 		}
@@ -405,10 +458,19 @@ namespace Shalltear::RHI {
 			}
 
 			NSError* error = nil;
+#if TARGET_OS_SIMULATOR
+			MTLComputePipelineReflection* reflection = nil;
+			const MTLPipelineOption options = impl->supportsTier2ArgumentBuffers ? MTLPipelineOptionNone : MTLPipelineOptionBindingInfo;
+			id<MTLComputePipelineState> computeState = [impl->device newComputePipelineStateWithDescriptor:psoDesc
+																								   options:options
+																								reflection:impl->supportsTier2ArgumentBuffers ? nil : &reflection
+																									 error:&error];
+#else
 			id<MTLComputePipelineState> computeState = [impl->device newComputePipelineStateWithDescriptor:psoDesc
 																								   options:MTLPipelineOptionNone
 																								reflection:nil
 																									 error:&error];
+#endif
 			if (!computeState) {
 				SLT_LOG_ERROR("Graphics", "CreateComputePipeline failed ({}): {}", DebugNameOf(desc.debugName),
 							  error ? error.localizedDescription.UTF8String : "unknown error");
@@ -428,9 +490,111 @@ namespace Shalltear::RHI {
 			resource.isCompute = true;
 			resource.bindsTable = BindsTableSet(desc.bindings);
 			resource.pushConstantSize = desc.pushConstantSize;
+#if TARGET_OS_SIMULATOR
+			if (!impl->supportsTier2ArgumentBuffers && reflection) {
+				PopulateTier1Encoders(computeFn, reflection.bindings, resource.computeArgEncoders);
+			}
+#endif
 			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
 			return PipelineHandle{index, generation};
 		}
+	}
+
+	void Device::LoadPipelineCache(std::span<const u8> blob) {
+		SLT_MTL_ASSERT_MAIN_THREAD(_impl);
+#if TARGET_OS_SIMULATOR
+		(void)blob;
+		return;
+#else
+		if (blob.empty() || _impl->lost || !_impl->device) {
+			return;
+		}
+		PipelineCacheHeader header{};
+		if (blob.size() < sizeof(header)) {
+			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is malformed. Starting with an empty one", blob.size());
+			return;
+		}
+		std::memcpy(&header, blob.data(), sizeof(header));
+		if (header.magic != 0x434D4C53u || header.version != 1 || header.registryId != static_cast<u64>(_impl->device.registryID)) {
+			SLT_LOG_INFO("Graphics", "pipeline cache of {} B is another device's or driver's. Starting with an empty one", blob.size());
+			return;
+		}
+		const size_t payloadSize = blob.size() - sizeof(header);
+		if (payloadSize == 0) {
+			return;
+		}
+		@autoreleasepool {
+			const str tempPath = MakeTempArchivePath();
+			{
+				std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
+				out.write(reinterpret_cast<const char*>(blob.data() + sizeof(header)), static_cast<std::streamsize>(payloadSize));
+			}
+			NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:tempPath.c_str()]];
+			MTLBinaryArchiveDescriptor* desc = [[MTLBinaryArchiveDescriptor alloc] init];
+			desc.url = url;
+			NSError* error = nil;
+			id<MTLBinaryArchive> loaded = [_impl->device newBinaryArchiveWithDescriptor:desc error:&error];
+			std::error_code ec;
+			std::filesystem::remove(tempPath, ec);
+			if (!loaded) {
+				SLT_LOG_INFO("Graphics", "pipeline cache of {} B couldn't be loaded. Starting with an empty one", blob.size());
+				return;
+			}
+			_impl->binaryArchive = loaded;
+			_impl->binaryArchiveHasEntries = true;
+			_impl->binaryArchiveDirty = false;
+			_impl->cachedPipelineBlob.assign(blob.begin(), blob.end());
+		}
+#endif
+	}
+
+	size_t Device::SavePipelineCache(std::span<u8> out) const {
+		SLT_MTL_ASSERT_MAIN_THREAD(_impl);
+		if (_impl->lost || !_impl->device || !_impl->binaryArchive || !_impl->binaryArchiveHasEntries) {
+			return 0;
+		}
+		if (_impl->binaryArchiveDirty || _impl->cachedPipelineBlob.empty()) {
+			@autoreleasepool {
+				const str tempPath = MakeTempArchivePath();
+				NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:tempPath.c_str()]];
+				NSError* error = nil;
+				const BOOL ok = [_impl->binaryArchive serializeToURL:url error:&error];
+				std::error_code ec;
+				if (!ok || !std::filesystem::exists(tempPath, ec)) {
+					std::filesystem::remove(tempPath, ec);
+					return 0;
+				}
+				const size_t fileSize = static_cast<size_t>(std::filesystem::file_size(tempPath, ec));
+				if (ec || fileSize == 0) {
+					std::filesystem::remove(tempPath, ec);
+					return 0;
+				}
+				const size_t totalSize = sizeof(PipelineCacheHeader) + fileSize;
+				_impl->cachedPipelineBlob.resize(totalSize);
+				PipelineCacheHeader header{};
+				header.registryId = static_cast<u64>(_impl->device.registryID);
+				std::memcpy(_impl->cachedPipelineBlob.data(), &header, sizeof(header));
+				std::ifstream in(tempPath, std::ios::binary);
+				in.read(reinterpret_cast<char*>(_impl->cachedPipelineBlob.data() + sizeof(header)), static_cast<std::streamsize>(fileSize));
+				const bool readOk = in.gcount() == static_cast<std::streamsize>(fileSize);
+				in.close();
+				std::filesystem::remove(tempPath, ec);
+				if (!readOk) {
+					_impl->cachedPipelineBlob.clear();
+					return 0;
+				}
+				_impl->binaryArchiveDirty = false;
+			}
+		}
+		const size_t totalSize = _impl->cachedPipelineBlob.size();
+		if (out.empty()) {
+			return totalSize;
+		}
+		if (out.size() < totalSize) {
+			return 0;
+		}
+		std::memcpy(out.data(), _impl->cachedPipelineBlob.data(), totalSize);
+		return totalSize;
 	}
 
 } // namespace Shalltear::RHI
