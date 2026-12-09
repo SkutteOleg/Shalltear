@@ -1,57 +1,10 @@
 // colors stay SRGB display encoded
 
-#include "Color.hlsli"
-#include "ShalltearAddress.hlsli"
-
 #pragma shalltear_blend alpha
 #pragma shalltear_depth off
 #pragma shalltear_cull off
 
-struct UIQuad {
-	float4 rect;
-	float4 uv;
-	float4 color0;	 // SRGB, straight alpha
-	float4 color1;
-	float4 radii;
-	float4 clipRect;
-	float4 clipRadii;
-	float softness;
-	uint flags;
-	float rotation; // rads clockwise about center (FLAG_ROTATED)
-	float pad0;
-};
-#define UI_QUAD_STRIDE 128
-
-#define UI_FLAG_GLYPH 1u
-#define UI_FLAG_DITHER 2u
-#define UI_FLAG_GRADIENT_VERTICAL 4u
-#define UI_FLAG_SDF_FROM_UV 8u
-#define UI_FLAG_PREMULTIPLIED 16u
-#define UI_FLAG_RING 32u
-#define UI_FLAG_ROTATED 64u
-#define UI_FLAG_RADIAL_FILL 128u
-#define UI_FLAG_SUBPIXEL 256u
-
-#define UI_SUBPIXEL_MARGIN_PX 1.0
-
-#define UI_TEXTURE_DECODES 1u
-
-#define UI_PASS_COLOR 0u
-#define UI_PASS_COVERAGE 1u
-#define UI_PASS_BLUR_X 2u
-#define UI_PASS_BLUR_Y 3u
-
-struct UIPush {
-	float2 viewportSize;
-	float2 originPx;
-	ShalltearAddress quadAddress;
-	uint textureFlags;
-	uint passMode;
-};
-SHALLTEAR_PUSH_BLOCK(UIPush, gPush)
-
-[[vk::binding(1, 1)]] Texture2D sltUITexture;
-[[vk::binding(2, 1)]] SamplerState sltUISampler;
+#include "UICommon.hlsli"
 
 struct VSOutput {
 	float4 positionCS : SV_Position;
@@ -70,8 +23,19 @@ struct VSOutput {
 };
 
 VSOutput VSMain(uint vertexId : SV_VertexID) {
-	uint quadIndex = vertexId / 6u;
-	uint cornerIndex = vertexId - quadIndex * 6u;
+	uint quadIndex;
+	uint cornerIndex;
+	uint ringStrip = 0u;
+	const bool hollowRing = (gPush.passMode == UI_PASS_RING_HOLLOW);
+	if (hollowRing) {
+		quadIndex = vertexId / 24u;
+		uint localVertex = vertexId - quadIndex * 24u;
+		ringStrip = localVertex / 6u;
+		cornerIndex = localVertex - ringStrip * 6u;
+	} else {
+		quadIndex = vertexId / 6u;
+		cornerIndex = vertexId - quadIndex * 6u;
+	}
 
 	UIQuad quad = SHALLTEAR_LOAD(UIQuad, ShalltearAddressAdd(gPush.quadAddress, ShalltearAddressOffset(quadIndex) * UI_QUAD_STRIDE), 4);
 
@@ -86,18 +50,43 @@ VSOutput VSMain(uint vertexId : SV_VertexID) {
 	if (cornerIndex == 3u) {
 		corner = float2(0.0, 0.0);
 	}
-	if ((quad.flags & UI_FLAG_SUBPIXEL) != 0u) {
-		corner += (corner * 2.0 - 1.0) * (UI_SUBPIXEL_MARGIN_PX / max(quad.rect.zw, 1e-4));
-	}
 
 	float2 cosSin = float2(1.0, 0.0);
-	float2 positionPx = quad.rect.xy + corner * quad.rect.zw;
-	if ((quad.flags & UI_FLAG_ROTATED) != 0u) {
-		sincos(quad.rotation, cosSin.y, cosSin.x);
-		float2 centre = quad.rect.xy + quad.rect.zw * 0.5;
-		float2 offset = (corner - 0.5) * quad.rect.zw;
-		positionPx = centre + float2(offset.x * cosSin.x - offset.y * cosSin.y,
-									 offset.x * cosSin.y + offset.y * cosSin.x);
+	float2 positionPx;
+	if (hollowRing) {
+		float margin = ((quad.flags & UI_FLAG_SUBPIXEL) != 0u) ? UI_SUBPIXEL_MARGIN_PX : 0.0;
+		float2 outerMin = quad.rect.xy - margin;
+		float2 outerMax = quad.rect.xy + quad.rect.zw + margin;
+		float innerMaxR = max(max(quad.color1.x, quad.color1.y), max(quad.color1.z, quad.color1.w));
+		float holeInset = innerMaxR + 2.0;
+		float2 holeMin = clamp(quad.uv.xy + holeInset, outerMin, outerMax);
+		float2 holeMax = clamp(quad.uv.xy + quad.uv.zw - holeInset, holeMin, outerMax);
+		float2 stripMin = outerMin;
+		float2 stripMax = outerMax;
+		if (ringStrip == 0u) {
+			stripMax.y = holeMin.y;
+		} else if (ringStrip == 1u) {
+			stripMin.y = holeMax.y;
+		} else if (ringStrip == 2u) {
+			stripMin.y = holeMin.y;
+			stripMax = float2(holeMin.x, holeMax.y);
+		} else {
+			stripMin = float2(holeMax.x, holeMin.y);
+			stripMax.y = holeMax.y;
+		}
+		positionPx = lerp(stripMin, stripMax, corner);
+	} else {
+		if ((quad.flags & UI_FLAG_SUBPIXEL) != 0u) {
+			corner += (corner * 2.0 - 1.0) * (UI_SUBPIXEL_MARGIN_PX / max(quad.rect.zw, 1e-4));
+		}
+		positionPx = quad.rect.xy + corner * quad.rect.zw;
+		if ((quad.flags & UI_FLAG_ROTATED) != 0u) {
+			sincos(quad.rotation, cosSin.y, cosSin.x);
+			float2 centre = quad.rect.xy + quad.rect.zw * 0.5;
+			float2 offset = (corner - 0.5) * quad.rect.zw;
+			positionPx = centre + float2(offset.x * cosSin.x - offset.y * cosSin.y,
+										 offset.x * cosSin.y + offset.y * cosSin.x);
+		}
 	}
 
 	VSOutput output;
@@ -260,11 +249,26 @@ float4 PSMain(VSOutput input) : SV_Target {
 
 	float2 contextPos = input.positionCS.xy + gPush.originPx;
 
-	float clipSupport;
-	float clipDist = RoundedBoxSDF(contextPos, input.clipRect, input.clipRadii, false, float2(1.0, 0.0), clipSupport);
-	float clipMask = Coverage(clipDist, clipSupport, 0.0);
-	if (clipMask <= 0.0) {
-		discard;
+	float clipSupport = 1.0;
+	float clipDist;
+	float clipMask;
+	{
+		float2 clipHalf = input.clipRect.zw * 0.5;
+		float2 clipQ = abs(contextPos - (input.clipRect.xy + clipHalf)) - clipHalf;
+		float clipMax = max(clipQ.x, clipQ.y);
+		float clipMaxR = max(max(input.clipRadii.x, input.clipRadii.y), max(input.clipRadii.z, input.clipRadii.w));
+		if (clipMax <= -0.5 - clipMaxR) {
+			clipDist = clipMax;
+			clipMask = 1.0;
+		} else if (clipMax >= 0.75) {
+			discard;
+		} else {
+			clipDist = RoundedBoxSDF(contextPos, input.clipRect, input.clipRadii, false, float2(1.0, 0.0), clipSupport);
+			clipMask = Coverage(clipDist, clipSupport, 0.0);
+			if (clipMask <= 0.0) {
+				discard;
+			}
+		}
 	}
 
 	const bool rotated = (input.flags & UI_FLAG_ROTATED) != 0u;
@@ -311,6 +315,33 @@ float4 PSMain(VSOutput input) : SV_Target {
 			coverage = BoxOverlap(contextPos, input.sdfBox, input.clipRect);
 			if (ring) {
 				coverage = max(coverage - BoxOverlap(contextPos, input.innerBox, input.clipRect), 0.0);
+			}
+		} else if (!rotated && input.softness <= 0.0) {
+			if (ring) {
+				float2 innerHalf = input.innerBox.zw * 0.5;
+				float2 innerQ = abs(shapePos - (input.innerBox.xy + innerHalf)) - innerHalf;
+				float innerMaxR = max(max(input.innerRadii.x, input.innerRadii.y), max(input.innerRadii.z, input.innerRadii.w));
+				if (max(innerQ.x, innerQ.y) <= -0.5 - innerMaxR) {
+					discard;
+				}
+			}
+			float2 boxHalf = input.sdfBox.zw * 0.5;
+			float2 boxQ = abs(shapePos - (input.sdfBox.xy + boxHalf)) - boxHalf;
+			float boxMax = max(boxQ.x, boxQ.y);
+			float boxMaxR = max(max(input.radii.x, input.radii.y), max(input.radii.z, input.radii.w));
+			if (boxMax <= -0.5 - boxMaxR) {
+				coverage = clipMask;
+			} else if (boxMax >= 0.75) {
+				coverage = 0.0;
+			} else {
+				float support;
+				float dist = RoundedBoxSDF(shapePos, input.sdfBox, input.radii, false, input.cosSin, support);
+				coverage = ClippedCoverage(dist, support, clipDist, clipSupport, clipMask, 0.0);
+			}
+			if (ring && coverage > 0.0) {
+				float innerSupport;
+				float innerDist = RoundedBoxSDF(shapePos, input.innerBox, input.innerRadii, false, input.cosSin, innerSupport);
+				coverage = max(coverage - ClippedCoverage(innerDist, innerSupport, clipDist, clipSupport, clipMask, 0.0), 0.0);
 			}
 		} else {
 			float support;

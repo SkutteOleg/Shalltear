@@ -33,6 +33,38 @@ namespace Shalltear::UI {
 		constexpr u32 UI_PASS_COVERAGE = 1u;
 		constexpr u32 UI_PASS_BLUR_X = 2u;
 		constexpr u32 UI_PASS_BLUR_Y = 3u;
+		constexpr u32 UI_PASS_RING_HOLLOW = 4u;
+		constexpr u32 UI_PASS_SIMPLE_RECT = 5u;
+
+		constexpr f32 HOLLOW_RING_MIN_HOLE_AREA = 4096.0f;
+
+		bool IsIntegerCoord(f32 value) {
+			return std::isfinite(value) && std::floor(value) == value;
+		}
+
+		bool IsIntegerRect(const Rect& rect) {
+			return IsIntegerCoord(rect.x) && IsIntegerCoord(rect.y) && IsIntegerCoord(rect.w) && IsIntegerCoord(rect.h);
+		}
+
+		bool IsSimpleRectQuad(const UIQuad& quad) {
+			constexpr u32 ALLOWED = QUAD_FLAG_GLYPH | QUAD_FLAG_GRADIENT_VERTICAL | QUAD_FLAG_PREMULTIPLIED;
+			return (quad.flags & ~ALLOWED) == 0u && quad.softness <= 0.0f &&
+				   quad.radii.IsZero() && quad.clipRadii.IsZero() &&
+				   IsIntegerRect(quad.rect) && IsIntegerRect(quad.clipRect);
+		}
+
+		bool IsHollowRingQuad(const UIQuad& quad) {
+			if ((quad.flags & QUAD_FLAG_RING) == 0u ||
+				(quad.flags & (QUAD_FLAG_ROTATED | QUAD_FLAG_RADIAL_FILL | QUAD_FLAG_GLYPH | QUAD_FLAG_SDF_FROM_UV)) != 0u ||
+				quad.softness > 0.0f) {
+				return false;
+			}
+			const f32 innerMaxR = std::max(std::max(quad.color1.r, quad.color1.g), std::max(quad.color1.b, quad.color1.a));
+			const f32 holeInset = innerMaxR + 2.0f;
+			const f32 holeW = quad.uv.w - holeInset * 2.0f;
+			const f32 holeH = quad.uv.h - holeInset * 2.0f;
+			return holeW > 0.0f && holeH > 0.0f && holeW * holeH >= HOLLOW_RING_MIN_HOLE_AREA;
+		}
 
 		u32 TextureFlagsFor(RHI::Format format) {
 			return RHI::IsSRGB(format) ? UI_TEXTURE_DECODES : 0u;
@@ -81,6 +113,9 @@ namespace Shalltear::UI {
 		}
 		if (Asset* shader = _shader.Get()) {
 			AssetDatabase::UnloadAsset(shader);
+		}
+		if (Asset* simpleShader = _simpleShader.Get()) {
+			AssetDatabase::UnloadAsset(simpleShader);
 		}
 	}
 
@@ -138,37 +173,48 @@ namespace Shalltear::UI {
 		}
 	}
 
-	RHI::PipelineHandle RHIUIRenderer::GetOrCreatePipeline(RHI::Format targetFormat) {
-		if (!_shaderLoadAttempted) {
-			_shaderLoadAttempted = true;
-			Asset* asset = AssetDatabase::LoadAssetByGuid(EngineBuiltins::UIShader);
+	RHI::PipelineHandle RHIUIRenderer::GetOrCreatePipeline(RHI::Format targetFormat, bool simpleRect) {
+		Handle<ShaderAsset>& shaderHandle = simpleRect ? _simpleShader : _shader;
+		bool& loadAttempted = simpleRect ? _simpleShaderLoadAttempted : _shaderLoadAttempted;
+		u32& shaderVersion = simpleRect ? _simpleShaderVersion : _shaderVersion;
+
+		if (!loadAttempted) {
+			loadAttempted = true;
+			const Guid guid = simpleRect ? EngineBuiltins::UISimpleShader : EngineBuiltins::UIShader;
+			Asset* asset = AssetDatabase::LoadAssetByGuid(guid);
 			if (asset && asset->GetAssetTypeId() == StringHash("ShaderAsset")) {
-				_shader = Handle<ShaderAsset>(static_cast<ShaderAsset*>(asset));
-				_shaderVersion = static_cast<ShaderAsset*>(asset)->version;
+				shaderHandle = Handle<ShaderAsset>(static_cast<ShaderAsset*>(asset));
+				shaderVersion = static_cast<ShaderAsset*>(asset)->version;
 			} else {
 				if (asset) {
 					AssetDatabase::UnloadAsset(asset);
 				}
-				SLT_LOG_WARN("UI", "the UI shader is unavailable. UI rendering disabled");
+				if (!simpleRect) {
+					SLT_LOG_WARN("UI", "the UI shader is unavailable. UI rendering disabled");
+				}
 			}
 		}
-		ShaderAsset* shader = _shader.Get();
+		ShaderAsset* shader = shaderHandle.Get();
 		if (!shader) {
 			return {};
 		}
 
-		if (shader->version != _shaderVersion) {
-			for (PipelineEntry& entry : _pipelines) {
-				if (entry.pipeline.IsValid()) {
-					_device->DestroyResource(entry.pipeline);
+		if (shader->version != shaderVersion) {
+			for (size_t i = 0; i < _pipelines.size();) {
+				if (_pipelines[i].simpleRect == simpleRect) {
+					if (_pipelines[i].pipeline.IsValid()) {
+						_device->DestroyResource(_pipelines[i].pipeline);
+					}
+					_pipelines.erase(_pipelines.begin() + static_cast<i64>(i));
+				} else {
+					++i;
 				}
 			}
-			_pipelines.clear();
-			_shaderVersion = shader->version;
+			shaderVersion = shader->version;
 		}
 
 		for (const PipelineEntry& entry : _pipelines) {
-			if (entry.format == targetFormat) {
+			if (entry.format == targetFormat && entry.simpleRect == simpleRect) {
 				return entry.pipeline;
 			}
 		}
@@ -189,10 +235,10 @@ namespace Shalltear::UI {
 		desc.colorFormats[0] = targetFormat;
 		desc.colorFormatCount = 1;
 		desc.depthFormat = RHI::Format::Unknown;
-		desc.debugName = "UIPipeline";
+		desc.debugName = simpleRect ? "UISimplePipeline" : "UIPipeline";
 		RHI::PipelineHandle pipeline = _device->CreateGraphicsPipeline(desc);
 		if (pipeline.IsValid()) {
-			_pipelines.push_back({targetFormat, pipeline});
+			_pipelines.push_back({targetFormat, simpleRect, pipeline});
 		}
 		return pipeline;
 	}
@@ -487,13 +533,29 @@ namespace Shalltear::UI {
 		LayerPassStack passStack;
 		passStack.Reset(info.target, info.targetSizePx);
 
-		auto pipelineFor = [&](const LayerPass& entry) -> RHI::PipelineHandle {
+		auto pipelineFor = [&](const LayerPass& entry, bool simpleRect) -> RHI::PipelineHandle {
 			RHI::Format format = device.GetTextureFormat(entry.target);
-			return GetOrCreatePipeline(format);
+			return GetOrCreatePipeline(format, simpleRect);
+		};
+
+		RHI::PipelineHandle boundPipeline{};
+		RHI::TextureHandle boundTexture{0xFFFFFFFEu, 0};
+		SamplerKind boundSampler = SamplerKind::Count;
+		u32 boundTextureFlags = 0;
+		u64 pushedAddress = ~0ull;
+		u32 pushedTextureFlags = ~0u;
+		u32 pushedPassMode = ~0u;
+
+		auto resetBindings = [&] {
+			boundTexture = RHI::TextureHandle{0xFFFFFFFEu, 0};
+			boundSampler = SamplerKind::Count;
+			pushedAddress = ~0ull;
+			pushedTextureFlags = ~0u;
+			pushedPassMode = ~0u;
 		};
 
 		auto openPass = [&](const LayerPass& entry, bool clear) -> bool {
-			RHI::PipelineHandle pipeline = pipelineFor(entry);
+			RHI::PipelineHandle pipeline = pipelineFor(entry, false);
 			if (!pipeline.IsValid()) {
 				return false;
 			}
@@ -505,21 +567,9 @@ namespace Shalltear::UI {
 			pass.colorAttachments = {&attachment, 1};
 			cmd.BeginRenderPass(pass);
 			cmd.SetPipeline(pipeline);
+			boundPipeline = pipeline;
 			cmd.SetViewportScissor(RectI{0, 0, entry.sizePx.x, entry.sizePx.y});
 			return true;
-		};
-
-		RHI::TextureHandle boundTexture{0xFFFFFFFEu, 0};
-		SamplerKind boundSampler = SamplerKind::Count;
-		u32 boundTextureFlags = 0;
-		u64 pushedAddress = ~0ull;
-		u32 pushedTextureFlags = ~0u;
-
-		auto resetBindings = [&] {
-			boundTexture = RHI::TextureHandle{0xFFFFFFFEu, 0};
-			boundSampler = SamplerKind::Count;
-			pushedAddress = ~0ull;
-			pushedTextureFlags = ~0u;
 		};
 
 		if (!openPass(passStack.Top(), false)) {
@@ -588,38 +638,76 @@ namespace Shalltear::UI {
 				}
 				SamplerKind sampler = command.sampler;
 
-				if (!(texture == boundTexture) || sampler != boundSampler) {
-					SLT_PROFILE_ZONE("UI.Set");
-					RHI::PipelineHandle pipeline = pipelineFor(passStack.Top());
-					RHI::TransientSet set = device.CreateTransientSet(pipeline, 1)
-												.WriteTexture(1, texture)
-												.WriteSampler(2, _samplers[static_cast<size_t>(sampler)])
-												.Commit();
-					cmd.BindTransientSet(1, set);
-					boundTexture = texture;
-					boundSampler = sampler;
-					boundTextureFlags = TextureFlagsFor(device.GetTextureFormat(texture));
-				}
+				auto emitRun = [&](u32 startQuad, u32 count, u32 passMode) {
+					const bool useSimple = passMode == UI_PASS_SIMPLE_RECT;
+					RHI::PipelineHandle pipeline = pipelineFor(passStack.Top(), useSimple);
+					if (!pipeline.IsValid()) {
+						pipeline = pipelineFor(passStack.Top(), false);
+						if (!pipeline.IsValid()) {
+							return;
+						}
+						passMode = UI_PASS_COLOR;
+					}
+					if (!(pipeline == boundPipeline)) {
+						cmd.SetPipeline(pipeline);
+						boundPipeline = pipeline;
+						resetBindings();
+					}
+					if (!(texture == boundTexture) || sampler != boundSampler) {
+						SLT_PROFILE_ZONE("UI.Set");
+						RHI::TransientSet set = device.CreateTransientSet(pipeline, 1)
+													.WriteTexture(1, texture)
+													.WriteSampler(2, _samplers[static_cast<size_t>(sampler)])
+													.Commit();
+						cmd.BindTransientSet(1, set);
+						boundTexture = texture;
+						boundSampler = sampler;
+						boundTextureFlags = TextureFlagsFor(device.GetTextureFormat(texture));
+					}
+					const u64 address = baseAddress + static_cast<u64>(startQuad) * sizeof(UIQuad);
+					if (address != pushedAddress || boundTextureFlags != pushedTextureFlags || passMode != pushedPassMode) {
+						const LayerPass& pass = passStack.Top();
+						UIPushConstants push;
+						push.viewportSize[0] = static_cast<f32>(pass.sizePx.x);
+						push.viewportSize[1] = static_cast<f32>(pass.sizePx.y);
+						push.originPx[0] = pass.originPx.x;
+						push.originPx[1] = pass.originPx.y;
+						push.quadAddress = address;
+						push.textureFlags = boundTextureFlags;
+						push.passMode = passMode == UI_PASS_SIMPLE_RECT ? UI_PASS_COLOR : passMode;
+						cmd.PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
+						pushedAddress = address;
+						pushedTextureFlags = boundTextureFlags;
+						pushedPassMode = passMode;
+					}
+					cmd.Draw(count * (passMode == UI_PASS_RING_HOLLOW ? 24u : 6u));
+					++_lastDrawCalls;
+					_lastQuads += count;
+				};
 
-				u64 address = baseAddress + static_cast<u64>(command.firstQuad) * sizeof(UIQuad);
-				if (address != pushedAddress || boundTextureFlags != pushedTextureFlags) {
-					const LayerPass& pass = passStack.Top();
-					UIPushConstants push;
-					push.viewportSize[0] = static_cast<f32>(pass.sizePx.x);
-					push.viewportSize[1] = static_cast<f32>(pass.sizePx.y);
-					push.originPx[0] = pass.originPx.x;
-					push.originPx[1] = pass.originPx.y;
-					push.quadAddress = address;
-					push.textureFlags = boundTextureFlags;
-					push.passMode = UI_PASS_COLOR;
-					cmd.PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
-					pushedAddress = address;
-					pushedTextureFlags = boundTextureFlags;
-				}
+				const bool allowHollow = texture == _whiteTexture;
+				auto modeFor = [&](const UIQuad& quad) -> u32 {
+					if (IsSimpleRectQuad(quad)) {
+						return UI_PASS_SIMPLE_RECT;
+					}
+					if (allowHollow && IsHollowRingQuad(quad)) {
+						return UI_PASS_RING_HOLLOW;
+					}
+					return UI_PASS_COLOR;
+				};
 
-				cmd.Draw(command.quadCount * 6);
-				++_lastDrawCalls;
-				_lastQuads += command.quadCount;
+				u32 runStart = command.firstQuad;
+				const u32 runEnd = command.firstQuad + command.quadCount;
+				u32 runMode = modeFor(list.quads[runStart]);
+				for (u32 q = runStart + 1; q < runEnd; ++q) {
+					const u32 mode = modeFor(list.quads[q]);
+					if (mode != runMode) {
+						emitRun(runStart, q - runStart, runMode);
+						runStart = q;
+						runMode = mode;
+					}
+				}
+				emitRun(runStart, runEnd - runStart, runMode);
 				break;
 			}
 			}

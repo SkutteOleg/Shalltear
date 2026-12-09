@@ -38,6 +38,7 @@ namespace Shalltear {
 
 		inline constexpr Guid DecalShader{0x9a59af4a6d601949, 0x887a56e24d68e9ba};
 		inline constexpr Guid UIShader{0x338097fb9c0c87b0, 0x92e117f93e38c514};
+		inline constexpr Guid UISimpleShader{0x6c91a4d82f5e13b7, 0x94d20e7b5c8a31f6};
 
 		inline constexpr Guid DefaultFont{0x5d280fd701b66993, 0xda09822ec0a9b52b};
 
@@ -48,6 +49,7 @@ namespace Shalltear {
 			WireframeShader,
 			SkyShader,
 			UIShader,
+			UISimpleShader,
 			BlitShader,
 			DebugViewShader,
 			DebugOverlayShader,

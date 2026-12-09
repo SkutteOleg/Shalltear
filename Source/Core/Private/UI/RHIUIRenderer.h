@@ -31,7 +31,7 @@ namespace Shalltear::UI {
 		u32 GetLastDrawCalls() const { return _lastDrawCalls; }
 		u32 GetLastQuads() const { return _lastQuads; }
 	private:
-		RHI::PipelineHandle GetOrCreatePipeline(RHI::Format targetFormat);
+		RHI::PipelineHandle GetOrCreatePipeline(RHI::Format targetFormat, bool simpleRect = false);
 		void ClearAtlas(RHI::TextureHandle atlas);
 		void FillWhiteTexture();
 		RHI::TextureHandle AcquireTarget(Vec2I size, RHI::Format format, const char* debugName);
@@ -42,9 +42,13 @@ namespace Shalltear::UI {
 		Handle<ShaderAsset> _shader;
 		bool _shaderLoadAttempted = false;
 		u32 _shaderVersion = 0;
+		Handle<ShaderAsset> _simpleShader;
+		bool _simpleShaderLoadAttempted = false;
+		u32 _simpleShaderVersion = 0;
 
 		struct PipelineEntry {
 			RHI::Format format = RHI::Format::Unknown;
+			bool simpleRect = false;
 			RHI::PipelineHandle pipeline;
 		};
 		Vector<PipelineEntry> _pipelines{GetMemoryResource(MemTag::UI)};
