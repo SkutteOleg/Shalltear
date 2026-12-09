@@ -1098,10 +1098,12 @@ namespace Shalltear::UI {
 
 				bool shift = HasFlag(event.mods, KeyMod::Shift);
 				bool ctrl = HasFlag(event.mods, KeyMod::Ctrl);
+				bool superMod = HasFlag(event.mods, KeyMod::Super);
+				bool shortcut = ctrl || superMod;
 				bool changed = false;
 				// shared field edited by input method, keys only move caret
 				const bool shared = focused == sharedText;
-				const bool vertical = input->multiline && !ctrl && (event.key == Key::Up || event.key == Key::Down);
+				const bool vertical = input->multiline && !shortcut && (event.key == Key::Up || event.key == Key::Down);
 				if (!vertical) {
 					input->preferredX = -1.0f;
 				}
@@ -1134,11 +1136,31 @@ namespace Shalltear::UI {
 					return str(text->utf8.data() + begin, static_cast<size_t>(end - begin));
 				};
 
-				if (ctrl) {
+				if (shortcut) {
 					switch (event.key) {
 					case Key::A:
 						input->anchor = 0;
 						input->cursor = static_cast<i32>(text->utf8.size());
+						break;
+					case Key::Left:
+						if (superMod && !ctrl) {
+							moveCaret(input->multiline ? lineEnd(false) : 0);
+						}
+						break;
+					case Key::Right:
+						if (superMod && !ctrl) {
+							moveCaret(input->multiline ? lineEnd(true) : static_cast<i32>(text->utf8.size()));
+						}
+						break;
+					case Key::Up:
+						if (superMod && !ctrl) {
+							moveCaret(0);
+						}
+						break;
+					case Key::Down:
+						if (superMod && !ctrl) {
+							moveCaret(static_cast<i32>(text->utf8.size()));
+						}
 						break;
 					case Key::Home:
 						moveCaret(0);

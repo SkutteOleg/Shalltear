@@ -928,7 +928,7 @@ namespace Shalltear {
 	}
 
 	bool SceneViewPanel::SnapHeld(UI::Context& context) {
-		return (context.GetPointerMods() & KeyMod::Ctrl) != KeyMod::None;
+		return (context.GetPointerMods() & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None;
 	}
 
 	bool SceneViewPanel::VertexSnapHeld() const {
@@ -1019,7 +1019,7 @@ namespace Shalltear {
 
 		const Vec2 local = _viewport.ToLocal(context, context.GetPointerPosition());
 		const u32 icon = EditorGizmos::HitSceneIcon(_iconPlacements, local, _iconSizePx);
-		const bool toggle = (context.GetPointerMods() & KeyMod::Ctrl) != KeyMod::None;
+		const bool toggle = (context.GetPointerMods() & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None;
 		if (icon != SCENE_ICON_NONE) {
 			ApplyPick(_iconPlacements[icon].object, toggle);
 			return;

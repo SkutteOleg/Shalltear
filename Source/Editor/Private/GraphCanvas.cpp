@@ -2155,7 +2155,7 @@ namespace Shalltear {
 		if (!_model || _press != Press::None || _portDragging) {
 			return false;
 		}
-		if (mods == KeyMod::Ctrl) {
+		if (mods == KeyMod::Ctrl || mods == KeyMod::Super) {
 			if (key == Key::G) {
 				return _model->OnGraphCommand(GraphCommand::Group);
 			}
@@ -2346,7 +2346,7 @@ namespace Shalltear {
 	}
 
 	bool GraphCanvas::PressItem(const GraphItem& item, KeyMod mods) {
-		const bool ctrl = (mods & KeyMod::Ctrl) != KeyMod::None;
+		const bool ctrl = (mods & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None;
 		Vector<GraphItem> next{GetMemoryResource(MemTag::Editor)};
 		if (IsSelected(item)) {
 			if (!ctrl) {
@@ -2530,7 +2530,7 @@ namespace Shalltear {
 			PressItem(GraphItem{GraphItemKind::Wire, wire}, mods);
 			return;
 		}
-		const bool ctrl = (mods & KeyMod::Ctrl) != KeyMod::None;
+		const bool ctrl = (mods & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None;
 		_press = Press::Marquee;
 		_marqueeToggles = ctrl;
 		_marqueeFrom = local;
@@ -2563,7 +2563,7 @@ namespace Shalltear {
 				_model->OnMoveBegin();
 			}
 			Vec2 delta = GraphCanvasOps::LocalToGraph(_view, ToLocal(context, point)) - _pressGraph;
-			if ((context.GetPointerMods() & KeyMod::Ctrl) != KeyMod::None) {
+			if ((context.GetPointerMods() & (KeyMod::Ctrl | KeyMod::Super)) != KeyMod::None) {
 				const auto anchor = std::find_if(_moveStarts.begin(), _moveStarts.end(),
 												 [&](const MoveStart& start) { return start.kind == _moveAnchor.kind && start.id == _moveAnchor.id; });
 				const Vec2 from = anchor != _moveStarts.end() ? anchor->at : _moveStarts.front().at;

@@ -348,6 +348,7 @@ TEST(UIInputTest, ClipboardCutCopyPasteSelectAll) {
 	if (!WindowSystem::IsInitialized()) {
 		WindowSystem::Initialize();
 	}
+	const str kept = WindowSystem::GetClipboardText();
 	{
 		MockFontSystem fonts;
 		UI::Context ctx(Desc(), &fonts);
@@ -369,6 +370,47 @@ TEST(UIInputTest, ClipboardCutCopyPasteSelectAll) {
 		ctx.Update();
 		EXPECT_EQ(ctx.GetTextString(input), "hello");
 	}
+	WindowSystem::SetClipboardText(kept);
+	WindowSystem::Terminate();
+}
+
+TEST(UIInputTest, ClipboardCutCopyPasteSelectAllWithSuper) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	if (!WindowSystem::IsInitialized()) {
+		WindowSystem::Initialize();
+	}
+	const str kept = WindowSystem::GetClipboardText();
+	{
+		MockFontSystem fonts;
+		UI::Context ctx(Desc(), &fonts);
+		UI::ElementHandle input = MakeFocusedInput(ctx, "world");
+		ASSERT_EQ(ctx.GetFocused(), input);
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Super));
+		ctx.InjectInput(KeyPress(Key::C, KeyMod::Super));
+		ctx.Update();
+		EXPECT_EQ(ctx.GetTextString(input), "world");
+		EXPECT_EQ(WindowSystem::GetClipboardText(), "world");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Super));
+		ctx.InjectInput(KeyPress(Key::X, KeyMod::Super));
+		ctx.Update();
+		EXPECT_EQ(ctx.GetTextString(input), "");
+
+		ctx.InjectInput(KeyPress(Key::V, KeyMod::Super));
+		ctx.Update();
+		EXPECT_EQ(ctx.GetTextString(input), "world");
+
+		ctx.InjectInput(KeyPress(Key::Left, KeyMod::Super));
+		ctx.InjectInput(TextChar(U'!'));
+		ctx.InjectInput(KeyPress(Key::Right, KeyMod::Super));
+		ctx.InjectInput(TextChar(U'?'));
+		ctx.Update();
+		EXPECT_EQ(ctx.GetTextString(input), "!world?");
+	}
+	WindowSystem::SetClipboardText(kept);
 	WindowSystem::Terminate();
 }
 
