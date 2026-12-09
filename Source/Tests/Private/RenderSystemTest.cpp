@@ -468,6 +468,101 @@ TEST_F(RenderExitCriterionFixture, CubePrimitiveShowsNearFaceNotInside) {
 	WindowSystem::PumpEvents();
 }
 
+TEST_F(RenderExitCriterionFixture, DisabledRenderersLeaveTheRestDrawn) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+
+	constexpr PrimitiveShape SHAPES[] = {PrimitiveShape::Cube, PrimitiveShape::Sphere, PrimitiveShape::Cylinder,
+										 PrimitiveShape::Capsule};
+	constexpr size_t COUNT = std::size(SHAPES);
+	Asset* meshAssets[COUNT] = {};
+	for (size_t i = 0; i < COUNT; ++i) {
+		meshAssets[i] = AssetDatabase::LoadAsset(Path(GetPrimitiveMeshPath(SHAPES[i])));
+		ASSERT_NE(meshAssets[i], nullptr);
+	}
+	MeshAsset* cube = static_cast<MeshAsset*>(meshAssets[0]);
+	ASSERT_FALSE(cube->defaultMaterials.empty());
+	Asset* materialAsset = AssetDatabase::LoadAssetByGuid(cube->defaultMaterials[0]);
+	if (!materialAsset) {
+		for (Asset* meshAsset : meshAssets) {
+			AssetDatabase::UnloadAsset(meshAsset);
+		}
+		GTEST_SKIP() << "default material unavailable (dxcompiler.dll missing?)";
+	}
+	Handle<MaterialAsset> material(static_cast<MaterialAsset*>(materialAsset));
+
+	WindowDesc windowDesc;
+	windowDesc.title = "RendererRemoval";
+	windowDesc.clientSize = {256, 256};
+	windowDesc.flags = WindowFlags::Hidden;
+	Handle<Window> window = WindowSystem::Create(windowDesc);
+	ASSERT_TRUE(window.IsValid());
+
+	Handle<Scene> scene = SceneSystem::CreateScene("RendererRemoval");
+	Handle<SceneObject> cameraObject = SceneSystem::CreateObject("Camera", scene);
+	cameraObject.Get()->SetLocalPosition(Vec3(0.0f, 0.0f, -12.0f));
+	cameraObject.Get()->AddComponent<Camera>().Get()->SetTargetWindow(window);
+
+	Handle<MeshRenderer> renderers[COUNT];
+	for (size_t i = 0; i < COUNT; ++i) {
+		Handle<SceneObject> object = SceneSystem::CreateObject("Shape", scene);
+		object.Get()->SetLocalPosition(Vec3(-3.0f + 2.0f * static_cast<f32>(i), 0.0f, 0.0f));
+		renderers[i] = object.Get()->AddComponent<MeshRenderer>();
+		renderers[i].Get()->SetMesh(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAssets[i])));
+		renderers[i].Get()->SetMaterial(0, material);
+	}
+
+	auto drawnTriangles = []() {
+		for (int frame = 0; frame < 3; ++frame) {
+			WindowSystem::PumpEvents();
+			SceneSystem::UpdateAll();
+			SceneSystem::EndFrame();
+			RenderSystem::RenderAll();
+		}
+		return RenderSystem::GetStats().triangles;
+	};
+
+	const u32 all = drawnTriangles();
+	u32 shares[COUNT] = {};
+	for (size_t i = 0; i < COUNT; ++i) {
+		renderers[i].Get()->SetEnabled(false);
+		const u32 without = drawnTriangles();
+		renderers[i].Get()->SetEnabled(true);
+		ASSERT_LT(without, all);
+		shares[i] = all - without;
+	}
+	for (size_t i = 0; i < COUNT; ++i) {
+		for (size_t j = i + 1; j < COUNT; ++j) {
+			EXPECT_NE(shares[i], shares[j]) << "shapes " << i << " and " << j;
+		}
+	}
+	EXPECT_EQ(drawnTriangles(), all);
+
+	renderers[0].Get()->SetEnabled(false);
+	renderers[3].Get()->SetEnabled(false);
+	EXPECT_EQ(drawnTriangles(), all - shares[0] - shares[3]);
+	renderers[0].Get()->SetEnabled(true);
+	renderers[1].Get()->SetEnabled(false);
+	EXPECT_EQ(drawnTriangles(), all - shares[1] - shares[3]);
+	renderers[1].Get()->SetEnabled(true);
+	renderers[3].Get()->SetEnabled(true);
+	EXPECT_EQ(drawnTriangles(), all);
+
+	SceneSystem::UnloadScene(scene);
+	SceneSystem::EndFrame();
+	RenderSystem::RenderAll();
+	AssetDatabase::UnloadAsset(materialAsset);
+	for (Asset* meshAsset : meshAssets) {
+		AssetDatabase::UnloadAsset(meshAsset);
+	}
+	WindowSystem::RequestDestroy(window);
+	WindowSystem::PumpEvents();
+}
+
 TEST_F(RenderExitCriterionFixture, GetCamerasAnswersWorldScenesEnabledCameras) {
 	Handle<Scene> world = SceneSystem::CreateScene("World");
 	EXPECT_TRUE(RenderSystem::GetCameras().empty());

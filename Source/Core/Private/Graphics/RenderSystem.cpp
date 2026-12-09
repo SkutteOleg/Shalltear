@@ -589,6 +589,8 @@ namespace Shalltear {
 			Vector<Handle<Decal>> decals{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<Decal>> isolatedDecals{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<MeshRenderer>> isolatedMeshRenderers{GetMemoryResource(MemTag::Graphics)};
+			HashMap<u64, u32> meshRendererSlots{GetMemoryResource(MemTag::Graphics)};
+			HashMap<u64, u32> isolatedMeshRendererSlots{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<Environment>> environments{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<Environment>> isolatedEnvironments{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<Environment>> warnedDuplicateEnvironments{GetMemoryResource(MemTag::Graphics)};
@@ -1320,6 +1322,28 @@ namespace Shalltear {
 				}
 			}
 			return false;
+		}
+
+		template <typename T>
+		void AddIndexedHandle(Vector<Handle<T>>& list, HashMap<u64, u32>& slots, Handle<T> handle) {
+			if (slots.try_emplace(handle.GetInstanceId(), static_cast<u32>(list.size())).second) {
+				list.push_back(handle);
+			}
+		}
+
+		template <typename T>
+		void SwapRemoveIndexedHandle(Vector<Handle<T>>& list, HashMap<u64, u32>& slots, Handle<T> handle) {
+			auto it = slots.find(handle.GetInstanceId());
+			if (it == slots.end()) {
+				return;
+			}
+			const u32 index = it->second;
+			slots.erase(it);
+			if (index + 1 < list.size()) {
+				list[index] = list.back();
+				slots[list[index].GetInstanceId()] = index;
+			}
+			list.pop_back();
 		}
 
 		Handle<ShaderAsset> LoadEngineShader(const Guid& guid, const char* name) {
@@ -10658,18 +10682,17 @@ namespace Shalltear {
 		if (!_state || !target) {
 			return;
 		}
-		Vector<Handle<MeshRenderer>>& list = KindOfOwningScene(*target) == SceneKind::World
-												 ? _state->meshRenderers
-												 : _state->isolatedMeshRenderers;
-		if (!ContainsHandle(list, renderer)) {
-			list.push_back(renderer);
+		if (KindOfOwningScene(*target) == SceneKind::World) {
+			AddIndexedHandle(_state->meshRenderers, _state->meshRendererSlots, renderer);
+		} else {
+			AddIndexedHandle(_state->isolatedMeshRenderers, _state->isolatedMeshRendererSlots, renderer);
 		}
 		MarkLODRecordDirty(*_state, renderer.GetInstanceId());
 	}
 	void RenderSystem::UnregisterMeshRenderer(Handle<MeshRenderer> renderer) {
 		if (_state) {
-			SwapRemoveHandle(_state->meshRenderers, renderer);
-			SwapRemoveHandle(_state->isolatedMeshRenderers, renderer);
+			SwapRemoveIndexedHandle(_state->meshRenderers, _state->meshRendererSlots, renderer);
+			SwapRemoveIndexedHandle(_state->isolatedMeshRenderers, _state->isolatedMeshRendererSlots, renderer);
 			MarkLODRecordDirty(*_state, renderer.GetInstanceId());
 		}
 	}
