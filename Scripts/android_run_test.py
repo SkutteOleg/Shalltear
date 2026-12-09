@@ -265,10 +265,12 @@ class AndroidRunTest(unittest.TestCase):
 		self.assertFalse([call for call in calls if " push --sync " in call])
 		pushes = [call for call in calls if " push " in call]
 		self.assertEqual(len(pushes), len(android_run.CHECKOUT_FILES))
-		self.assertTrue(pushes[-1].endswith(" /data/local/tmp/shalltear-checkout/Source/Tests/Fixtures/Network/localhost.p12"), pushes[-1])
+		self.assertTrue(any(call.endswith(" /data/local/tmp/shalltear-checkout/Source/Tests/Fixtures/Network/localhost.p12") for call in pushes), pushes)
+		self.assertTrue(any(call.endswith(" /data/local/tmp/shalltear-checkout/Source/Tests/Fixtures/Network/ca-first.p12") for call in pushes), pushes)
 		sizes = json.loads((self.tools_dir / "state.json").read_text(encoding="utf-8"))["staged"]
-		fixture = android_run.CHECKOUT_ROOT / "Source/Tests/Fixtures/Network/localhost.p12"
-		self.assertEqual(sizes["files/checkout/Source/Tests/Fixtures/Network/localhost.p12"], fixture.stat().st_size)
+		for rel in ("Source/Tests/Fixtures/Network/localhost.p12", "Source/Tests/Fixtures/Network/ca-first.p12"):
+			fixture = android_run.CHECKOUT_ROOT / rel
+			self.assertEqual(sizes[f"files/checkout/{rel}"], fixture.stat().st_size)
 		self.assertIn("-s 0123456789 shell rm -rf /data/local/tmp/shalltear-checkout", calls)
 
 	def test_package_copy_never_written_is_named(self):

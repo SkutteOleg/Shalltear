@@ -10,3 +10,5 @@ openssl pkcs12 -export -inkey key.pem -in cert.pem -out localhost.p12 -passout p
 ```
 
 Certificate SHA-256: `2be6c3fd62f6b8a5be59a15d2e6035bdec4222f8dce11bd273704beaba323cc5`.
+
+`ca-first.p12` is a PKCS #12 bundle (password `shalltear`, 3DES/SHA-1 with `localKeyID` and `friendlyName`) whose certificate safe bags place the issuing CA (`CN=ShalltearTestCA`) ahead of the RSA 2048 leaf certificate (`CN=localhost`). Leaf SHA-256: `f5a1a1cb6b4282876d2d23cf72134aca0799201677dfffcc5b7788bf1b4c7bf3`.

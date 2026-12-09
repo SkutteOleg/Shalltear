@@ -192,3 +192,23 @@ TEST(NetworkTLSIdentityTest, WrongPasswordRefused) {
 	const u8 garbage[] = {1, 2, 3, 4};
 	EXPECT_EQ(TLSIdentity::FromPKCS12(garbage, "shalltear", &error), nullptr);
 }
+
+TEST_F(NetworkTLSFixture, LoadsPKCS12WhenCABagPrecedesLeaf) {
+	constexpr std::string_view LeafHash = "f5a1a1cb6b4282876d2d23cf72134aca0799201677dfffcc5b7788bf1b4c7bf3";
+	const std::vector<u8> pfx = ReadFixture("Source/Tests/Fixtures/Network/ca-first.p12");
+	ASSERT_FALSE(pfx.empty());
+	str error;
+	std::shared_ptr<TLSIdentity> chained = TLSIdentity::FromPKCS12(pfx, "shalltear", &error);
+	ASSERT_NE(chained, nullptr) << error;
+
+	CertificateHash expected{};
+	ASSERT_TRUE(ParseCertificateHash(LeafHash, expected));
+	EXPECT_EQ(chained->GetCertificateHash(), expected);
+
+	identity = std::move(chained);
+	Open(Pinned(expected));
+	ASSERT_NE(server, nullptr);
+	ASSERT_EQ(client->GetState(), SocketState::Open) << client->GetError();
+	ASSERT_EQ(server->GetState(), SocketState::Open) << server->GetError();
+	EXPECT_EQ(Exchange(*client, *server, "ca-first-ping"), "ca-first-ping");
+}

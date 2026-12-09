@@ -53,7 +53,12 @@ FIXTURE_FOLDER = "AndroidContentTest"
 FIXTURE_STORED_SIZE = 70001
 FIXTURE_COMPRESSED_SIZE = 65536
 # staged into app's files/checkout, found there by Checkout::Root
-CHECKOUT_FILES = ("LICENSE.txt", "CMakePresets.json", "Source/Tests/Fixtures/Network/localhost.p12")
+CHECKOUT_FILES = (
+	"LICENSE.txt",
+	"CMakePresets.json",
+	"Source/Tests/Fixtures/Network/localhost.p12",
+	"Source/Tests/Fixtures/Network/ca-first.p12",
+)
 CHECKOUT_ROOT = Path(__file__).resolve().parent.parent
 CHECKOUT_STAGE = "/data/local/tmp/shalltear-checkout"
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
