@@ -322,6 +322,25 @@ TEST_F(EditorShellTest, StatusBarShowsBackgroundTasks) {
 	EXPECT_EQ(EditorTasks::UnregisterOwnedBy(&owner), 0u);
 }
 
+TEST_F(EditorShellTest, TaskBegunDuringInputShowsThatFrame) {
+	UI::Context& context = Context();
+	static char owner = 0;
+	Frame();
+	const u64 task = EditorTasks::Begin({"Opening Town.scene", {}}, &owner);
+	_shell.RefreshTaskNotice();
+	context.Update();
+	const UI::ElementHandle label = UITest::FindByText(context, context.GetRoot(), "Opening Town.scene");
+	ASSERT_TRUE(context.IsAlive(label));
+	const UI::ElementHandle notice = context.MakeHandle(context.GetElement(label)->parent);
+	EXPECT_TRUE(HasFlag(context.GetElement(notice)->flags, UI::ElementFlags::Visible));
+	EXPECT_GT(context.GetLayout(label).borderBox.w, 0.0f);
+
+	EditorTasks::End(task);
+	Frame();
+	EXPECT_FALSE(HasFlag(context.GetElement(notice)->flags, UI::ElementFlags::Visible));
+	EXPECT_EQ(EditorTasks::UnregisterOwnedBy(&owner), 0u);
+}
+
 TEST_F(EditorShellTest, TitleNamesCommit) {
 	const str stamp = std::format("Shalltear {}", EngineVersionOps::DisplayLabel());
 	EXPECT_TRUE(ChromeSays(stamp)) << stamp;

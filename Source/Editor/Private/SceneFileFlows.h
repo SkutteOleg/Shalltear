@@ -6,6 +6,8 @@
 #include "Shalltear/Core/Types.h"
 #include "Shalltear/Core/UI/Context.h"
 
+#include "Shalltear/Editor/EditorAPI.h"
+
 #include <functional>
 #include <span>
 
@@ -43,6 +45,11 @@ namespace Shalltear {
 										std::function<str(std::span<const str> values)> onAccept);
 
 		void ConfirmUnsavedThen(UI::Context& context, std::function<void()> proceed);
+
+		bool LoadIntoFreshWorld(const Path& path);
+		SHALLTEAR_EDITOR_API void SetNoticeListener(std::function<void()> listener);
+		SHALLTEAR_EDITOR_API void RunAfterNotice(str text, std::function<void()> work);
+		SHALLTEAR_EDITOR_API void PumpMainThread();
 
 		void NewScene(UI::Context& context);
 		void OpenScene(UI::Context& context);

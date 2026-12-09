@@ -2,6 +2,7 @@
 
 #include "UITestUtil.h"
 #include "CookHarness.h"
+#include "SceneFileFlows.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
@@ -22,6 +23,7 @@
 #include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorSelection.h"
+#include "Shalltear/Editor/EditorTasks.h"
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/PanelManager.h"
 #include "Shalltear/Editor/UndoSystem.h"
@@ -1299,6 +1301,18 @@ TEST_P(AssetBrowserGestureTest, DoubleClickingSceneStillReplacesWorld) {
 	UI::ElementHandle row = FindFileRow(build.context, build.root, "second.scene");
 	ASSERT_TRUE(build.context.IsAlive(row));
 	DoubleClick(build.context, *panel.Get(), CenterOf(build.context, row));
+
+	EXPECT_TRUE(world.IsValid());
+	Vector<EditorTasks::TaskView> tasks{GetMemoryResource(MemTag::Editor)};
+	EditorTasks::GetActive(tasks);
+	u32 notices = 0;
+	for (const EditorTasks::TaskView& task : tasks) {
+		notices += task.text == "Opening second.scene" ? 1u : 0u;
+	}
+	EXPECT_EQ(notices, 1u);
+	for (int boundary = 0; boundary < 3; ++boundary) {
+		SceneFileFlows::PumpMainThread();
+	}
 
 	ASSERT_EQ(SceneSystem::GetLoadedScenes().size(), 1u);
 	Handle<Scene> loaded = SceneSystem::GetLoadedScenes()[0];

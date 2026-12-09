@@ -12,13 +12,25 @@
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/EditorSelection.h"
+#include "Shalltear/Editor/EditorTasks.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
+#include <format>
 #include <memory>
+#include <utility>
 
 namespace Shalltear::SceneFileFlows {
 
 	namespace {
+
+		struct NoticedWork {
+			std::function<void()> work;
+			u64 task = 0;
+			u32 boundaries = 0;
+		};
+
+		NoticedWork _noticed;
+		std::function<void()> _noticeListener;
 
 		Color TextNormal() { return EditorTheme::GetColor(EditorTheme::ColorToken::Text); }
 		Color TextDim() { return EditorTheme::GetColor(EditorTheme::ColorToken::TextDim); }
@@ -163,11 +175,8 @@ namespace Shalltear::SceneFileFlows {
 			SceneSystem::EndFrame();
 		}
 
-		void LoadIntoFreshWorld(const Path& path) {
-			UnloadAllForTransition();
-			if (!EditorSceneOps::OpenScene(path).IsValid()) {
-				EditorSceneOps::NewScene("Untitled");
-			}
+		void OpenAfterNotice(const Path& path) {
+			RunAfterNotice(std::format("Opening {}", path.GetFilename()), [path]() { LoadIntoFreshWorld(path); });
 		}
 
 		void SaveAllDirtyWithKnownPaths() {
@@ -375,6 +384,42 @@ namespace Shalltear::SceneFileFlows {
 			"Discard", [proceed]() { EditorAssetOps::DiscardAllDirty(); if (proceed) { proceed(); } });
 	}
 
+	bool LoadIntoFreshWorld(const Path& path) {
+		UnloadAllForTransition();
+		if (EditorSceneOps::OpenScene(path).IsValid()) {
+			return true;
+		}
+		EditorSceneOps::NewScene("Untitled");
+		return false;
+	}
+
+	void SetNoticeListener(std::function<void()> listener) {
+		_noticeListener = std::move(listener);
+	}
+
+	void RunAfterNotice(str text, std::function<void()> work) {
+		if (_noticed.task != 0) {
+			EditorTasks::End(_noticed.task);
+		}
+		_noticed.work = std::move(work);
+		_noticed.task = EditorTasks::Begin({std::move(text), {}}, &_noticed);
+		_noticed.boundaries = 0;
+		if (_noticeListener) {
+			_noticeListener();
+		}
+	}
+
+	void PumpMainThread() {
+		if (!_noticed.work || ++_noticed.boundaries < 3) {
+			return;
+		}
+		std::function<void()> work = std::move(_noticed.work);
+		_noticed.work = nullptr;
+		const u64 task = std::exchange(_noticed.task, 0);
+		work();
+		EditorTasks::End(task);
+	}
+
 	void NewScene(UI::Context& context) {
 		ConfirmUnsavedThen(context, []() {
 			UnloadAllForTransition();
@@ -386,14 +431,14 @@ namespace Shalltear::SceneFileFlows {
 		UI::Context* contextPtr = &context;
 		ConfirmUnsavedThen(context, [contextPtr]() {
 			OpenPathPopup(*contextPtr, "Open Scene", SceneFolderSeed(), [](const str& path) {
-				LoadIntoFreshWorld(Path(path));
+				OpenAfterNotice(Path(path));
 			});
 		});
 	}
 
 	void OpenScenePath(UI::Context& context, Path path) {
 		ConfirmUnsavedThen(context, [path]() {
-			LoadIntoFreshWorld(path);
+			OpenAfterNotice(path);
 		});
 	}
 

@@ -750,6 +750,12 @@ namespace Shalltear {
 		}
 	}
 
+	void EditorShell::RefreshTaskNotice() {
+		if (UI::Context* context = _built ? UISystem::GetContext(_mainWindow) : nullptr) {
+			RefreshTasks(*context);
+		}
+	}
+
 	void EditorShell::RefreshTasks(UI::Context& context) {
 		const u64 generation = EditorTasks::GetGeneration();
 		if (!context.IsAlive(_taskNotice.root) || (_taskNotice.written && generation == _taskNotice.generation)) {

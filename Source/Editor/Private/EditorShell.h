@@ -30,6 +30,7 @@ namespace Shalltear {
 		SHALLTEAR_EDITOR_API void Terminate();
 
 		SHALLTEAR_EDITOR_API void Tick(f32 deltaSeconds);
+		SHALLTEAR_EDITOR_API void RefreshTaskNotice();
 
 		bool IsBuilt() const { return _built; }
 	private:

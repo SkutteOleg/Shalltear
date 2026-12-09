@@ -341,6 +341,7 @@ namespace Shalltear {
 			hooks.onRequestRestart = [this]() { RequestRestart(); };
 			hooks.onSaveLayout = [this]() { _config.SaveNow(_mainWindow); };
 			_shell.Initialize(_mainWindow, _projectName, &_moduleHost, &_playMode, &_compileService, std::move(hooks));
+			SceneFileFlows::SetNoticeListener([this]() { _shell.RefreshTaskNotice(); });
 			if (_smokeFramesRemaining > 0 || !_config.RestoreLayout(_mainWindow)) {
 				EditorLayoutOps::BuildDefaultLayout(_mainWindow);
 			}
@@ -363,16 +364,18 @@ namespace Shalltear {
 		}
 
 		str chosen = EditorSceneOps::ChooseStartupScene(_projectPath, _config.GetRestoredSceneSetup());
-		if (!chosen.empty()) {
-			_config.SetPendingScene(chosen);
-			Handle<Scene> opened = EditorSceneOps::OpenScene(Path(chosen));
-			_config.SetPendingScene({});
-			if (opened.IsValid()) {
-				return;
-			}
-			SLT_LOG_ERROR("Editor", "couldn't open '{}' at startup (starting with an empty scene)", chosen);
-		}
 		EditorSceneOps::NewScene("Untitled");
+		if (chosen.empty()) {
+			return;
+		}
+		SceneFileFlows::RunAfterNotice(std::format("Opening {}", Path(chosen).GetFilename()), [this, chosen]() {
+			_config.SetPendingScene(chosen);
+			const bool opened = SceneFileFlows::LoadIntoFreshWorld(Path(chosen));
+			_config.SetPendingScene({});
+			if (!opened) {
+				SLT_LOG_ERROR("Editor", "couldn't open '{}' at startup (starting with an empty scene)", chosen);
+			}
+		});
 	}
 
 	void EditorApplication::Terminate() {
@@ -388,6 +391,7 @@ namespace Shalltear {
 
 		_moduleHost.Terminate();
 		_packageHost.Terminate();
+		SceneFileFlows::SetNoticeListener({});
 		_shell.Terminate();
 		PanelManager::Terminate();
 		// after the panels (builder holds a document reference)
@@ -1103,6 +1107,7 @@ namespace Shalltear {
 			RestoreViewAfterPlay();
 		}
 		_wasPlaying = _playMode.IsPlaying();
+		SceneFileFlows::PumpMainThread();
 
 		AssetDatabase::CollectGarbage();
 	}
