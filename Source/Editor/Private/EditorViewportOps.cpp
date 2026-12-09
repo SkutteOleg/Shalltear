@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace Shalltear::EditorViewportOps {
 
@@ -157,6 +158,20 @@ namespace Shalltear::EditorViewportOps {
 		struct CameraSearch {
 			Camera* best = nullptr;
 		};
+
+		struct CameraHolders {
+			std::vector<Handle<Scene>> scenes;
+			std::vector<u64> versions;
+			std::vector<Handle<SceneObject>> objects;
+		};
+
+		CameraHolders _cameraHolders;
+
+		void CameraHolderVisitor(SceneObject& object, void* user) {
+			if (object.GetComponent<Camera>().IsValid()) {
+				static_cast<std::vector<Handle<SceneObject>>*>(user)->push_back(Handle<SceneObject>(&object));
+			}
+		}
 
 		void CameraVisitor(SceneObject& object, void* user) {
 			CameraSearch& search = *static_cast<CameraSearch*>(user);
@@ -621,12 +636,30 @@ namespace Shalltear::EditorViewportOps {
 	}
 
 	Handle<Camera> FindActiveSceneCamera() {
-		CameraSearch search;
 		Vector<Handle<Scene>> scenes{GetMemoryResource(MemTag::Editor)};
 		EditorSceneOps::GetStageScenes(scenes);
-		for (const Handle<Scene>& sceneHandle : scenes) {
-			if (Scene* scene = sceneHandle.Get()) {
-				scene->ForEachObject(&CameraVisitor, &search);
+		CameraHolders& holders = _cameraHolders;
+		bool current = holders.scenes.size() == scenes.size();
+		for (size_t i = 0; current && i < scenes.size(); ++i) {
+			const Scene* scene = scenes[i].Get();
+			current = scene && holders.scenes[i] == scenes[i] && holders.versions[i] == scene->GetStructureVersion();
+		}
+		if (!current) {
+			holders.scenes.assign(scenes.begin(), scenes.end());
+			holders.versions.clear();
+			holders.objects.clear();
+			for (const Handle<Scene>& sceneHandle : scenes) {
+				const Scene* scene = sceneHandle.Get();
+				holders.versions.push_back(scene ? scene->GetStructureVersion() : 0);
+				if (scene) {
+					scene->ForEachObject(&CameraHolderVisitor, &holders.objects);
+				}
+			}
+		}
+		CameraSearch search;
+		for (const Handle<SceneObject>& holder : holders.objects) {
+			if (SceneObject* object = holder.Get(); object && !object->IsPendingDestroy()) {
+				CameraVisitor(*object, &search);
 			}
 		}
 		return search.best ? Handle<Camera>(search.best) : Handle<Camera>{};
