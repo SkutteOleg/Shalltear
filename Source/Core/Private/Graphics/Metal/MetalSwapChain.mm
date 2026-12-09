@@ -1,11 +1,180 @@
 #include "Graphics/Metal/MetalInternal.h"
 
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Time.h"
 
+#import <CoreFoundation/CoreFoundation.h>
+#import <QuartzCore/QuartzCore.h>
+#if !TARGET_OS_IPHONE
+#import <AppKit/AppKit.h>
+#endif
+
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 namespace Shalltear::RHI {
+
+	class DisplayVsyncClock {
+	public:
+		DisplayVsyncClock() = default;
+		~DisplayVsyncClock() { Stop(); }
+
+		DisplayVsyncClock(const DisplayVsyncClock&) = delete;
+		DisplayVsyncClock& operator=(const DisplayVsyncClock&) = delete;
+
+		bool Start(CADisplayLink* link, u32 displayId);
+		void Stop();
+		void OnTick(CADisplayLink* link);
+		bool WaitNextTick(u64& lastTick, f64 timeoutSeconds);
+		u32 GetDisplayId() const { return _displayId; }
+	private:
+		static constexpr f64 IDLE_PAUSE_SECONDS = 1.0;
+
+		std::mutex _mutex;
+		std::condition_variable _cv;
+		std::thread _thread;
+		CFRunLoopRef _runLoop = nullptr;
+		CADisplayLink* _link = nil;
+		u32 _displayId = 0;
+		u64 _tick = 0;
+		u64 _lastDemandTicks = 0;
+		bool _ready = false;
+		bool _paused = false;
+		bool _stopped = false;
+	};
+
+} // namespace Shalltear::RHI
+
+@interface ShalltearDisplayLinkTarget : NSObject {
+	Shalltear::RHI::DisplayVsyncClock* _clock;
+}
+- (instancetype)initWithClock:(Shalltear::RHI::DisplayVsyncClock*)clock;
+- (void)onDisplayLink:(CADisplayLink*)link;
+@end
+
+@implementation ShalltearDisplayLinkTarget
+- (instancetype)initWithClock:(Shalltear::RHI::DisplayVsyncClock*)clock {
+	self = [super init];
+	if (self) {
+		_clock = clock;
+	}
+	return self;
+}
+
+- (void)onDisplayLink:(CADisplayLink*)link {
+	if (_clock) {
+		_clock->OnTick(link);
+	}
+}
+@end
+
+namespace Shalltear::RHI {
+
+	bool DisplayVsyncClock::Start(CADisplayLink* link, u32 displayId) {
+		if (!link) {
+			return false;
+		}
+		_link = link;
+		_displayId = displayId;
+		_lastDemandTicks = Time::GetTicks();
+		_thread = std::thread([this]() {
+			@autoreleasepool {
+				[[NSThread currentThread] setName:@"ShalltearVsync"];
+				CFRunLoopRef runLoop = CFRunLoopGetCurrent();
+				CFRetain(runLoop);
+				{
+					std::lock_guard lock(_mutex);
+					_runLoop = runLoop;
+					_ready = true;
+				}
+				[_link addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
+				_cv.notify_all();
+				CFRunLoopRun();
+				[_link invalidate];
+				_link = nil;
+				{
+					std::lock_guard lock(_mutex);
+					_runLoop = nullptr;
+				}
+				CFRelease(runLoop);
+			}
+		});
+		std::unique_lock lock(_mutex);
+		_cv.wait(lock, [this] { return _ready; });
+		return true;
+	}
+
+	void DisplayVsyncClock::Stop() {
+		CFRunLoopRef runLoop = nullptr;
+		{
+			std::lock_guard lock(_mutex);
+			_stopped = true;
+			runLoop = _runLoop;
+			if (runLoop) {
+				CFRetain(runLoop);
+			}
+		}
+		_cv.notify_all();
+		if (runLoop) {
+			CFRunLoopPerformBlock(runLoop, kCFRunLoopCommonModes, ^{
+			  CFRunLoopStop(runLoop);
+			});
+			CFRunLoopWakeUp(runLoop);
+			CFRelease(runLoop);
+		}
+		if (_thread.joinable()) {
+			_thread.join();
+		}
+	}
+
+	void DisplayVsyncClock::OnTick(CADisplayLink* link) {
+		const u64 now = Time::GetTicks();
+		const f64 ticksPerSec = static_cast<f64>(Time::GetTicksPerSecond());
+		std::lock_guard lock(_mutex);
+		++_tick;
+		const bool idle = _lastDemandTicks != 0 && now > _lastDemandTicks &&
+						  static_cast<f64>(now - _lastDemandTicks) / ticksPerSec > IDLE_PAUSE_SECONDS;
+		if (idle && !_paused) {
+			link.paused = YES;
+			_paused = true;
+		}
+		_cv.notify_all();
+	}
+
+	bool DisplayVsyncClock::WaitNextTick(u64& lastTick, f64 timeoutSeconds) {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<f64>(timeoutSeconds);
+		CFRunLoopRef wakeLoop = nullptr;
+		CADisplayLink* link = nil;
+		std::unique_lock lock(_mutex);
+		_lastDemandTicks = Time::GetTicks();
+		if (_paused && _runLoop) {
+			_paused = false;
+			wakeLoop = _runLoop;
+			link = _link;
+			CFRetain(wakeLoop);
+		}
+		if (wakeLoop) {
+			lock.unlock();
+			CFRunLoopPerformBlock(wakeLoop, kCFRunLoopCommonModes, ^{
+			  if (link) {
+				  link.paused = NO;
+			  }
+			});
+			CFRunLoopWakeUp(wakeLoop);
+			CFRelease(wakeLoop);
+			lock.lock();
+		}
+		const bool ok = _cv.wait_until(lock, deadline, [&] { return _tick > lastTick || _stopped; });
+		if (ok && !_stopped && _tick > lastTick) {
+			lastTick = _tick;
+			return true;
+		}
+		return false;
+	}
 
 	namespace {
 
@@ -16,7 +185,106 @@ namespace Shalltear::RHI {
 			return upright;
 		}
 
+#if !TARGET_OS_IPHONE
+		NSScreen* ResolveScreenForWindow(NSWindow* nsWindow) {
+			NSScreen* screen = nsWindow ? nsWindow.screen : nil;
+			if (!screen) {
+				screen = [NSScreen mainScreen];
+			}
+			if (!screen) {
+				NSArray<NSScreen*>* screens = [NSScreen screens];
+				if (screens.count > 0) {
+					screen = screens[0];
+				}
+			}
+			return screen;
+		}
+
+		u32 ScreenDisplayId(NSScreen* screen) {
+			if (!screen) {
+				return 0;
+			}
+			NSNumber* num = screen.deviceDescription[@"NSScreenNumber"];
+			return num ? static_cast<u32>(num.unsignedIntValue) : 0;
+		}
+#endif
+
+		bool EnsureDisplayClock(DeviceImpl& d, void* nativeDisplay) {
+			if (d.usePresentedFallback) {
+				return false;
+			}
+#if TARGET_OS_IPHONE
+			(void)nativeDisplay;
+			if (d.displayClock) {
+				return true;
+			}
+			DisplayVsyncClock* clock = New<DisplayVsyncClock>(MemTag::Graphics);
+			ShalltearDisplayLinkTarget* target = [[ShalltearDisplayLinkTarget alloc] initWithClock:clock];
+			CADisplayLink* link = [CADisplayLink displayLinkWithTarget:target selector:@selector(onDisplayLink:)];
+			if (!link) {
+				Delete(clock);
+				d.usePresentedFallback = true;
+				return false;
+			}
+			if (@available(iOS 15.0, *)) {
+				link.preferredFrameRateRange = CAFrameRateRangeMake(60.0f, 120.0f, 120.0f);
+			}
+			if (!clock->Start(link, 1)) {
+				Delete(clock);
+				d.usePresentedFallback = true;
+				return false;
+			}
+			d.displayClock = clock;
+			d.lastSyncedTick = 0;
+			return true;
+#else
+			if (@available(macOS 14.0, *)) {
+				@autoreleasepool {
+					NSWindow* nsWindow = nativeDisplay ? (__bridge NSWindow*)nativeDisplay : nil;
+					NSScreen* screen = ResolveScreenForWindow(nsWindow);
+					if (!screen) {
+						return false;
+					}
+					const u32 displayId = ScreenDisplayId(screen);
+					if (d.displayClock && d.displayClock->GetDisplayId() == displayId) {
+						return true;
+					}
+					d.StopDisplayClock();
+					DisplayVsyncClock* clock = New<DisplayVsyncClock>(MemTag::Graphics);
+					ShalltearDisplayLinkTarget* target = [[ShalltearDisplayLinkTarget alloc] initWithClock:clock];
+					CADisplayLink* link = [screen displayLinkWithTarget:target selector:@selector(onDisplayLink:)];
+					if (!link) {
+						Delete(clock);
+						d.usePresentedFallback = true;
+						return false;
+					}
+					const f32 maxHz = screen.maximumFramesPerSecond > 1 ? static_cast<f32>(screen.maximumFramesPerSecond) : 60.0f;
+					link.preferredFrameRateRange = CAFrameRateRangeMake(std::min(60.0f, maxHz), maxHz, maxHz);
+					if (!clock->Start(link, displayId)) {
+						Delete(clock);
+						d.usePresentedFallback = true;
+						return false;
+					}
+					d.displayClock = clock;
+					d.lastSyncedTick = 0;
+					return true;
+				}
+			}
+			d.usePresentedFallback = true;
+			return false;
+#endif
+		}
+
 	} // anonymous namespace
+
+	void DeviceImpl::StopDisplayClock() {
+		if (displayClock) {
+			displayClock->Stop();
+			Delete(displayClock);
+			displayClock = nullptr;
+			lastSyncedTick = 0;
+		}
+	}
 
 	bool ConfigureMetalLayer(SwapChainImpl& chain) {
 		if (!chain.layer || !chain.device || !chain.device->device) {
@@ -154,13 +422,16 @@ namespace Shalltear::RHI {
 		}
 		@autoreleasepool {
 			id<CAMetalDrawable> drawable = chain.currentDrawable;
-			std::shared_ptr<PresentSyncState> syncState = chain.presentSync;
+			std::shared_ptr<PresentSyncState> syncState = d.usePresentedFallback ? chain.presentSync : nullptr;
 			u64 presentId = 0;
-			{
+			if (syncState) {
 				std::lock_guard lock(syncState->mutex);
 				presentId = ++syncState->submitted;
 			}
 			auto markPresented = [syncState, presentId]() {
+				if (!syncState) {
+					return;
+				}
 				std::lock_guard lock(syncState->mutex);
 				if (presentId > syncState->completed) {
 					syncState->completed = presentId;
@@ -168,17 +439,21 @@ namespace Shalltear::RHI {
 				syncState->cv.notify_all();
 			};
 #if !TARGET_OS_SIMULATOR
-			[drawable addPresentedHandler:^(id<MTLDrawable>) {
-			  markPresented();
-			}];
+			if (syncState) {
+				[drawable addPresentedHandler:^(id<MTLDrawable>) {
+				  markPresented();
+				}];
+			}
 #endif
 
 			if (!d.lost && d.queue) {
 				id<MTLCommandBuffer> cmdBuf = [d.queue commandBuffer];
 #if TARGET_OS_SIMULATOR
-				[cmdBuf addCompletedHandler:^(id<MTLCommandBuffer>) {
-				  markPresented();
-				}];
+				if (syncState) {
+					[cmdBuf addCompletedHandler:^(id<MTLCommandBuffer>) {
+					  markPresented();
+					}];
+				}
 #endif
 				[cmdBuf presentDrawable:drawable];
 				[cmdBuf commit];
@@ -224,7 +499,7 @@ namespace Shalltear::RHI {
 		_impl->needsRecreate = true;
 	}
 
-	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64) {
+	FrameSync DeviceImpl::SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64 frameStartTicks) {
 		FrameSync sync;
 		if (presented.empty()) {
 			return sync;
@@ -232,25 +507,61 @@ namespace Shalltear::RHI {
 		DeviceImpl& d = *presented[0]->_impl->device;
 		SLT_MTL_ASSERT_MAIN_THREAD(&d);
 		SLT_CORE_ASSERT_MSG(!d.inFrame, "SyncFrame must be called after EndFrame");
-		const f64 timeoutSec = PresentWaitTimeout(refreshSeconds > 0.0 ? refreshSeconds : 1.0 / 60.0);
-		const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<f64>(timeoutSec);
 
+		const f64 frequency = static_cast<f64>(Time::GetTicksPerSecond());
+		const u64 now = Time::GetTicks();
+		const f64 frameSeconds = refreshSeconds > 0.0 ? refreshSeconds : 1.0 / 60.0;
+
+		bool anyWaits = false;
+		void* targetDisplay = nullptr;
 		for (SwapChain* swapChain : presented) {
-			SwapChainImpl& chain = *swapChain->_impl;
+			const SwapChainImpl& chain = *swapChain->_impl;
 			if (!chain.vsync || !d.supportsDisplaySync) {
 				continue;
 			}
 			++sync.waitable;
-			PresentSyncState& syncState = *chain.presentSync;
-			std::unique_lock lock(syncState.mutex);
-			const u64 target = syncState.submitted > 0 ? syncState.submitted - 1 : 0;
-			if (target == 0 || syncState.completed >= target) {
-				++sync.synced;
-				continue;
+			anyWaits = true;
+			if (!targetDisplay && chain.window.system == NativeWindowSystem::Cocoa && chain.window.display) {
+				targetDisplay = chain.window.display;
 			}
-			if (syncState.cv.wait_until(lock, deadline, [&] { return syncState.completed >= target; })) {
-				++sync.synced;
+		}
+
+		const u32 depth = anyWaits ? d.presentQueue.depth : 2;
+		const u32 behind = depth - 1;
+		if (d.timelineCounter > behind) {
+			d.WaitForSubmission(d.timelineCounter - behind);
+		}
+
+		if (anyWaits && !d.lost) {
+			const f64 timeoutSec = PresentWaitTimeout(frameSeconds);
+			if (EnsureDisplayClock(d, targetDisplay)) {
+				if (d.displayClock->WaitNextTick(d.lastSyncedTick, timeoutSec)) {
+					sync.synced = sync.waitable;
+				}
+			} else {
+				const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<f64>(timeoutSec);
+				for (SwapChain* swapChain : presented) {
+					SwapChainImpl& chain = *swapChain->_impl;
+					if (!chain.vsync || !d.supportsDisplaySync) {
+						continue;
+					}
+					PresentSyncState& syncState = *chain.presentSync;
+					std::unique_lock lock(syncState.mutex);
+					const u64 target = syncState.submitted > behind ? syncState.submitted - behind : 0;
+					if (target == 0 || syncState.completed >= target ||
+						syncState.cv.wait_until(lock, deadline, [&] { return syncState.completed >= target; })) {
+						++sync.synced;
+					}
+				}
 			}
+		}
+
+		if (sync.synced > 0 && frameStartTicks != 0 && frameStartTicks <= now) {
+			const f64 cpu = static_cast<f64>(now - frameStartTicks) / frequency;
+			const f64 gpu = d.gpuFrameSeconds ? d.gpuFrameSeconds->load(std::memory_order_relaxed) : PRESENT_WORK_UNKNOWN;
+			const f64 work = gpu >= 0.0 ? cpu + gpu : PRESENT_WORK_UNKNOWN;
+			const f64 latency = depth <= 1 ? static_cast<f64>(Time::GetTicks() - frameStartTicks) / frequency : 0.0;
+			d.presentQueue = AdvancePresentQueue(d.presentQueue, work, latency, frameSeconds);
 		}
 		return sync;
 	}
