@@ -337,7 +337,7 @@ namespace Shalltear {
 			CookWriter descriptor(record.desc, record.strings);
 			CookWriter payload(record.payload, record.strings);
 			CookWriter importState(record.importState, record.strings);
-			hasMain = asset.Cook(descriptor, payload) && asset.CookImportState(importState);
+			hasMain = asset.CookImportState(importState) && asset.Cook(descriptor, payload);
 		}
 		if (!hasMain) {
 			record.desc.clear();

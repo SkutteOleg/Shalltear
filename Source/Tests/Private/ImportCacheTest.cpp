@@ -1016,6 +1016,73 @@ TEST_F(ImportCacheStoreFixture, RefusedRecordIsReplacedByReimport) {
 	EXPECT_EQ("the real content", static_cast<TextAsset*>(third)->content);
 }
 
+namespace {
+
+	int _refusingCooks = 0;
+
+	class RefusingArtifactAsset : public Asset {
+	public:
+		SLT_REFLECT_CLASS(RefusingArtifactAsset)
+		SLT_REFLECT_PARENT(Asset)
+		SLT_END_REFLECT()
+
+		StringHash GetAssetTypeId() const override { return RefusingArtifactAsset::GetReflectType()->name; }
+		bool Cook(CookWriter& descriptor, CookWriter& payload) const override {
+			++_refusingCooks;
+			return Asset::Cook(descriptor, payload);
+		}
+		bool CookImportState(CookWriter& importState) const override {
+			(void)importState;
+			return false;
+		}
+	};
+
+	class RefusingArtifactImporter : public IAssetImporter {
+	public:
+		int imports = 0;
+
+		StringHash GetAssetType() const override { return RefusingArtifactAsset::GetReflectType()->name; }
+		Asset* Import(const Path& sourcePath) override {
+			(void)sourcePath;
+			++imports;
+			SpendEnoughToBeWorthCaching();
+			return New<RefusingArtifactAsset>(MemTag::Asset);
+		}
+	};
+
+	class RefusingArtifactFixture : public ImportCacheStoreFixture {
+	protected:
+		RefusingArtifactImporter _refusing;
+
+		void SetUp() override {
+			ImportCacheStoreFixture::SetUp();
+			_refusingCooks = 0;
+			AssetImporterRegistry::Register(_refusing.GetAssetType(), &_refusing, {".refusing"});
+		}
+
+		void TearDown() override {
+			AssetImporterRegistry::Unregister(&_refusing);
+			ImportCacheStoreFixture::TearDown();
+		}
+	};
+
+} // namespace
+
+TEST_F(RefusingArtifactFixture, RefusedMainRecordIsNeverCooked) {
+	WriteSource("project://Assets/document.refusing", "rows");
+	Asset* first = AssetDatabase::LoadAsset(Path("project://Assets/document.refusing"));
+	ASSERT_NE(nullptr, first);
+	EXPECT_EQ(1, _refusing.imports);
+	EXPECT_EQ(0, _refusingCooks);
+	EXPECT_FALSE(std::filesystem::exists(ArtifactFor(first->assetId)));
+
+	Restart();
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(Path("project://Assets/document.refusing")));
+	EXPECT_EQ(2, _refusing.imports);
+	EXPECT_EQ(0, _refusingCooks);
+}
+
 TEST_F(ImportCacheStoreFixture, BitFlippedArtifactFallsThroughToImporter) {
 	WriteSource("project://Assets/flipped.cached", "the real content");
 	Asset* first = AssetDatabase::LoadAsset(Path("project://Assets/flipped.cached"));
