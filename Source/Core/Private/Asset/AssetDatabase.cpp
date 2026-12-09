@@ -841,8 +841,8 @@ namespace Shalltear {
 						continue;
 					}
 
-					fs::path rel = fs::relative(p, root, fileEc);
-					if (fileEc) {
+					fs::path rel = p.lexically_relative(root);
+					if (rel.empty()) {
 						continue;
 					}
 					str relGeneric = rel.generic_string();
@@ -854,7 +854,7 @@ namespace Shalltear {
 					Guid guid{};
 					StringHash type{};
 					Vector<ProductTableEntry> products{GetMemoryResource(MemTag::Asset)};
-					if (FileSystem::Exists(physMeta) && ReadMetaFile(physMeta, guid, type, &products) && guid.IsValid()) {
+					if (ReadMetaFile(physMeta, guid, type, &products) && guid.IsValid()) {
 					} else if (mintMissingMeta) {
 						guid = AssetDatabase::GenerateGuid();
 						IAssetImporter* byExt = FindImporterFor(vpath);

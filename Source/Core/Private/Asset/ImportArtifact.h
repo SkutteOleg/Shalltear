@@ -552,11 +552,11 @@ namespace Shalltear {
 			const str stem = file.stem().string();
 			entry.guid = Guid::FromString(stem.substr(0, stem.find('.')));
 			entry.path = Path(file.generic_string());
-			entry.bytes = static_cast<u64>(fs::file_size(file, fileEc));
+			entry.bytes = static_cast<u64>(it->file_size(fileEc));
 			if (fileEc) {
 				entry.bytes = 0;
 			}
-			fs::file_time_type used = fs::last_write_time(file, fileEc);
+			fs::file_time_type used = it->last_write_time(fileEc);
 			entry.lastUse = fileEc ? 0 : static_cast<i64>(used.time_since_epoch().count());
 			out.push_back(entry);
 		}
