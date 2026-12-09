@@ -283,30 +283,35 @@ namespace Shalltear {
 
 	namespace PakCRCDetail {
 
-		constexpr std::array<std::array<u32, 256>, 8> MakeCrc32cTables() {
-			std::array<std::array<u32, 256>, 8> table{};
+		struct CRC32CTableSet {
+			u32 table[8][256];
+		};
+
+		constexpr CRC32CTableSet MakeCrc32cTables() {
+			CRC32CTableSet tables{};
 			for (u32 i = 0; i < 256; ++i) {
 				u32 c = i;
 				for (int bit = 0; bit < 8; ++bit) {
 					c = (c >> 1) ^ (0x82F63B78u & (0u - (c & 1u)));
 				}
-				table[0][i] = c;
+				tables.table[0][i] = c;
 			}
 			for (u32 i = 0; i < 256; ++i) {
 				for (size_t k = 1; k < 8; ++k) {
-					u32 prev = table[k - 1][i];
-					table[k][i] = (prev >> 8) ^ table[0][prev & 0xFFu];
+					u32 prev = tables.table[k - 1][i];
+					tables.table[k][i] = (prev >> 8) ^ tables.table[0][prev & 0xFFu];
 				}
 			}
-			return table;
+			return tables;
 		}
 
-		inline constexpr std::array<std::array<u32, 256>, 8> CRC32CTables = MakeCrc32cTables();
+		inline constexpr CRC32CTableSet CRC32CTables = MakeCrc32cTables();
 
 	} // namespace PakCRCDetail
 
 	constexpr u32 PakCrc32c(const void* data, size_t size, u32 seed = 0) {
 		const u8* bytes = static_cast<const u8*>(data);
+		const u32(&table)[8][256] = PakCRCDetail::CRC32CTables.table;
 		u32 crc = ~seed;
 		while (size >= 8) {
 			u64 word = static_cast<u64>(bytes[0]) | (static_cast<u64>(bytes[1]) << 8) |
@@ -314,18 +319,14 @@ namespace Shalltear {
 					   (static_cast<u64>(bytes[4]) << 32) | (static_cast<u64>(bytes[5]) << 40) |
 					   (static_cast<u64>(bytes[6]) << 48) | (static_cast<u64>(bytes[7]) << 56);
 			word ^= static_cast<u64>(crc);
-			crc = PakCRCDetail::CRC32CTables[7][word & 0xFFu] ^ PakCRCDetail::CRC32CTables[6][(word >> 8) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[5][(word >> 16) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[4][(word >> 24) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[3][(word >> 32) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[2][(word >> 40) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[1][(word >> 48) & 0xFFu] ^
-				  PakCRCDetail::CRC32CTables[0][(word >> 56) & 0xFFu];
+			crc = table[7][word & 0xFFu] ^ table[6][(word >> 8) & 0xFFu] ^ table[5][(word >> 16) & 0xFFu] ^
+				  table[4][(word >> 24) & 0xFFu] ^ table[3][(word >> 32) & 0xFFu] ^ table[2][(word >> 40) & 0xFFu] ^
+				  table[1][(word >> 48) & 0xFFu] ^ table[0][(word >> 56) & 0xFFu];
 			bytes += 8;
 			size -= 8;
 		}
 		while (size-- > 0) {
-			crc = (crc >> 8) ^ PakCRCDetail::CRC32CTables[0][(crc ^ *bytes++) & 0xFFu];
+			crc = (crc >> 8) ^ table[0][(crc ^ *bytes++) & 0xFFu];
 		}
 		return ~crc;
 	}
