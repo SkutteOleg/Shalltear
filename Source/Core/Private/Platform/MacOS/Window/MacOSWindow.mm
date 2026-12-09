@@ -495,7 +495,7 @@ namespace Shalltear {
 	}
 
 	void Window::SetCursor(SystemCursor cursor) {
-		if (!_impl) {
+		if (!_impl || _impl->cursor == cursor) {
 			return;
 		}
 		_impl->cursor = cursor;

@@ -27,20 +27,43 @@ namespace Shalltear::MacOS {
 			return screenNumber ? static_cast<CGDirectDisplayID>(screenNumber.unsignedIntValue) : kCGNullDirectDisplay;
 		}
 
-		f32 DisplayRefreshRate(CGDirectDisplayID displayId) {
+		f32 ScreenMaxFramesPerSecond(NSScreen* screen) {
+			if (!screen) {
+				return 0.0f;
+			}
+			if (@available(macOS 12.0, *)) {
+				const NSInteger maxFps = screen.maximumFramesPerSecond;
+				if (maxFps > 1) {
+					return static_cast<f32>(maxFps);
+				}
+			}
+			return 0.0f;
+		}
+
+		f32 ScreenMaxFramesPerSecond(CGDirectDisplayID displayId) {
 			if (displayId == kCGNullDirectDisplay) {
-				return 60.0f;
+				return 0.0f;
 			}
-			CGDisplayModeRef mode = CGDisplayCopyDisplayMode(displayId);
-			if (!mode) {
-				return 60.0f;
+			for (NSScreen* screen in [NSScreen screens]) {
+				if (DisplayIdOfScreen(screen) == displayId) {
+					return ScreenMaxFramesPerSecond(screen);
+				}
 			}
-			f64 rate = CGDisplayModeGetRefreshRate(mode);
-			CGDisplayModeRelease(mode);
-			if (rate > 1.0) {
-				return static_cast<f32>(rate);
+			return 0.0f;
+		}
+
+		f32 DisplayRefreshRate(CGDirectDisplayID displayId, NSScreen* screen) {
+			if (displayId != kCGNullDirectDisplay) {
+				if (CGDisplayModeRef mode = CGDisplayCopyDisplayMode(displayId)) {
+					const f64 rate = CGDisplayModeGetRefreshRate(mode);
+					CGDisplayModeRelease(mode);
+					if (rate > 1.0) {
+						return static_cast<f32>(rate);
+					}
+				}
 			}
-			return 60.0f;
+			const f32 screenMaxFps = screen ? ScreenMaxFramesPerSecond(screen) : ScreenMaxFramesPerSecond(displayId);
+			return screenMaxFps > 1.0f ? screenMaxFps : 60.0f;
 		}
 
 		str ScreenDisplayName(NSScreen* screen, u32 index) {
@@ -136,7 +159,7 @@ namespace Shalltear::MacOS {
 		info.scale = scale;
 		info.bounds = CocoaRectToTopLeftPx(screen.frame, scale);
 		info.workArea = CocoaRectToTopLeftPx(screen.visibleFrame, scale);
-		info.refreshRate = DisplayRefreshRate(displayId);
+		info.refreshRate = DisplayRefreshRate(displayId, screen);
 		info.primary = isPrimary;
 		return info;
 	}
@@ -276,6 +299,7 @@ namespace Shalltear::WindowBackend {
 			if (!modes) {
 				return;
 			}
+			const f32 fallbackRefreshRate = MacOS::ScreenMaxFramesPerSecond(displayId);
 			auto addMode = [&](CGDisplayModeRef mode) {
 				if (!mode) {
 					return;
@@ -283,8 +307,8 @@ namespace Shalltear::WindowBackend {
 				WindowInternal::DisplayMode entry;
 				entry.sizePx = {static_cast<i32>(CGDisplayModeGetPixelWidth(mode)),
 								static_cast<i32>(CGDisplayModeGetPixelHeight(mode))};
-				f64 rate = CGDisplayModeGetRefreshRate(mode);
-				entry.refreshRate = rate > 1.0 ? static_cast<f32>(rate) : 60.0f;
+				const f64 rate = CGDisplayModeGetRefreshRate(mode);
+				entry.refreshRate = rate > 1.0 ? static_cast<f32>(rate) : (fallbackRefreshRate > 1.0f ? fallbackRefreshRate : 60.0f);
 				const bool seen = std::any_of(outModes.begin(), outModes.end(), [&](const WindowInternal::DisplayMode& other) {
 					return other.sizePx == entry.sizePx && other.refreshRate == entry.refreshRate;
 				});

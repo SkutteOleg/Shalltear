@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -321,6 +322,8 @@ namespace Shalltear::RHI {
 		u64 completed = 0;
 	};
 
+	class DisplayVsyncClock;
+
 	struct SwapChainImpl {
 		DeviceImpl* device = nullptr;
 		NativeWindowHandle window{};
@@ -386,6 +389,11 @@ namespace Shalltear::RHI {
 		std::vector<PendingTextureUpload> pendingTextureUploads;
 
 		Vector<SwapChain*> swapChains{GetMemoryResource(MemTag::Graphics)};
+		PresentQueue presentQueue{};
+		std::shared_ptr<std::atomic<f64>> gpuFrameSeconds;
+		DisplayVsyncClock* displayClock = nullptr;
+		u64 lastSyncedTick = 0;
+		bool usePresentedFallback = false;
 
 		// device loss / recovery state
 		bool lost = false;
@@ -429,6 +437,7 @@ namespace Shalltear::RHI {
 		void DiscardPendingUploads();
 
 		void WaitForSubmission(u64 targetValue);
+		void StopDisplayClock();
 		void MarkLost(const char* call);
 
 		static FrameSync SyncFrame(std::span<SwapChain* const> presented, f64 refreshSeconds, u64 frameStartTicks);

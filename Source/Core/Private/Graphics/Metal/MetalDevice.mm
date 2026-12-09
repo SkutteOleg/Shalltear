@@ -118,6 +118,10 @@ namespace Shalltear::RHI {
 
 			timelineEvent = [device newSharedEvent];
 			timelineCounter = 0;
+			presentQueue = {};
+			gpuFrameSeconds = std::make_shared<std::atomic<f64>>(PRESENT_WORK_UNKNOWN);
+			lastSyncedTick = 0;
+			usePresentedFallback = false;
 
 #if !TARGET_OS_SIMULATOR
 			// Apple Simulator Metal runtime asserts during MTLBinaryArchive serialization
@@ -167,6 +171,7 @@ namespace Shalltear::RHI {
 
 	void DeviceImpl::DestroyCore() {
 		@autoreleasepool {
+			StopDisplayClock();
 			DiscardPendingUploads();
 			DestroyUploadRings();
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
@@ -449,6 +454,15 @@ namespace Shalltear::RHI {
 			const u64 signalValue = ++impl->timelineCounter;
 			if (impl->timelineEvent) {
 				[cl.commandBuffer encodeSignalEvent:impl->timelineEvent value:signalValue];
+			}
+			if (impl->gpuFrameSeconds && !impl->headless) {
+				std::shared_ptr<std::atomic<f64>> gpuSeconds = impl->gpuFrameSeconds;
+				[cl.commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {
+				  const f64 duration = cb.GPUEndTime - cb.GPUStartTime;
+				  if (duration >= 0.0 && duration < 10.0) {
+					  gpuSeconds->store(duration, std::memory_order_relaxed);
+				  }
+				}];
 			}
 			[cl.commandBuffer commit];
 			frame.lastSubmitted = cl.commandBuffer;

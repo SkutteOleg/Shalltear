@@ -56,6 +56,43 @@ namespace {
 		u32 _count = 0;
 	};
 
+	class ScopedCursorRectInvalidationSpy {
+	public:
+		explicit ScopedCursorRectInvalidationSpy(NSWindow* target) {
+			_method = class_getInstanceMethod([target class], @selector(invalidateCursorRectsForView:));
+			_original = method_getImplementation(_method);
+			const void* expected = (__bridge const void*)target;
+			u32* countPtr = &_count;
+			IMP orig = _original;
+			_replacement = imp_implementationWithBlock(^(id selfObj, NSView* view) {
+			  if ((__bridge const void*)selfObj == expected) {
+				  ++(*countPtr);
+			  }
+			  reinterpret_cast<void (*)(id, SEL, NSView*)>(orig)(selfObj, @selector(invalidateCursorRectsForView:), view);
+			});
+			method_setImplementation(_method, _replacement);
+		}
+
+		~ScopedCursorRectInvalidationSpy() {
+			if (_method && _original) {
+				method_setImplementation(_method, _original);
+			}
+			if (_replacement) {
+				imp_removeBlock(_replacement);
+			}
+		}
+
+		ScopedCursorRectInvalidationSpy(const ScopedCursorRectInvalidationSpy&) = delete;
+		ScopedCursorRectInvalidationSpy& operator=(const ScopedCursorRectInvalidationSpy&) = delete;
+
+		u32 Count() const { return _count; }
+	private:
+		Method _method = nullptr;
+		IMP _original = nullptr;
+		IMP _replacement = nullptr;
+		u32 _count = 0;
+	};
+
 	struct ScopedUISystem {
 		ScopedUISystem() { UISystem::Initialize(); }
 		~ScopedUISystem() { UISystem::Terminate(); }
@@ -303,5 +340,45 @@ TEST_F(MacOSWindowTest, KeyDownUsesInterpretKeyEventsOnlyWhileTextInputFocused) 
 		EXPECT_EQ(spy.Count(), 2u);
 
 		UISystem::DestroySurface(surface);
+	}
+}
+
+TEST_F(MacOSWindowTest, SetCursorSkipsRedundantCursorRectInvalidation) {
+	@autoreleasepool {
+		NSWindow* nsWindow = NativeWindow();
+		ASSERT_NE(nsWindow, nil);
+
+		ScopedCursorRectInvalidationSpy spy(nsWindow);
+
+		// window starts with Arrow -> repeating Arrow must not invalidate cursor rects
+		_window->SetCursor(SystemCursor::Arrow);
+		_window->SetCursor(SystemCursor::Arrow);
+		EXPECT_EQ(spy.Count(), 0u);
+
+		_window->SetCursor(SystemCursor::IBeam);
+		EXPECT_EQ(spy.Count(), 1u);
+
+		for (u32 i = 0; i < 16; ++i) {
+			_window->SetCursor(SystemCursor::IBeam);
+		}
+		EXPECT_EQ(spy.Count(), 1u);
+
+		_window->SetCursor(SystemCursor::Hand);
+		EXPECT_EQ(spy.Count(), 2u);
+	}
+}
+
+TEST_F(MacOSWindowTest, MonitorRefreshRateReportsScreenMaximum) {
+	@autoreleasepool {
+		const MonitorInfo monitor = _window->GetMonitor();
+		EXPECT_GE(monitor.refreshRate, 24.0f);
+		if (@available(macOS 12.0, *)) {
+			NSScreen* primary = [NSScreen screens].firstObject;
+			if (primary && primary.maximumFramesPerSecond > 1) {
+				const auto monitors = WindowSystem::GetMonitors();
+				ASSERT_FALSE(monitors.empty());
+				EXPECT_NEAR(monitors[0].refreshRate, static_cast<f32>(primary.maximumFramesPerSecond), 1.5f);
+			}
+		}
 	}
 }
