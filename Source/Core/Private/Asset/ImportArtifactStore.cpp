@@ -134,6 +134,12 @@ namespace Shalltear {
 			Vector<InputStampPatch> refresh{GetMemoryResource(MemTag::Asset)};
 		};
 
+		void DiscardArtifact(OpenArtifact& open) {
+			open.file = FileReader();
+			std::error_code ec;
+			std::filesystem::remove(std::filesystem::path(open.path.ToString()), ec);
+		}
+
 		bool OpenValidated(const ImportArtifactRequest& request, OpenArtifact& out) {
 			if (!request.guid.IsValid() || !request.virtualKey) {
 				return false;
@@ -152,9 +158,7 @@ namespace Shalltear {
 			}
 			if (!ImportArtifactRead(out.bytes.data, out.bytes.size, out.view)) {
 				SLT_LOG_WARN("Asset", "discarding an unreadable import artifact for '{}'. Re-importing", *request.virtualKey);
-				out.file = FileReader();
-				std::error_code ec;
-				std::filesystem::remove(std::filesystem::path(out.path.ToString()), ec);
+				DiscardArtifact(out);
 				return false;
 			}
 
@@ -196,7 +200,8 @@ namespace Shalltear {
 		}
 
 		Asset* Reconstruct(u64 typeNameHash, const Guid& identity, const str& virtualPath, CookReader descriptor,
-						   CookReader payload, CookReader importState) {
+						   CookReader payload, CookReader importState, bool& recordRefused) {
+			recordRefused = false;
 			const TypeInfo* info = TypeRegistry::FindType(StringHash(typeNameHash));
 			if (!info || !TypeRegistry::IsDerivedFrom(info, Asset::GetReflectType())) {
 				return nullptr;
@@ -214,12 +219,14 @@ namespace Shalltear {
 			if (!asset->LoadCooked(descriptor, payload)) {
 				SLT_LOG_WARN("Asset", "'{}' couldn't load its import artifact. Re-importing", virtualPath);
 				TypeRegistry::DestroyObjectInstance(asset);
+				recordRefused = true;
 				return nullptr;
 			}
 
 			if (!asset->LoadImportState(importState)) {
 				SLT_LOG_WARN("Asset", "'{}' couldn't load the import state in its artifact. Re-importing", virtualPath);
 				TypeRegistry::DestroyObjectInstance(asset);
+				recordRefused = true;
 				return nullptr;
 			}
 			bind.AttachTo(*asset);
@@ -246,9 +253,15 @@ namespace Shalltear {
 
 		RecordUse(open);
 		const PakPayloadLocator locator = LocatorOf(open, open.view.payload, open.view.payloadSize);
+		bool refused = false;
 		Asset* asset = Reconstruct(open.view.header.typeNameHash, request.guid, *request.virtualKey, open.view.Descriptor(),
-								   CookReader(open.view.payload, open.view.payloadSize, open.view.strings, &locator), open.view.ImportState());
+								   CookReader(open.view.payload, open.view.payloadSize, open.view.strings, &locator), open.view.ImportState(),
+								   refused);
 		if (!asset) {
+			// artifact with unchanged key is never rewritten by Fill
+			if (refused) {
+				DiscardArtifact(open);
+			}
 			return nullptr;
 		}
 
@@ -277,10 +290,14 @@ namespace Shalltear {
 
 		RecordUse(open);
 		const PakPayloadLocator locator = LocatorOf(open, product.payload, product.payloadSize);
+		bool refused = false;
 		out = Reconstruct(product.typeNameHash, productGuid, displayPath, CookReader(product.desc, product.descSize, open.view.strings),
 						  CookReader(product.payload, product.payloadSize, open.view.strings, &locator),
-						  CookReader(product.importState, product.importStateSize, open.view.strings));
+						  CookReader(product.importState, product.importStateSize, open.view.strings), refused);
 		if (!out) {
+			if (refused) {
+				DiscardArtifact(open);
+			}
 			return ImportArtifactProductResult::Miss;
 		}
 		SLT_LOG_TRACE("Asset", "'{}' of '{}' served from import artifact {:016x}", key, *request.virtualKey, open.view.header.key);

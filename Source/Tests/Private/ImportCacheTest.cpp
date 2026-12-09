@@ -921,6 +921,46 @@ TEST_F(ImportCacheStoreFixture, UnreadableArtifactDeleted) {
 	EXPECT_FALSE(std::filesystem::exists(artifact));
 }
 
+TEST_F(ImportCacheStoreFixture, RefusedRecordIsReplacedByReimport) {
+	WriteSource("project://Assets/stale.cached", "the real content");
+	Asset* first = AssetDatabase::LoadAsset(Path("project://Assets/stale.cached"));
+	ASSERT_NE(nullptr, first);
+	Guid guid = first->assetId;
+	ImportArtifactHeader header{};
+	ASSERT_TRUE(ReadArtifactHeader(guid, header));
+
+	Restart();
+
+	Vector<u8> refused = MakeBytes();
+	refused.assign(64, 0xFF);
+	ImportArtifactWriteDesc desc;
+	desc.key = header.key;
+	desc.sourceSize = header.sourceSize;
+	desc.sourceMtime = header.sourceMtime;
+	desc.typeNameHash = header.typeNameHash;
+	desc.settingsHash = header.settingsHash;
+	desc.importerVersion = header.importerVersion;
+	desc.desc = refused.data();
+	desc.descSize = refused.size();
+	Vector<u8> file = MakeBytes();
+	ImportArtifactWrite(file, desc);
+	Buffer bytes(file.size(), MemTag::Asset);
+	std::memcpy(bytes.data, file.data(), file.size());
+	ASSERT_TRUE(FileSystem::WriteFile(Path(ArtifactFor(guid).generic_string()), bytes));
+
+	Asset* second = AssetDatabase::LoadAsset(Path("project://Assets/stale.cached"));
+	ASSERT_NE(nullptr, second);
+	EXPECT_EQ(2, _importer.imports);
+	EXPECT_EQ("the real content", static_cast<TextAsset*>(second)->content);
+
+	Restart();
+
+	Asset* third = AssetDatabase::LoadAsset(Path("project://Assets/stale.cached"));
+	ASSERT_NE(nullptr, third);
+	EXPECT_EQ(2, _importer.imports);
+	EXPECT_EQ("the real content", static_cast<TextAsset*>(third)->content);
+}
+
 TEST_F(ImportCacheStoreFixture, BitFlippedArtifactFallsThroughToImporter) {
 	WriteSource("project://Assets/flipped.cached", "the real content");
 	Asset* first = AssetDatabase::LoadAsset(Path("project://Assets/flipped.cached"));
