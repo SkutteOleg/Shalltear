@@ -314,6 +314,9 @@ namespace Shalltear::MacOS {
 				_waitTimerQueue = dispatch_queue_create("ShalltearWaitTimer", attr);
 			}
 
+			// disable macOS press-and-hold accent picker so held keys repeat instead of opening an OS HUD
+			[[NSUserDefaults standardUserDefaults] registerDefaults:@{@"ApplePressAndHoldEnabled" : @NO}];
+
 			NSApplication* app = [NSApplication sharedApplication];
 			if (!app.activationPolicy || app.activationPolicy == NSApplicationActivationPolicyProhibited) {
 				[app setActivationPolicy:NSApplicationActivationPolicyRegular];
