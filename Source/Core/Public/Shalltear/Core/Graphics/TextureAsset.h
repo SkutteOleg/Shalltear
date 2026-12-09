@@ -140,7 +140,7 @@ namespace Shalltear {
 		Asset* ImportWithSettings(const Path& sourcePath, const Path& virtualPath, const JSONValue& settings, AssetImportContext& context) override;
 		void SerializeSettings(const Path& sourcePath, JSONValue& out) const override;
 		// bump when the cooked record changes shape
-		u32 GetImporterVersion() const override { return 8; }
+		u32 GetImporterVersion() const override { return 9; }
 
 		// field untouched for a missing/unknown key
 		static void ReadSettings(const JSONValue& settings, TextureAsset::Settings& out);

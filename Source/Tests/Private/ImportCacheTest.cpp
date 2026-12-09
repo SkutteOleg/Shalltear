@@ -294,6 +294,61 @@ TEST(ImportCacheEnvelopeTest, CookableTypesRoundTrip) {
 	EXPECT_EQ(6u, roundTripped);
 }
 
+namespace {
+
+	u64 HashOfDefaultRecord(const TypeInfo* type) {
+		Object* object = TypeRegistry::CreateObjectInstance(type, MemTag::Asset);
+		if (!object) {
+			return 0;
+		}
+		Asset* asset = static_cast<Asset*>(object);
+		Cooked cooked;
+		Vector<u8> state = MakeBytes();
+		bool cookedWhole = false;
+		{
+			CookWriter descriptor(cooked.desc, cooked.strings);
+			CookWriter payload(cooked.payload, cooked.strings);
+			CookWriter importState(state, cooked.strings);
+			cookedWhole = asset->Cook(descriptor, payload) && asset->CookImportState(importState);
+		}
+		TypeRegistry::DestroyObjectInstance(object);
+		if (!cookedWhole) {
+			return 0;
+		}
+		u64 hash = PakContentHash(cooked.desc.data(), cooked.desc.size());
+		hash = PakContentHash(cooked.payload.data(), cooked.payload.size(), hash);
+		hash = PakContentHash(state.data(), state.size(), hash);
+		for (const str& text : cooked.strings.Texts()) {
+			hash = PakContentHash(text.data(), text.size(), hash);
+		}
+		return hash;
+	}
+
+} // namespace
+
+TEST(ImportCacheEnvelopeTest, ImporterVersionsTrackRecordShapes) {
+	struct Expected {
+		const TypeInfo* type;
+		const char* name;
+		u32 importerVersion;
+		u32 expectedVersion;
+		u64 expectedHash;
+	};
+	const Expected expected[] = {
+		{TextureAsset::GetReflectType(), "TextureAsset", TextureAssetImporter().GetImporterVersion(), 9, 0x51efe57ad0166c3cull},
+		{MaterialAsset::GetReflectType(), "MaterialAsset", MaterialAssetImporter().GetImporterVersion(), 2, 0x40d69e0cf0f65c45ull},
+		{ShaderAsset::GetReflectType(), "ShaderAsset", ShaderAssetImporter().GetImporterVersion(), 22, 0x6dd5ada3c6d26367ull},
+		{StyleSheetAsset::GetReflectType(), "StyleSheetAsset", StyleSheetImporter().GetImporterVersion(), 2, 0x4d25767f9dce13f5ull},
+	};
+	for (const Expected& entry : expected) {
+		const u64 hash = HashOfDefaultRecord(entry.type);
+		EXPECT_NE(0u, hash) << entry.name;
+		EXPECT_EQ(HashOfDefaultRecord(entry.type), hash) << entry.name;
+		EXPECT_EQ(entry.expectedVersion, entry.importerVersion) << entry.name;
+		EXPECT_EQ(entry.expectedHash, hash) << entry.name << std::format(" {:#018x}", hash);
+	}
+}
+
 TEST(ImportCacheEnvelopeTest, UIDocumentRoundTrips) {
 	UIDocumentAsset original;
 	str error;
