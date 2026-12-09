@@ -54,6 +54,7 @@ set_source_files_properties(
 	${CMAKE_CURRENT_SOURCE_DIR}/Private/Miniaudio.c
 	${CMAKE_CURRENT_SOURCE_DIR}/Private/QOA.c
 	PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "-w")
+shalltear_optimize_vendored_sources(${CMAKE_CURRENT_SOURCE_DIR}/Private/Miniaudio.c ${CMAKE_CURRENT_SOURCE_DIR}/Private/QOA.c)
 
 set(AUDIO_OPUS_DIR ${CMAKE_SOURCE_DIR}/External/Submodules/opus)
 if(NOT EXISTS ${AUDIO_OPUS_DIR}/opus_sources.mk)
@@ -82,6 +83,7 @@ set_source_files_properties(${AUDIO_OPUS_SOURCES} PROPERTIES
 	COMPILE_OPTIONS "-w"
 	COMPILE_DEFINITIONS "OPUS_BUILD;VAR_ARRAYS;HAVE_LRINT;HAVE_LRINTF;ENABLE_HARDENING;DISABLE_DEBUG_FLOAT"
 	INCLUDE_DIRECTORIES "${AUDIO_OPUS_DIR};${AUDIO_OPUS_DIR}/include;${AUDIO_OPUS_DIR}/celt;${AUDIO_OPUS_DIR}/silk;${AUDIO_OPUS_DIR}/silk/float")
+shalltear_optimize_vendored_sources(${AUDIO_OPUS_SOURCES})
 target_include_directories(Audio PRIVATE ${AUDIO_OPUS_DIR}/include)
 
 target_compile_options(Audio PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wfunction-effects -Werror=function-effects>)
@@ -102,4 +104,5 @@ if(SHALLTEAR_BUILD_SHARED)
 
 	set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/../AudioEditor/Private/ThirdParty/stb_vorbis.c
 		PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "-w")
+	shalltear_optimize_vendored_sources(${CMAKE_CURRENT_SOURCE_DIR}/../AudioEditor/Private/ThirdParty/stb_vorbis.c)
 endif()

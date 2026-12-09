@@ -46,6 +46,10 @@ function(shalltear_select_platform_sources LIST_VAR)
 	set(${LIST_VAR} "${kept}" PARENT_SCOPE)
 endfunction()
 
+function(shalltear_optimize_vendored_sources)
+	set_property(SOURCE ${ARGN} APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+endfunction()
+
 function(shalltear_add_executable_manifest TARGET_NAME)
 	if(WIN32)
 		target_sources(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ShalltearExecutable.rc")

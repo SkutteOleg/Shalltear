@@ -45,6 +45,7 @@ if(sltPhysicsBackendSources)
 		list(APPEND sltPhysicsBackendOptions -msse2)
 	endif()
 	set_source_files_properties(${sltPhysicsBackendSources} PROPERTIES COMPILE_OPTIONS "${sltPhysicsBackendOptions}")
+	shalltear_optimize_vendored_sources(${sltPhysicsBackendSources})
 endif()
 
 target_include_directories(Physics3D PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)

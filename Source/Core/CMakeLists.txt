@@ -181,8 +181,12 @@ if(SLT_HAS_UNSEQUENCED_VOLATILE)
     # FreeType's volatile cmap cursors, flagged by clang 24
     target_compile_options(freetype PRIVATE -Wno-unsequenced-volatile)
 endif()
+target_compile_options(freetype PRIVATE $<$<CONFIG:Debug>:-O2>)
 target_link_libraries(ShalltearCore PRIVATE freetype)
 
 if(NOT SHALLTEAR_DISABLE_PCH)
     target_precompile_headers(ShalltearCore PRIVATE Private/CorePCH.h)
 endif()
+# clang can't use a PCH built at another -O level
+set_source_files_properties(Private/Graphics/StbImage.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+shalltear_optimize_vendored_sources(${CMAKE_CURRENT_SOURCE_DIR}/Private/Graphics/StbImage.cpp)

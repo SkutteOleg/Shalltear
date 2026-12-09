@@ -19,6 +19,7 @@ if(SLT_HAS_UNSEQUENCED_VOLATILE)
     list(APPEND sltUfbxOptions -Wno-unsequenced-volatile)
 endif()
 set_source_files_properties(${SHALLTEAR_UFBX_DIR}/ufbx.c PROPERTIES C_STANDARD 99 COMPILE_OPTIONS "${sltUfbxOptions}")
+shalltear_optimize_vendored_sources(${SHALLTEAR_UFBX_DIR}/ufbx.c)
 target_include_directories(ImportPipeline PRIVATE ${SHALLTEAR_UFBX_DIR})
 
 target_compile_definitions(ImportPipeline PRIVATE
@@ -29,6 +30,7 @@ target_compile_definitions(ImportPipeline PRIVATE
 
 file(GLOB IMPORT_PIPELINE_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/Private/ThirdParty/*/*.cpp")
 set_source_files_properties(${IMPORT_PIPELINE_THIRD_PARTY} PROPERTIES COMPILE_OPTIONS "-w")
+shalltear_optimize_vendored_sources(${IMPORT_PIPELINE_THIRD_PARTY})
 target_compile_definitions(ImportPipeline PRIVATE RGBCX_USE_SMALLER_TABLES=1)
 
 if(SHALLTEAR_BUILD_SHARED)
