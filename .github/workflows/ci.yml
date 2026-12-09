@@ -10,6 +10,10 @@ on:
         description: 1 process per test (slower, isolates each test)
         type: boolean
         default: false
+      macos:
+        description: Run macOS and iOS jobs (requires a macOS runner)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -408,23 +412,20 @@ jobs:
         run: df -h / "$GITHUB_WORKSPACE"
 
   macos:
-    name: ${{ matrix.name }}
-    runs-on: macos-15
+    name: macos
+    if: ${{ vars.SHALLTEAR_CI_MACOS == 'true' || inputs.macos == true }}
+    runs-on: ${{ vars.SHALLTEAR_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: ${{ (github.event_name == 'schedule' || inputs.isolated) && 330 || 150 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macos-shared-debug
-            preset: macos-debug
-            tree: build-macos
-            siblings: macos-static-debug
-            sibling_skips: "|no sibling static"
-          - name: macos-static-release
-            preset: macos-static-release
-            tree: build-macos-static-release
-            siblings: ""
-            sibling_skips: ""
+        config: [shared-debug, static-release]
+
+    env:
+      MACOS_PRESET: ${{ matrix.config == 'shared-debug' && 'macos-debug' || 'macos-static-release' }}
+      MACOS_TREE: ${{ matrix.config == 'shared-debug' && 'build-macos' || 'build-macos-static-release' }}
+      MACOS_SIBLINGS: ${{ matrix.config == 'shared-debug' && 'macos-static-debug' || '' }}
+      MACOS_SIBLING_SKIPS: ${{ matrix.config == 'shared-debug' && '|no sibling static' || '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -463,19 +464,19 @@ jobs:
           } >> "$GITHUB_PATH"
 
       - name: Build sibling trees
-        if: matrix.siblings != ''
+        if: matrix.config == 'shared-debug'
         run: |
-          for preset in ${{ matrix.siblings }}; do
+          for preset in $MACOS_SIBLINGS; do
             echo "==== $preset ===="
             cmake --preset "$preset" -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_BUILD_TESTS=OFF -DSHALLTEAR_BUILD_BENCHMARKS=OFF
             cmake --build --preset "$preset"
           done
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset "$MACOS_PRESET" -DSHALLTEAR_WARNINGS_AS_ERRORS=ON
 
       - name: Build
-        run: cmake --build --preset ${{ matrix.preset }}
+        run: cmake --build --preset "$MACOS_PRESET"
 
       - name: Keep NuGet packages
         if: steps.nuget.outputs.cache-hit != 'true'
@@ -485,14 +486,14 @@ jobs:
           key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
 
       - name: Test
-        run: python3 Scripts/run_suite.py ${{ matrix.tree }} --exclude "${{ env.MACOS_TBDR_QUADS }}" --fail-skips "^(${{ env.DEVICE_SKIPS }}${{ matrix.sibling_skips }})" ${{ env.EACH }}
+        run: python3 Scripts/run_suite.py "$MACOS_TREE" --exclude "${{ env.MACOS_TBDR_QUADS }}" --fail-skips "^(${{ env.DEVICE_SKIPS }}${MACOS_SIBLING_SKIPS})" ${{ env.EACH }}
 
       - name: Keep the test log
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}-tests
-          path: ${{ matrix.tree }}/Testing/suite.log
+          name: macos-${{ matrix.config }}-tests
+          path: ${{ matrix.config == 'shared-debug' && 'build-macos' || 'build-macos-static-release' }}/Testing/suite.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -502,7 +503,8 @@ jobs:
 
   ios:
     name: ios (build & simulator)
-    runs-on: macos-15
+    if: ${{ vars.SHALLTEAR_CI_MACOS == 'true' || inputs.macos == true }}
+    runs-on: ${{ vars.SHALLTEAR_MACOS_RUNNER || 'macos-15' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
