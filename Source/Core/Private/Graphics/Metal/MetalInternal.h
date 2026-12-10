@@ -414,6 +414,10 @@ namespace Shalltear::RHI {
 		std::shared_ptr<std::atomic<f64>> gpuFrameSeconds;
 		DisplayVsyncClock* displayClock = nullptr;
 		u64 lastSyncedTick = 0;
+		u64 frameAcquireTicks = 0;
+		bool frameAcquireCrossedTick = false;
+		u32 acquireStallStreak = 0;
+		u32 acquireDrainCooldown = 0;
 		bool usePresentedFallback = false;
 
 		// device loss / recovery state

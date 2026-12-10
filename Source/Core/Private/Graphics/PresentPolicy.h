@@ -55,6 +55,24 @@ namespace Shalltear::RHI {
 	inline constexpr f64 PRESENT_EARLY_SLACK_SECONDS = 0.0045;
 	inline constexpr u32 PRESENT_EARLY_RUN = 120;
 	inline constexpr f64 PRESENT_WORK_UNKNOWN = -1.0;
+	inline constexpr f64 PRESENT_ACQUIRE_DRAIN_RATIO = 0.25;
+	inline constexpr u32 PRESENT_ACQUIRE_STALL_STREAK = 3;
+	inline constexpr u32 PRESENT_ACQUIRE_DRAIN_COOLDOWN = 60;
+
+	inline constexpr f64 ActiveFrameCPUSeconds(u64 frameStartTicks, u64 nowTicks, u64 blockedTicks, f64 ticksPerSecond) noexcept {
+		if (frameStartTicks == 0 || nowTicks <= frameStartTicks || ticksPerSecond <= 0.0) {
+			return 0.0;
+		}
+		const u64 elapsed = nowTicks - frameStartTicks;
+		const u64 active = elapsed > blockedTicks ? elapsed - blockedTicks : 0;
+		return static_cast<f64>(active) / ticksPerSecond;
+	}
+
+	inline constexpr bool ShouldDrainBlockedAcquire(bool acquireCrossedTick, f64 acquireSeconds, f64 activeCPUSeconds, f64 gpuSeconds,
+													f64 refreshSeconds) noexcept {
+		return acquireCrossedTick && acquireSeconds >= refreshSeconds * PRESENT_ACQUIRE_DRAIN_RATIO &&
+			   activeCPUSeconds < refreshSeconds && gpuSeconds >= 0.0 && gpuSeconds < refreshSeconds;
+	}
 
 	inline constexpr PresentQueue AdvancePresentQueue(PresentQueue queue, f64 workSeconds, f64 latencySeconds, f64 refreshSeconds) noexcept {
 		if (queue.depth <= 1) {
