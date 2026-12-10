@@ -264,8 +264,26 @@ def build_command():
 	return ["cmake", "--build", ".", "--config", "Release", "--parallel"] + ([str(JOBS)] if JOBS else [])
 
 
-def install_prefix(is_shared):
-	return SDK_DIR if is_shared else os.path.join(SDK_DIR, 'Static')
+def sdk_content_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Resources')
+	return SDK_DIR
+
+
+def toolchain_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(sdk_content_root(platform), 'Toolchain')
+	return TOOLCHAIN_DIR
+
+
+def ios_sdk_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(sdk_content_root(platform), 'iOS')
+	return IOS_SDK_DIR
+
+
+def install_prefix(is_shared, platform='windows'):
+	return SDK_DIR if is_shared else os.path.join(sdk_content_root(platform), 'Static')
 
 def build_engine(is_shared, platform='windows'):
 	mode_str = "SHARED" if is_shared else "STATIC"
@@ -295,7 +313,7 @@ def build_engine(is_shared, platform='windows'):
 	run_cmd(build_command(), cwd=build_path)
 
 	install_cmd = ["cmake", "--install", ".", "--config", "Release",
-				   "--prefix", install_prefix(is_shared)]
+				   "--prefix", install_prefix(is_shared, platform)]
 	run_cmd(install_cmd, cwd=build_path)
 	return build_path
 
@@ -360,7 +378,7 @@ def build_ios(folder, ios_platform, clean_intermediates=False):
 			 "-DSHALLTEAR_CSHARP=ON",
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
-	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(IOS_SDK_DIR, folder)], cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ios_sdk_root('macos'), folder)], cwd=build_path)
 	if clean_intermediates:
 		shutil.rmtree(build_path, ignore_errors=True)
 
@@ -469,8 +487,8 @@ def working_tree_dirt():
 	return artifact_dirt(result.stdout) or None
 
 
-def packaged_commit():
-	config = os.path.join(SDK_DIR, 'Lib', 'cmake', 'Shalltear', 'ShalltearConfig.cmake')
+def packaged_commit(platform='windows'):
+	config = os.path.join(sdk_content_root(platform), 'Lib', 'cmake', 'Shalltear', 'ShalltearConfig.cmake')
 	with open(config, 'r', encoding='utf-8') as f:
 		match = re.search(r'set\(SHALLTEAR_GIT_COMMIT "([^"]*)"\)', f.read())
 	return match.group(1) if match else ""
@@ -496,7 +514,7 @@ def archive_sdk(platform='windows'):
 			print(f"    ... and {len(dirt) - 10} more")
 		return
 
-	commit = packaged_commit()
+	commit = packaged_commit(platform)
 	if not commit:
 		print("NO ARCHIVE WRITTEN: the packaged ShalltearConfig.cmake has no commit.")
 		return
@@ -592,13 +610,14 @@ def copy_tree(source, destination, wanted=None):
 
 
 def verify_toolchain(platform='windows'):
-	llvm_root = os.path.join(TOOLCHAIN_DIR, 'LLVM')
-	cmake_share_root = os.path.join(TOOLCHAIN_DIR, 'CMake', 'share') + os.sep
+	tc_dir = toolchain_root(platform)
+	llvm_root = os.path.join(tc_dir, 'LLVM')
+	cmake_share_root = os.path.join(tc_dir, 'CMake', 'share') + os.sep
 	allowed = {'cmake', 'ctest', 'cpack', 'ccmake', 'ninja'} if platform == 'macos' else (LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe'})
 	offenders = []
 	executables = 0
 	staged = 0
-	for directory, dirnames, files in os.walk(TOOLCHAIN_DIR):
+	for directory, dirnames, files in os.walk(tc_dir):
 		if platform == 'macos':
 			for name in dirnames:
 				full_dir = os.path.join(directory, name)
@@ -634,27 +653,29 @@ def verify_toolchain(platform='windows'):
 				if file_name not in allowed and not absolute.startswith(llvm_root + os.sep):
 					offenders.append(f"  not on the allowlist: {absolute}")
 	if platform == 'macos':
+		app_contents = os.path.join(SDK_DIR, 'Shalltear.app', 'Contents')
 		required_execs = [
-			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'MacOS', 'Shalltear'),
-			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake'),
-			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja'),
+			os.path.join(app_contents, 'MacOS', 'Shalltear'),
+			os.path.join(tc_dir, 'CMake', 'bin', 'cmake'),
+			os.path.join(tc_dir, 'Ninja', 'ninja'),
 		]
 		for exe in required_execs:
 			if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
 				offenders.append(f"  missing or not +x: {exe}")
 		required = [
-			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Info.plist'),
-			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Resources', 'Shalltear.icns'),
-			os.path.join(SDK_DIR, 'libdxcompiler.dylib'),
-			os.path.join(SDK_DIR, 'ShalltearCore.dylib'),
+			os.path.join(app_contents, 'Info.plist'),
+			os.path.join(app_contents, 'Resources', 'Shalltear.icns'),
+			os.path.join(app_contents, 'Resources', 'Lib', 'cmake', 'Shalltear', 'ShalltearConfig.cmake'),
+			os.path.join(app_contents, 'Frameworks', 'libdxcompiler.dylib'),
+			os.path.join(app_contents, 'Frameworks', 'ShalltearCore.dylib'),
 		]
 	else:
 		required = [
-			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
-			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'ld.lld.exe'),
-			os.path.join(TOOLCHAIN_DIR, 'LLVM', 'bin', 'lld-link.exe'),
-			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake.exe'),
-			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja.exe'),
+			os.path.join(tc_dir, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
+			os.path.join(tc_dir, 'LLVM', 'bin', 'ld.lld.exe'),
+			os.path.join(tc_dir, 'LLVM', 'bin', 'lld-link.exe'),
+			os.path.join(tc_dir, 'CMake', 'bin', 'cmake.exe'),
+			os.path.join(tc_dir, 'Ninja', 'ninja.exe'),
 		]
 	offenders += [f"  missing: {path}" for path in required if not os.path.exists(path)]
 	if offenders:
@@ -666,6 +687,7 @@ def verify_toolchain(platform='windows'):
 
 def stage_toolchain(platform='windows'):
 	unclassified = []
+	tc_dir = toolchain_root(platform)
 	sources = {
 		'CMake': (os.path.join(PREBUILT_DIR, 'cmake'), None),
 		'Ninja': (os.path.join(PREBUILT_DIR, 'ninja'), None),
@@ -683,7 +705,7 @@ def stage_toolchain(platform='windows'):
 		sys.exit(1)
 
 	for name, (path, wanted) in sources.items():
-		count = copy_tree(path, os.path.join(TOOLCHAIN_DIR, name), wanted)
+		count = copy_tree(path, os.path.join(tc_dir, name), wanted)
 		print(f"  {name:<6} {count:>5} file(s)")
 
 	if unclassified:
@@ -732,6 +754,17 @@ def stage_csharp(directory, platform='windows'):
 	print(f"  CSharp {shipped:>5} file(s)")
 
 
+def sign_macos_bundle():
+	app_path = os.path.join(SDK_DIR, 'Shalltear.app')
+	frameworks_dir = os.path.join(app_path, 'Contents', 'Frameworks')
+	if os.path.isdir(frameworks_dir):
+		for entry in sorted(os.listdir(frameworks_dir)):
+			if entry.endswith('.dylib'):
+				run_cmd(["codesign", "--force", "--sign", "-", os.path.join(frameworks_dir, entry)], cwd=ROOT_DIR)
+	run_cmd(["codesign", "--force", "--sign", "-", app_path], cwd=ROOT_DIR)
+	run_cmd(["codesign", "--verify", "--strict", app_path], cwd=ROOT_DIR)
+
+
 def finish_sdk(platform='windows'):
 	dxc_path = os.path.join(PREBUILT_DIR, 'dxc', 'lib', 'libdxcompiler.dylib') if platform == 'macos' else os.path.join(PREBUILT_DIR, 'dxc', 'bin', 'x64', 'dxcompiler.dll')
 	if not os.path.exists(dxc_path):
@@ -739,8 +772,8 @@ def finish_sdk(platform='windows'):
 
 	print(f"SDK successfully packaged to: {SDK_DIR}")
 	print("  consume it with:  find_package(Shalltear 0.0.0 REQUIRED)")
-	print(f"  pointing at:      -DShalltear_ROOT={SDK_DIR}")
-	print(f"  toolchain:        {TOOLCHAIN_DIR} (found before PATH)")
+	print(f"  pointing at:      -DShalltear_ROOT={sdk_content_root(platform)}")
+	print(f"  toolchain:        {toolchain_root(platform)} (found before PATH)")
 
 if __name__ == "__main__":
 	default_platform = 'macos' if sys.platform == 'darwin' else 'windows'
@@ -799,14 +832,16 @@ if __name__ == "__main__":
 
 	print("\n======== Staging the toolchain ========")
 	stage_toolchain(platform=platform)
-	stage_csharp(os.path.join(SDK_DIR, 'CSharp'), platform=platform)
+	stage_csharp(os.path.join(sdk_content_root(platform), 'CSharp'), platform=platform)
 	if build_android_sdk:
 		stage_android()
 	if build_web_sdk:
 		stage_web(WEB_SDK_DIR)
 	if build_ios_sdk:
 		for folder, _ in IOS_PLATFORMS:
-			stage_ios(os.path.join(IOS_SDK_DIR, folder), f"iOS/{folder}")
+			stage_ios(os.path.join(ios_sdk_root(platform), folder), f"iOS/{folder}")
+	if platform == 'macos':
+		sign_macos_bundle()
 	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")

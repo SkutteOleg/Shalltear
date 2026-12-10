@@ -62,7 +62,7 @@ namespace Shalltear {
 			_sessionEnabled.push_back(resolved.name);
 		}
 
-		const std::filesystem::path binaryRoot(ScriptProjectOps::GetEditorBinaryDirectory());
+		const std::filesystem::path binaryRoot(ScriptProjectOps::GetEditorLibraryDirectory());
 
 		for (const PackageOps::ResolvedPackage& resolved : resolution) {
 			const PackageOps::PackageManifest* manifest = PackageOps::FindPackage(catalogue, resolved.name);
