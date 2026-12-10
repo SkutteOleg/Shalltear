@@ -157,6 +157,7 @@ foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt THIRD-PA
     list(APPEND SHALLTEAR_STAGED_NOTICES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${notices})
 endforeach()
 add_custom_target(ShalltearNotices ALL DEPENDS ${SHALLTEAR_STAGED_NOTICES})
+add_dependencies(ShalltearCore ShalltearNotices)
 
 set(SHALLTEAR_STAGED_CXX_RUNTIME "")
 foreach(runtimeDll ${SHALLTEAR_CXX_RUNTIME_FILES})
