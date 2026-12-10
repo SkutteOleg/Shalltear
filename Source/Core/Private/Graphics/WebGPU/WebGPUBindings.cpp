@@ -1052,6 +1052,15 @@ namespace Shalltear::RHI {
 				return {};
 			}
 		}
+		for (u32 i = 1; i < record.baseCount; ++i) {
+			const TransientRecord::Base item = record.bases[i];
+			u32 j = i;
+			while (j > 0 && record.bases[j - 1].word > item.word) {
+				record.bases[j] = record.bases[j - 1];
+				--j;
+			}
+			record.bases[j] = item;
+		}
 		u64 key = 1469598103934665603ull;
 		auto mix = [&key](u64 value) {
 			key ^= value;

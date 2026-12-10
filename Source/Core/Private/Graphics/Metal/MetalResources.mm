@@ -136,6 +136,7 @@ namespace Shalltear::RHI {
 		}
 		if (resource->resident) {
 			impl->residentListDirty = true;
+			++impl->residentRemovalEpoch;
 		}
 		*resource = BufferResource{};
 		impl->buffers.Release(handle.index);
@@ -264,6 +265,7 @@ namespace Shalltear::RHI {
 		if (resource->tableIndex != TABLE_NONE) {
 			queue.tableReleases.push_back({TableBindingOf(resource->dimension), resource->tableIndex});
 			impl->residentListDirty = true;
+			++impl->residentRemovalEpoch;
 		}
 		if (resource->view && resource->view != resource->texture) {
 			queue.textures.push_back(resource->view);
@@ -394,16 +396,20 @@ namespace Shalltear::RHI {
 		id<MTLBlitCommandEncoder> blit = [cmdBuf blitCommandEncoder];
 		for (const PendingBufferUpload& upload : pendingUploads) {
 			[blit copyFromBuffer:upload.staging
-					 sourceOffset:0
+					 sourceOffset:static_cast<NSUInteger>(upload.sourceOffset)
 						 toBuffer:upload.target
 				destinationOffset:static_cast<NSUInteger>(upload.targetOffset)
 							 size:static_cast<NSUInteger>(upload.size)];
-			staging.buffers.push_back(upload.staging);
+			if (upload.ownedStaging) {
+				staging.buffers.push_back(upload.staging);
+			}
 		}
 		pendingUploads.clear();
 
 		for (PendingTextureUpload& upload : pendingTextureUploads) {
-			staging.buffers.push_back(upload.staging);
+			if (upload.ownedStaging) {
+				staging.buffers.push_back(upload.staging);
+			}
 			TextureResource* resource = textures.Resolve(upload.target);
 			if (!resource || !resource->texture) {
 				continue;
@@ -411,7 +417,7 @@ namespace Shalltear::RHI {
 			const u32 bytesPerRow = FormatBytesPerRow(resource->format, static_cast<u32>(upload.region.size.x));
 			const u32 bytesPerImage = bytesPerRow * static_cast<u32>(upload.region.size.y);
 			[blit copyFromBuffer:upload.staging
-					   sourceOffset:0
+					   sourceOffset:static_cast<NSUInteger>(upload.sourceOffset)
 				  sourceBytesPerRow:bytesPerRow
 				sourceBytesPerImage:bytesPerImage
 						 sourceSize:MTLSizeMake(static_cast<NSUInteger>(upload.region.size.x), static_cast<NSUInteger>(upload.region.size.y), 1)
@@ -459,6 +465,16 @@ namespace Shalltear::RHI {
 			std::memcpy(static_cast<u8*>(resource->mapped) + offset, data.data(), data.size());
 			return;
 		}
+		// capture before EnsureUploadSpace may grow buffers.slots and invalidate resource
+		id<MTLBuffer> targetBuffer = resource->buffer;
+		if (impl->inFrame && data.size() <= UPLOAD_RING_BLOCK_SIZE / 2) {
+			UploadRingBlock& block = impl->EnsureUploadSpace(data.size(), 16);
+			const u64 srcOffset = (block.used + 15) & ~u64(15);
+			block.used = srcOffset + data.size();
+			std::memcpy(block.mapped + srcOffset, data.data(), data.size());
+			impl->pendingUploads.push_back({block.buffer, srcOffset, targetBuffer, offset, data.size(), false});
+			return;
+		}
 		@autoreleasepool {
 			id<MTLBuffer> staging = [impl->device newBufferWithBytes:data.data()
 															  length:data.size()
@@ -467,7 +483,7 @@ namespace Shalltear::RHI {
 				SLT_LOG_ERROR("Graphics", "UploadBuffer: staging allocation failed");
 				return;
 			}
-			impl->pendingUploads.push_back({staging, resource->buffer, offset, data.size()});
+			impl->pendingUploads.push_back({staging, 0, targetBuffer, offset, data.size(), true});
 		}
 	}
 
@@ -539,6 +555,15 @@ namespace Shalltear::RHI {
 			resource->state = ResourceState::ShaderResource;
 			return;
 		}
+		if (impl->inFrame && data.size() <= UPLOAD_RING_BLOCK_SIZE / 2) {
+			UploadRingBlock& block = impl->EnsureUploadSpace(data.size(), 16);
+			const u64 srcOffset = (block.used + 15) & ~u64(15);
+			block.used = srcOffset + data.size();
+			std::memcpy(block.mapped + srcOffset, data.data(), data.size());
+			impl->pendingTextureUploads.push_back({block.buffer, srcOffset, target, region, mipLevel, false});
+			resource->state = ResourceState::ShaderResource;
+			return;
+		}
 		@autoreleasepool {
 			id<MTLBuffer> staging = [impl->device newBufferWithBytes:data.data()
 															  length:data.size()
@@ -547,7 +572,7 @@ namespace Shalltear::RHI {
 				SLT_LOG_ERROR("Graphics", "UploadTextureRegion: staging allocation failed");
 				return;
 			}
-			impl->pendingTextureUploads.push_back({staging, target, region, mipLevel, false});
+			impl->pendingTextureUploads.push_back({staging, 0, target, region, mipLevel, true});
 		}
 		resource->state = ResourceState::ShaderResource;
 	}

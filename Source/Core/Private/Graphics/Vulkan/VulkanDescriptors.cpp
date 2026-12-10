@@ -358,41 +358,59 @@ namespace Shalltear::RHI {
 
 	VkDescriptorSet DeviceImpl::FindTransientSetWithContent(VkDescriptorSetLayout layout, u64 hash, const ResolvedWrite* writes, u32 writeCount) {
 		DescriptorAllocatorGrowable& allocator = frames[frameIndex].descriptors;
-		u32 slot = static_cast<u32>(hash) & (DescriptorAllocatorGrowable::CACHE_SLOTS - 1);
-		for (u32 probe = 0; probe < DescriptorAllocatorGrowable::CACHE_MAX_PROBES; ++probe) {
-			u32 entryIndex = allocator.cacheSlots[slot];
+		if (allocator.cacheSlots.empty()) {
+			return VK_NULL_HANDLE;
+		}
+		const size_t mask = allocator.cacheSlots.size() - 1;
+		size_t slot = static_cast<size_t>(hash) & mask;
+		for (size_t probe = 0; probe < allocator.cacheSlots.size(); ++probe) {
+			const u32 entryIndex = allocator.cacheSlots[slot];
 			if (entryIndex == DescriptorAllocatorGrowable::CACHE_EMPTY) {
 				return VK_NULL_HANDLE;
 			}
 			const DescriptorAllocatorGrowable::CachedSet& entry = allocator.cachedSets[entryIndex];
-			if (entry.hash == hash && entry.layout == layout && entry.writeCount == writeCount && SameContent(allocator.cachedWrites.data() + entry.firstWrite, writes, writeCount)) {
+			if (entry.hash == hash && entry.layout == layout && entry.writeCount == writeCount &&
+				SameContent(allocator.cachedWrites.data() + entry.firstWrite, writes, writeCount)) {
 				return entry.set;
 			}
-			slot = (slot + 1) & (DescriptorAllocatorGrowable::CACHE_SLOTS - 1);
+			slot = (slot + 1) & mask;
 		}
 		return VK_NULL_HANDLE;
 	}
 
 	void DeviceImpl::RememberTransientSetContent(VkDescriptorSetLayout layout, u64 hash, const ResolvedWrite* writes, u32 writeCount, VkDescriptorSet set) {
 		DescriptorAllocatorGrowable& allocator = frames[frameIndex].descriptors;
-		u32 slot = static_cast<u32>(hash) & (DescriptorAllocatorGrowable::CACHE_SLOTS - 1);
-		for (u32 probe = 0; probe < DescriptorAllocatorGrowable::CACHE_MAX_PROBES; ++probe) {
-			if (allocator.cacheSlots[slot] == DescriptorAllocatorGrowable::CACHE_EMPTY) {
-				DescriptorAllocatorGrowable::CachedSet entry;
-				entry.hash = hash;
-				entry.layout = layout;
-				entry.set = set;
-				entry.firstWrite = static_cast<u32>(allocator.cachedWrites.size());
-				entry.writeCount = writeCount;
-				for (u32 i = 0; i < writeCount; ++i) {
-					allocator.cachedWrites.push_back(writes[i]);
+		if (allocator.cacheSlots.empty()) {
+			allocator.cacheSlots.assign(DescriptorAllocatorGrowable::INITIAL_CACHE_SLOTS, DescriptorAllocatorGrowable::CACHE_EMPTY);
+		} else if ((allocator.cachedSets.size() + 1) * 2 > allocator.cacheSlots.size()) {
+			const size_t newSize = allocator.cacheSlots.size() * 2;
+			allocator.cacheSlots.assign(newSize, DescriptorAllocatorGrowable::CACHE_EMPTY);
+			const size_t newMask = newSize - 1;
+			for (size_t i = 0; i < allocator.cachedSets.size(); ++i) {
+				size_t rehashSlot = static_cast<size_t>(allocator.cachedSets[i].hash) & newMask;
+				while (allocator.cacheSlots[rehashSlot] != DescriptorAllocatorGrowable::CACHE_EMPTY) {
+					rehashSlot = (rehashSlot + 1) & newMask;
 				}
-				allocator.cacheSlots[slot] = static_cast<u32>(allocator.cachedSets.size());
-				allocator.cachedSets.push_back(entry);
-				return;
+				allocator.cacheSlots[rehashSlot] = static_cast<u32>(i);
 			}
-			slot = (slot + 1) & (DescriptorAllocatorGrowable::CACHE_SLOTS - 1);
 		}
+
+		const size_t mask = allocator.cacheSlots.size() - 1;
+		size_t slot = static_cast<size_t>(hash) & mask;
+		while (allocator.cacheSlots[slot] != DescriptorAllocatorGrowable::CACHE_EMPTY) {
+			slot = (slot + 1) & mask;
+		}
+		DescriptorAllocatorGrowable::CachedSet entry;
+		entry.hash = hash;
+		entry.layout = layout;
+		entry.set = set;
+		entry.firstWrite = static_cast<u32>(allocator.cachedWrites.size());
+		entry.writeCount = writeCount;
+		for (u32 i = 0; i < writeCount; ++i) {
+			allocator.cachedWrites.push_back(writes[i]);
+		}
+		allocator.cacheSlots[slot] = static_cast<u32>(allocator.cachedSets.size());
+		allocator.cachedSets.push_back(entry);
 	}
 
 	void DeviceImpl::ResetFrameDescriptors(FrameContext& frame) {
@@ -484,12 +502,7 @@ namespace Shalltear::RHI {
 
 		ResolvedWrite resolved[MAX_WRITES];
 		u32 count = 0;
-		u64 hash = 1469598103934665603ull;
-		auto mix = [&hash](u64 value) {
-			hash ^= value;
-			hash *= 1099511628211ull;
-		};
-		mix(reinterpret_cast<u64>(layout));
+		bool sorted = true;
 		for (u32 i = 0; i < _writeCount; ++i) {
 			const StagedWrite& staged = _writes[i];
 			ResolvedWrite& out = resolved[count];
@@ -546,10 +559,33 @@ namespace Shalltear::RHI {
 			default:
 				continue;
 			}
-			mix(out.object);
-			mix(out.offset ^ (out.range << 1));
-			mix(static_cast<u64>(out.binding) | (static_cast<u64>(out.type) << 32));
+			if (count > 0 && out.binding < resolved[count - 1].binding) {
+				sorted = false;
+			}
 			++count;
+		}
+		if (!sorted) {
+			for (u32 i = 1; i < count; ++i) {
+				const ResolvedWrite key = resolved[i];
+				u32 j = i;
+				while (j > 0 && resolved[j - 1].binding > key.binding) {
+					resolved[j] = resolved[j - 1];
+					--j;
+				}
+				resolved[j] = key;
+			}
+		}
+
+		u64 hash = 1469598103934665603ull;
+		auto mix = [&hash](u64 value) {
+			hash ^= value;
+			hash *= 1099511628211ull;
+		};
+		mix(reinterpret_cast<u64>(layout));
+		for (u32 i = 0; i < count; ++i) {
+			mix(resolved[i].object);
+			mix(resolved[i].offset ^ (resolved[i].range << 1));
+			mix(static_cast<u64>(resolved[i].binding) | (static_cast<u64>(resolved[i].type) << 32));
 		}
 		mix(count);
 

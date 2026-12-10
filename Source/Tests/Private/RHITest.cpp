@@ -1759,6 +1759,131 @@ TEST_F(RHIFixture, BarrierOrdersKernelWrites) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, TransientSetDeduplicatesAcrossRehashAndUnsortedBindings) {
+	ShaderAsset kernel;
+	if (!ImportFixtureShader(kernel, "ComputeStructFixture.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	RHI::PipelineHandle pipeline = MakeKernelPipeline(*_device, kernel);
+	ASSERT_TRUE(pipeline.IsValid());
+
+	RHI::BufferDesc bufDesc;
+	bufDesc.size = 640u * RHI::BINDING_OFFSET_ALIGNMENT;
+	bufDesc.usage = RHI::BufferUsage::Storage;
+	bufDesc.access = RHI::MemoryAccess::GPUOnly;
+	bufDesc.debugName = "TransientDedupBuf";
+	RHI::BufferHandle buffer = _device->CreateBufferResource(bufDesc);
+	ASSERT_TRUE(buffer.IsValid());
+
+	_device->BeginFrame();
+	Vector<RHI::TransientSet> firstPass{GetMemoryResource(MemTag::Graphics)};
+	firstPass.reserve(600);
+	for (u32 i = 0; i < 600; ++i) {
+		const u64 offset = static_cast<u64>(i) * RHI::BINDING_OFFSET_ALIGNMENT;
+		RHI::TransientSet set = _device->CreateTransientSet(pipeline, 0)
+									.WriteStorageBuffer(1, buffer, offset, RHI::BINDING_OFFSET_ALIGNMENT)
+									.WriteStorageBuffer(0, buffer, 0, RHI::BINDING_OFFSET_ALIGNMENT)
+									.Commit();
+		ASSERT_TRUE(set.IsValid());
+		firstPass.push_back(set);
+	}
+	// same bindings in ascending order must match the unsorted commits even after hash-table rehash
+	for (u32 i = 0; i < 600; ++i) {
+		const u64 offset = static_cast<u64>(i) * RHI::BINDING_OFFSET_ALIGNMENT;
+		RHI::TransientSet again = _device->CreateTransientSet(pipeline, 0)
+									  .WriteStorageBuffer(0, buffer, 0, RHI::BINDING_OFFSET_ALIGNMENT)
+									  .WriteStorageBuffer(1, buffer, offset, RHI::BINDING_OFFSET_ALIGNMENT)
+									  .Commit();
+		EXPECT_EQ(again.opaque, firstPass[i].opaque) << "mismatch at index " << i;
+	}
+	EXPECT_NE(firstPass[0].opaque, firstPass[599].opaque);
+	_device->EndFrame();
+	_device->WaitIdle();
+
+	_device->DestroyResource(buffer);
+	_device->DestroyResource(pipeline);
+	FlushDeferredDeletes(*_device);
+}
+
+TEST_F(RHIFixture, InFrameBufferAndTextureRegionUploadsRoundTrip) {
+	RHI::BufferDesc bufDesc;
+	bufDesc.size = 4096;
+	bufDesc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferDst | RHI::BufferUsage::TransferSrc;
+	bufDesc.access = RHI::MemoryAccess::GPUOnly;
+	bufDesc.debugName = "InFrameUploadBuf";
+	RHI::BufferHandle buffer = _device->CreateBufferResource(bufDesc);
+	ASSERT_TRUE(buffer.IsValid());
+
+	RHI::TextureDesc texDesc;
+	texDesc.size = {8, 8};
+	texDesc.format = RHI::Format::RGBA8Unorm;
+	texDesc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	texDesc.debugName = "InFrameUploadTex";
+	RHI::TextureHandle texture = _device->CreateTextureResource(texDesc);
+	ASSERT_TRUE(texture.IsValid());
+
+	Vector<u8> initTex{GetMemoryResource(MemTag::Graphics)};
+	initTex.assign(8 * 8 * 4, 0u);
+	_device->UploadTexture(texture, {initTex.data(), initTex.size()});
+
+	Vector<u8> chunkA{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> chunkB{GetMemoryResource(MemTag::Graphics)};
+	chunkA.resize(512);
+	chunkB.resize(768);
+	for (size_t i = 0; i < chunkA.size(); ++i) {
+		chunkA[i] = static_cast<u8>((i * 7 + 13) & 0xFF);
+	}
+	for (size_t i = 0; i < chunkB.size(); ++i) {
+		chunkB[i] = static_cast<u8>((i * 11 + 37) & 0xFF);
+	}
+	Vector<u8> patch{GetMemoryResource(MemTag::Graphics)};
+	patch.resize(4 * 4 * 4);
+	for (size_t i = 0; i < 16; ++i) {
+		patch[i * 4 + 0] = 200;
+		patch[i * 4 + 1] = static_cast<u8>(i * 10);
+		patch[i * 4 + 2] = 50;
+		patch[i * 4 + 3] = 255;
+	}
+
+	_device->BeginFrame();
+	_device->UploadBuffer(buffer, {chunkA.data(), chunkA.size()}, 0);
+	_device->UploadBuffer(buffer, {chunkB.data(), chunkB.size()}, 1024);
+	_device->UploadTextureRegion(texture, {patch.data(), patch.size()}, RectI{2, 2, 4, 4}, 0);
+	_device->EndFrame();
+	_device->WaitIdle();
+
+	Vector<u8> outA{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> outB{GetMemoryResource(MemTag::Graphics)};
+	outA.resize(chunkA.size());
+	outB.resize(chunkB.size());
+	_device->ReadbackBuffer(buffer, {outA.data(), outA.size()}, 0);
+	_device->ReadbackBuffer(buffer, {outB.data(), outB.size()}, 1024);
+	EXPECT_EQ(std::memcmp(outA.data(), chunkA.data(), chunkA.size()), 0);
+	EXPECT_EQ(std::memcmp(outB.data(), chunkB.data(), chunkB.size()), 0);
+
+	Vector<u8> pixels = MakePixelBuffer(8, 8);
+	_device->ReadbackTexture(texture, {pixels.data(), pixels.size()});
+	for (i32 y = 0; y < 8; ++y) {
+		for (i32 x = 0; x < 8; ++x) {
+			const size_t idx = static_cast<size_t>((y * 8 + x) * 4);
+			if (x >= 2 && x < 6 && y >= 2 && y < 6) {
+				const size_t pIdx = static_cast<size_t>(((y - 2) * 4 + (x - 2)) * 4);
+				EXPECT_EQ(pixels[idx + 0], patch[pIdx + 0]);
+				EXPECT_EQ(pixels[idx + 1], patch[pIdx + 1]);
+				EXPECT_EQ(pixels[idx + 2], patch[pIdx + 2]);
+				EXPECT_EQ(pixels[idx + 3], patch[pIdx + 3]);
+			} else {
+				EXPECT_EQ(pixels[idx + 0], 0u);
+				EXPECT_EQ(pixels[idx + 3], 0u);
+			}
+		}
+	}
+
+	_device->DestroyResource(texture);
+	_device->DestroyResource(buffer);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST(RHIValidationTest, LoadedLayerIsLogged) {
 	JobSystem::Initialize();
 	LogManager::Initialize({false, false});
