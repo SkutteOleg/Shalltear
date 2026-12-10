@@ -399,11 +399,15 @@ namespace Shalltear::MacOS {
 		return CGMainDisplayID() != kCGNullDirectDisplay;
 	}
 
+	SystemCursor EffectiveWindowCursor(const Window::Impl& impl) {
+		return impl.edgeCursor != SystemCursor::Count ? impl.edgeCursor : impl.cursor;
+	}
+
 	void ApplyWindowCursor(Window::Impl& impl) {
 		if (impl.cursorMode == CursorMode::Hidden || impl.cursorMode == CursorMode::Locked) {
 			return;
 		}
-		[CursorForSystem(impl.cursor) set];
+		[CursorForSystem(EffectiveWindowCursor(impl)) set];
 	}
 
 	void ApplyCursorMode(Window::Impl& impl, CursorMode mode) {

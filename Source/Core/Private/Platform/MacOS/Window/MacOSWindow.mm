@@ -498,7 +498,11 @@ namespace Shalltear {
 		if (!_impl || _impl->cursor == cursor) {
 			return;
 		}
+		const SystemCursor previousEffective = MacOS::EffectiveWindowCursor(*_impl);
 		_impl->cursor = cursor;
+		if (MacOS::EffectiveWindowCursor(*_impl) == previousEffective) {
+			return;
+		}
 		if (_impl->nsWindow && _impl->view) {
 			@autoreleasepool {
 				[_impl->nsWindow invalidateCursorRectsForView:_impl->view];
