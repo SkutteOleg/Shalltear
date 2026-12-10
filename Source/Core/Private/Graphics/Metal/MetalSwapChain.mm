@@ -309,6 +309,8 @@ namespace Shalltear::RHI {
 		if ([chain.layer respondsToSelector:@selector(setDisplaySyncEnabled:)]) {
 			chain.layer.displaySyncEnabled = chain.vsync ? YES : NO;
 		}
+		// opaque full-width CAMetalLayers promote to direct-to-display scanout and cap nextDrawable to display Hz even with displaySyncEnabled = NO
+		chain.layer.opaque = chain.vsync ? YES : NO;
 #endif
 		chain.layer.maximumDrawableCount = 3;
 		chain.needsRecreate = false;
