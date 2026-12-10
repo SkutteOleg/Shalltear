@@ -5,6 +5,7 @@
 
 #include "EditorShell.h"
 #include "Platform/EditorPlatform.h"
+#include "Platform/MacOS/MacOSEditorPlatform.h"
 #include "Platform/NativeMenuBar.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -31,6 +32,7 @@
 #import <AppKit/AppKit.h>
 
 #include <filesystem>
+#include <fstream>
 
 using namespace Shalltear;
 
@@ -307,6 +309,30 @@ TEST_F(MacOSMenuBarTest, DoesNotInterceptShortcutsInMenuDelegate) {
 
 TEST(MacOSEditorPlatformTest, FileManagerLabelUsesFinder) {
 	EXPECT_EQ(EditorPlatform::GetRevealInFileManagerLabel(), "Reveal in Finder");
+}
+
+TEST(MacOSEditorPlatformTest, RevealSelectsPackagesInsteadOfOpeningThem) {
+	const std::filesystem::path root = std::filesystem::temp_directory_path() / "shalltear_reveal_package_test";
+	std::error_code ec;
+	std::filesystem::remove_all(root, ec);
+	const std::filesystem::path plainDir = root / "Folder";
+	const std::filesystem::path appBundle = root / "Demo.app";
+	const std::filesystem::path xcodeBundle = root / "Demo.xcodeproj";
+	const std::filesystem::path plainFile = root / "notes.txt";
+	ASSERT_TRUE(std::filesystem::create_directories(plainDir, ec));
+	ASSERT_TRUE(std::filesystem::create_directories(appBundle, ec));
+	ASSERT_TRUE(std::filesystem::create_directories(xcodeBundle, ec));
+	{
+		std::ofstream out(plainFile);
+		out << "hello\n";
+	}
+
+	EXPECT_FALSE(EditorPlatform::ShouldSelectInFinder(plainDir.generic_string(), true));
+	EXPECT_TRUE(EditorPlatform::ShouldSelectInFinder(appBundle.generic_string(), true));
+	EXPECT_TRUE(EditorPlatform::ShouldSelectInFinder(xcodeBundle.generic_string(), true));
+	EXPECT_TRUE(EditorPlatform::ShouldSelectInFinder(plainFile.generic_string(), false));
+
+	std::filesystem::remove_all(root, ec);
 }
 
 TEST(MacOSEditorShellMenuBarTest, VisibleEditorShellUsesNativeMenuBarAndOmitsDuplicateBar) {
