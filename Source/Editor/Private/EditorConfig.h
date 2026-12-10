@@ -9,6 +9,7 @@
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorPresentPolicy.h"
 
 namespace Shalltear {
@@ -46,9 +47,9 @@ namespace Shalltear {
 			SLT_REFLECT_CONSTRUCTIBLE()
 			SLT_REFLECT_FIELD(autoCompile)
 			SLT_REFLECT_FIELD(externalEditorCommand)
-			SLT_REFLECT_FIELD(cmakePath)
-			SLT_REFLECT_FIELD(ninjaPath)
-			SLT_REFLECT_FIELD(compilerPath)
+			SLT_REFLECT_FIELD(cmakePath, SLT_FILE_PATH)
+			SLT_REFLECT_FIELD(ninjaPath, SLT_FILE_PATH)
+			SLT_REFLECT_FIELD(compilerPath, SLT_FILE_PATH)
 			SLT_END_REFLECT()
 
 			bool autoCompile = true;
@@ -61,7 +62,7 @@ namespace Shalltear {
 		struct ModulePreferences {
 			SLT_REFLECT_VALUE(ModulePreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
-			SLT_REFLECT_FIELD(binaryPath)
+			SLT_REFLECT_FIELD(binaryPath, SLT_FILE_PATH)
 			SLT_END_REFLECT()
 
 			str binaryPath;
@@ -81,7 +82,7 @@ namespace Shalltear {
 			SLT_REFLECT_VALUE(BuildPreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
 			SLT_REFLECT_FIELD(offerGitignore)
-			SLT_REFLECT_FIELD(staticSDKRoot)
+			SLT_REFLECT_FIELD(staticSDKRoot, SLT_FOLDER_PATH)
 			SLT_END_REFLECT()
 
 			bool offerGitignore = true;
@@ -94,9 +95,9 @@ namespace Shalltear {
 		struct AndroidPreferences {
 			SLT_REFLECT_VALUE(AndroidPreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
-			SLT_REFLECT_FIELD(sdkFolder)
-			SLT_REFLECT_FIELD(ndkFolder)
-			SLT_REFLECT_FIELD(jdkFolder)
+			SLT_REFLECT_FIELD(sdkFolder, SLT_FOLDER_PATH)
+			SLT_REFLECT_FIELD(ndkFolder, SLT_FOLDER_PATH)
+			SLT_REFLECT_FIELD(jdkFolder, SLT_FOLDER_PATH)
 			SLT_REFLECT_FIELD(device)
 			SLT_END_REFLECT()
 
@@ -112,7 +113,7 @@ namespace Shalltear {
 		struct WebPreferences {
 			SLT_REFLECT_VALUE(WebPreferences)
 			SLT_REFLECT_CONSTRUCTIBLE()
-			SLT_REFLECT_FIELD(toolsFolder)
+			SLT_REFLECT_FIELD(toolsFolder, SLT_FOLDER_PATH)
 			SLT_REFLECT_FIELD(device)
 			SLT_END_REFLECT()
 

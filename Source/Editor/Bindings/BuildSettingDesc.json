@@ -118,6 +118,34 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<string>" }],
 			"csharp": { "member": "EnumValues", "kind": "setter" }
+		},
+		{
+			"id": "GetPathIsDirectory",
+			"cpp": "self->pathIsDirectory",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "PathIsDirectory", "kind": "getter" }
+		},
+		{
+			"id": "SetPathIsDirectory",
+			"cpp": "self->pathIsDirectory = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "PathIsDirectory", "kind": "setter" }
+		},
+		{
+			"id": "GetPathExtensions",
+			"cpp": "self->pathExtensions",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "PathExtensions", "kind": "getter" }
+		},
+		{
+			"id": "SetPathExtensions",
+			"cpp": "self->pathExtensions = Slots::ToVector<str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "PathExtensions", "kind": "setter" }
 		}
 	]
 }

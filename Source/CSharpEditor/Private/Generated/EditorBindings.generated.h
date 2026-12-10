@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xdda1d27fb92b9d3dull
+#define SLT_EDITOR_LAYOUT_HASH 0x014b52e9c0c22051ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -411,6 +411,10 @@ typedef struct SltEditorBindings {
 	int32_t (*buildSettingDescSetDefaultItems)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildSettingDescGetEnumValues)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildSettingDescSetEnumValues)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildSettingDescGetPathIsDirectory)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildSettingDescSetPathIsDirectory)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildSettingDescGetPathExtensions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*buildSettingDescSetPathExtensions)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildSettingDescListGetCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildSettingDescListGet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*buildSettingDescListAdd)(const uint64_t* arguments, uint64_t* results);
@@ -966,6 +970,10 @@ typedef struct SltEditorBindings {
 	int32_t (*editorDialogsFileDialogDescSetPhysicalFolder)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorDialogsFileDialogDescGetMultiple)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorDialogsFileDialogDescSetMultiple)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorDialogsFileDialogDescGetDirectories)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorDialogsFileDialogDescSetDirectories)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorDialogsFileDialogDescGetExtensions)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorDialogsFileDialogDescSetExtensions)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorDialogsFileDialogDescGetOwnerField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorDialogsFileDialogDescSetOwnerField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorDocumentDescGetAsset)(const uint64_t* arguments, uint64_t* results);

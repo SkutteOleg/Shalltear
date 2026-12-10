@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <string_view>
+#include <system_error>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -46,7 +48,12 @@ namespace Shalltear::EditorPlatform {
 			}
 			FILEOPENDIALOGOPTIONS options = 0;
 			dialog->GetOptions(&options);
-			options |= FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+			options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+			if (desc.directories) {
+				options |= FOS_PICKFOLDERS;
+			} else {
+				options |= FOS_FILEMUSTEXIST;
+			}
 			if (desc.multiple) {
 				options |= FOS_ALLOWMULTISELECT;
 			}
@@ -54,12 +61,52 @@ namespace Shalltear::EditorPlatform {
 			if (!desc.title.empty()) {
 				dialog->SetTitle(StringUtil::UTF8ToWide(desc.title).c_str());
 			}
+			if (!desc.directories && !desc.extensions.empty()) {
+				std::wstring spec;
+				for (const str& ext : desc.extensions) {
+					std::string_view clean = ext;
+					if (!clean.empty() && clean.front() == '.') {
+						clean.remove_prefix(1);
+					}
+					if (clean.empty()) {
+						continue;
+					}
+					if (!spec.empty()) {
+						spec += L';';
+					}
+					spec += L"*.";
+					spec += StringUtil::UTF8ToWide(clean);
+				}
+				if (!spec.empty()) {
+					const COMDLG_FILTERSPEC filters[2] = {
+						{L"Supported Files", spec.c_str()},
+						{L"All Files", L"*.*"},
+					};
+					dialog->SetFileTypes(2, filters);
+					dialog->SetFileTypeIndex(1);
+				}
+			}
 			if (!desc.physicalFolder.empty()) {
-				const std::wstring folderPath = std::filesystem::path(StringUtil::UTF8ToWide(desc.physicalFolder)).make_preferred().wstring();
-				IShellItem* folder = nullptr;
-				if (SUCCEEDED(::SHCreateItemFromParsingName(folderPath.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
-					dialog->SetFolder(folder);
-					folder->Release();
+				std::error_code ec;
+				std::filesystem::path startPath(StringUtil::UTF8ToWide(desc.physicalFolder));
+				if (std::filesystem::is_regular_file(startPath, ec)) {
+					startPath = startPath.parent_path();
+				}
+				while (!startPath.empty() && !std::filesystem::is_directory(startPath, ec)) {
+					std::filesystem::path parent = startPath.parent_path();
+					if (parent == startPath) {
+						startPath.clear();
+						break;
+					}
+					startPath = std::move(parent);
+				}
+				if (!startPath.empty()) {
+					const std::wstring folderPath = startPath.make_preferred().wstring();
+					IShellItem* folder = nullptr;
+					if (SUCCEEDED(::SHCreateItemFromParsingName(folderPath.c_str(), nullptr, IID_PPV_ARGS(&folder)))) {
+						dialog->SetFolder(folder);
+						folder->Release();
+					}
 				}
 			}
 			const HWND owner = desc.owner.system == NativeWindowSystem::Win32 ? static_cast<HWND>(desc.owner.window) : nullptr;

@@ -51,6 +51,34 @@
 			"csharp": { "member": "Multiple", "kind": "setter" }
 		},
 		{
+			"id": "GetDirectories",
+			"cpp": "self->directories",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Directories", "kind": "getter" }
+		},
+		{
+			"id": "SetDirectories",
+			"cpp": "self->directories = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Directories", "kind": "setter" }
+		},
+		{
+			"id": "GetExtensions",
+			"cpp": "self->extensions",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "Extensions", "kind": "getter" }
+		},
+		{
+			"id": "SetExtensions",
+			"cpp": "self->extensions = Slots::ToVector<str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "Extensions", "kind": "setter" }
+		},
+		{
 			"id": "GetOwnerField",
 			"cpp": "&self->owner",
 			"returns": "NativeWindowHandle",

@@ -259,7 +259,9 @@ namespace Shalltear {
 		out.push_back(std::move(allowed));
 
 		out.push_back(Desc("resizableActivity", BuildSettingType::Bool, "Resizable Window", "allow split screen/free-form windows", "true"));
-		out.push_back(Desc("keystore", BuildSettingType::Path, "Keystore", "keystore file for release signing (empty = this machine's debug key)"));
+		BuildSettingDesc keystore = Desc("keystore", BuildSettingType::Path, "Keystore", "keystore file for release signing (empty = this machine's debug key)");
+		keystore.pathExtensions = {str("keystore"), str("jks"), str("p12")};
+		out.push_back(std::move(keystore));
 		out.push_back(Desc("keyAlias", BuildSettingType::String, "Key Alias", "key inside the keystore"));
 		out.push_back(Desc("keystorePassword", BuildSettingType::String, "Keystore Password", "${ENV:NAME} only. Leave empty to be asked at build"));
 		out.push_back(Desc("keyPassword", BuildSettingType::String, "Key Password", "${ENV:NAME} only. Empty = keystore password"));
@@ -269,7 +271,9 @@ namespace Shalltear {
 		permissions.merge = BuildMergePolicy::Union;
 		out.push_back(std::move(permissions));
 
-		out.push_back(Desc("manifestAdditions", BuildSettingType::Path, "Manifest Additions", "XML file merged into the generated manifest"));
+		BuildSettingDesc manifestAdditions = Desc("manifestAdditions", BuildSettingType::Path, "Manifest Additions", "XML file merged into the generated manifest");
+		manifestAdditions.pathExtensions = {str("xml")};
+		out.push_back(std::move(manifestAdditions));
 		out.push_back(Desc("splitContent", BuildSettingType::Bool, "Split Content", "put game content in an install-time asset pack (AAB only)", "false"));
 
 		BuildSettingDesc buildSystem = Desc("buildSystem", BuildSettingType::Enum, "Build System",

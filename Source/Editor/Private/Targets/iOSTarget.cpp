@@ -204,8 +204,10 @@ namespace Shalltear {
 
 		out.push_back(MakeDesc("signingIdentity", BuildSettingType::String, "Signing Identity",
 							   "codesign identity ('-' = ad-hoc, or Apple Development / Apple Distribution)", "-"));
-		out.push_back(MakeDesc("provisioningProfile", BuildSettingType::Path, "Provisioning Profile",
-							   ".mobileprovision embedded into Device builds (empty = unsigned/ad-hoc)"));
+		BuildSettingDesc provisioning = MakeDesc("provisioningProfile", BuildSettingType::Path, "Provisioning Profile",
+												 ".mobileprovision embedded into Device builds (empty = auto-match or ad-hoc)");
+		provisioning.pathExtensions = {str("mobileprovision")};
+		out.push_back(std::move(provisioning));
 		out.push_back(MakeDesc("teamId", BuildSettingType::String, "Team ID",
 							   "Apple Developer Team ID written into exported Xcode projects"));
 
