@@ -53,6 +53,7 @@ namespace Shalltear::EditorPlatform {
 
 	bool OpenWithDefaultApplication(const str& path);
 	bool RevealInFileManager(const str& path, bool isDirectory);
+	SHALLTEAR_EDITOR_API std::string_view GetRevealInFileManagerLabel();
 
 	bool ToLocalTime(std::time_t time, std::tm& out);
 

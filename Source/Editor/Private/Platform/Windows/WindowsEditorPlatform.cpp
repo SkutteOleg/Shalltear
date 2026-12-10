@@ -233,6 +233,10 @@ namespace Shalltear::EditorPlatform {
 		return result > 32;
 	}
 
+	std::string_view GetRevealInFileManagerLabel() {
+		return "Show in Explorer";
+	}
+
 	bool ToLocalTime(std::time_t time, std::tm& out) {
 		return ::localtime_s(&out, &time) == 0;
 	}

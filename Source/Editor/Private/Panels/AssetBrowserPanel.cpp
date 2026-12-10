@@ -28,6 +28,7 @@
 #include "Shalltear/Editor/PanelManager.h"
 #include "Shalltear/Editor/UIBuilderOps.h"
 
+#include "../Platform/EditorPlatform.h"
 #include "../SceneFileFlows.h"
 #include "PanelHeader.h"
 
@@ -1861,7 +1862,7 @@ namespace Shalltear {
 
 		UI::Context* contextPtr = &context;
 		UI::Widgets::MenuItem reveal;
-		reveal.label = "Show in Explorer";
+		reveal.label = str(EditorPlatform::GetRevealInFileManagerLabel());
 		reveal.separatorBefore = true;
 		reveal.onSelect = [this]() { AssetBrowserOps::RevealInExplorer(SelectedFolderVirtual()); };
 		items.push_back(std::move(reveal));
@@ -1883,7 +1884,7 @@ namespace Shalltear {
 
 		Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
 		BuildCreateItems(context, items);
-		items.push_back({"Show in Explorer", "", true, true, [virtualDir]() {
+		items.push_back({str(EditorPlatform::GetRevealInFileManagerLabel()), "", true, true, [virtualDir]() {
 							 AssetBrowserOps::RevealInExplorer(Path(virtualDir));
 						 }});
 		if (!isRoot) {
@@ -1925,7 +1926,7 @@ namespace Shalltear {
 									 ? std::format("{} : {}", VirtualPathOf(entry.sourceRelPath), entry.productKey)
 									 : VirtualPathOf(entry.relPath));
 						 }});
-		items.push_back({"Show in Explorer", "", true, false, [entry]() {
+		items.push_back({str(EditorPlatform::GetRevealInFileManagerLabel()), "", true, false, [entry]() {
 							 AssetBrowserOps::RevealEntry(entry);
 						 }});
 
@@ -1974,7 +1975,7 @@ namespace Shalltear {
 							 }
 							 WindowSystem::SetClipboardText(joined);
 						 }});
-		items.push_back({"Show in Explorer", "", true, false, [virtualPath]() {
+		items.push_back({str(EditorPlatform::GetRevealInFileManagerLabel()), "", true, false, [virtualPath]() {
 							 AssetBrowserOps::RevealInExplorer(Path(virtualPath));
 						 }});
 		items.push_back({many ? std::format("Delete {} Items", targets.size()) : str("Delete"),

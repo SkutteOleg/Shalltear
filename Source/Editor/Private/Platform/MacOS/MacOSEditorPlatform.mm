@@ -125,6 +125,10 @@ namespace Shalltear::EditorPlatform {
 		}
 	}
 
+	std::string_view GetRevealInFileManagerLabel() {
+		return "Reveal in Finder";
+	}
+
 	std::string_view GetHostPlatformName() {
 		return "MacOS";
 	}

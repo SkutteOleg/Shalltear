@@ -44,6 +44,10 @@ namespace Shalltear::EditorPlatform {
 		return false;
 	}
 
+	std::string_view GetRevealInFileManagerLabel() {
+		return "Show in File Manager";
+	}
+
 	bool ToLocalTime(std::time_t time, std::tm& out) {
 		return ::localtime_r(&time, &out) != nullptr;
 	}
