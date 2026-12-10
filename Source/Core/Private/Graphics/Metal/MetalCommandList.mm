@@ -40,17 +40,66 @@ namespace Shalltear::RHI {
 			return impl.blitEncoder;
 		}
 
-		void BindTransientSetToRender(DeviceImpl& d, id<MTLRenderCommandEncoder> encoder, u32 setIndex, TransientSet set) {
+		void CollectEncoderResources(const DeviceImpl& d, CommandListImpl& cl, const TransientSetEntry& entry,
+									 __unsafe_unretained id<MTLResource> (&readBatch)[TransientSetWriter::MAX_WRITES], u32& readCount,
+									 __unsafe_unretained id<MTLResource> (&rwBatch)[TransientSetWriter::MAX_WRITES], u32& rwCount) {
+			readCount = 0;
+			rwCount = 0;
+			for (u32 i = 0; i < entry.writeCount; ++i) {
+				const ResolvedWrite& w = entry.writes[i];
+				if (!w.resource) {
+					continue;
+				}
+				if (w.residentSinceEpoch != 0 && w.residentSinceEpoch <= cl.encoderResidentEpoch &&
+					w.residentRemovalEpoch == d.residentRemovalEpoch) {
+					continue;
+				}
+				const void* ptr = (__bridge const void*)w.resource;
+				bool found = false;
+				bool needsUse = true;
+				for (CommandListImpl::EncoderResidentEntry& seen : cl.encoderUsedResources) {
+					if (seen.resource == ptr) {
+						found = true;
+						if ((seen.usage & w.usage) == w.usage) {
+							needsUse = false;
+						} else {
+							seen.usage |= w.usage;
+						}
+						break;
+					}
+				}
+				if (!needsUse) {
+					continue;
+				}
+				if (!found) {
+					cl.encoderUsedResources.push_back({ptr, w.usage});
+				}
+				if ((w.usage & MTLResourceUsageWrite) != 0) {
+					rwBatch[rwCount++] = w.resource;
+				} else {
+					readBatch[readCount++] = w.resource;
+				}
+			}
+		}
+
+		void BindTransientSetToRender(DeviceImpl& d, CommandListImpl& cl, u32 setIndex, TransientSet set) {
 			FrameContext& frame = d.frames[d.frameIndex];
 			if (set.opaque == 0 || set.opaque > frame.transientSets.size()) {
 				return;
 			}
+			id<MTLRenderCommandEncoder> encoder = cl.renderEncoder;
 			const TransientSetEntry& entry = frame.transientSets[static_cast<size_t>(set.opaque - 1)];
 			const MTLRenderStages stages = MTLRenderStageVertex | MTLRenderStageFragment;
-			for (u32 i = 0; i < entry.writeCount; ++i) {
-				if (entry.writes[i].resource) {
-					[encoder useResource:entry.writes[i].resource usage:entry.writes[i].usage stages:stages];
-				}
+			__unsafe_unretained id<MTLResource> readBatch[TransientSetWriter::MAX_WRITES];
+			__unsafe_unretained id<MTLResource> rwBatch[TransientSetWriter::MAX_WRITES];
+			u32 readCount = 0;
+			u32 rwCount = 0;
+			CollectEncoderResources(d, cl, entry, readBatch, readCount, rwBatch, rwCount);
+			if (readCount > 0) {
+				[encoder useResources:readBatch count:readCount usage:MTLResourceUsageRead stages:stages];
+			}
+			if (rwCount > 0) {
+				[encoder useResources:rwBatch count:rwCount usage:MTLResourceUsageRead | MTLResourceUsageWrite stages:stages];
 			}
 			if (entry.argBuffer) {
 				[encoder setVertexBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
@@ -68,16 +117,23 @@ namespace Shalltear::RHI {
 #endif
 		}
 
-		void BindTransientSetToCompute(DeviceImpl& d, id<MTLComputeCommandEncoder> encoder, u32 setIndex, TransientSet set) {
+		void BindTransientSetToCompute(DeviceImpl& d, CommandListImpl& cl, u32 setIndex, TransientSet set) {
 			FrameContext& frame = d.frames[d.frameIndex];
 			if (set.opaque == 0 || set.opaque > frame.transientSets.size()) {
 				return;
 			}
+			id<MTLComputeCommandEncoder> encoder = cl.computeEncoder;
 			const TransientSetEntry& entry = frame.transientSets[static_cast<size_t>(set.opaque - 1)];
-			for (u32 i = 0; i < entry.writeCount; ++i) {
-				if (entry.writes[i].resource) {
-					[encoder useResource:entry.writes[i].resource usage:entry.writes[i].usage];
-				}
+			__unsafe_unretained id<MTLResource> readBatch[TransientSetWriter::MAX_WRITES];
+			__unsafe_unretained id<MTLResource> rwBatch[TransientSetWriter::MAX_WRITES];
+			u32 readCount = 0;
+			u32 rwCount = 0;
+			CollectEncoderResources(d, cl, entry, readBatch, readCount, rwBatch, rwCount);
+			if (readCount > 0) {
+				[encoder useResources:readBatch count:readCount usage:MTLResourceUsageRead];
+			}
+			if (rwCount > 0) {
+				[encoder useResources:rwBatch count:rwCount usage:MTLResourceUsageRead | MTLResourceUsageWrite];
 			}
 			if (entry.argBuffer) {
 				[encoder setBuffer:entry.argBuffer offset:static_cast<NSUInteger>(entry.argOffset) atIndex:setIndex];
@@ -94,6 +150,8 @@ namespace Shalltear::RHI {
 			if (created && impl.commandBuffer) {
 				impl.computeEncoder = [impl.commandBuffer computeCommandEncoder];
 				d.MakeGlobalResourcesResident(impl.computeEncoder);
+				impl.encoderResidentEpoch = d.residentEpoch;
+				impl.encoderUsedResources.clear();
 				impl.computePipelineApplied = false;
 			}
 			if (impl.computeEncoder && !impl.computePipelineApplied && impl.boundPipelineIndex != 0) {
@@ -105,7 +163,7 @@ namespace Shalltear::RHI {
 					}
 					for (u32 s = 0; s < TABLE_SET; ++s) {
 						if (impl.computeSets[s].IsValid()) {
-							BindTransientSetToCompute(d, impl.computeEncoder, s, impl.computeSets[s]);
+							BindTransientSetToCompute(d, impl, s, impl.computeSets[s]);
 						}
 					}
 					if (impl.computePushSize > 0) {
@@ -270,6 +328,8 @@ namespace Shalltear::RHI {
 			if (!d.lost && _impl->commandBuffer) {
 				_impl->renderEncoder = [_impl->commandBuffer renderCommandEncoderWithDescriptor:passDesc];
 				d.MakeGlobalResourcesResident(_impl->renderEncoder);
+				_impl->encoderResidentEpoch = d.residentEpoch;
+				_impl->encoderUsedResources.clear();
 			}
 
 			_impl->inRenderPass = true;
@@ -427,12 +487,12 @@ namespace Shalltear::RHI {
 		if (pipeline.isCompute) {
 			_impl->computeSets[setIndex] = set;
 			if (_impl->computeEncoder) {
-				BindTransientSetToCompute(d, _impl->computeEncoder, setIndex, set);
+				BindTransientSetToCompute(d, *_impl, setIndex, set);
 			}
 			return;
 		}
 		if (_impl->renderEncoder) {
-			BindTransientSetToRender(d, _impl->renderEncoder, setIndex, set);
+			BindTransientSetToRender(d, *_impl, setIndex, set);
 		}
 	}
 
@@ -450,18 +510,29 @@ namespace Shalltear::RHI {
 		if (data.empty()) {
 			return;
 		}
+		// pad inline push blocks to 16 bytes so Metal struct tail alignment matches validation
+		alignas(16) u8 padded[256];
+		const void* bytes = data.data();
+		size_t byteLen = data.size();
+		if (byteLen <= sizeof(padded) && (byteLen & 15u) != 0) {
+			const size_t alignedLen = std::min<size_t>((byteLen + 15u) & ~size_t(15u), sizeof(padded));
+			std::memcpy(padded, bytes, byteLen);
+			std::memset(padded + byteLen, 0, alignedLen - byteLen);
+			bytes = padded;
+			byteLen = alignedLen;
+		}
 		if (pipeline.isCompute) {
-			const u32 copyLen = static_cast<u32>(std::min<size_t>(data.size(), sizeof(_impl->computePushData)));
-			std::memcpy(_impl->computePushData, data.data(), copyLen);
+			const u32 copyLen = static_cast<u32>(std::min<size_t>(byteLen, sizeof(_impl->computePushData)));
+			std::memcpy(_impl->computePushData, bytes, copyLen);
 			_impl->computePushSize = copyLen;
 			if (_impl->computeEncoder) {
-				[_impl->computeEncoder setBytes:data.data() length:data.size() atIndex:PUSH_CONSTANT_BUFFER_INDEX];
+				[_impl->computeEncoder setBytes:bytes length:byteLen atIndex:PUSH_CONSTANT_BUFFER_INDEX];
 			}
 			return;
 		}
 		if (_impl->renderEncoder) {
-			[_impl->renderEncoder setVertexBytes:data.data() length:data.size() atIndex:PUSH_CONSTANT_BUFFER_INDEX];
-			[_impl->renderEncoder setFragmentBytes:data.data() length:data.size() atIndex:PUSH_CONSTANT_BUFFER_INDEX];
+			[_impl->renderEncoder setVertexBytes:bytes length:byteLen atIndex:PUSH_CONSTANT_BUFFER_INDEX];
+			[_impl->renderEncoder setFragmentBytes:bytes length:byteLen atIndex:PUSH_CONSTANT_BUFFER_INDEX];
 		}
 	}
 
@@ -730,7 +801,7 @@ namespace Shalltear::RHI {
 		if (_audit) {
 			_audit->Breadcrumb(name);
 		}
-		if (!name || !*name) {
+		if (!name || !*name || (!_impl->renderEncoder && !_impl->computeEncoder && !_impl->blitEncoder)) {
 			return;
 		}
 		NSString* label = [NSString stringWithUTF8String:name];

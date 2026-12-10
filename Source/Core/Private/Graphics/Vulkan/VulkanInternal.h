@@ -152,8 +152,7 @@ namespace Shalltear::RHI {
 		Vector<VkDescriptorPool> fullPools{GetMemoryResource(MemTag::Graphics)};
 		u32 setsPerPool = 128;
 
-		static constexpr u32 CACHE_SLOTS = 256;
-		static constexpr u32 CACHE_MAX_PROBES = 8;
+		static constexpr u32 INITIAL_CACHE_SLOTS = 256;
 		static constexpr u32 CACHE_EMPTY = 0xFFFFFFFFu;
 
 		struct CachedSet {
@@ -163,13 +162,10 @@ namespace Shalltear::RHI {
 			u32 firstWrite = 0;
 			u32 writeCount = 0;
 		};
-		u32 cacheSlots[CACHE_SLOTS];
+		Vector<u32> cacheSlots{GetMemoryResource(MemTag::Graphics)};
 		Vector<CachedSet> cachedSets{GetMemoryResource(MemTag::Graphics)};
 		Vector<ResolvedWrite> cachedWrites{GetMemoryResource(MemTag::Graphics)};
 
-		DescriptorAllocatorGrowable() {
-			ClearContentCache();
-		}
 		void ClearContentCache() {
 			for (u32& slot : cacheSlots) {
 				slot = CACHE_EMPTY;

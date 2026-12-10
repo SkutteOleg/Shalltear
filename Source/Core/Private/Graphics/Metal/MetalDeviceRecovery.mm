@@ -14,6 +14,7 @@ namespace Shalltear::RHI {
 				r.buffer = nil;
 				r.mapped = nullptr;
 				r.deviceAddress = 0;
+				r.residentSinceEpoch = 0;
 			}
 		}
 		for (u32 i = 1; i < textures.slots.size(); ++i) {
@@ -21,6 +22,7 @@ namespace Shalltear::RHI {
 				TextureResource& r = textures.slots[i].resource;
 				r.texture = nil;
 				r.view = nil;
+				r.residentSinceEpoch = 0;
 			}
 		}
 		for (u32 i = 1; i < samplers.slots.size(); ++i) {
@@ -37,6 +39,7 @@ namespace Shalltear::RHI {
 			}
 		}
 		residentListDirty = true;
+		++residentRemovalEpoch;
 	}
 
 	void DeviceImpl::MarkLost(const char* call) {

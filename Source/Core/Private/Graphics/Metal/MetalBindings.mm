@@ -47,7 +47,7 @@ namespace Shalltear::RHI {
 
 #if TARGET_OS_SIMULATOR
 		void EncodeTier1ArgumentBuffer(DeviceImpl& impl, id<MTLArgumentEncoder> encoder, const ResolvedWrite* writes, u32 count,
-									   __strong id<MTLBuffer>& outBuffer, u64& outOffset) {
+									   __unsafe_unretained id<MTLBuffer>& outBuffer, u64& outOffset) {
 			if (!encoder) {
 				return;
 			}
@@ -149,15 +149,18 @@ namespace Shalltear::RHI {
 			return;
 		}
 		residentListDirty = false;
+		++residentEpoch;
 		residentBuffers.clear();
 		residentTableTextures.clear();
 		for (u32 i = 1; i < buffers.slots.size(); ++i) {
 			if (buffers.slots[i].alive && buffers.slots[i].resource.resident && buffers.slots[i].resource.buffer) {
+				buffers.slots[i].resource.residentSinceEpoch = residentEpoch;
 				residentBuffers.push_back(buffers.slots[i].resource.buffer);
 			}
 		}
 		for (u32 i = 1; i < textures.slots.size(); ++i) {
 			if (textures.slots[i].alive && textures.slots[i].resource.tableIndex != TABLE_NONE && textures.slots[i].resource.view) {
+				textures.slots[i].resource.residentSinceEpoch = residentEpoch;
 				residentTableTextures.push_back(textures.slots[i].resource.view);
 			}
 		}
@@ -306,6 +309,8 @@ namespace Shalltear::RHI {
 
 		ResolvedWrite resolved[MAX_WRITES]{};
 		u32 count = 0;
+		bool sorted = true;
+		const u64 removalEpoch = impl.residentRemovalEpoch;
 
 		for (u32 i = 0; i < _writeCount; ++i) {
 			const StagedWrite& staged = _writes[i];
@@ -329,10 +334,12 @@ namespace Shalltear::RHI {
 								  BINDING_OFFSET_ALIGNMENT);
 					continue;
 				}
-				item.slotValue = static_cast<u64>([buf->buffer gpuAddress]) + staged.a;
+				item.slotValue = (buf->deviceAddress != 0 ? buf->deviceAddress : static_cast<u64>([buf->buffer gpuAddress])) + staged.a;
 				item.bufferOffset = staged.a;
 				item.resource = buf->buffer;
 				item.usage = staged.type == DescriptorType::StorageBuffer ? (MTLResourceUsageRead | MTLResourceUsageWrite) : MTLResourceUsageRead;
+				item.residentSinceEpoch = buf->resident ? buf->residentSinceEpoch : 0;
+				item.residentRemovalEpoch = removalEpoch;
 				break;
 			}
 			case DescriptorType::SampledTexture: {
@@ -348,6 +355,8 @@ namespace Shalltear::RHI {
 				item.slotValue = tex->view.gpuResourceID._impl;
 				item.resource = tex->view;
 				item.usage = MTLResourceUsageRead;
+				item.residentSinceEpoch = tex->tableIndex != TABLE_NONE ? tex->residentSinceEpoch : 0;
+				item.residentRemovalEpoch = removalEpoch;
 				break;
 			}
 			case DescriptorType::Sampler: {
@@ -365,12 +374,23 @@ namespace Shalltear::RHI {
 			default:
 				continue;
 			}
+			if (count > 0 && item.binding < resolved[count - 1].binding) {
+				sorted = false;
+			}
 			resolved[count++] = item;
 		}
 
-		std::sort(resolved, resolved + count, [](const ResolvedWrite& a, const ResolvedWrite& b) {
-			return a.binding < b.binding;
-		});
+		if (!sorted) {
+			for (u32 i = 1; i < count; ++i) {
+				const ResolvedWrite key = resolved[i];
+				u32 j = i;
+				while (j > 0 && resolved[j - 1].binding > key.binding) {
+					resolved[j] = resolved[j - 1];
+					--j;
+				}
+				resolved[j] = key;
+			}
+		}
 
 		u64 hash = 1469598103934665603ull;
 		auto mix = [&hash](u64 value) {
@@ -391,8 +411,26 @@ namespace Shalltear::RHI {
 		}
 
 		FrameContext& frame = impl.frames[impl.frameIndex];
-		for (size_t idx = 0; idx < frame.transientSets.size(); ++idx) {
-			const TransientSetEntry& existing = frame.transientSets[idx];
+		constexpr size_t INITIAL_BUCKETS = 1024;
+		if (frame.transientSetBuckets.empty()) {
+			frame.transientSetBuckets.assign(INITIAL_BUCKETS, 0u);
+		} else if ((frame.transientSets.size() + 1) * 2 > frame.transientSetBuckets.size()) {
+			const size_t newSize = frame.transientSetBuckets.size() * 2;
+			frame.transientSetBuckets.assign(newSize, 0u);
+			const size_t newMask = newSize - 1;
+			for (size_t i = 0; i < frame.transientSets.size(); ++i) {
+				size_t rehashSlot = static_cast<size_t>(frame.transientSets[i].hash) & newMask;
+				while (frame.transientSetBuckets[rehashSlot] != 0) {
+					rehashSlot = (rehashSlot + 1) & newMask;
+				}
+				frame.transientSetBuckets[rehashSlot] = static_cast<u32>(i + 1);
+			}
+		}
+
+		const size_t mask = frame.transientSetBuckets.size() - 1;
+		size_t bucket = static_cast<size_t>(hash) & mask;
+		while (const u32 stored = frame.transientSetBuckets[bucket]) {
+			const TransientSetEntry& existing = frame.transientSets[stored - 1];
 #if TARGET_OS_SIMULATOR
 			const bool pipelineMatch = impl.supportsTier2ArgumentBuffers || existing.pipelineIndex == _pipelineIndex;
 #else
@@ -401,9 +439,10 @@ namespace Shalltear::RHI {
 			if (pipelineMatch && existing.setIndex == _setIndex && existing.hash == hash && existing.writeCount == count &&
 				SameWrites(existing.writes, resolved, count)) {
 				TransientSet result;
-				result.opaque = static_cast<u64>(idx + 1);
+				result.opaque = static_cast<u64>(stored);
 				return result;
 			}
+			bucket = (bucket + 1) & mask;
 		}
 
 		TransientSetEntry entry;
@@ -444,10 +483,12 @@ namespace Shalltear::RHI {
 			entry.argBuffer = block.buffer;
 			entry.argOffset = offset;
 		}
-		frame.transientSets.push_back(std::move(entry));
+		frame.transientSets.push_back(entry);
+		const u32 storedIndex = static_cast<u32>(frame.transientSets.size());
+		frame.transientSetBuckets[bucket] = storedIndex;
 
 		TransientSet result;
-		result.opaque = static_cast<u64>(frame.transientSets.size());
+		result.opaque = static_cast<u64>(storedIndex);
 		return result;
 	}
 

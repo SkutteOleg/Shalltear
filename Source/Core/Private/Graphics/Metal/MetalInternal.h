@@ -23,12 +23,12 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace Shalltear::RHI {
@@ -145,6 +145,7 @@ namespace Shalltear::RHI {
 		MemoryAccess access = MemoryAccess::GPUOnly;
 		ResourceState state = ResourceState::Undefined;
 		bool resident = false;
+		u64 residentSinceEpoch = 0;
 	};
 
 	struct TextureResource {
@@ -163,6 +164,7 @@ namespace Shalltear::RHI {
 		u32 tableIndex = TABLE_NONE;
 		bool external = false;
 		bool memoryless = false;
+		u64 residentSinceEpoch = 0;
 	};
 
 	struct SamplerResource {
@@ -199,17 +201,20 @@ namespace Shalltear::RHI {
 
 	struct PendingBufferUpload {
 		id<MTLBuffer> staging = nil;
+		u64 sourceOffset = 0;
 		id<MTLBuffer> target = nil;
 		u64 targetOffset = 0;
 		u64 size = 0;
+		bool ownedStaging = true;
 	};
 
 	struct PendingTextureUpload {
 		id<MTLBuffer> staging = nil;
+		u64 sourceOffset = 0;
 		TextureHandle target{};
 		RectI region{};
 		u32 mipLevel = 0;
-		bool recorded = false;
+		bool ownedStaging = true;
 	};
 
 	struct TableRelease {
@@ -227,14 +232,17 @@ namespace Shalltear::RHI {
 		Vector<TableRelease> tableReleases{GetMemoryResource(MemTag::Graphics)};
 	};
 
+	// non-owning pointers: targets stay alive through the frame via pools, uploadRing, or DeletionQueue
 	struct ResolvedWrite {
 		u32 binding = 0;
 		DescriptorType type = DescriptorType::UniformBuffer;
 		u64 slotValue = 0;
 		u64 bufferOffset = 0;
-		id<MTLResource> resource = nil;
-		id<MTLSamplerState> sampler = nil;
+		__unsafe_unretained id<MTLResource> resource = nil;
+		__unsafe_unretained id<MTLSamplerState> sampler = nil;
 		MTLResourceUsage usage = MTLResourceUsageRead;
+		u64 residentSinceEpoch = 0;
+		u64 residentRemovalEpoch = 0;
 	};
 
 	struct TransientSetEntry {
@@ -245,13 +253,14 @@ namespace Shalltear::RHI {
 		u64 hash = 0;
 		u32 writeCount = 0;
 		ResolvedWrite writes[TransientSetWriter::MAX_WRITES]{};
-		id<MTLBuffer> argBuffer = nil;
+		__unsafe_unretained id<MTLBuffer> argBuffer = nil;
 		u64 argOffset = 0;
 #if TARGET_OS_SIMULATOR
-		id<MTLBuffer> fragArgBuffer = nil;
+		__unsafe_unretained id<MTLBuffer> fragArgBuffer = nil;
 		u64 fragArgOffset = 0;
 #endif
 	};
+	static_assert(std::is_trivially_destructible_v<TransientSetEntry>, "TransientSetEntry must avoid per-frame ARC churn");
 
 	struct UploadRingBlock {
 		BufferHandle handle{};
@@ -291,6 +300,13 @@ namespace Shalltear::RHI {
 		u8 computePushData[256]{};
 		u32 computePushSize = 0;
 		bool computePipelineApplied = false;
+
+		struct EncoderResidentEntry {
+			const void* resource = nullptr;
+			MTLResourceUsage usage = MTLResourceUsageRead;
+		};
+		u64 encoderResidentEpoch = 0;
+		Vector<EncoderResidentEntry> encoderUsedResources{GetMemoryResource(MemTag::Graphics)};
 	};
 
 	struct FrameContext {
@@ -301,7 +317,8 @@ namespace Shalltear::RHI {
 		std::vector<UploadRingBlock> uploadRing;
 		u32 uploadRingActiveBlock = 0;
 		DeletionQueue deletionQueue;
-		std::vector<TransientSetEntry> transientSets;
+		Vector<TransientSetEntry> transientSets{GetMemoryResource(MemTag::Graphics)};
+		Vector<u32> transientSetBuckets{GetMemoryResource(MemTag::Graphics)};
 	};
 
 	struct DescriptorTable {
@@ -382,6 +399,8 @@ namespace Shalltear::RHI {
 		std::vector<id<MTLResource>> residentBuffers;
 		std::vector<id<MTLResource>> residentTableTextures;
 		bool residentListDirty = true;
+		u64 residentEpoch = 0;
+		u64 residentRemovalEpoch = 0;
 
 		FrameContext frames[FRAMES_IN_FLIGHT];
 		u32 frameIndex = 0;

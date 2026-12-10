@@ -187,6 +187,8 @@ namespace Shalltear::RHI {
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; ++i) {
 				FlushDeletionQueue(frames[i].deletionQueue);
 				frames[i].transientSets.clear();
+				frames[i].transientSetBuckets.clear();
+				frames[i].commandListImpl.encoderUsedResources.clear();
 				frames[i].commandListImpl.commandBuffer = nil;
 				frames[i].commandListImpl.renderEncoder = nil;
 				frames[i].commandListImpl.computeEncoder = nil;
@@ -405,6 +407,7 @@ namespace Shalltear::RHI {
 				impl->FlushDeletionQueue(frame.deletionQueue);
 			}
 			frame.transientSets.clear();
+			std::fill(frame.transientSetBuckets.begin(), frame.transientSetBuckets.end(), 0u);
 			for (UploadRingBlock& block : frame.uploadRing) {
 				block.used = 0;
 			}
@@ -545,6 +548,7 @@ namespace Shalltear::RHI {
 			frames[i].uploadRingActiveBlock = 0;
 		}
 		residentListDirty = true;
+		++residentRemovalEpoch;
 	}
 
 	TransientAllocation Device::AllocateTransient(u64 size, u64 alignment) {
