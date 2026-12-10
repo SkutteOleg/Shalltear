@@ -559,6 +559,12 @@ namespace Shalltear {
 					if (dock->ActivatePanel(dockId)) {
 						if (takeKeyboard) {
 							dock->SetFocusedPanel(dockId);
+							if (Window* host = window.Get(); host && (host->IsVisible() || host->IsMinimized())) {
+								if (host->IsMinimized()) {
+									host->Restore();
+								}
+								host->Focus();
+							}
 						}
 						return true;
 					}

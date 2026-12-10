@@ -79,6 +79,7 @@ namespace Shalltear::Linux {
 		Vec2I cursorBeforeLock;
 		Window::Impl* focusLost = nullptr;
 		bool hasWindowManager = false;
+		Vector<Window::Impl*> windows{GetMemoryResource(MemTag::Platform)};
 
 		str clipboardText;
 		bool ownsClipboard = false;
@@ -152,9 +153,9 @@ namespace Shalltear::Linux {
 		void SettleFocus();
 		void PollMoves();
 
-		// structure events handled until done() or a short wait
+		// structure/focus events handled until done() or a short wait
 		template <typename TDone>
-		void Settle(TDone&& done);
+		void Settle(TDone&& done, int (*predicate)(Display*, XEvent*, XPointer) = nullptr);
 		void ApplyGeometry(Window::Impl& impl, Vec2I position, Vec2I clientSize);
 		void MoveResize(Window::Impl& impl, Vec2I position, Vec2I clientSize);
 		void ApplyUnmappedState(Window::Impl& impl);
@@ -176,6 +177,7 @@ namespace Shalltear::Linux {
 		void WrapCursorAtScreenEdge(Window::Impl& impl, Vec2I screenPx);
 
 		f32 ReadScale();
+		bool ActiveWindowMatches(::Window handle);
 		bool ReadProperty(::Window window, Atom property, Atom type, Vector<u8>& out, Atom* outType = nullptr);
 	};
 

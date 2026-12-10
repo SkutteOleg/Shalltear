@@ -6,6 +6,7 @@
 #include "Input/InputInternal.h"
 #include "Platform/Library.h"
 
+#include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <cstdlib>
@@ -249,13 +250,22 @@ namespace Shalltear::Linux {
 	}
 
 	Window::Impl* X11Server::FindImpl(::Window handle) {
-		for (Window* window : WindowInternal::GetState().windows) {
-			Window::Impl* impl = WindowInternalAccess::GetImpl(*window);
+		for (Window::Impl* impl : windows) {
 			if (impl && impl->native && Native(*impl).handle == handle) {
 				return impl;
 			}
 		}
 		return nullptr;
+	}
+
+	bool X11Server::ActiveWindowMatches(::Window handle) {
+		Vector<u8> raw{GetMemoryResource(MemTag::Platform)};
+		if (!ReadProperty(root, atoms.netActiveWindow, XA_WINDOW, raw) || raw.size() < sizeof(long)) {
+			return true;
+		}
+		long active = 0;
+		std::memcpy(&active, raw.data(), sizeof(active));
+		return static_cast<::Window>(active) == handle;
 	}
 
 	bool X11Server::ReadProperty(::Window window, Atom property, Atom type, Vector<u8>& out, Atom* outType) {
@@ -448,12 +458,16 @@ namespace Shalltear::Linux {
 										  XNFocusWindow, w->handle, nullptr);
 		}
 		SetTitle(impl);
+		windows.push_back(&impl);
 		return true;
 	}
 
 	void X11Server::DestroyWindow(Window::Impl& impl) {
 		if (!impl.native) {
 			return;
+		}
+		if (auto it = std::find(windows.begin(), windows.end(), &impl); it != windows.end()) {
+			windows.erase(it);
 		}
 		X11Window& w = Native(impl);
 		ReleaseCursorLock(impl);
@@ -513,16 +527,21 @@ namespace Shalltear::Linux {
 			}
 		}
 
+		int IsFocusEvent(Display*, XEvent* event, XPointer) {
+			return (event->type == FocusIn || event->type == FocusOut) ? True : False;
+		}
+
 	} // anonymous namespace
 
 	template <typename TDone>
-	void X11Server::Settle(TDone&& done) {
+	void X11Server::Settle(TDone&& done, int (*predicate)(Display*, XEvent*, XPointer)) {
 		constexpr int WAIT_MS = 2;
 		const int attempts = hasWindowManager ? 60 : 0;
+		auto* filter = predicate ? predicate : &IsStructureEvent;
 		for (int attempt = 0;; ++attempt) {
 			x.XSync(display, False);
 			XEvent event;
-			while (x.XCheckIfEvent(display, &event, &IsStructureEvent, nullptr)) {
+			while (x.XCheckIfEvent(display, &event, filter, nullptr)) {
 				HandleEvent(event);
 			}
 			if (done() || attempt >= attempts) {
@@ -792,9 +811,16 @@ namespace Shalltear::Linux {
 		if (!w.mapped) {
 			return;
 		}
-		SendRootMessage(w.handle, atoms.netActiveWindow, 1, CurrentTime, 0, 0, 0);
+		if (hasWindowManager) {
+			SendRootMessage(w.handle, atoms.netActiveWindow, 2, CurrentTime, 0, 0, 0);
+			Settle([&] { return impl.focused && ActiveWindowMatches(w.handle); }, &IsFocusEvent);
+			if (impl.focused) {
+				return;
+			}
+		}
 		x.XRaiseWindow(display, w.handle);
 		x.XSetInputFocus(display, w.handle, RevertToParent, CurrentTime);
+		Settle([&] { return impl.focused; }, &IsFocusEvent);
 	}
 
 	bool X11Server::IsVisible(const Window::Impl& impl) {
