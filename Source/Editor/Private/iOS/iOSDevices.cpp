@@ -399,6 +399,12 @@ namespace Shalltear::iOSDevices {
 				if (!PrepareAndInstall(chosen, appPath, bundleId, workDir, outError)) {
 					return false;
 				}
+				if (chosen.kind == DeviceKind::Simulator) {
+					// simctl boots simulators headlessly; open Simulator.app so the user sees the running game
+					str openOutput;
+					i32 openExit = 0;
+					RunCapture(BuildOpenSimulatorCommand(chosen.udid), workDir, COMMAND_TIMEOUT_SECONDS, openOutput, openExit);
+				}
 
 				auto run = std::make_unique<ActiveRun>();
 				run->device = chosen;
@@ -647,6 +653,14 @@ namespace Shalltear::iOSDevices {
 			label += " (Simulator)";
 		}
 		return label;
+	}
+
+	str BuildOpenSimulatorCommand(std::string_view udid) {
+		const str openTool = QuoteCommandArgument(EditorPlatform::FindSystemTool("open"));
+		if (udid.empty()) {
+			return openTool + " -a Simulator";
+		}
+		return openTool + " -a Simulator --args -CurrentDeviceUDID " + QuoteCommandArgument(str(udid));
 	}
 
 	bool ChooseDevice(std::span<const Device> devices, std::string_view identifier, bool preferSimulator, Device& out, str& outError) {
