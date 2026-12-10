@@ -51,6 +51,7 @@ namespace Shalltear::MacOS {
 	void ApplyWindowCursor(Window::Impl& impl);
 	SystemCursor EffectiveWindowCursor(const Window::Impl& impl);
 	void ApplySizeConstraints(Window::Impl& impl, bool fullscreen);
+	void SyncApplicationPresentationOptions();
 	void ApplyCursorMode(Window::Impl& impl, CursorMode mode);
 	void ReleaseCursorMode(Window::Impl& impl);
 	void HandleWindowFocusChange(Window::Impl& impl, bool gained);

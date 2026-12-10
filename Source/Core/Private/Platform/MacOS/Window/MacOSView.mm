@@ -712,6 +712,7 @@ namespace {
 	}
 	if (_impl->state != Shalltear::WindowState::Minimized) {
 		_impl->state = Shalltear::WindowState::Minimized;
+		Shalltear::MacOS::SyncApplicationPresentationOptions();
 		if (Shalltear::MacOS::CanPublish(*_impl)) {
 			Shalltear::WindowEvents::StateChanged.Publish(Shalltear::EventBus::GetGlobal(),
 														  Shalltear::WindowStateEvent{_impl->self, Shalltear::WindowState::Minimized});
@@ -729,6 +730,7 @@ namespace {
 													? _impl->preMinimizeState
 													: Shalltear::WindowState::Normal;
 		_impl->state = restored;
+		Shalltear::MacOS::SyncApplicationPresentationOptions();
 		if (Shalltear::MacOS::CanPublish(*_impl)) {
 			Shalltear::WindowEvents::StateChanged.Publish(Shalltear::EventBus::GetGlobal(),
 														  Shalltear::WindowStateEvent{_impl->self, restored});
