@@ -548,3 +548,11 @@ TEST_F(iOSTargetTest, ExportsXcodeProjectAndParsesNinjaManifest) {
 		EXPECT_TRUE(fs::is_regular_file(builtApp / "Data" / "marker.txt")) << output;
 	}
 }
+
+TEST_F(iOSTargetTest, OpenSimulatorCommandTargetsBootedDevice) {
+	const str openPrefix = QuoteCommandArgument(EditorPlatform::FindSystemTool("open")) + " -a Simulator";
+	EXPECT_EQ(iOSDevices::BuildOpenSimulatorCommand(""), openPrefix);
+	const str targeted = iOSDevices::BuildOpenSimulatorCommand("11111111-2222-3333-4444-555555555555");
+	EXPECT_NE(targeted.find(openPrefix + " --args -CurrentDeviceUDID"), str::npos);
+	EXPECT_NE(targeted.find("11111111-2222-3333-4444-555555555555"), str::npos);
+}

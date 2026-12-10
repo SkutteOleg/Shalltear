@@ -36,6 +36,8 @@ namespace Shalltear::iOSDevices {
 
 	SHALLTEAR_EDITOR_API str DescribeDevice(const Device& device);
 
+	SHALLTEAR_EDITOR_API str BuildOpenSimulatorCommand(std::string_view udid);
+
 	SHALLTEAR_EDITOR_API bool ChooseDevice(std::span<const Device> devices, std::string_view identifier,
 										   bool preferSimulator, Device& out, str& outError);
 
