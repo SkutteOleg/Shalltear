@@ -98,6 +98,8 @@ namespace Shalltear {
 	struct PassStep {
 		u8 target = 0xFF;
 		u8 reads[2] = {0xFF, 0xFF};
+		bool overwrites = false;
+		bool usesDepth = true;
 	};
 
 	inline constexpr u8 PASS_SCENE_TARGET = 0xFF;
@@ -125,6 +127,9 @@ namespace Shalltear {
 		u8 AddTarget(RHI::Format format, u16 divisor);
 
 		bool AddStep(u8 target, u8 readA = PASS_NO_READ, u8 readB = PASS_NO_READ);
+
+		// single opaque fullscreen draw overwriting target with no depth attachment
+		bool AddFullScreenStep(u8 target, u8 readA = PASS_NO_READ, u8 readB = PASS_NO_READ);
 
 		bool Produce(PassProduces kind, u8 target);
 
@@ -215,6 +220,8 @@ namespace Shalltear {
 		RHI::TextureHandle _passInput0;
 		RHI::TextureHandle _passInput1;
 		RHI::TextureHandle _passVolume;
+		bool _colorOverwrites = false;
+		RHI::StoreOp _colorStore = RHI::StoreOp::Store;
 	};
 
 	class SHALLTEAR_CORE_API RenderPass : public Asset {

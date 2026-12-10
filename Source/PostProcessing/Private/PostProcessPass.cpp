@@ -197,9 +197,27 @@ namespace Shalltear {
 		return *_resolved;
 	}
 
+	ShaderAsset* PostProcessPass::ResolveShader() {
+		if (!_shaderResolved) {
+			_shaderResolved = true;
+			if (Asset* asset = AssetDatabase::LoadAssetByGuid(PostProcessingImpl::PostProcessShader)) {
+				if (asset->GetAssetTypeId() == StringHash("ShaderAsset")) {
+					_shader = Handle<ShaderAsset>(static_cast<ShaderAsset*>(asset));
+				} else {
+					AssetDatabase::UnloadAsset(asset);
+				}
+			}
+		}
+		return _shader.Get();
+	}
+
 	void PostProcessPass::DeclarePlan(PassPlan& plan) {
 		const PostProcessOps::ResolvedPostProcess& resolved = ResolveFor(plan.GetCameraPosition(), true).values;
+		if (!resolved.AnyEnabled() || !ResolveShader()) {
+			return;
+		}
 		if (!resolved.BloomContributes()) {
+			plan.AddFullScreenStep(PASS_SCENE_TARGET);
 			return;
 		}
 
@@ -220,15 +238,15 @@ namespace Shalltear {
 			up[level] = plan.AddTarget(BLOOM_FORMAT, static_cast<u16>(1 << (level + 1)));
 		}
 
-		plan.AddStep(down[0]);
+		plan.AddFullScreenStep(down[0]);
 		for (i32 level = 1; level < levels; ++level) {
-			plan.AddStep(down[level], down[level - 1]);
+			plan.AddFullScreenStep(down[level], down[level - 1]);
 		}
 		for (i32 level = levels - 2; level >= 0; --level) {
 			const u8 lower = level == levels - 2 ? down[levels - 1] : up[level + 1];
-			plan.AddStep(up[level], lower, down[level]);
+			plan.AddFullScreenStep(up[level], lower, down[level]);
 		}
-		plan.AddStep(PASS_SCENE_TARGET, levels >= 2 ? up[0] : down[0]);
+		plan.AddFullScreenStep(PASS_SCENE_TARGET, levels >= 2 ? up[0] : down[0]);
 	}
 
 	bool PostProcessPass::Cook(CookWriter& descriptor, CookWriter& payload) const {
@@ -246,17 +264,7 @@ namespace Shalltear {
 			return;
 		}
 
-		if (!_shaderResolved) {
-			_shaderResolved = true;
-			if (Asset* asset = AssetDatabase::LoadAssetByGuid(PostProcessingImpl::PostProcessShader)) {
-				if (asset->GetAssetTypeId() == StringHash("ShaderAsset")) {
-					_shader = Handle<ShaderAsset>(static_cast<ShaderAsset*>(asset));
-				} else {
-					AssetDatabase::UnloadAsset(asset);
-				}
-			}
-		}
-		if (!_shader.Get()) {
+		if (!ResolveShader()) {
 			if (!_warnedNoShader) {
 				_warnedNoShader = true;
 				SLT_LOG_WARN("PostProcessing", "'{}' can't resolve engine://Shaders/PostProcess.hlsl (row draws nothing)", virtualPath);

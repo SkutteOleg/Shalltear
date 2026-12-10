@@ -1125,3 +1125,74 @@ TEST(RenderGraphTextureDeviceTest, ResolveRunsAfterWriterSkippingIt) {
 	rig.device->DestroyResource(target);
 	rig.Destroy(graph);
 }
+
+TEST(RenderGraphTextureDeviceTest, MemorylessTransientsFollowLoadStoreAndMultiPassRules) {
+	ResolveRig rig;
+	RenderGraph graph;
+	if (!rig.Create()) {
+		rig.Destroy(graph);
+		GTEST_SKIP() << "no device with 4x color available";
+	}
+	RHI::TextureDesc depthDesc;
+	depthDesc.size = {16, 16};
+	depthDesc.format = RHI::Format::D32Float;
+	depthDesc.usage = RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled;
+	depthDesc.samples = 4;
+
+	RHI::TextureHandle target = rig.device->CreateTextureResource(rig.singleDesc);
+	ASSERT_TRUE(target.IsValid());
+
+	// folded resolve + unread depth -> both color MSAA and depth become memoryless
+	graph.Begin(rig.device);
+	{
+		const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+		const GraphResourceId depth = graph.CreateTransient(depthDesc);
+		graph.AddPass("Scene", 0, &RecordNothing, PassWork{});
+		graph.AllowResolveOnPass();
+		graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+		graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
+		graph.AddResolve("Resolve", 0, samples, graph.Import(target, true, RHI::ResourceState::ShaderResource), PassWork{});
+		graph.Compile();
+		EXPECT_TRUE(graph.GetResource(samples).desc.memoryless);
+		EXPECT_TRUE(graph.GetResource(depth).desc.memoryless);
+		EXPECT_EQ(graph.GetPass(0).StoreOpFor(graph.GetResource(samples).texture), RHI::StoreOp::DontCare);
+		EXPECT_EQ(graph.GetPass(0).StoreOpFor(graph.GetResource(depth).texture), RHI::StoreOp::DontCare);
+	}
+
+	// second pass reading depth or loading samples keeps both backed in memory
+	graph.Begin(rig.device);
+	{
+		const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+		const GraphResourceId depth = graph.CreateTransient(depthDesc);
+		graph.AddPass("Scene", 0, &RecordNothing, PassWork{});
+		graph.AllowResolveOnPass();
+		graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+		graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
+		graph.AddPass("Overlay", 0, &RecordNothing, PassWork{});
+		graph.AllowResolveOnPass();
+		graph.Write(samples, RHI::ResourceState::RenderTarget);
+		graph.Read(depth, RHI::ResourceState::ShaderResource);
+		graph.AddResolve("Resolve", 0, samples, graph.Import(target, true, RHI::ResourceState::ShaderResource), PassWork{});
+		graph.Compile();
+		EXPECT_FALSE(graph.GetResource(samples).desc.memoryless);
+		EXPECT_FALSE(graph.GetResource(depth).desc.memoryless);
+	}
+
+	// multi-render-pass writer keeps its attachments backed in memory
+	graph.Begin(rig.device);
+	{
+		const GraphResourceId samples = graph.CreateTransient(rig.samplesDesc);
+		const GraphResourceId depth = graph.CreateTransient(depthDesc);
+		graph.AddPass("Scene", 0, &RecordNothing, PassWork{});
+		graph.MarkMultiRenderPass();
+		graph.WriteWhole(samples, RHI::ResourceState::RenderTarget);
+		graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
+		graph.AddResolve("Resolve", 0, samples, graph.Import(target, true, RHI::ResourceState::ShaderResource), PassWork{});
+		graph.Compile();
+		EXPECT_FALSE(graph.GetResource(samples).desc.memoryless);
+		EXPECT_FALSE(graph.GetResource(depth).desc.memoryless);
+	}
+
+	rig.device->DestroyResource(target);
+	rig.Destroy(graph);
+}

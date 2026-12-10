@@ -33,6 +33,8 @@ namespace Shalltear {
 
 		bool _warnedNoShader = false;
 
+		ShaderAsset* ResolveShader();
+
 		struct Resolved;
 		const Resolved& ResolveFor(const Vec3& cameraPosition, bool refresh);
 		UniquePtr<Resolved> _resolved;

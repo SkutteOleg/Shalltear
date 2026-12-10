@@ -31,6 +31,15 @@ namespace Shalltear::RHI {
 #endif
 		}
 
+		bool SupportsMemoryless(id<MTLDevice> device) {
+#if TARGET_OS_SIMULATOR
+			(void)device;
+			return false;
+#else
+			return [device supportsFamily:MTLGPUFamilyApple1];
+#endif
+		}
+
 		id<MTLDevice> SelectMetalDevice(const DeviceDesc& desc, Vector<AdapterInfo>& outAdapters, u32& outSelected) {
 			outAdapters.clear();
 			outSelected = 0;
@@ -144,6 +153,7 @@ namespace Shalltear::RHI {
 #if TARGET_OS_SIMULATOR
 			supportsTier2ArgumentBuffers = (device.argumentBuffersSupport == MTLArgumentBuffersTier2);
 #endif
+			supportsMemoryless = SupportsMemoryless(device);
 #if TARGET_OS_SIMULATOR
 			supportsDisplaySync = false;
 #else

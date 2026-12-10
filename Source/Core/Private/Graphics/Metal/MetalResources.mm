@@ -180,8 +180,14 @@ namespace Shalltear::RHI {
 			} else {
 				desc.arrayLength = 1;
 			}
-			desc.storageMode = MTLStorageModePrivate;
-			desc.usage = ToMetalTextureUsage(resource);
+			const bool renderTargetOnly =
+				HasAnyFlag(resource.usage, TextureUsage::RenderTarget | TextureUsage::DepthStencil) &&
+				resource.mipLevels == 1 && resource.dimension != TextureDimension::Texture3D &&
+				resource.swizzle == TextureSwizzle::Identity;
+			const bool useMemoryless = resource.memoryless && supportsMemoryless && renderTargetOnly;
+			resource.memoryless = useMemoryless;
+			desc.storageMode = useMemoryless ? MTLStorageModeMemoryless : MTLStorageModePrivate;
+			desc.usage = useMemoryless ? MTLTextureUsageRenderTarget : ToMetalTextureUsage(resource);
 
 			id<MTLTexture> tex = [device newTextureWithDescriptor:desc];
 			if (!tex) {
@@ -234,6 +240,7 @@ namespace Shalltear::RHI {
 		created.depth = shape.depth;
 		created.dimension = shape.dimension;
 		created.swizzle = desc.swizzle;
+		created.memoryless = desc.memoryless;
 		if (!impl->lost && !impl->CreateTextureObjects(created, desc.debugName) && !impl->lost) {
 			return {};
 		}

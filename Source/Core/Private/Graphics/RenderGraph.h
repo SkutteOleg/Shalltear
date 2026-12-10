@@ -91,6 +91,7 @@ namespace Shalltear::GraphicsInternal {
 		u32 zoneSite = 0;
 		bool resolves = false;
 		bool resolveOnPass = false;
+		bool multiRenderPass = false;
 		bool folded = false;
 		GraphResourceId foldSource = INVALID_GRAPH_RESOURCE;
 		GraphResourceId foldTarget = INVALID_GRAPH_RESOURCE;
@@ -141,6 +142,8 @@ namespace Shalltear::GraphicsInternal {
 		void AddResolve(const char* name, u32 zoneSite, GraphResourceId source, GraphResourceId target, const PassWork& work);
 		// recorder must then call SetFinalOps on its color attachment
 		void AllowResolveOnPass();
+		// recorder splits into multiple render passes reusing its attachments
+		void MarkMultiRenderPass();
 		void Read(GraphResourceId resource, RHI::ResourceState state);
 		void Write(GraphResourceId resource, RHI::ResourceState state);
 		// whole resource written, prior content unused
@@ -176,6 +179,7 @@ namespace Shalltear::GraphicsInternal {
 	private:
 		void FoldResolves();
 		void DeriveLoadsAndStores();
+		void DeriveMemorylessTransients();
 
 		struct PoolEntry {
 			RHI::TextureDesc desc;

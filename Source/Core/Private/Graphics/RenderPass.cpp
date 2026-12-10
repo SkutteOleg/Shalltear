@@ -55,6 +55,16 @@ namespace Shalltear {
 		return true;
 	}
 
+	bool PassPlan::AddFullScreenStep(u8 target, u8 readA, u8 readB) {
+		if (!AddStep(target, readA, readB)) {
+			return false;
+		}
+		PassStep& step = _steps[_stepCount - 1];
+		step.overwrites = true;
+		step.usesDepth = false;
+		return true;
+	}
+
 	namespace {
 
 		u32 SoleProducedBit(PassProduces kind) {

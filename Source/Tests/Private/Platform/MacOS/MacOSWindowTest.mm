@@ -420,6 +420,42 @@ TEST_F(MacOSWindowTest, MetalSwapChainTogglesDisplaySyncAndOpacityWithVSync) {
 	}
 }
 
+TEST(MetalMemorylessTest, MemorylessMultisampleTextureSkipsDeviceMemoryAllocation) {
+	@autoreleasepool {
+		RHI::DeviceDesc desc;
+		desc.headless = true;
+		RHI::Device* device = RHI::Device::Create(desc);
+		ASSERT_NE(device, nullptr);
+		if (device->GetSelectedAdapter().discrete) {
+			RHI::Device::Destroy(device);
+			GTEST_SKIP() << "unified-memory Apple GPU required";
+		}
+
+		const RHI::VideoMemoryInfo before = device->GetVideoMemoryInfo();
+		RHI::TextureDesc msaaDesc;
+		msaaDesc.size = {2048, 2048};
+		msaaDesc.format = RHI::Format::RGBA16Float;
+		msaaDesc.usage = RHI::TextureUsage::RenderTarget;
+		msaaDesc.samples = 4;
+		msaaDesc.memoryless = true;
+		RHI::TextureHandle tex = device->CreateTextureResource(msaaDesc);
+		ASSERT_TRUE(tex.IsValid());
+
+		const RHI::VideoMemoryInfo after = device->GetVideoMemoryInfo();
+		if (before.budgetBytes > 0 && after.usedBytes >= before.usedBytes) {
+			EXPECT_LT(after.usedBytes - before.usedBytes, 4ull * 1024ull * 1024ull);
+		}
+
+		device->DestroyResource(tex);
+		for (u32 i = 0; i < 2; ++i) {
+			device->BeginFrame();
+			device->EndFrame();
+		}
+		device->WaitIdle();
+		RHI::Device::Destroy(device);
+	}
+}
+
 namespace {
 
 	NSEvent* MakeMouseEvent(NSWindow* nsWindow, NSEventType type, NSPoint windowPt) {

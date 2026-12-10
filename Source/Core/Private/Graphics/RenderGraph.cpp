@@ -25,11 +25,15 @@ namespace Shalltear::GraphicsInternal {
 			return IsWriteOnlyState(state) || state == RHI::ResourceState::UnorderedAccess;
 		}
 
-		bool SameImage(const RHI::TextureDesc& a, const RHI::TextureDesc& b) {
+		bool SameImageShape(const RHI::TextureDesc& a, const RHI::TextureDesc& b) {
 			return a.size == b.size && a.format == b.format && a.usage == b.usage &&
 				   a.mipLevels == b.mipLevels && a.samples == b.samples &&
 				   a.arrayLayers == b.arrayLayers && a.depth == b.depth &&
 				   RHI::ResolveTextureDimension(a) == RHI::ResolveTextureDimension(b);
+		}
+
+		bool SameImage(const RHI::TextureDesc& a, const RHI::TextureDesc& b) {
+			return SameImageShape(a, b) && a.memoryless == b.memoryless;
 		}
 
 #if defined(SHALLTEAR_CONFIG_RELEASE)
@@ -175,6 +179,11 @@ namespace Shalltear::GraphicsInternal {
 		_passes.back().resolveOnPass = true;
 	}
 
+	void RenderGraph::MarkMultiRenderPass() {
+		SLT_CORE_ASSERT_MSG(!_passes.empty(), "MarkMultiRenderPass before any AddPass");
+		_passes.back().multiRenderPass = true;
+	}
+
 	void RenderGraph::Read(GraphResourceId resource, RHI::ResourceState state) {
 		SLT_CORE_ASSERT_MSG(!_passes.empty(), "Read before any AddPass");
 		SLT_CORE_ASSERT_MSG(resource < _resources.size(), "Read of a resource that was never declared");
@@ -308,6 +317,52 @@ namespace Shalltear::GraphicsInternal {
 		}
 	}
 
+	void RenderGraph::DeriveMemorylessTransients() {
+		auto runs = [](const GraphPass& pass) { return pass.liveOutputs > 0 && !pass.folded; };
+		for (GraphResourceId id = 0; id < static_cast<GraphResourceId>(_resources.size()); ++id) {
+			GraphResource& resource = _resources[id];
+			if (resource.kind != GraphResourceKind::Transient || resource.firstPass < 0) {
+				continue;
+			}
+			const RHI::TextureDesc& desc = resource.desc;
+			const bool candidate = HasFlag(desc.usage, RHI::TextureUsage::DepthStencil) ||
+								   (HasFlag(desc.usage, RHI::TextureUsage::RenderTarget) && desc.samples > 1);
+			if (!candidate || desc.mipLevels != 1 || desc.depth != 1 || desc.swizzle != RHI::TextureSwizzle::Identity) {
+				continue;
+			}
+			bool touched = false;
+			bool memoryless = true;
+			for (const GraphPass& pass : _passes) {
+				if (!runs(pass)) {
+					continue;
+				}
+				if (pass.foldTarget == id) {
+					memoryless = false;
+					break;
+				}
+				for (u16 i = 0; i < pass.accessCount; ++i) {
+					const GraphAccess& access = _accesses[pass.firstAccess + i];
+					if (access.resource != id) {
+						continue;
+					}
+					touched = true;
+					const bool attachmentWrite = access.write && (access.state == RHI::ResourceState::RenderTarget ||
+																  access.state == RHI::ResourceState::DepthWrite);
+					if (pass.multiRenderPass || !attachmentWrite || access.loads || access.stores) {
+						memoryless = false;
+						break;
+					}
+				}
+				if (!memoryless) {
+					break;
+				}
+			}
+			if (touched && memoryless) {
+				resource.desc.memoryless = true;
+			}
+		}
+	}
+
 	void RenderGraph::Compile() {
 		for (const GraphPass& pass : _passes) {
 			SLT_CORE_ASSERT_MSG(pass.liveOutputs > 0,
@@ -404,6 +459,9 @@ namespace Shalltear::GraphicsInternal {
 			}
 		}
 
+		DeriveLoadsAndStores();
+		DeriveMemorylessTransients();
+
 		for (;;) {
 			GraphResource* next = nullptr;
 			for (GraphResource& resource : _resources) {
@@ -427,6 +485,21 @@ namespace Shalltear::GraphicsInternal {
 			}
 			if (!claimed) {
 				SLT_CORE_ASSERT(_device != nullptr);
+				for (PoolEntry& entry : _pool) {
+					if (entry.lastPassThisFrame < 0 && SameImageShape(entry.desc, next->desc)) {
+						if (entry.texture.IsValid()) {
+							_device->DestroyResource(entry.texture);
+						}
+						entry.desc = next->desc;
+						entry.texture = _device->CreateTextureResource(next->desc);
+						claimed = &entry;
+						++_poolCreatesThisFrame;
+						break;
+					}
+				}
+			}
+			if (!claimed) {
+				SLT_CORE_ASSERT(_device != nullptr);
 				PoolEntry entry;
 				entry.desc = next->desc;
 				entry.texture = _device->CreateTextureResource(next->desc);
@@ -438,8 +511,6 @@ namespace Shalltear::GraphicsInternal {
 			claimed->idleFrames = 0;
 			next->texture = claimed->texture;
 		}
-
-		DeriveLoadsAndStores();
 
 		for (GraphPass& pass : _passes) {
 			if (pass.liveOutputs == 0) {
