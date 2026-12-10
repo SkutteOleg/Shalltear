@@ -1387,4 +1387,127 @@ TEST_F(PostProcessRenderFixture, MSAABloomFoldsColorCopyAndResolve) {
 	EXPECT_GT(brightPixels, 50u);
 }
 
+TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler unavailable";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+
+	const Guid profileId = AssetDatabase::CreateAsset(Path("project://Assets/MSAADontCare.slprofile"), StringHash("GraphicsProfile"));
+	ASSERT_TRUE(profileId.IsValid());
+	auto* graphicsProfile = static_cast<GraphicsProfile*>(AssetDatabase::LoadAssetByGuid(profileId));
+	ASSERT_NE(graphicsProfile, nullptr);
+	graphicsProfile->msaa = 4;
+	GraphicsSettings* settings = Settings::DeclareCategory<GraphicsSettings>("Graphics", SettingScope::Project, true);
+	ASSERT_NE(settings, nullptr);
+	settings->qualityProfiles = profileId.ToString();
+	settings->qualityLevel = 0;
+	Settings::NotifyChanged("Graphics", "qualityLevel");
+
+	ASSERT_TRUE(AddBrightQuad(12.0f));
+	PostProcessProfile* profile = MakeProfile("MSAADontCare.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.9f;
+	AddVolume(profile);
+
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
+	if (RenderSystem::GetSampleCount() != 4) {
+		GTEST_SKIP() << "adapter doesn't offer 4x on the scene chain";
+	}
+
+	class LoadStoreProbe : public RHI::CommandAudit {
+	public:
+		bool inRow = false;
+		u32 rowPasses = 0;
+		u32 rowLoads = 0;
+		u32 dontCareResolves = 0;
+
+		LoadStoreProbe() { RHI::SetCommandAudit(this); }
+		~LoadStoreProbe() override { RHI::SetCommandAudit(nullptr); }
+
+		LoadStoreProbe(const LoadStoreProbe&) = delete;
+		LoadStoreProbe& operator=(const LoadStoreProbe&) = delete;
+
+		void Breadcrumb(const char* name) override {
+			inRow = name && std::string_view(name) == "Render.View.Row";
+		}
+
+		void BeginRenderPass(const RHI::RenderPassDesc& desc) override {
+			for (const RHI::RenderPassDesc::Attachment& attachment : desc.colorAttachments) {
+				if (inRow) {
+					++rowPasses;
+					if (attachment.load == RHI::LoadOp::Load) {
+						++rowLoads;
+					}
+				}
+				if (attachment.resolve.IsValid() && attachment.store == RHI::StoreOp::DontCare) {
+					++dontCareResolves;
+				}
+			}
+		}
+
+		void Resolve(RHI::TextureHandle, RHI::TextureHandle) override {}
+	};
+
+	LoadStoreProbe probe;
+	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
+
+	EXPECT_GE(probe.rowPasses, 2u);
+	EXPECT_EQ(probe.rowLoads, 0u);
+	EXPECT_GE(probe.dontCareResolves, 2u);
+}
+
+TEST_F(PostProcessRenderFixture, SingleSampleBloomSkipsSceneColorCopy) {
+#if defined(SHALLTEAR_CONFIG_RELEASE)
+	GTEST_SKIP() << "zones compiled out in Release";
+#else
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler unavailable";
+	}
+	ASSERT_TRUE(AddBrightQuad(12.0f));
+	PostProcessProfile* profile = MakeProfile("SingleSampleBloom.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.9f;
+	AddVolume(profile);
+
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
+	{
+		ZoneProbe::ZoneScope zones;
+		ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
+		Profiler::NextFrame();
+		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.ColorCopy"), 0u);
+	}
+
+	u32 brightPixels = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			if (Texel(pixels, size, x, y)[0] > 40) {
+				++brightPixels;
+			}
+		}
+	}
+	EXPECT_GT(brightPixels, 50u);
+#endif
+}
+
 #endif

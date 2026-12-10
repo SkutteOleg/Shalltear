@@ -162,6 +162,7 @@ namespace Shalltear::RHI {
 		ResourceState state = ResourceState::Undefined;
 		u32 tableIndex = TABLE_NONE;
 		bool external = false;
+		bool memoryless = false;
 	};
 
 	struct SamplerResource {
@@ -367,6 +368,7 @@ namespace Shalltear::RHI {
 		bool supportsTier2ArgumentBuffers = false;
 #endif
 		bool supportsDisplaySync = true;
+		bool supportsMemoryless = false;
 
 		std::thread::id ownerThread;
 

@@ -14,7 +14,6 @@
 #include <cmath>
 #include <condition_variable>
 #include <mutex>
-#include <pthread.h>
 #include <thread>
 
 namespace Shalltear::RHI {
@@ -84,7 +83,7 @@ namespace Shalltear::RHI {
 		_lastDemandTicks = Time::GetTicks();
 		_thread = std::thread([this]() {
 			@autoreleasepool {
-				::pthread_setname_np("ShalltearVsync");
+				[[NSThread currentThread] setName:@"ShalltearVsync"];
 				CFRunLoopRef runLoop = CFRunLoopGetCurrent();
 				CFRetain(runLoop);
 				{

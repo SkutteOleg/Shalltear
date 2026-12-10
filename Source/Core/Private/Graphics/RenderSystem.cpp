@@ -116,6 +116,8 @@ namespace Shalltear {
 			RHI::TextureHandle passInput0;
 			RHI::TextureHandle passInput1;
 			RHI::TextureHandle passVolume;
+			bool colorOverwrites = false;
+			RHI::StoreOp colorStore = RHI::StoreOp::Store;
 		};
 
 		struct ProceduralFrame {
@@ -6349,9 +6351,9 @@ namespace Shalltear {
 			}
 		}
 
-		RowTextureSlots ResolveRowTextureSlots(PassRequests requests, bool writesSceneTarget, const PassStep& step) {
+		RowTextureSlots ResolveRowTextureSlots(PassRequests requests, bool writesDepth, const PassStep& step) {
 			RowTextureSlots slots;
-			u32 next = writesSceneTarget ? 2 : 1;
+			u32 next = writesDepth ? 2 : 1;
 			if (HasFlag(requests, PassRequests::SceneColor)) {
 				slots.sceneColor = next++;
 			}
@@ -6368,6 +6370,22 @@ namespace Shalltear {
 				slots.passInput1 = next++;
 			}
 			return slots;
+		}
+
+		bool CanPingPongSceneTarget(const RenderState& state, u32 flatRow) {
+			const RenderState::RowPlan& plan = state.rowPlans[flatRow];
+			if (plan.stepCount == 0) {
+				return false;
+			}
+			for (u32 step = 0; step < plan.stepCount; ++step) {
+				const PassStep& declared = state.rowPlanSteps[plan.firstStep + step];
+				if (declared.target == PASS_SCENE_TARGET) {
+					if (step + 1 != plan.stepCount || !declared.overwrites || declared.usesDepth) {
+						return false;
+					}
+				}
+			}
+			return state.rowPlanSteps[plan.firstStep + plan.stepCount - 1].target == PASS_SCENE_TARGET;
 		}
 
 		PassStep ResolveRowStep(const RenderState& state, u32 flatRow, u32 step) {
@@ -6447,7 +6465,7 @@ namespace Shalltear {
 				if (plan.HasVolume()) {
 					slot.volume = ResolveRowVolume(state, state.viewPassRows[index], plan.GetVolume());
 				}
-				if (plan.GetTargetCount() == 0 || plan.GetStepCount() == 0) {
+				if (plan.GetStepCount() == 0) {
 					continue;
 				}
 				for (u32 target = 0; target < plan.GetTargetCount(); ++target) {
@@ -6513,9 +6531,18 @@ namespace Shalltear {
 				work.step = static_cast<u8>(step);
 				graph.AddPass(name, zoneSite, record, work);
 				if (declared.target == PASS_SCENE_TARGET) {
-					graph.Write(frame.sceneTarget, RHI::ResourceState::RenderTarget);
-					graph.Write(frame.depth, RHI::ResourceState::DepthWrite);
+					if (declared.overwrites) {
+						graph.WriteWhole(frame.sceneTarget, RHI::ResourceState::RenderTarget);
+					} else {
+						graph.Write(frame.sceneTarget, RHI::ResourceState::RenderTarget);
+					}
+					if (declared.usesDepth) {
+						graph.Write(frame.depth, RHI::ResourceState::DepthWrite);
+					}
 					graph.AllowResolveOnPass();
+				} else if (declared.overwrites) {
+					graph.WriteWhole(state.rowPlanTargets[plan.firstTarget + declared.target].resource,
+									 RHI::ResourceState::RenderTarget);
 				} else {
 					graph.Write(state.rowPlanTargets[plan.firstTarget + declared.target].resource,
 								RHI::ResourceState::RenderTarget);
@@ -6547,18 +6574,23 @@ namespace Shalltear {
 			const RenderState::RowPlan& plan = state.rowPlans[flatRow];
 			const PassStep step = ResolveRowStep(state, flatRow, pass.work.step);
 			const bool writesSceneTarget = step.target == PASS_SCENE_TARGET;
+			const bool writesDepth = writesSceneTarget && step.usesDepth;
 			init.step = pass.work.step;
 			init.stepCount = plan.stepCount > 0 ? plan.stepCount : 1;
 			init.requests = row.GetRequests();
-			const RowTextureSlots slots = ResolveRowTextureSlots(init.requests, writesSceneTarget, step);
+			const RowTextureSlots slots = ResolveRowTextureSlots(init.requests, writesDepth, step);
 			init.color = pass.textures[0];
-			init.depth = writesSceneTarget ? pass.textures[1] : RHI::TextureHandle{};
+			init.depth = writesDepth ? pass.textures[1] : RHI::TextureHandle{};
+			init.colorOverwrites = step.overwrites;
+			init.colorStore = pass.StoreOpFor(init.color);
 			if (!writesSceneTarget) {
 				const RenderState::RowTarget& target = state.rowPlanTargets[plan.firstTarget + step.target];
 				init.colorFormat = target.format;
 				init.depthFormat = RHI::Format::Unknown;
 				init.samples = 1;
 				init.extent = target.size;
+			} else if (!writesDepth) {
+				init.depthFormat = RHI::Format::Unknown;
 			}
 			if (HasFlag(init.requests, PassRequests::SceneColor)) {
 				init.sceneColor = pass.textures[slots.sceneColor];
@@ -7780,6 +7812,7 @@ namespace Shalltear {
 			if (images.itemsOverCopy) {
 				work.produced = false;
 				graph.AddPass(itemsName, itemsSite, recordItems, work);
+				graph.MarkMultiRenderPass();
 				graph.Read(images.target, RHI::ResourceState::ShaderResource);
 				graph.WriteWhole(images.read, RHI::ResourceState::DepthWrite);
 				if (hasNormals) {
@@ -8192,7 +8225,7 @@ namespace Shalltear {
 		}
 
 		void DeclareCameraComposition(RenderState& state, RHI::Device& device, GraphicsInternal::RenderGraph& graph, PassWork work,
-									  GraphResourceId sceneTarget, GraphResourceId sceneDepth,
+									  GraphResourceId& sceneTarget, GraphResourceId sceneDepth, bool sceneTargetTransient,
 									  GraphResourceId worldSkin, GraphResourceId worldSkinBuffer) {
 			RenderState::WindowWork& windowWork = state.frameWork[work.index];
 			GraphResourceId windowShadowAtlas = graph.Import(state.DirectionalShadowTexture());
@@ -8321,6 +8354,8 @@ namespace Shalltear {
 				DeclareProceduralViewSteps(state, graph, procedural, proceduralView);
 
 				u32 nextCameraKey = 0;
+				bool cameraSceneWritten = !clearsTarget;
+				const bool canPingPong = state.msaaSamples <= 1 && (cameraRows.composited || sceneTargetTransient);
 				const bool nothingToEmit = cameraRows.rowCount == 0 && !wantsPrepass;
 				auto flushCameraRowsBefore = [&](u32 anchorKey) {
 					if (nothingToEmit) {
@@ -8339,10 +8374,20 @@ namespace Shalltear {
 								continue;
 							}
 							work.element = slot;
-							const GraphResourceId sceneColor =
-								HasFlag(row->GetRequests(), PassRequests::SceneColor)
-									? DeclareSceneColorCopy(graph, "Render.Window.ColorCopy", windowCopySite, work, cameraTarget, cameraHDRDesc)
-									: GraphicsInternal::INVALID_GRAPH_RESOURCE;
+							GraphResourceId sceneColor = GraphicsInternal::INVALID_GRAPH_RESOURCE;
+							if (HasFlag(row->GetRequests(), PassRequests::SceneColor)) {
+								if (canPingPong && cameraSceneWritten && CanPingPongSceneTarget(state, cameraRows.firstRow + slot)) {
+									sceneColor = cameraTarget;
+									cameraTarget = graph.CreateTransient(cameraHDRDesc);
+									if (cameraRows.composited) {
+										cameraColor = cameraTarget;
+									} else {
+										sceneTarget = cameraTarget;
+									}
+								} else {
+									sceneColor = DeclareSceneColorCopy(graph, "Render.Window.ColorCopy", windowCopySite, work, cameraTarget, cameraHDRDesc);
+								}
+							}
 							DeclareRowPasses(state, graph, "Render.Window.Row", windowRowSite, &PassRecordWindowRow,
 											 work, cameraRows.firstRow + slot,
 											 {cameraTarget, cameraDepth, sceneColor, prepassDepth, prepassNormals, worldSkinBuffer});
@@ -8376,11 +8421,14 @@ namespace Shalltear {
 				}
 				if (!HasFlag(sceneReads, PassRequests::SceneColor)) {
 					graph.AllowResolveOnPass();
+				} else {
+					graph.MarkMultiRenderPass();
 				}
 				graph.Read(worldSkin, RHI::ResourceState::ShaderResource);
 				graph.Read(windowShadowAtlas, RHI::ResourceState::ShaderResource);
 				graph.Read(windowPunctualAtlas, RHI::ResourceState::ShaderResource);
 				DeclareScenePassReads(graph, productions.ambientOcclusion, sceneReads, prepassDepth, prepassNormals, opaqueColor);
+				cameraSceneWritten = true;
 				if (windowCasts && FitsDepth() && cameraRows.camera) {
 					const u32 slot = ClaimDepthRangeSlot(state, device, cameraRows.camera->GetInstanceId() & ~PENDING_VIEW_LOD_KEY);
 					if (slot < RenderState::DEPTH_RANGE_SLOTS) {
@@ -8612,6 +8660,8 @@ namespace Shalltear {
 				}
 
 				u32 nextKey = 0;
+				bool sceneWritten = false;
+				const bool canPingPong = !multisampled && !pending.radianceCapture;
 				SLT_GRAPH_SITE(viewRowSite, "Render.View.Row");
 				SLT_GRAPH_SITE(viewCopySite, "Render.View.ColorCopy");
 				SLT_GRAPH_SITE(viewPrepassSite, "Render.View.Prepass");
@@ -8634,10 +8684,16 @@ namespace Shalltear {
 								continue;
 							}
 							viewWork.subIndex = index - firstRow;
-							const GraphResourceId sceneColor =
-								HasFlag(row->GetRequests(), PassRequests::SceneColor)
-									? DeclareSceneColorCopy(graph, "Render.View.ColorCopy", viewCopySite, viewWork, sceneTarget, hdrDesc)
-									: GraphicsInternal::INVALID_GRAPH_RESOURCE;
+							GraphResourceId sceneColor = GraphicsInternal::INVALID_GRAPH_RESOURCE;
+							if (HasFlag(row->GetRequests(), PassRequests::SceneColor)) {
+								if (canPingPong && sceneWritten && CanPingPongSceneTarget(state, index)) {
+									sceneColor = sceneTarget;
+									sceneTarget = graph.CreateTransient(hdrDesc);
+									hdrColor = sceneTarget;
+								} else {
+									sceneColor = DeclareSceneColorCopy(graph, "Render.View.ColorCopy", viewCopySite, viewWork, sceneTarget, hdrDesc);
+								}
+							}
 							DeclareRowPasses(state, graph, "Render.View.Row", viewRowSite, &PassRecordViewRow,
 											 viewWork, index,
 											 {sceneTarget, depth, sceneColor, prepassDepth, prepassNormals,
@@ -8675,6 +8731,8 @@ namespace Shalltear {
 				graph.AddPass("Render.View.Scene", viewSceneSite, &PassRecordViewScene, viewWork);
 				if (!HasFlag(sceneReads, PassRequests::SceneColor)) {
 					graph.AllowResolveOnPass();
+				} else {
+					graph.MarkMultiRenderPass();
 				}
 				graph.WriteWhole(sceneTarget, RHI::ResourceState::RenderTarget);
 				graph.WriteWhole(depth, RHI::ResourceState::DepthWrite);
@@ -8682,6 +8740,7 @@ namespace Shalltear {
 				graph.Read(shadowAtlas, RHI::ResourceState::ShaderResource);
 				graph.Read(punctualAtlas, RHI::ResourceState::ShaderResource);
 				DeclareScenePassReads(graph, productions.ambientOcclusion, sceneReads, prepassDepth, prepassNormals, opaqueColor);
+				sceneWritten = true;
 				viewWork.produced = false;
 				DeclareProceduralReads(state, graph, procedural);
 				if (viewCasts && FitsDepth()) {
@@ -8843,11 +8902,13 @@ namespace Shalltear {
 				GraphResourceId hdrColor = graph.CreateTransient(hdrDesc);
 				GraphResourceId sceneTarget = state.msaaSamples > 1 ? graph.CreateTransient(hdrMsDesc) : hdrColor;
 				GraphResourceId sceneDepth = graph.CreateTransient(depthDesc);
-				DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, worldSkin, worldSkinBuffer);
+				DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, state.msaaSamples <= 1, worldSkin, worldSkinBuffer);
 
 				if (state.msaaSamples > 1) {
 					SLT_GRAPH_SITE(targetResolveSite, "Render.Window.Resolve");
 					graph.AddResolve("Render.Window.Resolve", targetResolveSite, sceneTarget, hdrColor, work);
+				} else {
+					hdrColor = sceneTarget;
 				}
 				SLT_GRAPH_SITE(targetPresentSite, "Render.Window.TargetPresent");
 				graph.AddPass("Render.Window.TargetPresent", targetPresentSite, &PassRecordTargetPresent, work);
@@ -8963,7 +9024,7 @@ namespace Shalltear {
 					GraphResourceId sceneTarget = state.msaaSamples > 1 ? graph.CreateTransient(windowHDRMultisampledDesc) : sceneColor;
 					GraphResourceId sceneDepth = graph.CreateTransient(windowDepthDesc);
 
-					DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, worldSkin, worldSkinBuffer);
+					DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, false, worldSkin, worldSkinBuffer);
 
 					if (state.msaaSamples > 1) {
 						SLT_GRAPH_SITE(windowResolveSite, "Render.Window.Resolve");
@@ -9338,7 +9399,8 @@ namespace Shalltear {
 		  _scopeIndex(init.scopeIndex), _requests(init.requests), _sceneColor(init.sceneColor),
 		  _sceneDepth(init.sceneDepth), _sceneNormals(init.sceneNormals),
 		  _step(init.step), _stepCount(init.stepCount),
-		  _passInput0(init.passInput0), _passInput1(init.passInput1), _passVolume(init.passVolume) {}
+		  _passInput0(init.passInput0), _passInput1(init.passInput1), _passVolume(init.passVolume),
+		  _colorOverwrites(init.colorOverwrites), _colorStore(init.colorStore) {}
 
 	bool PassContext::DrawProcedural(const Handle<ShaderAsset>& shader, std::span<const u8> pushConstants, u32 vertexCount, u32 instanceCount) {
 		ShaderAsset* asset = shader.Get();
@@ -9357,11 +9419,16 @@ namespace Shalltear {
 			return false;
 		}
 
+		const bool overwrite = _colorOverwrites && !usesDepth && asset->renderState.blend == RHI::BlendMode::Opaque &&
+							   vertexCount == 3 && instanceCount == 1;
 		RHI::RenderPassDesc::Attachment colorAttachment;
 		colorAttachment.texture = _color;
-		colorAttachment.load = RHI::LoadOp::Load;
+		colorAttachment.load = overwrite ? RHI::LoadOp::DontCare : RHI::LoadOp::Load;
 		// another draw of this row may follow
-		colorAttachment.store = RHI::StoreOp::Store;
+		colorAttachment.store = overwrite ? _colorStore : RHI::StoreOp::Store;
+		if (overwrite) {
+			_colorOverwrites = false;
+		}
 		const bool resolves = _samples > 1 && _exec->resolveTarget.IsValid() && _exec->resolveSource == _color;
 		if (resolves) {
 			colorAttachment.resolve = _exec->resolveTarget;
@@ -9427,10 +9494,15 @@ namespace Shalltear {
 		PackMaterialBlock(entry, *state->extractionArena, shader, asset);
 		ResolveMaterialTextures(entry, *state->extractionArena, shader, asset);
 
+		const bool overwrite = _colorOverwrites && !usesDepth && renderState.blend == RHI::BlendMode::Opaque &&
+							   vertexCount == 3 && instanceCount == 1;
 		RHI::RenderPassDesc::Attachment colorAttachment;
 		colorAttachment.texture = _color;
-		colorAttachment.load = RHI::LoadOp::Load;
-		colorAttachment.store = RHI::StoreOp::Store;
+		colorAttachment.load = overwrite ? RHI::LoadOp::DontCare : RHI::LoadOp::Load;
+		colorAttachment.store = overwrite ? _colorStore : RHI::StoreOp::Store;
+		if (overwrite) {
+			_colorOverwrites = false;
+		}
 		const bool resolves = _samples > 1 && _exec->resolveTarget.IsValid() && _exec->resolveSource == _color;
 		if (resolves) {
 			colorAttachment.resolve = _exec->resolveTarget;

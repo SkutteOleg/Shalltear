@@ -717,9 +717,10 @@ namespace Shalltear::RHI {
 			EndActiveNonRenderEncoder(*_impl);
 			MTLRenderPassDescriptor* passDesc = [MTLRenderPassDescriptor renderPassDescriptor];
 			passDesc.colorAttachments[0].texture = srcResource->texture;
-			passDesc.colorAttachments[0].loadAction = MTLLoadActionLoad;
+			passDesc.colorAttachments[0].loadAction = srcResource->memoryless ? MTLLoadActionDontCare : MTLLoadActionLoad;
 			passDesc.colorAttachments[0].resolveTexture = dstResource->texture;
-			passDesc.colorAttachments[0].storeAction = MTLStoreActionStoreAndMultisampleResolve;
+			passDesc.colorAttachments[0].storeAction = srcResource->memoryless ? MTLStoreActionMultisampleResolve
+																			   : MTLStoreActionStoreAndMultisampleResolve;
 			id<MTLRenderCommandEncoder> enc = [_impl->commandBuffer renderCommandEncoderWithDescriptor:passDesc];
 			[enc endEncoding];
 		}

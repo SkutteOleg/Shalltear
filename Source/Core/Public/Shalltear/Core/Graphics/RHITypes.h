@@ -392,6 +392,7 @@ namespace Shalltear::RHI {
 		u32 depth = 1;
 		std::optional<TextureDimension> dimension;
 		TextureSwizzle swizzle = TextureSwizzle::Identity;
+		bool memoryless = false;
 	};
 
 	inline TextureDimension ResolveTextureDimension(const TextureDesc& desc) {
