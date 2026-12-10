@@ -94,6 +94,8 @@ namespace Shalltear::UI {
 		RHI::CommandList* commandList = nullptr;
 		RHI::TextureHandle target;
 		Vec2I targetSizePx{};
+		bool clear = false;
+		Color clearColor = Color::Clear();
 	};
 
 	class SHALLTEAR_CORE_API IRenderer {
