@@ -240,8 +240,8 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					cur = cur.parent_path();
 				}
 			}
-			if (const str editorExe = ScriptProjectOps::GetEditorExecutablePath(); !editorExe.empty()) {
-				fs::path cur = fs::path(editorExe).parent_path();
+			if (const str editorDir = ScriptProjectOps::GetEditorBinaryDirectory(); !editorDir.empty()) {
+				fs::path cur(editorDir);
 				for (i32 depth = 0; depth < 4 && !cur.empty(); ++depth) {
 					addRoot(cur / "Toolchain" / "NuGet");
 					addRoot(cur / "External" / "Prebuilt" / "nuget");

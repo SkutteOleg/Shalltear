@@ -365,13 +365,32 @@ namespace Shalltear::ScriptProjectOps {
 		return FileSystem::GetExecutablePath().ToString();
 	}
 
+	str GetEditorBinaryDirectory(std::string_view executablePath) {
+		if (executablePath.empty()) {
+			return {};
+		}
+		fs::path dir = fs::path(executablePath).parent_path();
+		if (dir.filename() == "MacOS") {
+			const fs::path contents = dir.parent_path();
+			const fs::path bundle = contents.parent_path();
+			if (contents.filename() == "Contents" && bundle.extension() == ".app") {
+				return bundle.parent_path().generic_string();
+			}
+		}
+		return dir.generic_string();
+	}
+
+	str GetEditorBinaryDirectory() {
+		return GetEditorBinaryDirectory(GetEditorExecutablePath());
+	}
+
 	str GetSDKRoot() {
-		str executable = GetEditorExecutablePath();
-		if (executable.empty()) {
+		str binaryDir = GetEditorBinaryDirectory();
+		if (binaryDir.empty()) {
 			return {};
 		}
 		std::error_code ec;
-		fs::path probe = fs::path(executable).parent_path();
+		fs::path probe(binaryDir);
 		for (int depth = 0; depth < 6 && !probe.empty(); ++depth) {
 			if (fs::exists(probe / "ShalltearConfig.cmake", ec) ||
 				fs::exists(probe / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake", ec)) {

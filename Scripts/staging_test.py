@@ -725,6 +725,52 @@ def check_archive_pruning(fail):
 	return len(cases) + 4
 
 
+def check_macos_bundle_verification(fail):
+	directory = tempfile.mkdtemp()
+	toolchain_dir = os.path.join(directory, 'Toolchain')
+	checks = 0
+	try:
+		files = {
+			'Shalltear.app/Contents/MacOS/Shalltear': True,
+			'Shalltear.app/Contents/Info.plist': False,
+			'Shalltear.app/Contents/Resources/Shalltear.icns': False,
+			'ShalltearCore.dylib': False,
+			'libdxcompiler.dylib': False,
+			'Toolchain/CMake/bin/cmake': True,
+			'Toolchain/Ninja/ninja': True,
+			'Toolchain/libclang/lib/libclang.dylib': False,
+			'Toolchain/libclang/LICENSE.TXT': False,
+		}
+		for relative, executable in files.items():
+			target = os.path.join(directory, relative)
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			with open(target, 'w', encoding='utf-8') as out:
+				out.write(relative)
+			if executable:
+				os.chmod(target, 0o755)
+		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
+				mock.patch.object(build_sdk, 'TOOLCHAIN_DIR', toolchain_dir), \
+				contextlib.redirect_stdout(io.StringIO()):
+			build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
+		checks += 1
+
+		os.unlink(os.path.join(directory, 'Shalltear.app', 'Contents', 'Resources', 'Shalltear.icns'))
+		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
+				mock.patch.object(build_sdk, 'TOOLCHAIN_DIR', toolchain_dir), \
+				contextlib.redirect_stdout(io.StringIO()):
+			try:
+				build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
+				refused = False
+			except SystemExit:
+				refused = True
+		if not refused:
+			fail("macOS SDK verification must fail when Shalltear.app is missing Shalltear.icns")
+		checks += 1
+	finally:
+		shutil.rmtree(directory, True)
+	return checks
+
+
 def main():
 	if '--list-unclassified' in sys.argv:
 		return list_unclassified()
@@ -739,6 +785,7 @@ def main():
 	total += check_csharp_rules(fail)
 	total += check_libclang_rules(fail)
 	total += check_archive_pruning(fail)
+	total += check_macos_bundle_verification(fail)
 	total += check_android_rules(fail)
 	total += check_web_rules(fail)
 	total += check_ios_rules(fail)

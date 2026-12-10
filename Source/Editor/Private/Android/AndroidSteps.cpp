@@ -220,8 +220,8 @@ namespace Shalltear::AndroidSteps {
 				folders.push_back(context.sdkRoot);
 				folders.push_back(context.sdkRoot + "/bin");
 			}
-			if (const str editor = ScriptProjectOps::GetEditorExecutablePath(); !editor.empty()) {
-				folders.push_back(fs::path{editor}.parent_path().generic_string());
+			if (str editorDir = ScriptProjectOps::GetEditorBinaryDirectory(); !editorDir.empty()) {
+				folders.push_back(std::move(editorDir));
 			}
 			std::error_code ec;
 			for (const str& folder : folders) {

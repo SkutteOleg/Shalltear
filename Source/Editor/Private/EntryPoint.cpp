@@ -22,6 +22,7 @@
 #include "Shalltear/Editor/EditorFonts.h"
 #include "Shalltear/Editor/EditorIcons.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 #include "Shalltear/Editor/SettingsOps.h"
 
 #include "BatchBuild.h"
@@ -40,10 +41,41 @@
 
 #include <cstring>
 #include <exception>
+#include <filesystem>
 
 namespace Shalltear {
 
 	namespace {
+
+		void EnsureWritableWorkingDirectory() {
+			namespace fs = std::filesystem;
+			std::error_code ec;
+			const fs::path working = fs::current_path(ec);
+			if (ec || working.empty() || working != working.root_path()) {
+				return;
+			}
+			auto useDirectory = [](const fs::path& dir) {
+				if (dir.empty()) {
+					return false;
+				}
+				std::error_code dirEc;
+				fs::create_directories(dir, dirEc);
+				if (dirEc) {
+					return false;
+				}
+				fs::current_path(dir, dirEc);
+				return !dirEc;
+			};
+			// GUI bundle launches start with cwd at filesystem root; place relative logs/caches under user data
+			const Path userData = FileSystem::GetUserDataDirectory();
+			if (!userData.ToString().empty() && useDirectory(fs::path(userData.ToString()) / "Shalltear")) {
+				return;
+			}
+			const str binaryDirectory = ScriptProjectOps::GetEditorBinaryDirectory();
+			if (!binaryDirectory.empty()) {
+				useDirectory(fs::path(binaryDirectory));
+			}
+		}
 
 		void MountEngineAssets() {
 			const str folder = FindEngineAssets();
@@ -80,6 +112,7 @@ namespace Shalltear {
 			return batchExitCode;
 		}
 
+		Shalltear::EnsureWritableWorkingDirectory();
 		Shalltear::JobSystem::Initialize();
 		Shalltear::LogInitConfig logConfig;
 		logConfig.createConsole = WantsConsole(argc, argv);

@@ -1,5 +1,7 @@
+import io
 import os
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
 
@@ -8,10 +10,25 @@ from PIL import Image, ImageDraw
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SOURCE_SVG = os.path.join(ROOT_DIR, 'Source', 'EditorExecutable', 'Shalltear.svg')
 OUTPUT_ICO = os.path.join(ROOT_DIR, 'Source', 'EditorExecutable', 'Shalltear.ico')
+OUTPUT_ICNS = os.path.join(ROOT_DIR, 'Source', 'EditorExecutable', 'Shalltear.icns')
 
 SVG_NS = '{http://www.w3.org/2000/svg}'
 
 ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+ICNS_ENTRIES = [
+	(b'icp4', 16),
+	(b'icp5', 32),
+	(b'icp6', 64),
+	(b'ic07', 128),
+	(b'ic08', 256),
+	(b'ic09', 512),
+	(b'ic10', 1024),
+	(b'ic11', 32),
+	(b'ic12', 64),
+	(b'ic13', 256),
+	(b'ic14', 512),
+]
+MACOS_INSET_FRACTION = 100.0 / 1024.0
 
 SUPERSAMPLE = 8
 
@@ -126,25 +143,45 @@ def collect(svg):
 	return tile, tile_radius, faces
 
 
-def render(size, view_box, tile, tile_radius, faces):
-	scale = size * SUPERSAMPLE / view_box
-	big = size * SUPERSAMPLE
+def render(size, view_box, tile, tile_radius, faces, inset_fraction=0.0):
+	supersample = SUPERSAMPLE if size <= 256 else 2
+	big = size * supersample
+	inset = big * inset_fraction
+	tile_extent = big - 2.0 * inset
+	scale = tile_extent / view_box
 
 	image = Image.new('RGBA', (big, big), (0, 0, 0, 0))
-	ImageDraw.Draw(image).rounded_rectangle([0, 0, big - 1, big - 1],
-											radius=tile_radius * scale, fill=tile)
+	ImageDraw.Draw(image).rounded_rectangle(
+		[inset, inset, big - 1 - inset, big - 1 - inset],
+		radius=tile_radius * scale, fill=tile)
 
 	for face in faces:
 		coverage = Image.new('L', (big, big), 0)
 		draw = ImageDraw.Draw(coverage)
-		draw.polygon([(x * scale, y * scale) for x, y in face.points], fill=255)
+		draw.polygon([(inset + x * scale, inset + y * scale) for x, y in face.points], fill=255)
 		if face.hole:
-			draw.polygon([(x * scale, y * scale) for x, y in face.hole], fill=0)
+			draw.polygon([(inset + x * scale, inset + y * scale) for x, y in face.hole], fill=0)
 		if face.opacity < 1.0:
 			coverage = coverage.point(lambda v, o=face.opacity: int(v * o))
 		image.paste(Image.new('RGBA', (big, big), (255, 255, 255, 255)), (0, 0), coverage)
 
 	return image.resize((size, size), Image.LANCZOS)
+
+
+def write_icns(path, view_box, tile, tile_radius, faces):
+	png_cache = {}
+	chunks = bytearray()
+	for tag, size in ICNS_ENTRIES:
+		png = png_cache.get(size)
+		if png is None:
+			buf = io.BytesIO()
+			render(size, view_box, tile, tile_radius, faces, inset_fraction=MACOS_INSET_FRACTION).save(buf, format='PNG')
+			png = buf.getvalue()
+			png_cache[size] = png
+		chunks += tag + struct.pack('>I', 8 + len(png)) + png
+	payload = b'icns' + struct.pack('>I', 8 + len(chunks)) + chunks
+	with open(path, 'wb') as out:
+		out.write(payload)
 
 
 def main():
@@ -166,6 +203,9 @@ def main():
 					append_images=images[:-1])
 	print(f"wrote {os.path.relpath(OUTPUT_ICO, ROOT_DIR)} "
 		  f"({os.path.getsize(OUTPUT_ICO):,} B, sizes {', '.join(str(s) for s in ICON_SIZES)})")
+
+	write_icns(OUTPUT_ICNS, box[2], tile, tile_radius, faces)
+	print(f"wrote {os.path.relpath(OUTPUT_ICNS, ROOT_DIR)} ({os.path.getsize(OUTPUT_ICNS):,} B)")
 
 
 if __name__ == '__main__':
