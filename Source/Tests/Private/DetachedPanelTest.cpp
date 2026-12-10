@@ -973,3 +973,39 @@ TEST_F(DetachedPanelFixture, FloatingSizePanelOpensWindow) {
 	FloatingWindows(floating);
 	EXPECT_EQ(floating.size(), 1u);
 }
+
+TEST_F(DetachedPanelFixture, FocusingFloatingPanelRaisesAndRestoresItsWindow) {
+	const TypeInfo* type = FloatingProbePanel::GetReflectType();
+	Handle<EditorPanel> panel = PanelManager::OpenPanel(type);
+	ASSERT_TRUE(panel.IsValid());
+	Frame();
+	Frame();
+
+	Vector<Handle<Window>> floating{GetMemoryResource(MemTag::Debug)};
+	FloatingWindows(floating);
+	ASSERT_EQ(floating.size(), 1u);
+	Window* floatingWin = floating[0].Get();
+	Window* mainWin = _main.Get();
+	ASSERT_NE(floatingWin, nullptr);
+	ASSERT_NE(mainWin, nullptr);
+
+	mainWin->Show();
+	floatingWin->Show();
+	mainWin->Focus();
+	Frame();
+	ASSERT_TRUE(mainWin->IsFocused());
+	ASSERT_FALSE(floatingWin->IsFocused());
+
+	EXPECT_TRUE(PanelManager::FocusPanelOfType(StringHash("FloatingProbePanel")));
+	Frame();
+	EXPECT_TRUE(floatingWin->IsFocused());
+
+	floatingWin->Minimize();
+	Frame();
+	ASSERT_TRUE(floatingWin->IsMinimized());
+
+	EXPECT_TRUE(PanelManager::FocusPanelOfType(StringHash("FloatingProbePanel")));
+	Frame();
+	EXPECT_FALSE(floatingWin->IsMinimized());
+	EXPECT_TRUE(floatingWin->IsFocused());
+}

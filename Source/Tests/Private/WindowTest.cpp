@@ -505,6 +505,40 @@ TEST_F(WindowTest, PrimaryIsOldest) {
 	EXPECT_FALSE(WindowSystem::GetPrimaryWindow().IsValid());
 }
 
+TEST_F(WindowTest, VisibleWindowsCanSwitchFocus) {
+	if (!TestPlatform::OpensMoreWindows()) {
+		GTEST_SKIP() << "single-window platform";
+	}
+	WindowDesc firstDesc;
+	firstDesc.title = "FocusFirst";
+	firstDesc.clientSize = {320, 240};
+	firstDesc.position = Vec2I{180, 180};
+	firstDesc.flags = WindowFlags::Resizable;
+
+	WindowDesc secondDesc = firstDesc;
+	secondDesc.title = "FocusSecond";
+	secondDesc.position = Vec2I{260, 220};
+
+	Handle<Window> first = WindowSystem::Create(firstDesc);
+	Handle<Window> second = WindowSystem::Create(secondDesc);
+	ASSERT_TRUE(first.IsValid());
+	ASSERT_TRUE(second.IsValid());
+	second->Focus();
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(second->IsFocused());
+	ASSERT_FALSE(first->IsFocused());
+
+	first->Focus();
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(first->IsFocused());
+	EXPECT_FALSE(second->IsFocused());
+
+	second->Focus();
+	WindowSystem::PumpEvents();
+	EXPECT_TRUE(second->IsFocused());
+	EXPECT_FALSE(first->IsFocused());
+}
+
 TEST_F(WindowTest, HiddenWindowIsNotAHitTarget) {
 	Handle<Window> window = WindowSystem::Create(HiddenDesc());
 	ASSERT_TRUE(window.IsValid());
