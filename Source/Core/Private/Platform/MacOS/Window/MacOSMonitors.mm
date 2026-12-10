@@ -76,6 +76,53 @@ namespace Shalltear::MacOS {
 			return "Display " + std::to_string(index + 1);
 		}
 
+		NSRect BelowNotchScreenFrame(NSScreen* screen) {
+			if (!screen) {
+				return NSZeroRect;
+			}
+			NSRect frame = screen.frame;
+			CGFloat safeTop = 0.0;
+			if (@available(macOS 12.0, *)) {
+				safeTop = screen.safeAreaInsets.top;
+			}
+			if (safeTop <= 0.0 || safeTop >= frame.size.height) {
+				return frame;
+			}
+			const f32 scale = screen.backingScaleFactor > 0.0 ? static_cast<f32>(screen.backingScaleFactor) : 1.0f;
+			const i32 targetWidthPx = static_cast<i32>(std::lround(frame.size.width * scale));
+			const i32 maxHeightPx = static_cast<i32>(std::floor((frame.size.height - safeTop) * scale + 0.5));
+			CGFloat belowHeightPt = frame.size.height - safeTop;
+			const CGDirectDisplayID displayId = DisplayIdOfScreen(screen);
+			if (displayId != kCGNullDirectDisplay) {
+				// match a native below-notch mode so fullscreen bounds align with Screen::GetResolutions
+				NSDictionary* options = @{(__bridge NSString*)kCGDisplayShowDuplicateLowResolutionModes : @YES};
+				if (CFArrayRef modes = CGDisplayCopyAllDisplayModes(displayId, (__bridge CFDictionaryRef)options)) {
+					i32 bestHeightPx = 0;
+					const CFIndex count = CFArrayGetCount(modes);
+					for (CFIndex i = 0; i < count; ++i) {
+						CGDisplayModeRef mode = static_cast<CGDisplayModeRef>(const_cast<void*>(CFArrayGetValueAtIndex(modes, i)));
+						if (!mode || !CGDisplayModeIsUsableForDesktopGUI(mode)) {
+							continue;
+						}
+						const i32 modeWidthPx = static_cast<i32>(CGDisplayModeGetPixelWidth(mode));
+						const i32 modeHeightPx = static_cast<i32>(CGDisplayModeGetPixelHeight(mode));
+						const i32 modeWidthPt = static_cast<i32>(CGDisplayModeGetWidth(mode));
+						if (modeWidthPx == targetWidthPx &&
+							std::abs(modeWidthPt - static_cast<i32>(std::lround(frame.size.width))) <= 1 &&
+							modeHeightPx > bestHeightPx && modeHeightPx <= maxHeightPx) {
+							bestHeightPx = modeHeightPx;
+						}
+					}
+					CFRelease(modes);
+					if (bestHeightPx > 0) {
+						belowHeightPt = static_cast<CGFloat>(bestHeightPx) / static_cast<CGFloat>(scale);
+					}
+				}
+			}
+			frame.size.height = belowHeightPt;
+			return frame;
+		}
+
 	} // anonymous namespace
 
 	f32 PrimaryScreenHeightPt() {
@@ -157,7 +204,7 @@ namespace Shalltear::MacOS {
 		info.id = displayId != kCGNullDirectDisplay ? static_cast<u64>(displayId) : 1ull;
 		info.name = ScreenDisplayName(screen, 0);
 		info.scale = scale;
-		info.bounds = CocoaRectToTopLeftPx(screen.frame, scale);
+		info.bounds = CocoaRectToTopLeftPx(BelowNotchScreenFrame(screen), scale);
 		info.workArea = CocoaRectToTopLeftPx(screen.visibleFrame, scale);
 		info.refreshRate = DisplayRefreshRate(displayId, screen);
 		info.primary = isPrimary;
