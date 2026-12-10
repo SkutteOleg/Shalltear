@@ -140,8 +140,16 @@ float3 ShalltearBloomDownsample(Texture2D source, float2 uv, float2 texel, bool 
 	return result;
 }
 
-// 9 tap tent upsample. levels should show no square edges
+// tent upsample: in linear space 4 bilinear taps at +-0.5 texel equal the 9-tap [1 2 1; 2 4 2; 1 2 1]/16 kernel
 float3 ShalltearBloomUpsample(Texture2D source, float2 uv, float2 texel) {
+	if (!gShalltearGammaColorSpace) {
+		float2 halfTexel = texel * 0.5;
+		float3 result = source.Sample(sltSceneSampler, uv + float2(-halfTexel.x, -halfTexel.y)).rgb;
+		result += source.Sample(sltSceneSampler, uv + float2(halfTexel.x, -halfTexel.y)).rgb;
+		result += source.Sample(sltSceneSampler, uv + float2(-halfTexel.x, halfTexel.y)).rgb;
+		result += source.Sample(sltSceneSampler, uv + float2(halfTexel.x, halfTexel.y)).rgb;
+		return result * 0.25;
+	}
 	float3 result = ShalltearBloomTap(source, uv + texel * float2(-1.0, -1.0), true);
 	result += ShalltearBloomTap(source, uv + texel * float2(0.0, -1.0), true) * 2.0;
 	result += ShalltearBloomTap(source, uv + texel * float2(1.0, -1.0), true);

@@ -1373,8 +1373,9 @@ TEST_F(PostProcessRenderFixture, MSAABloomFoldsColorCopyAndResolve) {
 	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
 
 	EXPECT_EQ(probe.resolves, 0u);
-	EXPECT_GE(probe.attachedResolves, 2u);
-	EXPECT_GE(probe.depthlessResolvePasses, 1u);
+	// scene pass resolves MSAA once; full-screen post-processing then writes directly to 1x HDR
+	EXPECT_EQ(probe.attachedResolves, 1u);
+	EXPECT_EQ(probe.depthlessResolvePasses, 0u);
 
 	u32 brightPixels = 0;
 	for (i32 y = 0; y < size.y; ++y) {
@@ -1431,6 +1432,7 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 		bool inRow = false;
 		u32 rowPasses = 0;
 		u32 rowLoads = 0;
+		u32 rowResolves = 0;
 		u32 dontCareResolves = 0;
 
 		LoadStoreProbe() { RHI::SetCommandAudit(this); }
@@ -1450,6 +1452,9 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 					if (attachment.load == RHI::LoadOp::Load) {
 						++rowLoads;
 					}
+					if (attachment.resolve.IsValid()) {
+						++rowResolves;
+					}
 				}
 				if (attachment.resolve.IsValid() && attachment.store == RHI::StoreOp::DontCare) {
 					++dontCareResolves;
@@ -1465,7 +1470,18 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 
 	EXPECT_GE(probe.rowPasses, 2u);
 	EXPECT_EQ(probe.rowLoads, 0u);
-	EXPECT_GE(probe.dontCareResolves, 2u);
+	EXPECT_EQ(probe.rowResolves, 0u);
+	EXPECT_EQ(probe.dontCareResolves, 1u);
+
+	u32 brightPixels = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			if (Texel(pixels, size, x, y)[0] > 40) {
+				++brightPixels;
+			}
+		}
+	}
+	EXPECT_GT(brightPixels, 50u);
 }
 
 TEST_F(PostProcessRenderFixture, SingleSampleBloomSkipsSceneColorCopy) {

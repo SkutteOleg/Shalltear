@@ -25,10 +25,13 @@ float3 ShalltearShadeSurfaceRWS(ShalltearSurfaceInput surfaceInput, float3 posit
 
 	surface.occlusion *= ShalltearScreenSpaceOcclusion(surfaceInput.positionSS);
 
-	float NoV = abs(dot(normalWS, surfaceInput.viewDirectionWS)) + 1e-5;
-	float3 reflectionWS = reflect(-surfaceInput.viewDirectionWS, normalWS);
-	float3 lighting = ShalltearIndirectDiffuse(surface, normalWS, surfaceInput.positionWS) +
-					  ShalltearIndirectSpecular(surface, reflectionWS, NoV, surfaceInput.positionWS);
+	float3 lighting = float3(0.0, 0.0, 0.0);
+	if (surface.occlusion != 0.0) {
+		float NoV = abs(dot(normalWS, surfaceInput.viewDirectionWS)) + 1e-5;
+		float3 reflectionWS = reflect(-surfaceInput.viewDirectionWS, normalWS);
+		lighting = ShalltearIndirectDiffuse(surface, normalWS, surfaceInput.positionWS) +
+				   ShalltearIndirectSpecular(surface, reflectionWS, NoV, surfaceInput.positionWS);
+	}
 
 	// directional lights -> punctual ones through the froxel
 	float viewDepth = ShalltearViewDepthRWS(positionRWS);
@@ -40,10 +43,13 @@ float3 ShalltearShadeSurfaceRWS(ShalltearSurfaceInput surfaceInput, float3 posit
 		}
 		ShalltearLightSample sample = ShalltearSampleDirectional(directional);
 		sample.color *= ShalltearLightCookieColor(directional, positionRWS, positionDdx, positionDdy);
-		sample.shadow = lerp(1.0, ShalltearDirectionalShadow(directional.shadowIndex, directional.shadowCount, positionRWS, positionDdx, positionDdy,
-															 surfaceInput.normalWS, directional.direction, viewDepth),
-							 receivesShadows * directional.shadowStrength);
-		sample.attenuation *= sample.shadow;
+		float shadowWeight = receivesShadows * directional.shadowStrength;
+		if (shadowWeight > 0.0) {
+			sample.shadow = lerp(1.0, ShalltearDirectionalShadow(directional.shadowIndex, directional.shadowCount, positionRWS, positionDdx, positionDdy,
+																 surfaceInput.normalWS, directional.direction, viewDepth),
+								 shadowWeight);
+			sample.attenuation *= sample.shadow;
+		}
 		lighting += ShalltearIntegrateLight(surfaceInput, surface, normalWS, sample);
 	}
 
