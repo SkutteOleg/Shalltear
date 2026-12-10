@@ -26,6 +26,7 @@ namespace Shalltear::UI {
 	// color1 = center x/y in context px, start rads, signed sweep rads
 	inline constexpr u32 QUAD_FLAG_RADIAL_FILL = 1u << 7;
 	inline constexpr u32 QUAD_FLAG_SUBPIXEL = 1u << 8;
+	inline constexpr u32 QUAD_FLAG_OPAQUE = 1u << 9;
 
 	struct UIQuad {
 		Rect rect;
@@ -108,6 +109,7 @@ namespace Shalltear::UI {
 		Straight = 0,
 		Premultiplied,
 		Coverage,
+		Opaque,
 	};
 
 	enum class LineCap : u8 {
@@ -125,6 +127,8 @@ namespace Shalltear::UI {
 
 		// physical px
 		void EmitLine(Vec2 a, Vec2 b, f32 widthPx, Color colorSRGB, LineCap cap = LineCap::Butt);
+
+		bool EmitRenderList(const RenderList& source, const Rect& destRect, Vec2I sourceSizePx);
 
 		void SetSnapToPixels(bool snap);
 	private:

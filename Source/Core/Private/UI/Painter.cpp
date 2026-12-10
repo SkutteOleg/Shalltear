@@ -169,6 +169,7 @@ namespace Shalltear::UI {
 			bool dither = false;
 			bool glyph = false;
 			bool premultiplied = false;
+			bool opaque = false;
 			bool snap = true;
 			bool subPixel = false;
 			const Rect* visualRect = nullptr;
@@ -234,6 +235,9 @@ namespace Shalltear::UI {
 			}
 			if (params.premultiplied) {
 				quad.flags |= QUAD_FLAG_PREMULTIPLIED;
+			}
+			if (params.opaque && quad.color0.a >= 1.0f && quad.color1.a >= 1.0f) {
+				quad.flags |= QUAD_FLAG_OPAQUE;
 			}
 			if (params.dither) {
 				quad.flags |= QUAD_FLAG_DITHER;
@@ -324,6 +328,7 @@ namespace Shalltear::UI {
 		params.radii = radii;
 		params.glyph = encoding == TexelEncoding::Coverage;
 		params.premultiplied = encoding == TexelEncoding::Premultiplied;
+		params.opaque = encoding == TexelEncoding::Opaque;
 		EmitRect(*_list, *_ink, params, _opacity, _z, _clipRect, _clipRadii);
 	}
 
@@ -355,6 +360,97 @@ namespace Shalltear::UI {
 
 	void PaintScope::SetSnapToPixels(bool snap) {
 		_snap = snap;
+	}
+
+	bool PaintScope::EmitRenderList(const RenderList& source, const Rect& destRect, Vec2I sourceSizePx) {
+		if (!_list || !_ink || sourceSizePx.x <= 0 || sourceSizePx.y <= 0) {
+			return false;
+		}
+		if (_opacity < 1.0f || !_clipRadii.IsZero() || !source.shadowCasters.empty()) {
+			return false;
+		}
+		if (!std::isfinite(destRect.x) || !std::isfinite(destRect.y) ||
+			std::floor(destRect.x) != destRect.x || std::floor(destRect.y) != destRect.y ||
+			destRect.w != static_cast<f32>(sourceSizePx.x) || destRect.h != static_cast<f32>(sourceSizePx.y)) {
+			return false;
+		}
+		const Rect clipBounds = RectIntersect(destRect, _clipRect);
+		const f32 dx = destRect.x;
+		const f32 dy = destRect.y;
+
+		for (const UICommand& cmd : source.commands) {
+			if (cmd.kind != UICommandKind::Quads || cmd.texture == ShadowMaskTexture || cmd.texture == LayerCompositeTexture) {
+				return false;
+			}
+			const u32 end = cmd.firstQuad + cmd.quadCount;
+			for (u32 q = cmd.firstQuad; q < end; ++q) {
+				const UIQuad& quad = source.quads[q];
+				if (!quad.clipRadii.IsZero()) {
+					const Rect translated{quad.clipRect.x + dx, quad.clipRect.y + dy, quad.clipRect.w, quad.clipRect.h};
+					const Rect clipped = RectIntersect(translated, clipBounds);
+					if (clipped.x != translated.x || clipped.y != translated.y ||
+						clipped.w != translated.w || clipped.h != translated.h) {
+						return false;
+					}
+				}
+			}
+		}
+
+		if (clipBounds.w <= 0.0f || clipBounds.h <= 0.0f || source.commands.empty() || source.quads.empty()) {
+			return true;
+		}
+		*_ink = RectUnion(*_ink, clipBounds);
+		_list->quads.reserve(_list->quads.size() + source.quads.size());
+		_list->commands.reserve(_list->commands.size() + source.commands.size());
+
+		for (const UICommand& cmd : source.commands) {
+			if (cmd.quadCount == 0) {
+				continue;
+			}
+			const u32 firstOut = static_cast<u32>(_list->quads.size());
+			const u32 end = cmd.firstQuad + cmd.quadCount;
+			for (u32 q = cmd.firstQuad; q < end; ++q) {
+				UIQuad quad = source.quads[q];
+				const Rect translatedClip{quad.clipRect.x + dx, quad.clipRect.y + dy, quad.clipRect.w, quad.clipRect.h};
+				quad.clipRect = RectIntersect(translatedClip, clipBounds);
+				if (quad.clipRect.w <= 0.0f || quad.clipRect.h <= 0.0f) {
+					continue;
+				}
+				quad.rect.x += dx;
+				quad.rect.y += dy;
+				if ((quad.flags & (QUAD_FLAG_RING | QUAD_FLAG_SDF_FROM_UV)) != 0u) {
+					quad.uv.x += dx;
+					quad.uv.y += dy;
+				}
+				if ((quad.flags & QUAD_FLAG_RADIAL_FILL) != 0u) {
+					quad.color1.r += dx;
+					quad.color1.g += dy;
+				}
+				_list->quads.push_back(quad);
+			}
+			const u32 emitted = static_cast<u32>(_list->quads.size()) - firstOut;
+			if (emitted == 0) {
+				continue;
+			}
+			if (!_list->commands.empty()) {
+				UICommand& last = _list->commands.back();
+				if (last.kind == UICommandKind::Quads && last.texture == cmd.texture &&
+					last.sampler == cmd.sampler && last.z == _z &&
+					last.firstQuad + last.quadCount == firstOut) {
+					last.quadCount += emitted;
+					continue;
+				}
+			}
+			UICommand outCmd;
+			outCmd.kind = UICommandKind::Quads;
+			outCmd.sampler = cmd.sampler;
+			outCmd.z = _z;
+			outCmd.texture = cmd.texture;
+			outCmd.firstQuad = firstOut;
+			outCmd.quadCount = emitted;
+			_list->commands.push_back(outCmd);
+		}
+		return true;
 	}
 
 	namespace {

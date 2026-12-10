@@ -58,6 +58,10 @@ namespace Shalltear {
 			f32 contentScale = 1.0f;
 
 			bool screen = false;
+			bool needsOffscreenTexture = false;
+			bool requestedOffscreenTexture = false;
+			bool textureRendered = false;
+			bool renderedThisFrame = false;
 			UIScreenSurfaceDesc screenDesc;
 			bool pointerInside = false;
 		};
@@ -88,6 +92,7 @@ namespace Shalltear {
 			Vector<PanelEntry> panels{GetMemoryResource(MemTag::UI)};
 
 			UIScreenDesc screen;
+			bool screenInline = false;
 			Vector<u32> screenOrder{GetMemoryResource(MemTag::UI)};
 			UISurfaceId screenCapture = INVALID_UI_SURFACE;
 			UISurfaceId screenKeyboard = INVALID_UI_SURFACE;
@@ -122,6 +127,7 @@ namespace Shalltear {
 			UI::DockDropTarget dragDrop;
 
 			RenderList scratchList;
+			RenderList inlineScratchList;
 
 			u32 frameDrawCalls = 0;
 			u32 frameQuads = 0;
@@ -188,6 +194,7 @@ namespace Shalltear {
 					for (u32 index : screenOrder) {
 						UISurface& surface = surfaces[index];
 						surface.context->BuildRenderList(scratchList);
+						drawCalls += RecordUnrenderedSurfaces(cmd);
 						info.clear = pendingClear;
 						renderer->Submit(scratchList, info);
 						pendingClear = false;
@@ -204,6 +211,7 @@ namespace Shalltear {
 					return drawCalls;
 				}
 				entry->context->BuildRenderList(scratchList);
+				drawCalls += RecordUnrenderedSurfaces(cmd);
 				info.clear = pendingClear;
 				renderer->Submit(scratchList, info);
 				drawCalls += renderer->GetLastDrawCalls();
@@ -233,30 +241,59 @@ namespace Shalltear {
 				return false;
 			}
 
-			u32 RecordOffscreen(RHI::CommandList& cmd) override {
+			u32 RecordSurfaceOffscreen(size_t index, RHI::CommandList& cmd, RenderList& list, bool allowNested) {
+				surfaces[index].renderedThisFrame = true;
+				surfaces[index].textureRendered = true;
+				surfaces[index].context->BuildRenderList(list);
+				u32 drawCalls = allowNested ? RecordUnrenderedSurfaces(cmd) : 0;
+				const UISurface& surface = surfaces[index];
+				if (!surface.texture.IsValid()) {
+					return drawCalls;
+				}
+				cmd.TransitionTexture(surface.texture, RHI::ResourceState::RenderTarget);
+				UI::SubmitInfo info;
+				info.commandList = &cmd;
+				info.target = surface.texture;
+				info.targetSizePx = surface.sizePx;
+				info.clear = true;
+				info.clearColor = Color::Clear();
+				renderer->Submit(list, info);
+				const u32 draws = renderer->GetLastDrawCalls();
+				drawCalls += draws;
+				frameDrawCalls += draws;
+				frameQuads += renderer->GetLastQuads();
+				cmd.TransitionTexture(surface.texture, RHI::ResourceState::ShaderResource);
+				return drawCalls;
+			}
+
+			// surfaces lazily allocated during BuildRenderList need an offscreen pass before the parent list samples them
+			u32 RecordUnrenderedSurfaces(RHI::CommandList& cmd) {
 				if (!renderer) {
 					return 0;
 				}
 				u32 drawCalls = 0;
-				for (UISurface& surface : surfaces) {
-					if (!surface.texture.IsValid()) {
+				for (size_t i = 0; i < surfaces.size(); ++i) {
+					if (!surfaces[i].texture.IsValid() || surfaces[i].textureRendered) {
 						continue;
 					}
-					cmd.TransitionTexture(surface.texture, RHI::ResourceState::RenderTarget);
+					drawCalls += RecordSurfaceOffscreen(i, cmd, inlineScratchList, false);
+				}
+				return drawCalls;
+			}
 
-					surface.context->BuildRenderList(scratchList);
-					UI::SubmitInfo info;
-					info.commandList = &cmd;
-					info.target = surface.texture;
-					info.targetSizePx = surface.sizePx;
-					info.clear = true;
-					info.clearColor = Color::Clear();
-					renderer->Submit(scratchList, info);
-					drawCalls += renderer->GetLastDrawCalls();
-					frameDrawCalls += renderer->GetLastDrawCalls();
-					frameQuads += renderer->GetLastQuads();
-
-					cmd.TransitionTexture(surface.texture, RHI::ResourceState::ShaderResource);
+			u32 RecordOffscreen(RHI::CommandList& cmd) override {
+				if (!renderer) {
+					return 0;
+				}
+				for (UISurface& surface : surfaces) {
+					surface.renderedThisFrame = false;
+				}
+				u32 drawCalls = 0;
+				for (size_t i = 0; i < surfaces.size(); ++i) {
+					if (!surfaces[i].texture.IsValid() || surfaces[i].renderedThisFrame) {
+						continue;
+					}
+					drawCalls += RecordSurfaceOffscreen(i, cmd, scratchList, true);
 				}
 				return drawCalls;
 			}
@@ -283,6 +320,9 @@ namespace Shalltear {
 				renderer->RestoreDeviceContent();
 				fontSystem->ForgetAtlasContents();
 				iconSystem->ReuploadAtlas();
+				for (UISurface& surface : surfaces) {
+					surface.textureRendered = false;
+				}
 			}
 
 			void SyncWindowContext(WindowUI& entry, const Window& window) {
@@ -719,6 +759,7 @@ namespace Shalltear {
 	namespace {
 
 		void AllocateSurfaceTexture(UISurface& surface, Vec2I sizePx) {
+			surface.textureRendered = false;
 			RHI::Device* device = RenderSystem::GetDevice();
 			if (!device) {
 				return;
@@ -751,6 +792,7 @@ namespace Shalltear {
 		}
 
 		void FreeSurfaceTexture(UISurface& surface) {
+			surface.textureRendered = false;
 			if (!surface.texture.IsValid()) {
 				return;
 			}
@@ -842,7 +884,8 @@ namespace Shalltear {
 		}
 
 		void SizeScreenSurface(const UIState& state, UISurface& surface, Vec2I sizePx, f32 dpiScale) {
-			const bool wantsTexture = state.screen.target == UIScreenDesc::Target::Texture;
+			const bool wantsTexture = state.screen.target == UIScreenDesc::Target::Texture &&
+									  (!state.screenInline || surface.needsOffscreenTexture);
 			const f32 scale = ResolveScreenScale(surface, sizePx, dpiScale);
 			surface.context->SetRootInsets(SafeAreaInsets(state, surface, sizePx));
 			if (surface.sizePx != sizePx) {
@@ -1093,7 +1136,16 @@ namespace Shalltear {
 
 	RHI::TextureHandle UISystem::GetSurfaceTexture(UISurfaceId surface) {
 		UISurface* entry = FindSurface(surface);
-		return entry ? entry->texture : RHI::TextureHandle{};
+		if (!entry) {
+			return {};
+		}
+		if (entry->screen && _state->screen.target == UIScreenDesc::Target::Texture) {
+			entry->requestedOffscreenTexture = true;
+			if (!entry->texture.IsValid() && entry->sizePx.x > 0 && entry->sizePx.y > 0) {
+				AllocateSurfaceTexture(*entry, entry->sizePx);
+			}
+		}
+		return entry->texture;
 	}
 
 	void UISystem::SetScreen(const UIScreenDesc& desc) {
@@ -1101,6 +1153,35 @@ namespace Shalltear {
 			return;
 		}
 		_state->screen = desc;
+		_state->screenInline = false;
+	}
+
+	void UISystem::SetScreenInline(Vec2I sizePx, f32 dpiScale) {
+		if (!_state) {
+			return;
+		}
+		_state->screen.target = UIScreenDesc::Target::Texture;
+		_state->screen.sizePx = sizePx;
+		_state->screen.dpiScale = dpiScale;
+		_state->screenInline = true;
+	}
+
+	bool UISystem::PaintSurfaceInline(UISurfaceId surface, UI::PaintScope& paint, const UI::Rect& destRect) {
+		UISurface* entry = FindSurface(surface);
+		if (!entry || !entry->context) {
+			return false;
+		}
+		entry->context->BuildRenderList(_state->inlineScratchList);
+		if (paint.EmitRenderList(_state->inlineScratchList, destRect, entry->sizePx)) {
+			return true;
+		}
+		if (entry->screen && _state->screen.target == UIScreenDesc::Target::Texture) {
+			entry->requestedOffscreenTexture = true;
+			if (!entry->texture.IsValid() && entry->sizePx.x > 0 && entry->sizePx.y > 0) {
+				AllocateSurfaceTexture(*entry, entry->sizePx);
+			}
+		}
+		return false;
 	}
 
 	UISurfaceId UISystem::CreateScreenSurface(const UIScreenSurfaceDesc& desc) {
@@ -1127,7 +1208,7 @@ namespace Shalltear {
 		contextDesc.contentScale = surface.contentScale;
 		contextDesc.tooltipFont = GetDefaultFont();
 		surface.context = New<UI::Context>(MemTag::UI, contextDesc, _state->fontSystem, _state->iconSystem);
-		if (live && _state->screen.target == UIScreenDesc::Target::Texture) {
+		if (live && _state->screen.target == UIScreenDesc::Target::Texture && !_state->screenInline) {
 			AllocateSurfaceTexture(surface, sizePx);
 		}
 		_state->surfaces.push_back(std::move(surface));
@@ -1367,6 +1448,8 @@ namespace Shalltear {
 			const bool screenLive = ReadScreen(state, screenSize, screenDPI);
 			for (u32 index : state.screenOrder) {
 				UISurface& surface = state.surfaces[index];
+				surface.needsOffscreenTexture = surface.requestedOffscreenTexture;
+				surface.requestedOffscreenTexture = false;
 				if (screenLive) {
 					SizeScreenSurface(state, surface, screenSize, screenDPI);
 				} else {

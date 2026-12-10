@@ -131,6 +131,9 @@ namespace Shalltear {
 					return;
 				}
 				UISystem::ForEachScreenSurface([&paint, &area](UISurfaceId id, UI::Context&) {
+					if (UISystem::PaintSurfaceInline(id, paint, area)) {
+						return;
+					}
 					RHI::TextureHandle texture = UISystem::GetSurfaceTexture(id);
 					if (texture.IsValid()) {
 						paint.EmitTexturedQuad(area, texture, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
@@ -231,16 +234,14 @@ namespace Shalltear {
 		if (_claimFrame == frame && _claimant != this) {
 			return;
 		}
-		UIScreenDesc screen;
-		screen.target = UIScreenDesc::Target::Texture;
-		screen.sizePx = EditorViewportOps::ViewTargetSizeFor(rect);
-		screen.dpiScale = context.GetContentScale();
-		if (screen.sizePx.x <= 0 || screen.sizePx.y <= 0) {
+		const Vec2I sizePx = EditorViewportOps::ViewTargetSizeFor(rect);
+		const f32 dpiScale = context.GetContentScale();
+		if (sizePx.x <= 0 || sizePx.y <= 0) {
 			return;
 		}
 		_claimFrame = frame;
 		_claimant = this;
-		UISystem::SetScreen(screen);
+		UISystem::SetScreenInline(sizePx, dpiScale);
 
 		if (PanelManager::GetPlayModeState() == PlayModeState::Playing) {
 			ForwardInputToScreen(context, rect);
