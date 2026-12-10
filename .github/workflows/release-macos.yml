@@ -163,24 +163,29 @@ jobs:
 
       - name: Verify staged macOS SDK layout
         run: |
+          app="ShalltearSDK/Shalltear.app/Contents"
           for path in \
-            ShalltearSDK/Shalltear \
-            ShalltearSDK/ShalltearCore.dylib \
-            ShalltearSDK/libdxcompiler.dylib \
-            ShalltearSDK/Static/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphoneos-arm64/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphoneos-arm64/Lib/CSharp.a \
-            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/ShalltearCore.a \
-            ShalltearSDK/iOS/iphonesimulator-arm64/Lib/CSharp.a \
-            ShalltearSDK/Toolchain/libclang/lib/libclang.dylib \
-            ShalltearSDK/Toolchain/CMake/bin/cmake \
-            ShalltearSDK/Toolchain/Ninja/ninja; do
+            "$app/MacOS/Shalltear" \
+            "$app/Info.plist" \
+            "$app/Frameworks/ShalltearCore.dylib" \
+            "$app/Frameworks/libdxcompiler.dylib" \
+            "$app/Resources/Shalltear.icns" \
+            "$app/Resources/Lib/cmake/Shalltear/ShalltearConfig.cmake" \
+            "$app/Resources/Static/Lib/ShalltearCore.a" \
+            "$app/Resources/iOS/iphoneos-arm64/Lib/ShalltearCore.a" \
+            "$app/Resources/iOS/iphoneos-arm64/Lib/CSharp.a" \
+            "$app/Resources/iOS/iphonesimulator-arm64/Lib/ShalltearCore.a" \
+            "$app/Resources/iOS/iphonesimulator-arm64/Lib/CSharp.a" \
+            "$app/Resources/Toolchain/libclang/lib/libclang.dylib" \
+            "$app/Resources/Toolchain/CMake/bin/cmake" \
+            "$app/Resources/Toolchain/Ninja/ninja"; do
             if [ ! -e "$path" ]; then
               echo "Missing expected staged SDK file: $path" >&2
               exit 1
             fi
           done
-          test -x ShalltearSDK/Shalltear
+          test -x "$app/MacOS/Shalltear"
+          codesign --verify --strict ShalltearSDK/Shalltear.app
 
       - name: Upload macOS SDK artifact
         uses: actions/upload-artifact@v7
