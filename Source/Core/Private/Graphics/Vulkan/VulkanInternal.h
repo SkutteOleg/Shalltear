@@ -239,6 +239,7 @@ namespace Shalltear::RHI {
 
 		bool presentWait = false;
 		u64 presentId = 0;
+		u32 presentWaitTimeouts = 0;
 		u64 presentWaitRetryTicks = 0;
 		f64 presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
 
@@ -318,6 +319,8 @@ namespace Shalltear::RHI {
 		bool inFrame = false;
 
 		PresentQueue presentQueue;
+		u64 frameBlockedTicks = 0;
+		u64 lastDisplaySyncTicks = 0;
 		VkQueryPool frameTimestamps = VK_NULL_HANDLE;
 		f64 timestampSeconds = 0.0;
 		f64 gpuFrameSeconds = PRESENT_WORK_UNKNOWN;

@@ -26,11 +26,22 @@ namespace Shalltear::RHI {
 		return policy == PresentPolicy::Fifo && presentWaitSupported;
 	}
 
+	inline constexpr u32 PreferredSwapChainImages(PresentPolicy policy, u32 minImageCount, u32 maxImageCount, u32 framesInFlight) noexcept {
+		const u32 extra = policy == PresentPolicy::Mailbox ? framesInFlight : 1u;
+		const u32 floor = policy == PresentPolicy::Mailbox ? 4u : 3u;
+		const u32 wanted = minImageCount + extra;
+		const u32 desired = wanted > floor ? wanted : floor;
+		return (maxImageCount > 0 && desired > maxImageCount) ? maxImageCount : desired;
+	}
+
 	inline constexpr f64 PRESENT_WAIT_TIMEOUT_REFRESHES = 4.0;
 	inline constexpr f64 PRESENT_WAIT_TIMEOUT_MIN_SECONDS = 0.025;
 	inline constexpr f64 PRESENT_WAIT_TIMEOUT_MAX_SECONDS = 0.1;
+	inline constexpr u32 PRESENT_WAIT_TIMEOUT_LIMIT = 3;
 	inline constexpr f64 PRESENT_WAIT_RETRY_SECONDS = 1.0;
 	inline constexpr f64 PRESENT_WAIT_RETRY_MAX_SECONDS = 60.0;
+	inline constexpr f64 PRESENT_SYNC_FLOOR_MARGIN_SECONDS = 0.0005;
+	inline constexpr f64 PRESENT_SYNC_FLOOR_MARGIN_RATIO = 0.12;
 
 	inline constexpr f64 PresentWaitTimeout(f64 refreshSeconds) noexcept {
 		const f64 timeout = refreshSeconds * PRESENT_WAIT_TIMEOUT_REFRESHES;
@@ -38,9 +49,37 @@ namespace Shalltear::RHI {
 														  : (timeout > PRESENT_WAIT_TIMEOUT_MAX_SECONDS ? PRESENT_WAIT_TIMEOUT_MAX_SECONDS : timeout);
 	}
 
+	inline constexpr bool RecordPresentWaitTimeout(u32& consecutiveTimeouts) noexcept {
+		if (++consecutiveTimeouts < PRESENT_WAIT_TIMEOUT_LIMIT) {
+			return false;
+		}
+		consecutiveTimeouts = 0;
+		return true;
+	}
+
 	inline constexpr f64 NextPresentWaitRetry(f64 retrySeconds) noexcept {
 		const f64 doubled = retrySeconds * 2.0;
 		return doubled > PRESENT_WAIT_RETRY_MAX_SECONDS ? PRESENT_WAIT_RETRY_MAX_SECONDS : doubled;
+	}
+
+	inline constexpr u32 ResolveSyncQueueDepth(bool anyDisplayWaits, bool anyVsync, u32 queueDepth) noexcept {
+		if (anyDisplayWaits) {
+			return queueDepth > 0 ? queueDepth : 1u;
+		}
+		return anyVsync ? 1u : 2u;
+	}
+
+	inline constexpr f64 PipelinedSyncFloorSeconds(f64 refreshSeconds, f64 workSeconds) noexcept {
+		if (!(refreshSeconds > 0.0)) {
+			return 0.0;
+		}
+		const f64 ratioMargin = refreshSeconds * PRESENT_SYNC_FLOOR_MARGIN_RATIO;
+		const f64 margin = ratioMargin < PRESENT_SYNC_FLOOR_MARGIN_SECONDS ? ratioMargin : PRESENT_SYNC_FLOOR_MARGIN_SECONDS;
+		f64 floor = refreshSeconds - margin;
+		if (workSeconds > refreshSeconds) {
+			floor -= (workSeconds - refreshSeconds);
+		}
+		return floor > 0.0 ? floor : 0.0;
 	}
 
 	struct PresentQueue {
