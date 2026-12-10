@@ -34,6 +34,7 @@
 
 #include "GameModuleHost.h"
 #include "Platform/EditorPlatform.h"
+#include "Platform/NativeMenuBar.h"
 #include "ScriptFlows.h"
 #include "Shalltear/Editor/PlayModeController.h"
 #include "SceneFileFlows.h"
@@ -98,6 +99,13 @@ namespace Shalltear {
 
 	} // anonymous namespace
 
+	EditorShell::~EditorShell() {
+		if (_nativeMenuBar) {
+			EditorPlatform::ClearNativeMenuBar();
+			_nativeMenuBar = false;
+		}
+	}
+
 	void EditorShell::Initialize(Handle<Window> mainWindow, str projectName, GameModuleHost* moduleHost,
 								 PlayModeController* playMode, CompileService* compileService, Hooks hooks) {
 		_mainWindow = mainWindow;
@@ -119,6 +127,10 @@ namespace Shalltear {
 	}
 
 	void EditorShell::Terminate() {
+		if (_nativeMenuBar) {
+			EditorPlatform::ClearNativeMenuBar();
+			_nativeMenuBar = false;
+		}
 		_built = false;
 		_moduleHost = nullptr;
 		_playMode = nullptr;
@@ -143,7 +155,7 @@ namespace Shalltear {
 
 		UI::Widgets::MenuBarItemDesc fileMenu;
 		fileMenu.label = "File";
-		fileMenu.fill = [hooks, contextPtr](Vector<UI::Widgets::MenuItem>& items) {
+		fileMenu.fill = [hooks, contextPtr, shell](Vector<UI::Widgets::MenuItem>& items) {
 			bool haveScene = SceneSystem::GetPrimaryScene().IsValid();
 			items.push_back({"New Scene", "", true, false, [contextPtr]() { SceneFileFlows::NewScene(*contextPtr); }});
 			items.push_back({"Open Scene...", "", true, false, [contextPtr]() { SceneFileFlows::OpenScene(*contextPtr); }});
@@ -162,8 +174,10 @@ namespace Shalltear {
 								 }});
 				first = false;
 			}
-			items.push_back({"Restart Editor", "", true, true, hooks.onRequestRestart});
-			items.push_back({"Exit", "", true, false, hooks.onRequestQuit});
+			if (!shell->_nativeMenuBar) {
+				items.push_back({"Restart Editor", "", true, true, hooks.onRequestRestart});
+				items.push_back({"Exit", "", true, false, hooks.onRequestQuit});
+			}
 		};
 		menus.push_back(std::move(fileMenu));
 
@@ -236,7 +250,8 @@ namespace Shalltear {
 				return UI::Widgets::MenuItem{
 					PanelManager::GetPanelTypeName(type), "", true, separatorBefore,
 					[typeName, mainWindow, contextPtr]() {
-						bool wantsNew = (contextPtr->GetPressMods() & KeyMod::Shift) != KeyMod::None;
+						const KeyMod mods = contextPtr->GetPressMods() | EditorPlatform::GetNativeMenuModifiers();
+						bool wantsNew = (mods & KeyMod::Shift) != KeyMod::None;
 						if (!wantsNew) {
 							PanelManager::FocusPanelOfType(typeName);
 							return;
@@ -300,9 +315,11 @@ namespace Shalltear {
 		UI::Widgets::MenuBarItemDesc helpMenu;
 		helpMenu.label = "Help";
 		helpMenu.fill = [shell, contextPtr](Vector<UI::Widgets::MenuItem>& items) {
-			items.push_back({"About Shalltear", "", true, false, [shell, contextPtr]() {
-								 shell->OpenAboutPopup(*contextPtr);
-							 }});
+			if (!shell->_nativeMenuBar) {
+				items.push_back({"About Shalltear", "", true, false, [shell, contextPtr]() {
+									 shell->OpenAboutPopup(*contextPtr);
+								 }});
+			}
 		};
 		menus.push_back(std::move(helpMenu));
 
@@ -311,6 +328,18 @@ namespace Shalltear {
 				fill(items);
 				EditorMenus::AppendContributed(label, *contextPtr, items);
 			};
+		}
+
+		Window* window = _mainWindow.Get();
+		const bool allowNativeMenuBar = window && !HasFlag(window->GetFlags(), WindowFlags::Hidden);
+		if (allowNativeMenuBar) {
+			EditorPlatform::NativeMenuBarDesc nativeMenus;
+			nativeMenus.appName = "Shalltear";
+			nativeMenus.onAbout = [shell, contextPtr]() { shell->OpenAboutPopup(*contextPtr); };
+			nativeMenus.onRequestRestart = hooks.onRequestRestart;
+			nativeMenus.onRequestQuit = hooks.onRequestQuit;
+			nativeMenus.menus = menus;
+			_nativeMenuBar = EditorPlatform::InstallNativeMenuBar(std::move(nativeMenus));
 		}
 
 		UI::ElementHandle titleBar = context.CreateElement();
@@ -340,10 +369,12 @@ namespace Shalltear {
 							   UI::IconPalette::Tint(TextStrong()),
 							   EditorTheme::GetMetric(MetricToken::MarkTitle), 10.0f, ToolbarTextPx());
 
-		UI::ElementHandle menuBar = UI::Widgets::MenuBar(
-			context, leftZone, {menus.data(), menus.size()}, font,
-			EditorTheme::GetMetric(MetricToken::FontBody));
-		context.AddClass(menuBar, EditorTheme::Class::TitleMenu);
+		if (!_nativeMenuBar) {
+			UI::ElementHandle menuBar = UI::Widgets::MenuBar(
+				context, leftZone, {menus.data(), menus.size()}, font,
+				EditorTheme::GetMetric(MetricToken::FontBody));
+			context.AddClass(menuBar, EditorTheme::Class::TitleMenu);
+		}
 
 		UI::ElementHandle centerZone = context.CreateElement();
 		context.AppendChild(titleBar, centerZone);

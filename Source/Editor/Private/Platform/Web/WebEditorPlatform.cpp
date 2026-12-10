@@ -1,4 +1,5 @@
 #include "Platform/EditorPlatform.h"
+#include "Platform/NativeMenuBar.h"
 
 #include <time.h>
 
@@ -113,6 +114,17 @@ namespace Shalltear::EditorPlatform {
 
 	bool ReadImportedLibraries(const Path&, Vector<str>&) {
 		return false;
+	}
+
+	bool InstallNativeMenuBar(NativeMenuBarDesc) {
+		return false;
+	}
+
+	void ClearNativeMenuBar() {
+	}
+
+	KeyMod GetNativeMenuModifiers() {
+		return KeyMod::None;
 	}
 
 } // namespace Shalltear::EditorPlatform
