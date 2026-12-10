@@ -742,3 +742,142 @@ TEST_F(BuildProfilesPanelFixture, LongMessageLeavesSeverityLabelWhole) {
 	EXPECT_FLOAT_EQ(crowded.w, lone.w);
 	EXPECT_FLOAT_EQ(crowded.h, lone.h);
 }
+
+namespace {
+
+	class PickerProbeTarget : public IBuildTarget {
+	public:
+		std::string_view GetId() const override { return "PickerProbe"; }
+		std::string_view GetDisplayName() const override { return "Picker Probe"; }
+		bool IsAvailable(str&) const override { return true; }
+		void DescribeSettings(Vector<BuildSettingDesc>& out) const override {
+			BuildSettingDesc profilePath;
+			profilePath.key = "provisioningProfile";
+			profilePath.type = BuildSettingType::Path;
+			profilePath.label = "Provisioning Profile";
+			out.push_back(std::move(profilePath));
+
+			BuildSettingDesc team;
+			team.key = "teamId";
+			team.type = BuildSettingType::String;
+			team.label = "Team ID";
+			out.push_back(std::move(team));
+
+			BuildSettingDesc bundle;
+			bundle.key = "bundleId";
+			bundle.type = BuildSettingType::String;
+			bundle.label = "Bundle Identifier";
+			out.push_back(std::move(bundle));
+		}
+		void Validate(const str&, const ResolvedProfile&, Vector<BuildIssue>&) const override {}
+		void ConfigurePipeline(BuildContext&) const override {}
+		str GetLaunchCommand(const BuildContext&) const override { return {}; }
+		bool HasSettingChoices(std::string_view key) const override { return key == "provisioningProfile"; }
+		void ListSettingChoices(std::string_view key, const str&, const ResolvedProfile&,
+								Vector<BuildSettingChoice>& out) const override {
+			if (key != "provisioningProfile") {
+				return;
+			}
+			BuildSettingChoice choice;
+			choice.value = "/Library/Profiles/demo.mobileprovision";
+			choice.label = "Demo Profile — com.demo.game (TEAM999)";
+			choice.companionUpdates.push_back({"teamId", "TEAM999"});
+			choice.companionUpdates.push_back({"bundleId", "com.demo.game"});
+			out.push_back(std::move(choice));
+		}
+		void GatherCompanionUpdates(std::string_view key, std::string_view value, const str&,
+									const ResolvedProfile&, Vector<BuildSettingAssignment>& out) const override {
+			if (key == "provisioningProfile" && value == "/External/manual.mobileprovision") {
+				out.push_back({"teamId", "MANUALTEAM"});
+			}
+		}
+	};
+
+	UI::ElementHandle FindContainingButton(UI::Context& context, UI::ElementHandle node, std::string_view label) {
+		if (!context.IsAlive(node)) {
+			return {};
+		}
+		const UI::Element* el = context.GetElement(node);
+		for (u32 child = el ? el->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			const UI::ElementHandle handle = context.MakeHandle(child);
+			if (context.GetTextString(handle) == label) {
+				return node;
+			}
+			if (UI::ElementHandle nested = FindContainingButton(context, handle, label); nested.IsValid()) {
+				return nested;
+			}
+			child = context.GetElement(handle)->nextSibling;
+		}
+		return {};
+	}
+
+	UI::ElementHandle FindSiblingTextInput(UI::Context& context, UI::ElementHandle sibling) {
+		const UI::Element* el = context.GetElement(sibling);
+		if (!el || el->parent == UI::INVALID_UI_INDEX) {
+			return {};
+		}
+		const UI::ElementHandle parent = context.MakeHandle(el->parent);
+		const UI::Element* parentEl = context.GetElement(parent);
+		for (u32 child = parentEl ? parentEl->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			const UI::ElementHandle handle = context.MakeHandle(child);
+			if (context.Events(handle).onTextCommit != nullptr) {
+				return handle;
+			}
+			child = context.GetElement(handle)->nextSibling;
+		}
+		return {};
+	}
+
+} // anonymous namespace
+
+TEST_F(BuildProfilesPanelFixture, ChoicePickerAndManualCommitUpdateSettingsAndCompanions) {
+	PickerProbeTarget target;
+	const char owner = 0;
+	struct Registration {
+		const void* owner;
+		~Registration() { BuildTargetRegistry::UnregisterOwnedBy(owner); }
+	} registration{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+
+	BuildProfile initial;
+	initial.target = "PickerProbe";
+	SaveProfile("Default", initial);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+
+	// 1. Committing a path directly triggers GatherCompanionUpdates
+	const UI::ElementHandle pickButton = FindContainingButton(harness.context, harness.root, "Pick...");
+	ASSERT_TRUE(pickButton.IsValid());
+	const UI::ElementHandle textInput = FindSiblingTextInput(harness.context, pickButton);
+	ASSERT_TRUE(textInput.IsValid());
+	harness.context.Events(textInput).onTextCommit("/External/manual.mobileprovision");
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+
+	BuildProfile afterManual = Load("Default");
+	EXPECT_EQ(afterManual.GetString("provisioningProfile"), "/External/manual.mobileprovision");
+	EXPECT_EQ(afterManual.GetString("teamId"), "MANUALTEAM");
+
+	// 2. Pick... opens choice menu and applies both primary value and companion updates
+	const UI::ElementHandle refreshedPick = FindContainingButton(harness.context, harness.root, "Pick...");
+	ASSERT_TRUE(refreshedPick.IsValid());
+	ASSERT_TRUE(harness.context.Events(refreshedPick).onClick != nullptr);
+	harness.context.Events(refreshedPick).onClick();
+	harness.context.Update();
+	ASSERT_EQ(harness.context.GetOpenPopupCount(), 1u);
+
+	const UI::ElementHandle menuPopup = harness.context.GetOpenPopup(0);
+	const UI::ElementHandle choiceRow = FindContainingButton(harness.context, menuPopup, "Demo Profile — com.demo.game (TEAM999)");
+	ASSERT_TRUE(choiceRow.IsValid());
+	ASSERT_TRUE(harness.context.Events(choiceRow).onClick != nullptr);
+	harness.context.Events(choiceRow).onClick();
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+
+	BuildProfile afterPick = Load("Default");
+	EXPECT_EQ(afterPick.GetString("provisioningProfile"), "/Library/Profiles/demo.mobileprovision");
+	EXPECT_EQ(afterPick.GetString("teamId"), "TEAM999");
+	EXPECT_EQ(afterPick.GetString("bundleId"), "com.demo.game");
+}
