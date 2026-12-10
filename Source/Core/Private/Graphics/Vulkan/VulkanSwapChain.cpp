@@ -3,6 +3,7 @@
 
 #include "Graphics/Vulkan/VulkanInternal.h"
 #include "Graphics/Vulkan/VulkanPlatform.h"
+#include "Window/WindowInternal.h"
 
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Time.h"
@@ -158,13 +159,11 @@ namespace Shalltear::RHI {
 			const PresentPolicy policy = ChoosePresentPolicy(vsync, mailboxOffered);
 			VkPresentModeKHR presentMode = policy == PresentPolicy::Mailbox ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
 
-			u32 imageCount = std::max(caps.minImageCount + 1, 3u);
-			if (caps.maxImageCount > 0) {
-				imageCount = std::min(imageCount, caps.maxImageCount);
-			}
+			const u32 imageCount = PreferredSwapChainImages(policy, caps.minImageCount, caps.maxImageCount, FRAMES_IN_FLIGHT);
 
 			impl.presentWait = WaitsForDisplay(policy, SurfaceWaitsForPresent(impl));
 			impl.presentId = 0;
+			impl.presentWaitTimeouts = 0;
 			impl.displayTimed = policy == PresentPolicy::Fifo && d.displayTiming;
 			impl.timedPresents = 0;
 			impl.presentWaitRetryTicks = 0;
@@ -256,6 +255,7 @@ namespace Shalltear::RHI {
 			if (retired) {
 				d.fd.vkDestroySwapchainKHR(d.device, retired, nullptr);
 			}
+			d.lastDisplaySyncTicks = 0;
 			return created;
 		}
 
@@ -319,6 +319,7 @@ namespace Shalltear::RHI {
 			result = fd.vkWaitForPresentKHR(device, swapChain.swapchain, presentId, timeoutNanoseconds);
 		}
 		if (result == VK_SUCCESS) {
+			swapChain.presentWaitTimeouts = 0;
 			swapChain.presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
 			return true;
 		}
@@ -326,8 +327,15 @@ namespace Shalltear::RHI {
 			swapChain.needsRecreate = true;
 			return false;
 		}
-		if (result != VK_TIMEOUT && !NoteLoss(result, "vkWaitForPresentKHR")) {
-			SLT_LOG_WARN("Graphics", "vkWaitForPresentKHR failed: {}", VkResultName(result));
+		if (result == VK_TIMEOUT) {
+			if (!RecordPresentWaitTimeout(swapChain.presentWaitTimeouts)) {
+				return false;
+			}
+		} else {
+			swapChain.presentWaitTimeouts = 0;
+			if (!NoteLoss(result, "vkWaitForPresentKHR")) {
+				SLT_LOG_WARN("Graphics", "vkWaitForPresentKHR failed: {}", VkResultName(result));
+			}
 		}
 		swapChain.presentWaitRetryTicks = Time::GetTicks() + static_cast<u64>(swapChain.presentWaitRetrySeconds * static_cast<f64>(Time::GetTicksPerSecond()));
 		swapChain.presentWaitRetrySeconds = NextPresentWaitRetry(swapChain.presentWaitRetrySeconds);
@@ -340,8 +348,12 @@ namespace Shalltear::RHI {
 			return false;
 		}
 		if (VulkanPlatform::WaitForFrameVsync(due, static_cast<i64>(PresentWaitTimeout(frameSeconds) * 1.0e9))) {
+			swapChain.presentWaitTimeouts = 0;
 			swapChain.presentWaitRetrySeconds = PRESENT_WAIT_RETRY_SECONDS;
 			return true;
+		}
+		if (!RecordPresentWaitTimeout(swapChain.presentWaitTimeouts)) {
+			return false;
 		}
 		swapChain.presentWaitRetryTicks = Time::GetTicks() + static_cast<u64>(swapChain.presentWaitRetrySeconds * static_cast<f64>(Time::GetTicksPerSecond()));
 		swapChain.presentWaitRetrySeconds = NextPresentWaitRetry(swapChain.presentWaitRetrySeconds);
@@ -363,14 +375,16 @@ namespace Shalltear::RHI {
 		const auto waits = [now, &paced](const SwapChainImpl& s) { return paced(s) && s.swapchain && now >= s.presentWaitRetryTicks; };
 
 		bool anyWaits = false;
+		bool anyVsync = false;
 		bool timed = false;
 		for (SwapChain* swapChain : presented) {
 			const SwapChainImpl& s = *swapChain->_impl;
 			sync.waitable += paced(s) ? 1 : 0;
 			anyWaits = anyWaits || waits(s);
+			anyVsync = anyVsync || s.vsync;
 			timed = timed || s.displayTimed;
 		}
-		const u32 depth = anyWaits ? d.presentQueue.depth : 2;
+		const u32 depth = ResolveSyncQueueDepth(anyWaits, anyVsync, d.presentQueue.depth);
 		const u32 behind = depth - 1;
 		const f64 frameSeconds = timed ? std::max(refreshSeconds, static_cast<f64>(TargetIntervalNanos()) * 1.0e-9) : refreshSeconds;
 
@@ -388,12 +402,29 @@ namespace Shalltear::RHI {
 			sync.synced += shown ? 1 : 0;
 			dueWaited = dueWaited || (shown && !s.presentWait);
 		}
+		f64 work = PRESENT_WORK_UNKNOWN;
 		if (sync.synced > 0 && frameStartTicks != 0 && frameStartTicks <= now) {
-			const f64 cpu = static_cast<f64>(now - frameStartTicks) / frequency;
-			const f64 work = d.gpuFrameSeconds >= 0.0 ? cpu + d.gpuFrameSeconds : PRESENT_WORK_UNKNOWN;
+			const f64 cpu = ActiveFrameCPUSeconds(frameStartTicks, now, d.frameBlockedTicks, frequency);
+			work = d.gpuFrameSeconds >= 0.0 ? cpu + d.gpuFrameSeconds : PRESENT_WORK_UNKNOWN;
 			// latency unknown after a due vsync wait (frame may show late)
 			const f64 latency = depth <= 1 && !dueWaited ? static_cast<f64>(Time::GetTicks() - frameStartTicks) / frequency : 0.0;
 			d.presentQueue = AdvancePresentQueue(d.presentQueue, work, latency, frameSeconds);
+		}
+		if (sync.synced > 0) {
+			// pipelined present waits can complete early after compositor batches -> hold a sub-refresh floor so simulation dt stays paced
+			if (depth > 1 && d.lastDisplaySyncTicks != 0 && frequency > 0.0) {
+				const f64 floorSeconds = PipelinedSyncFloorSeconds(frameSeconds, work);
+				const u64 afterWait = Time::GetTicks();
+				if (floorSeconds > 0.0 && afterWait > d.lastDisplaySyncTicks) {
+					const f64 elapsed = static_cast<f64>(afterWait - d.lastDisplaySyncTicks) / frequency;
+					if (elapsed < floorSeconds) {
+						WindowBackend::Sleep(floorSeconds - elapsed);
+					}
+				}
+			}
+			d.lastDisplaySyncTicks = Time::GetTicks();
+		} else if (!anyVsync) {
+			d.lastDisplaySyncTicks = 0;
 		}
 		return sync;
 	}
@@ -469,12 +500,17 @@ namespace Shalltear::RHI {
 
 		VkSemaphore acquireSemaphore = impl.acquireSemaphores[d.frameIndex];
 		u32 imageIndex = 0;
+		const u64 acquireStart = Time::GetTicks();
 		VkResult result = d.fd.vkAcquireNextImageKHR(d.device, impl.swapchain, UINT64_MAX, acquireSemaphore, VK_NULL_HANDLE, &imageIndex);
 		if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR) {
 			if (d.NoteLoss(d.fd.vkDeviceWaitIdle(d.device), "vkDeviceWaitIdle") || !RebuildSwapChainObjects(impl, impl.size, impl.vsync)) {
 				return {};
 			}
 			result = d.fd.vkAcquireNextImageKHR(d.device, impl.swapchain, UINT64_MAX, acquireSemaphore, VK_NULL_HANDLE, &imageIndex);
+		}
+		const u64 acquireEnd = Time::GetTicks();
+		if (acquireEnd > acquireStart) {
+			d.frameBlockedTicks += acquireEnd - acquireStart;
 		}
 		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
 			if (!d.NoteLoss(result, "vkAcquireNextImageKHR")) {

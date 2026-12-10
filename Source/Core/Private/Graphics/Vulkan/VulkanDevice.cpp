@@ -903,6 +903,8 @@ namespace Shalltear::RHI {
 		SLT_VK_CHECK(*impl, impl->fd.vkCreatePipelineCache(impl->device, &cacheInfo, nullptr, &impl->pipelineCache));
 
 		impl->gpuFrameSeconds = PRESENT_WORK_UNKNOWN;
+		impl->frameBlockedTicks = 0;
+		impl->lastDisplaySyncTicks = 0;
 		if (impl->timestampSeconds > 0.0) {
 			VkQueryPoolCreateInfo queryInfo{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
 			queryInfo.queryType = VK_QUERY_TYPE_TIMESTAMP;
@@ -1570,8 +1572,14 @@ namespace Shalltear::RHI {
 		SLT_CORE_ASSERT_MSG(!impl->inFrame, "BeginFrame called twice without EndFrame");
 
 		FrameContext& frame = impl->frames[impl->frameIndex];
+		impl->frameBlockedTicks = 0;
 
+		const u64 beginWaitStart = Time::GetTicks();
 		impl->WaitForSubmission(frame.timelineValue, UINT64_MAX);
+		const u64 beginWaitEnd = Time::GetTicks();
+		if (beginWaitEnd > beginWaitStart) {
+			impl->frameBlockedTicks += beginWaitEnd - beginWaitStart;
+		}
 
 		const u32 firstTimestamp = impl->frameIndex * 2;
 		if (!impl->lost && frame.timed) {

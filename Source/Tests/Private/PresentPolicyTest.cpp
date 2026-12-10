@@ -60,6 +60,49 @@ TEST(PresentPolicyTest, WaitRetryBacksOffToCap) {
 	EXPECT_DOUBLE_EQ(retry, RHI::PRESENT_WAIT_RETRY_MAX_SECONDS);
 }
 
+TEST(PresentPolicyTest, PreferredSwapChainImagesReservesMailboxHeadroom) {
+	EXPECT_EQ(RHI::PreferredSwapChainImages(RHI::PresentPolicy::Fifo, 2, 8, 2), 3u);
+	EXPECT_EQ(RHI::PreferredSwapChainImages(RHI::PresentPolicy::Fifo, 3, 0, 2), 4u);
+	EXPECT_EQ(RHI::PreferredSwapChainImages(RHI::PresentPolicy::Mailbox, 2, 8, 2), 4u);
+	EXPECT_EQ(RHI::PreferredSwapChainImages(RHI::PresentPolicy::Mailbox, 3, 0, 2), 5u);
+	EXPECT_EQ(RHI::PreferredSwapChainImages(RHI::PresentPolicy::Mailbox, 2, 3, 2), 3u);
+}
+
+TEST(PresentPolicyTest, PresentWaitToleratesTransientTimeoutsBeforeBackoff) {
+	u32 timeouts = 0;
+	for (u32 i = 1; i < RHI::PRESENT_WAIT_TIMEOUT_LIMIT; ++i) {
+		EXPECT_FALSE(RHI::RecordPresentWaitTimeout(timeouts));
+		EXPECT_EQ(timeouts, i);
+	}
+	EXPECT_TRUE(RHI::RecordPresentWaitTimeout(timeouts));
+	EXPECT_EQ(timeouts, 0u);
+}
+
+TEST(PresentPolicyTest, ResolveSyncQueueDepthAvoidsUnpacedVsyncPingPong) {
+	EXPECT_EQ(RHI::ResolveSyncQueueDepth(true, true, 1), 1u);
+	EXPECT_EQ(RHI::ResolveSyncQueueDepth(true, true, 2), 2u);
+	EXPECT_EQ(RHI::ResolveSyncQueueDepth(true, true, 0), 1u);
+	EXPECT_EQ(RHI::ResolveSyncQueueDepth(false, true, 2), 1u);
+	EXPECT_EQ(RHI::ResolveSyncQueueDepth(false, false, 1), 2u);
+}
+
+TEST(PresentPolicyTest, PipelinedSyncFloorPreventsSubRefreshBursts) {
+	constexpr f64 REFRESH240 = 1.0 / 240.0;
+	constexpr f64 REFRESH360 = 1.0 / 360.0;
+	constexpr f64 REFRESH60 = 1.0 / 60.0;
+
+	EXPECT_NEAR(RHI::PipelinedSyncFloorSeconds(REFRESH240, 0.0015), REFRESH240 - RHI::PRESENT_SYNC_FLOOR_MARGIN_SECONDS, 1e-9);
+	EXPECT_NEAR(RHI::PipelinedSyncFloorSeconds(REFRESH240, RHI::PRESENT_WORK_UNKNOWN),
+				REFRESH240 - RHI::PRESENT_SYNC_FLOOR_MARGIN_SECONDS, 1e-9);
+	EXPECT_NEAR(RHI::PipelinedSyncFloorSeconds(REFRESH360, 0.001),
+				REFRESH360 * (1.0 - RHI::PRESENT_SYNC_FLOOR_MARGIN_RATIO), 1e-9);
+	EXPECT_NEAR(RHI::PipelinedSyncFloorSeconds(REFRESH60, 0.008), REFRESH60 - RHI::PRESENT_SYNC_FLOOR_MARGIN_SECONDS, 1e-9);
+	EXPECT_NEAR(RHI::PipelinedSyncFloorSeconds(REFRESH60, 0.020),
+				(REFRESH60 - RHI::PRESENT_SYNC_FLOOR_MARGIN_SECONDS) - (0.020 - REFRESH60), 1e-9);
+	EXPECT_DOUBLE_EQ(RHI::PipelinedSyncFloorSeconds(REFRESH60, 0.050), 0.0);
+	EXPECT_DOUBLE_EQ(RHI::PipelinedSyncFloorSeconds(0.0, 0.001), 0.0);
+}
+
 namespace {
 
 	constexpr f64 REFRESH144 = 1.0 / 144.0;
