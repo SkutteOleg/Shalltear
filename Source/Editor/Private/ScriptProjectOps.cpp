@@ -365,23 +365,69 @@ namespace Shalltear::ScriptProjectOps {
 		return FileSystem::GetExecutablePath().ToString();
 	}
 
+	namespace {
+
+		fs::path ResolveMacOSBundleRoot(std::string_view executablePath) {
+			if (executablePath.empty()) {
+				return {};
+			}
+			const fs::path dir = fs::path(executablePath).parent_path();
+			if (dir.filename() != "MacOS") {
+				return {};
+			}
+			const fs::path contents = dir.parent_path();
+			const fs::path bundle = contents.parent_path();
+			if (contents.filename() == "Contents" && bundle.extension() == ".app") {
+				return bundle;
+			}
+			return {};
+		}
+
+		bool IsSelfContainedMacOSBundle(const fs::path& bundle) {
+			std::error_code ec;
+			const fs::path resources = bundle / "Contents" / "Resources";
+			return fs::is_directory(bundle / "Contents" / "Frameworks", ec) ||
+				   fs::is_directory(resources / "Packages", ec) ||
+				   fs::is_directory(resources / "EngineAssets", ec) ||
+				   fs::is_regular_file(resources / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake", ec);
+		}
+
+	} // anonymous namespace
+
 	str GetEditorBinaryDirectory(std::string_view executablePath) {
 		if (executablePath.empty()) {
 			return {};
 		}
-		fs::path dir = fs::path(executablePath).parent_path();
-		if (dir.filename() == "MacOS") {
-			const fs::path contents = dir.parent_path();
-			const fs::path bundle = contents.parent_path();
-			if (contents.filename() == "Contents" && bundle.extension() == ".app") {
-				return bundle.parent_path().generic_string();
+		if (const fs::path bundle = ResolveMacOSBundleRoot(executablePath); !bundle.empty()) {
+			if (IsSelfContainedMacOSBundle(bundle)) {
+				return (bundle / "Contents" / "Resources").generic_string();
 			}
+			return bundle.parent_path().generic_string();
 		}
-		return dir.generic_string();
+		return fs::path(executablePath).parent_path().generic_string();
 	}
 
 	str GetEditorBinaryDirectory() {
 		return GetEditorBinaryDirectory(GetEditorExecutablePath());
+	}
+
+	str GetEditorLibraryDirectory(std::string_view executablePath) {
+		if (executablePath.empty()) {
+			return {};
+		}
+		if (const fs::path bundle = ResolveMacOSBundleRoot(executablePath); !bundle.empty()) {
+			std::error_code ec;
+			const fs::path frameworks = bundle / "Contents" / "Frameworks";
+			if (fs::is_directory(frameworks, ec)) {
+				return frameworks.generic_string();
+			}
+			return bundle.parent_path().generic_string();
+		}
+		return fs::path(executablePath).parent_path().generic_string();
+	}
+
+	str GetEditorLibraryDirectory() {
+		return GetEditorLibraryDirectory(GetEditorExecutablePath());
 	}
 
 	str GetSDKRoot() {

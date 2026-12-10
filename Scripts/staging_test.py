@@ -727,45 +727,54 @@ def check_archive_pruning(fail):
 
 def check_macos_bundle_verification(fail):
 	directory = tempfile.mkdtemp()
-	toolchain_dir = os.path.join(directory, 'Toolchain')
 	checks = 0
 	try:
+		app = 'Shalltear.app/Contents'
 		files = {
-			'Shalltear.app/Contents/MacOS/Shalltear': True,
-			'Shalltear.app/Contents/Info.plist': False,
-			'Shalltear.app/Contents/Resources/Shalltear.icns': False,
-			'ShalltearCore.dylib': False,
-			'libdxcompiler.dylib': False,
-			'Toolchain/CMake/bin/cmake': True,
-			'Toolchain/Ninja/ninja': True,
-			'Toolchain/libclang/lib/libclang.dylib': False,
-			'Toolchain/libclang/LICENSE.TXT': False,
+			f'{app}/MacOS/Shalltear': True,
+			f'{app}/Info.plist': False,
+			f'{app}/Frameworks/ShalltearCore.dylib': False,
+			f'{app}/Frameworks/libdxcompiler.dylib': False,
+			f'{app}/Resources/Shalltear.icns': False,
+			f'{app}/Resources/Lib/cmake/Shalltear/ShalltearConfig.cmake': False,
+			f'{app}/Resources/Toolchain/CMake/bin/cmake': True,
+			f'{app}/Resources/Toolchain/Ninja/ninja': True,
+			f'{app}/Resources/Toolchain/libclang/lib/libclang.dylib': False,
+			f'{app}/Resources/Toolchain/libclang/LICENSE.TXT': False,
 		}
 		for relative, executable in files.items():
 			target = os.path.join(directory, relative)
 			os.makedirs(os.path.dirname(target), exist_ok=True)
 			with open(target, 'w', encoding='utf-8') as out:
-				out.write(relative)
+				if relative.endswith('ShalltearConfig.cmake'):
+					out.write('set(SHALLTEAR_GIT_COMMIT "0123456789ab")\n')
+				else:
+					out.write(relative)
 			if executable:
 				os.chmod(target, 0o755)
 		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
-				mock.patch.object(build_sdk, 'TOOLCHAIN_DIR', toolchain_dir), \
 				contextlib.redirect_stdout(io.StringIO()):
 			build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
-		checks += 1
+			if build_sdk.packaged_commit('macos') != '0123456789ab':
+				fail("packaged_commit('macos') should read ShalltearConfig.cmake inside Shalltear.app/Contents/Resources")
+		checks += 2
 
-		os.unlink(os.path.join(directory, 'Shalltear.app', 'Contents', 'Resources', 'Shalltear.icns'))
-		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
-				mock.patch.object(build_sdk, 'TOOLCHAIN_DIR', toolchain_dir), \
-				contextlib.redirect_stdout(io.StringIO()):
-			try:
-				build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
-				refused = False
-			except SystemExit:
-				refused = True
-		if not refused:
-			fail("macOS SDK verification must fail when Shalltear.app is missing Shalltear.icns")
-		checks += 1
+		for missing_rel in (f'{app}/Frameworks/ShalltearCore.dylib', f'{app}/Resources/Shalltear.icns'):
+			missing_path = os.path.join(directory, missing_rel)
+			saved = open(missing_path, 'rb').read()
+			os.unlink(missing_path)
+			with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
+					contextlib.redirect_stdout(io.StringIO()):
+				try:
+					build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
+					refused = False
+				except SystemExit:
+					refused = True
+			with open(missing_path, 'wb') as out:
+				out.write(saved)
+			if not refused:
+				fail("macOS SDK verification must fail when %s is missing" % missing_rel)
+			checks += 1
 	finally:
 		shutil.rmtree(directory, True)
 	return checks

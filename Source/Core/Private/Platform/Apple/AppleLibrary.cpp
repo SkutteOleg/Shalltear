@@ -225,8 +225,13 @@ namespace Shalltear::Platform {
 			const str executable = GetExecutablePath();
 			const size_t slash = executable.find_last_of('/');
 			if (slash != str::npos) {
-				opened = executable.substr(0, slash + 1) + utf8Path;
+				const str dir = executable.substr(0, slash + 1);
+				opened = dir + utf8Path;
 				handle = ::dlopen(opened.c_str(), RTLD_NOW | RTLD_LOCAL);
+				if (!handle) {
+					opened = dir + "../Frameworks/" + utf8Path;
+					handle = ::dlopen(opened.c_str(), RTLD_NOW | RTLD_LOCAL);
+				}
 			}
 		}
 		if (!handle) {

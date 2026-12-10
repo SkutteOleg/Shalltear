@@ -1940,14 +1940,35 @@ TEST_F(ScriptWorkflowFixture, ContributedDebugConfigurationJoinsLaunchFile) {
 
 TEST(ScriptWorkflowTest, EditorBinaryDirectoryUnwrapsMacOSBundle) {
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory(""), "");
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory(""), "");
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("C:/ShalltearSDK/Shalltear.exe"), "C:/ShalltearSDK");
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory("C:/ShalltearSDK/Shalltear.exe"), "C:/ShalltearSDK");
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/bin/Shalltear"), "/opt/shalltear/bin");
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory("/opt/shalltear/bin/Shalltear"), "/opt/shalltear/bin");
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/bin/Shalltear.app/Contents/MacOS/Shalltear"),
 			  "/opt/shalltear/bin");
-	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/Applications/ShalltearSDK/Shalltear.app/Contents/MacOS/Shalltear"),
-			  "/Applications/ShalltearSDK");
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory("/opt/shalltear/bin/Shalltear.app/Contents/MacOS/Shalltear"),
+			  "/opt/shalltear/bin");
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/Contents/MacOS/Shalltear"),
 			  "/opt/shalltear/Contents/MacOS");
 	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/Shalltear.app/Other/MacOS/Shalltear"),
 			  "/opt/shalltear/Shalltear.app/Other/MacOS");
+}
+
+TEST_F(ScriptWorkflowFixture, SelfContainedMacOSBundleResolvesInternalResourcesAndFrameworks) {
+	const std::filesystem::path bundle = _root / "Shalltear.app";
+	const std::filesystem::path exe = bundle / "Contents" / "MacOS" / "Shalltear";
+	const std::filesystem::path frameworks = bundle / "Contents" / "Frameworks";
+	const std::filesystem::path resources = bundle / "Contents" / "Resources";
+
+	// dev build-tree bundle (no Frameworks or bundled SDK inside) resolves to sibling bin/
+	std::filesystem::create_directories(exe.parent_path());
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory(exe.generic_string()), _root.generic_string());
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory(exe.generic_string()), _root.generic_string());
+
+	// self-contained installed bundle resolves inside Contents/Resources and Contents/Frameworks
+	std::filesystem::create_directories(frameworks);
+	std::filesystem::create_directories(resources / "Packages");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory(exe.generic_string()), resources.generic_string());
+	EXPECT_EQ(ScriptProjectOps::GetEditorLibraryDirectory(exe.generic_string()), frameworks.generic_string());
 }
