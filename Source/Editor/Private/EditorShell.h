@@ -25,6 +25,8 @@ namespace Shalltear {
 			std::function<void()> onSaveLayout;
 		};
 
+		SHALLTEAR_EDITOR_API ~EditorShell();
+
 		SHALLTEAR_EDITOR_API void Initialize(Handle<Window> mainWindow, str projectName, GameModuleHost* moduleHost,
 											 PlayModeController* playMode, CompileService* compileService, Hooks hooks);
 		SHALLTEAR_EDITOR_API void Terminate();
@@ -33,6 +35,7 @@ namespace Shalltear {
 		SHALLTEAR_EDITOR_API void RefreshTaskNotice();
 
 		bool IsBuilt() const { return _built; }
+		bool HasNativeMenuBar() const { return _nativeMenuBar; }
 	private:
 		void BuildChrome(UI::Context& context);
 		void BuildLayoutBar(UI::Context& context);
@@ -96,6 +99,7 @@ namespace Shalltear {
 
 		EditorFrameRate::Meter _frameRate;
 		bool _built = false;
+		bool _nativeMenuBar = false;
 	};
 
 } // namespace Shalltear

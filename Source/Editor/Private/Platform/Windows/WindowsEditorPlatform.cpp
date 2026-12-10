@@ -1,4 +1,5 @@
 #include "Platform/EditorPlatform.h"
+#include "Platform/NativeMenuBar.h"
 
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/StringUtil.h"
@@ -306,6 +307,17 @@ namespace Shalltear::EditorPlatform {
 			out.push_back({"CLion", programFiles + "/JetBrains/CLion/bin/clion64.exe", "\"{folder}\"", "--line {line} \"{file}\""});
 			out.push_back({"Rider", programFiles + "/JetBrains/Rider/bin/rider64.exe", "\"{folder}\"", "--line {line} \"{file}\""});
 		}
+	}
+
+	bool InstallNativeMenuBar(NativeMenuBarDesc) {
+		return false;
+	}
+
+	void ClearNativeMenuBar() {
+	}
+
+	KeyMod GetNativeMenuModifiers() {
+		return KeyMod::None;
 	}
 
 } // namespace Shalltear::EditorPlatform

@@ -1,4 +1,5 @@
 #include "Platform/PosixDesktop/PosixSpawn.h"
+#include "Platform/NativeMenuBar.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -184,6 +185,17 @@ namespace Shalltear::EditorPlatform {
 			}
 		}
 		return true;
+	}
+
+	bool InstallNativeMenuBar(NativeMenuBarDesc) {
+		return false;
+	}
+
+	void ClearNativeMenuBar() {
+	}
+
+	KeyMod GetNativeMenuModifiers() {
+		return KeyMod::None;
 	}
 
 } // namespace Shalltear::EditorPlatform
