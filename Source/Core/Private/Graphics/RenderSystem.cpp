@@ -7304,6 +7304,23 @@ namespace Shalltear {
 														   contextIt->second.frameSize);
 		}
 
+		void PassRecordOverlayCleared(GraphExecution& exec, const GraphPass& pass) {
+			enum : u32 { Backbuffer = 0 };
+			RenderState& state = *_state;
+			if (!state.overlay) {
+				return;
+			}
+			RenderState::WindowWork& work = state.frameWork[pass.work.index];
+			auto contextIt = state.windowContexts.find(pass.work.key);
+			if (contextIt == state.windowContexts.end()) {
+				return;
+			}
+			SLT_PROFILE_ZONE("Render.Overlay");
+			exec.drawCalls += state.overlay->RecordOverlayCleared(work.window, *exec.cmd, pass.textures[Backbuffer],
+																  contextIt->second.frameSize, Color::Black());
+			contextIt->second.presentedThisFrame = true;
+		}
+
 		void PassRecordWindowLetterbox(GraphExecution& exec, const GraphPass& pass) {
 			enum : u32 { Frame = 0,
 						 Backbuffer = 1 };
@@ -8933,6 +8950,7 @@ namespace Shalltear {
 				work.key = windowId;
 				work.index = workIndex;
 				bool backbufferReady = false;
+				bool overlayRecorded = false;
 
 				if (!windowWork.cameras.empty()) {
 					RHI::TextureDesc windowHDRDesc;
@@ -8960,6 +8978,12 @@ namespace Shalltear {
 						graph.WriteWhole(frameId, RHI::ResourceState::RenderTarget);
 						backbufferReady = true;
 					}
+				} else if (state.overlay && state.overlay->SupportsClearOnOverlay()) {
+					SLT_GRAPH_SITE(windowOverlaySite, "Render.Window.Overlay");
+					graph.AddPass("Render.Window.Overlay", windowOverlaySite, &PassRecordOverlayCleared, work);
+					graph.WriteWhole(frameId, RHI::ResourceState::RenderTarget);
+					backbufferReady = true;
+					overlayRecorded = true;
 				} else {
 					SLT_GRAPH_SITE(windowClearSite, "Render.Window.Clear");
 					graph.AddPass("Render.Window.Clear", windowClearSite, &PassRecordWindowClear, work);
@@ -8967,7 +8991,7 @@ namespace Shalltear {
 					backbufferReady = true;
 				}
 
-				if (backbufferReady && state.overlay) {
+				if (backbufferReady && state.overlay && !overlayRecorded) {
 					SLT_GRAPH_SITE(windowOverlaySite, "Render.Window.Overlay");
 					graph.AddPass("Render.Window.Overlay", windowOverlaySite, &PassRecordOverlay, work);
 					graph.Write(frameId, RHI::ResourceState::RenderTarget);
@@ -11144,6 +11168,12 @@ namespace Shalltear {
 		state.frameProceduralCulled = 0;
 		state.frameDrawCallsSaved = 0;
 		state.frameExtractionLanes = 0;
+	}
+
+	u32 IWindowOverlay::RecordOverlayCleared(Handle<Window> window, RHI::CommandList& cmd,
+											 RHI::TextureHandle backbuffer, Vec2I sizePx, Color clearColor) {
+		(void)clearColor;
+		return RecordOverlay(window, cmd, backbuffer, sizePx);
 	}
 
 	FramePassPlan::FramePassPlan(const GraphicsInternal::FramePassPlanInit& init)

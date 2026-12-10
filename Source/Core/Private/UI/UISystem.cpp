@@ -159,21 +159,38 @@ namespace Shalltear {
 				}
 			}
 
-			u32 RecordOverlay(Handle<Window> window, RHI::CommandList& cmd,
-							  RHI::TextureHandle backbuffer, Vec2I sizePx) override {
+			u32 RecordOverlayImpl(Handle<Window> window, RHI::CommandList& cmd,
+								  RHI::TextureHandle backbuffer, Vec2I sizePx, bool clearFirst, Color clearColor) {
+				auto emitEmptyClear = [&]() {
+					RHI::RenderPassDesc::Attachment attachment;
+					attachment.texture = backbuffer;
+					attachment.load = RHI::LoadOp::Clear;
+					attachment.clearColor = clearColor;
+					RHI::RenderPassDesc pass;
+					pass.colorAttachments = {&attachment, 1};
+					cmd.BeginRenderPass(pass);
+					cmd.EndRenderPass();
+				};
 				if (!renderer) {
+					if (clearFirst) {
+						emitEmptyClear();
+					}
 					return 0;
 				}
 				u32 drawCalls = 0;
+				bool pendingClear = clearFirst;
 				UI::SubmitInfo info;
 				info.commandList = &cmd;
 				info.target = backbuffer;
 				info.targetSizePx = sizePx;
+				info.clearColor = clearColor;
 				if (ScreenIsWindow(window)) {
 					for (u32 index : screenOrder) {
 						UISurface& surface = surfaces[index];
 						surface.context->BuildRenderList(scratchList);
+						info.clear = pendingClear;
 						renderer->Submit(scratchList, info);
+						pendingClear = false;
 						drawCalls += renderer->GetLastDrawCalls();
 						frameDrawCalls += renderer->GetLastDrawCalls();
 						frameQuads += renderer->GetLastQuads();
@@ -181,14 +198,30 @@ namespace Shalltear {
 				}
 				WindowUI* entry = Find(window);
 				if (!entry || !entry->context) {
+					if (pendingClear) {
+						emitEmptyClear();
+					}
 					return drawCalls;
 				}
 				entry->context->BuildRenderList(scratchList);
+				info.clear = pendingClear;
 				renderer->Submit(scratchList, info);
 				drawCalls += renderer->GetLastDrawCalls();
 				frameDrawCalls += renderer->GetLastDrawCalls();
 				frameQuads += renderer->GetLastQuads();
 				return drawCalls;
+			}
+
+			u32 RecordOverlay(Handle<Window> window, RHI::CommandList& cmd,
+							  RHI::TextureHandle backbuffer, Vec2I sizePx) override {
+				return RecordOverlayImpl(window, cmd, backbuffer, sizePx, false, Color::Clear());
+			}
+
+			bool SupportsClearOnOverlay() const override { return true; }
+
+			u32 RecordOverlayCleared(Handle<Window> window, RHI::CommandList& cmd,
+									 RHI::TextureHandle backbuffer, Vec2I sizePx, Color clearColor) override {
+				return RecordOverlayImpl(window, cmd, backbuffer, sizePx, true, clearColor);
 			}
 
 			bool HasOffscreenWork() override {
@@ -210,20 +243,14 @@ namespace Shalltear {
 						continue;
 					}
 					cmd.TransitionTexture(surface.texture, RHI::ResourceState::RenderTarget);
-					RHI::RenderPassDesc::Attachment attachment;
-					attachment.texture = surface.texture;
-					attachment.load = RHI::LoadOp::Clear;
-					attachment.clearColor = Color::Clear();
-					RHI::RenderPassDesc clearPass;
-					clearPass.colorAttachments = {&attachment, 1};
-					cmd.BeginRenderPass(clearPass);
-					cmd.EndRenderPass();
 
 					surface.context->BuildRenderList(scratchList);
 					UI::SubmitInfo info;
 					info.commandList = &cmd;
 					info.target = surface.texture;
 					info.targetSizePx = surface.sizePx;
+					info.clear = true;
+					info.clearColor = Color::Clear();
 					renderer->Submit(scratchList, info);
 					drawCalls += renderer->GetLastDrawCalls();
 					frameDrawCalls += renderer->GetLastDrawCalls();

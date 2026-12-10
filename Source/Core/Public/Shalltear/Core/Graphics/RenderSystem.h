@@ -46,6 +46,11 @@ namespace Shalltear {
 		virtual u32 RecordOverlay(Handle<Window> window, RHI::CommandList& cmd,
 								  RHI::TextureHandle backbuffer, Vec2I sizePx) = 0;
 
+		virtual bool SupportsClearOnOverlay() const { return false; }
+
+		virtual u32 RecordOverlayCleared(Handle<Window> window, RHI::CommandList& cmd,
+										 RHI::TextureHandle backbuffer, Vec2I sizePx, Color clearColor);
+
 		virtual bool HasOffscreenWork() { return false; }
 
 		virtual u32 RecordOffscreen(RHI::CommandList& cmd) {

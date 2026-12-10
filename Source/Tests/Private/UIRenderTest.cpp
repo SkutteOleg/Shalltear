@@ -3,6 +3,7 @@
 #include "GraphicsFixtures.h"
 #include "TestPlatform.h"
 #include "UITestUtil.h"
+#include "UI/RoundedLayerSplit.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Graphics.h"
@@ -2787,6 +2788,142 @@ TEST_F(UIRenderFixture, SimpleRectAndHollowRingMatchBaseShader) {
 	EXPECT_GT(pixelAt(14, 80)[1], 200);
 	EXPECT_GT(pixelAt(145, 80)[1], 200);
 	EXPECT_LT(pixelAt(120, 120)[1], 60);
+
+	UISystem::DestroySurface(surface);
+}
+
+TEST(RoundedLayerSplitTest, PlanCoversBoundsExactlyAndSkipsOpacityAndNestedLayers) {
+	UI::ContextDesc desc;
+	desc.sizePx = {256, 256};
+	desc.contentScale = 1.0f;
+	UI::Context ctx(desc, nullptr);
+
+	UI::Style panelStyle;
+	panelStyle.width = UI::Length::Pixel(200.0f);
+	panelStyle.height = UI::Length::Pixel(200.0f);
+	panelStyle.background = UI::Brush::SolidColor(Color(0.2f, 0.2f, 0.25f, 1.0f));
+	panelStyle.borderRadius = UI::Radii{10.0f, 6.0f, 12.0f, 0.0f};
+	panelStyle.overflow = UI::Overflow::Hidden;
+	UI::ElementHandle panel = ctx.CreateElement();
+	ctx.SetStyle(panel, panelStyle);
+	ctx.AppendChild(ctx.GetRoot(), panel);
+
+	UI::Style childStyle;
+	childStyle.width = UI::Length::Pixel(200.0f);
+	childStyle.height = UI::Length::Pixel(200.0f);
+	childStyle.background = UI::Brush::SolidColor(Color(0.1f, 0.5f, 0.8f, 1.0f));
+	UI::ElementHandle child = ctx.CreateElement();
+	ctx.SetStyle(child, childStyle);
+	ctx.AppendChild(panel, child);
+	ctx.Update();
+
+	UI::RenderList list;
+	ctx.BuildRenderList(list);
+	const UI::RoundedLayerSplitPlan plan = UI::PlanRoundedLayerSplits(list, {256, 256});
+	ASSERT_EQ(plan.layers.size(), 1u);
+	const UI::SplitRoundedLayer& split = plan.layers[0];
+	EXPECT_EQ(split.cornerCount, 3u);
+	EXPECT_LE(plan.atlasSizePx.x, 64);
+	EXPECT_LE(plan.atlasSizePx.y, 64);
+
+	i64 coveredArea = 0;
+	for (u32 s = 0; s < split.stripCount; ++s) {
+		coveredArea += static_cast<i64>(split.strips[s].size.x) * split.strips[s].size.y;
+	}
+	for (u32 c = 0; c < split.cornerCount; ++c) {
+		coveredArea += static_cast<i64>(split.corners[c].clipScissor.size.x) * split.corners[c].clipScissor.size.y;
+	}
+	EXPECT_EQ(coveredArea, 200ll * 200ll);
+
+	// opacity < 1.0 must stay on full offscreen layer
+	panelStyle.opacity = 0.5f;
+	ctx.SetStyle(panel, panelStyle);
+	ctx.Update();
+	list.Clear();
+	ctx.BuildRenderList(list);
+	EXPECT_TRUE(UI::PlanRoundedLayerSplits(list, {256, 256}).layers.empty());
+
+	// nested PushLayer must stay on full offscreen layer
+	panelStyle.opacity = 1.0f;
+	ctx.SetStyle(panel, panelStyle);
+	childStyle.opacity = 0.5f;
+	ctx.SetStyle(child, childStyle);
+	UI::ElementHandle grandChild = ctx.CreateElement();
+	ctx.SetStyle(grandChild, FixedBox(40.0f, 40.0f));
+	ctx.AppendChild(child, grandChild);
+	ctx.Update();
+	list.Clear();
+	ctx.BuildRenderList(list);
+	EXPECT_TRUE(UI::PlanRoundedLayerSplits(list, {256, 256}).layers.empty());
+}
+
+TEST_F(UIRenderFixture, RoundedClipCornerSplitMatchesFullLayer) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	constexpr Vec2I SURFACE_SIZE{256, 256};
+	UIScreenDesc screen;
+	screen.target = UIScreenDesc::Target::Texture;
+	screen.sizePx = SURFACE_SIZE;
+	UISystem::SetScreen(screen);
+
+	const UISurfaceId surface = UISystem::CreateScreenSurface({});
+	ASSERT_NE(surface, INVALID_UI_SURFACE);
+	UI::Context* ctx = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(ctx, nullptr);
+
+	UI::Style rootStyle;
+	rootStyle.background = UI::Brush::SolidColor(Color(0.08f, 0.08f, 0.10f, 1.0f));
+	rootStyle.padding = UI::Edges::All(8.0f);
+	ctx->SetStyle(ctx->GetRoot(), rootStyle);
+	ctx->LoadStyleSheet(DOCK_SHAPE_SKIN);
+	const DockShapeParts parts = BuildDockShape(*ctx, ctx->GetRoot(), {60.0f, 16.0f});
+
+	UI::Style viewportStyle;
+	viewportStyle.width = UI::Length::Percent(1.0f);
+	viewportStyle.flexGrow = 1.0f;
+	viewportStyle.background = UI::Brush::SolidColor(Color(0.18f, 0.42f, 0.72f, 1.0f));
+	UI::ElementHandle viewport = ctx->CreateElement();
+	ctx->SetStyle(viewport, viewportStyle);
+	ctx->AppendChild(parts.leaf, viewport);
+
+	UISystem::Update();
+	UI::RenderList list;
+	ctx->BuildRenderList(list);
+	const UI::RoundedLayerSplitPlan plan = UI::PlanRoundedLayerSplits(list, SURFACE_SIZE);
+	ASSERT_EQ(plan.layers.size(), 1u);
+	ASSERT_EQ(plan.layers[0].cornerCount, 4u);
+	EXPECT_LE(plan.atlasSizePx.x, 64);
+	EXPECT_LE(plan.atlasSizePx.y, 64);
+
+	RenderSystem::RenderAll();
+
+	RHI::Device* device = RenderSystem::GetDevice();
+	ASSERT_NE(device, nullptr);
+	const RHI::TextureHandle surfaceTexture = UISystem::GetSurfaceTexture(surface);
+	ASSERT_TRUE(surfaceTexture.IsValid());
+	Vector<u8> actual{GetMemoryResource(MemTag::Debug)};
+	actual.resize(static_cast<size_t>(SURFACE_SIZE.x) * SURFACE_SIZE.y * 4);
+	device->ReadbackTexture(surfaceTexture, {actual.data(), actual.size()});
+
+	Vector<u8> reference{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(RenderListOffscreen(*device, list, SURFACE_SIZE, reference, RHI::Format::RGBA8Unorm));
+
+	i32 maxDiff = 0;
+	for (i32 y = 0; y < SURFACE_SIZE.y; ++y) {
+		for (i32 x = 0; x < SURFACE_SIZE.x; ++x) {
+			const size_t base = (static_cast<size_t>(y) * SURFACE_SIZE.x + x) * 4;
+			for (i32 c = 0; c < 4; ++c) {
+				const i32 refByte = static_cast<i32>(reference[base + c]);
+				const i32 gotByte = static_cast<i32>(actual[base + c]);
+				const i32 diff = std::abs(gotByte - refByte);
+				maxDiff = std::max(maxDiff, diff);
+				ASSERT_LE(diff, 1) << "pixel (" << x << ", " << y << ") ch " << c
+								   << " got=" << gotByte << " ref=" << refByte;
+			}
+		}
+	}
+	EXPECT_LE(maxDiff, 1);
 
 	UISystem::DestroySurface(surface);
 }
