@@ -15,9 +15,13 @@ namespace Shalltear::ScriptProjectOps {
 
 	SHALLTEAR_EDITOR_API str GetEditorExecutablePath();
 
-	// unwraps <binDir>/<Name>.app/Contents/MacOS/<Name> on macOS so callers find sibling binaries, Packages/, and CSharp/
+	// resolves the directory holding Packages/, CSharp/, and SDK resources (Contents/Resources in a self-contained macOS .app, or sibling bin/ in a dev build)
 	SHALLTEAR_EDITOR_API str GetEditorBinaryDirectory(std::string_view executablePath);
 	SHALLTEAR_EDITOR_API str GetEditorBinaryDirectory();
+
+	// resolves the directory holding shared engine/package libraries (Contents/Frameworks in a self-contained macOS .app, or sibling bin/)
+	SHALLTEAR_EDITOR_API str GetEditorLibraryDirectory(std::string_view executablePath);
+	SHALLTEAR_EDITOR_API str GetEditorLibraryDirectory();
 
 	SHALLTEAR_EDITOR_API str GetSDKRoot();
 

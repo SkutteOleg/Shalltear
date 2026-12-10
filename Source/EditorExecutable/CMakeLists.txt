@@ -27,7 +27,8 @@ elseif(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
         MACOSX_BUNDLE_ICON_FILE "Shalltear"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-        BUILD_RPATH "@loader_path;@loader_path/../../.."
-        INSTALL_RPATH "@loader_path;@loader_path/../../.."
+        BUILD_WITH_INSTALL_RPATH OFF
+        BUILD_RPATH "@loader_path;@loader_path/../Frameworks;@loader_path/../../.."
+        INSTALL_RPATH "@loader_path;@loader_path/../Frameworks"
     )
 endif()
