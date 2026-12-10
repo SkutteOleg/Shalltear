@@ -419,3 +419,140 @@ TEST_F(MacOSWindowTest, MetalSwapChainTogglesDisplaySyncAndOpacityWithVSync) {
 		RHI::Device::Destroy(device);
 	}
 }
+
+namespace {
+
+	NSEvent* MakeMouseEvent(NSWindow* nsWindow, NSEventType type, NSPoint windowPt) {
+		return [NSEvent mouseEventWithType:type
+								  location:windowPt
+							 modifierFlags:0
+								 timestamp:0
+							  windowNumber:nsWindow.windowNumber
+								   context:nil
+							   eventNumber:0
+								clickCount:1
+								  pressure:1.0f];
+	}
+
+} // anonymous namespace
+
+TEST_F(MacOSWindowTest, BorderlessResizableWindowDragsEdgesAndClampsMinSize) {
+	@autoreleasepool {
+		WindowDesc desc;
+		desc.title = "FloatingPanel";
+		desc.clientSize = {400, 300};
+		desc.minClientSize = {200, 150};
+		desc.flags = WindowFlags::Hidden | WindowFlags::Borderless | WindowFlags::Resizable | WindowFlags::NoMaximize;
+		Shalltear::Handle<Window> floating = WindowSystem::Create(desc);
+		ASSERT_TRUE(floating.IsValid());
+
+		const NativeWindowHandle native = floating->GetNativeHandle();
+		ASSERT_EQ(native.system, NativeWindowSystem::Cocoa);
+		NSWindow* nsWindow = (__bridge NSWindow*)native.display;
+		ASSERT_NE(nsWindow, nil);
+		NSView* view = nsWindow.contentView;
+		ASSERT_NE(view, nil);
+
+		const f32 scale = floating->GetContentScale();
+		const NSRect initialFrame = nsWindow.frame;
+		const Vec2I initialSize = floating->GetClientSize();
+
+		// drag bottom-right corner outward (+80pt right, -60pt down in Cocoa coords)
+		const NSPoint bottomRightStart = NSMakePoint(initialFrame.size.width - 2.0, 2.0);
+		[view mouseDown:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDown, bottomRightStart)];
+		[view mouseDragged:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDragged,
+										  NSMakePoint(bottomRightStart.x + 80.0, bottomRightStart.y - 60.0))];
+		[view mouseUp:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseUp,
+									 NSMakePoint(bottomRightStart.x + 80.0, bottomRightStart.y - 60.0))];
+
+		const Vec2I afterBottomRight = floating->GetClientSize();
+		EXPECT_NEAR(afterBottomRight.x, initialSize.x + static_cast<i32>(std::lround(80.0 * scale)), 2);
+		EXPECT_NEAR(afterBottomRight.y, initialSize.y + static_cast<i32>(std::lround(60.0 * scale)), 2);
+		EXPECT_NEAR(nsWindow.frame.origin.x, initialFrame.origin.x, 1.0);
+		EXPECT_NEAR(NSMaxY(nsWindow.frame), NSMaxY(initialFrame), 1.0);
+
+		// borderless resize must not leak mouse button clicks to UI/gameplay
+		for (const InputEvent& ev : Input::GetFrameEvents()) {
+			EXPECT_NE(ev.type, InputEventType::MouseDown);
+			EXPECT_NE(ev.type, InputEventType::MouseUp);
+		}
+
+		// drag top-left corner outward (-40pt left, +30pt up in Cocoa coords) while keeping bottom-right anchored
+		const NSRect beforeTopLeft = nsWindow.frame;
+		const NSPoint topLeftStart = NSMakePoint(2.0, beforeTopLeft.size.height - 2.0);
+		[view mouseDown:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDown, topLeftStart)];
+		[view mouseDragged:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDragged,
+										  NSMakePoint(topLeftStart.x - 40.0, topLeftStart.y + 30.0))];
+		[view mouseUp:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseUp,
+									 NSMakePoint(topLeftStart.x - 40.0, topLeftStart.y + 30.0))];
+
+		EXPECT_NEAR(nsWindow.frame.size.width, beforeTopLeft.size.width + 40.0, 1.0);
+		EXPECT_NEAR(nsWindow.frame.size.height, beforeTopLeft.size.height + 30.0, 1.0);
+		EXPECT_NEAR(NSMaxX(nsWindow.frame), NSMaxX(beforeTopLeft), 1.0);
+		EXPECT_NEAR(nsWindow.frame.origin.y, beforeTopLeft.origin.y, 1.0);
+
+		// drag left edge far right past minClientSize; width clamps and right edge stays anchored
+		const NSRect beforeClamp = nsWindow.frame;
+		const NSPoint leftStart = NSMakePoint(2.0, beforeClamp.size.height * 0.5);
+		[view mouseDown:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDown, leftStart)];
+		[view mouseDragged:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseDragged, NSMakePoint(leftStart.x + 1000.0, leftStart.y))];
+		[view mouseUp:MakeMouseEvent(nsWindow, NSEventTypeLeftMouseUp, NSMakePoint(leftStart.x + 1000.0, leftStart.y))];
+
+		EXPECT_NEAR(floating->GetClientSize().x, desc.minClientSize.x, 2);
+		EXPECT_NEAR(NSMaxX(nsWindow.frame), NSMaxX(beforeClamp), 1.0);
+
+		WindowSystem::RequestDestroy(floating);
+		WindowSystem::PumpEvents();
+	}
+}
+
+TEST_F(MacOSWindowTest, BorderlessResizeRespectsContentHitTestAndNonResizableFlag) {
+	@autoreleasepool {
+		WindowDesc contentDesc;
+		contentDesc.title = "EdgeContent";
+		contentDesc.clientSize = {320, 240};
+		contentDesc.flags = WindowFlags::Hidden | WindowFlags::Borderless | WindowFlags::Resizable;
+		Shalltear::Handle<Window> contentWin = WindowSystem::Create(contentDesc);
+		ASSERT_TRUE(contentWin.IsValid());
+		contentWin->SetHitTestCallback(
+			[](Window&, Vec2I, void*) { return HitTestResult::Content; }, nullptr);
+
+		NSWindow* contentNS = (__bridge NSWindow*)contentWin->GetNativeHandle().display;
+		NSView* contentView = contentNS.contentView;
+		const Vec2I beforeContent = contentWin->GetClientSize();
+		const NSPoint rightEdge = NSMakePoint(contentNS.frame.size.width - 2.0, contentNS.frame.size.height * 0.5);
+		[contentView mouseDown:MakeMouseEvent(contentNS, NSEventTypeLeftMouseDown, rightEdge)];
+		[contentView mouseDragged:MakeMouseEvent(contentNS, NSEventTypeLeftMouseDragged, NSMakePoint(rightEdge.x + 50.0, rightEdge.y))];
+		[contentView mouseUp:MakeMouseEvent(contentNS, NSEventTypeLeftMouseUp, NSMakePoint(rightEdge.x + 50.0, rightEdge.y))];
+
+		EXPECT_EQ(contentWin->GetClientSize(), beforeContent);
+		bool sawMouseDown = false;
+		for (const InputEvent& ev : Input::GetFrameEvents()) {
+			if (ev.type == InputEventType::MouseDown) {
+				sawMouseDown = true;
+			}
+		}
+		EXPECT_TRUE(sawMouseDown);
+		WindowSystem::RequestDestroy(contentWin);
+		WindowSystem::PumpEvents();
+
+		WindowDesc fixedDesc;
+		fixedDesc.title = "FixedBorderless";
+		fixedDesc.clientSize = {320, 240};
+		fixedDesc.flags = WindowFlags::Hidden | WindowFlags::Borderless;
+		Shalltear::Handle<Window> fixedWin = WindowSystem::Create(fixedDesc);
+		ASSERT_TRUE(fixedWin.IsValid());
+
+		NSWindow* fixedNS = (__bridge NSWindow*)fixedWin->GetNativeHandle().display;
+		NSView* fixedView = fixedNS.contentView;
+		const Vec2I beforeFixed = fixedWin->GetClientSize();
+		const NSPoint fixedRight = NSMakePoint(fixedNS.frame.size.width - 2.0, fixedNS.frame.size.height * 0.5);
+		[fixedView mouseDown:MakeMouseEvent(fixedNS, NSEventTypeLeftMouseDown, fixedRight)];
+		[fixedView mouseDragged:MakeMouseEvent(fixedNS, NSEventTypeLeftMouseDragged, NSMakePoint(fixedRight.x + 50.0, fixedRight.y))];
+		[fixedView mouseUp:MakeMouseEvent(fixedNS, NSEventTypeLeftMouseUp, NSMakePoint(fixedRight.x + 50.0, fixedRight.y))];
+
+		EXPECT_EQ(fixedWin->GetClientSize(), beforeFixed);
+		WindowSystem::RequestDestroy(fixedWin);
+		WindowSystem::PumpEvents();
+	}
+}
