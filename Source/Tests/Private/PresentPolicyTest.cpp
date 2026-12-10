@@ -157,6 +157,36 @@ TEST(PresentQueueTest, RefreshShorterThanSlackStaysQueued) {
 	EXPECT_EQ(Advance({2, 0, 0}, 10000, 0.0, ON_TIME, refresh).depth, 2u);
 }
 
+TEST(PresentQueueTest, ActiveFrameCPUExcludesBlockedAcquireWait) {
+	constexpr f64 TICKS_PER_SEC = 1000000.0;
+	constexpr f64 REFRESH120 = 1.0 / 120.0;
+	constexpr u64 FRAME_START = 1000000;
+	constexpr u64 ELAPSED_US = 8000;
+	constexpr u64 BLOCKED_US = 7400;
+
+	const f64 activeCPU = RHI::ActiveFrameCPUSeconds(FRAME_START, FRAME_START + ELAPSED_US, BLOCKED_US, TICKS_PER_SEC);
+	EXPECT_NEAR(activeCPU, 0.0006, 1e-9);
+	EXPECT_DOUBLE_EQ(RHI::ActiveFrameCPUSeconds(FRAME_START, FRAME_START + 500, 1000, TICKS_PER_SEC), 0.0);
+	EXPECT_DOUBLE_EQ(RHI::ActiveFrameCPUSeconds(0, FRAME_START + 500, 0, TICKS_PER_SEC), 0.0);
+	EXPECT_DOUBLE_EQ(RHI::ActiveFrameCPUSeconds(FRAME_START, FRAME_START, 0, TICKS_PER_SEC), 0.0);
+
+	constexpr f64 LIGHT_GPU = 0.0018;
+	const f64 rawWork = static_cast<f64>(ELAPSED_US) / TICKS_PER_SEC + LIGHT_GPU;
+	const f64 activeWork = activeCPU + LIGHT_GPU;
+	EXPECT_EQ(Advance({2, 0, 0}, RHI::PRESENT_EARLY_RUN, rawWork, ON_TIME, REFRESH120).depth, 2u);
+	EXPECT_EQ(Advance({2, 0, 0}, RHI::PRESENT_EARLY_RUN, activeWork, ON_TIME, REFRESH120).depth, 1u);
+}
+
+TEST(PresentQueueTest, BlockedAcquireDrainGatesOnRefreshHeadroom) {
+	constexpr f64 REFRESH120 = 1.0 / 120.0;
+	EXPECT_TRUE(RHI::ShouldDrainBlockedAcquire(true, 0.007, 0.0008, 0.0068, REFRESH120));
+	EXPECT_FALSE(RHI::ShouldDrainBlockedAcquire(false, 0.007, 0.0008, 0.0068, REFRESH120));
+	EXPECT_FALSE(RHI::ShouldDrainBlockedAcquire(true, 0.0005, 0.0008, 0.0068, REFRESH120));
+	EXPECT_FALSE(RHI::ShouldDrainBlockedAcquire(true, 0.007, 0.0008, 0.010, REFRESH120));
+	EXPECT_FALSE(RHI::ShouldDrainBlockedAcquire(true, 0.007, 0.010, 0.002, REFRESH120));
+	EXPECT_FALSE(RHI::ShouldDrainBlockedAcquire(true, 0.007, 0.0008, RHI::PRESENT_WORK_UNKNOWN, REFRESH120));
+}
+
 class PresentDefaultTest : public ::testing::Test {
 protected:
 	void SetUp() override { WindowSystem::Initialize(); }

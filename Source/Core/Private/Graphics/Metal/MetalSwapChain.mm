@@ -30,6 +30,7 @@ namespace Shalltear::RHI {
 		void Stop();
 		void OnTick(CADisplayLink* link);
 		bool WaitNextTick(u64& lastTick, f64 timeoutSeconds);
+		u64 CurrentTick();
 		u32 GetDisplayId() const { return _displayId; }
 	private:
 		static constexpr f64 IDLE_PAUSE_SECONDS = 1.0;
@@ -174,6 +175,11 @@ namespace Shalltear::RHI {
 			return true;
 		}
 		return false;
+	}
+
+	u64 DisplayVsyncClock::CurrentTick() {
+		std::lock_guard lock(_mutex);
+		return _tick;
 	}
 
 	namespace {
@@ -382,7 +388,16 @@ namespace Shalltear::RHI {
 			}
 		}
 		@autoreleasepool {
+			const u64 displayTickBefore = d.displayClock ? d.displayClock->CurrentTick() : 0;
+			const u64 acquireStart = Time::GetTicks();
 			id<CAMetalDrawable> drawable = [chain.layer nextDrawable];
+			const u64 acquireEnd = Time::GetTicks();
+			if (acquireEnd > acquireStart) {
+				d.frameAcquireTicks += acquireEnd - acquireStart;
+			}
+			if (d.displayClock && d.displayClock->CurrentTick() > displayTickBefore) {
+				d.frameAcquireCrossedTick = true;
+			}
 			if (!drawable || !drawable.texture) {
 				return {};
 			}
@@ -511,6 +526,9 @@ namespace Shalltear::RHI {
 		const f64 frequency = static_cast<f64>(Time::GetTicksPerSecond());
 		const u64 now = Time::GetTicks();
 		const f64 frameSeconds = refreshSeconds > 0.0 ? refreshSeconds : 1.0 / 60.0;
+		const f64 acquireSeconds = frequency > 0.0 ? static_cast<f64>(d.frameAcquireTicks) / frequency : 0.0;
+		const f64 cpu = ActiveFrameCPUSeconds(frameStartTicks, now, d.frameAcquireTicks, frequency);
+		const f64 gpu = d.gpuFrameSeconds ? d.gpuFrameSeconds->load(std::memory_order_relaxed) : PRESENT_WORK_UNKNOWN;
 
 		bool anyWaits = false;
 		void* targetDisplay = nullptr;
@@ -532,9 +550,20 @@ namespace Shalltear::RHI {
 			d.WaitForSubmission(d.timelineCounter - behind);
 		}
 
+		bool drainedAcquire = false;
 		if (anyWaits && !d.lost) {
 			const f64 timeoutSec = PresentWaitTimeout(frameSeconds);
 			if (EnsureDisplayClock(d, targetDisplay)) {
+				// sustained nextDrawable blocking across vsync ticks means all drawables are queued; skip one submit to re-lock on DisplayLink
+				const bool stalledAcquire =
+					ShouldDrainBlockedAcquire(d.frameAcquireCrossedTick, acquireSeconds, cpu, gpu, frameSeconds);
+				d.acquireStallStreak = stalledAcquire ? (d.acquireStallStreak + 1) : 0;
+				if (d.acquireDrainCooldown == 0 && d.acquireStallStreak >= PRESENT_ACQUIRE_STALL_STREAK) {
+					d.lastSyncedTick = d.displayClock->CurrentTick();
+					d.acquireStallStreak = 0;
+					d.acquireDrainCooldown = PRESENT_ACQUIRE_DRAIN_COOLDOWN;
+					drainedAcquire = true;
+				}
 				if (d.displayClock->WaitNextTick(d.lastSyncedTick, timeoutSec)) {
 					sync.synced = sync.waitable;
 				}
@@ -556,9 +585,11 @@ namespace Shalltear::RHI {
 			}
 		}
 
-		if (sync.synced > 0 && frameStartTicks != 0 && frameStartTicks <= now) {
-			const f64 cpu = static_cast<f64>(now - frameStartTicks) / frequency;
-			const f64 gpu = d.gpuFrameSeconds ? d.gpuFrameSeconds->load(std::memory_order_relaxed) : PRESENT_WORK_UNKNOWN;
+		if (d.acquireDrainCooldown > 0 && !drainedAcquire) {
+			--d.acquireDrainCooldown;
+		}
+
+		if (sync.synced > 0 && !drainedAcquire && frameStartTicks != 0 && frameStartTicks <= now) {
 			const f64 work = gpu >= 0.0 ? cpu + gpu : PRESENT_WORK_UNKNOWN;
 			const f64 latency = depth <= 1 ? static_cast<f64>(Time::GetTicks() - frameStartTicks) / frequency : 0.0;
 			d.presentQueue = AdvancePresentQueue(d.presentQueue, work, latency, frameSeconds);

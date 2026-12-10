@@ -121,6 +121,10 @@ namespace Shalltear::RHI {
 			presentQueue = {};
 			gpuFrameSeconds = std::make_shared<std::atomic<f64>>(PRESENT_WORK_UNKNOWN);
 			lastSyncedTick = 0;
+			frameAcquireTicks = 0;
+			frameAcquireCrossedTick = false;
+			acquireStallStreak = 0;
+			acquireDrainCooldown = 0;
 			usePresentedFallback = false;
 
 #if !TARGET_OS_SIMULATOR
@@ -423,6 +427,8 @@ namespace Shalltear::RHI {
 			}
 		}
 
+		impl->frameAcquireTicks = 0;
+		impl->frameAcquireCrossedTick = false;
 		impl->inFrame = true;
 		return &frame.commandList;
 	}
