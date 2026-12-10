@@ -48,17 +48,27 @@ float3 ShalltearShadowBiasedPosition(ShalltearShadowMap map, float texelSize, fl
 	return positionRWS + offset;
 }
 
+float4 ShalltearShadowProjectRaw(ShalltearShadowMap map, float3 positionRWS) {
+	return map.column0 * positionRWS.x + map.column1 * positionRWS.y +
+		   map.column2 * positionRWS.z + map.column3;
+}
+
 float3 ShalltearShadowProject(ShalltearShadowMap map, float3 positionRWS) {
-	float4 projected = map.column0 * positionRWS.x + map.column1 * positionRWS.y +
-					   map.column2 * positionRWS.z + map.column3;
+	float4 projected = ShalltearShadowProjectRaw(map, positionRWS);
 	return projected.xyz / max(projected.w, 1e-6);
 }
 
+// exact projected tangent along world delta d (avoids length/sqrt and extra matrix bias additions)
+float3 ShalltearShadowProjectDelta(ShalltearShadowMap map, float3 projected, float invW, float3 delta) {
+	float4 dProj = map.column0 * delta.x + map.column1 * delta.y + map.column2 * delta.z;
+	return (dProj.xyz - projected * dProj.w) * invW;
+}
+
 // should stop far fetches on slanted receiver reading itself as occluder
-float2 ShalltearShadowReceiverSlope(ShalltearShadowMap map, float texelSize, float3 biased, float3 projected,
+float2 ShalltearShadowReceiverSlope(ShalltearShadowMap map, float3 projected, float invW,
 									float3 positionDdx, float3 positionDdy) {
-	float3 acrossX = ShalltearShadowProject(map, biased + positionDdx * (texelSize / max(length(positionDdx), 1e-20))) - projected;
-	float3 acrossY = ShalltearShadowProject(map, biased + positionDdy * (texelSize / max(length(positionDdy), 1e-20))) - projected;
+	float3 acrossX = ShalltearShadowProjectDelta(map, projected, invW, positionDdx);
+	float3 acrossY = ShalltearShadowProjectDelta(map, projected, invW, positionDdy);
 	float3 plane = cross(acrossX, acrossY);
 	return -plane.xy * ((plane.z < 0.0 ? -1.0 : 1.0) / max(abs(plane.z), 1e-30));
 }
@@ -80,15 +90,15 @@ float2 ShalltearShadowTentFetch(uint pair, uint pairs, float offset, float halfW
 				  pairArea / (halfWidth * halfWidth));
 }
 
-// texels compared with plane at their centers (not at tap)
-float ShalltearShadowCompare(Texture2D<float4> atlas, float2 tap, float2 uv, float reference, float2 slope) {
-	float2 texel = tap / sltShadowAtlasTexel - 0.5;
-	float2 lower = floor(texel);
-	float2 weight = texel - lower;
-	float2 corner = (lower + 1.0) * sltShadowAtlasTexel;
-	float4 stored = atlas.GatherRed(sltShadowSampler, corner);
-	float2 rise = 0.5 * sltShadowAtlasTexel * slope;
-	float4 plane = reference + dot(corner - uv, slope) + float4(rise.y - rise.x, rise.x + rise.y, rise.x - rise.y, -rise.x - rise.y);
+// texels compared with plane at their centers (not at tap), working in texel coordinates to avoid per-tap divides
+float ShalltearShadowCompareTexel(Texture2D<float4> atlas, float2 tapTexel, float2 uvTexel, float reference,
+								  float2 slopeTexel, float4 cellOffsets) {
+	float2 shifted = tapTexel - 0.5;
+	float2 lower = floor(shifted);
+	float2 weight = shifted - lower;
+	float2 cornerTexel = lower + 1.0;
+	float4 stored = atlas.GatherRed(sltShadowSampler, cornerTexel * sltShadowAtlasTexel);
+	float4 plane = (reference + dot(cornerTexel - uvTexel, slopeTexel)) + cellOffsets;
 	// plane only where nearer light, reference elsewhere
 	float4 lit = step(stored, max(plane, reference));
 	return lerp(lerp(lit.w, lit.z, weight.x), lerp(lit.x, lit.y, weight.x), weight.y);
@@ -96,22 +106,34 @@ float ShalltearShadowCompare(Texture2D<float4> atlas, float2 tap, float2 uv, flo
 
 // widths 1-7 cost 1-16 bilinear fetches
 float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, float2 slope, float2 reach, float4 uvBounds) {
-	uint width = (uint)max(sltShadowPcfTaps, 1.0);
+	float invTexel = 1.0 / sltShadowAtlasTexel;
+	float2 uvTexel = uv * invTexel;
+	float4 uvBoundsTexel = uvBounds * invTexel;
+	float2 slopeTexel = slope * sltShadowAtlasTexel;
+	float2 rise = 0.5 * slopeTexel;
+	float4 cellOffsets = float4(rise.y - rise.x, rise.x + rise.y, rise.x - rise.y, -rise.x - rise.y);
+
+	uint width = min((uint)max(sltShadowPcfTaps, 1.0), 7u);
 	if (width <= 1) {
-		return ShalltearShadowCompare(atlas, clamp(uv, uvBounds.xy, uvBounds.zw), uv, reference, slope);
+		return ShalltearShadowCompareTexel(atlas, clamp(uvTexel, uvBoundsTexel.xy, uvBoundsTexel.zw), uvTexel, reference, slopeTexel, cellOffsets);
 	}
-	float2 texel = uv / sltShadowAtlasTexel;
-	float2 corner = floor(texel + 0.5);
-	float2 offset = texel - corner;
+	float2 corner = floor(uvTexel + 0.5);
+	float2 offset = uvTexel - corner;
 	uint pairs = (width + 1) / 2;
 	float halfWidth = 0.5 * float(width);
+
+	float2 cols[4];
+	for (uint x = 0; x < pairs; ++x) {
+		cols[x] = ShalltearShadowTentFetch(x, pairs, offset.x, halfWidth);
+	}
+
 	float sum = 0.0;
 	for (uint y = 0; y < pairs; ++y) {
 		float2 row = ShalltearShadowTentFetch(y, pairs, offset.y, halfWidth);
 		for (uint x = 0; x < pairs; ++x) {
-			float2 column = ShalltearShadowTentFetch(x, pairs, offset.x, halfWidth);
-			float2 tap = clamp(uv + ((corner + float2(column.x, row.x)) * sltShadowAtlasTexel - uv) * reach, uvBounds.xy, uvBounds.zw);
-			sum += column.y * row.y * ShalltearShadowCompare(atlas, tap, uv, reference, slope);
+			float2 col = cols[x];
+			float2 tapTexel = clamp(uvTexel + ((corner + float2(col.x, row.x)) - uvTexel) * reach, uvBoundsTexel.xy, uvBoundsTexel.zw);
+			sum += col.y * row.y * ShalltearShadowCompareTexel(atlas, tapTexel, uvTexel, reference, slopeTexel, cellOffsets);
 		}
 	}
 	return sum;
@@ -119,22 +141,23 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 
 float ShalltearSampleBiasedShadowMap(Texture2D<float4> atlas, ShalltearShadowMap map, float texelSize, float3 biased,
 									 float3 positionDdx, float3 positionDdy, float3 lightDirection, bool tileOnly = false) {
-	float3 projected = ShalltearShadowProject(map, biased);
+	float4 proj = ShalltearShadowProjectRaw(map, biased);
+	float invW = 1.0 / max(proj.w, 1e-6);
+	float3 projected = proj.xyz * invW;
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
 	}
 	if (tileOnly && (any(projected.xy < map.uvBounds.xy) || any(projected.xy > map.uvBounds.zw))) {
 		return 1.0;
 	}
-	float2 slope = ShalltearShadowReceiverSlope(map, texelSize, biased, projected, positionDdx, positionDdy);
-	float towardLight = abs(ShalltearShadowProject(map, biased - lightDirection * texelSize).z - projected.z);
+	float2 slope = ShalltearShadowReceiverSlope(map, projected, invW, positionDdx, positionDdy);
+	float towardLight = abs(ShalltearShadowProjectDelta(map, projected, invW, -lightDirection * texelSize).z);
 	float2 reach = min(1.0, SHALLTEAR_SHADOW_MAX_SLOPE * towardLight / (sltShadowAtlasTexel * max(abs(slope), 1e-30)));
 	return ShalltearShadowTent(atlas, projected.xy, projected.z, slope, reach, map.uvBounds);
 }
 
-float ShalltearSampleShadowMap(Texture2D<float4> atlas, uint index, float texelSize, float3 positionRWS,
+float ShalltearSampleShadowMap(Texture2D<float4> atlas, ShalltearShadowMap map, float texelSize, float3 positionRWS,
 							   float3 positionDdx, float3 positionDdy, float3 normalWS, float3 lightDirection, bool tileOnly = false) {
-	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
 	float3 biased = ShalltearShadowBiasedPosition(map, texelSize, positionRWS, normalWS, lightDirection);
 	return ShalltearSampleBiasedShadowMap(atlas, map, texelSize, biased, positionDdx, positionDdy, lightDirection, tileOnly);
 }
@@ -178,16 +201,16 @@ float ShalltearSampleCascade(uint index, float3 positionRWS, float3 positionDdx,
 	if (gShalltearShadowMoments) {
 		return ShalltearSampleCascadeMoments(index, positionRWS, normalWS, lightDirection);
 	}
-	float texel = ShalltearLoadShadowMap(index).worldTexelSize;
-	return ShalltearSampleShadowMap(sltShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS, lightDirection);
+	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
+	return ShalltearSampleShadowMap(sltShadowAtlas, map, map.worldTexelSize, positionRWS, positionDdx, positionDdy, normalWS, lightDirection);
 }
 
 #define SHALLTEAR_CASCADE_BLEND_FRACTION 0.1
 
 float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 							float3 normalWS, float3 lightDirection) {
-	float texel = ShalltearLoadShadowMap(index).worldTexelSize;
-	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS,
+	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
+	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, map, map.worldTexelSize, positionRWS, positionDdx, positionDdy, normalWS,
 									lightDirection, true);
 }
 
@@ -195,7 +218,7 @@ float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, 
 float ShalltearDirectionalShadow(uint firstMap, uint packed, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 								 float3 normalWS, float3 lightDirection, float viewDepth) {
 	uint count = packed & 0xFFu;
-	if (ShalltearAddressIsNull(sltShadowMapAddress) || count == 0) {
+	if (ShalltearAddressIsNull(sltShadowMapAddress) || count == 0 || viewDepth >= sltShadowFadeEnd) {
 		return 1.0;
 	}
 	uint cascade = ShalltearCascadeIndexOf(firstMap, count, viewDepth);
