@@ -4,6 +4,7 @@
 #include "UITestUtil.h"
 
 #include "EditorShell.h"
+#include "Platform/EditorPlatform.h"
 #include "Platform/NativeMenuBar.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -302,6 +303,10 @@ TEST_F(MacOSMenuBarTest, DoesNotInterceptShortcutsInMenuDelegate) {
 		EXPECT_FALSE([fileMenu.delegate menuHasKeyEquivalent:fileMenu forEvent:f7 target:&target action:&action]);
 		EXPECT_EQ(fillCount, 0u);
 	}
+}
+
+TEST(MacOSEditorPlatformTest, FileManagerLabelUsesFinder) {
+	EXPECT_EQ(EditorPlatform::GetRevealInFileManagerLabel(), "Reveal in Finder");
 }
 
 TEST(MacOSEditorShellMenuBarTest, VisibleEditorShellUsesNativeMenuBarAndOmitsDuplicateBar) {

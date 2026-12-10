@@ -98,6 +98,10 @@ namespace Shalltear::EditorPlatform {
 		return Launch(arguments);
 	}
 
+	std::string_view GetRevealInFileManagerLabel() {
+		return "Show in File Manager";
+	}
+
 	std::string_view GetHostPlatformName() {
 		return "Linux";
 	}
