@@ -1008,6 +1008,17 @@ def stage_csharp(directory, platform='windows'):
 	print(f"  CSharp {shipped:>5} file(s)")
 
 
+def sign_macos_bundle():
+	app_path = os.path.join(SDK_DIR, 'Shalltear.app')
+	frameworks_dir = os.path.join(app_path, 'Contents', 'Frameworks')
+	if os.path.isdir(frameworks_dir):
+		for entry in sorted(os.listdir(frameworks_dir)):
+			if entry.endswith('.dylib'):
+				run_cmd(["codesign", "--force", "--sign", "-", os.path.join(frameworks_dir, entry)], cwd=ROOT_DIR)
+	run_cmd(["codesign", "--force", "--sign", "-", app_path], cwd=ROOT_DIR)
+	run_cmd(["codesign", "--verify", "--strict", app_path], cwd=ROOT_DIR)
+
+
 def finish_sdk(platform='windows'):
 	if platform == 'linux':
 		dxc_path = os.path.join(PREBUILT_DIR, 'dxc', 'lib', 'libdxcompiler.so')
@@ -1101,6 +1112,8 @@ if __name__ == "__main__":
 	if build_ios_sdk:
 		for folder, _ in IOS_PLATFORMS:
 			stage_ios(os.path.join(ios_sdk_root(platform), folder), f"iOS/{folder}")
+	if platform == 'macos':
+		sign_macos_bundle()
 	verify_nothing_fetched()
 
 	print("\n======== Finishing SDK ========")

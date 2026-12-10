@@ -555,7 +555,7 @@ jobs:
         id: build_host
         run: |
           cmake --preset macos-release -DSHALLTEAR_WARNINGS_AS_ERRORS=ON -DSHALLTEAR_CSHARP=ON -DSHALLTEAR_BUILD_BENCHMARKS=OFF
-          cmake --build --preset macos-release --target Shalltear ShalltearTests
+          cmake --build --preset macos-release --target ShalltearEditorExecutable ShalltearTests
 
       - name: Keep NuGet packages
         if: steps.nuget.outputs.cache-hit != 'true'
