@@ -176,6 +176,7 @@ namespace Shalltear {
 			impl.suppressMoveResize = false;
 			impl.state = WindowState::Fullscreen;
 			SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.bounds, monitorScale), true);
+			MacOS::SyncFullscreenNotchBackdrop(impl);
 			MacOS::SyncApplicationPresentationOptions();
 			PublishStateIfChanged(impl, previous);
 		}
@@ -185,6 +186,8 @@ namespace Shalltear {
 				return;
 			}
 			const WindowState previous = impl.state;
+			impl.state = targetState == WindowState::Maximized ? WindowState::Maximized : WindowState::Normal;
+			MacOS::SyncFullscreenNotchBackdrop(impl);
 			impl.suppressMoveResize = true;
 			[impl.nsWindow setStyleMask:impl.windowedStyleMask];
 			impl.suppressMoveResize = false;
@@ -192,10 +195,8 @@ namespace Shalltear {
 			if (targetState == WindowState::Maximized) {
 				const MonitorInfo& monitor = MonitorForWindow(impl);
 				const f32 monitorScale = monitor.scale > 0.0f ? monitor.scale : impl.scale;
-				impl.state = WindowState::Maximized;
 				SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.workArea, monitorScale), true);
 			} else {
-				impl.state = WindowState::Normal;
 				const NSRect restored = FrameForPositionAndClient(impl.nsWindow, impl.windowedStyleMask, impl.restoredPosition,
 																  impl.restoredClientSize, impl.scale);
 				SetFrameAndSync(impl, restored, true);
@@ -260,6 +261,7 @@ namespace Shalltear {
 				impl.restoredClientSize = impl.clientSize;
 			}
 			impl.state = WindowState::Minimized;
+			MacOS::SyncFullscreenNotchBackdrop(impl);
 			if ((impl.nsWindow.styleMask & NSWindowStyleMaskMiniaturizable) != 0 && impl.visible) {
 				[impl.nsWindow miniaturize:nil];
 			} else {
@@ -407,6 +409,7 @@ namespace Shalltear {
 			}
 			[NSApp activateIgnoringOtherApps:YES];
 			[_impl->nsWindow makeKeyAndOrderFront:nil];
+			MacOS::SyncFullscreenNotchBackdrop(*_impl);
 			MacOS::SyncApplicationPresentationOptions();
 			MacOS::HandleWindowFocusChange(*_impl, true);
 		}
@@ -418,6 +421,7 @@ namespace Shalltear {
 		}
 		@autoreleasepool {
 			_impl->visible = false;
+			MacOS::SyncFullscreenNotchBackdrop(*_impl);
 			if (_impl->focused) {
 				MacOS::HandleWindowFocusChange(*_impl, false);
 			}
@@ -731,6 +735,7 @@ namespace Shalltear {
 			if (auto*& impl = WindowInternalAccess::GetImpl(window)) {
 				@autoreleasepool {
 					impl->destroying = true;
+					MacOS::SyncFullscreenNotchBackdrop(*impl);
 					MacOS::SyncApplicationPresentationOptions();
 					MacOS::ReleaseCursorMode(*impl);
 					MacOS::DestroyNativeWindowObjects(*impl);

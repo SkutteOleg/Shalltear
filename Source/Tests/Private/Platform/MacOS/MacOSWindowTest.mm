@@ -604,3 +604,56 @@ TEST_F(MacOSWindowTest, VisibleFullscreenWindowHidesDockAndMenuBar) {
 		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
 	}
 }
+
+TEST_F(MacOSWindowTest, FullscreenWindowOnNotchedDisplaySitsBelowNotchWithBlackBackdrop) {
+	@autoreleasepool {
+		WindowDesc desc;
+		desc.title = "NotchFullscreen";
+		desc.clientSize = {640, 480};
+		desc.flags = WindowFlags::Hidden | WindowFlags::Resizable;
+		Shalltear::Handle<Window> fullscreenWin = WindowSystem::Create(desc);
+		ASSERT_TRUE(fullscreenWin.IsValid());
+
+		NSWindow* nsWindow = (__bridge NSWindow*)fullscreenWin->GetNativeHandle().display;
+		ASSERT_NE(nsWindow, nil);
+		NSScreen* screen = nsWindow.screen ? nsWindow.screen : [NSScreen screens].firstObject;
+		ASSERT_NE(screen, nil);
+		CGFloat safeTop = 0.0;
+		if (@available(macOS 12.0, *)) {
+			safeTop = screen.safeAreaInsets.top;
+		}
+
+		const MonitorInfo monitor = fullscreenWin->GetMonitor();
+		WindowPlacement placement = fullscreenWin->GetPlacement();
+		placement.state = WindowState::Fullscreen;
+		fullscreenWin->SetPlacement(placement);
+		fullscreenWin->Show();
+		WindowSystem::PumpEvents();
+
+		EXPECT_EQ(fullscreenWin->GetRect().position, monitor.bounds.position);
+		EXPECT_EQ(fullscreenWin->GetClientSize(), monitor.bounds.size);
+
+		const NSRect winFrame = nsWindow.frame;
+		const NSRect screenFrame = screen.frame;
+		if (safeTop > 0.0) {
+			// fullscreen window sits strictly below the camera notch with a black backdrop covering the notch strip
+			EXPECT_LE(NSMaxY(winFrame), NSMaxY(screenFrame) - safeTop + 1.0);
+			ASSERT_EQ(nsWindow.childWindows.count, 1u);
+			NSWindow* backdrop = nsWindow.childWindows.firstObject;
+			EXPECT_TRUE(backdrop.ignoresMouseEvents);
+			EXPECT_NEAR(backdrop.frame.origin.y, NSMaxY(winFrame), 1.0);
+			EXPECT_NEAR(NSMaxY(backdrop.frame), NSMaxY(screenFrame), 1.0);
+			EXPECT_NEAR(backdrop.frame.size.width, screenFrame.size.width, 1.0);
+		} else {
+			EXPECT_EQ(nsWindow.childWindows.count, 0u);
+		}
+
+		placement.state = WindowState::Normal;
+		fullscreenWin->SetPlacement(placement);
+		WindowSystem::PumpEvents();
+		EXPECT_EQ(nsWindow.childWindows.count, 0u);
+
+		WindowSystem::RequestDestroy(fullscreenWin);
+		WindowSystem::PumpEvents();
+	}
+}

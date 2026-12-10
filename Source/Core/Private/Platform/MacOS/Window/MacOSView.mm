@@ -177,6 +177,22 @@ namespace {
 }
 @end
 
+@interface ShalltearNotchBackdropWindow : NSWindow
+@end
+
+@implementation ShalltearNotchBackdropWindow
+- (BOOL)canBecomeKeyWindow {
+	return NO;
+}
+- (BOOL)canBecomeMainWindow {
+	return NO;
+}
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen {
+	(void)screen;
+	return frameRect;
+}
+@end
+
 @interface ShalltearContentView : NSView <NSTextInputClient> {
 @public
 	Shalltear::Window::Impl* _impl;
@@ -673,6 +689,7 @@ namespace {
 	(void)notification;
 	if (_impl) {
 		Shalltear::MacOS::SyncBackingScale(*_impl);
+		Shalltear::MacOS::SyncFullscreenNotchBackdrop(*_impl);
 	}
 }
 
@@ -712,6 +729,7 @@ namespace {
 	}
 	if (_impl->state != Shalltear::WindowState::Minimized) {
 		_impl->state = Shalltear::WindowState::Minimized;
+		Shalltear::MacOS::SyncFullscreenNotchBackdrop(*_impl);
 		Shalltear::MacOS::SyncApplicationPresentationOptions();
 		if (Shalltear::MacOS::CanPublish(*_impl)) {
 			Shalltear::WindowEvents::StateChanged.Publish(Shalltear::EventBus::GetGlobal(),
@@ -730,6 +748,7 @@ namespace {
 													? _impl->preMinimizeState
 													: Shalltear::WindowState::Normal;
 		_impl->state = restored;
+		Shalltear::MacOS::SyncFullscreenNotchBackdrop(*_impl);
 		Shalltear::MacOS::SyncApplicationPresentationOptions();
 		if (Shalltear::MacOS::CanPublish(*_impl)) {
 			Shalltear::WindowEvents::StateChanged.Publish(Shalltear::EventBus::GetGlobal(),
@@ -778,7 +797,62 @@ namespace Shalltear::MacOS {
 		return true;
 	}
 
+	void SyncFullscreenNotchBackdrop(Window::Impl& impl) {
+		auto clearBackdrop = [&impl]() {
+			if (!impl.notchBackdropWindow) {
+				return;
+			}
+			if (impl.nsWindow) {
+				[impl.nsWindow removeChildWindow:impl.notchBackdropWindow];
+			}
+			[impl.notchBackdropWindow orderOut:nil];
+			[impl.notchBackdropWindow close];
+			impl.notchBackdropWindow = nil;
+		};
+
+		if (!impl.nsWindow || impl.destroying || !impl.visible || impl.state != WindowState::Fullscreen) {
+			clearBackdrop();
+			return;
+		}
+		NSScreen* screen = impl.nsWindow.screen ? impl.nsWindow.screen : [NSScreen screens].firstObject;
+		if (!screen) {
+			clearBackdrop();
+			return;
+		}
+		const NSRect screenFrame = screen.frame;
+		const NSRect windowFrame = impl.nsWindow.frame;
+		const CGFloat stripBottom = NSMaxY(windowFrame);
+		const CGFloat stripHeight = NSMaxY(screenFrame) - stripBottom;
+		if (stripHeight < 1.0) {
+			clearBackdrop();
+			return;
+		}
+		const NSRect stripFrame = NSMakeRect(screenFrame.origin.x, stripBottom, screenFrame.size.width, stripHeight);
+		if (!impl.notchBackdropWindow) {
+			ShalltearNotchBackdropWindow* backdrop = [[ShalltearNotchBackdropWindow alloc]
+				initWithContentRect:stripFrame
+						  styleMask:NSWindowStyleMaskBorderless
+							backing:NSBackingStoreBuffered
+							  defer:NO];
+			if (!backdrop) {
+				return;
+			}
+			backdrop.releasedWhenClosed = NO;
+			backdrop.backgroundColor = [NSColor blackColor];
+			backdrop.opaque = YES;
+			backdrop.hasShadow = NO;
+			backdrop.ignoresMouseEvents = YES;
+			backdrop.restorable = NO;
+			backdrop.level = impl.nsWindow.level;
+			impl.notchBackdropWindow = backdrop;
+			[impl.nsWindow addChildWindow:backdrop ordered:NSWindowBelow];
+		}
+		[impl.notchBackdropWindow setFrame:stripFrame display:YES];
+		[impl.notchBackdropWindow orderWindow:NSWindowBelow relativeTo:impl.nsWindow.windowNumber];
+	}
+
 	void DestroyNativeWindowObjects(Window::Impl& impl) {
+		SyncFullscreenNotchBackdrop(impl);
 		if (impl.liveResizeTimer) {
 			[impl.liveResizeTimer invalidate];
 			impl.liveResizeTimer = nil;
