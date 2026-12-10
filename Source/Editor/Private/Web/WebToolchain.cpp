@@ -80,7 +80,7 @@ namespace Shalltear::WebToolchain {
 
 		str FindAbove(std::string_view relative) {
 			const str fromSDK = FindAboveWith(ScriptProjectOps::GetSDKRoot(), relative);
-			return fromSDK.empty() ? FindAboveWith(FileSystem::GetExecutablePath().ToString(), relative) : fromSDK;
+			return fromSDK.empty() ? FindAboveWith(ScriptProjectOps::GetEditorBinaryDirectory(), relative) : fromSDK;
 		}
 
 		bool IsWindowsHost() {

@@ -1937,3 +1937,17 @@ TEST_F(ScriptWorkflowFixture, ContributedDebugConfigurationJoinsLaunchFile) {
 	ASSERT_TRUE(ScriptProjectOps::RegenerateProjectFiles(Root(), options, restored));
 	EXPECT_EQ(Read(".vscode/launch.json"), plain);
 }
+
+TEST(ScriptWorkflowTest, EditorBinaryDirectoryUnwrapsMacOSBundle) {
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory(""), "");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("C:/ShalltearSDK/Shalltear.exe"), "C:/ShalltearSDK");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/bin/Shalltear"), "/opt/shalltear/bin");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/bin/Shalltear.app/Contents/MacOS/Shalltear"),
+			  "/opt/shalltear/bin");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/Applications/ShalltearSDK/Shalltear.app/Contents/MacOS/Shalltear"),
+			  "/Applications/ShalltearSDK");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/Contents/MacOS/Shalltear"),
+			  "/opt/shalltear/Contents/MacOS");
+	EXPECT_EQ(ScriptProjectOps::GetEditorBinaryDirectory("/opt/shalltear/Shalltear.app/Other/MacOS/Shalltear"),
+			  "/opt/shalltear/Shalltear.app/Other/MacOS");
+}

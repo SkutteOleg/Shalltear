@@ -835,7 +835,7 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'
 		]
 	elif platform == 'macos':
 		required_execs = [
-			os.path.join(SDK_DIR, 'Shalltear'),
+			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'MacOS', 'Shalltear'),
 			os.path.join(TOOLCHAIN_DIR, 'CMake', 'bin', 'cmake'),
 			os.path.join(TOOLCHAIN_DIR, 'Ninja', 'ninja'),
 		]
@@ -843,6 +843,8 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'
 			if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
 				offenders.append(f"  missing or not +x: {exe}")
 		required = [
+			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Info.plist'),
+			os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Resources', 'Shalltear.icns'),
 			os.path.join(TOOLCHAIN_DIR, 'libclang', 'lib', 'libclang.dylib'),
 			os.path.join(TOOLCHAIN_DIR, 'libclang', 'LICENSE.TXT'),
 			os.path.join(SDK_DIR, 'libdxcompiler.dylib'),

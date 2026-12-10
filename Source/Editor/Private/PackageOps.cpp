@@ -535,13 +535,13 @@ namespace Shalltear {
 		void LoadBuiltInCatalogue(Vector<PackageManifest>& out, Vector<str>& diagnostics) {
 			out.clear();
 
-			str executablePath = ScriptProjectOps::GetEditorExecutablePath();
-			if (executablePath.empty()) {
+			str binaryDirectory = ScriptProjectOps::GetEditorBinaryDirectory();
+			if (binaryDirectory.empty()) {
 				diagnostics.push_back("the running editor's path is unknown (no built in packages found)");
 				return;
 			}
 
-			std::filesystem::path root = std::filesystem::path(executablePath).parent_path() / "Packages";
+			std::filesystem::path root = std::filesystem::path(binaryDirectory) / "Packages";
 			if (!std::filesystem::exists(root)) {
 				return;
 			}

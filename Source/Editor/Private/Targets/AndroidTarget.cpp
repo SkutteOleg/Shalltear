@@ -53,7 +53,7 @@ namespace Shalltear {
 			std::error_code ec;
 			Vector<str> starts{GetMemoryResource(MemTag::Editor)};
 			starts.push_back(ScriptProjectOps::GetSDKRoot());
-			starts.push_back(FileSystem::GetExecutablePath().ToString());
+			starts.push_back(ScriptProjectOps::GetEditorBinaryDirectory());
 			for (const str& start : starts) {
 				if (start.empty()) {
 					continue;
