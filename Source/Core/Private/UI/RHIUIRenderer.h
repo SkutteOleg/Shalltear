@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/OpaqueRectCull.h"
 #include "UI/UIInternal.h"
 
 #include "Shalltear/Core/Graphics/RHITypes.h"
@@ -31,7 +32,13 @@ namespace Shalltear::UI {
 		u32 GetLastDrawCalls() const { return _lastDrawCalls; }
 		u32 GetLastQuads() const { return _lastQuads; }
 	private:
-		RHI::PipelineHandle GetOrCreatePipeline(RHI::Format targetFormat, bool simpleRect = false);
+		enum class PipelineKind : u8 {
+			Full = 0,
+			SimpleAlpha,
+			SimpleOpaque,
+		};
+
+		RHI::PipelineHandle GetOrCreatePipeline(RHI::Format targetFormat, PipelineKind kind = PipelineKind::Full);
 		void ClearAtlas(RHI::TextureHandle atlas);
 		void FillWhiteTexture();
 		RHI::TextureHandle AcquireTarget(Vec2I size, RHI::Format format, const char* debugName);
@@ -48,10 +55,21 @@ namespace Shalltear::UI {
 
 		struct PipelineEntry {
 			RHI::Format format = RHI::Format::Unknown;
-			bool simpleRect = false;
+			PipelineKind kind = PipelineKind::Full;
 			RHI::PipelineHandle pipeline;
 		};
 		Vector<PipelineEntry> _pipelines{GetMemoryResource(MemTag::UI)};
+
+		struct CulledQuadOverride {
+			size_t cmdIndex = 0;
+			u32 stripIndex = 0;
+			u32 quadIndex = 0;
+			u32 extraOffset = 0;
+			u32 extraCount = 0;
+		};
+		Vector<OpaqueOccluder> _occluders{GetMemoryResource(MemTag::UI)};
+		Vector<UIQuad> _culledQuads{GetMemoryResource(MemTag::UI)};
+		Vector<CulledQuadOverride> _culledOverrides{GetMemoryResource(MemTag::UI)};
 
 		RHI::SamplerHandle _samplers[static_cast<size_t>(SamplerKind::Count)];
 		bool _samplersCreated = false;

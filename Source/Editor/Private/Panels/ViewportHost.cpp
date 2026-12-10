@@ -33,7 +33,7 @@ namespace Shalltear {
 				RHI::TextureHandle texture = RenderSystem::GetViewTargetTexture(_target);
 				if (texture.IsValid()) {
 					paint.EmitTexturedQuad(area, texture, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
-										   UI::SamplerKind::LinearClamp);
+										   UI::SamplerKind::LinearClamp, {}, UI::TexelEncoding::Opaque);
 				}
 				if (overlay) {
 					overlay(c, paint, area);

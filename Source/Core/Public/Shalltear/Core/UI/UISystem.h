@@ -8,6 +8,7 @@
 #include "Shalltear/Core/Types.h"
 #include "Shalltear/Core/UI/Docking.h"
 #include "Shalltear/Core/UI/DragDrop.h"
+#include "Shalltear/Core/UI/UITypes.h"
 #include "Shalltear/Core/Window/Window.h"
 
 #include <functional>
@@ -26,6 +27,7 @@ namespace Shalltear {
 		class Context;
 		class IFontSystem;
 		class IVectorIconSystem;
+		class PaintScope;
 	} //namespace UI
 
 	using UISurfaceId = u32;
@@ -71,6 +73,9 @@ namespace Shalltear {
 		static RHI::TextureHandle GetSurfaceTexture(UISurfaceId surface);
 
 		static void SetScreen(const UIScreenDesc& desc);
+		// sizes screen surfaces for inline compositing without eagerly allocating offscreen textures
+		static void SetScreenInline(Vec2I sizePx, f32 dpiScale);
+		static bool PaintSurfaceInline(UISurfaceId surface, UI::PaintScope& paint, const UI::Rect& destRect);
 		static UISurfaceId CreateScreenSurface(const UIScreenSurfaceDesc& desc);
 		static void SetScreenSurfaceDesc(UISurfaceId surface, const UIScreenSurfaceDesc& desc);
 		static void ForEachScreenSurface(const std::function<void(UISurfaceId, UI::Context&)>& visit);

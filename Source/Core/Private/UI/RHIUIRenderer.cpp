@@ -36,22 +36,13 @@ namespace Shalltear::UI {
 		constexpr u32 UI_PASS_BLUR_Y = 3u;
 		constexpr u32 UI_PASS_RING_HOLLOW = 4u;
 		constexpr u32 UI_PASS_SIMPLE_RECT = 5u;
+		constexpr u32 UI_PASS_SIMPLE_OPAQUE = 6u;
+		constexpr u32 ROOT_PASS_STRIP_INDEX = 0xFFFFFFFFu;
 
 		constexpr f32 HOLLOW_RING_MIN_HOLE_AREA = 4096.0f;
 
-		bool IsIntegerCoord(f32 value) {
-			return std::isfinite(value) && std::floor(value) == value;
-		}
-
-		bool IsIntegerRect(const Rect& rect) {
-			return IsIntegerCoord(rect.x) && IsIntegerCoord(rect.y) && IsIntegerCoord(rect.w) && IsIntegerCoord(rect.h);
-		}
-
 		bool IsSimpleRectQuad(const UIQuad& quad) {
-			constexpr u32 ALLOWED = QUAD_FLAG_GLYPH | QUAD_FLAG_GRADIENT_VERTICAL | QUAD_FLAG_PREMULTIPLIED;
-			return (quad.flags & ~ALLOWED) == 0u && quad.softness <= 0.0f &&
-				   quad.radii.IsZero() && quad.clipRadii.IsZero() &&
-				   IsIntegerRect(quad.rect) && IsIntegerRect(quad.clipRect);
+			return IsSimpleRectQuadForCull(quad);
 		}
 
 		bool IsHollowRingQuad(const UIQuad& quad) {
@@ -174,7 +165,8 @@ namespace Shalltear::UI {
 		}
 	}
 
-	RHI::PipelineHandle RHIUIRenderer::GetOrCreatePipeline(RHI::Format targetFormat, bool simpleRect) {
+	RHI::PipelineHandle RHIUIRenderer::GetOrCreatePipeline(RHI::Format targetFormat, PipelineKind kind) {
+		const bool simpleRect = kind != PipelineKind::Full;
 		Handle<ShaderAsset>& shaderHandle = simpleRect ? _simpleShader : _shader;
 		bool& loadAttempted = simpleRect ? _simpleShaderLoadAttempted : _shaderLoadAttempted;
 		u32& shaderVersion = simpleRect ? _simpleShaderVersion : _shaderVersion;
@@ -202,7 +194,8 @@ namespace Shalltear::UI {
 
 		if (shader->version != shaderVersion) {
 			for (size_t i = 0; i < _pipelines.size();) {
-				if (_pipelines[i].simpleRect == simpleRect) {
+				const bool entrySimple = _pipelines[i].kind != PipelineKind::Full;
+				if (entrySimple == simpleRect) {
 					if (_pipelines[i].pipeline.IsValid()) {
 						_device->DestroyResource(_pipelines[i].pipeline);
 					}
@@ -215,7 +208,7 @@ namespace Shalltear::UI {
 		}
 
 		for (const PipelineEntry& entry : _pipelines) {
-			if (entry.format == targetFormat && entry.simpleRect == simpleRect) {
+			if (entry.format == targetFormat && entry.kind == kind) {
 				return entry.pipeline;
 			}
 		}
@@ -230,16 +223,18 @@ namespace Shalltear::UI {
 		desc.pixelCode = {code->pixelCode.data(), code->pixelCode.size()};
 		desc.bindings = {shader->bindings.data(), shader->bindings.size()};
 		desc.pushConstantSize = shader->pushConstantSize;
-		desc.blend = shader->renderState.blend;
+		desc.blend = kind == PipelineKind::SimpleOpaque ? RHI::BlendMode::Opaque : shader->renderState.blend;
 		desc.depth = shader->renderState.depth;
 		desc.cull = shader->renderState.cull;
 		desc.colorFormats[0] = targetFormat;
 		desc.colorFormatCount = 1;
 		desc.depthFormat = RHI::Format::Unknown;
-		desc.debugName = simpleRect ? "UISimplePipeline" : "UIPipeline";
+		desc.debugName = kind == PipelineKind::SimpleOpaque
+							 ? "UISimpleOpaquePipeline"
+							 : (kind == PipelineKind::SimpleAlpha ? "UISimplePipeline" : "UIPipeline");
 		RHI::PipelineHandle pipeline = _device->CreateGraphicsPipeline(desc);
 		if (pipeline.IsValid()) {
-			_pipelines.push_back({targetFormat, simpleRect, pipeline});
+			_pipelines.push_back({targetFormat, kind, pipeline});
 		}
 		return pipeline;
 	}
@@ -499,10 +494,76 @@ namespace Shalltear::UI {
 		}
 		RoundedLayerSplitPlan splitPlan = PlanRoundedLayerSplits(list, info.targetSizePx);
 
+		auto isWhiteTexture = [&](RHI::TextureHandle tex) -> bool {
+			return !tex.IsValid() || !device.IsAlive(tex) || tex == _whiteTexture;
+		};
+		CollectRootOpaqueOccluders(list, splitPlan, info.targetSizePx, isWhiteTexture, _occluders);
+		_culledQuads.clear();
+		_culledOverrides.clear();
+		if (!_occluders.empty()) {
+			const RectI rootClip{0, 0, info.targetSizePx.x, info.targetSizePx.y};
+			auto planCommandOcclusion = [&](size_t cmdIdx, u32 stripIdx, const UICommand& command, const RectI& clipScissor) {
+				if (command.kind != UICommandKind::Quads || command.quadCount == 0 ||
+					command.texture == ShadowMaskTexture || command.texture == LayerCompositeTexture) {
+					return;
+				}
+				const bool isWhite = isWhiteTexture(command.texture);
+				const u32 end = command.firstQuad + command.quadCount;
+				for (u32 q = command.firstQuad; q < end; ++q) {
+					const UIQuad& quad = list.quads[q];
+					SplitQuadReplacement replacement;
+					if (!CullOrSplitSimpleQuad(quad, isWhite, cmdIdx, q, clipScissor,
+											   {_occluders.data(), _occluders.size()}, replacement)) {
+						continue;
+					}
+					const u32 extraOffset = static_cast<u32>(_culledQuads.size());
+					for (u32 p = 0; p < replacement.pieceCount; ++p) {
+						UIQuad piece = quad;
+						const RectI& r = replacement.pieces[p];
+						piece.rect = {static_cast<f32>(r.position.x), static_cast<f32>(r.position.y),
+									  static_cast<f32>(r.size.x), static_cast<f32>(r.size.y)};
+						piece.clipRect = piece.rect;
+						_culledQuads.push_back(piece);
+					}
+					_culledOverrides.push_back({cmdIdx, stripIdx, q, extraOffset, replacement.pieceCount});
+				}
+			};
+
+			size_t preSplit = 0;
+			u32 preDepth = 0;
+			for (size_t cmdIdx = 0; cmdIdx < list.commands.size(); ++cmdIdx) {
+				if (preDepth == 0 && preSplit < splitPlan.layers.size() && cmdIdx == splitPlan.layers[preSplit].pushIndex) {
+					const SplitRoundedLayer& split = splitPlan.layers[preSplit++];
+					for (u32 s = 0; s < split.stripCount; ++s) {
+						for (size_t j = split.pushIndex + 1; j < split.popIndex; ++j) {
+							const UICommand& inner = list.commands[j];
+							if (inner.kind == UICommandKind::Quads && inner.quadCount > 0 &&
+								CommandMayOverlapRect(list, inner, split.strips[s])) {
+								planCommandOcclusion(j, s, inner, split.strips[s]);
+							}
+						}
+					}
+					cmdIdx = split.compositeIndex;
+					continue;
+				}
+				const UICommand& command = list.commands[cmdIdx];
+				if (command.kind == UICommandKind::PushLayer) {
+					++preDepth;
+				} else if (command.kind == UICommandKind::PopLayer) {
+					if (preDepth > 0) {
+						--preDepth;
+					}
+				} else if (preDepth == 0 && command.kind == UICommandKind::Quads) {
+					planCommandOcclusion(cmdIdx, ROOT_PASS_STRIP_INDEX, command, rootClip);
+				}
+			}
+		}
+
 		const u64 quadBytes = list.quads.size() * sizeof(UIQuad);
 		const u64 blurBytes = static_cast<u64>(blurQuadCount) * sizeof(UIQuad);
 		const u64 cornerBytes = static_cast<u64>(splitPlan.totalCornerQuads) * sizeof(UIQuad);
-		RHI::TransientAllocation allocation = device.AllocateTransient(quadBytes + blurBytes + cornerBytes, 16);
+		const u64 culledBytes = _culledQuads.size() * sizeof(UIQuad);
+		RHI::TransientAllocation allocation = device.AllocateTransient(quadBytes + blurBytes + cornerBytes + culledBytes, 16);
 		if (!allocation.IsValid()) {
 			return;
 		}
@@ -547,11 +608,16 @@ namespace Shalltear::UI {
 				}
 			}
 		}
+		if (culledBytes > 0) {
+			std::memcpy(static_cast<u8*>(allocation.cpu) + quadBytes + blurBytes + cornerBytes,
+						_culledQuads.data(), culledBytes);
+		}
 		const u64 baseAddress = device.GetBufferDeviceAddress(allocation.buffer) + allocation.offset;
 		if (baseAddress == allocation.offset) {
 			return;
 		}
 		const u64 cornerBaseAddress = baseAddress + quadBytes + blurBytes;
+		const u64 culledBaseAddress = cornerBaseAddress + cornerBytes;
 
 		++_submitIndex;
 		for (size_t i = _targetPool.size(); i-- > 0;) {
@@ -587,9 +653,9 @@ namespace Shalltear::UI {
 		LayerPassStack passStack;
 		passStack.Reset(info.target, info.targetSizePx);
 
-		auto pipelineFor = [&](const LayerPass& entry, bool simpleRect) -> RHI::PipelineHandle {
+		auto pipelineFor = [&](const LayerPass& entry, PipelineKind kind) -> RHI::PipelineHandle {
 			RHI::Format format = device.GetTextureFormat(entry.target);
-			return GetOrCreatePipeline(format, simpleRect);
+			return GetOrCreatePipeline(format, kind);
 		};
 
 		RHI::PipelineHandle boundPipeline{};
@@ -610,7 +676,7 @@ namespace Shalltear::UI {
 		};
 
 		auto openPass = [&](const LayerPass& entry, bool clear, Color clearColor = Color::Clear()) -> bool {
-			RHI::PipelineHandle pipeline = pipelineFor(entry, false);
+			RHI::PipelineHandle pipeline = pipelineFor(entry, PipelineKind::Full);
 			if (!pipeline.IsValid()) {
 				return false;
 			}
@@ -629,10 +695,12 @@ namespace Shalltear::UI {
 
 		auto drawQuadRun = [&](const LayerPass& pass, RHI::TextureHandle texture, SamplerKind sampler,
 							   u64 address, u32 count, u32 passMode) {
-			const bool useSimple = passMode == UI_PASS_SIMPLE_RECT;
-			RHI::PipelineHandle pipeline = pipelineFor(pass, useSimple);
+			const PipelineKind kind = passMode == UI_PASS_SIMPLE_OPAQUE
+										  ? PipelineKind::SimpleOpaque
+										  : (passMode == UI_PASS_SIMPLE_RECT ? PipelineKind::SimpleAlpha : PipelineKind::Full);
+			RHI::PipelineHandle pipeline = pipelineFor(pass, kind);
 			if (!pipeline.IsValid()) {
-				pipeline = pipelineFor(pass, false);
+				pipeline = pipelineFor(pass, PipelineKind::Full);
 				if (!pipeline.IsValid()) {
 					return;
 				}
@@ -654,7 +722,10 @@ namespace Shalltear::UI {
 				boundSampler = sampler;
 				boundTextureFlags = TextureFlagsFor(device.GetTextureFormat(texture));
 			}
-			if (address != pushedAddress || boundTextureFlags != pushedTextureFlags || passMode != pushedPassMode ||
+			const u32 shaderMode = (passMode == UI_PASS_SIMPLE_RECT || passMode == UI_PASS_SIMPLE_OPAQUE)
+									   ? UI_PASS_COLOR
+									   : passMode;
+			if (address != pushedAddress || boundTextureFlags != pushedTextureFlags || shaderMode != pushedPassMode ||
 				pass.originPx.x != pushedOrigin.x || pass.originPx.y != pushedOrigin.y) {
 				UIPushConstants push;
 				push.viewportSize[0] = static_cast<f32>(pass.sizePx.x);
@@ -663,11 +734,11 @@ namespace Shalltear::UI {
 				push.originPx[1] = pass.originPx.y;
 				push.quadAddress = address;
 				push.textureFlags = boundTextureFlags;
-				push.passMode = passMode == UI_PASS_SIMPLE_RECT ? UI_PASS_COLOR : passMode;
+				push.passMode = shaderMode;
 				cmd.PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
 				pushedAddress = address;
 				pushedTextureFlags = boundTextureFlags;
-				pushedPassMode = passMode;
+				pushedPassMode = shaderMode;
 				pushedOrigin = pass.originPx;
 			}
 			cmd.Draw(count * (passMode == UI_PASS_RING_HOLLOW ? 24u : 6u));
@@ -675,7 +746,9 @@ namespace Shalltear::UI {
 			_lastQuads += count;
 		};
 
-		auto emitQuadsCommand = [&](const UICommand& command, const LayerPass& pass) {
+		size_t nextOverride = 0;
+		auto emitQuadsCommand = [&](const UICommand& command, const LayerPass& pass,
+									bool useOverrides = false, size_t cmdIdx = 0, u32 stripIdx = ROOT_PASS_STRIP_INDEX) {
 			if (command.quadCount == 0) {
 				return;
 			}
@@ -696,31 +769,61 @@ namespace Shalltear::UI {
 				texture = _whiteTexture;
 			}
 			const SamplerKind sampler = command.sampler;
-			const bool allowHollow = texture == _whiteTexture;
+			const bool isWhite = texture == _whiteTexture;
 			auto modeFor = [&](const UIQuad& quad) -> u32 {
+				if (IsOpaqueSimpleRectQuad(quad, isWhite)) {
+					// only switch to the opaque pipeline for large quads so tiny mixed HUD runs stay batched
+					const RectI visible = IntersectPixelRect(PixelBoundsOf(quad.rect), PixelBoundsOf(quad.clipRect));
+					if (PixelRectArea(visible) >= OCCLUDER_MIN_AREA_PX) {
+						return UI_PASS_SIMPLE_OPAQUE;
+					}
+					return UI_PASS_SIMPLE_RECT;
+				}
 				if (IsSimpleRectQuad(quad)) {
 					return UI_PASS_SIMPLE_RECT;
 				}
-				if (allowHollow && IsHollowRingQuad(quad)) {
+				if (isWhite && IsHollowRingQuad(quad)) {
 					return UI_PASS_RING_HOLLOW;
 				}
 				return UI_PASS_COLOR;
 			};
 
-			u32 runStart = command.firstQuad;
 			const u32 runEnd = command.firstQuad + command.quadCount;
-			u32 runMode = modeFor(list.quads[runStart]);
-			for (u32 q = runStart + 1; q < runEnd; ++q) {
-				const u32 mode = modeFor(list.quads[q]);
-				if (mode != runMode) {
+			u32 runStart = runEnd;
+			u32 runMode = UI_PASS_COLOR;
+			auto flushRun = [&](u32 endQuad) {
+				if (runStart < endQuad) {
 					drawQuadRun(pass, texture, sampler, baseAddress + static_cast<u64>(runStart) * sizeof(UIQuad),
-								q - runStart, runMode);
+								endQuad - runStart, runMode);
+				}
+				runStart = runEnd;
+			};
+
+			for (u32 q = command.firstQuad; q < runEnd; ++q) {
+				if (useOverrides && nextOverride < _culledOverrides.size()) {
+					const CulledQuadOverride& ov = _culledOverrides[nextOverride];
+					if (ov.cmdIndex == cmdIdx && ov.stripIndex == stripIdx && ov.quadIndex == q) {
+						flushRun(q);
+						if (ov.extraCount > 0) {
+							drawQuadRun(pass, texture, sampler,
+										culledBaseAddress + static_cast<u64>(ov.extraOffset) * sizeof(UIQuad),
+										ov.extraCount, modeFor(list.quads[q]));
+						}
+						++nextOverride;
+						continue;
+					}
+				}
+				const u32 mode = modeFor(list.quads[q]);
+				if (runStart == runEnd) {
+					runStart = q;
+					runMode = mode;
+				} else if (mode != runMode) {
+					flushRun(q);
 					runStart = q;
 					runMode = mode;
 				}
 			}
-			drawQuadRun(pass, texture, sampler, baseAddress + static_cast<u64>(runStart) * sizeof(UIQuad),
-						runEnd - runStart, runMode);
+			flushRun(runEnd);
 		};
 
 		// pre-render tiny rounded corners into a pooled atlas so large rounded-clip panels avoid full-screen UILayer copies
@@ -728,7 +831,7 @@ namespace Shalltear::UI {
 		if (splitPlan.totalCornerQuads > 0) {
 			cornerAtlas = AcquireTarget(splitPlan.atlasSizePx, layerFormat, "UICornerAtlas");
 			const LayerPass atlasBase{cornerAtlas, splitPlan.atlasSizePx, {0.0f, 0.0f}, true};
-			if (cornerAtlas.IsValid() && pipelineFor(atlasBase, false).IsValid()) {
+			if (cornerAtlas.IsValid() && pipelineFor(atlasBase, PipelineKind::Full).IsValid()) {
 				cmd.TransitionTexture(cornerAtlas, RHI::ResourceState::RenderTarget);
 				openPass(atlasBase, true, Color::Clear());
 				resetBindings();
@@ -754,6 +857,7 @@ namespace Shalltear::UI {
 			} else {
 				splitPlan.layers.clear();
 				cornerAtlas = {};
+				_culledOverrides.clear();
 			}
 		}
 
@@ -764,7 +868,7 @@ namespace Shalltear::UI {
 
 		size_t nextSplit = 0;
 		for (size_t cmdIdx = 0; cmdIdx < list.commands.size(); ++cmdIdx) {
-			if (nextSplit < splitPlan.layers.size() && cmdIdx == splitPlan.layers[nextSplit].pushIndex) {
+			if (passStack.Depth() == 1 && nextSplit < splitPlan.layers.size() && cmdIdx == splitPlan.layers[nextSplit].pushIndex) {
 				const SplitRoundedLayer& split = splitPlan.layers[nextSplit++];
 				const LayerPass& rootPass = passStack.Top();
 				for (u32 s = 0; s < split.stripCount; ++s) {
@@ -773,7 +877,7 @@ namespace Shalltear::UI {
 						const UICommand& inner = list.commands[j];
 						if (inner.kind == UICommandKind::Quads && inner.quadCount > 0 &&
 							CommandMayOverlapRect(list, inner, split.strips[s])) {
-							emitQuadsCommand(inner, rootPass);
+							emitQuadsCommand(inner, rootPass, true, j, s);
 						}
 					}
 				}
@@ -829,7 +933,7 @@ namespace Shalltear::UI {
 			case UICommandKind::PopShadow:
 				break;
 			case UICommandKind::Quads: {
-				emitQuadsCommand(command, passStack.Top());
+				emitQuadsCommand(command, passStack.Top(), passStack.Depth() == 1, cmdIdx, ROOT_PASS_STRIP_INDEX);
 				break;
 			}
 			}

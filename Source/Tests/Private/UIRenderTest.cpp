@@ -1,8 +1,10 @@
 #include "TestsPCH.h"
 
+#include "DeviceLossHarness.h"
 #include "GraphicsFixtures.h"
 #include "TestPlatform.h"
 #include "UITestUtil.h"
+#include "UI/OpaqueRectCull.h"
 #include "UI/RoundedLayerSplit.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -2926,4 +2928,325 @@ TEST_F(UIRenderFixture, RoundedClipCornerSplitMatchesFullLayer) {
 	EXPECT_LE(maxDiff, 1);
 
 	UISystem::DestroySurface(surface);
+}
+
+TEST(UIOpaqueRectCullTest, FullOcclusionAndPartialPunchOut) {
+	UI::RenderList list;
+	auto pushSolid = [&](UI::Rect rect, Color color) -> u32 {
+		UI::UIQuad quad;
+		quad.rect = rect;
+		quad.uv = {0.0f, 0.0f, 1.0f, 1.0f};
+		quad.color0 = color;
+		quad.color1 = color;
+		quad.clipRect = UI::InfiniteClip;
+		const u32 idx = static_cast<u32>(list.quads.size());
+		list.quads.push_back(quad);
+		UI::UICommand cmd;
+		cmd.kind = UI::UICommandKind::Quads;
+		cmd.firstQuad = idx;
+		cmd.quadCount = 1;
+		list.commands.push_back(cmd);
+		return idx;
+	};
+
+	// cmd 0: full 1024x1024 solid host background
+	pushSolid({0.0f, 0.0f, 1024.0f, 1024.0f}, Color(0.1f, 0.1f, 0.1f, 1.0f));
+	// cmd 1: inner 800x800 solid background (will be 100% occluded by cmd 2)
+	pushSolid({100.0f, 100.0f, 800.0f, 800.0f}, Color(0.2f, 0.2f, 0.2f, 1.0f));
+	// cmd 2: opaque textured viewport covering (100,100,800,800)
+	{
+		UI::UIQuad viewport;
+		viewport.rect = {100.0f, 100.0f, 800.0f, 800.0f};
+		viewport.uv = {0.0f, 0.0f, 1.0f, 1.0f};
+		viewport.color0 = Color::White();
+		viewport.color1 = Color::White();
+		viewport.clipRect = UI::InfiniteClip;
+		viewport.flags = UI::QUAD_FLAG_OPAQUE;
+		const u32 idx = static_cast<u32>(list.quads.size());
+		list.quads.push_back(viewport);
+		UI::UICommand cmd;
+		cmd.kind = UI::UICommandKind::Quads;
+		cmd.texture = RHI::TextureHandle{42u, 1u};
+		cmd.firstQuad = idx;
+		cmd.quadCount = 1;
+		list.commands.push_back(cmd);
+	}
+
+	const Vec2I targetSize{1024, 1024};
+	const RectI targetClip{0, 0, 1024, 1024};
+	const UI::RoundedLayerSplitPlan emptySplit;
+	Vector<UI::OpaqueOccluder> occluders{GetMemoryResource(MemTag::Debug)};
+	UI::CollectRootOpaqueOccluders(
+		list, emptySplit, targetSize,
+		[](RHI::TextureHandle tex) { return !tex.IsValid(); }, occluders);
+	ASSERT_EQ(occluders.size(), 3u);
+
+	// cmd 1 is completely occluded by cmd 2
+	UI::SplitQuadReplacement repl;
+	EXPECT_TRUE(UI::CullOrSplitSimpleQuad(list.quads[1], true, 1, 1, targetClip, {occluders.data(), occluders.size()}, repl));
+	EXPECT_EQ(repl.pieceCount, 0u);
+
+	// cmd 0 is punched out into 4 disjoint border strips whose area equals 1024^2 - 800^2
+	EXPECT_TRUE(UI::CullOrSplitSimpleQuad(list.quads[0], true, 0, 0, targetClip, {occluders.data(), occluders.size()}, repl));
+	EXPECT_EQ(repl.pieceCount, 4u);
+	i64 keptArea = 0;
+	for (u32 i = 0; i < repl.pieceCount; ++i) {
+		keptArea += UI::PixelRectArea(repl.pieces[i]);
+		EXPECT_EQ(UI::PixelRectArea(UI::IntersectPixelRect(repl.pieces[i], RectI{100, 100, 800, 800})), 0);
+	}
+	EXPECT_EQ(keptArea, 1024ll * 1024ll - 800ll * 800ll);
+
+	// cmd 2 has no later occluder so it is untouched
+	EXPECT_FALSE(UI::CullOrSplitSimpleQuad(list.quads[2], false, 2, 2, targetClip, {occluders.data(), occluders.size()}, repl));
+}
+
+TEST_F(UIRenderFixture, OpaqueOcclusionAndInlineSurfaceMatchReference) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no graphics device available";
+	}
+	constexpr Vec2I SURFACE_SIZE{512, 512};
+	constexpr Vec2I INLINE_SIZE{400, 360};
+	constexpr UI::Rect INLINE_AREA{56.0f, 96.0f, 400.0f, 360.0f};
+
+	UISystem::SetScreenInline(INLINE_SIZE, 1.0f);
+	const UISurfaceId hudSurface = UISystem::CreateScreenSurface({});
+	ASSERT_NE(hudSurface, INVALID_UI_SURFACE);
+	UI::Context* hudCtx = UISystem::GetSurfaceContext(hudSurface);
+	ASSERT_NE(hudCtx, nullptr);
+	{
+		UI::ElementHandle badge = hudCtx->CreateElement();
+		hudCtx->AppendChild(hudCtx->GetRoot(), badge);
+		UI::Style badgeStyle;
+		badgeStyle.position = UI::Position::Absolute;
+		badgeStyle.left = UI::Length::Pixel(20.0f);
+		badgeStyle.top = UI::Length::Pixel(16.0f);
+		badgeStyle.width = UI::Length::Pixel(140.0f);
+		badgeStyle.height = UI::Length::Pixel(48.0f);
+		badgeStyle.background = UI::Brush::SolidColor(Color(0.88f, 0.28f, 0.14f, 0.85f));
+		badgeStyle.borderRadius = UI::Radii::All(8.0f);
+		hudCtx->SetStyle(badge, badgeStyle);
+	}
+
+	const UISurfaceId hostSurface = UISystem::CreateSurface(SURFACE_SIZE, 1.0f);
+	ASSERT_NE(hostSurface, INVALID_UI_SURFACE);
+	UI::Context* hostCtx = UISystem::GetSurfaceContext(hostSurface);
+	ASSERT_NE(hostCtx, nullptr);
+
+	RHI::Device* device = RenderSystem::GetDevice();
+	ASSERT_NE(device, nullptr);
+	RHI::TextureDesc vpDesc;
+	vpDesc.size = {4, 4};
+	vpDesc.format = RHI::Format::RGBA8Unorm;
+	vpDesc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
+	vpDesc.debugName = "OpaqueViewportTest";
+	RHI::TextureHandle vpTex = device->CreateTextureResource(vpDesc);
+	ASSERT_TRUE(vpTex.IsValid());
+	u8 vpPixels[4 * 4 * 4];
+	for (u32 i = 0; i < 16; ++i) {
+		vpPixels[i * 4 + 0] = 36;
+		vpPixels[i * 4 + 1] = 118;
+		vpPixels[i * 4 + 2] = 196;
+		vpPixels[i * 4 + 3] = 255;
+	}
+	device->UploadTexture(vpTex, vpPixels);
+
+	UI::Style rootStyle;
+	rootStyle.background = UI::Brush::SolidColor(Color(0.08f, 0.08f, 0.10f, 1.0f));
+	rootStyle.padding = UI::Edges::All(8.0f);
+	hostCtx->SetStyle(hostCtx->GetRoot(), rootStyle);
+	hostCtx->LoadStyleSheet(DOCK_SHAPE_SKIN);
+	const DockShapeParts parts = BuildDockShape(*hostCtx, hostCtx->GetRoot(), {60.0f, 16.0f});
+
+	UI::ElementHandle viewport = hostCtx->CreateElement();
+	UI::Style vpStyle;
+	vpStyle.width = UI::Length::Percent(1.0f);
+	vpStyle.flexGrow = 1.0f;
+	vpStyle.background = UI::Brush::SolidColor(Color(0.5f, 0.1f, 0.5f, 1.0f));
+	hostCtx->SetStyle(viewport, vpStyle);
+	hostCtx->AppendChild(parts.leaf, viewport);
+
+	bool inlinedOk = false;
+	hostCtx->Events(viewport).customDraw = [vpTex, hudSurface, INLINE_AREA, &inlinedOk](UI::Context& c, UI::ElementHandle el, UI::PaintScope& paint) {
+		const UI::Rect area = UI::SnapRectToPixels(c.GetLayout(el).content);
+		paint.EmitTexturedQuad(area, vpTex, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
+							   UI::SamplerKind::NearestClamp, {}, UI::TexelEncoding::Opaque);
+		inlinedOk = UISystem::PaintSurfaceInline(hudSurface, paint, INLINE_AREA);
+	};
+
+	UISystem::Update();
+	UI::RenderList list;
+	hostCtx->BuildRenderList(list);
+	EXPECT_TRUE(inlinedOk);
+
+	RenderSystem::RenderAll();
+
+	const RHI::TextureHandle hostTexture = UISystem::GetSurfaceTexture(hostSurface);
+	ASSERT_TRUE(hostTexture.IsValid());
+	Vector<u8> actual{GetMemoryResource(MemTag::Debug)};
+	actual.resize(static_cast<size_t>(SURFACE_SIZE.x) * SURFACE_SIZE.y * 4);
+	device->ReadbackTexture(hostTexture, {actual.data(), actual.size()});
+
+	Vector<u8> reference{GetMemoryResource(MemTag::Debug)};
+	ASSERT_TRUE(RenderListOffscreen(*device, list, SURFACE_SIZE, reference, RHI::Format::RGBA8Unorm));
+
+	i32 maxDiff = 0;
+	for (i32 y = 0; y < SURFACE_SIZE.y; ++y) {
+		for (i32 x = 0; x < SURFACE_SIZE.x; ++x) {
+			const size_t base = (static_cast<size_t>(y) * SURFACE_SIZE.x + x) * 4;
+			for (i32 c = 0; c < 4; ++c) {
+				const i32 refByte = static_cast<i32>(reference[base + c]);
+				const i32 gotByte = static_cast<i32>(actual[base + c]);
+				const i32 diff = std::abs(gotByte - refByte);
+				maxDiff = std::max(maxDiff, diff);
+				ASSERT_LE(diff, 1) << "pixel (" << x << ", " << y << ") ch " << c
+								   << " got=" << gotByte << " ref=" << refByte;
+			}
+		}
+	}
+	EXPECT_LE(maxDiff, 1);
+
+	EXPECT_TRUE(UISystem::GetSurfaceTexture(hudSurface).IsValid());
+
+	device->DestroyResource(vpTex);
+	UISystem::DestroySurface(hostSurface);
+	UISystem::DestroySurface(hudSurface);
+}
+
+TEST_F(UIRenderFixture, InlineSurfaceFallbackRendersOffscreenBeforeSamplingAndRecovers) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no graphics device available";
+	}
+	RHI::Device* device = RenderSystem::GetDevice();
+	ASSERT_NE(device, nullptr);
+
+	constexpr Vec2I HOST_SIZE{512, 512};
+	constexpr Vec2I INITIAL_SCREEN_SIZE{400, 360};
+	constexpr Vec2I SWITCHED_SIZE{320, 240};
+	constexpr UI::Rect SWITCHED_AREA{56.0f, 96.0f, 320.0f, 240.0f};
+
+	UISystem::SetScreenInline(INITIAL_SCREEN_SIZE, 1.0f);
+	const UISurfaceId hudSurface = UISystem::CreateScreenSurface({});
+	ASSERT_NE(hudSurface, INVALID_UI_SURFACE);
+	UI::Context* hudCtx = UISystem::GetSurfaceContext(hudSurface);
+	ASSERT_NE(hudCtx, nullptr);
+	{
+		UI::ElementHandle fill = hudCtx->CreateElement();
+		hudCtx->AppendChild(hudCtx->GetRoot(), fill);
+		UI::Style fillStyle;
+		fillStyle.width = UI::Length::Percent(1.0f);
+		fillStyle.height = UI::Length::Percent(1.0f);
+		fillStyle.background = UI::Brush::SolidColor(Color(0.92f, 0.22f, 0.12f, 1.0f));
+		hudCtx->SetStyle(fill, fillStyle);
+	}
+
+	const UISurfaceId hostSurface = UISystem::CreateSurface(HOST_SIZE, 1.0f);
+	ASSERT_NE(hostSurface, INVALID_UI_SURFACE);
+	UI::Context* hostCtx = UISystem::GetSurfaceContext(hostSurface);
+	ASSERT_NE(hostCtx, nullptr);
+
+	hostCtx->LoadStyleSheet(DOCK_SHAPE_SKIN);
+	const DockShapeParts parts = BuildDockShape(*hostCtx, hostCtx->GetRoot(), {60.0f, 16.0f});
+	UI::ElementHandle viewport = hostCtx->CreateElement();
+	UI::Style vpStyle;
+	vpStyle.width = UI::Length::Percent(1.0f);
+	vpStyle.flexGrow = 1.0f;
+	hostCtx->SetStyle(viewport, vpStyle);
+	hostCtx->AppendChild(parts.leaf, viewport);
+
+	bool inlinedOk = true;
+	hostCtx->Events(viewport).customDraw = [hudSurface, SWITCHED_AREA, &inlinedOk](UI::Context&, UI::ElementHandle, UI::PaintScope& paint) {
+		if (UISystem::PaintSurfaceInline(hudSurface, paint, SWITCHED_AREA)) {
+			inlinedOk = true;
+			return;
+		}
+		inlinedOk = false;
+		const RHI::TextureHandle texture = UISystem::GetSurfaceTexture(hudSurface);
+		if (texture.IsValid()) {
+			paint.EmitTexturedQuad(SWITCHED_AREA, texture, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
+								   UI::SamplerKind::LinearClamp);
+		}
+	};
+
+	DeviceLossTest::ScopedLog log;
+
+	// frame 1: viewport rect differs from screen surface size (e.g. layout switch mid-frame)
+	UISystem::Update();
+	RenderSystem::RenderAll();
+	EXPECT_FALSE(inlinedOk);
+	EXPECT_EQ(log.Delivered().CountAtLeast(LogLevel::Error), 0u) << log.Delivered().Joined();
+
+	const RHI::TextureHandle hudTex = UISystem::GetSurfaceTexture(hudSurface);
+	ASSERT_TRUE(hudTex.IsValid());
+	EXPECT_EQ(device->GetTextureState(hudTex), RHI::ResourceState::ShaderResource);
+
+	const RHI::TextureHandle hostTex = UISystem::GetSurfaceTexture(hostSurface);
+	ASSERT_TRUE(hostTex.IsValid());
+	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
+	pixels.resize(static_cast<size_t>(HOST_SIZE.x) * HOST_SIZE.y * 4);
+	device->ReadbackTexture(hostTex, {pixels.data(), pixels.size()});
+	const size_t center = (static_cast<size_t>(216) * HOST_SIZE.x + 216) * 4;
+	EXPECT_GT(pixels[center + 0], 180);
+	EXPECT_LT(pixels[center + 1], 90);
+	EXPECT_LT(pixels[center + 2], 70);
+
+	// frame 2: screen size catches up so inline succeeds again
+	UISystem::SetScreenInline(SWITCHED_SIZE, 1.0f);
+	UISystem::Update();
+	RenderSystem::RenderAll();
+	EXPECT_TRUE(inlinedOk);
+	const u32 frame2DrawCalls = UISystem::GetStats().drawCalls;
+	EXPECT_GT(frame2DrawCalls, 0u);
+
+	// frame 3: temporary offscreen surface texture is released once inlining has succeeded
+	UISystem::Update();
+	RenderSystem::RenderAll();
+	EXPECT_TRUE(inlinedOk);
+	EXPECT_LT(UISystem::GetStats().drawCalls, frame2DrawCalls);
+	EXPECT_EQ(log.Delivered().CountAtLeast(LogLevel::Error), 0u) << log.Delivered().Joined();
+
+	UISystem::DestroySurface(hostSurface);
+
+	// window overlay path when HasOffscreenWork() is initially false
+	if (TestPlatform::HasDisplay()) {
+		UISystem::SetScreenInline(INITIAL_SCREEN_SIZE, 1.0f);
+		UISystem::Update();
+		WindowDesc winDesc;
+		winDesc.title = "InlineFallbackWindow";
+		winDesc.clientSize = HOST_SIZE;
+		winDesc.flags = WindowFlags::Hidden;
+		Handle<Window> window = WindowSystem::Create(winDesc);
+		if (window.IsValid()) {
+			UI::Context* winCtx = UISystem::CreateContext(window);
+			ASSERT_NE(winCtx, nullptr);
+			winCtx->LoadStyleSheet(DOCK_SHAPE_SKIN);
+			const DockShapeParts winParts = BuildDockShape(*winCtx, winCtx->GetRoot(), {60.0f, 16.0f});
+			UI::ElementHandle winVp = winCtx->CreateElement();
+			winCtx->SetStyle(winVp, vpStyle);
+			winCtx->AppendChild(winParts.leaf, winVp);
+
+			bool winInlined = true;
+			winCtx->Events(winVp).customDraw = [hudSurface, SWITCHED_AREA, &winInlined](UI::Context&, UI::ElementHandle, UI::PaintScope& paint) {
+				if (UISystem::PaintSurfaceInline(hudSurface, paint, SWITCHED_AREA)) {
+					winInlined = true;
+					return;
+				}
+				winInlined = false;
+				const RHI::TextureHandle texture = UISystem::GetSurfaceTexture(hudSurface);
+				if (texture.IsValid()) {
+					paint.EmitTexturedQuad(SWITCHED_AREA, texture, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
+										   UI::SamplerKind::LinearClamp);
+				}
+			};
+
+			UISystem::Update();
+			RenderSystem::RenderAll();
+			EXPECT_FALSE(winInlined);
+			EXPECT_EQ(log.Delivered().CountAtLeast(LogLevel::Error), 0u) << log.Delivered().Joined();
+
+			WindowSystem::RequestDestroy(window);
+			WindowSystem::PumpEvents();
+		}
+	}
+
+	UISystem::DestroySurface(hudSurface);
 }
