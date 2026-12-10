@@ -3,11 +3,13 @@
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Graphics/RHIDevice.h"
+#include "Shalltear/Core/Graphics/RHISwapChain.h"
 #include "Shalltear/Core/Input.h"
 #include "Shalltear/Core/UI.h"
 #include "Shalltear/Core/Window.h"
 
 #import <AppKit/AppKit.h>
+#import <QuartzCore/CAMetalLayer.h>
 #import <objc/runtime.h>
 
 using namespace Shalltear;
@@ -381,6 +383,40 @@ TEST_F(MacOSWindowTest, MonitorRefreshRateReportsScreenMaximum) {
 				EXPECT_NEAR(monitors[0].refreshRate, static_cast<f32>(primary.maximumFramesPerSecond), 1.5f);
 			}
 		}
+	}
+}
+
+TEST_F(MacOSWindowTest, MetalSwapChainTogglesDisplaySyncAndOpacityWithVSync) {
+	@autoreleasepool {
+		const NativeWindowHandle native = _window->GetNativeHandle();
+		ASSERT_EQ(native.system, NativeWindowSystem::Cocoa);
+		ASSERT_NE(native.window, nullptr);
+		CAMetalLayer* layer = (__bridge CAMetalLayer*)native.window;
+
+		RHI::DeviceDesc deviceDesc;
+		RHI::Device* device = RHI::Device::Create(deviceDesc);
+		ASSERT_NE(device, nullptr);
+
+		RHI::NativeSwapChainDesc swapDesc;
+		swapDesc.window = native;
+		swapDesc.sizePx = _window->GetClientSize();
+		swapDesc.vsync = true;
+		RHI::SwapChain* swapChain = device->CreateSwapChainForWindow(swapDesc);
+		ASSERT_NE(swapChain, nullptr);
+		EXPECT_TRUE(layer.displaySyncEnabled);
+		EXPECT_TRUE(layer.opaque);
+
+		swapChain->Recreate(swapDesc.sizePx, false);
+		EXPECT_FALSE(layer.displaySyncEnabled);
+		EXPECT_FALSE(layer.opaque);
+
+		swapChain->Recreate(swapDesc.sizePx, true);
+		EXPECT_TRUE(layer.displaySyncEnabled);
+		EXPECT_TRUE(layer.opaque);
+
+		device->DestroySwapChain(swapChain);
+		device->WaitIdle();
+		RHI::Device::Destroy(device);
 	}
 }
 
