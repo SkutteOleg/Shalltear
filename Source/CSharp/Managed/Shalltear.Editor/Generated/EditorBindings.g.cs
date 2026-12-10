@@ -415,6 +415,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescSetDefaultItems;
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescGetEnumValues;
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescSetEnumValues;
+	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescGetPathIsDirectory;
+	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescSetPathIsDirectory;
+	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescGetPathExtensions;
+	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescSetPathExtensions;
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescListGetCount;
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescListGet;
 	public delegate* unmanaged<ulong*, ulong*, int> buildSettingDescListAdd;
@@ -970,6 +974,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescSetPhysicalFolder;
 	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescGetMultiple;
 	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescSetMultiple;
+	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescGetDirectories;
+	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescSetDirectories;
+	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescGetExtensions;
+	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescSetExtensions;
 	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescGetOwnerField;
 	public delegate* unmanaged<ulong*, ulong*, int> editorDialogsFileDialogDescSetOwnerField;
 	public delegate* unmanaged<ulong*, ulong*, int> editorDocumentDescGetAsset;
@@ -3446,7 +3454,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xdda1d27fb92b9d3d;
+	internal const ulong LAYOUT_HASH = 0x014b52e9c0c22051;
 
 	internal static SltEditorBindings table;
 

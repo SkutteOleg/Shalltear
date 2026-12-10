@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 #define SLT_BRIDGE_LAYOUT_HASH 0xbf92408a857402e0ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x5b68a88bfdcdb8ebull
+#define SLT_BINDINGS_INPUT_DIGEST 0x8aaa618c37ad44f9ull
 
 typedef struct SltString SltString;
 

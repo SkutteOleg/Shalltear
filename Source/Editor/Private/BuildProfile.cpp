@@ -348,6 +348,7 @@ namespace Shalltear {
 
 			add("outputPath", BuildSettingType::Path, BuildMergePolicy::Replace,
 				"Output Path", "project-relative. An absolute one is legal but flagged (only valid on 1 machine)", "Builds");
+			out.back().pathIsDirectory = true;
 
 			add("executableName", BuildSettingType::String, BuildMergePolicy::Replace,
 				"Executable Name", "the artifact's file name without an extension, empty = the project name");

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/NativeWindow.h"
 #include "Shalltear/Core/Types.h"
 #include "Shalltear/Core/UI/Context.h"
@@ -21,6 +22,8 @@ namespace Shalltear::EditorDialogs {
 		str title;
 		str physicalFolder;
 		bool multiple = false;
+		bool directories = false;
+		Vector<str> extensions{GetMemoryResource(MemTag::Editor)};
 		NativeWindowHandle owner;
 	};
 
@@ -38,3 +41,13 @@ namespace Shalltear::EditorDialogs {
 	SHALLTEAR_EDITOR_API void SetFileDialog(FileDialogFn dialog);
 
 } // namespace Shalltear::EditorDialogs
+
+#define SLT_FILE_PATH                                                   \
+	::Shalltear::AttributeInfo {                                        \
+		::Shalltear::StringHash("FilePath"), ::Shalltear::Variant(true) \
+	}
+
+#define SLT_FOLDER_PATH                                                   \
+	::Shalltear::AttributeInfo {                                          \
+		::Shalltear::StringHash("FolderPath"), ::Shalltear::Variant(true) \
+	}

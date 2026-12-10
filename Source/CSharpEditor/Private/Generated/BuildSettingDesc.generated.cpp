@@ -130,6 +130,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t BuildSettingDescGetPathIsDirectory(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildSettingDesc* const self = reinterpret_cast<::Shalltear::BuildSettingDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->pathIsDirectory) ? 1 : 0;
+			});
+		}
+
+		int32_t BuildSettingDescSetPathIsDirectory(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildSettingDesc* const self = reinterpret_cast<::Shalltear::BuildSettingDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->pathIsDirectory = value;
+			});
+		}
+
+		int32_t BuildSettingDescGetPathExtensions(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildSettingDesc* const self = reinterpret_cast<::Shalltear::BuildSettingDesc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepTexts(results, self->pathExtensions);
+			});
+		}
+
+		int32_t BuildSettingDescSetPathExtensions(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::BuildSettingDesc* const self = reinterpret_cast<::Shalltear::BuildSettingDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const auto value = Slots::Views(arguments + 1);
+				self->pathExtensions = Slots::ToVector<str>(value);
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillBuildSettingDescBindings(SltEditorBindings& table) {
@@ -149,6 +179,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.buildSettingDescSetDefaultItems = &BuildSettingDescSetDefaultItems;
 		table.buildSettingDescGetEnumValues = &BuildSettingDescGetEnumValues;
 		table.buildSettingDescSetEnumValues = &BuildSettingDescSetEnumValues;
+		table.buildSettingDescGetPathIsDirectory = &BuildSettingDescGetPathIsDirectory;
+		table.buildSettingDescSetPathIsDirectory = &BuildSettingDescSetPathIsDirectory;
+		table.buildSettingDescGetPathExtensions = &BuildSettingDescGetPathExtensions;
+		table.buildSettingDescSetPathExtensions = &BuildSettingDescSetPathExtensions;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

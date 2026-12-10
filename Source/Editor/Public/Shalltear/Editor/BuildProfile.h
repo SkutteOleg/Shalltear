@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Editor/EditorAPI.h"
@@ -48,6 +49,8 @@ namespace Shalltear {
 		str defaultValue;
 		Vector<str> defaultItems;
 		Vector<str> enumValues;
+		bool pathIsDirectory = false;
+		Vector<str> pathExtensions{GetMemoryResource(MemTag::Editor)};
 	};
 
 	class SHALLTEAR_EDITOR_API BuildProfile {

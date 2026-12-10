@@ -77,6 +77,50 @@ public unsafe partial class EditorDialogsFileDialogDesc {
 		}
 	}
 
+	public bool Directories {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.editorDialogsFileDialogDescGetDirectories(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorDialogsFileDialogDesc.Directories");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.editorDialogsFileDialogDescSetDirectories(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorDialogsFileDialogDesc.Directories");
+			}
+		}
+	}
+
+	public string[] Extensions {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.editorDialogsFileDialogDescGetExtensions(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorDialogsFileDialogDesc.Extensions");
+			}
+			return SlotValues.Texts(slots + 1);
+		}
+		set {
+			using SlotList valueList = SlotList.OfTexts(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = EditorBindings.table.editorDialogsFileDialogDescSetExtensions(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorDialogsFileDialogDesc.Extensions");
+			}
+		}
+	}
+
 	public NativeWindowHandle OwnerField {
 		get {
 			ulong* slots = stackalloc ulong[2];

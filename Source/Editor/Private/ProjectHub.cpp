@@ -1,5 +1,6 @@
 #include "Shalltear/Editor/ProjectHub.h"
 #include "Shalltear/Editor/EditorChromeOps.h"
+#include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorIcons.h"
 #include "Shalltear/Editor/EditorTheme.h"
 
@@ -119,6 +120,7 @@ namespace Shalltear {
 		UI::ElementHandle BeginPopupCard(UI::Context& context) {
 			UI::ElementHandle card = context.CreateElement();
 			UI::Style style;
+			style.flexDirection = UI::FlexDirection::Column;
 			style.minWidth = UI::Length::Pixel(360.0f);
 			context.SetStyle(card, style);
 			context.AddClass(card, EditorTheme::Class::PopupCard);
@@ -151,6 +153,64 @@ namespace Shalltear {
 			UI::Style style = context.GetStyle(field);
 			style.margin = {0.0f, 0.0f, 0.0f, 10.0f};
 			context.SetStyle(field, style);
+			return field;
+		}
+
+		UI::ElementHandle AddPopupPathField(UI::Context& context, UI::ElementHandle card,
+											std::string_view label, const str& initialText,
+											str dialogTitle, bool directories) {
+			AddPopupLine(context, card, label, BodyFontPx(), TextDim());
+			UI::ElementHandle row = context.CreateElement();
+			context.AppendChild(card, row);
+			UI::Style rowStyle;
+			rowStyle.flexDirection = UI::FlexDirection::Row;
+			rowStyle.alignItems = UI::Align::Center;
+			rowStyle.margin = {0.0f, 0.0f, 0.0f, 10.0f};
+			context.SetStyle(row, rowStyle);
+
+			UI::Widgets::TextFieldDesc desc;
+			desc.text = initialText;
+			desc.font = HubFont();
+			desc.fontSizePx = RowFontPx();
+			UI::ElementHandle field = UI::Widgets::TextField(context, row, desc);
+			UI::Style fieldStyle = context.GetStyle(field);
+			fieldStyle.flexGrow = 1.0f;
+			fieldStyle.flexShrink = 1.0f;
+			context.SetStyle(field, fieldStyle);
+
+			UI::Context* contextPtr = &context;
+			UI::Widgets::ButtonDesc browseDesc;
+			browseDesc.label = "Browse...";
+			browseDesc.font = HubFont();
+			browseDesc.fontSizePx = RowFontPx();
+			browseDesc.onClick = [contextPtr, field, title = std::move(dialogTitle), directories]() {
+				if (!contextPtr || !contextPtr->IsAlive(field)) {
+					return;
+				}
+				EditorDialogs::FileDialogDesc dialog;
+				dialog.title = title;
+				dialog.directories = directories;
+				dialog.physicalFolder = contextPtr->GetTextString(field);
+				EditorDialogs::PickFiles(*contextPtr, std::move(dialog), [contextPtr, field](std::span<const str> paths) {
+					if (paths.empty()) {
+						return;
+					}
+					bool contextAlive = false;
+					UISystem::ForEachContext([contextPtr, &contextAlive](Handle<Window>, UI::Context& candidate) {
+						if (&candidate == contextPtr) {
+							contextAlive = true;
+						}
+					});
+					if (contextAlive && contextPtr->IsAlive(field)) {
+						contextPtr->SetTextString(field, paths[0]);
+					}
+				});
+			};
+			UI::ElementHandle browse = UI::Widgets::Button(context, row, browseDesc);
+			UI::Style browseStyle = context.GetStyle(browse);
+			browseStyle.margin = {6.0f, 0.0f, 0.0f, 0.0f};
+			browseStyle.flexShrink = 0.0f;
+			context.SetStyle(browse, browseStyle);
 			return field;
 		}
 
@@ -641,7 +701,7 @@ namespace Shalltear {
 		AddPopupLine(context, card, "New Project", 14.0f, TextNormal());
 
 		UI::ElementHandle nameField = AddPopupField(context, card, "Name", "MyProject");
-		UI::ElementHandle locationField = AddPopupField(context, card, "Location", GetDefaultLocation());
+		UI::ElementHandle locationField = AddPopupPathField(context, card, "Location", GetDefaultLocation(), "Choose Project Location", true);
 
 		Vector<PackageOps::PackageManifest> catalogue;
 		Vector<str> diagnostics;
@@ -699,7 +759,7 @@ namespace Shalltear {
 		UI::ElementHandle card = BeginPopupCard(context);
 		AddPopupLine(context, card, "Add Existing Project", 14.0f, TextNormal());
 		AddPopupLine(context, card, "the folder holding Project.ini", 11.5f, TextFaint());
-		UI::ElementHandle field = AddPopupField(context, card, "Project folder", "");
+		UI::ElementHandle field = AddPopupPathField(context, card, "Project folder", "", "Choose Project Folder", true);
 
 		UI::Context* contextPtr = &context;
 		UI::ElementHandle buttons = AddButtonRow(context, card);
@@ -835,6 +895,7 @@ namespace Shalltear {
 		} else {
 			WindowSystem::WaitEvents(0.25);
 		}
+		EditorDialogs::Drain();
 
 		_shortcuts.Route(EditorInputOps::ApplicationFacts());
 		_shortcuts.Evaluate();

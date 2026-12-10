@@ -189,4 +189,48 @@ public unsafe partial class BuildSettingDesc {
 			}
 		}
 	}
+
+	public bool PathIsDirectory {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildSettingDescGetPathIsDirectory(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildSettingDesc.PathIsDirectory");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.buildSettingDescSetPathIsDirectory(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildSettingDesc.PathIsDirectory");
+			}
+		}
+	}
+
+	public string[] PathExtensions {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.buildSettingDescGetPathExtensions(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildSettingDesc.PathExtensions");
+			}
+			return SlotValues.Texts(slots + 1);
+		}
+		set {
+			using SlotList valueList = SlotList.OfTexts(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = EditorBindings.table.buildSettingDescSetPathExtensions(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "BuildSettingDesc.PathExtensions");
+			}
+		}
+	}
 }

@@ -4,6 +4,8 @@
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Shalltear/Editor/EditorDialogs.h"
+
 namespace Shalltear::CSharpEditor {
 
 	enum class WindowsLinker : u8 {
@@ -48,7 +50,7 @@ namespace Shalltear::CSharpEditor {
 	struct CSharpUserSettings {
 		SLT_REFLECT_VALUE(CSharpUserSettings)
 		SLT_REFLECT_CONSTRUCTIBLE()
-		SLT_REFLECT_FIELD(sdkPath, SLT_MUTABILITY(::Shalltear::MutabilityClass::Restart))
+		SLT_REFLECT_FIELD(sdkPath, SLT_MUTABILITY(::Shalltear::MutabilityClass::Restart), SLT_FOLDER_PATH)
 		SLT_REFLECT_FIELD(codeOptimization)
 		SLT_REFLECT_FIELD(aotAnalysis)
 		SLT_END_REFLECT()

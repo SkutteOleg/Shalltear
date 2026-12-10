@@ -82,6 +82,8 @@ namespace Shalltear {
 
 		UI::ElementHandle BuildFieldRow(UI::Context& context, UI::ElementHandle parent, const ProfileView& view,
 										const BuildSettingDesc& desc, const ResolvedSetting& setting);
+		void BuildTextOrPathField(UI::Context& context, UI::ElementHandle parent, const ProfileView& view,
+								  const BuildSettingDesc& desc, const ResolvedSetting& setting);
 		void AddExpandedPreview(UI::Context& context, UI::ElementHandle parent, const ResolvedSetting& setting);
 
 		void WriteSetting(std::string_view key, std::string_view value);

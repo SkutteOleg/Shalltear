@@ -56,6 +56,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t EditorDialogsFileDialogDescGetDirectories(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::EditorDialogs::FileDialogDesc* const self = reinterpret_cast<::Shalltear::EditorDialogs::FileDialogDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->directories) ? 1 : 0;
+			});
+		}
+
+		int32_t EditorDialogsFileDialogDescSetDirectories(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::EditorDialogs::FileDialogDesc* const self = reinterpret_cast<::Shalltear::EditorDialogs::FileDialogDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->directories = value;
+			});
+		}
+
+		int32_t EditorDialogsFileDialogDescGetExtensions(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::EditorDialogs::FileDialogDesc* const self = reinterpret_cast<::Shalltear::EditorDialogs::FileDialogDesc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepTexts(results, self->extensions);
+			});
+		}
+
+		int32_t EditorDialogsFileDialogDescSetExtensions(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::EditorDialogs::FileDialogDesc* const self = reinterpret_cast<::Shalltear::EditorDialogs::FileDialogDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const auto value = Slots::Views(arguments + 1);
+				self->extensions = Slots::ToVector<str>(value);
+			});
+		}
+
 		int32_t EditorDialogsFileDialogDescGetOwnerField(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::EditorDialogs::FileDialogDesc* const self = reinterpret_cast<::Shalltear::EditorDialogs::FileDialogDesc*>(static_cast<uintptr_t>(arguments[0]));
@@ -80,6 +110,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorDialogsFileDialogDescSetPhysicalFolder = &EditorDialogsFileDialogDescSetPhysicalFolder;
 		table.editorDialogsFileDialogDescGetMultiple = &EditorDialogsFileDialogDescGetMultiple;
 		table.editorDialogsFileDialogDescSetMultiple = &EditorDialogsFileDialogDescSetMultiple;
+		table.editorDialogsFileDialogDescGetDirectories = &EditorDialogsFileDialogDescGetDirectories;
+		table.editorDialogsFileDialogDescSetDirectories = &EditorDialogsFileDialogDescSetDirectories;
+		table.editorDialogsFileDialogDescGetExtensions = &EditorDialogsFileDialogDescGetExtensions;
+		table.editorDialogsFileDialogDescSetExtensions = &EditorDialogsFileDialogDescSetExtensions;
 		table.editorDialogsFileDialogDescGetOwnerField = &EditorDialogsFileDialogDescGetOwnerField;
 		table.editorDialogsFileDialogDescSetOwnerField = &EditorDialogsFileDialogDescSetOwnerField;
 	}

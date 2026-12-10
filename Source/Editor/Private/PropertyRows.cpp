@@ -4,6 +4,7 @@
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/UI/UISystem.h"
 
+#include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorTheme.h"
 
 #include <cstring>
@@ -261,6 +262,62 @@ namespace Shalltear {
 					UI::Style style = context.GetStyle(built.element);
 					style.minHeight = UI::Length::Pixel(minHeightPx);
 					context.SetStyle(built.element, style);
+				}
+				if (!access.element) {
+					const bool isFolder = FindFieldAttribute(info, "FolderPath"_hash) != nullptr;
+					const bool isFile = !isFolder && FindFieldAttribute(info, "FilePath"_hash) != nullptr;
+					if (isFolder || isFile) {
+						UI::Context* contextPtr = &context;
+						UI::ElementHandle fieldElement = built.element;
+						str dialogTitle = str(isFolder ? "Choose Folder" : "Choose File");
+						if (info->displayName && info->displayName[0] != '\0') {
+							dialogTitle = "Choose " + str(info->displayName);
+						}
+						UI::Widgets::ButtonDesc browseDesc;
+						browseDesc.label = "Browse...";
+						browseDesc.font = font;
+						browseDesc.fontSizePx = FieldFont();
+						browseDesc.onClick = [contextPtr, fieldElement, held, title = std::move(dialogTitle), isFolder]() {
+							if (!contextPtr) {
+								return;
+							}
+							EditorDialogs::FileDialogDesc dialog;
+							dialog.title = title;
+							dialog.directories = isFolder;
+							if (void* live = held->address ? held->address() : nullptr) {
+								dialog.physicalFolder = *static_cast<const str*>(live);
+							}
+							EditorDialogs::PickFiles(*contextPtr, std::move(dialog), [contextPtr, fieldElement, held](std::span<const str> paths) {
+								if (paths.empty()) {
+									return;
+								}
+								bool contextAlive = false;
+								UISystem::ForEachContext([contextPtr, &contextAlive](Handle<Window>, UI::Context& candidate) {
+									if (&candidate == contextPtr) {
+										contextAlive = true;
+									}
+								});
+								if (contextAlive && contextPtr->IsAlive(fieldElement)) {
+									contextPtr->SetTextString(fieldElement, paths[0]);
+								}
+								void* live = held->address ? held->address() : nullptr;
+								if (live && *static_cast<const str*>(live) == paths[0]) {
+									return;
+								}
+								CommittedValue committed;
+								committed.kind = CommittedValue::Kind::Text;
+								committed.text = paths[0];
+								if (held->commit) {
+									held->commit(committed);
+								}
+							});
+						};
+						UI::ElementHandle browse = UI::Widgets::Button(context, row, browseDesc);
+						UI::Style browseStyle = context.GetStyle(browse);
+						browseStyle.margin = {4.0f, 0.0f, 0.0f, 0.0f};
+						browseStyle.flexShrink = 0.0f;
+						context.SetStyle(browse, browseStyle);
+					}
 				}
 				built.kind = ScalarRow::Kind::TextField;
 				return built;

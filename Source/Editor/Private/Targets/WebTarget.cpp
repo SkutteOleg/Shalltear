@@ -73,8 +73,10 @@ namespace Shalltear {
 										 "BC for desktop GPUs, ASTC for phones (a page downloads only what its GPU reads)", "DesktopAndMobile");
 		families.enumValues = {str("DesktopAndMobile"), str("Desktop"), str("Mobile")};
 		out.push_back(std::move(families));
-		out.push_back(Desc("pageTemplate", BuildSettingType::Path, "Page Template",
-						   "HTML file or folder with index.html (empty = engine's page)"));
+		BuildSettingDesc pageTemplate = Desc("pageTemplate", BuildSettingType::Path, "Page Template",
+											 "HTML file or folder with index.html (empty = engine's page)");
+		pageTemplate.pathExtensions = {str("html"), str("htm")};
+		out.push_back(std::move(pageTemplate));
 		BuildSettingDesc canvas = Desc("canvasSize", BuildSettingType::Enum, "Canvas Size",
 									   "fill the page, or keep the Player resolution's aspect with bars", "FillThePage");
 		canvas.enumValues = {str("FillThePage"), str("Fixed")};

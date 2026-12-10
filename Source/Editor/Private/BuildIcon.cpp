@@ -260,6 +260,7 @@ namespace Shalltear::BuildIcon {
 		icon.merge = BuildMergePolicy::Replace;
 		icon.label = "Icon";
 		icon.help = "image in this project (256x256 or larger), scaled to each icon size, empty = system icon";
+		icon.pathExtensions = {str("png"), str("jpg"), str("jpeg"), str("bmp"), str("tga")};
 		out.push_back(std::move(icon));
 	}
 

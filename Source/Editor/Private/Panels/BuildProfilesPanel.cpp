@@ -8,6 +8,7 @@
 
 #include "Shalltear/Editor/AssetBrowserOps.h"
 #include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorIcons.h"
 #include "Shalltear/Editor/EditorInputOps.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
@@ -19,6 +20,7 @@
 #include "BuildIssueActions.h"
 #include "SceneFileFlows.h"
 
+#include <filesystem>
 #include <format>
 
 namespace Shalltear {
@@ -117,6 +119,39 @@ namespace Shalltear {
 
 		bool IsListType(BuildSettingType type) {
 			return type == BuildSettingType::StringList || type == BuildSettingType::SceneList;
+		}
+
+		str NormalizePickedSettingPath(const str& projectPath, const str& pickedPath, bool isDirectory) {
+			std::error_code ec;
+			const std::filesystem::path picked = std::filesystem::path(pickedPath).lexically_normal();
+			if (!projectPath.empty()) {
+				const std::filesystem::path projectRoot = std::filesystem::path(projectPath).lexically_normal();
+				const std::filesystem::path rel = picked.lexically_relative(projectRoot);
+				if (!rel.empty()) {
+					const str relStr = rel.generic_string();
+					if (relStr != ".." && !relStr.starts_with("../")) {
+						if (relStr == ".") {
+							return isDirectory ? str(".") : str(picked.generic_string());
+						}
+						return relStr;
+					}
+				}
+			}
+			return str(picked.generic_string());
+		}
+
+		str ResolveBrowseStartFolder(const str& projectPath, const str& currentValue, const str& targetDefault) {
+			if (!currentValue.empty()) {
+				const std::filesystem::path candidate = Path(currentValue).IsAbsolute()
+															? std::filesystem::path(currentValue)
+															: (projectPath.empty() ? std::filesystem::path(currentValue)
+																				   : std::filesystem::path(projectPath) / std::filesystem::path(currentValue));
+				return str(candidate.generic_string());
+			}
+			if (!targetDefault.empty()) {
+				return targetDefault;
+			}
+			return projectPath;
 		}
 
 		str FormatBytes(u64 bytes) {
@@ -926,19 +961,65 @@ namespace Shalltear {
 			if (!setting) {
 				continue;
 			}
-			UI::ElementHandle slot = BuildFieldRow(context, card, view, desc, *setting);
-			UI::Widgets::TextFieldDesc field;
-			field.text = setting->rawValue;
-			field.font = Font();
-			field.fontSizePx = BodyFont();
-			str key = str(desc.key);
-			field.onCommit = [this, key](std::string_view text) { WriteSetting(key, text); };
-			UI::ElementHandle element = UI::Widgets::TextField(context, slot, field);
-			UI::Style elementStyle = context.GetStyle(element);
-			elementStyle.flexGrow = 1.0f;
-			context.SetStyle(element, elementStyle);
-			AddExpandedPreview(context, card, *setting);
+			BuildTextOrPathField(context, card, view, desc, *setting);
 		}
+	}
+
+	void BuildProfilesPanel::BuildTextOrPathField(UI::Context& context, UI::ElementHandle parent,
+												  const ProfileView& view, const BuildSettingDesc& desc,
+												  const ResolvedSetting& setting) {
+		UI::ElementHandle slot = BuildFieldRow(context, parent, view, desc, setting);
+		UI::Widgets::TextFieldDesc field;
+		field.text = setting.rawValue;
+		field.font = Font();
+		field.fontSizePx = BodyFont();
+		str key = str(desc.key);
+		field.onCommit = [this, key](std::string_view text) { WriteSetting(key, text); };
+		UI::ElementHandle element = UI::Widgets::TextField(context, slot, field);
+		UI::Style elementStyle = context.GetStyle(element);
+		elementStyle.flexGrow = 1.0f;
+		context.SetStyle(element, elementStyle);
+
+		if (desc.type == BuildSettingType::Path) {
+			UI::Context* contextPtr = &context;
+			Handle<BuildProfilesPanel> self(this);
+			const str profileName = view.name;
+			const str title = "Choose " + desc.label;
+			const str currentValue = setting.value;
+			const bool isDirectory = desc.pathIsDirectory;
+			Vector<str> extensions{GetMemoryResource(MemTag::Editor)};
+			for (const str& ext : desc.pathExtensions) {
+				extensions.push_back(ext);
+			}
+			UI::ElementHandle browse = Button(context, slot, "Browse...", [self, contextPtr, key, profileName, title, currentValue, isDirectory, extensions]() {
+				BuildProfilesPanel* live = self.Get();
+				if (!live || !contextPtr) {
+					return;
+				}
+				EditorDialogs::FileDialogDesc dialog;
+				dialog.title = title;
+				dialog.directories = isDirectory;
+				dialog.physicalFolder = ResolveBrowseStartFolder(live->_projectPath, currentValue, {});
+				for (const str& ext : extensions) {
+					dialog.extensions.push_back(ext);
+				}
+				EditorDialogs::PickFiles(*contextPtr, std::move(dialog), [self, key, profileName, isDirectory](std::span<const str> paths) {
+					BuildProfilesPanel* panel = self.Get();
+					if (!panel || paths.empty()) {
+						return;
+					}
+					if (panel->selectedProfile == profileName) {
+						const str normalized = NormalizePickedSettingPath(panel->_projectPath, paths[0], isDirectory);
+						panel->WriteSetting(key, normalized);
+					}
+				});
+			});
+			UI::Style browseStyle = context.GetStyle(browse);
+			browseStyle.margin = {4.0f, 0.0f, 0.0f, 0.0f};
+			browseStyle.flexShrink = 0.0f;
+			context.SetStyle(browse, browseStyle);
+		}
+		AddExpandedPreview(context, parent, setting);
 	}
 
 	void BuildProfilesPanel::BuildOptionsSection(UI::Context& context, UI::ElementHandle parent,
@@ -1042,17 +1123,7 @@ namespace Shalltear {
 				continue;
 			}
 
-			UI::ElementHandle slot = BuildFieldRow(context, card, view, desc, *setting);
-			UI::Widgets::TextFieldDesc field;
-			field.text = setting->rawValue;
-			field.font = Font();
-			field.fontSizePx = BodyFont();
-			field.onCommit = [this, key](std::string_view text) { WriteSetting(key, text); };
-			UI::ElementHandle element = UI::Widgets::TextField(context, slot, field);
-			UI::Style elementStyle = context.GetStyle(element);
-			elementStyle.flexGrow = 1.0f;
-			context.SetStyle(element, elementStyle);
-			AddExpandedPreview(context, card, *setting);
+			BuildTextOrPathField(context, card, view, desc, *setting);
 		}
 	}
 
