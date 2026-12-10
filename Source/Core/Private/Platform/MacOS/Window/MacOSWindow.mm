@@ -36,6 +36,29 @@ namespace Shalltear {
 			}
 		}
 
+		void SyncApplicationPresentationOptions() {
+			if (!NSApp) {
+				return;
+			}
+			bool anyVisibleFullscreen = false;
+			for (Window* window : WindowInternal::GetState().windows) {
+				if (!window) {
+					continue;
+				}
+				const Window::Impl* impl = WindowInternalAccess::GetImpl(*window);
+				if (impl && !impl->destroying && impl->visible && impl->state == WindowState::Fullscreen) {
+					anyVisibleFullscreen = true;
+					break;
+				}
+			}
+			const NSApplicationPresentationOptions wanted =
+				anyVisibleFullscreen ? (NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar)
+									 : NSApplicationPresentationDefault;
+			if (NSApp.presentationOptions != wanted) {
+				[NSApp setPresentationOptions:wanted];
+			}
+		}
+
 	} // namespace MacOS
 
 	namespace {
@@ -146,12 +169,14 @@ namespace Shalltear {
 				[impl.nsWindow deminiaturize:nil];
 			}
 			const MonitorInfo& monitor = MonitorForWindow(impl);
+			const f32 monitorScale = monitor.scale > 0.0f ? monitor.scale : impl.scale;
 			MacOS::ApplySizeConstraints(impl, true);
 			impl.suppressMoveResize = true;
 			[impl.nsWindow setStyleMask:NSWindowStyleMaskBorderless];
 			impl.suppressMoveResize = false;
 			impl.state = WindowState::Fullscreen;
-			SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.bounds, impl.scale), true);
+			SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.bounds, monitorScale), true);
+			MacOS::SyncApplicationPresentationOptions();
 			PublishStateIfChanged(impl, previous);
 		}
 
@@ -166,14 +191,16 @@ namespace Shalltear {
 			MacOS::ApplySizeConstraints(impl, false);
 			if (targetState == WindowState::Maximized) {
 				const MonitorInfo& monitor = MonitorForWindow(impl);
+				const f32 monitorScale = monitor.scale > 0.0f ? monitor.scale : impl.scale;
 				impl.state = WindowState::Maximized;
-				SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.workArea, impl.scale), true);
+				SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.workArea, monitorScale), true);
 			} else {
 				impl.state = WindowState::Normal;
 				const NSRect restored = FrameForPositionAndClient(impl.nsWindow, impl.windowedStyleMask, impl.restoredPosition,
 																  impl.restoredClientSize, impl.scale);
 				SetFrameAndSync(impl, restored, true);
 			}
+			MacOS::SyncApplicationPresentationOptions();
 			PublishStateIfChanged(impl, previous);
 		}
 
@@ -197,8 +224,9 @@ namespace Shalltear {
 				[impl.nsWindow deminiaturize:nil];
 			}
 			const MonitorInfo& monitor = MonitorForWindow(impl);
+			const f32 monitorScale = monitor.scale > 0.0f ? monitor.scale : impl.scale;
 			impl.state = WindowState::Maximized;
-			SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.workArea, impl.scale), true);
+			SetFrameAndSync(impl, MacOS::TopLeftRectPxToCocoa(monitor.workArea, monitorScale), true);
 			PublishStateIfChanged(impl, previous);
 		}
 
@@ -237,6 +265,7 @@ namespace Shalltear {
 			} else {
 				[impl.nsWindow orderOut:nil];
 			}
+			MacOS::SyncApplicationPresentationOptions();
 			PublishStateIfChanged(impl, previous);
 		}
 
@@ -376,7 +405,10 @@ namespace Shalltear {
 				[_impl->nsWindow deminiaturize:nil];
 				_impl->state = WindowState::Normal;
 			}
-			[_impl->nsWindow orderFront:nil];
+			[NSApp activateIgnoringOtherApps:YES];
+			[_impl->nsWindow makeKeyAndOrderFront:nil];
+			MacOS::SyncApplicationPresentationOptions();
+			MacOS::HandleWindowFocusChange(*_impl, true);
 		}
 	}
 
@@ -390,6 +422,7 @@ namespace Shalltear {
 				MacOS::HandleWindowFocusChange(*_impl, false);
 			}
 			[_impl->nsWindow orderOut:nil];
+			MacOS::SyncApplicationPresentationOptions();
 		}
 	}
 
@@ -598,6 +631,9 @@ namespace Shalltear {
 			MacOS::TeardownApplicationSession();
 			if (NSApp) {
 				@autoreleasepool {
+					if (NSApp.presentationOptions != NSApplicationPresentationDefault) {
+						[NSApp setPresentationOptions:NSApplicationPresentationDefault];
+					}
 					while ([NSApp nextEventMatchingMask:NSEventMaskAny
 											  untilDate:nil
 												 inMode:NSDefaultRunLoopMode
@@ -695,6 +731,7 @@ namespace Shalltear {
 			if (auto*& impl = WindowInternalAccess::GetImpl(window)) {
 				@autoreleasepool {
 					impl->destroying = true;
+					MacOS::SyncApplicationPresentationOptions();
 					MacOS::ReleaseCursorMode(*impl);
 					MacOS::DestroyNativeWindowObjects(*impl);
 				}

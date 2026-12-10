@@ -556,3 +556,51 @@ TEST_F(MacOSWindowTest, BorderlessResizeRespectsContentHitTestAndNonResizableFla
 		WindowSystem::PumpEvents();
 	}
 }
+
+TEST_F(MacOSWindowTest, VisibleFullscreenWindowHidesDockAndMenuBar) {
+	@autoreleasepool {
+		const NSApplicationPresentationOptions expectedFullscreen =
+			NSApplicationPresentationHideDock | NSApplicationPresentationHideMenuBar;
+		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
+
+		WindowDesc desc;
+		desc.title = "FullscreenPresentation";
+		desc.clientSize = {640, 480};
+		desc.flags = WindowFlags::Hidden | WindowFlags::Resizable;
+		Shalltear::Handle<Window> fullscreenWin = WindowSystem::Create(desc);
+		ASSERT_TRUE(fullscreenWin.IsValid());
+
+		WindowPlacement placement = fullscreenWin->GetPlacement();
+		placement.state = WindowState::Fullscreen;
+		fullscreenWin->SetPlacement(placement);
+		WindowSystem::PumpEvents();
+		// hidden fullscreen windows must not hide the desktop Dock or menu bar
+		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
+
+		fullscreenWin->Show();
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], expectedFullscreen);
+
+		fullscreenWin->Hide();
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
+
+		fullscreenWin->Show();
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], expectedFullscreen);
+
+		placement.state = WindowState::Normal;
+		fullscreenWin->SetPlacement(placement);
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
+
+		placement.state = WindowState::Fullscreen;
+		fullscreenWin->SetPlacement(placement);
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], expectedFullscreen);
+
+		WindowSystem::RequestDestroy(fullscreenWin);
+		WindowSystem::PumpEvents();
+		EXPECT_EQ([NSApp presentationOptions], NSApplicationPresentationDefault);
+	}
+}
