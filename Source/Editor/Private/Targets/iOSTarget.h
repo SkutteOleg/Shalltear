@@ -39,6 +39,14 @@ namespace Shalltear {
 		void ConfigurePipeline(BuildContext& context) const override;
 		str GetLaunchCommand(const BuildContext& context) const override;
 		const IBuildDeviceRunner* GetDeviceRunner() const override;
+		bool HasSettingChoices(std::string_view key) const override;
+		void ListSettingChoices(std::string_view key, const str& projectPath, const ResolvedProfile& profile,
+								Vector<BuildSettingChoice>& out) const override;
+		str GetSettingBrowseFolder(std::string_view key, const str& projectPath,
+								   const ResolvedProfile& profile) const override;
+		void GatherCompanionUpdates(std::string_view key, std::string_view value, const str& projectPath,
+									const ResolvedProfile& profile,
+									Vector<BuildSettingAssignment>& out) const override;
 	};
 
 } // namespace Shalltear

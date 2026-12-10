@@ -1,5 +1,6 @@
 #include "Targets/iOSTarget.h"
 
+#include "Apple/AppleSigning.h"
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
 #include "iOS/iOSDevices.h"
@@ -16,6 +17,7 @@
 #include <charconv>
 #include <filesystem>
 #include <format>
+#include <span>
 #include <string_view>
 #include <system_error>
 
@@ -76,6 +78,27 @@ namespace Shalltear {
 			return desc;
 		}
 
+		void BuildProfileCompanionUpdates(const AppleSigning::ProvisioningProfileInfo& info,
+										  const ResolvedProfile& profile,
+										  std::span<const AppleSigning::SigningIdentity> identities,
+										  Vector<BuildSettingAssignment>& out) {
+			if (!info.teamId.empty()) {
+				out.push_back({"teamId", info.teamId});
+			}
+			if (!info.bundleIdPattern.empty() && info.bundleIdPattern.find('*') == str::npos) {
+				const str currentBundle = ReadSetting(&profile, "bundleId", "");
+				if (currentBundle.empty() || currentBundle != info.bundleIdPattern) {
+					out.push_back({"bundleId", info.bundleIdPattern});
+				}
+			}
+			const str currentIdentity = ReadSetting(&profile, "signingIdentity", DefaultSigningIdentity);
+			if (currentIdentity.empty() || currentIdentity == DefaultSigningIdentity) {
+				AppleSigning::SigningIdentity matched;
+				if (AppleSigning::ChooseMatchingIdentity(identities, &info, true, matched)) {
+					out.push_back({"signingIdentity", matched.name});
+				}
+			}
+		}
 
 	} // anonymous namespace
 
@@ -325,6 +348,109 @@ namespace Shalltear {
 
 	const IBuildDeviceRunner* iOSTarget::GetDeviceRunner() const {
 		return &iOSDevices::GetDeviceRunner();
+	}
+
+	bool iOSTarget::HasSettingChoices(std::string_view key) const {
+		return IsHost() && (key == "signingIdentity" || key == "provisioningProfile" || key == "teamId");
+	}
+
+	str iOSTarget::GetSettingBrowseFolder(std::string_view key, const str&, const ResolvedProfile&) const {
+		if (IsHost() && key == "provisioningProfile") {
+			return AppleSigning::GetPrimaryProvisioningProfileFolder();
+		}
+		return {};
+	}
+
+	void iOSTarget::ListSettingChoices(std::string_view key, const str& projectPath, const ResolvedProfile& profile,
+									   Vector<BuildSettingChoice>& out) const {
+		if (!IsHost()) {
+			return;
+		}
+		if (key == "signingIdentity") {
+			BuildSettingChoice adHoc;
+			adHoc.value = str(DefaultSigningIdentity);
+			adHoc.label = "Ad-hoc (-)";
+			out.push_back(std::move(adHoc));
+
+			AppleSigning::ProvisioningProfileInfo currentProfileInfo;
+			bool hasCurrentProfile = false;
+			const str currentProfile = ReadSetting(&profile, "provisioningProfile", "");
+			if (!currentProfile.empty()) {
+				hasCurrentProfile = AppleSigning::LoadProvisioningProfileFile(ResolveProjectPath(projectPath, currentProfile), currentProfileInfo);
+			}
+
+			Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+			AppleSigning::ListSigningIdentities(identities);
+			for (const AppleSigning::SigningIdentity& identity : identities) {
+				BuildSettingChoice choice;
+				choice.value = identity.name;
+				choice.label = identity.name;
+				if (hasCurrentProfile) {
+					for (const str& thumb : currentProfileInfo.certificateThumbprints) {
+						if (thumb == identity.thumbprint) {
+							choice.label += " [matches profile]";
+							break;
+						}
+					}
+				}
+				out.push_back(std::move(choice));
+			}
+			return;
+		}
+
+		if (key == "provisioningProfile") {
+			Vector<AppleSigning::ProvisioningProfileInfo> installed{GetMemoryResource(MemTag::Editor)};
+			AppleSigning::ListInstalledProvisioningProfiles(installed);
+			Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+			AppleSigning::ListSigningIdentities(identities);
+			for (const AppleSigning::ProvisioningProfileInfo& info : installed) {
+				BuildSettingChoice choice;
+				choice.value = info.path;
+				choice.label = AppleSigning::FormatProfileLabel(info);
+				BuildProfileCompanionUpdates(info, profile, {identities.data(), identities.size()}, choice.companionUpdates);
+				out.push_back(std::move(choice));
+			}
+			return;
+		}
+
+		if (key == "teamId") {
+			Vector<AppleSigning::ProvisioningProfileInfo> installed{GetMemoryResource(MemTag::Editor)};
+			AppleSigning::ListInstalledProvisioningProfiles(installed);
+			for (const AppleSigning::ProvisioningProfileInfo& info : installed) {
+				if (info.teamId.empty()) {
+					continue;
+				}
+				bool seen = false;
+				for (const BuildSettingChoice& existing : out) {
+					if (existing.value == info.teamId) {
+						seen = true;
+						break;
+					}
+				}
+				if (seen) {
+					continue;
+				}
+				BuildSettingChoice choice;
+				choice.value = info.teamId;
+				choice.label = info.teamName.empty() ? info.teamId : (info.teamId + " — " + info.teamName);
+				out.push_back(std::move(choice));
+			}
+		}
+	}
+
+	void iOSTarget::GatherCompanionUpdates(std::string_view key, std::string_view value, const str& projectPath,
+										   const ResolvedProfile& profile, Vector<BuildSettingAssignment>& out) const {
+		if (!IsHost() || key != "provisioningProfile" || value.empty()) {
+			return;
+		}
+		const str resolved = ResolveProjectPath(projectPath, str(value));
+		AppleSigning::ProvisioningProfileInfo info;
+		if (!AppleSigning::LoadProvisioningProfileFile(resolved, info)) {
+			return;
+		}
+		Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+		AppleSigning::ListSigningIdentities(identities);
+		BuildProfileCompanionUpdates(info, profile, {identities.data(), identities.size()}, out);
 	}
 
 } // namespace Shalltear

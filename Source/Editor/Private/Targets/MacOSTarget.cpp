@@ -1,5 +1,6 @@
 #include "Targets/MacOSTarget.h"
 
+#include "Apple/AppleSigning.h"
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
 
@@ -490,6 +491,30 @@ namespace Shalltear {
 			return QuoteCommandArgument(context.stagingDir + "/" + context.executableName + ".app/Contents/MacOS/" + context.executableName);
 		}
 		return QuoteCommandArgument(context.stagingDir + "/" + context.executableName);
+	}
+
+	bool MacOSTarget::HasSettingChoices(std::string_view key) const {
+		return IsHost() && key == "signingIdentity";
+	}
+
+	void MacOSTarget::ListSettingChoices(std::string_view key, const str&, const ResolvedProfile&,
+										 Vector<BuildSettingChoice>& out) const {
+		if (!IsHost() || key != "signingIdentity") {
+			return;
+		}
+		BuildSettingChoice adHoc;
+		adHoc.value = str(DefaultSigningIdentity);
+		adHoc.label = "Ad-hoc (-)";
+		out.push_back(std::move(adHoc));
+
+		Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+		AppleSigning::ListSigningIdentities(identities);
+		for (const AppleSigning::SigningIdentity& identity : identities) {
+			BuildSettingChoice choice;
+			choice.value = identity.name;
+			choice.label = identity.name;
+			out.push_back(std::move(choice));
+		}
 	}
 
 	void MacOSServerTarget::DescribeSettings(Vector<BuildSettingDesc>& out) const {

@@ -1,5 +1,6 @@
 #include "iOS/iOSPackaging.h"
 
+#include "Apple/AppleSigning.h"
 #include "BuildIcon.h"
 #include "Platform/EditorPlatform.h"
 #include "Targets/iOSTarget.h"
@@ -474,10 +475,38 @@ namespace Shalltear::iOSPackaging {
 		}
 
 		const bool isSimulator = ReadSetting(context.profile, "targetSDK", "Device") == "Simulator";
-		const str teamId = ReadSetting(context.profile, "teamId", "");
-		const str signingIdentity = ReadSetting(context.profile, "signingIdentity", DefaultSigningIdentity);
+		str teamId = ReadSetting(context.profile, "teamId", "");
+		str signingIdentity = ReadSetting(context.profile, "signingIdentity", DefaultSigningIdentity);
 		const str profileSetting = ReadSetting(context.profile, "provisioningProfile", "");
-		const str resolvedProfile = profileSetting.empty() ? str{} : ResolveProjectPath(context.projectRoot, profileSetting);
+		str resolvedProfile = profileSetting.empty() ? str{} : ResolveProjectPath(context.projectRoot, profileSetting);
+		AppleSigning::ProvisioningProfileInfo activeProfile;
+		bool hasActiveProfileInfo = false;
+		if (!isSimulator && IsHost()) {
+			if (resolvedProfile.empty()) {
+				Vector<AppleSigning::ProvisioningProfileInfo> installed{GetMemoryResource(MemTag::Editor)};
+				AppleSigning::ListInstalledProvisioningProfiles(installed);
+				if (AppleSigning::ChooseMatchingProfile({installed.data(), installed.size()}, bundleId, teamId, activeProfile)) {
+					resolvedProfile = activeProfile.path;
+					hasActiveProfileInfo = true;
+					context.Log(std::format("auto-matched provisioning profile '{}' ({}, team {})",
+											activeProfile.name, activeProfile.bundleIdPattern, activeProfile.teamId));
+				}
+			} else {
+				hasActiveProfileInfo = AppleSigning::LoadProvisioningProfileFile(resolvedProfile, activeProfile);
+			}
+			if (hasActiveProfileInfo && teamId.empty() && !activeProfile.teamId.empty()) {
+				teamId = activeProfile.teamId;
+			}
+			if ((signingIdentity.empty() || signingIdentity == DefaultSigningIdentity) && hasActiveProfileInfo) {
+				Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+				AppleSigning::ListSigningIdentities(identities);
+				AppleSigning::SigningIdentity matchedIdentity;
+				if (AppleSigning::ChooseMatchingIdentity({identities.data(), identities.size()}, &activeProfile, !isIpa, matchedIdentity)) {
+					signingIdentity = matchedIdentity.name;
+					context.Log(std::format("auto-matched signing identity '{}'", signingIdentity));
+				}
+			}
+		}
 
 		if (exportXcode) {
 			fs::create_directories(xcodeSupportDir, ec);

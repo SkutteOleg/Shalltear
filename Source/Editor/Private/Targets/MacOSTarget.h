@@ -19,6 +19,9 @@ namespace Shalltear {
 		void Validate(const str& projectPath, const ResolvedProfile& profile, Vector<BuildIssue>& out) const override;
 		void ConfigurePipeline(BuildContext& context) const override;
 		str GetLaunchCommand(const BuildContext& context) const override;
+		bool HasSettingChoices(std::string_view key) const override;
+		void ListSettingChoices(std::string_view key, const str& projectPath, const ResolvedProfile& profile,
+								Vector<BuildSettingChoice>& out) const override;
 	};
 
 	class MacOSServerTarget : public MacOSTarget {

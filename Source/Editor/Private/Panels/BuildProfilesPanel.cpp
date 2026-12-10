@@ -22,6 +22,8 @@
 
 #include <filesystem>
 #include <format>
+#include <memory>
+#include <system_error>
 
 namespace Shalltear {
 
@@ -266,6 +268,11 @@ namespace Shalltear {
 	}
 
 	void BuildProfilesPanel::WriteSetting(std::string_view key, std::string_view value) {
+		WriteSettingWithCompanions(key, value, {});
+	}
+
+	void BuildProfilesPanel::WriteSettingWithCompanions(std::string_view key, std::string_view value,
+														std::span<const BuildSettingAssignment> companions) {
 		if (selectedProfile.empty()) {
 			return;
 		}
@@ -275,6 +282,23 @@ namespace Shalltear {
 			return;
 		}
 		profile.SetString(key, value);
+		if (!companions.empty()) {
+			for (const BuildSettingAssignment& assignment : companions) {
+				if (!assignment.key.empty()) {
+					profile.SetString(assignment.key, assignment.value);
+				}
+			}
+		} else if (const ProfileView* view = Selected()) {
+			if (const IBuildTarget* target = BuildTargetRegistry::Find(view->targetId)) {
+				Vector<BuildSettingAssignment> gathered{GetMemoryResource(MemTag::Editor)};
+				target->GatherCompanionUpdates(key, value, _projectPath, view->resolved, gathered);
+				for (const BuildSettingAssignment& assignment : gathered) {
+					if (!assignment.key.empty()) {
+						profile.SetString(assignment.key, assignment.value);
+					}
+				}
+			}
+		}
 		BuildProfileOps::SaveProfile(path, profile);
 		_dirty = true;
 	}
@@ -980,18 +1004,72 @@ namespace Shalltear {
 		elementStyle.flexGrow = 1.0f;
 		context.SetStyle(element, elementStyle);
 
+		const IBuildTarget* target = BuildTargetRegistry::Find(view.targetId);
+		if (target && target->HasSettingChoices(desc.key)) {
+			UI::Context* contextPtr = &context;
+			Handle<BuildProfilesPanel> self(this);
+			const str profileName = view.name;
+			const str targetId = view.targetId;
+			auto pickAnchor = std::make_shared<UI::ElementHandle>();
+			UI::ElementHandle pick = Button(context, slot, "Pick...", [self, contextPtr, key, profileName, targetId, pickAnchor]() {
+				BuildProfilesPanel* live = self.Get();
+				if (!live || !contextPtr || live->selectedProfile != profileName) {
+					return;
+				}
+				const ProfileView* currentView = live->Selected();
+				const IBuildTarget* liveTarget = BuildTargetRegistry::Find(targetId);
+				if (!currentView || !liveTarget) {
+					return;
+				}
+				Vector<BuildSettingChoice> choices{GetMemoryResource(MemTag::Editor)};
+				liveTarget->ListSettingChoices(key, live->_projectPath, currentView->resolved, choices);
+				Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+				if (choices.empty()) {
+					items.push_back({"(none found on this machine)", "", false, false, {}});
+				} else {
+					for (BuildSettingChoice& choice : choices) {
+						auto chosen = std::make_shared<BuildSettingChoice>(std::move(choice));
+						const str label = chosen->label.empty() ? chosen->value : chosen->label;
+						items.push_back({label, "", true, false, [self, key, profileName, chosen]() {
+											 BuildProfilesPanel* panel = self.Get();
+											 if (!panel || panel->selectedProfile != profileName) {
+												 return;
+											 }
+											 panel->WriteSettingWithCompanions(
+												 key, chosen->value,
+												 {chosen->companionUpdates.data(), chosen->companionUpdates.size()});
+										 }});
+					}
+				}
+				Vec2 anchor = contextPtr->GetPointerPosition();
+				if (contextPtr->IsAlive(*pickAnchor)) {
+					const UI::Rect& box = contextPtr->GetLayout(*pickAnchor).borderBox;
+					if (box.w > 0.0f && box.h > 0.0f) {
+						anchor = {box.x, box.y + box.h};
+					}
+				}
+				UI::Widgets::OpenMenu(*contextPtr, anchor, {items.data(), items.size()}, Font(), BodyFont());
+			});
+			*pickAnchor = pick;
+			UI::Style pickStyle = context.GetStyle(pick);
+			pickStyle.margin = {4.0f, 0.0f, 0.0f, 0.0f};
+			pickStyle.flexShrink = 0.0f;
+			context.SetStyle(pick, pickStyle);
+		}
+
 		if (desc.type == BuildSettingType::Path) {
 			UI::Context* contextPtr = &context;
 			Handle<BuildProfilesPanel> self(this);
 			const str profileName = view.name;
 			const str title = "Choose " + desc.label;
 			const str currentValue = setting.value;
+			const str targetDefault = target ? target->GetSettingBrowseFolder(desc.key, _projectPath, view.resolved) : str{};
 			const bool isDirectory = desc.pathIsDirectory;
 			Vector<str> extensions{GetMemoryResource(MemTag::Editor)};
 			for (const str& ext : desc.pathExtensions) {
 				extensions.push_back(ext);
 			}
-			UI::ElementHandle browse = Button(context, slot, "Browse...", [self, contextPtr, key, profileName, title, currentValue, isDirectory, extensions]() {
+			UI::ElementHandle browse = Button(context, slot, "Browse...", [self, contextPtr, key, profileName, title, currentValue, targetDefault, isDirectory, extensions]() {
 				BuildProfilesPanel* live = self.Get();
 				if (!live || !contextPtr) {
 					return;
@@ -999,7 +1077,7 @@ namespace Shalltear {
 				EditorDialogs::FileDialogDesc dialog;
 				dialog.title = title;
 				dialog.directories = isDirectory;
-				dialog.physicalFolder = ResolveBrowseStartFolder(live->_projectPath, currentValue, {});
+				dialog.physicalFolder = ResolveBrowseStartFolder(live->_projectPath, currentValue, targetDefault);
 				for (const str& ext : extensions) {
 					dialog.extensions.push_back(ext);
 				}

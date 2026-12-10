@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Graphics/ShaderTarget.h"
 #include "Shalltear/Core/Graphics/TextureFamily.h"
+#include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Editor/BuildProfile.h"
@@ -18,6 +19,17 @@ namespace Shalltear {
 		str serial;
 		str label;
 		bool ready = false;
+	};
+
+	struct BuildSettingAssignment {
+		str key;
+		str value;
+	};
+
+	struct BuildSettingChoice {
+		str value;
+		str label;
+		Vector<BuildSettingAssignment> companionUpdates{GetMemoryResource(MemTag::Editor)};
 	};
 
 	class SHALLTEAR_EDITOR_API IBuildDeviceRunner {
@@ -71,6 +83,16 @@ namespace Shalltear {
 		virtual str GetLaunchCommand(const BuildContext& context) const = 0;
 
 		virtual const IBuildDeviceRunner* GetDeviceRunner() const { return nullptr; }
+
+		virtual bool HasSettingChoices(std::string_view) const { return false; }
+
+		virtual void ListSettingChoices(std::string_view, const str&, const ResolvedProfile&,
+										Vector<BuildSettingChoice>&) const {}
+
+		virtual str GetSettingBrowseFolder(std::string_view, const str&, const ResolvedProfile&) const { return {}; }
+
+		virtual void GatherCompanionUpdates(std::string_view, std::string_view, const str&,
+											const ResolvedProfile&, Vector<BuildSettingAssignment>&) const {}
 	};
 
 	class SHALLTEAR_EDITOR_API BuildTargetRegistry {
