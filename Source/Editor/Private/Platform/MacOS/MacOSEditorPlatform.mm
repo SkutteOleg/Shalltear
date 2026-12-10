@@ -1,3 +1,4 @@
+#include "Platform/MacOS/MacOSEditorPlatform.h"
 #include "Platform/PosixDesktop/PosixSpawn.h"
 
 #import <AppKit/AppKit.h>
@@ -107,17 +108,31 @@ namespace Shalltear::EditorPlatform {
 		}
 	}
 
+	bool ShouldSelectInFinder(const str& path, bool isDirectory) {
+		if (!isDirectory) {
+			return true;
+		}
+		@autoreleasepool {
+			NSString* text = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
+			if (!text) {
+				return false;
+			}
+			return [[NSWorkspace sharedWorkspace] isFilePackageAtPath:text] == YES;
+		}
+	}
+
 	bool RevealInFileManager(const str& path, bool isDirectory) {
 		@autoreleasepool {
 			NSString* text = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
 			if (!text) {
 				return false;
 			}
-			NSURL* url = [NSURL fileURLWithPath:text isDirectory:isDirectory ? YES : NO];
+			const bool selectInParent = ShouldSelectInFinder(path, isDirectory);
+			NSURL* url = [NSURL fileURLWithPath:text isDirectory:selectInParent ? NO : YES];
 			if (!url) {
 				return false;
 			}
-			if (isDirectory) {
+			if (!selectInParent) {
 				return [[NSWorkspace sharedWorkspace] openURL:url] == YES;
 			}
 			[[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[ url ]];
