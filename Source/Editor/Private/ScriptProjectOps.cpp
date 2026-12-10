@@ -476,13 +476,12 @@ namespace Shalltear::ScriptProjectOps {
 		return false;
 	}
 
-	bool IsCompileCacheStale(const str& projectPath, std::string_view configName, const str& compilerPath,
-							 str* outReason) {
-		const str text = ReadCompileCache(projectPath, configName);
+	bool IsBuildCacheStale(const str& sourceDirectory, const str& buildDirectory, const str& compilerPath,
+						   str* outReason, const str& toolchainFile) {
+		const str text = FileSystem::ReadTextFile(Path(Join(buildDirectory, "CMakeCache.txt")), MemTag::Editor);
 		if (text.empty()) {
 			return false;
 		}
-		const str compileDirectory = GetCompileDirectory(projectPath, configName);
 		// CMake compares compilers case sensitively, directories not
 		const struct {
 			std::string_view key;
@@ -490,8 +489,9 @@ namespace Shalltear::ScriptProjectOps {
 			bool foldCase;
 		} expected[] = {
 			{"CMAKE_CXX_COMPILER", compilerPath, false},
-			{"CMAKE_HOME_DIRECTORY", projectPath, true},
-			{"CMAKE_CACHEFILE_DIR", compileDirectory, true},
+			{"CMAKE_HOME_DIRECTORY", sourceDirectory, true},
+			{"CMAKE_CACHEFILE_DIR", buildDirectory, true},
+			{"CMAKE_TOOLCHAIN_FILE", toolchainFile, true},
 		};
 		for (const auto& [key, wanted, foldCase] : expected) {
 			const str recorded = CacheEntry(text, key);
@@ -505,6 +505,33 @@ namespace Shalltear::ScriptProjectOps {
 			return true;
 		}
 		return false;
+	}
+
+	void ClearBuildCache(const str& buildDirectory) {
+		if (buildDirectory.empty()) {
+			return;
+		}
+		const fs::path root(buildDirectory);
+		// remove only CMake/Ninja state so staged sibling outputs (Icon.ico, stage/, apk/) survive
+		const char* entries[] = {
+			"CMakeCache.txt",
+			"CMakeFiles",
+			"build.ninja",
+			"cmake_install.cmake",
+			".ninja_deps",
+			".ninja_log",
+			"compile_commands.json",
+			"ShalltearGenerated",
+		};
+		for (const char* entry : entries) {
+			std::error_code ec;
+			fs::remove_all(root / entry, ec);
+		}
+	}
+
+	bool IsCompileCacheStale(const str& projectPath, std::string_view configName, const str& compilerPath,
+							 str* outReason) {
+		return IsBuildCacheStale(projectPath, GetCompileDirectory(projectPath, configName), compilerPath, outReason);
 	}
 
 	ModuleStatus ClassifyModuleStatus(const ModuleStatusFacts& facts) {

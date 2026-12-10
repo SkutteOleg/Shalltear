@@ -472,6 +472,15 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			const CppToolchain::ToolchainInfo toolchain = CppToolchain::Discover(options);
 			state.cmakeExecutable = toolchain.cmake.path;
 
+			str staleReason;
+			const str compilerPath = context.useEditorCompiler ? toolchain.compiler.path : str();
+			if (ScriptProjectOps::IsBuildCacheStale(context.projectRoot, context.intermediateDir, compilerPath,
+													&staleReason, toolchain.sdkToolchainFile)) {
+				context.Log(std::format("'{}' was configured for another toolchain or folder ({}). Configuring it fresh",
+										context.intermediateDir, staleReason));
+				ScriptProjectOps::ClearBuildCache(context.intermediateDir);
+			}
+
 			str defines;
 			for (const str& define : context.defines) {
 				if (!defines.empty()) {

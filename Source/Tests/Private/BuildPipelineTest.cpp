@@ -1241,6 +1241,65 @@ TEST_F(BuildPipelineFixture, ValidationNeedsStaticSdk) {
 	EXPECT_NE(warning->message.find("monotonic"), str::npos) << warning->message;
 }
 
+TEST_F(BuildPipelineFixture, ConfigureStepResetsMovedBuildCacheAndKeepsStagedFiles) {
+	FakeTarget target("FakeCross");
+	target.sdkRoot = _sdk.generic_string();
+	BuildTargetRegistry::Register(&target);
+
+	WriteFile(_root / "CMakeLists.txt", "cmake_minimum_required(VERSION 3.20)\n");
+	WriteFile(_root / "Source" / "Game.cpp", "\n");
+	WriteFile(_sdk / "Toolchain" / "CMake" / "bin" / ("cmake" SLT_TEST_EXE_SUFFIX), "stub");
+	WriteFile(_sdk / "Toolchain" / "Ninja" / ("ninja" SLT_TEST_EXE_SUFFIX), "stub");
+
+	const fs::path intermediate = _root / "Library" / "Player" / "FakeCross";
+	const str oldRoot = TestPlatform::GetAbsoluteRoot() + "Renamed/OldProject";
+	WriteFile(intermediate / "CMakeCache.txt",
+			  "CMAKE_HOME_DIRECTORY:INTERNAL=" + oldRoot + "\n"
+														   "CMAKE_CACHEFILE_DIR:INTERNAL=" +
+				  oldRoot + "/Library/Player/FakeCross\n");
+	WriteFile(intermediate / "CMakeFiles" / "stale.txt", "stale");
+	WriteFile(intermediate / "ShalltearGenerated" / "UserThunks.generated.cpp", "stale");
+	WriteFile(intermediate / "Icon.ico", "icon");
+	WriteFile(intermediate / "stage" / "keep.txt", "keep");
+
+	Vector<BuildStepDesc> steps;
+	BuildStepRegistry::GetSteps(steps);
+	const BuildStepDesc* configureStep = nullptr;
+	for (const BuildStepDesc& step : steps) {
+		if (step.name == "configure") {
+			configureStep = &step;
+			break;
+		}
+	}
+	ASSERT_NE(configureStep, nullptr);
+
+	ResolvedProfile profile;
+	profile.name = "Demo";
+	profile.target = "FakeCross";
+
+	BuildContext context;
+	context.projectRoot = Root();
+	context.profile = &profile;
+	context.target = &target;
+	context.sdkRoot = _sdk.generic_string();
+	context.intermediateDir = intermediate.generic_string();
+	context.stagingDir = (intermediate / "stage").generic_string();
+	context.configuration = "Release";
+	context.executableName = "Demo";
+	context.useEditorCompiler = false;
+
+	std::shared_ptr<BuildLogCapture> sink = StartCapture();
+	EXPECT_EQ(configureStep->fn(context), BuildStepStatus::Failed);
+	StopCapture();
+
+	EXPECT_EQ(sink->CountMatching(LogLevel::Info, "Configuring it fresh"), 1u);
+	EXPECT_FALSE(fs::exists(intermediate / "CMakeCache.txt"));
+	EXPECT_FALSE(fs::exists(intermediate / "CMakeFiles"));
+	EXPECT_FALSE(fs::exists(intermediate / "ShalltearGenerated"));
+	EXPECT_TRUE(fs::exists(intermediate / "Icon.ico"));
+	EXPECT_TRUE(fs::exists(intermediate / "stage" / "keep.txt"));
+}
+
 TEST(BatchBuildOptionsTest, CompileAloneIsABatchRun) {
 	const char* compileOnly[] = {"Shalltear", "--project", "Game", "--compile"};
 	const BatchBuildOptions options = ParseBatchBuildOptions(static_cast<int>(std::size(compileOnly)), const_cast<char**>(compileOnly));

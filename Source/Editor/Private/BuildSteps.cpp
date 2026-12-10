@@ -290,9 +290,17 @@ namespace Shalltear {
 			options.probeVersions = false;
 			CppToolchain::ToolchainInfo toolchain = CppToolchain::Discover(options);
 
-			str sourceDirectory = context.projectRoot;
-			if (!ScriptProjectOps::HasScriptProject(context.projectRoot) &&
-				!RenderGeneratedProject(context, sourceDirectory)) {
+			const bool hasScriptProject = ScriptProjectOps::HasScriptProject(context.projectRoot);
+			str sourceDirectory = hasScriptProject ? context.projectRoot : context.intermediateDir;
+			str staleReason;
+			const str compilerPath = context.useEditorCompiler ? toolchain.compiler.path : str();
+			if (ScriptProjectOps::IsBuildCacheStale(sourceDirectory, context.intermediateDir, compilerPath,
+													&staleReason, toolchain.sdkToolchainFile)) {
+				context.Log(std::format("'{}' was configured for another toolchain or folder ({}). Configuring it fresh",
+										context.intermediateDir, staleReason));
+				ScriptProjectOps::ClearBuildCache(context.intermediateDir);
+			}
+			if (!hasScriptProject && !RenderGeneratedProject(context, sourceDirectory)) {
 				return BuildStepStatus::Failed;
 			}
 

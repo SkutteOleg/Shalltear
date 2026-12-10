@@ -468,6 +468,48 @@ TEST_F(ScriptWorkflowFixture, CompileCacheFromElsewhereIsStale) {
 	EXPECT_NE(reason.find("CMAKE_CACHEFILE_DIR was"), str::npos) << "got '" << reason << "'";
 }
 
+TEST_F(ScriptWorkflowFixture, BuildCacheResetDetectsMovedTreeAndPreservesStagedArtifacts) {
+	const str root = TestPlatform::GetAbsoluteRoot();
+	const std::filesystem::path buildDirectory = _root / "Library" / "Player" / "Target";
+	const str buildPath = buildDirectory.generic_string();
+	const str toolchainFile = root + "Engine/CMake/Toolchains/Target.cmake";
+
+	WriteSource("project://Library/Player/Target/CMakeCache.txt",
+				"CMAKE_HOME_DIRECTORY:INTERNAL=" + root + "Renamed/OldProject\n"
+														  "CMAKE_CACHEFILE_DIR:INTERNAL=" +
+					root + "Renamed/OldProject/Library/Player/Target\n"
+						   "CMAKE_TOOLCHAIN_FILE:FILEPATH=" +
+					toolchainFile + "\n");
+	WriteSource("project://Library/Player/Target/CMakeFiles/3.31/dummy.txt", "stale");
+	WriteSource("project://Library/Player/Target/build.ninja", "stale");
+	WriteSource("project://Library/Player/Target/ShalltearGenerated/UserThunks.generated.cpp", "stale");
+	WriteSource("project://Library/Player/Target/Icon.ico", "icon");
+	WriteSource("project://Library/Player/Target/stage/Data/Content.slpak", "pak");
+
+	str reason;
+	EXPECT_TRUE(ScriptProjectOps::IsBuildCacheStale(Root(), buildPath, "", &reason, toolchainFile));
+	EXPECT_NE(reason.find("CMAKE_HOME_DIRECTORY was '" + root + "Renamed/OldProject'"), str::npos) << "got '" << reason << "'";
+
+	WriteSource("project://Library/Player/Target/CMakeCache.txt",
+				"CMAKE_HOME_DIRECTORY:INTERNAL=" + Root() + "\n"
+															"CMAKE_CACHEFILE_DIR:INTERNAL=" +
+					buildPath + "\n"
+								"CMAKE_TOOLCHAIN_FILE:FILEPATH=" +
+					root + "OldEngine/CMake/Toolchains/Target.cmake\n");
+	reason.clear();
+	EXPECT_TRUE(ScriptProjectOps::IsBuildCacheStale(Root(), buildPath, "", &reason, toolchainFile));
+	EXPECT_NE(reason.find("CMAKE_TOOLCHAIN_FILE was"), str::npos) << "got '" << reason << "'";
+
+	ScriptProjectOps::ClearBuildCache(buildPath);
+	EXPECT_FALSE(std::filesystem::exists(buildDirectory / "CMakeCache.txt"));
+	EXPECT_FALSE(std::filesystem::exists(buildDirectory / "CMakeFiles"));
+	EXPECT_FALSE(std::filesystem::exists(buildDirectory / "build.ninja"));
+	EXPECT_FALSE(std::filesystem::exists(buildDirectory / "ShalltearGenerated"));
+	EXPECT_TRUE(std::filesystem::exists(buildDirectory / "Icon.ico"));
+	EXPECT_TRUE(std::filesystem::exists(buildDirectory / "stage" / "Data" / "Content.slpak"));
+	EXPECT_FALSE(ScriptProjectOps::IsBuildCacheStale(Root(), buildPath, "", nullptr, toolchainFile));
+}
+
 TEST_F(ScriptWorkflowFixture, RenderTemplateSubstitutesAndReportsMissing) {
 	Vector<ScriptProjectOps::TemplateToken> tokens{GetMemoryResource(MemTag::Editor)};
 	tokens.push_back({"MODULE_NAME", "MyGame"});

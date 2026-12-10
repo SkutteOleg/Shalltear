@@ -37,6 +37,12 @@ namespace Shalltear::ScriptProjectOps {
 	SHALLTEAR_EDITOR_API bool IsModuleBinaryOutOfDate(const str& projectPath, std::string_view configName,
 													  str* outReason = nullptr);
 
+	SHALLTEAR_EDITOR_API bool IsBuildCacheStale(const str& sourceDirectory, const str& buildDirectory,
+												const str& compilerPath, str* outReason = nullptr,
+												const str& toolchainFile = {});
+
+	SHALLTEAR_EDITOR_API void ClearBuildCache(const str& buildDirectory);
+
 	SHALLTEAR_EDITOR_API bool IsCompileCacheStale(const str& projectPath, std::string_view configName,
 												  const str& compilerPath, str* outReason = nullptr);
 
