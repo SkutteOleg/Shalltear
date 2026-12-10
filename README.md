@@ -16,18 +16,21 @@ It's in active development. Things may (!) change and break.
 
 Built cleanly on top of upstream [mewiof/Shalltear](https://github.com/mewiof/Shalltear), this fork adds:
 
+- **Native macOS (Apple Silicon) & Metal 3 renderer:** Native **Metal 3** RHI backend (DXC → SPIRV-Cross MSL) with DisplayLink frame pacing and memoryless MSAA/depth transients, Cocoa windowing with native macOS menu bar, `⌘` shortcuts, and fullscreen notch/Dock handling, CoreCLR C# scripting, self-contained ad-hoc signed `Shalltear.app` SDK packaging, and **macOS** / **macOS Dedicated Server** build targets.
+- **iOS targets (Device & Simulator):** `arm64` static iOS Device (`iphoneos`) and Simulator (`iphonesimulator`) players on Metal 3 with static NativeAOT C# scripting, Apple signing identity and provisioning profile discovery with build-time auto-matching, and interactive Simulator runs from the editor.
 - **C# on Web via NativeAOT-LLVM:** Compiles C# game scripts ahead-of-time into WebAssembly directly inside the player binary (zero `.dll`/IL shipped, passes `ManagedCodeGate`) on top of upstream's WebGPU + `OffscreenCanvas` + `AudioWorklet` runtime, plus cooperative WebAssembly async/timer pumping.
 - **Zero-glue C++/C# interop (`libclang`):** Bind existing C/C++ headers directly via `shalltear_add_module(... BIND_HEADERS ... BIND_NAMESPACES ...)` with zero manual wrapper code — generates `<Game>.Native` C# bindings and `UserThunks.generated.cpp` (routed through `ModuleThunkRegistry`), plus generated C++20 views (`<Class>.generated.h`) for `[Callable]` C# methods and reflected fields.
 - **Single-file standalone players (`singleFile`):** Links static NativeAOT C# + static C++ runtime + embedded `Content.slpak` (`PakOverlayFooter`) into a single zero-sidecar `.exe` (Windows) or `.x86_64` binary (Linux), with embedded third-party notices (`--third-party-notices`).
 - **Procedural assets & C# workflow extras:** `Asset.CreateTransient<T>()` and zero-alloc `ReadOnlySpan<T>` mesh/texture uploads, `[FormerlySerializedAs]` migration, auto-property `[Reflect]`, Roslyn class rename when renaming `.cs` assets, and camera render-pass configuration from C#.
-- **Web export & SDK packaging extras:** Custom `pageTemplate` folder support and `keepPreviousBuilds` pruning for Web builds, native Linux x64 SDK packaging (`./Build.sh sdk`), optional offline `.NET` (`--bundle-dotnet`) and Linux cross-build (`--bundle-linux`) SDK flags, and automated Windows x64 + Linux x64 GitHub Releases.
+- **Export, pacing & SDK packaging extras:** Custom `pageTemplate` folder support and `keepPreviousBuilds` pruning for Web builds, hardened Vulkan present pacing and Mailbox swapchain headroom, native Linux x64 and macOS arm64 SDK packaging (`./Build.sh sdk`), optional offline `.NET` (`--bundle-dotnet`) and Linux cross-build (`--bundle-linux`) SDK flags, and automated Windows x64, Linux x64, and macOS arm64 GitHub Releases.
 
 ## Prebuilt Downloads
 
-Prebuilt **Windows x64** (`.zip`) and **Linux x64** (`.tar.gz`) Editor + SDK archives are published on [GitHub Releases](https://github.com/SkutteOleg/Shalltear/releases). The rolling `latest-dev` pre-release updates automatically whenever CI passes on `main`.
+Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64** (`.tar.gz`) Editor + SDK archives are published on [GitHub Releases](https://github.com/SkutteOleg/Shalltear/releases). The rolling `latest-dev` pre-release updates automatically whenever CI passes on `main`.
 
 - **Windows x64 SDK:** Editor + Windows, Web (WebGPU + NativeAOT-LLVM C#), Android (`arm64-v8a`, `x86_64`), and Linux x64 cross-compilation targets.
 - **Linux x64 SDK:** Editor + Linux, Web (WebGPU + NativeAOT-LLVM C#), and Android (`arm64-v8a`, `x86_64`) targets.
+- **macOS arm64 SDK:** Self-contained `Shalltear.app` Editor (Metal 3 + CoreCLR C#) + macOS Player/Server and iOS Device/Simulator (`arm64`, static NativeAOT C#) targets.
 
 The `.NET` SDK, Android NDK/JDK, and Emscripten Web tools are downloaded on demand by the editor when needed (keeping the SDK slim by default).
 
@@ -44,13 +47,13 @@ The `.NET` SDK, Android NDK/JDK, and Emscripten Web tools are downloaded on dema
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit (or Linux, see below)
-- A GPU with Vulkan 1.3 drivers
+- Windows 10 or 11, 64-bit (or Linux / Apple Silicon macOS, see below)
+- A GPU with Vulkan 1.3 drivers (Windows/Linux) or Metal 3 on Apple Silicon (macOS)
 - [Git](https://git-scm.com/download/win)
 - [Python 3](https://www.python.org/downloads/) (tick _**Add python.exe to PATH**_ in the installer)
 - ~6 GB of free disk space
 
-Visual Studio is not required. The engine builds with Clang only + automatically downloads a copy of Clang/CMake/Ninja.
+Visual Studio is not required on Windows. The engine builds with Clang only and automatically downloads its pinned toolchain (on macOS it uses Xcode's Apple Clang with fetched DXC, CMake, and Ninja).
 
 ## Building
 
@@ -102,6 +105,21 @@ cmake --build --preset linux-static-release
 
 Then pick the **Linux**/**Linux Dedicated Server** target in a build profile.
 
+## macOS & iOS
+
+Editor + macOS/iOS game builds work natively on Apple Silicon Macs (`arm64`, Metal 3). Building needs **macOS 14.0+**, **Xcode** (selected via `xcode-select`), `git`, and `python3`:
+
+```sh
+git clone --recursive https://github.com/SkutteOleg/Shalltear.git
+cd Shalltear
+./Build.sh
+./Build.sh run
+```
+
+`Build.sh` takes the same commands as `Build.bat` (including `./Build.sh tests` and `./Build.sh sdk` to package self-contained `ShalltearSDK/Shalltear.app` and `Dist/*.tar.gz`), and builds into `build-macos/`. For C# scripting or packaging the SDK, fetch `.NET` and `libclang` once first (`python3 Scripts/fetch_prebuilt.py --toolchain --dotnet`).
+
+To build **iOS** games (`iOS 17.0+`, `arm64` Device or Simulator, static NativeAOT C#), install the iOS SDK in Xcode and pick the **iOS** target in a build profile (signing identities and provisioning profiles are discovered automatically).
+
 ## VS Code
 
 Open the folder. If you see the blue bar at the top saying "Restricted Mode...", click "Manage", then "Trust". Accept the recommended extensions. `CMakePresets.json` and `.vscode\` are ready, so pick the **Debug (shared)** preset when CMake Tools asks. Don't select a kit. Reload the window once after the first "configure" (so clangd picks up the right compiler).
@@ -121,7 +139,7 @@ Add-MpPreference -ExclusionProcess clang++.exe,clang.exe,ninja.exe,lld.exe,ld.ll
 
 ## Issues & Contributing
 
-- For bugs or issues specific to this fork (Web C# NativeAOT-LLVM, `BIND_HEADERS` interop, `singleFile`, or fork releases), open an issue on [GitHub Issues](https://github.com/SkutteOleg/Shalltear/issues).
+- For bugs or issues specific to this fork (macOS/iOS/Metal 3, Web C# NativeAOT-LLVM, `BIND_HEADERS` interop, `singleFile`, or fork releases), open an issue on [GitHub Issues](https://github.com/SkutteOleg/Shalltear/issues).
 - For upstream engine feedback, bug reports, or supporting the original author, visit [mewiof/Shalltear](https://github.com/mewiof/Shalltear), the [Discord](https://discord.gg/tYFstqd7jE), or [Ko-fi](https://ko-fi.com/mewiof).
 
 ## License
