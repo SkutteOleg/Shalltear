@@ -49,6 +49,7 @@ namespace Shalltear::MacOS {
 	RectI CocoaRectToTopLeftPx(NSRect rectPt, f32 scale);
 	MonitorInfo MonitorInfoFromScreen(NSScreen* screen, bool isPrimary);
 	void ApplyWindowCursor(Window::Impl& impl);
+	SystemCursor EffectiveWindowCursor(const Window::Impl& impl);
 	void ApplySizeConstraints(Window::Impl& impl, bool fullscreen);
 	void ApplyCursorMode(Window::Impl& impl, CursorMode mode);
 	void ReleaseCursorMode(Window::Impl& impl);
@@ -100,11 +101,15 @@ namespace Shalltear {
 		WindowState preFullscreenState = WindowState::Normal;
 		WindowState preMinimizeState = WindowState::Normal;
 		SystemCursor cursor = SystemCursor::Arrow;
+		SystemCursor edgeCursor = SystemCursor::Count;
 		CursorMode cursorMode = CursorMode::Normal;
 		NSWindowStyleMask windowedStyleMask = 0;
 
 		Window::HitTestFn hitTest = nullptr;
 		void* hitTestUser = nullptr;
+		HitTestResult resizeEdge = HitTestResult::Client;
+		NSPoint resizeStartMousePt = NSZeroPoint;
+		NSRect resizeStartFramePt = NSZeroRect;
 
 		char16_t pendingHighSurrogate = 0;
 		Vector<Key> commandHeldKeys{GetMemoryResource(MemTag::Platform)};

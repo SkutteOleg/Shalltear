@@ -12,8 +12,149 @@
 
 namespace {
 
+	constexpr Shalltear::i32 RESIZE_BORDER_DIP = 8;
+
 	bool WantsTextInput(const Shalltear::Window::Impl& impl) {
 		return Shalltear::UISystem::WantsKeyboard(impl.self) || Shalltear::UIScreenInternal::ScreenWantsKeyboard();
+	}
+
+	bool IsResizeEdge(Shalltear::HitTestResult hit) {
+		return hit >= Shalltear::HitTestResult::Left && hit <= Shalltear::HitTestResult::BottomRight;
+	}
+
+	Shalltear::SystemCursor EdgeCursorForHit(Shalltear::HitTestResult hit) {
+		switch (hit) {
+		case Shalltear::HitTestResult::Left:
+		case Shalltear::HitTestResult::Right:
+			return Shalltear::SystemCursor::ResizeEW;
+		case Shalltear::HitTestResult::Top:
+		case Shalltear::HitTestResult::Bottom:
+			return Shalltear::SystemCursor::ResizeNS;
+		case Shalltear::HitTestResult::TopLeft:
+		case Shalltear::HitTestResult::BottomRight:
+			return Shalltear::SystemCursor::ResizeNWSE;
+		case Shalltear::HitTestResult::TopRight:
+		case Shalltear::HitTestResult::BottomLeft:
+			return Shalltear::SystemCursor::ResizeNESW;
+		default:
+			return Shalltear::SystemCursor::Count;
+		}
+	}
+
+	Shalltear::HitTestResult ResolveBorderlessHit(const Shalltear::Window::Impl& impl, Shalltear::Vec2I clientPx) {
+		if (!Shalltear::HasFlag(impl.flags, Shalltear::WindowFlags::Borderless)) {
+			return Shalltear::HitTestResult::Client;
+		}
+		Shalltear::HitTestResult hit = Shalltear::HitTestResult::Client;
+		if (Shalltear::HasFlag(impl.flags, Shalltear::WindowFlags::Resizable) &&
+			impl.state == Shalltear::WindowState::Normal && impl.clientSize.x > 0 && impl.clientSize.y > 0) {
+			const Shalltear::f32 scale = impl.scale > 0.0f ? impl.scale : 1.0f;
+			const Shalltear::i32 frame = std::max(1, static_cast<Shalltear::i32>(std::lround(static_cast<Shalltear::f32>(RESIZE_BORDER_DIP) * scale)));
+			const bool left = clientPx.x >= 0 && clientPx.x < frame;
+			const bool right = clientPx.x < impl.clientSize.x && clientPx.x >= impl.clientSize.x - frame;
+			const bool top = clientPx.y >= 0 && clientPx.y < frame;
+			const bool bottom = clientPx.y < impl.clientSize.y && clientPx.y >= impl.clientSize.y - frame;
+			hit = top && left		? Shalltear::HitTestResult::TopLeft
+				  : top && right	? Shalltear::HitTestResult::TopRight
+				  : bottom && left	? Shalltear::HitTestResult::BottomLeft
+				  : bottom && right ? Shalltear::HitTestResult::BottomRight
+				  : left			? Shalltear::HitTestResult::Left
+				  : right			? Shalltear::HitTestResult::Right
+				  : top				? Shalltear::HitTestResult::Top
+				  : bottom			? Shalltear::HitTestResult::Bottom
+									: Shalltear::HitTestResult::Client;
+		}
+		const bool edgeOverContent = IsResizeEdge(hit);
+		if ((hit == Shalltear::HitTestResult::Client || edgeOverContent) && impl.hitTest) {
+			if (Shalltear::Window* win = impl.self.Get()) {
+				const Shalltear::HitTestResult result = impl.hitTest(*win, clientPx, impl.hitTestUser);
+				if (result == Shalltear::HitTestResult::Content) {
+					return Shalltear::HitTestResult::Client;
+				}
+				if (edgeOverContent) {
+					return hit;
+				}
+				return result;
+			}
+		}
+		return hit;
+	}
+
+	void UpdateEdgeCursor(Shalltear::Window::Impl& impl, Shalltear::SystemCursor nextEdgeCursor) {
+		const Shalltear::SystemCursor previousEffective = Shalltear::MacOS::EffectiveWindowCursor(impl);
+		impl.edgeCursor = nextEdgeCursor;
+		if (Shalltear::MacOS::EffectiveWindowCursor(impl) == previousEffective) {
+			return;
+		}
+		if (impl.nsWindow && impl.view) {
+			[impl.nsWindow invalidateCursorRectsForView:impl.view];
+			if (impl.mouseInside || impl.resizeEdge != Shalltear::HitTestResult::Client) {
+				Shalltear::MacOS::ApplyWindowCursor(impl);
+			}
+		}
+	}
+
+	NSPoint ScreenPointForResizeEvent(const Shalltear::Window::Impl& impl, NSEvent* event) {
+		if (event && event.timestamp > 0.0) {
+			return [NSEvent mouseLocation];
+		}
+		if (impl.nsWindow && event) {
+			return [impl.nsWindow convertPointToScreen:event.locationInWindow];
+		}
+		return [NSEvent mouseLocation];
+	}
+
+	NSRect ComputeResizedFrame(const Shalltear::Window::Impl& impl, NSPoint currentMousePt) {
+		NSRect frame = impl.resizeStartFramePt;
+		const CGFloat dx = currentMousePt.x - impl.resizeStartMousePt.x;
+		const CGFloat dy = currentMousePt.y - impl.resizeStartMousePt.y;
+
+		const NSSize minSize = impl.nsWindow ? impl.nsWindow.contentMinSize : NSMakeSize(1.0, 1.0);
+		const NSSize maxSize = impl.nsWindow ? impl.nsWindow.contentMaxSize : NSMakeSize(FLT_MAX, FLT_MAX);
+		const CGFloat minW = std::max<CGFloat>(1.0, minSize.width);
+		const CGFloat minH = std::max<CGFloat>(1.0, minSize.height);
+		const CGFloat maxW = maxSize.width >= minW ? maxSize.width : static_cast<CGFloat>(FLT_MAX);
+		const CGFloat maxH = maxSize.height >= minH ? maxSize.height : static_cast<CGFloat>(FLT_MAX);
+
+		const Shalltear::HitTestResult edge = impl.resizeEdge;
+		const bool resizeLeft = edge == Shalltear::HitTestResult::Left ||
+								edge == Shalltear::HitTestResult::TopLeft ||
+								edge == Shalltear::HitTestResult::BottomLeft;
+		const bool resizeRight = edge == Shalltear::HitTestResult::Right ||
+								 edge == Shalltear::HitTestResult::TopRight ||
+								 edge == Shalltear::HitTestResult::BottomRight;
+		const bool resizeTop = edge == Shalltear::HitTestResult::Top ||
+							   edge == Shalltear::HitTestResult::TopLeft ||
+							   edge == Shalltear::HitTestResult::TopRight;
+		const bool resizeBottom = edge == Shalltear::HitTestResult::Bottom ||
+								  edge == Shalltear::HitTestResult::BottomLeft ||
+								  edge == Shalltear::HitTestResult::BottomRight;
+
+		if (resizeRight) {
+			frame.size.width = std::clamp(impl.resizeStartFramePt.size.width + dx, minW, maxW);
+		} else if (resizeLeft) {
+			const CGFloat newW = std::clamp(impl.resizeStartFramePt.size.width - dx, minW, maxW);
+			frame.origin.x = impl.resizeStartFramePt.origin.x + (impl.resizeStartFramePt.size.width - newW);
+			frame.size.width = newW;
+		}
+		// Cocoa +Y is up: dragging top up grows height, dragging bottom down lowers origin.y and grows height
+		if (resizeTop) {
+			frame.size.height = std::clamp(impl.resizeStartFramePt.size.height + dy, minH, maxH);
+		} else if (resizeBottom) {
+			const CGFloat newH = std::clamp(impl.resizeStartFramePt.size.height - dy, minH, maxH);
+			frame.origin.y = impl.resizeStartFramePt.origin.y + (impl.resizeStartFramePt.size.height - newH);
+			frame.size.height = newH;
+		}
+		return frame;
+	}
+
+	void EndBorderlessResize(Shalltear::Window::Impl& impl) {
+		if (impl.resizeEdge == Shalltear::HitTestResult::Client) {
+			return;
+		}
+		impl.resizeEdge = Shalltear::HitTestResult::Client;
+		impl.inLiveResize = false;
+		Shalltear::MacOS::SyncWindowGeometry(impl, false);
 	}
 
 } // anonymous namespace
@@ -92,7 +233,7 @@ namespace {
 		_impl->trackingArea = nil;
 	}
 	const NSTrackingAreaOptions options =
-		NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect;
+		NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInActiveApp | NSTrackingInVisibleRect;
 	_impl->trackingArea = [[NSTrackingArea alloc] initWithRect:self.bounds options:options owner:self userInfo:nil];
 	[self addTrackingArea:_impl->trackingArea];
 }
@@ -101,7 +242,7 @@ namespace {
 	if (!_impl || _impl->cursorMode == Shalltear::CursorMode::Hidden || _impl->cursorMode == Shalltear::CursorMode::Locked) {
 		return;
 	}
-	[self addCursorRect:self.bounds cursor:Shalltear::MacOS::CursorForSystem(_impl->cursor)];
+	[self addCursorRect:self.bounds cursor:Shalltear::MacOS::CursorForSystem(Shalltear::MacOS::EffectiveWindowCursor(*_impl))];
 }
 
 - (void)mouseEntered:(NSEvent*)event {
@@ -127,6 +268,9 @@ namespace {
 	const Shalltear::Vec2I pt = Shalltear::MacOS::ClientPxFromEventPoint(*_impl, event.locationInWindow);
 	const Shalltear::KeyMod mods = Shalltear::MacOS::ModsFromFlags(event.modifierFlags);
 	_impl->mouseInside = false;
+	if (_impl->resizeEdge == Shalltear::HitTestResult::Client) {
+		UpdateEdgeCursor(*_impl, Shalltear::SystemCursor::Count);
+	}
 	Shalltear::InputEvent ev;
 	ev.type = Shalltear::InputEventType::MouseLeave;
 	ev.window = _impl->self;
@@ -147,9 +291,22 @@ namespace {
 }
 
 - (void)mouseMoved:(NSEvent*)event {
+	if (_impl && _impl->resizeEdge == Shalltear::HitTestResult::Client &&
+		Shalltear::HasFlag(_impl->flags, Shalltear::WindowFlags::Borderless)) {
+		const Shalltear::Vec2I pt = Shalltear::MacOS::ClientPxFromEventPoint(*_impl, event.locationInWindow);
+		UpdateEdgeCursor(*_impl, EdgeCursorForHit(ResolveBorderlessHit(*_impl, pt)));
+	}
 	[self handlePointerMove:event];
 }
 - (void)mouseDragged:(NSEvent*)event {
+	if (_impl && _impl->resizeEdge != Shalltear::HitTestResult::Client && _impl->nsWindow) {
+		const NSPoint currentMousePt = ScreenPointForResizeEvent(*_impl, event);
+		const NSRect frame = ComputeResizedFrame(*_impl, currentMousePt);
+		[_impl->nsWindow setFrame:frame display:_impl->visible ? YES : NO];
+		Shalltear::MacOS::SyncWindowGeometry(*_impl, true);
+		Shalltear::MacOS::SyncWindowPosition(*_impl);
+		return;
+	}
 	[self handlePointerMove:event];
 }
 - (void)rightMouseDragged:(NSEvent*)event {
@@ -164,10 +321,28 @@ namespace {
 		return;
 	}
 	const Shalltear::Vec2I pt = Shalltear::MacOS::ClientPxFromEventPoint(*_impl, event.locationInWindow);
-	if (Shalltear::HasFlag(_impl->flags, Shalltear::WindowFlags::Borderless) && _impl->hitTest) {
+	if (Shalltear::HasFlag(_impl->flags, Shalltear::WindowFlags::Borderless)) {
+		const Shalltear::HitTestResult hit = ResolveBorderlessHit(*_impl, pt);
+		if (IsResizeEdge(hit) && _impl->nsWindow) {
+			_impl->resizeEdge = hit;
+			_impl->resizeStartMousePt = ScreenPointForResizeEvent(*_impl, event);
+			_impl->resizeStartFramePt = _impl->nsWindow.frame;
+			_impl->inLiveResize = true;
+			UpdateEdgeCursor(*_impl, EdgeCursorForHit(hit));
+			return;
+		}
 		if (Shalltear::Window* win = _impl->self.Get()) {
-			const Shalltear::HitTestResult hit = _impl->hitTest(*win, pt, _impl->hitTestUser);
 			if (hit == Shalltear::HitTestResult::Caption) {
+				if (event.clickCount == 2 &&
+					Shalltear::HasFlag(_impl->flags, Shalltear::WindowFlags::Resizable) &&
+					!Shalltear::HasFlag(_impl->flags, Shalltear::WindowFlags::NoMaximize)) {
+					if (win->IsMaximized()) {
+						win->Restore();
+					} else {
+						win->Maximize();
+					}
+					return;
+				}
 				[_impl->nsWindow performWindowDragWithEvent:event];
 				return;
 			}
@@ -198,6 +373,11 @@ namespace {
 		return;
 	}
 	const Shalltear::Vec2I pt = Shalltear::MacOS::ClientPxFromEventPoint(*_impl, event.locationInWindow);
+	if (_impl->resizeEdge != Shalltear::HitTestResult::Client) {
+		EndBorderlessResize(*_impl);
+		UpdateEdgeCursor(*_impl, EdgeCursorForHit(ResolveBorderlessHit(*_impl, pt)));
+		return;
+	}
 	Shalltear::MacOS::DispatchMouseButton(*_impl, Shalltear::MouseButton::Left, false, pt,
 										  Shalltear::MacOS::ModsFromFlags(event.modifierFlags));
 }
@@ -508,6 +688,7 @@ namespace {
 	if (!_impl) {
 		return;
 	}
+	EndBorderlessResize(*_impl);
 	// if another Shalltear window is already key, skip full deactivation so held keys transfer cleanly
 	NSWindow* keyWin = [NSApp keyWindow];
 	if (keyWin && keyWin != _impl->nsWindow) {
