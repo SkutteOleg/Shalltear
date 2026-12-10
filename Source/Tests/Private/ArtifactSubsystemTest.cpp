@@ -13,7 +13,7 @@ TEST(ArtifactSubsystemTest, TheEditorExecutableIsAWindowedApplication) {
 	if (here.empty() || !here.has_parent_path()) {
 		GTEST_SKIP();
 	}
-	std::filesystem::path editor = here.parent_path() / "Shalltear" SLT_TEST_EXE_SUFFIX;
+	const std::filesystem::path editor(TestPlatform::FindSiblingEditorExecutable(here.generic_string()));
 	if (!std::filesystem::exists(editor)) {
 		GTEST_SKIP() << "no editor exe (" << editor.string() << ")";
 	}
@@ -28,7 +28,7 @@ TEST(ArtifactCodePageTest, EngineExecutablesReadTextAsUTF8) {
 	if (here.empty() || !here.has_parent_path()) {
 		GTEST_SKIP();
 	}
-	std::filesystem::path editor = here.parent_path() / "Shalltear" SLT_TEST_EXE_SUFFIX;
+	const std::filesystem::path editor(TestPlatform::FindSiblingEditorExecutable(here.generic_string()));
 	if (!std::filesystem::exists(editor)) {
 		GTEST_SKIP() << "no editor exe (" << editor.string() << ")";
 	}

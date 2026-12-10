@@ -122,6 +122,9 @@ namespace Shalltear {
 
 	EditorApplication::EditorApplication(int argc, char* argv[]) : _frameCost(Time::GetTicksPerSecond(), ParseEpochSeconds(argc, argv)) {
 		for (int i = 1; i < argc; ++i) {
+			if (std::strncmp(argv[i], "-psn_", 5) == 0) {
+				continue;
+			}
 			_arguments.push_back(argv[i]);
 		}
 		for (int i = 1; i < argc; ++i) {

@@ -288,7 +288,7 @@ TEST_F(iOSCSharpSimulatorTest, BuildsAndRunsMixedNativeAOTApp) {
 	}
 
 	const fs::path editorDir = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path();
-	const fs::path editorExe = editorDir / ("Shalltear" SLT_TEST_EXE_SUFFIX);
+	const fs::path editorExe(TestPlatform::FindSiblingEditorExecutable(ScriptProjectOps::GetEditorExecutablePath()));
 	std::error_code ec;
 	if (!fs::is_regular_file(editorExe, ec)) {
 		GTEST_SKIP() << "no editor exe (" << editorExe.generic_string() << ")";

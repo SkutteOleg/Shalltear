@@ -163,7 +163,7 @@ namespace Shalltear {
 	str FindEngineAssets() {
 		std::error_code ec;
 		const fs::path working = fs::current_path(ec);
-		return FindEngineAssets(working.generic_string(), fs::path(FileSystem::GetExecutablePath().ToString()).parent_path().generic_string());
+		return FindEngineAssets(working.generic_string(), ScriptProjectOps::GetEditorBinaryDirectory());
 	}
 
 	const void* GetBatchModuleBase() {

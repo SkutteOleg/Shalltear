@@ -413,9 +413,9 @@ namespace Shalltear {
 				directories.push_back(context.sdkRoot + "/bin");
 				directories.push_back(context.sdkRoot + "/Bin");
 			}
-			str editor = ScriptProjectOps::GetEditorExecutablePath();
-			if (!editor.empty()) {
-				directories.push_back(Path(editor).GetDirectory());
+			str editorDir = ScriptProjectOps::GetEditorBinaryDirectory();
+			if (!editorDir.empty()) {
+				directories.push_back(std::move(editorDir));
 			}
 
 			std::error_code ec;

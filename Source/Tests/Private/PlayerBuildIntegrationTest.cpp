@@ -550,8 +550,7 @@ void PotionDrinker::OnEnable() {
 		}
 
 		str EditorExecutable() const {
-			return Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() +
-				   "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			return TestPlatform::FindSiblingEditorExecutable(ScriptProjectOps::GetEditorExecutablePath());
 		}
 
 		struct AndroidPlayerBuild {

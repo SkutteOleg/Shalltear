@@ -334,7 +334,7 @@ public sealed partial class Reader : Behavior {
 				suite.skip = "no sibling static " + suite.config + " tree with the C# package";
 				return;
 			}
-			suite.editor = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() + "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			suite.editor = TestPlatform::FindSiblingEditorExecutable(ScriptProjectOps::GetEditorExecutablePath());
 			std::error_code ec;
 			if (!fs::is_regular_file(fs::path(suite.editor), ec)) {
 				suite.skip = "no editor exe (" + suite.editor + ")";
@@ -456,7 +456,7 @@ public sealed partial class Reader : Behavior {
 				suite.skip = "no sibling static " + suite.config + " tree with the C# package";
 				return;
 			}
-			suite.editor = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() + "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			suite.editor = TestPlatform::FindSiblingEditorExecutable(ScriptProjectOps::GetEditorExecutablePath());
 			std::error_code ec;
 			if (!fs::is_regular_file(fs::path(suite.editor), ec)) {
 				suite.skip = "no editor exe (" + suite.editor + ")";

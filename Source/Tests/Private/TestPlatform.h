@@ -144,6 +144,7 @@ namespace TestPlatform {
 	void SleepFor(Shalltear::f64 seconds);
 	str GetEnvironmentProbeCommand(const char* name, const str& receiptPath, str& outUnsetText);
 	str GetEditorProbeCommand(const str& receiptPath);
+	str FindSiblingEditorExecutable(const str& executablePath);
 	str StageExternalEditor(const str& root, str& outVariable);
 
 	struct LaunchedProcess;

@@ -21,7 +21,25 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <thread>
+
+namespace TestPlatform {
+
+	str FindSiblingEditorExecutable(const str& executablePath) {
+		if (executablePath.empty()) {
+			return {};
+		}
+		const std::filesystem::path dir = std::filesystem::path(executablePath).parent_path();
+		std::error_code ec;
+		const std::filesystem::path bundled = dir / "Shalltear.app" / "Contents" / "MacOS" / "Shalltear";
+		if (std::filesystem::is_regular_file(bundled, ec)) {
+			return bundled.generic_string();
+		}
+		return (dir / ("Shalltear" SLT_TEST_EXE_SUFFIX)).generic_string();
+	}
+
+} // namespace TestPlatform
 
 namespace {
 

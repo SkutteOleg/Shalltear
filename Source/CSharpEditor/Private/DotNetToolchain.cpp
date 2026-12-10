@@ -162,8 +162,8 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 	}
 
 	str GetRuntimeAssemblyPath() {
-		const fs::path executable = ScriptProjectOps::GetEditorExecutablePath();
-		return (executable.parent_path() / "CSharp" / "Shalltear.Runtime.dll").generic_string();
+		const fs::path binaryDirectory = ScriptProjectOps::GetEditorBinaryDirectory();
+		return (binaryDirectory / "CSharp" / "Shalltear.Runtime.dll").generic_string();
 	}
 
 } // namespace Shalltear::CSharpEditor::DotNetToolchain

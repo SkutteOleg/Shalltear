@@ -818,12 +818,12 @@ namespace Shalltear {
 			}
 
 			bool FindSiblingStaticTree(std::string_view targetTriple, str& out) {
-				str executable = ScriptProjectOps::GetEditorExecutablePath();
-				if (executable.empty()) {
+				str binaryDirectory = ScriptProjectOps::GetEditorBinaryDirectory();
+				if (binaryDirectory.empty()) {
 					return false;
 				}
 				std::error_code ec;
-				fs::path binDirectory = fs::path{executable}.parent_path();
+				fs::path binDirectory{binaryDirectory};
 				fs::path treeRoot = binDirectory.parent_path();
 				fs::path siblings = treeRoot.parent_path();
 				if (siblings.empty()) {
