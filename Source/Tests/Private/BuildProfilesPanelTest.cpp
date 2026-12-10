@@ -12,6 +12,7 @@
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
+#include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorSelection.h"
 #include "Shalltear/Editor/EditorTheme.h"
@@ -26,6 +27,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace Shalltear;
 using namespace UITest;
@@ -741,4 +743,198 @@ TEST_F(BuildProfilesPanelFixture, LongMessageLeavesSeverityLabelWhole) {
 	EXPECT_GT(lone.w, 0.0f);
 	EXPECT_FLOAT_EQ(crowded.w, lone.w);
 	EXPECT_FLOAT_EQ(crowded.h, lone.h);
+}
+
+namespace {
+
+	class PickerProbeTarget : public IBuildTarget {
+	public:
+		str defaultBrowseFolder;
+
+		std::string_view GetId() const override { return "PickerProbe"; }
+		std::string_view GetDisplayName() const override { return "Picker Probe"; }
+		bool IsAvailable(str&) const override { return true; }
+		void DescribeSettings(Vector<BuildSettingDesc>& out) const override {
+			BuildSettingDesc profilePath;
+			profilePath.key = "provisioningProfile";
+			profilePath.type = BuildSettingType::Path;
+			profilePath.label = "Provisioning Profile";
+			profilePath.pathExtensions = {str("mobileprovision")};
+			out.push_back(std::move(profilePath));
+
+			BuildSettingDesc team;
+			team.key = "teamId";
+			team.type = BuildSettingType::String;
+			team.label = "Team ID";
+			out.push_back(std::move(team));
+
+			BuildSettingDesc bundle;
+			bundle.key = "bundleId";
+			bundle.type = BuildSettingType::String;
+			bundle.label = "Bundle Identifier";
+			out.push_back(std::move(bundle));
+		}
+		void Validate(const str&, const ResolvedProfile&, Vector<BuildIssue>&) const override {}
+		void ConfigurePipeline(BuildContext&) const override {}
+		str GetLaunchCommand(const BuildContext&) const override { return {}; }
+		bool HasSettingChoices(std::string_view key) const override { return key == "provisioningProfile"; }
+		str GetSettingBrowseFolder(std::string_view key, const str&, const ResolvedProfile&) const override {
+			return key == "provisioningProfile" ? defaultBrowseFolder : str{};
+		}
+		void ListSettingChoices(std::string_view key, const str&, const ResolvedProfile&,
+								Vector<BuildSettingChoice>& out) const override {
+			if (key != "provisioningProfile") {
+				return;
+			}
+			BuildSettingChoice choice;
+			choice.value = "/Library/Profiles/demo.mobileprovision";
+			choice.label = "Demo Profile — com.demo.game (TEAM999)";
+			choice.companionUpdates.push_back({"teamId", "TEAM999"});
+			choice.companionUpdates.push_back({"bundleId", "com.demo.game"});
+			out.push_back(std::move(choice));
+		}
+		void GatherCompanionUpdates(std::string_view key, std::string_view value, const str&,
+									const ResolvedProfile&, Vector<BuildSettingAssignment>& out) const override {
+			if (key == "provisioningProfile" && value == "/External/browsed.mobileprovision") {
+				out.push_back({"teamId", "BROWSETEAM"});
+			}
+		}
+	};
+
+	bool DrainDialogPicks() {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (EditorDialogs::GetPendingPickCount() > 0) {
+			if (std::chrono::steady_clock::now() > deadline) {
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			EditorDialogs::Drain();
+		}
+		return true;
+	}
+
+	UI::ElementHandle FindContainingButton(UI::Context& context, UI::ElementHandle node, std::string_view label) {
+		if (!context.IsAlive(node)) {
+			return {};
+		}
+		const UI::Element* el = context.GetElement(node);
+		for (u32 child = el ? el->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			const UI::ElementHandle handle = context.MakeHandle(child);
+			if (context.GetTextString(handle) == label) {
+				return node;
+			}
+			if (UI::ElementHandle nested = FindContainingButton(context, handle, label); nested.IsValid()) {
+				return nested;
+			}
+			child = context.GetElement(handle)->nextSibling;
+		}
+		return {};
+	}
+
+	void CollectButtonsByLabel(UI::Context& context, UI::ElementHandle node, std::string_view label,
+							   Vector<UI::ElementHandle>& out) {
+		if (!context.IsAlive(node)) {
+			return;
+		}
+		const UI::Element* el = context.GetElement(node);
+		for (u32 child = el ? el->firstChild : UI::INVALID_UI_INDEX; child != UI::INVALID_UI_INDEX;) {
+			const UI::ElementHandle handle = context.MakeHandle(child);
+			if (context.GetTextString(handle) == label) {
+				out.push_back(node);
+			} else {
+				CollectButtonsByLabel(context, handle, label, out);
+			}
+			child = context.GetElement(handle)->nextSibling;
+		}
+	}
+
+} // anonymous namespace
+
+TEST_F(BuildProfilesPanelFixture, PathBrowseAndChoicePickerUpdateSettingsAndCompanions) {
+	PickerProbeTarget target;
+	target.defaultBrowseFolder = "/Library/Xcode/Profiles";
+	const char owner = 0;
+	struct Registration {
+		const void* owner;
+		~Registration() {
+			EditorDialogs::SetFileDialog({});
+			BuildTargetRegistry::UnregisterOwnedBy(owner);
+		}
+	} registration{&owner};
+	ASSERT_TRUE(BuildTargetRegistry::Register(&target, &owner));
+
+	BuildProfile initial;
+	initial.target = "PickerProbe";
+	SaveProfile("Default", initial);
+
+	Handle<EditorPanel> panel = OpenPanel();
+	ASSERT_TRUE(panel.IsValid());
+	Harness harness(panel);
+
+	// 1. Browse on Output Path (first Browse... button) picks a folder inside project -> stored relative
+	Vector<EditorDialogs::FileDialogDesc> requests{GetMemoryResource(MemTag::Debug)};
+	EditorDialogs::SetFileDialog([&](const EditorDialogs::FileDialogDesc& desc, Vector<str>& out, str&) {
+		requests.push_back(desc);
+		if (desc.directories) {
+			out.push_back((_root / "Out" / "Release").generic_string());
+		} else {
+			out.push_back("/External/browsed.mobileprovision");
+		}
+		return true;
+	});
+
+	Vector<UI::ElementHandle> browseButtons{GetMemoryResource(MemTag::Debug)};
+	CollectButtonsByLabel(harness.context, harness.root, "Browse...", browseButtons);
+	ASSERT_GE(browseButtons.size(), 2u);
+
+	ASSERT_TRUE(harness.context.Events(browseButtons[0]).onClick != nullptr);
+	harness.context.Events(browseButtons[0]).onClick();
+	ASSERT_TRUE(DrainDialogPicks());
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+
+	BuildProfile afterOutput = Load("Default");
+	EXPECT_EQ(afterOutput.GetString("outputPath"), "Out/Release");
+	ASSERT_EQ(requests.size(), 1u);
+	EXPECT_TRUE(requests[0].directories);
+
+	// 2. Browse on Provisioning Profile (second Browse... button) uses target default folder + triggers companion updates
+	browseButtons.clear();
+	CollectButtonsByLabel(harness.context, harness.root, "Browse...", browseButtons);
+	ASSERT_GE(browseButtons.size(), 2u);
+	ASSERT_TRUE(harness.context.Events(browseButtons[1]).onClick != nullptr);
+	harness.context.Events(browseButtons[1]).onClick();
+	ASSERT_TRUE(DrainDialogPicks());
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+
+	BuildProfile afterBrowse = Load("Default");
+	EXPECT_EQ(afterBrowse.GetString("provisioningProfile"), "/External/browsed.mobileprovision");
+	EXPECT_EQ(afterBrowse.GetString("teamId"), "BROWSETEAM");
+	ASSERT_EQ(requests.size(), 2u);
+	EXPECT_FALSE(requests[1].directories);
+	EXPECT_EQ(requests[1].physicalFolder, "/Library/Xcode/Profiles");
+	ASSERT_EQ(requests[1].extensions.size(), 1u);
+	EXPECT_EQ(requests[1].extensions[0], "mobileprovision");
+
+	// 3. Pick... opens choice menu and applies both primary value and companion updates
+	const UI::ElementHandle pickButton = FindContainingButton(harness.context, harness.root, "Pick...");
+	ASSERT_TRUE(pickButton.IsValid());
+	ASSERT_TRUE(harness.context.Events(pickButton).onClick != nullptr);
+	harness.context.Events(pickButton).onClick();
+	harness.context.Update();
+	ASSERT_EQ(harness.context.GetOpenPopupCount(), 1u);
+
+	const UI::ElementHandle menuPopup = harness.context.GetOpenPopup(0);
+	const UI::ElementHandle choiceRow = FindContainingButton(harness.context, menuPopup, "Demo Profile — com.demo.game (TEAM999)");
+	ASSERT_TRUE(choiceRow.IsValid());
+	ASSERT_TRUE(harness.context.Events(choiceRow).onClick != nullptr);
+	harness.context.Events(choiceRow).onClick();
+	harness.Panel().OnTick(0.016f);
+	harness.context.Update();
+
+	BuildProfile afterPick = Load("Default");
+	EXPECT_EQ(afterPick.GetString("provisioningProfile"), "/Library/Profiles/demo.mobileprovision");
+	EXPECT_EQ(afterPick.GetString("teamId"), "TEAM999");
+	EXPECT_EQ(afterPick.GetString("bundleId"), "com.demo.game");
 }

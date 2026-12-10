@@ -2,6 +2,7 @@
 
 #include "TestPlatform.h"
 #include "ZipWriter.h"
+#include "Apple/AppleSigning.h"
 #include "Platform/EditorPlatform.h"
 #include "iOS/iOSDevices.h"
 #include "iOS/iOSXcodeProject.h"
@@ -555,4 +556,93 @@ TEST_F(iOSTargetTest, OpenSimulatorCommandTargetsBootedDevice) {
 	const str targeted = iOSDevices::BuildOpenSimulatorCommand("11111111-2222-3333-4444-555555555555");
 	EXPECT_NE(targeted.find(openPrefix + " --args -CurrentDeviceUDID"), str::npos);
 	EXPECT_NE(targeted.find("11111111-2222-3333-4444-555555555555"), str::npos);
+}
+
+TEST_F(iOSTargetTest, ParsesSigningIdentitiesAndMatchesCertificatesToProfiles) {
+	// SHA-1("abc") = A9993E364706816ABA3E25717850C26C9CD0D89D (base64 "YWJj")
+	// SHA-1("def") = 589C22335A381F122D129225F5C0BA3056ED5811 (base64 "ZGVm")
+	const str securityOut =
+		"  1) a9993e364706816aba3e25717850c26c9cd0d89d \"Apple Development: Studio Dev (DEV1111111)\"\n"
+		"  2) 589C22335A381F122D129225F5C0BA3056ED5811 \"Apple Distribution: Studio Dist (TEAM123456)\"\n"
+		"  3) 0000000000000000000000000000000000000000 \"Apple Development: Revoked (REV0000000)\" (CSSMERR_TP_CERT_REVOKED)\n"
+		"     2 valid identities found\n";
+	Vector<AppleSigning::SigningIdentity> identities{GetMemoryResource(MemTag::Editor)};
+	AppleSigning::ParseSigningIdentities(securityOut, identities);
+	ASSERT_EQ(identities.size(), 2u);
+	EXPECT_EQ(identities[0].name, "Apple Development: Studio Dev (DEV1111111)");
+	EXPECT_EQ(identities[0].thumbprint, "A9993E364706816ABA3E25717850C26C9CD0D89D");
+	EXPECT_EQ(identities[1].name, "Apple Distribution: Studio Dist (TEAM123456)");
+	EXPECT_EQ(identities[1].thumbprint, "589C22335A381F122D129225F5C0BA3056ED5811");
+
+	const str cmsBlob = str("\x30\x82\x01\x00", 4) +
+						"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+						"<plist version=\"1.0\"><dict>\n"
+						"<key>Name</key><string>Studio Pocket Profile</string>\n"
+						"<key>TeamName</key><string>Studio LLC</string>\n"
+						"<key>TeamIdentifier</key><array><string>TEAM123456</string></array>\n"
+						"<key>ExpirationDate</key><date>2030-06-15T12:00:00Z</date>\n"
+						"<key>DeveloperCertificates</key><array><data>YWJj</data><data>ZGVm</data></array>\n"
+						"<key>Entitlements</key><dict>\n"
+						"<key>application-identifier</key><string>TEAM123456.com.studio.pocket</string>\n"
+						"</dict>\n"
+						"</dict></plist>\n" +
+						str("\x00\x01", 2);
+	const fs::path profileFile = _root / "sample.mobileprovision";
+	{
+		std::ofstream out(profileFile, std::ios::binary);
+		out.write(cmsBlob.data(), static_cast<std::streamsize>(cmsBlob.size()));
+	}
+
+	constexpr i64 NOW_2026 = 1780000000;
+	AppleSigning::ProvisioningProfileInfo exact;
+	ASSERT_TRUE(AppleSigning::LoadProvisioningProfileFile(profileFile.generic_string(), exact, NOW_2026));
+	EXPECT_EQ(exact.name, "Studio Pocket Profile");
+	EXPECT_EQ(exact.teamId, "TEAM123456");
+	EXPECT_EQ(exact.teamName, "Studio LLC");
+	EXPECT_EQ(exact.bundleIdPattern, "com.studio.pocket");
+	EXPECT_FALSE(exact.expired);
+	ASSERT_EQ(exact.certificateThumbprints.size(), 2u);
+	EXPECT_EQ(exact.certificateThumbprints[0], "A9993E364706816ABA3E25717850C26C9CD0D89D");
+	EXPECT_EQ(exact.certificateThumbprints[1], "589C22335A381F122D129225F5C0BA3056ED5811");
+	EXPECT_NE(AppleSigning::FormatProfileLabel(exact).find("Studio Pocket Profile"), str::npos);
+	EXPECT_NE(AppleSigning::FormatProfileLabel(exact).find("com.studio.pocket"), str::npos);
+	EXPECT_NE(AppleSigning::FormatProfileLabel(exact).find("TEAM123456"), str::npos);
+
+	AppleSigning::ProvisioningProfileInfo wildcard;
+	wildcard.path = "/profiles/wild.mobileprovision";
+	wildcard.name = "Wildcard";
+	wildcard.teamId = "TEAM123456";
+	wildcard.bundleIdPattern = "com.studio.*";
+	wildcard.expirationUnix = exact.expirationUnix + 100000;
+
+	AppleSigning::ProvisioningProfileInfo expiredProfile = exact;
+	expiredProfile.path = "/profiles/old.mobileprovision";
+	expiredProfile.expired = true;
+	expiredProfile.expirationUnix = exact.expirationUnix + 999999;
+
+	EXPECT_GT(AppleSigning::BundleIdMatchScore("com.studio.pocket", "com.studio.pocket"),
+			  AppleSigning::BundleIdMatchScore("com.studio.pocket", "com.studio.*"));
+	EXPECT_GT(AppleSigning::BundleIdMatchScore("com.studio.pocket", "com.studio.*"),
+			  AppleSigning::BundleIdMatchScore("com.studio.pocket", "*"));
+	EXPECT_LT(AppleSigning::BundleIdMatchScore("com.other.app", "com.studio.*"), 0);
+
+	Vector<AppleSigning::ProvisioningProfileInfo> pool{GetMemoryResource(MemTag::Editor)};
+	pool.push_back(expiredProfile);
+	pool.push_back(wildcard);
+	pool.push_back(exact);
+
+	AppleSigning::ProvisioningProfileInfo chosen;
+	ASSERT_TRUE(AppleSigning::ChooseMatchingProfile({pool.data(), pool.size()}, "com.studio.pocket", "", chosen));
+	EXPECT_EQ(chosen.path, exact.path);
+	ASSERT_TRUE(AppleSigning::ChooseMatchingProfile({pool.data(), pool.size()}, "com.studio.other", "TEAM123456", chosen));
+	EXPECT_EQ(chosen.path, wildcard.path);
+	EXPECT_FALSE(AppleSigning::ChooseMatchingProfile({pool.data(), pool.size()}, "com.studio.pocket", "OTHERTEAM", chosen));
+
+	AppleSigning::SigningIdentity matchedDev;
+	ASSERT_TRUE(AppleSigning::ChooseMatchingIdentity({identities.data(), identities.size()}, &exact, true, matchedDev));
+	EXPECT_EQ(matchedDev.name, "Apple Development: Studio Dev (DEV1111111)");
+
+	AppleSigning::SigningIdentity matchedDist;
+	ASSERT_TRUE(AppleSigning::ChooseMatchingIdentity({identities.data(), identities.size()}, &exact, false, matchedDist));
+	EXPECT_EQ(matchedDist.name, "Apple Distribution: Studio Dist (TEAM123456)");
 }

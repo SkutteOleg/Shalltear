@@ -11,6 +11,8 @@
 #include "Shalltear/Editor/EditorListView.h"
 #include "Shalltear/Editor/EditorPanel.h"
 
+#include <span>
+
 namespace Shalltear {
 
 	class BuildProfilesPanel : public EditorPanel {
@@ -87,6 +89,8 @@ namespace Shalltear {
 		void AddExpandedPreview(UI::Context& context, UI::ElementHandle parent, const ResolvedSetting& setting);
 
 		void WriteSetting(std::string_view key, std::string_view value);
+		void WriteSettingWithCompanions(std::string_view key, std::string_view value,
+										std::span<const BuildSettingAssignment> companions);
 		void WriteList(std::string_view key, const Vector<str>& items);
 		void ClearSetting(std::string_view key);
 
