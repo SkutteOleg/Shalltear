@@ -6589,8 +6589,11 @@ namespace Shalltear {
 				init.depthFormat = RHI::Format::Unknown;
 				init.samples = 1;
 				init.extent = target.size;
-			} else if (!writesDepth) {
-				init.depthFormat = RHI::Format::Unknown;
+			} else {
+				init.samples = pass.work.flag ? state.msaaSamples : 1u;
+				if (!writesDepth) {
+					init.depthFormat = RHI::Format::Unknown;
+				}
 			}
 			if (HasFlag(init.requests, PassRequests::SceneColor)) {
 				init.sceneColor = pass.textures[slots.sceneColor];
@@ -6788,8 +6791,7 @@ namespace Shalltear {
 		}
 
 		GraphResourceId DeclareSceneColorCopy(GraphicsInternal::RenderGraph& graph, const char* name, u32 zoneSite, PassWork work,
-											  GraphResourceId sceneTarget, const RHI::TextureDesc& colorDesc) {
-			const bool resolve = _state->msaaSamples > 1;
+											  GraphResourceId sceneTarget, const RHI::TextureDesc& colorDesc, bool resolve) {
 			if (!resolve) {
 				EnsureBlitShader();
 			}
@@ -6990,8 +6992,9 @@ namespace Shalltear {
 			RenderState& state = *_state;
 			const RenderState::PendingView& pending = state.pendingViews[pass.work.index];
 			ShaderAsset* shader = state.debugOverlayShader.Get();
+			const u32 samples = pass.work.flag ? state.msaaSamples : 1u;
 			RHI::PipelineHandle pipeline =
-				shader ? GetOrCreatePipeline(shader, SCENE_COLOR_FORMAT, RHI::Format::Unknown, nullptr, state.msaaSamples)
+				shader ? GetOrCreatePipeline(shader, SCENE_COLOR_FORMAT, RHI::Format::Unknown, nullptr, samples)
 					   : RHI::PipelineHandle{};
 			if (!pipeline.IsValid() || !pending.viewAllocation.IsValid()) {
 				return;
@@ -7451,6 +7454,30 @@ namespace Shalltear {
 		}
 
 		constexpr u32 ROW_KEY_AFTER_LAST = RowSortKey(PassPoint::Present, FrameStagePosition::Late) + 1u;
+
+		bool NoLaterRowUsesDepth(const RenderState& state, u32 firstRow, u32 lastRow, u32 afterRow, u32 afterKey) {
+			for (u32 index = firstRow; index < lastRow; ++index) {
+				const RenderPass* row = state.viewPassRows[index].Get();
+				if (!row) {
+					continue;
+				}
+				const u32 key = RowSortKey(row->point, row->position);
+				if (key < afterKey || (key == afterKey && index <= afterRow)) {
+					continue;
+				}
+				const RenderState::RowPlan& plan = state.rowPlans[index];
+				if (plan.stepCount == 0) {
+					return false;
+				}
+				for (u32 step = 0; step < plan.stepCount; ++step) {
+					const PassStep& declared = state.rowPlanSteps[plan.firstStep + step];
+					if (declared.target == PASS_SCENE_TARGET && declared.usesDepth) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
 
 		void DeclareProceduralRenderers(RenderState& state) {
 			GraphicsInternal::ProceduralFrame& frame = state.procedural;
@@ -8225,7 +8252,8 @@ namespace Shalltear {
 		}
 
 		void DeclareCameraComposition(RenderState& state, RHI::Device& device, GraphicsInternal::RenderGraph& graph, PassWork work,
-									  GraphResourceId& sceneTarget, GraphResourceId sceneDepth, bool sceneTargetTransient,
+									  GraphResourceId& sceneTarget, GraphResourceId sceneDepth, GraphResourceId sceneResolvedColor,
+									  bool& sceneMultisampled, bool sceneTargetTransient,
 									  GraphResourceId worldSkin, GraphResourceId worldSkinBuffer) {
 			RenderState::WindowWork& windowWork = state.frameWork[work.index];
 			GraphResourceId windowShadowAtlas = graph.Import(state.DirectionalShadowTexture());
@@ -8355,7 +8383,8 @@ namespace Shalltear {
 
 				u32 nextCameraKey = 0;
 				bool cameraSceneWritten = !clearsTarget;
-				const bool canPingPong = state.msaaSamples <= 1 && (cameraRows.composited || sceneTargetTransient);
+				bool cameraMultisampled = cameraRows.composited ? (state.msaaSamples > 1) : sceneMultisampled;
+				const bool isLastCamera = cameraIndex + 1 == static_cast<u32>(windowWork.cameras.size());
 				const bool nothingToEmit = cameraRows.rowCount == 0 && !wantsPrepass;
 				auto flushCameraRowsBefore = [&](u32 anchorKey) {
 					if (nothingToEmit) {
@@ -8369,14 +8398,16 @@ namespace Shalltear {
 												 work, prepassImages, prepassNormals, worldSkin, procedural);
 						}
 						for (u32 slot = 0; slot < cameraRows.rowCount; ++slot) {
-							const RenderPass* row = state.viewPassRows[cameraRows.firstRow + slot].Get();
+							const u32 flatRow = cameraRows.firstRow + slot;
+							const RenderPass* row = state.viewPassRows[flatRow].Get();
 							if (!row || RowSortKey(row->point, row->position) != key) {
 								continue;
 							}
 							work.element = slot;
 							GraphResourceId sceneColor = GraphicsInternal::INVALID_GRAPH_RESOURCE;
 							if (HasFlag(row->GetRequests(), PassRequests::SceneColor)) {
-								if (canPingPong && cameraSceneWritten && CanPingPongSceneTarget(state, cameraRows.firstRow + slot)) {
+								const bool canPingPong = !cameraMultisampled && (cameraRows.composited || sceneTargetTransient);
+								if (canPingPong && cameraSceneWritten && CanPingPongSceneTarget(state, flatRow)) {
 									sceneColor = cameraTarget;
 									cameraTarget = graph.CreateTransient(cameraHDRDesc);
 									if (cameraRows.composited) {
@@ -8384,13 +8415,33 @@ namespace Shalltear {
 									} else {
 										sceneTarget = cameraTarget;
 									}
+								} else if (cameraMultisampled && cameraSceneWritten &&
+										   key >= RowSortKey(PassPoint::Post, FrameStagePosition::Early) &&
+										   CanPingPongSceneTarget(state, flatRow) &&
+										   NoLaterRowUsesDepth(state, cameraRows.firstRow, cameraRows.firstRow + cameraRows.rowCount,
+															   flatRow, key) &&
+										   (cameraRows.composited || isLastCamera)) {
+									// resolve MSAA once into sceneColor and switch full-screen post-processing to 1x
+									sceneColor = DeclareSceneColorCopy(graph, "Render.Window.ColorCopy", windowCopySite, work,
+																	   cameraTarget, cameraHDRDesc, true);
+									if (cameraRows.composited) {
+										cameraTarget = cameraColor;
+									} else {
+										cameraTarget = sceneResolvedColor;
+										sceneTarget = cameraTarget;
+										sceneMultisampled = false;
+									}
+									cameraMultisampled = false;
 								} else {
-									sceneColor = DeclareSceneColorCopy(graph, "Render.Window.ColorCopy", windowCopySite, work, cameraTarget, cameraHDRDesc);
+									sceneColor = DeclareSceneColorCopy(graph, "Render.Window.ColorCopy", windowCopySite, work,
+																	   cameraTarget, cameraHDRDesc, cameraMultisampled);
 								}
 							}
+							work.flag = cameraMultisampled;
 							DeclareRowPasses(state, graph, "Render.Window.Row", windowRowSite, &PassRecordWindowRow,
-											 work, cameraRows.firstRow + slot,
+											 work, flatRow,
 											 {cameraTarget, cameraDepth, sceneColor, prepassDepth, prepassNormals, worldSkinBuffer});
+							work.flag = clearsTarget;
 						}
 					}
 					nextCameraKey = anchorKey;
@@ -8446,7 +8497,7 @@ namespace Shalltear {
 				flushCameraRowsBefore(ROW_KEY_AFTER_LAST);
 
 				if (cameraRows.composited) {
-					if (state.msaaSamples > 1) {
+					if (cameraMultisampled) {
 						graph.AddResolve("Render.Window.CameraResolve", cameraResolveSite, cameraTarget, cameraColor, work);
 					}
 					work.flag = !chainWritten;
@@ -8530,7 +8581,7 @@ namespace Shalltear {
 				target.colorLost = false;
 				target.radianceLost = target.radianceLost && !pending.radianceCapture;
 
-				const bool multisampled = state.msaaSamples > 1;
+				bool multisampled = state.msaaSamples > 1;
 				RHI::TextureDesc hdrDesc;
 				RHI::TextureDesc hdrMsDesc;
 				RHI::TextureDesc depthDesc;
@@ -8661,7 +8712,6 @@ namespace Shalltear {
 
 				u32 nextKey = 0;
 				bool sceneWritten = false;
-				const bool canPingPong = !multisampled && !pending.radianceCapture;
 				SLT_GRAPH_SITE(viewRowSite, "Render.View.Row");
 				SLT_GRAPH_SITE(viewCopySite, "Render.View.ColorCopy");
 				SLT_GRAPH_SITE(viewPrepassSite, "Render.View.Prepass");
@@ -8686,18 +8736,30 @@ namespace Shalltear {
 							viewWork.subIndex = index - firstRow;
 							GraphResourceId sceneColor = GraphicsInternal::INVALID_GRAPH_RESOURCE;
 							if (HasFlag(row->GetRequests(), PassRequests::SceneColor)) {
-								if (canPingPong && sceneWritten && CanPingPongSceneTarget(state, index)) {
+								if (!multisampled && !pending.radianceCapture && sceneWritten && CanPingPongSceneTarget(state, index)) {
 									sceneColor = sceneTarget;
 									sceneTarget = graph.CreateTransient(hdrDesc);
 									hdrColor = sceneTarget;
+								} else if (multisampled && sceneWritten &&
+										   key >= RowSortKey(PassPoint::Post, FrameStagePosition::Early) &&
+										   CanPingPongSceneTarget(state, index) &&
+										   NoLaterRowUsesDepth(state, firstRow, lastRow, index, key)) {
+									// resolve MSAA once into sceneColor and switch full-screen post-processing to 1x
+									sceneColor = DeclareSceneColorCopy(graph, "Render.View.ColorCopy", viewCopySite, viewWork,
+																	   sceneTarget, hdrDesc, true);
+									sceneTarget = hdrColor;
+									multisampled = false;
 								} else {
-									sceneColor = DeclareSceneColorCopy(graph, "Render.View.ColorCopy", viewCopySite, viewWork, sceneTarget, hdrDesc);
+									sceneColor = DeclareSceneColorCopy(graph, "Render.View.ColorCopy", viewCopySite, viewWork,
+																	   sceneTarget, hdrDesc, multisampled);
 								}
 							}
+							viewWork.flag = multisampled;
 							DeclareRowPasses(state, graph, "Render.View.Row", viewRowSite, &PassRecordViewRow,
 											 viewWork, index,
 											 {sceneTarget, depth, sceneColor, prepassDepth, prepassNormals,
 											  pending.kind == SceneKind::World ? worldSkinBuffer : isolatedSkinBuffer});
+							viewWork.flag = false;
 						}
 					}
 					nextKey = anchorKey;
@@ -8820,11 +8882,13 @@ namespace Shalltear {
 
 				if (pending.debugOverlay != DebugOverlay::None && EnsureDebugOverlayShader()) {
 					SLT_GRAPH_SITE(viewOverlaySite, "Render.View.DebugOverlay");
+					viewWork.flag = multisampled;
 					graph.AddPass("Render.View.DebugOverlay", viewOverlaySite, &PassRecordDebugOverlay, viewWork);
 					graph.AllowResolveOnPass();
 					graph.Read(pending.debugOverlay == DebugOverlay::PunctualAtlas ? punctualAtlas : shadowAtlas,
 							   RHI::ResourceState::ShaderResource);
 					graph.Write(sceneTarget, RHI::ResourceState::RenderTarget);
+					viewWork.flag = false;
 				}
 
 				if (pending.hasPick) {
@@ -8900,11 +8964,13 @@ namespace Shalltear {
 				RHI::TextureDesc depthDesc;
 				SceneChainDescs(renderSize, state.msaaSamples, hdrDesc, hdrMsDesc, depthDesc);
 				GraphResourceId hdrColor = graph.CreateTransient(hdrDesc);
-				GraphResourceId sceneTarget = state.msaaSamples > 1 ? graph.CreateTransient(hdrMsDesc) : hdrColor;
+				bool sceneMultisampled = state.msaaSamples > 1;
+				GraphResourceId sceneTarget = sceneMultisampled ? graph.CreateTransient(hdrMsDesc) : hdrColor;
 				GraphResourceId sceneDepth = graph.CreateTransient(depthDesc);
-				DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, state.msaaSamples <= 1, worldSkin, worldSkinBuffer);
+				DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, hdrColor, sceneMultisampled, true,
+										 worldSkin, worldSkinBuffer);
 
-				if (state.msaaSamples > 1) {
+				if (sceneMultisampled) {
 					SLT_GRAPH_SITE(targetResolveSite, "Render.Window.Resolve");
 					graph.AddResolve("Render.Window.Resolve", targetResolveSite, sceneTarget, hdrColor, work);
 				} else {
@@ -9021,12 +9087,14 @@ namespace Shalltear {
 					windowHDRMultisampledDesc.debugName = "SceneColorHDRMS";
 					windowDepthDesc.debugName = "SceneDepth";
 					GraphResourceId sceneColor = graph.Import(context.sceneColor);
-					GraphResourceId sceneTarget = state.msaaSamples > 1 ? graph.CreateTransient(windowHDRMultisampledDesc) : sceneColor;
+					bool sceneMultisampled = state.msaaSamples > 1;
+					GraphResourceId sceneTarget = sceneMultisampled ? graph.CreateTransient(windowHDRMultisampledDesc) : sceneColor;
 					GraphResourceId sceneDepth = graph.CreateTransient(windowDepthDesc);
 
-					DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, false, worldSkin, worldSkinBuffer);
+					DeclareCameraComposition(state, device, graph, work, sceneTarget, sceneDepth, sceneColor, sceneMultisampled, false,
+											 worldSkin, worldSkinBuffer);
 
-					if (state.msaaSamples > 1) {
+					if (sceneMultisampled) {
 						SLT_GRAPH_SITE(windowResolveSite, "Render.Window.Resolve");
 						graph.AddResolve("Render.Window.Resolve", windowResolveSite, sceneTarget, sceneColor, work);
 					}

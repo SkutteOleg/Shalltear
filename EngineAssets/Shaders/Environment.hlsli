@@ -95,10 +95,14 @@ float2 ShalltearEnvBRDFApprox(float perceptualRoughness, float NoV) {
 
 // occlusion applies only here
 float3 ShalltearIndirectDiffuse(ShalltearSurface surface, float3 normalWS, float3 positionWS) {
+	float3 diffuse = ShalltearDiffuseColor(surface) * surface.occlusion;
+	if (all(diffuse == 0.0)) {
+		return float3(0.0, 0.0, 0.0);
+	}
 	float3 irradiance = !ShalltearAddressIsNull(sltEnvironmentAddress)
 							? ShalltearEvaluateSH(sltEnvironmentAddress, normalWS)
 							: sltAmbientColor;
-	return ShalltearDiffuseColor(surface) * irradiance * surface.occlusion;
+	return diffuse * irradiance;
 }
 
 float3 ShalltearIndirectSpecular(ShalltearSurface surface, float3 reflectionWS, float NoV, float3 positionWS) {

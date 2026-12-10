@@ -140,8 +140,28 @@ float3 ShalltearBloomDownsample(Texture2D source, float2 uv, float2 texel, bool 
 	return result;
 }
 
-// 9 tap tent upsample. levels should show no square edges
+// exact 4-tap bilinear factorization of the 9-tap [1 2 1; 2 4 2; 1 2 1]/16 tent filter at arbitrary uv
 float3 ShalltearBloomUpsample(Texture2D source, float2 uv, float2 texel) {
+	if (!gShalltearGammaColorSpace) {
+		uint srcWidth, srcHeight;
+		source.GetDimensions(srcWidth, srcHeight);
+		float2 srcSize = max(float2(srcWidth, srcHeight), 1.0);
+		float2 srcTexel = 1.0 / srcSize;
+		float2 pos = uv * srcSize - 0.5;
+		float2 base = floor(pos);
+		float2 t = pos - base;
+		float2 w0 = 3.0 - 2.0 * t;
+		float2 w1 = 1.0 + 2.0 * t;
+		float2 uv0 = (base + 0.5 - (1.0 - t) / w0) * srcTexel;
+		float2 uv1 = (base + 1.5 + t / w1) * srcTexel;
+		float2 weight0 = w0 * 0.25;
+		float2 weight1 = w1 * 0.25;
+		float3 row0 = source.Sample(sltSceneSampler, float2(uv0.x, uv0.y)).rgb * weight0.x +
+					  source.Sample(sltSceneSampler, float2(uv1.x, uv0.y)).rgb * weight1.x;
+		float3 row1 = source.Sample(sltSceneSampler, float2(uv0.x, uv1.y)).rgb * weight0.x +
+					  source.Sample(sltSceneSampler, float2(uv1.x, uv1.y)).rgb * weight1.x;
+		return row0 * weight0.y + row1 * weight1.y;
+	}
 	float3 result = ShalltearBloomTap(source, uv + texel * float2(-1.0, -1.0), true);
 	result += ShalltearBloomTap(source, uv + texel * float2(0.0, -1.0), true) * 2.0;
 	result += ShalltearBloomTap(source, uv + texel * float2(1.0, -1.0), true);

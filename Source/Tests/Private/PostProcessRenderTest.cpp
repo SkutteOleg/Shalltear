@@ -1373,8 +1373,9 @@ TEST_F(PostProcessRenderFixture, MSAABloomFoldsColorCopyAndResolve) {
 	ASSERT_TRUE(Render(rows, pixels, size, Color(0.0f, 0.0f, 0.0f)));
 
 	EXPECT_EQ(probe.resolves, 0u);
-	EXPECT_GE(probe.attachedResolves, 2u);
-	EXPECT_GE(probe.depthlessResolvePasses, 1u);
+	// scene pass resolves MSAA once; full-screen post-processing then writes directly to 1x HDR
+	EXPECT_EQ(probe.attachedResolves, 1u);
+	EXPECT_EQ(probe.depthlessResolvePasses, 0u);
 
 	u32 brightPixels = 0;
 	for (i32 y = 0; y < size.y; ++y) {
@@ -1431,6 +1432,7 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 		bool inRow = false;
 		u32 rowPasses = 0;
 		u32 rowLoads = 0;
+		u32 rowResolves = 0;
 		u32 dontCareResolves = 0;
 
 		LoadStoreProbe() { RHI::SetCommandAudit(this); }
@@ -1450,6 +1452,9 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 					if (attachment.load == RHI::LoadOp::Load) {
 						++rowLoads;
 					}
+					if (attachment.resolve.IsValid()) {
+						++rowResolves;
+					}
 				}
 				if (attachment.resolve.IsValid() && attachment.store == RHI::StoreOp::DontCare) {
 					++dontCareResolves;
@@ -1465,7 +1470,18 @@ TEST_F(PostProcessRenderFixture, MSAABloomUsesDontCareLoadAndStore) {
 
 	EXPECT_GE(probe.rowPasses, 2u);
 	EXPECT_EQ(probe.rowLoads, 0u);
-	EXPECT_GE(probe.dontCareResolves, 2u);
+	EXPECT_EQ(probe.rowResolves, 0u);
+	EXPECT_EQ(probe.dontCareResolves, 1u);
+
+	u32 brightPixels = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			if (Texel(pixels, size, x, y)[0] > 40) {
+				++brightPixels;
+			}
+		}
+	}
+	EXPECT_GT(brightPixels, 50u);
 }
 
 TEST_F(PostProcessRenderFixture, SingleSampleBloomSkipsSceneColorCopy) {
@@ -1508,6 +1524,157 @@ TEST_F(PostProcessRenderFixture, SingleSampleBloomSkipsSceneColorCopy) {
 	}
 	EXPECT_GT(brightPixels, 50u);
 #endif
+}
+
+TEST_F(PostProcessRenderFixture, BloomUpsampleMatchesNineTapTent) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	ASSERT_TRUE(AddBrightQuad(1.0f, Vec3(), "TentSource", 0.55f));
+	Vector<u8> base{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render({}, base, size, Color(0.0f, 0.0f, 0.0f)));
+	ASSERT_EQ(size.x, 128);
+	ASSERT_EQ(size.y, 128);
+
+	PostProcessProfile* profile = MakeProfile("TentMatch.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.0f;
+	profile->bloomScatter = 1.0f;
+	profile->bloomMaxIterations = 5;
+	AddVolume(profile);
+
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I bloomSize{};
+	ASSERT_TRUE(Render(rows, pixels, bloomSize, Color(0.0f, 0.0f, 0.0f)));
+	ASSERT_EQ(bloomSize, size);
+
+	auto sampleLinear = [](const Vector<f32>& img, i32 width, i32 height, f32 u, f32 v) -> f32 {
+		const f32 x = u * static_cast<f32>(width) - 0.5f;
+		const f32 y = v * static_cast<f32>(height) - 0.5f;
+		const i32 ix = static_cast<i32>(std::floor(x));
+		const i32 iy = static_cast<i32>(std::floor(y));
+		const i32 x0 = std::clamp(ix, 0, width - 1);
+		const i32 y0 = std::clamp(iy, 0, height - 1);
+		const i32 x1 = std::clamp(ix + 1, 0, width - 1);
+		const i32 y1 = std::clamp(iy + 1, 0, height - 1);
+		const f32 fx = std::clamp(x - static_cast<f32>(ix), 0.0f, 1.0f);
+		const f32 fy = std::clamp(y - static_cast<f32>(iy), 0.0f, 1.0f);
+		const f32 c00 = img[static_cast<size_t>(y0) * width + x0];
+		const f32 c10 = img[static_cast<size_t>(y0) * width + x1];
+		const f32 c01 = img[static_cast<size_t>(y1) * width + x0];
+		const f32 c11 = img[static_cast<size_t>(y1) * width + x1];
+		return (c00 * (1.0f - fx) + c10 * fx) * (1.0f - fy) + (c01 * (1.0f - fx) + c11 * fx) * fy;
+	};
+	auto downsample = [&](const Vector<f32>& src, i32 srcWidth, i32 srcHeight, i32 dstWidth, i32 dstHeight) {
+		Vector<f32> dst(static_cast<size_t>(dstWidth) * dstHeight, 0.0f, GetMemoryResource(MemTag::Graphics));
+		const f32 tx = 0.5f / static_cast<f32>(dstWidth);
+		const f32 ty = 0.5f / static_cast<f32>(dstHeight);
+		for (i32 y = 0; y < dstHeight; ++y) {
+			const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(dstHeight);
+			for (i32 x = 0; x < dstWidth; ++x) {
+				const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(dstWidth);
+				auto tap = [&](f32 ox, f32 oy) { return sampleLinear(src, srcWidth, srcHeight, u + tx * ox, v + ty * oy); };
+				const f32 a = tap(-2.0f, -2.0f);
+				const f32 b = tap(0.0f, -2.0f);
+				const f32 c = tap(2.0f, -2.0f);
+				const f32 d = tap(-1.0f, -1.0f);
+				const f32 e = tap(1.0f, -1.0f);
+				const f32 f = tap(-2.0f, 0.0f);
+				const f32 g = tap(0.0f, 0.0f);
+				const f32 h = tap(2.0f, 0.0f);
+				const f32 i = tap(-1.0f, 1.0f);
+				const f32 j = tap(1.0f, 1.0f);
+				const f32 k = tap(-2.0f, 2.0f);
+				const f32 l = tap(0.0f, 2.0f);
+				const f32 m = tap(2.0f, 2.0f);
+				dst[static_cast<size_t>(y) * dstWidth + x] = (d + e + i + j) * 0.125f + (a + b + g + f) * 0.03125f + (b + c + h + g) * 0.03125f +
+															 (f + g + l + k) * 0.03125f + (g + h + m + l) * 0.03125f;
+			}
+		}
+		return dst;
+	};
+	auto upsampleTent = [&](const Vector<f32>& src, i32 srcWidth, i32 srcHeight, i32 dstWidth, i32 dstHeight) {
+		Vector<f32> dst(static_cast<size_t>(dstWidth) * dstHeight, 0.0f, GetMemoryResource(MemTag::Graphics));
+		const f32 tx = 2.0f / static_cast<f32>(dstWidth);
+		const f32 ty = 2.0f / static_cast<f32>(dstHeight);
+		for (i32 y = 0; y < dstHeight; ++y) {
+			const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(dstHeight);
+			for (i32 x = 0; x < dstWidth; ++x) {
+				const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(dstWidth);
+				auto tap = [&](f32 ox, f32 oy) { return sampleLinear(src, srcWidth, srcHeight, u + tx * ox, v + ty * oy); };
+				dst[static_cast<size_t>(y) * dstWidth + x] =
+					(tap(-1.0f, -1.0f) + tap(0.0f, -1.0f) * 2.0f + tap(1.0f, -1.0f) + tap(-1.0f, 0.0f) * 2.0f + tap(0.0f, 0.0f) * 4.0f +
+					 tap(1.0f, 0.0f) * 2.0f + tap(-1.0f, 1.0f) + tap(0.0f, 1.0f) * 2.0f + tap(1.0f, 1.0f)) *
+					0.0625f;
+			}
+		}
+		return dst;
+	};
+
+	Vector<f32> scene(static_cast<size_t>(size.x) * size.y, 0.0f, GetMemoryResource(MemTag::Graphics));
+	for (size_t i = 0; i < scene.size(); ++i) {
+		scene[i] = ByteToLinear(base[i * 4]);
+	}
+
+	constexpr i32 LEVELS = 5;
+	std::array<Vector<f32>, LEVELS> down = {Vector<f32>(GetMemoryResource(MemTag::Graphics)), Vector<f32>(GetMemoryResource(MemTag::Graphics)),
+											Vector<f32>(GetMemoryResource(MemTag::Graphics)), Vector<f32>(GetMemoryResource(MemTag::Graphics)),
+											Vector<f32>(GetMemoryResource(MemTag::Graphics))};
+	std::array<i32, LEVELS> widths{};
+	std::array<i32, LEVELS> heights{};
+	for (i32 level = 0; level < LEVELS; ++level) {
+		widths[level] = size.x >> (level + 1);
+		heights[level] = size.y >> (level + 1);
+		if (level == 0) {
+			down[0] = downsample(scene, size.x, size.y, widths[0], heights[0]);
+		} else {
+			down[level] = downsample(down[level - 1], widths[level - 1], heights[level - 1], widths[level], heights[level]);
+		}
+	}
+
+	constexpr f32 SCATTER = 0.95f;
+	Vector<f32> up = down[LEVELS - 1];
+	for (i32 level = LEVELS - 2; level >= 0; --level) {
+		Vector<f32> lower = upsampleTent(up, widths[level + 1], heights[level + 1], widths[level], heights[level]);
+		up = Vector<f32>(lower.size(), 0.0f, GetMemoryResource(MemTag::Graphics));
+		for (size_t i = 0; i < lower.size(); ++i) {
+			up[i] = down[level][i] * (1.0f - SCATTER) + lower[i] * SCATTER;
+		}
+	}
+	const Vector<f32> bloom = upsampleTent(up, widths[0], heights[0], size.x, size.y);
+
+	f32 worstDelta = 0.0f;
+	Vec2I worstAt{};
+	f32 worstActual = 0.0f;
+	f32 worstExpected = 0.0f;
+	u32 haloPixels = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			const size_t idx = static_cast<size_t>(y) * size.x + x;
+			const f32 expected = LinearToByte(scene[idx] + bloom[idx]);
+			const f32 actual = static_cast<f32>(Texel(pixels, size, x, y)[0]);
+			const f32 delta = std::abs(actual - expected);
+			if (delta > worstDelta) {
+				worstDelta = delta;
+				worstAt = Vec2I(x, y);
+				worstActual = actual;
+				worstExpected = expected;
+			}
+			if (base[idx * 4] == 0 && actual > 20.0f) {
+				++haloPixels;
+			}
+		}
+	}
+	EXPECT_GT(haloPixels, 200u);
+	EXPECT_LE(worstDelta, 2.0f) << "at (" << worstAt.x << "," << worstAt.y << ") actual=" << worstActual << " expected=" << worstExpected;
 }
 
 #endif
