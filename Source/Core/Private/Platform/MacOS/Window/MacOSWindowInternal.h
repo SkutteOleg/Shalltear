@@ -52,6 +52,7 @@ namespace Shalltear::MacOS {
 	SystemCursor EffectiveWindowCursor(const Window::Impl& impl);
 	void ApplySizeConstraints(Window::Impl& impl, bool fullscreen);
 	void SyncApplicationPresentationOptions();
+	void SyncFullscreenNotchBackdrop(Window::Impl& impl);
 	void ApplyCursorMode(Window::Impl& impl, CursorMode mode);
 	void ReleaseCursorMode(Window::Impl& impl);
 	void HandleWindowFocusChange(Window::Impl& impl, bool gained);
@@ -80,6 +81,7 @@ namespace Shalltear {
 	struct Window::Impl {
 		Handle<Window> self;
 		NSWindow* nsWindow = nil;
+		NSWindow* notchBackdropWindow = nil;
 		NSView* view = nil;
 		CAMetalLayer* metalLayer = nil;
 		id<NSWindowDelegate> delegate = nil;
