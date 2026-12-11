@@ -576,8 +576,8 @@ void PotionDrinker::OnEnable() {
 			}
 			build.attempted = true;
 			const std::string_view host = SLT_TEST_HOST_TARGET;
-			if (host != "Windows" && host != "Linux") {
-				build.skip = "Android builds need a Windows or Linux host";
+			if (host != "Windows" && host != "Linux" && host != "MacOS") {
+				build.skip = "Android builds need a Windows, Linux, or macOS host";
 				return build;
 			}
 			if (!AndroidTools::Locate().missing.empty()) {

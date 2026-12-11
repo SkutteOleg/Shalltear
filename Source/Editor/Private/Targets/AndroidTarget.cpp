@@ -46,7 +46,7 @@ namespace Shalltear {
 
 		bool IsHost() {
 			const std::string_view host = EditorPlatform::GetHostPlatformName();
-			return host == "Windows" || host == "Linux";
+			return host == "Windows" || host == "Linux" || host == "MacOS";
 		}
 
 		str FindCheckoutWith(std::string_view relative) {
@@ -152,7 +152,7 @@ namespace Shalltear {
 	bool AndroidTarget::IsAvailable(str& outReason) const {
 		outReason.clear();
 		if (!IsHost()) {
-			outReason = "Android builds need a Windows or Linux host";
+			outReason = "Android builds need a Windows, Linux, or macOS host";
 			return false;
 		}
 		return true;

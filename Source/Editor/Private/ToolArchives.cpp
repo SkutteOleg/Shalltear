@@ -383,7 +383,6 @@ namespace Shalltear::ToolArchives {
 				return;
 			}
 			const str& subfolder = Current().subfolder;
-			_source = subfolder.empty() ? _staged : _staged + "/" + subfolder;
 			if (Current().firstSubfolder) {
 				_source = _staged;
 				std::error_code ec;
@@ -393,6 +392,14 @@ namespace Shalltear::ToolArchives {
 						break;
 					}
 				}
+				if (!subfolder.empty()) {
+					const str nested = _source + "/" + subfolder;
+					if (fs::is_directory(fs::path{nested}, ec)) {
+						_source = nested;
+					}
+				}
+			} else {
+				_source = subfolder.empty() ? _staged : _staged + "/" + subfolder;
 			}
 			if (!Current().files.empty()) {
 				_file = 0;

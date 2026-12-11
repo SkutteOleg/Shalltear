@@ -87,7 +87,7 @@ namespace Shalltear::CppToolchain {
 			return directories;
 		}
 
-		Vector<str> BundledToolchainDirectories(const str& sdkRoot) {
+		Vector<str> BundledToolchainDirectories(const str& sdkRoot, bool includeBundledCompiler = true) {
 			Vector<str> directories{GetMemoryResource(MemTag::Editor)};
 			if (sdkRoot.empty()) {
 				return directories;
@@ -97,7 +97,9 @@ namespace Shalltear::CppToolchain {
 			for (int depth = 0; depth < 4 && !probe.empty(); ++depth) {
 				if (fs::is_directory(probe / "Toolchain", ec)) {
 					str install = probe.generic_string();
-					directories.push_back(install + "/Toolchain/LLVM/bin");
+					if (includeBundledCompiler) {
+						directories.push_back(install + "/Toolchain/LLVM/bin");
+					}
 					directories.push_back(install + "/Toolchain/CMake/bin");
 					directories.push_back(install + "/Toolchain/Ninja");
 					return directories;
@@ -284,7 +286,10 @@ namespace Shalltear::CppToolchain {
 		str sdkRoot = options.sdkRoot.empty() ? ScriptProjectOps::GetSDKRoot() : options.sdkRoot;
 
 		str configText = ReadPackageConfigText(sdkRoot);
-		Vector<str> bundledDirectories = BundledToolchainDirectories(sdkRoot);
+		ToolchainInfo info;
+		ReadSDKIdentity(sdkRoot, info);
+		const bool appleClangSDK = info.sdkCompilerId == "AppleClang";
+		Vector<str> bundledDirectories = BundledToolchainDirectories(sdkRoot, !appleClangSDK);
 		for (const str& recorded : RecordedToolchainDirectories(configText)) {
 			bundledDirectories.push_back(recorded);
 		}
@@ -293,8 +298,6 @@ namespace Shalltear::CppToolchain {
 										   ? DefaultSearchDirectories()
 										   : options.extraSearchDirectories;
 
-		ToolchainInfo info;
-		ReadSDKIdentity(sdkRoot, info);
 		Vector<std::string_view> cmakeNames{GetMemoryResource(MemTag::Editor)};
 		cmakeNames.push_back("cmake");
 		Vector<std::string_view> ninjaNames{GetMemoryResource(MemTag::Editor)};
@@ -306,8 +309,8 @@ namespace Shalltear::CppToolchain {
 		}
 
 		Vector<str> compilerBundledDirectories = bundledDirectories;
-		if (info.sdkCompilerId == "AppleClang") {
-			// packaged macOS SDKs do not bundle LLVM; resolve AppleClang ahead of PATH so Homebrew clang++ cannot hijack builds
+		if (appleClangSDK) {
+			// AppleClang SDKs resolve Xcode's clang++ ahead of PATH and never pick bundled ELF LLVM
 			if (const str appleCompiler = FindAppleClangCompiler(); !appleCompiler.empty()) {
 				compilerBundledDirectories.push_back(fs::path(appleCompiler).parent_path().generic_string());
 			}

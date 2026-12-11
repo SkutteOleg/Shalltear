@@ -593,8 +593,9 @@ TEST_F(AndroidToolchainTest, NDKSubsetOnly) {
 }
 
 TEST_F(AndroidToolchainTest, ToolsAreExecutableOnLinux) {
-	if (std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
-		GTEST_SKIP() << "file modes apply on a Linux host";
+	const std::string_view host = SLT_TEST_HOST_TARGET;
+	if (host != "Linux" && host != "MacOS") {
+		GTEST_SKIP() << "file modes apply on a Linux or macOS host";
 	}
 	const fs::path archive = _root / "platform-tools.zip";
 	WriteZip(archive, {{"platform-tools/adb", "tool"}}, 0100755);
@@ -690,4 +691,41 @@ TEST_F(AndroidToolchainTest, LicenseHashMatchesGoogles) {
 	std::ifstream stream(_root / "licenses" / "android-sdk-license");
 	const std::string written((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
 	EXPECT_EQ(written, "\nab0272f81c6128478e51faad11792f9181750e55\n");
+}
+TEST_F(AndroidToolchainTest, MacOSHostParsesAndUnpacksJDKBundle) {
+	Tools::Versions versions;
+	str error;
+	ASSERT_TRUE(Tools::ParseVersions(AndroidFakeTools::VersionsJSON("1.0"), "macos", versions, error)) << error;
+	EXPECT_EQ(versions.ndkVersion, "1.0");
+	EXPECT_EQ(versions.jdkVersion, "1.0");
+
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+		return;
+	}
+	if (!HasCurl()) {
+		GTEST_SKIP() << "curl isn't on this machine";
+	}
+	const fs::path payload = _root / "jdk-payload";
+	const fs::path home = payload / "jdk-1.0" / "Contents" / "Home";
+	AndroidFakeTools::Touch(home / "bin" / "java", "java");
+	AndroidFakeTools::Touch(home / "bin" / "keytool", "keytool");
+	AndroidFakeTools::Touch(home / "release", "IMPLEMENTOR_VERSION=\"Temurin-21.0.9+10\"\n");
+	const fs::path archive = _root / "jdk.tar.gz";
+	int exitCode = -1;
+	TestPlatform::RunCommand("tar -czf \"" + archive.generic_string() + "\" -C \"" + payload.generic_string() + "\" jdk-1.0", exitCode);
+	ASSERT_EQ(exitCode, 0);
+
+	versions.jdkLine = 21;
+	versions.jdk.url = FileURL(archive);
+	versions.jdk.sha256 = Checksums::HashFileSHA256(archive.generic_string());
+	Tools::Acquire acquire(Options(versions, {Tools::Component::JDK}));
+	ASSERT_TRUE(acquire.Run()) << acquire.GetStatus().error;
+	EXPECT_TRUE(fs::is_regular_file(_root / "Cache" / "jdk" / "1.0" / "bin" / "java"));
+	EXPECT_TRUE(fs::is_regular_file(_root / "Cache" / "jdk" / "1.0" / "bin" / "keytool"));
+
+	Tools::DiscoveryOptions discoveryOptions;
+	discoveryOptions.jdkOverride = (payload / "jdk-1.0").generic_string();
+	const Tools::Discovery discovery = Tools::Discover(versions, discoveryOptions);
+	EXPECT_EQ(discovery.Get(Tools::Component::JDK).status, Tools::Status::Found);
+	EXPECT_EQ(discovery.Get(Tools::Component::JDK).folder, home.generic_string());
 }

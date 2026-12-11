@@ -13,7 +13,11 @@
 namespace Shalltear::AndroidFakeTools {
 
 	inline std::string HostTag() {
-		return std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "windows-x86_64" : "linux-x86_64";
+		const std::string_view host = SLT_TEST_HOST_TARGET;
+		if (host == "Windows") {
+			return "windows-x86_64";
+		}
+		return host == "MacOS" ? "darwin-x86_64" : "linux-x86_64";
 	}
 
 	inline std::string Archive(std::string_view file) {
@@ -22,7 +26,7 @@ namespace Shalltear::AndroidFakeTools {
 
 	inline std::string VersionsJSON(std::string_view version) {
 		const std::string hosted = std::string("{\"version\": \"") + std::string(version) + "\", \"hosts\": {\"windows\": " + Archive("a.zip") + "}, \"linux\": " +
-								   Archive("a.zip") + "}}}";
+								   Archive("a.zip") + "}, \"macos\": " + Archive("a.zip") + "}}}";
 		const std::string plain = std::string("{\"version\": \"") + std::string(version) + "\", " + Archive("b.zip").substr(1);
 		return std::string("{\"minAPI\": 33, \"targetAPI\": 36, \"abis\": [\"arm64-v8a\", \"x86_64\"], ") +
 			   "\"license\": {\"id\": \"android-sdk-license\", \"acceptedHash\": \"24333f8a63b6825ea9c5514f83c2829b004d1fee\", \"textSHA256\": \"00\"}, " +

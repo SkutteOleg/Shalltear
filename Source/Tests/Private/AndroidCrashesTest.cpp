@@ -391,3 +391,20 @@ TEST(AndroidCrashesTest, PrefersTheCopyWithSymbols) {
 	std::error_code ec;
 	fs::remove_all(root, ec);
 }
+
+TEST(AndroidCrashesTest, FindSymbolizerFindsBundledLLVM) {
+	const fs::path root = MakeRoot("androidsymbolizer");
+	const fs::path sdk = root / "SDK";
+	const fs::path symbolizer = sdk / "Toolchain" / "LLVM" / "bin" / ("llvm-symbolizer" SLT_TEST_EXE_SUFFIX);
+	fs::create_directories(symbolizer.parent_path());
+	std::ofstream(symbolizer) << "tool";
+	const fs::path config = sdk / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake";
+	fs::create_directories(config.parent_path());
+	std::ofstream(config) << "set(SHALLTEAR_COMPILER_ID \"AppleClang\")\nset(SHALLTEAR_COMPILER_PATH \"\")\n";
+
+	EXPECT_EQ(AndroidCrashes::FindSymbolizer(sdk.generic_string()), symbolizer.generic_string());
+	EXPECT_EQ(AndroidCrashes::FindSymbolizer((sdk / "Android" / "arm64-v8a").generic_string()), symbolizer.generic_string());
+
+	std::error_code ec;
+	fs::remove_all(root, ec);
+}

@@ -878,8 +878,9 @@ namespace {
 			return build;
 		}
 		build.attempted = true;
-		if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
-			build.skip = "Android builds need a Windows or Linux host";
+		const std::string_view host = SLT_TEST_HOST_TARGET;
+		if (host != "Windows" && host != "Linux" && host != "MacOS") {
+			build.skip = "Android builds need a Windows, Linux, or macOS host";
 			return build;
 		}
 		if (!AndroidTools::Locate().missing.empty()) {
@@ -1105,7 +1106,8 @@ TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {
 	context.configureDefinitions.push_back("SHALLTEAR_ANDROID_NDK=" + (root / "ndk").generic_string());
 	EXPECT_EQ(validate->fn(context), BuildStepStatus::Failed);
 	ASSERT_EQ(context.GetIssues().size(), 1u);
-	const str host = std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "windows-x86_64" : "linux-x86_64";
+	const std::string_view testHost = SLT_TEST_HOST_TARGET;
+	const str host = testHost == "Windows" ? "windows-x86_64" : (testHost == "MacOS" ? "darwin-x86_64" : "linux-x86_64");
 	const str sysRoot = (root / "ndk").generic_string() + "/toolchains/llvm/prebuilt/" + host + "/sysroot";
 	EXPECT_EQ(context.GetIssues()[0].message, "C# scripts for Android need the NDK's sysroot ('" + sysRoot + "' wasn't found). Fetch the Android tools");
 

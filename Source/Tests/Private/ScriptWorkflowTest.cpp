@@ -1367,6 +1367,51 @@ TEST_F(ScriptWorkflowFixture, ToolchainPrefersAppleClangOverPathForAppleSDK) {
 	EXPECT_EQ(info.compiler.path, (shadowed / "clang++").generic_string());
 }
 
+TEST_F(ScriptWorkflowFixture, ToolchainIsolatesAppleClangFromBundledAndroidLLVM) {
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
+		GTEST_SKIP() << "AppleClang isolation applies to macOS hosts";
+	}
+	const std::filesystem::path sdk = _root / "PackagedSDK";
+	const std::filesystem::path bundledLLVM = sdk / "Toolchain" / "LLVM" / "bin";
+	const std::filesystem::path bundledCMake = sdk / "Toolchain" / "CMake" / "bin";
+	const std::filesystem::path bundledNinja = sdk / "Toolchain" / "Ninja";
+	WriteStub(bundledLLVM / "clang++");
+	WriteStub(bundledCMake / "cmake");
+	WriteStub(bundledNinja / "ninja");
+
+	const std::filesystem::path macConfig = sdk / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake";
+	std::filesystem::create_directories(macConfig.parent_path());
+	std::ofstream(macConfig)
+		<< "set(SHALLTEAR_COMPILER_ID \"AppleClang\")\n"
+		<< "set(SHALLTEAR_COMPILER_PATH \"\")\n"
+		<< "set(SHALLTEAR_TOOLCHAIN_FILE \"${SHALLTEAR_PACKAGE_ROOT}/Lib/cmake/Shalltear/Toolchains/MacOS-arm64.cmake\")\n";
+
+	const std::filesystem::path androidSDK = sdk / "Android" / "arm64-v8a";
+	const std::filesystem::path androidConfig = androidSDK / "Lib" / "cmake" / "Shalltear" / "ShalltearConfig.cmake";
+	std::filesystem::create_directories(androidConfig.parent_path());
+	std::ofstream(androidConfig)
+		<< "set(SHALLTEAR_COMPILER_ID \"Clang\")\n"
+		<< "set(SHALLTEAR_COMPILER_PATH \"\")\n"
+		<< "set(SHALLTEAR_TOOLCHAIN_FILE \"${SHALLTEAR_PACKAGE_ROOT}/Lib/cmake/Shalltear/Toolchains/Android.cmake\")\n";
+
+	CppToolchain::DiscoveryOptions macOptions;
+	macOptions.sdkRoot = sdk.generic_string();
+	macOptions.probeVersions = false;
+	const CppToolchain::ToolchainInfo macInfo = CppToolchain::Discover(macOptions);
+	EXPECT_EQ(macInfo.compiler.status, CppToolchain::ToolStatus::Found);
+	EXPECT_NE(macInfo.compiler.path, (bundledLLVM / "clang++").generic_string());
+	EXPECT_EQ(macInfo.cmake.path, (bundledCMake / "cmake").generic_string());
+	EXPECT_EQ(macInfo.ninja.path, (bundledNinja / "ninja").generic_string());
+
+	CppToolchain::DiscoveryOptions androidOptions;
+	androidOptions.sdkRoot = androidSDK.generic_string();
+	androidOptions.probeVersions = false;
+	const CppToolchain::ToolchainInfo androidInfo = CppToolchain::Discover(androidOptions);
+	EXPECT_EQ(androidInfo.compiler.path, (bundledLLVM / "clang++").generic_string());
+	EXPECT_EQ(androidInfo.cmake.path, (bundledCMake / "cmake").generic_string());
+	EXPECT_EQ(androidInfo.ninja.path, (bundledNinja / "ninja").generic_string());
+}
+
 TEST_F(ScriptWorkflowFixture, FindSystemToolResolvesSystemDirectoryOverPath) {
 	if (std::string_view(SLT_TEST_HOST_TARGET) != "MacOS") {
 		GTEST_SKIP() << "checks macOS system tools under /usr/bin";
