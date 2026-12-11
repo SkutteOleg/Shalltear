@@ -96,6 +96,11 @@ TEST_F(WebToolchainTest, VersionsParse) {
 		EXPECT_FALSE(versions.emscripten.empty());
 		EXPECT_FALSE(versions.node.empty());
 		EXPECT_TRUE(versions.dawnTag.starts_with("v"));
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			EXPECT_NE(versions.emscriptenArchive.archive.url.find("/mac/"), str::npos) << versions.emscriptenArchive.archive.url;
+			EXPECT_NE(versions.nodeArchive.archive.url.find("darwin-arm64"), str::npos) << versions.nodeArchive.archive.url;
+			EXPECT_NE(versions.tintArchive.archive.url.find("macos-latest"), str::npos) << versions.tintArchive.archive.url;
+		}
 	}
 }
 

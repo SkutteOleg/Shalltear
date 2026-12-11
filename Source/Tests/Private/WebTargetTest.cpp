@@ -55,18 +55,18 @@ namespace {
 
 } // anonymous namespace
 
-TEST_F(WebTargetTest, AvailableOnWindowsAndLinuxHosts) {
+TEST_F(WebTargetTest, AvailableOnDesktopHosts) {
 	const IBuildTarget* target = BuildTargetRegistry::Find("Web");
 	ASSERT_NE(target, nullptr);
 	EXPECT_EQ(target->GetDisplayName(), "Web");
 	str reason;
 	const std::string_view host = SLT_TEST_HOST_TARGET;
-	if (host == "Windows" || host == "Linux") {
+	if (host == "Windows" || host == "Linux" || host == "MacOS") {
 		EXPECT_TRUE(target->IsAvailable(reason));
 		EXPECT_TRUE(reason.empty()) << reason;
 	} else {
 		EXPECT_FALSE(target->IsAvailable(reason));
-		EXPECT_EQ(reason, "Web builds need a Windows or Linux host");
+		EXPECT_EQ(reason, "Web builds need a Windows, Linux, or macOS host");
 	}
 }
 

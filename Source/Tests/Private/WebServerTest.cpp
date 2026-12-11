@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Editor/ChildProcess.h"
 
 #include "DeviceLossHarness.h"
 #include "Platform/EditorPlatform.h"
@@ -301,4 +302,19 @@ TEST_F(WebRunTest, UnloadedPageFailsTheBatchRun) {
 	TestPlatform::SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", "");
 	EXPECT_NE(log.Delivered().Joined().find("no browser loaded http://localhost:"), str::npos) << log.Delivered().Joined();
 	EXPECT_FALSE(WebRun::IsRunning());
+}
+
+TEST_F(WebRunTest, BuildBrowserLaunchCommandHandlesMacOSAppBundle) {
+	const fs::path bundle = _root / "Custom Browser.app";
+	fs::create_directories(bundle / "Contents" / "MacOS");
+	const str address = "http://localhost:8080/index.html?log=1";
+	const str command = WebRun::BuildBrowserLaunchCommand(bundle.generic_string(), address);
+	if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+		EXPECT_NE(command.find(QuoteCommandArgument(EditorPlatform::FindSystemTool("open")) + " -a "), str::npos) << command;
+		EXPECT_NE(command.find(QuoteCommandArgument(bundle.generic_string())), str::npos) << command;
+	} else {
+		EXPECT_EQ(command, QuoteCommandArgument(bundle.generic_string()) + " " + QuoteCommandArgument(address));
+	}
+	const str plain = WebRun::BuildBrowserLaunchCommand("/path/to/chrome", address);
+	EXPECT_EQ(plain, QuoteCommandArgument("/path/to/chrome") + " " + QuoteCommandArgument(address));
 }

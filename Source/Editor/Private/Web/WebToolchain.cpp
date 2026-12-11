@@ -88,7 +88,14 @@ namespace Shalltear::WebToolchain {
 		}
 
 		std::string_view HostName() {
-			return IsWindowsHost() ? "windows" : "linux";
+			const std::string_view host = EditorPlatform::GetHostPlatformName();
+			if (host == "Windows") {
+				return "windows";
+			}
+			if (host == "MacOS") {
+				return "macos";
+			}
+			return "linux";
 		}
 
 		std::string_view FolderOf(Tool tool) {
@@ -491,7 +498,7 @@ namespace Shalltear::WebToolchain {
 
 	str FindPython(const Discovery& discovery) {
 		if (!IsWindowsHost()) {
-			return "python3";
+			return EditorPlatform::FindSystemTool("python3");
 		}
 		const Found* python = discovery.Get(Tool::Python);
 		return python && python->status == Status::Found ? python->folder + "/" + GetProgram(Tool::Python) : str();

@@ -261,3 +261,26 @@ TEST_F(WebToolsFlowTest, BatchModeFailsWithTheCommand) {
 		"). Fix: open the project in the editor -> build for Web once (or run python Scripts/fetch_prebuilt.py --toolchain --web in a checkout)."))
 		<< issues[0].message;
 }
+
+TEST_F(WebToolsFlowTest, ExtractZipPreservesUnixPermissionsAndSymlinksOnPosix) {
+	if (ON_WINDOWS) {
+		GTEST_SKIP() << "POSIX permissions and zip symlinks apply on Linux and macOS";
+	}
+	const fs::path archive = _root / "posix.zip";
+	ZipWriter writer;
+	const std::string payload = "#!/bin/sh\necho ok\n";
+	const std::string linkTarget = "tool";
+	writer.AddBytes("bin/tool", {reinterpret_cast<const u8*>(payload.data()), payload.size()}, 1, 0100755);
+	writer.AddBytes("bin/tool-link", {reinterpret_cast<const u8*>(linkTarget.data()), linkTarget.size()}, 1, 0120777);
+	str error;
+	ASSERT_TRUE(writer.Finish(archive.generic_string(), error)) << error;
+
+	const fs::path target = _root / "extracted";
+	u32 extracted = 0;
+	ASSERT_TRUE(ToolArchives::ExtractZip(archive.generic_string(), target.generic_string(), {}, nullptr, extracted, error)) << error;
+	EXPECT_EQ(extracted, 2u);
+	const fs::perms mode = fs::status(target / "bin" / "tool").permissions();
+	EXPECT_NE(mode & fs::perms::owner_exec, fs::perms::none);
+	EXPECT_TRUE(fs::is_symlink(target / "bin" / "tool-link"));
+	EXPECT_EQ(fs::read_symlink(target / "bin" / "tool-link"), fs::path("tool"));
+}

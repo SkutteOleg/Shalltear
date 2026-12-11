@@ -56,8 +56,8 @@ namespace Shalltear {
 	bool WebTarget::IsAvailable(str& outReason) const {
 		outReason.clear();
 		const std::string_view host = EditorPlatform::GetHostPlatformName();
-		if (host != "Windows" && host != "Linux") {
-			outReason = "Web builds need a Windows or Linux host";
+		if (host != "Windows" && host != "Linux" && host != "MacOS") {
+			outReason = "Web builds need a Windows, Linux, or macOS host";
 			return false;
 		}
 		return true;

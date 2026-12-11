@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/StringUtil.h"
 #include "Shalltear/Editor/BuildPipeline.h"
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/ChildProcess.h"
@@ -17,6 +18,7 @@
 #include "Web/WebSymbols.h"
 
 #include <chrono>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <thread>
@@ -78,7 +80,7 @@ namespace Shalltear::WebRun {
 				return true;
 			}
 			if (!options.browser.empty()) {
-				if (!StartDetachedProcess(QuoteCommandArgument(options.browser) + " " + QuoteCommandArgument(address), options.folder)) {
+				if (!StartDetachedProcess(BuildBrowserLaunchCommand(options.browser, address), options.folder)) {
 					outError = std::format("couldn't start the browser '{}'", options.browser);
 					return false;
 				}
@@ -196,6 +198,19 @@ namespace Shalltear::WebRun {
 			}
 		}
 		return address;
+	}
+
+	str BuildBrowserLaunchCommand(const str& browser, const str& address) {
+		if (EditorPlatform::GetHostPlatformName() == "MacOS") {
+			std::error_code ec;
+			const std::filesystem::path browserPath(browser);
+			const str extension = StringUtil::ToLower(browserPath.extension().generic_string());
+			if (extension == ".app" && std::filesystem::is_directory(browserPath, ec)) {
+				return std::format("{} -a {} {}", QuoteCommandArgument(EditorPlatform::FindSystemTool("open")),
+								   QuoteCommandArgument(browser), QuoteCommandArgument(address));
+			}
+		}
+		return QuoteCommandArgument(browser) + " " + QuoteCommandArgument(address);
 	}
 
 	Vector<str> MakeChromeCommands(const str& adb, std::string_view serial, u16 port, std::string_view address) {

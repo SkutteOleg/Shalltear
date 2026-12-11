@@ -103,7 +103,8 @@ namespace Shalltear::EditorPlatform {
 			if (!text) {
 				return false;
 			}
-			NSURL* url = [NSURL fileURLWithPath:text];
+			const bool isWebURL = path.starts_with("http://") || path.starts_with("https://") || path.starts_with("file://");
+			NSURL* url = isWebURL ? [NSURL URLWithString:text] : [NSURL fileURLWithPath:text];
 			return url && [[NSWorkspace sharedWorkspace] openURL:url] == YES;
 		}
 	}

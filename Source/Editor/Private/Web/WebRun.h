@@ -22,6 +22,7 @@ namespace Shalltear::WebRun {
 	};
 
 	SHALLTEAR_EDITOR_API str PageAddress(u16 port, std::string_view arguments = {});
+	SHALLTEAR_EDITOR_API str BuildBrowserLaunchCommand(const str& browser, const str& address);
 
 	SHALLTEAR_EDITOR_API Vector<str> MakeChromeCommands(const str& adb, std::string_view serial, u16 port, std::string_view address);
 

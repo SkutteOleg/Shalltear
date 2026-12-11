@@ -54,7 +54,7 @@ namespace Shalltear::ToolArchives {
 		if (!reader.Open(archive, error)) {
 			return false;
 		}
-		const bool linuxHost = EditorPlatform::GetHostPlatformName() == "Linux";
+		const bool posixHost = EditorPlatform::GetHostPlatformName() != "Windows";
 		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 		for (const ZipEntryInfo& entry : reader.GetEntries()) {
 			if (cancel && cancel->load()) {
@@ -86,7 +86,7 @@ namespace Shalltear::ToolArchives {
 			constexpr u32 LINK_TYPE = 0120000;
 			constexpr u32 TYPE_MASK = 0170000;
 			if ((mode & TYPE_MASK) == LINK_TYPE) {
-				if (!linuxHost) {
+				if (!posixHost) {
 					error = std::format("'{}' in '{}' is a symbolic link (layout changed?)", entry.name, archive);
 					return false;
 				}
@@ -106,7 +106,7 @@ namespace Shalltear::ToolArchives {
 				error = std::format("couldn't write '{}'", out.generic_string());
 				return false;
 			}
-			if (linuxHost && (mode & 0777) != 0) {
+			if (posixHost && (mode & 0777) != 0) {
 				fs::permissions(out, static_cast<fs::perms>(mode & 0777), fs::perm_options::replace, ec);
 			}
 			++extracted;

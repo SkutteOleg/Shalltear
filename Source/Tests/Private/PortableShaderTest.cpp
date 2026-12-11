@@ -564,11 +564,15 @@ TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	if (!UseTint()) {
 		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
 	}
-	ShaderAsset* spirv = Load("engine://Shaders/Lit.hlsl");
-	if (!spirv) {
+	ShaderAsset* loaded = Load("engine://Shaders/Lit.hlsl");
+	if (!loaded) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
 	}
-	ShaderAsset* wgsl = ImportWGSL(spirv->assetId);
+	Asset* spirvOwned = loaded->target == ShaderTarget::Spirv ? nullptr
+															  : AssetDatabase::ImportForShaderTarget(loaded->assetId, ShaderTarget::Spirv);
+	ShaderAsset* spirv = spirvOwned ? static_cast<ShaderAsset*>(spirvOwned) : loaded;
+	ASSERT_NE(spirv, nullptr) << _log.Delivered().Joined();
+	ShaderAsset* wgsl = ImportWGSL(loaded->assetId);
 	ASSERT_NE(wgsl, nullptr) << _log.Delivered().Joined();
 	std::set<u32> seen;
 	const std::vector<const Vector<u8>*> vulkan = Programs(spirv->variants[SHADER_BASE_VARIANT]);
@@ -586,6 +590,9 @@ TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	EXPECT_TRUE(seen.contains(SHADER_LOD_FADE_CONSTANT_ID));
 	EXPECT_TRUE(seen.contains(SHADER_SHADOW_MOMENTS_CONSTANT_ID));
 	Delete(wgsl);
+	if (spirvOwned) {
+		Delete(spirvOwned);
+	}
 }
 
 TEST_F(PortableShaderTest, KernelBuffersBecomeBases) {
