@@ -636,11 +636,48 @@ def stale_packs(packages: Path, pinned: dict) -> list:
     return stale
 
 
+def _extract_nupkg(url: str, digest: str, dest_dir: Path, pkg_id: str, ver: str, source_label: str) -> None:
+    archive = dest_dir / f"{pkg_id}.{ver}.nupkg"
+    print(f"fetching {pkg_id} {ver}")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_archive = Path(tmp) / archive.name
+        download_verified(url, digest, tmp_archive, algorithm="sha512")
+        if dest_dir.exists():
+            shutil.rmtree(dest_dir)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(tmp_archive) as zf:
+            zf.extractall(dest_dir)
+        if not HOST_IS_WINDOWS:
+            tools_dir = dest_dir / "tools"
+            if tools_dir.is_dir():
+                for entry in tools_dir.iterdir():
+                    if entry.is_file() and (entry.name == "ilc" or entry.suffix == ".dylib" or ".so" in entry.suffixes):
+                        os.chmod(entry, 0o755)
+        shutil.copy2(tmp_archive, archive)
+        content_hash = base64.b64encode(bytes.fromhex(digest)).decode("ascii")
+        (dest_dir / f"{pkg_id}.{ver}.nupkg.sha512").write_text(content_hash, encoding="ascii")
+        (dest_dir / ".nupkg.metadata").write_text(
+            json.dumps({"version": 2, "contentHash": content_hash, "source": source_label}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
+def _host_custom_pack_urls(pin: dict) -> dict:
+    pack_urls = pin.get("packUrls") or {}
+    packs = pin.get("packs") or {}
+    host_prefix = f"runtime.{DOTNET_HOST_RID}."
+    return {
+        name: url for name, url in pack_urls.items()
+        if name in packs and (not name.startswith("runtime.") or name.startswith(host_prefix))
+    }
+
+
 def fetch_dotnet_wasm_packs() -> None:
     pin = json.loads(DOTNET_PIN_PATH.read_text(encoding="utf-8"))
     llvm_version = pin.get("wasmLlvmVersion", "")
     llvm_feed = pin.get("wasmLlvmFeed", "").rstrip("/")
     packs = pin.get("packs") or {}
+    pack_urls = pin.get("packUrls") or {}
     host_rid = DOTNET_HOST_RID
     # only unsigned NativeAOT-LLVM packs; signed nuget.org packages (e.g. ILLink.Tasks) must be restored by dotnet so .nupkg.metadata contentHash matches lockfiles
     wanted = [
@@ -658,28 +695,10 @@ def fetch_dotnet_wasm_packs() -> None:
         pkg_id, ver = name.split("/")
         digest = packs[name]
         dest_dir = packages / pkg_id / ver
-        archive = dest_dir / f"{pkg_id}.{ver}.nupkg"
-        url = f"{feed}/{pkg_id}/{ver}/{pkg_id}.{ver}.nupkg"
-        print(f"fetching {pkg_id} {ver}")
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_archive = Path(tmp) / archive.name
-            download_verified(url, digest, tmp_archive, algorithm="sha512")
-            if dest_dir.exists():
-                shutil.rmtree(dest_dir)
-            dest_dir.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(tmp_archive) as zf:
-                zf.extractall(dest_dir)
-            if not HOST_IS_WINDOWS:
-                ilc_bin = dest_dir / "tools" / "ilc"
-                if ilc_bin.is_file():
-                    os.chmod(ilc_bin, 0o755)
-            shutil.copy2(tmp_archive, archive)
-            content_hash = base64.b64encode(bytes.fromhex(digest)).decode("ascii")
-            (dest_dir / f"{pkg_id}.{ver}.nupkg.sha512").write_text(content_hash, encoding="ascii")
-            (dest_dir / ".nupkg.metadata").write_text(
-                json.dumps({"version": 2, "contentHash": content_hash, "source": feed}, indent=2) + "\n",
-                encoding="utf-8",
-            )
+        custom_url = pack_urls.get(name)
+        url = custom_url or f"{feed}/{pkg_id}/{ver}/{pkg_id}.{ver}.nupkg"
+        source_label = custom_url.rsplit("/", 1)[0] if custom_url else feed
+        _extract_nupkg(url, digest, dest_dir, pkg_id, ver, source_label)
     print(f".NET browser-wasm NativeAOT-LLVM packages -> {packages}")
 
 
@@ -690,14 +709,24 @@ def fetch_dotnet_packs() -> None:
     if not pin.get("packs"):
         raise RuntimeError(f"{DOTNET_PIN_PATH.name} has no packs. Run python Scripts/update_dotnet_pin.py <channel> --packs")
     packages = PREBUILT_DIR / "nuget"
-    if not stale_packs(packages, pin["packs"]):
+    pack_urls = pin.get("packUrls") or {}
+    host_custom = _host_custom_pack_urls(pin)
+    required = {name: digest for name, digest in pin["packs"].items() if name not in pack_urls or name in host_custom}
+    if not stale_packs(packages, required):
         print(f".NET player packages {pin['runtimeVersion']} already restored. Skipping")
         return
-    dotnet = PREBUILT_DIR / "dotnet" / pin["sdkVersion"] / ("dotnet.exe" if HOST_IS_WINDOWS else "dotnet")
-    print(f"restoring .NET player packages {pin['runtimeVersion']} (~230 MB)")
-    with tempfile.TemporaryDirectory() as tmp:
-        update_dotnet_pin.restore_player_packs(dotnet, pin, Path(tmp), packages)
-    stale = stale_packs(packages, pin["packs"])
+    nuget_required = {name: digest for name, digest in required.items() if name not in host_custom}
+    if stale_packs(packages, nuget_required):
+        dotnet = PREBUILT_DIR / "dotnet" / pin["sdkVersion"] / ("dotnet.exe" if HOST_IS_WINDOWS else "dotnet")
+        print(f"restoring .NET player packages {pin['runtimeVersion']} (~230 MB)")
+        with tempfile.TemporaryDirectory() as tmp:
+            update_dotnet_pin.restore_player_packs(dotnet, pin, Path(tmp), packages)
+    for name, url in sorted(host_custom.items()):
+        if stale_packs(packages, {name: pin["packs"][name]}):
+            pkg_id, ver = name.split("/")
+            packages.mkdir(parents=True, exist_ok=True)
+            _extract_nupkg(url, pin["packs"][name], packages / pkg_id / ver, pkg_id, ver, url.rsplit("/", 1)[0])
+    stale = stale_packs(packages, required)
     if stale:
         raise RuntimeError(f"{', '.join(stale)} don't match the SHA-512 in {DOTNET_PIN_PATH.name}. "
                            f"Delete {packages} and run python Scripts/fetch_prebuilt.py --dotnet-packs")
@@ -997,8 +1026,20 @@ def fetch_web() -> None:
 
     emscripten_root = roots["emscripten"][0]
     node_root, node_program = roots["node"]
+    tint_root, tint_program = roots["tint"]
     write_emscripten_config(emscripten_root, node_root / node_program)
     check_emscripten(emscripten_root, emscripten_python(versions))
+    check_tint(tint_root / tint_program)
+
+
+def check_tint(tint_bin: Path) -> None:
+    result = subprocess.run([str(tint_bin), "--help"], capture_output=True, text=True)
+    help_text = result.stdout + result.stderr
+    input_line = next((line for line in help_text.splitlines() if "--input-format" in line), "")
+    if "spirv" not in input_line.lower():
+        raise RuntimeError(
+            f"Tint at {tint_bin} lacks SPIR-V input support (TINT_BUILD_SPV_READER=ON required):\n{help_text}"
+        )
 
 
 def emscripten_python(versions: dict) -> str:

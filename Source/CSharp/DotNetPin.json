@@ -5,6 +5,9 @@
 	"targetFramework": "net10.0",
 	"wasmLlvmVersion": "10.0.0-rc.1.26357.1",
 	"wasmLlvmFeed": "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-experimental/nuget/v3/flat2",
+	"packUrls": {
+		"runtime.osx-arm64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "https://github.com/SkutteOleg/Shalltear/releases/download/prebuilt-macos-web-1/runtime.osx-arm64.microsoft.dotnet.ilcompiler.llvm.10.0.0-rc.1.26357.1.nupkg"
+	},
 	"sdk": {
 		"linux-x64": {
 			"url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz",
@@ -37,6 +40,7 @@
 		"runtime.linux-arm64.microsoft.dotnet.ilcompiler/10.0.15": "c1d057ea611a3b2f9de729be8dbfaf41d6a5ed920be03680be545d9383b302f98c48453be36487e7ce3db0d7e489156147ddbe9766e634da57283844283f0488",
 		"runtime.linux-x64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "b75889ae7400ffae4f7a61b56401edbdd1a1b5da577b582d5253d7fddaa66eb138bb02162402b1bc76dae7d72dda60b41c4686c566faecf90893af023205f842",
 		"runtime.linux-x64.microsoft.dotnet.ilcompiler/10.0.15": "74246e3b731c21802d7afc1351adac6c2c40bb472404712531e918d20c9ee3cef56bbff3c922c3da53f6a5454732f092bd3f569e0235e2e2960e41b045056c49",
+		"runtime.osx-arm64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "5f3d424ab6e1d600fff8e6b6ecf4904f503d4d04c140c788df10efe137fee31628eab5c929589e153a4695ac8ce146f1bd23b57d374e864fd422e90b37846740",
 		"runtime.osx-arm64.microsoft.dotnet.ilcompiler/10.0.15": "399774bfc33e52b4c24bd2f2dabcf9b9e6e5b80d76a7e8b9da398fcdbf30f5679df459d029505fdcf6efd4f7713f805b01f7e80ff3c985e91161adb6ad45fd0a",
 		"runtime.win-x64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1": "cf26f92d9bc9004cbc3f42cd861cba88db63dfa1c2ac79292139ba1c92be5cdfe895eca250a71226fcb6cf0e3d4138072eaeb55aa6ca93c53b8f81c5c33d7370",
 		"runtime.win-x64.microsoft.dotnet.ilcompiler/10.0.15": "e0d85bf6e60cfaab9bc398f03451309d884a50c279730d8ecbc6e8c6942a4d4d89257cfde7233e790e50adcdf63062a35bad1f6f8b3fef60138816b2f13b3815"

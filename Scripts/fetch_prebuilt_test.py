@@ -462,7 +462,7 @@ class WebToolsTest(unittest.TestCase):
 	NODE_TOP = "node-v24.19.0-win-x64" if WINDOWS else ("node-v24.19.0-darwin-arm64" if MACOS else "node-v24.19.0-linux-x64")
 	NODE_SUFFIX = ".zip" if WINDOWS else (".tar.gz" if MACOS else ".tar.xz")
 	NODE = "node.exe" if WINDOWS else "bin/node"
-	DAWN_TOP = f"Dawn-{COMMIT}-{'windows' if WINDOWS else ('macos' if MACOS else 'ubuntu')}-latest-Release"
+	DAWN_TOP = f"Dawn-{COMMIT}-{'windows-latest' if WINDOWS else ('macos-arm64' if MACOS else 'ubuntu-latest')}-Release"
 	CHROME_TOP = "chrome-win64" if WINDOWS else ("chrome-mac-arm64" if MACOS else "chrome-linux64")
 	CHROME_BIN = fetch_prebuilt.CHROME_BINARY
 	TOOL = 0o755
@@ -482,6 +482,9 @@ class WebToolsTest(unittest.TestCase):
 		python = mock.patch.object(fetch_prebuilt, "emscripten_python", lambda versions: sys.executable)
 		python.start()
 		self.addCleanup(python.stop)
+		tint_check = mock.patch.object(fetch_prebuilt, "check_tint", lambda path: None)
+		tint_check.start()
+		self.addCleanup(tint_check.stop)
 		self.emscripten_entries = [
 			(f"install/bin/clang{self.EXE}", b"compiler", self.TOOL),
 			(f"install/bin/wasm32-clang{self.EXE}", b"compiler", self.TOOL),
@@ -740,8 +743,11 @@ class WebToolsTest(unittest.TestCase):
 		self.assertIn("APPLICATION PACKAGE AUTHORITY", listing)
 
 	def test_flags_reach_both_fetches(self):
-		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--web", "--web-test"]), contextlib.redirect_stdout(io.StringIO()):
+		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--web", "--web-test"]), \
+				mock.patch.object(fetch_prebuilt, "fetch_dotnet_wasm_packs") as wasm_packs, \
+				contextlib.redirect_stdout(io.StringIO()):
 			self.assertEqual(fetch_prebuilt.main(), 0)
+		wasm_packs.assert_called_once()
 		self.assertTrue((self.web / "emscripten" / "7.0.1" / "emscripten" / ".emscripten").is_file())
 		self.assertTrue((self.web / "chrome" / "158.0.8127.107" / self.CHROME_BIN).is_file())
 
@@ -837,6 +843,112 @@ class DotNetWasmPacksFetchTest(unittest.TestCase):
 		self.assertEqual(len(downloaded), 3)
 		self.assertTrue(all("ilcompiler.llvm" in url for url, _ in downloaded))
 		self.assertFalse((root / "nuget" / "microsoft.net.illink.tasks").exists())
+
+	def test_uses_pack_urls_override_and_chmods_tools_dylibs(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		pin_path = root / "DotNetPin.json"
+		llvm_ver = "10.0.0-rc.1.26357.1"
+		host_rid = fetch_prebuilt.DOTNET_HOST_RID
+		host_pkg = f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm/{llvm_ver}"
+		custom_url = f"https://releases.invalid/prebuilt-macos-web-1/runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm.{llvm_ver}.nupkg"
+
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, "w") as zf:
+			zf.writestr("tools/ilc", b"ilc")
+			zf.writestr("tools/libclrjit_universal_llvm32_arm64.dylib", b"jit")
+		nupkg_bytes = buf.getvalue()
+		digest = hashlib.sha512(nupkg_bytes).hexdigest()
+
+		pin = {
+			"runtimeVersion": "10.0.15",
+			"wasmLlvmVersion": llvm_ver,
+			"wasmLlvmFeed": "https://example.invalid/feed/v3-flatcontainer",
+			"packUrls": {host_pkg: custom_url},
+			"packs": {
+				f"microsoft.dotnet.ilcompiler.llvm/{llvm_ver}": digest,
+				host_pkg: digest,
+				f"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm/{llvm_ver}": digest,
+			},
+		}
+		pin_path.write_text(json.dumps(pin), encoding="utf-8")
+
+		downloaded = []
+
+		def fake_download(url, expected_hash, dest, algorithm="sha256"):
+			downloaded.append((url, algorithm))
+			dest.write_bytes(nupkg_bytes)
+
+		with mock.patch.object(fetch_prebuilt, "DOTNET_PIN_PATH", pin_path), \
+				mock.patch.object(fetch_prebuilt, "PREBUILT_DIR", root), \
+				mock.patch.object(fetch_prebuilt, "download_verified", fake_download), \
+				contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_dotnet_wasm_packs()
+
+		urls = [url for url, _ in downloaded]
+		self.assertIn(custom_url, urls)
+		self.assertEqual(len(urls), 3)
+		if not fetch_prebuilt.HOST_IS_WINDOWS:
+			tools_dir = root / "nuget" / f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm" / llvm_ver / "tools"
+			self.assertEqual((tools_dir / "ilc").stat().st_mode & 0o777, 0o755)
+			self.assertEqual((tools_dir / "libclrjit_universal_llvm32_arm64.dylib").stat().st_mode & 0o777, 0o755)
+
+	def test_fetch_dotnet_packs_fetches_host_custom_and_skips_foreign_custom(self):
+		root = Path(tempfile.mkdtemp())
+		self.addCleanup(shutil.rmtree, root, True)
+		pin_path = root / "DotNetPin.json"
+		host_rid = fetch_prebuilt.DOTNET_HOST_RID
+		foreign_rid = "win-x64" if host_rid != "win-x64" else "osx-arm64"
+		host_pkg = f"runtime.{host_rid}.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1"
+		foreign_pkg = f"runtime.{foreign_rid}.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1"
+		nuget_pkg = "microsoft.dotnet.ilcompiler/10.0.15"
+
+		buf = io.BytesIO()
+		with zipfile.ZipFile(buf, "w") as zf:
+			zf.writestr("tools/ilc", b"ilc")
+		nupkg_bytes = buf.getvalue()
+		digest = hashlib.sha512(nupkg_bytes).hexdigest()
+
+		nuget_dest = root / "nuget" / "microsoft.dotnet.ilcompiler" / "10.0.15"
+		nuget_dest.mkdir(parents=True)
+		(nuget_dest / "microsoft.dotnet.ilcompiler.10.0.15.nupkg").write_bytes(nupkg_bytes)
+
+		pin = {
+			"sdkVersion": "10.0.404",
+			"runtimeVersion": "10.0.15",
+			"packUrls": {
+				host_pkg: "https://releases.invalid/host.nupkg",
+				foreign_pkg: "https://releases.invalid/foreign.nupkg",
+			},
+			"packs": {nuget_pkg: digest, host_pkg: digest, foreign_pkg: digest},
+		}
+		pin_path.write_text(json.dumps(pin), encoding="utf-8")
+
+		downloaded = []
+
+		def fake_download(url, expected_hash, dest, algorithm="sha256"):
+			downloaded.append(url)
+			dest.write_bytes(nupkg_bytes)
+
+		with mock.patch.object(fetch_prebuilt, "DOTNET_PIN_PATH", pin_path), \
+				mock.patch.object(fetch_prebuilt, "PREBUILT_DIR", root), \
+				mock.patch.object(fetch_prebuilt, "download_verified", fake_download), \
+				contextlib.redirect_stdout(io.StringIO()):
+			fetch_prebuilt.fetch_dotnet_packs()
+
+		self.assertEqual(downloaded, ["https://releases.invalid/host.nupkg"])
+
+
+class TintCheckTest(unittest.TestCase):
+
+	def test_accepts_spirv_capable_tint_and_rejects_wgsl_only(self):
+		ok = mock.Mock(returncode=1, stdout="--input-format <wgsl|spirv|spvasm>\n", stderr="")
+		with mock.patch.object(fetch_prebuilt.subprocess, "run", return_value=ok):
+			fetch_prebuilt.check_tint(Path("tint"))
+		bad = mock.Mock(returncode=1, stdout="--format <none|wgsl>\n  .spv -> spirv\n--input-format <wgsl>\n", stderr="")
+		with mock.patch.object(fetch_prebuilt.subprocess, "run", return_value=bad):
+			with self.assertRaisesRegex(RuntimeError, "TINT_BUILD_SPV_READER=ON"):
+				fetch_prebuilt.check_tint(Path("tint"))
 
 
 if __name__ == "__main__":

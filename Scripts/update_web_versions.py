@@ -129,12 +129,14 @@ def add_kept(versions, measure):
 	license = versions["dawn"]["license"]["size"]
 	for host in HOSTS:
 		for component in fetch_prebuilt.web_components(versions, host):
+			if "kept" in component.entry:
+				continue
 			kept = measure(component.entry["url"], component.key, component.top, component.kept)
 			component.entry["kept"] = kept + (license if component.folder == "tint" else 0)
 
 
 # hash_archive(url, name, size, sha256) -> (sha256, size) of verified download
-def build_versions(release_map, manifest, read_node_checksums, dawn_releases, chrome_versions, hash_archive, options=None, measure=None):
+def build_versions(release_map, manifest, read_node_checksums, dawn_releases, chrome_versions, hash_archive, options=None, measure=None, previous=None):
 	options = options or {}
 	emscripten, emscripten_commit = select_emscripten(release_map, options.get("emscripten"))
 	node = paired_version(manifest, "node")
@@ -162,6 +164,14 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 		url = EMSCRIPTEN_ARCHIVE_URL.format(folder=folder, commit=emscripten_commit, suffix=suffix)
 		emscripten_hosts[host] = archive_entry(url, emscripten, hash_archive)
 	node_url = NODE_URL.format(version=node)
+	dawn_hosts = {}
+	prev_dawn = (previous or {}).get("dawn") or {}
+	prev_macos_tint = (prev_dawn.get("hosts") or {}).get("macos") if prev_dawn.get("commit") == dawn_commit else None
+	for host, (asset, _) in dawn_archives.items():
+		if host == "macos" and prev_macos_tint and not prev_macos_tint.get("url", "").startswith("https://github.com/google/dawn/"):
+			dawn_hosts[host] = dict(prev_macos_tint)
+		else:
+			dawn_hosts[host] = dawn_entry(asset, dawn_commit, hash_archive)
 	versions = {
 		"floor": dict(FLOOR),
 		"emscripten": {"version": emscripten, "commit": emscripten_commit, "hosts": emscripten_hosts},
@@ -173,7 +183,7 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 		"dawn": {
 			"tag": tag,
 			"commit": dawn_commit,
-			"hosts": {host: dawn_entry(asset, dawn_commit, hash_archive) for host, (asset, _) in dawn_archives.items()},
+			"hosts": dawn_hosts,
 			"bindings": dawn_entry(bindings, tag, hash_archive),
 			"license": archive_entry(DAWN_LICENSE_URL.format(commit=dawn_commit), "dawn-" + dawn_commit, hash_archive),
 		},
@@ -288,11 +298,12 @@ def main():
 			dawn_releases = json.loads(fetch_text(DAWN_RELEASES_URL + "?per_page=5"))
 		chrome_versions = json.loads(fetch_text(CHROME_VERSIONS_URL))
 		options = {"emscripten": args.emscripten, "dawn": args.dawn}
+		previous = json.loads(VERSIONS_PATH.read_text(encoding="utf-8")) if VERSIONS_PATH.is_file() else None
 		with tempfile.TemporaryDirectory() as tmp:
 			folder = args.archives.resolve() if args.archives else Path(tmp)
 			folder.mkdir(parents=True, exist_ok=True)
 			versions = build_versions(release_map, manifest, lambda version: fetch_text(NODE_URL.format(version=version) + NODE_CHECKSUMS_NAME),
-							dawn_releases, chrome_versions, make_archive_hasher(folder), options, make_archive_measurer(folder))
+							dawn_releases, chrome_versions, make_archive_hasher(folder), options, make_archive_measurer(folder), previous=previous)
 	except (RuntimeError, OSError) as error:
 		print(f"Error: {error}")
 		return 1

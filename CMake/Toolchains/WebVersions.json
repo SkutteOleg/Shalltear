@@ -74,10 +74,10 @@
 				"kept": 16015391
 			},
 			"macos": {
-				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-macos-latest-Release.tar.gz",
-				"size": 11824945,
-				"sha256": "62482231c0e905f7b51a4484497ea4291cbf8f49dda4ab241cbb5dfa9bde6b28",
-				"kept": 5786287
+				"url": "https://github.com/SkutteOleg/Shalltear/releases/download/prebuilt-macos-web-1/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-macos-arm64-Release.tar.gz",
+				"size": 2108104,
+				"sha256": "d3c9484d6c6561ce37bf16088d4761dea37a93c56ab29882221757092e675d61",
+				"kept": 6018631
 			},
 			"windows": {
 				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-windows-latest-Release.tar.gz",

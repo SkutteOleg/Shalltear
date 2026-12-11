@@ -267,6 +267,17 @@ class RestoreTest(unittest.TestCase):
 		self.assertIn("--force-evaluate", command)
 		self.assertNotIn("--packages", command)
 
+	def test_build_pin_and_packs_preserve_pack_urls(self):
+		custom_key = "runtime.osx-arm64.microsoft.dotnet.ilcompiler.llvm/10.0.0-rc.1.26357.1"
+		previous = update_dotnet_pin.build_pin(RELEASES)
+		previous["wasmLlvmVersion"] = "10.0.0-rc.1.26357.1"
+		previous["wasmLlvmFeed"] = "https://example.invalid/feed"
+		previous["packUrls"] = {custom_key: "https://releases.invalid/osx.nupkg"}
+		previous["packs"] = {custom_key: "deadbeef"}
+		rebuilt = update_dotnet_pin.build_pin(RELEASES, previous=previous)
+		self.assertEqual(rebuilt["packUrls"], previous["packUrls"])
+		self.assertEqual(rebuilt["packs"], previous["packs"])
+
 
 if __name__ == "__main__":
 	unittest.main()

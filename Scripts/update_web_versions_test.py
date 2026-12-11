@@ -425,6 +425,22 @@ class WriteTest(unittest.TestCase):
 		self.assertEqual((root / "first.json").read_bytes(), (root / "second.json").read_bytes())
 		self.assertEqual(list(json.loads((root / "first.json").read_bytes())), ["floor", "emscripten", "node", "python", "dawn", "test"])
 
+	def test_preserves_custom_macos_tint_archive_for_same_commit(self):
+		custom = {
+			"url": f"https://github.com/SkutteOleg/Shalltear/releases/download/prebuilt-macos-web-1/Dawn-{NEW_COMMIT}-macos-arm64-Release.tar.gz",
+			"size": 2108104,
+			"sha256": "d3c9484d6c6561ce37bf16088d4761dea37a93c56ab29882221757092e675d61",
+			"kept": 6018631,
+		}
+		previous = {"dawn": {"commit": NEW_COMMIT, "hosts": {"macos": custom}}}
+		measured = []
+		versions = update_web_versions.build_versions(
+			RELEASE_MAP, MANIFEST, lambda version: NODE_CHECKSUMS, DAWN_RELEASES, CHROME_VERSIONS, Hasher(),
+			measure=lambda url, key, top, kept: (measured.append(url), 123)[1], previous=previous,
+		)
+		self.assertEqual(versions["dawn"]["hosts"]["macos"], custom)
+		self.assertNotIn(custom["url"], measured)
+
 
 if __name__ == "__main__":
 	unittest.main()

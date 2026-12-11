@@ -120,6 +120,8 @@ def build_pin(releases, sdk_version=None, previous=None):
 			pin["wasmLlvmVersion"] = previous["wasmLlvmVersion"]
 		if previous.get("wasmLlvmFeed"):
 			pin["wasmLlvmFeed"] = previous["wasmLlvmFeed"]
+		if previous.get("packUrls"):
+			pin["packUrls"] = previous["packUrls"]
 	if previous and previous.get("runtimeVersion") == pin["runtimeVersion"]:
 		pin["packs"] = previous.get("packs", {})
 	return pin
@@ -192,7 +194,11 @@ def main():
 		if args.packs:
 			if not previous or previous["channel"] != args.channel:
 				raise RuntimeError(f"{PIN_PATH.name} is not on channel {args.channel}. Run python Scripts/update_dotnet_pin.py {args.channel}")
-			pin = dict(previous, packs=restore_packs(previous))
+			restored = restore_packs(previous)
+			for name in (previous.get("packUrls") or {}):
+				if name in (previous.get("packs") or {}) and name not in restored:
+					restored[name] = previous["packs"][name]
+			pin = dict(previous, packs=dict(sorted(restored.items())))
 		else:
 			pin = build_pin(load_releases(args.channel, args.from_json), args.sdk_version, previous)
 	except (RuntimeError, subprocess.CalledProcessError) as error:
