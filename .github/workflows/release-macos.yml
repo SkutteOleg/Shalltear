@@ -123,6 +123,23 @@ jobs:
           path: External/Prebuilt/nuget
           key: nuget-macos-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
 
+      - name: Restore compiled Android target pack
+        id: android_pack
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-macos-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Restore compiler cache
+        id: ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-macos-${{ github.run_id }}
+          restore-keys: |
+            ccache-release-macos-
+            ccache-macos-static-release-
+
       - name: Fetch prebuilt binaries
         run: |
           fetch_args=(
@@ -138,6 +155,16 @@ jobs:
             fetch_args+=(--dotnet-packs)
           fi
           python3 Scripts/fetch_prebuilt.py "${fetch_args[@]}"
+
+      - name: Keep compiled Android target pack
+        if: steps.android_pack.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-macos-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Set up ccache
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
 
       - name: Keep downloads
         if: steps.downloads.outputs.cache-hit != 'true'
@@ -169,6 +196,16 @@ jobs:
             sdk_args+=(--bundle-dotnet)
           fi
           python3 Scripts/build_sdk.py "${sdk_args[@]}"
+
+      - name: Compiler cache stats
+        run: ccache --show-stats
+
+      - name: Keep compiler cache
+        if: steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-macos-${{ github.run_id }}
 
       - name: Verify staged macOS SDK layout
         run: |

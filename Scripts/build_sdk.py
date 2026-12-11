@@ -386,6 +386,19 @@ def build_command():
 	return ["cmake", "--build", ".", "--config", "Release", "--parallel"] + ([str(JOBS)] if JOBS else [])
 
 
+def launcher_cmake_args(include_objcxx=False):
+	launcher = os.environ.get('SHALLTEAR_COMPILER_LAUNCHER', '').strip()
+	if not launcher:
+		return []
+	args = [
+		f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}",
+		f"-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}",
+	]
+	if include_objcxx:
+		args.append(f"-DCMAKE_OBJCXX_COMPILER_LAUNCHER={launcher}")
+	return args
+
+
 def sdk_content_root(platform='windows'):
 	if platform == 'macos':
 		return os.path.join(SDK_DIR, 'Shalltear.app', 'Contents', 'Resources')
@@ -448,6 +461,7 @@ def build_engine(is_shared, platform='windows', clean_intermediates=False):
 			f"-DCMAKE_CXX_COMPILER={toolchain.CXX_COMPILER}",
 			f"-DCMAKE_C_COMPILER={toolchain.C_COMPILER}",
 		]
+	cmake_cmd += launcher_cmake_args(include_objcxx=(platform == 'macos'))
 	run_cmd(cmake_cmd, cwd=build_path)
 
 	run_cmd(build_command(), cwd=build_path)
@@ -482,7 +496,7 @@ def build_android(abi, platform='windows', clean_intermediates=False):
 			 "-DSHALLTEAR_BUILD_SHARED=OFF",
 			 "-DSHALLTEAR_BUILD_TESTS=OFF",
 			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
-			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
+			 "-DCMAKE_BUILD_TYPE=Release"] + launcher_cmake_args(), cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(android_sdk_root(platform), abi)], cwd=build_path)
 	if clean_intermediates:
@@ -527,7 +541,7 @@ def build_ios(folder, ios_platform, clean_intermediates=False):
 			 "-DSHALLTEAR_BUILD_TESTS=OFF",
 			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
 			 "-DSHALLTEAR_CSHARP=ON",
-			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
+			 "-DCMAKE_BUILD_TYPE=Release"] + launcher_cmake_args(include_objcxx=True), cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ios_sdk_root('macos'), folder)], cwd=build_path)
 	if clean_intermediates:
@@ -632,7 +646,7 @@ def build_linux_static(clean_intermediates=False):
 		"-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
 		"-DSHALLTEAR_CSHARP=ON",
 		"-DCMAKE_BUILD_TYPE=Release",
-	]
+	] + launcher_cmake_args()
 	run_cmd(cmake_cmd, cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
 	install_cmd = [

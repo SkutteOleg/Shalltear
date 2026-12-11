@@ -32,6 +32,33 @@ def names_in(text):
 	return [name for name in re.split(r"[:\s]+", text or "") if name]
 
 
+def parse_shard(spec):
+	parts = (spec or "").split("/")
+	if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+		raise ValueError(f"invalid --shard '{spec}': expected INDEX/TOTAL (e.g. 1/2)")
+	index, total = int(parts[0]), int(parts[1])
+	if total < 1 or index < 1 or index > total:
+		raise ValueError(f"invalid --shard '{spec}': INDEX must be in 1..TOTAL")
+	return index, total
+
+
+def shard_tests(chosen, index, total):
+	if total == 1:
+		return list(chosen)
+	by_suite = {}
+	for name in chosen:
+		by_suite.setdefault(verify.suite_of(name), []).append(name)
+	# greedy largest-suite-first keeps each suite intact (preserving SetUpTestSuite reuse) and balances counts
+	ordered = sorted(by_suite.items(), key=lambda item: (-len(item[1]), item[0]))
+	loads = [0] * total
+	owners = {}
+	for suite, names in ordered:
+		bucket = min(range(total), key=lambda i: (loads[i], i))
+		owners[suite] = bucket + 1
+		loads[bucket] += len(names)
+	return [name for name in chosen if owners[verify.suite_of(name)] == index]
+
+
 def matches(name, patterns):
 	return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
 
@@ -303,6 +330,7 @@ def main():
 	parser.add_argument("--fail-skips", metavar="REGEX",
 						help="fail a skip with a message line matching REGEX")
 	parser.add_argument("--each", action="store_true", help="1 process per test (slower, isolates each test)")
+	parser.add_argument("--shard", metavar="I/N", help="run suite-balanced shard I of N (1-based, e.g. 1/2)")
 	parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
 						help=f"seconds 1 test may run before its process is killed (default {DEFAULT_TIMEOUT})")
 	parser.add_argument("--log", type=Path, help="combined output (default <tree>/Testing/suite.log)")
@@ -326,10 +354,18 @@ def main():
 			print(f"::warning::{pattern} matches no test of {tree.name}" if os.environ.get("GITHUB_ACTIONS") == "true"
 				  else f"warning: {pattern} matches no test of {tree.name}")
 	chosen = [name for name in declared if (not only or matches(name, only)) and not matches(name, exclude)]
+	if args.shard:
+		try:
+			shard_index, shard_total = parse_shard(args.shard)
+		except ValueError as error:
+			print(error)
+			return 2
+		chosen = shard_tests(chosen, shard_index, shard_total)
 	if not chosen:
 		print("no tests to run")
 		return 1
-	print(f"{tree.name}: {len(chosen)} of {len(declared)} tests, " +
+	shard_note = f", shard {args.shard}" if args.shard else ""
+	print(f"{tree.name}: {len(chosen)} of {len(declared)} tests{shard_note}, " +
 		  ("1 process per test" if args.each else "1 process (more after a crash or hang)"), flush=True)
 
 	log = (args.log or tree / "Testing" / "suite.log").resolve()
@@ -339,11 +375,12 @@ def main():
 	if args.each:
 		results, problems = run_each(command, cwd, chosen, args.timeout, log, True)
 	else:
-		filters = (verify.chunk(verify.filter_patterns(set(chosen), declared)) if only
+		filters = (verify.chunk(verify.filter_patterns(set(chosen), declared)) if (only or args.shard)
 				   else ["-" + ":".join(exclude) if exclude else ""])
 		results, problems = run_whole(command, cwd, chosen, declared, filters, args.timeout, log, True)
 	fail_skips(results, args.fail_skips)
-	return report(tree.name, chosen, results, problems, time.monotonic() - started, lambda text: print(text, flush=True))
+	label = f"{tree.name} ({args.shard})" if args.shard else tree.name
+	return report(label, chosen, results, problems, time.monotonic() - started, lambda text: print(text, flush=True))
 
 
 if __name__ == "__main__":

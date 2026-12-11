@@ -54,6 +54,15 @@ jobs:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           submodules: recursive
 
+      - name: Exclude workspace from Windows Defender
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\prebuilt-archives", "$HOME\ccache"
+          } catch {
+            Write-Host "::warning::Could not add Defender exclusions: $_"
+          }
+
       - name: Restore downloads
         id: downloads
         uses: actions/cache/restore@v6
@@ -66,6 +75,23 @@ jobs:
         with:
           path: External/Prebuilt/nuget
           key: nuget-windows-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
+
+      - name: Restore compiled Android target pack
+        id: android_pack
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-windows-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Restore compiler cache
+        id: ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-windows-${{ github.run_id }}
+          restore-keys: |
+            ccache-release-windows-
+            ccache-windows-shared-release-
 
       - name: Fetch prebuilt binaries
         shell: pwsh
@@ -87,6 +113,16 @@ jobs:
           }
           python Scripts/fetch_prebuilt.py @fetchArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Keep compiled Android target pack
+        if: steps.android_pack.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-windows-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Set up ccache
+        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
 
       - name: Keep downloads
         if: steps.downloads.outputs.cache-hit != 'true'
@@ -133,6 +169,16 @@ jobs:
           }
           python Scripts/build_sdk.py @sdkArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compiler cache stats
+        run: ccache --show-stats
+
+      - name: Keep compiler cache
+        if: steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-windows-${{ github.run_id }}
 
       - name: Verify staged Windows SDK layout
         shell: pwsh
@@ -203,6 +249,23 @@ jobs:
           path: External/Prebuilt/nuget
           key: nuget-linux-${{ hashFiles('Source/CSharp/Managed/**/packages.lock.json', 'Source/CSharp/DotNetPin.json') }}
 
+      - name: Restore compiled Android target pack
+        id: android_pack
+        uses: actions/cache/restore@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-linux-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Restore compiler cache
+        id: ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-linux-${{ github.run_id }}
+          restore-keys: |
+            ccache-release-linux-
+            ccache-linux-linux-shared-release-
+
       - name: Fetch prebuilt binaries
         run: |
           fetch_args=(
@@ -219,6 +282,16 @@ jobs:
             fetch_args+=(--dotnet-packs)
           fi
           python3 Scripts/fetch_prebuilt.py "${fetch_args[@]}"
+
+      - name: Keep compiled Android target pack
+        if: steps.android_pack.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: External/Prebuilt/android/pack
+          key: android-pack-linux-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
+
+      - name: Set up ccache
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
 
       - name: Keep downloads
         if: steps.downloads.outputs.cache-hit != 'true'
@@ -250,6 +323,16 @@ jobs:
             sdk_args+=(--bundle-dotnet)
           fi
           python3 Scripts/build_sdk.py "${sdk_args[@]}"
+
+      - name: Compiler cache stats
+        run: ccache --show-stats
+
+      - name: Keep compiler cache
+        if: steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ccache
+          key: ccache-release-linux-${{ github.run_id }}
 
       - name: Verify staged Linux SDK layout
         run: |

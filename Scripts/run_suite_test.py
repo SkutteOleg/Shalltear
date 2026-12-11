@@ -273,6 +273,32 @@ class ArgumentsTest(unittest.TestCase):
 		self.assertEqual(run_suite.describe(3221225477), "exit 0xC0000005")
 		self.assertEqual(run_suite.describe(-11), "signal 11")
 
+	def test_parse_shard_validates_bounds_and_format(self):
+		self.assertEqual(run_suite.parse_shard("1/2"), (1, 2))
+		self.assertEqual(run_suite.parse_shard("3/3"), (3, 3))
+		for bad in ("", "0/2", "3/2", "1/0", "a/b", "1/2/3"):
+			with self.assertRaises(ValueError):
+				run_suite.parse_shard(bad)
+
+	def test_shard_tests_partitions_exact_suites_without_loss_or_overlap(self):
+		chosen = (
+			[f"Big.{i}" for i in range(6)]
+			+ [f"Med.{i}" for i in range(4)]
+			+ [f"SmallA.{i}" for i in range(2)]
+			+ [f"SmallB.{i}" for i in range(2)]
+			+ ["Tiny.One"]
+		)
+		for total in (1, 2, 3, 4):
+			shards = [run_suite.shard_tests(chosen, i, total) for i in range(1, total + 1)]
+			flattened = [name for shard in shards for name in shard]
+			self.assertEqual(sorted(flattened), sorted(chosen))
+			self.assertEqual(len(flattened), len(chosen))
+			seen_suites = set()
+			for shard in shards:
+				suites = {name.split(".", 1)[0] for name in shard}
+				self.assertFalse(seen_suites & suites)
+				seen_suites |= suites
+
 
 if __name__ == "__main__":
 	unittest.main()
