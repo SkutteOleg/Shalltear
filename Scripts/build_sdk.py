@@ -446,6 +446,8 @@ def web_missing():
 			  os.path.join(WEB_TOOLS_DIR, 'emdawnwebgpu', versions['dawn']['tag'], 'emdawnwebgpu.port.py')]
 	if os.name == 'nt':
 		needed.append(os.path.join(WEB_TOOLS_DIR, 'python', versions['python']['version'], 'python.exe'))
+	elif sys.platform == 'darwin':
+		needed.append(os.path.join(WEB_TOOLS_DIR, 'python', versions['python']['version'], 'bin', 'python3'))
 	return [path for path in needed if not os.path.exists(path)]
 
 

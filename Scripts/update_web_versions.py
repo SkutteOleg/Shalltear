@@ -66,9 +66,9 @@ def paired_version(manifest, tool):
 	raise RuntimeError(f"Emscripten's installer manifest pairs no {tool} with its releases")
 
 
-def installer_archive(manifest, tool, version, host_key):
+def installer_archive(manifest, tool, version, host_key, arch="x86_64"):
 	for entry in manifest["tools"]:
-		if entry["id"] == tool and entry["version"] == version and entry.get("arch") == "x86_64" and host_key in entry:
+		if entry["id"] == tool and entry["version"] == version and entry.get("arch") == arch and host_key in entry:
 			return entry[host_key]
 	raise RuntimeError(f"Emscripten's installer manifest has no {host_key} of {tool} {version}")
 
@@ -141,7 +141,10 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 	emscripten, emscripten_commit = select_emscripten(release_map, options.get("emscripten"))
 	node = paired_version(manifest, "node")
 	python = paired_version(manifest, "python")
-	python_url = INSTALLER_PACKAGES_URL + installer_archive(manifest, "python", python, "url_windows")
+	python_urls = {
+		"macos": INSTALLER_PACKAGES_URL + installer_archive(manifest, "python", python, "url_macos", arch="arm64"),
+		"windows": INSTALLER_PACKAGES_URL + installer_archive(manifest, "python", python, "url_windows", arch="x86_64"),
+	}
 	checksums = parse_checksums(read_node_checksums(node))
 	node_names = {host: NODE_ARCHIVES[host].format(version=node) for host in HOSTS}
 	for name in node_names.values():
@@ -179,7 +182,7 @@ def build_versions(release_map, manifest, read_node_checksums, dawn_releases, ch
 			"version": node,
 			"hosts": {host: archive_entry(node_url + name, node, hash_archive, sha256=checksums[name]) for host, name in node_names.items()},
 		},
-		"python": {"version": python, "hosts": {"windows": archive_entry(python_url, python, hash_archive)}},
+		"python": {"version": python, "hosts": {host: archive_entry(url, python, hash_archive) for host, url in python_urls.items()}},
 		"dawn": {
 			"tag": tag,
 			"commit": dawn_commit,

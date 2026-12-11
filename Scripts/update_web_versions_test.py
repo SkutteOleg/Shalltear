@@ -31,6 +31,7 @@ MANIFEST = {
 		{"id": "node", "version": "22.16.0", "bitness": 64, "arch": "x86_64", "url_windows": "node-v22.16.0-win-x64.zip"},
 		{"id": "node", "version": "24.19.0", "bitness": 64, "arch": "x86_64", "url_windows": "node-v24.19.0-win-x64.zip"},
 		{"id": "python", "version": "3.13.3", "bitness": 64, "arch": "x86_64", "url_windows": "python-3.13.3-0-win-amd64.zip"},
+		{"id": "python", "version": "3.13.3", "bitness": 64, "arch": "arm64", "url_macos": "python-3.13.3-0-macos-arm64.tar.gz"},
 	],
 	"sdks": [
 		{"version": "main", "bitness": 64, "deps": ["python-3.9.2-64bit", "llvm-git-main-64bit", "node-22.16.0-64bit"]},
@@ -158,6 +159,7 @@ class InstallerToolsTest(unittest.TestCase):
 		manifest = copy.deepcopy(MANIFEST)
 		manifest["sdks"][2]["deps"] = ["node-26.1.0-64bit", "python-3.14.1-64bit", "releases-%releases-tag%-64bit"]
 		manifest["tools"].append({"id": "python", "version": "3.14.1", "bitness": 64, "arch": "x86_64", "url_windows": "python-3.14.1-0-win-amd64.zip"})
+		manifest["tools"].append({"id": "python", "version": "3.14.1", "bitness": 64, "arch": "arm64", "url_macos": "python-3.14.1-0-macos-arm64.tar.gz"})
 		checksums = NODE_CHECKSUMS.replace("24.19.0", "26.1.0")
 		versions = build(manifest=manifest, checksums=checksums)
 		self.assertEqual((versions["node"]["version"], versions["python"]["version"]), ("26.1.0", "3.14.1"))
@@ -184,9 +186,10 @@ class InstallerToolsTest(unittest.TestCase):
 			build(checksums=checksums, hasher=hasher)
 		self.assertEqual(hasher.calls, [])
 
-	def test_python_is_the_installers_windows_archive(self):
+	def test_python_is_the_installers_windows_and_macos_archives(self):
 		python = build()["python"]
-		self.assertEqual(sorted(python["hosts"]), ["windows"])
+		self.assertEqual(sorted(python["hosts"]), ["macos", "windows"])
+		self.assertEqual(python["hosts"]["macos"]["url"], BUILDS + "deps/python-3.13.3-0-macos-arm64.tar.gz")
 		self.assertEqual(python["hosts"]["windows"]["url"], BUILDS + "deps/python-3.13.3-0-win-amd64.zip")
 
 	def test_python_without_a_windows_archive_is_named(self):

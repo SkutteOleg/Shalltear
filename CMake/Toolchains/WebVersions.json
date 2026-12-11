@@ -55,6 +55,12 @@
 	"python": {
 		"version": "3.13.3",
 		"hosts": {
+			"macos": {
+				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/python-3.13.3-0-macos-arm64.tar.gz",
+				"size": 44280478,
+				"sha256": "2b0899d7ade9463b0c909ef23aeea27546a4f412637998d817a49718bc2bac19",
+				"kept": 122898014
+			},
 			"windows": {
 				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/deps/python-3.13.3-0-win-amd64.zip",
 				"size": 29736374,

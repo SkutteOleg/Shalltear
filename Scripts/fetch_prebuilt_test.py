@@ -536,7 +536,11 @@ class WebToolsTest(unittest.TestCase):
 			(f"{self.NODE_TOP}/README.md", b"readme", self.DATA),
 			(f"{self.NODE_TOP}/node_modules/npm/package.json", b"npm", self.DATA),
 		])
-		python = self.make_archive("python-3.13.3-0-win-amd64.zip", [("python.exe", b"python", self.TOOL), ("Lib/os.py", b"library", self.DATA)])
+		python_win = self.make_archive("python-3.13.3-0-win-amd64.zip", [("python.exe", b"python", self.TOOL), ("Lib/os.py", b"library", self.DATA)])
+		python_mac = self.make_archive("python-3.13.3-0-macos-arm64.tar.gz", [
+			("python-3.13.3-0/bin/python3", b"python", self.TOOL),
+			("python-3.13.3-0/lib/python3.13/os.py", b"library", self.DATA),
+		])
 		dawn = self.make_archive(self.DAWN_TOP + ".tar.gz", [
 			(f"{self.DAWN_TOP}/bin/tint{self.EXE}", b"tint", self.TOOL),
 			(f"{self.DAWN_TOP}/bin/tint_info{self.EXE}", b"info", self.TOOL),
@@ -558,7 +562,7 @@ class WebToolsTest(unittest.TestCase):
 			"floor": {"read": "2026-11-28", "chrome": 137, "firefox": 153, "safari": 27},
 			"emscripten": {"version": emscripten_version, "commit": "9146b21a", "hosts": {self.HOST: self.entry(emscripten, emscripten_digest)}},
 			"node": {"version": "24.19.0", "hosts": {self.HOST: self.entry(node)}},
-			"python": {"version": "3.13.3", "hosts": {"windows": self.entry(python)}},
+			"python": {"version": "3.13.3", "hosts": {"macos": self.entry(python_mac), "windows": self.entry(python_win)}},
 			"dawn": {"tag": self.TAG, "commit": self.COMMIT, "hosts": {self.HOST: self.entry(dawn)}, "bindings": self.entry(bindings),
 					 "license": self.entry(license)},
 			"test": {"chrome": {"version": "158.0.8127.107", "hosts": {self.HOST: self.entry(chrome)}}},
@@ -614,12 +618,15 @@ class WebToolsTest(unittest.TestCase):
 		self.assertFalse((tint / "include").exists())
 		self.assertFalse((tint / "bin" / ("tint_info" + self.EXE)).exists())
 
-	def test_python_is_fetched_on_a_windows_host_only(self):
+	def test_python_is_fetched_on_windows_and_macos_hosts(self):
 		self.fetch()
 		python = self.web / "python" / "3.13.3"
 		if self.WINDOWS:
 			self.assertEqual((python / "python.exe").read_bytes(), b"python")
 			self.assertEqual((python / "Lib" / "os.py").read_bytes(), b"library")
+		elif self.MACOS:
+			self.assertEqual((python / "bin" / "python3").read_bytes(), b"python")
+			self.assertEqual((python / "lib" / "python3.13" / "os.py").read_bytes(), b"library")
 		else:
 			self.assertFalse((self.web / "python").exists())
 

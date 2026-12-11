@@ -151,7 +151,7 @@ TEST_F(WebTargetTest, ConfigureLeavesTheCompilerToTheToolchain) {
 	const fs::path tools = root / "External" / "Prebuilt" / "web";
 	for (const auto& [folder, version, program] : {std::tuple{"emscripten", "7.0.1", std::string("emscripten/.emscripten")},
 												   std::tuple{"node", "24.19.0", std::string(std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "node.exe" : "bin/node")},
-												   std::tuple{"python", "3.13.3", std::string("python.exe")},
+												   std::tuple{"python", "3.13.3", std::string(std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "python.exe" : "bin/python3")},
 												   std::tuple{"tint", "v1", std::string("bin/tint") + SLT_TEST_EXE_SUFFIX},
 												   std::tuple{"emdawnwebgpu", "v1", std::string("emdawnwebgpu.port.py")}}) {
 		write(tools / folder / version / ".fetched", version);

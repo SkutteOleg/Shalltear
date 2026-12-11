@@ -87,6 +87,11 @@ namespace Shalltear::WebToolchain {
 			return EditorPlatform::GetHostPlatformName() == "Windows";
 		}
 
+		bool UsesBundledPython() {
+			const std::string_view host = EditorPlatform::GetHostPlatformName();
+			return host == "Windows" || host == "MacOS";
+		}
+
 		std::string_view HostName() {
 			const std::string_view host = EditorPlatform::GetHostPlatformName();
 			if (host == "Windows") {
@@ -121,7 +126,7 @@ namespace Shalltear::WebToolchain {
 			case Tool::Node:
 				return windows ? "node.exe" : "bin/node";
 			case Tool::Python:
-				return "python.exe";
+				return windows ? "python.exe" : "bin/python3";
 			case Tool::Tint:
 				return windows ? "bin/tint.exe" : "bin/tint";
 			case Tool::Bindings:
@@ -368,7 +373,7 @@ namespace Shalltear::WebToolchain {
 		discovery.root = root;
 		discovery.tools.push_back(Look(Tool::Emscripten, versions.emscripten, root));
 		discovery.tools.push_back(Look(Tool::Node, versions.node, root));
-		if (IsWindowsHost()) {
+		if (UsesBundledPython()) {
 			discovery.tools.push_back(Look(Tool::Python, versions.python, root));
 		}
 		discovery.tools.push_back(Look(Tool::Tint, versions.dawnTag, root));
@@ -497,7 +502,7 @@ namespace Shalltear::WebToolchain {
 	}
 
 	str FindPython(const Discovery& discovery) {
-		if (!IsWindowsHost()) {
+		if (!UsesBundledPython()) {
 			return EditorPlatform::FindSystemTool("python3");
 		}
 		const Found* python = discovery.Get(Tool::Python);
@@ -580,6 +585,9 @@ namespace Shalltear::WebToolchain {
 			};
 			break;
 		case Tool::Python:
+			if (tar) {
+				item.firstSubfolder = true;
+			}
 			break;
 		}
 		return item;

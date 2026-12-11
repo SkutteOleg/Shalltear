@@ -16,9 +16,15 @@ string(JSON slt_dawnTag GET "${slt_versions}" dawn tag)
 
 set(slt_emscripten "${SHALLTEAR_WEB_TOOLS}/emscripten/${slt_emscriptenVersion}/emscripten")
 set(SHALLTEAR_WEB_BINDINGS "${SHALLTEAR_WEB_TOOLS}/emdawnwebgpu/${slt_dawnTag}")
-set(slt_python "${SHALLTEAR_WEB_TOOLS}/python/${slt_pythonVersion}/python.exe")
+if(CMAKE_HOST_WIN32)
+	set(slt_python "${SHALLTEAR_WEB_TOOLS}/python/${slt_pythonVersion}/python.exe")
+elseif(CMAKE_HOST_APPLE)
+	set(slt_python "${SHALLTEAR_WEB_TOOLS}/python/${slt_pythonVersion}/bin/python3")
+else()
+	set(slt_python "")
+endif()
 if(NOT EXISTS "${slt_emscripten}/.emscripten" OR NOT EXISTS "${SHALLTEAR_WEB_BINDINGS}/emdawnwebgpu.port.py"
-	OR (CMAKE_HOST_WIN32 AND NOT EXISTS "${slt_python}"))
+	OR (slt_python AND NOT EXISTS "${slt_python}"))
 	message(FATAL_ERROR
 		"Shalltear: the Web tools were not found at ${SHALLTEAR_WEB_TOOLS}.\n"
 		"  Fix: python Scripts/fetch_prebuilt.py --toolchain --web")
@@ -26,7 +32,7 @@ endif()
 
 # configuration + Python of these tools (not a shell's emsdk or PATH)
 set(slt_toolEnvironment "EM_CONFIG=${slt_emscripten}/.emscripten")
-if(CMAKE_HOST_WIN32)
+if(slt_python)
 	list(APPEND slt_toolEnvironment "EMSDK_PYTHON=${slt_python}")
 endif()
 foreach(slt_variable IN LISTS slt_toolEnvironment)

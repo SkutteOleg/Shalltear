@@ -61,13 +61,15 @@ namespace {
 
 		static std::string NodeProgram() { return std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "node.exe" : "bin/node"; }
 
+		static std::string PythonProgram() { return std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "python.exe" : "bin/python3"; }
+
 		void FetchAll(bool node = true, const fs::path& root = {}) const {
 			const std::string exe = SLT_TEST_EXE_SUFFIX;
 			Fetch("emscripten", "7.0.1", "emscripten/.emscripten", {}, root);
 			if (node) {
 				Fetch("node", "24.19.0", NodeProgram(), {}, root);
 			}
-			Fetch("python", "3.13.3", "python.exe", {}, root);
+			Fetch("python", "3.13.3", PythonProgram(), {}, root);
 			Fetch("tint", "v20261203.214319", "bin/tint" + exe, {}, root);
 			Fetch("emdawnwebgpu", "v20261203.214319", "emdawnwebgpu.port.py", {}, root);
 		}
@@ -99,6 +101,7 @@ TEST_F(WebToolchainTest, VersionsParse) {
 		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
 			EXPECT_NE(versions.emscriptenArchive.archive.url.find("/mac/"), str::npos) << versions.emscriptenArchive.archive.url;
 			EXPECT_NE(versions.nodeArchive.archive.url.find("darwin-arm64"), str::npos) << versions.nodeArchive.archive.url;
+			EXPECT_NE(versions.pythonArchive.archive.url.find("macos-arm64"), str::npos) << versions.pythonArchive.archive.url;
 			EXPECT_NE(versions.tintArchive.archive.url.find("macos-arm64"), str::npos) << versions.tintArchive.archive.url;
 		}
 	}

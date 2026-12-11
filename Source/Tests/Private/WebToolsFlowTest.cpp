@@ -31,6 +31,7 @@ namespace {
 	namespace fs = std::filesystem;
 
 	const bool ON_WINDOWS = std::string_view(SLT_TEST_HOST_TARGET) == "Windows";
+	const bool ON_MACOS = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS";
 
 	void WriteText(const fs::path& path, std::string_view text) {
 		fs::create_directories(path.parent_path());
@@ -126,7 +127,23 @@ namespace {
 			versions.nodeArchive = Zip(archives / "node-v24.19.0-test.zip", {{"node-v24.19.0-test/" + node, "node"},
 																			 {"node-v24.19.0-test/LICENSE", "MIT"},
 																			 {"node-v24.19.0-test/README.md", "readme"}});
-			versions.pythonArchive = Zip(archives / "python.zip", {{"python.exe", "python"}, {"Lib/os.py", "os"}});
+			if (ON_MACOS) {
+				WriteText(_root / "Source" / "python-3.13.3-0" / "bin" / "python3", "python");
+				WriteText(_root / "Source" / "python-3.13.3-0" / "lib" / "os.py", "os");
+				int pyExit = -1;
+				TestPlatform::RunCommand(std::format("\"{}\" -czf \"{}\" -C \"{}\" python-3.13.3-0", EditorPlatform::FindSystemTool("tar"),
+													 (archives / "python-3.13.3-0-macos-arm64.tar.gz").generic_string(),
+													 (_root / "Source").generic_string()),
+										 pyExit);
+				if (pyExit != 0) {
+					return false;
+				}
+				versions.pythonArchive.archive.url = FileURL(archives / "python-3.13.3-0-macos-arm64.tar.gz");
+				versions.pythonArchive.archive.size = fs::file_size(archives / "python-3.13.3-0-macos-arm64.tar.gz");
+				versions.pythonArchive.archive.sha256 = Checksums::HashFileSHA256((archives / "python-3.13.3-0-macos-arm64.tar.gz").generic_string());
+			} else {
+				versions.pythonArchive = Zip(archives / "python.zip", {{"python.exe", "python"}, {"Lib/os.py", "os"}});
+			}
 			versions.bindingsArchive =
 				Zip(archives / "emdawnwebgpu_pkg-v1.zip", {{"emdawnwebgpu_pkg/emdawnwebgpu.port.py", "port"}, {"emdawnwebgpu_pkg/webgpu/include/webgpu.h", "h"}});
 			WriteText(_root / "Source" / "Dawn-test" / "bin" / ("tint" + exe), "tint");
@@ -191,6 +208,11 @@ TEST_F(WebToolsFlowTest, SecondRunDownloadsNothing) {
 	EXPECT_FALSE(fs::exists(Cache() / "tint" / "v1" / "lib"));
 	EXPECT_FALSE(fs::exists(Cache() / "node" / "24.19.0" / "README.md"));
 	EXPECT_EQ(Listed(Cache()).find(".partial"), std::string::npos) << Listed(Cache());
+	if (ON_WINDOWS || ON_MACOS) {
+		const str python = WebToolchain::FindPython(discovery);
+		EXPECT_FALSE(python.empty());
+		EXPECT_TRUE(fs::is_regular_file(fs::path(python))) << python;
+	}
 
 	fs::remove_all(_root / "Archives");
 	WebToolsFlow::Flow second(_options);

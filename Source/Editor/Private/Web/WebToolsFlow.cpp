@@ -99,7 +99,7 @@ namespace Shalltear::WebToolsFlow {
 
 	void Flow::BeginCheck() {
 		const WebToolchain::Discovery discovery = WebToolchain::Discover(_options.versions, _options.discovery.cacheRoot);
-		const str python = EditorPlatform::GetHostPlatformName() == "Windows" ? WebToolchain::FindPython(discovery) : EditorPlatform::FindSystemTool("python3");
+		const str python = WebToolchain::FindPython(discovery);
 		const str folder = EmscriptenFolder(_options);
 		if (python.empty()) {
 			Fail(std::format("no Python to check Emscripten in '{}'", folder));

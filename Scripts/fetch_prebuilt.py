@@ -987,7 +987,10 @@ def web_components(versions: dict, host: str) -> list:
                      lambda name: name in (node_program, "LICENSE"), node_program, node["version"]),
     ]
     if host in python["hosts"]:
-        components.append(WebComponent("Python", "python", python["version"], python["hosts"][host], "", None, "python.exe", python["version"]))
+        py_entry = python["hosts"][host]
+        py_top = "" if host == "windows" else url_stem(py_entry["url"]).split("-macos")[0] + "/"
+        py_probe = "python.exe" if host == "windows" else "bin/python3"
+        components.append(WebComponent("Python", "python", python["version"], py_entry, py_top, None, py_probe, python["version"]))
     components.append(WebComponent("Tint", "tint", dawn["tag"], dawn_entry, url_stem(dawn_entry["url"]) + "/", lambda name: name == tint, tint,
                                    dawn["commit"]))
     components.append(WebComponent("Dawn's WebGPU bindings", "emdawnwebgpu", dawn["tag"], dawn["bindings"], "emdawnwebgpu_pkg/", None,
@@ -1045,6 +1048,8 @@ def check_tint(tint_bin: Path) -> None:
 def emscripten_python(versions: dict) -> str:
     if HOST_IS_WINDOWS:
         return str(PREBUILT_DIR / "web" / "python" / versions["python"]["version"] / "python.exe")
+    if HOST_IS_MACOS:
+        return str(PREBUILT_DIR / "web" / "python" / versions["python"]["version"] / "bin" / "python3")
     return sys.executable
 
 
