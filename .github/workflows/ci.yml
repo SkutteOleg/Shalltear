@@ -643,6 +643,29 @@ jobs:
             !~/.gradle/caches/modules-2/*.lock
             !~/.gradle/caches/modules-2/gc.properties
           key: gradle-android-${{ hashFiles('CMake/Toolchains/AndroidVersions.json', 'EngineAssets/Android/Gradle/**') }}
+          restore-keys: |
+            gradle-android-
+
+      # try Google's Maven Central mirror before repo.maven.apache.org to avoid 429s on cold caches
+      - name: Configure Gradle Maven mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-mirror.gradle"
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      google()
+                      maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  }
+              }
+              settings.dependencyResolutionManagement {
+                  repositories {
+                      google()
+                      maven { url = "https://maven-central.storage-download.googleapis.com/maven2/" }
+                  }
+              }
+          }
+          EOF
 
       - name: Fetch prebuilt binaries and the Android tools
         run: |
