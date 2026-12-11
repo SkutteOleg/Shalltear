@@ -109,7 +109,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
@@ -123,6 +123,7 @@ jobs:
             --toolchain
             --dotnet
             --libclang
+            --web
             --archives "$HOME/prebuilt-archives"
           )
           if [ "${{ needs.resolve.outputs.bundle_dotnet }}" = "true" ]; then
@@ -135,7 +136,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Free archive scratch space
         run: rm -rf "$HOME/prebuilt-archives"
@@ -176,6 +177,9 @@ jobs:
             "$app/Resources/iOS/iphoneos-arm64/Lib/CSharp.a" \
             "$app/Resources/iOS/iphonesimulator-arm64/Lib/ShalltearCore.a" \
             "$app/Resources/iOS/iphonesimulator-arm64/Lib/CSharp.a" \
+            "$app/Resources/Web/Lib/ShalltearCore.a" \
+            "$app/Resources/Web/Lib/CSharp.a" \
+            "$app/Resources/Web/bin/Web/ShalltearHost.js" \
             "$app/Resources/Toolchain/libclang/lib/libclang.dylib" \
             "$app/Resources/Toolchain/CMake/bin/cmake" \
             "$app/Resources/Toolchain/Ninja/ninja"; do
@@ -253,7 +257,7 @@ jobs:
               "Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64** (`.tar.gz`)",
           )
 
-          macos_bullet = "- **macOS arm64 SDK:** macOS Editor (Metal 3 + CoreCLR C#) + macOS Player/Server and iOS Device/Simulator (`arm64`, static NativeAOT C#) targets (slim on-demand .NET SDK)."
+          macos_bullet = "- **macOS arm64 SDK:** macOS Editor (Metal 3 + CoreCLR C#) + macOS Player/Server, iOS Device/Simulator (`arm64`, static NativeAOT C#), and Web (WebGPU + NativeAOT-LLVM C#) targets (slim on-demand .NET SDK)."
           if "**macOS arm64 SDK:**" not in body:
               body = re.sub(
                   r"(^- \*\*Linux x64 SDK:\*\*.*$)",

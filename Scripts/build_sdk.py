@@ -367,6 +367,12 @@ def ios_sdk_root(platform='windows'):
 	return IOS_SDK_DIR
 
 
+def web_sdk_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(sdk_content_root(platform), 'Web')
+	return WEB_SDK_DIR
+
+
 def install_prefix(is_shared, platform='windows'):
 	return SDK_DIR if is_shared else os.path.join(sdk_content_root(platform), 'Static')
 
@@ -443,7 +449,7 @@ def web_missing():
 	return [path for path in needed if not os.path.exists(path)]
 
 
-def build_web(clean_intermediates=False):
+def build_web(platform='windows', clean_intermediates=False):
 	build_path = os.path.join(BUILD_DIR, 'WEB')
 	os.makedirs(build_path, exist_ok=True)
 	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
@@ -453,7 +459,7 @@ def build_web(clean_intermediates=False):
 			 "-DSHALLTEAR_CSHARP=ON",
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
-	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", WEB_SDK_DIR], cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", web_sdk_root(platform)], cwd=build_path)
 	if clean_intermediates:
 		shutil.rmtree(build_path, ignore_errors=True)
 
@@ -1058,7 +1064,7 @@ if __name__ == "__main__":
 
 	toolchain.prepare("the SDK package")
 	build_android_sdk = (platform != 'macos') and not args.no_android
-	build_web_sdk = (platform != 'macos') and not args.no_web
+	build_web_sdk = not args.no_web
 	build_ios_sdk = (platform == 'macos') and not args.no_ios
 
 	if build_android_sdk and android_missing():
@@ -1093,7 +1099,7 @@ if __name__ == "__main__":
 
 	if build_web_sdk:
 		print("\n======== Building Shalltear Engine (Web, STATIC) ========")
-		build_web(clean_intermediates=clean_intermediates)
+		build_web(platform=platform, clean_intermediates=clean_intermediates)
 	if build_ios_sdk:
 		for folder, ios_platform in IOS_PLATFORMS:
 			print(f"\n======== Building Shalltear Engine (iOS {folder}, STATIC) ========")
@@ -1108,7 +1114,7 @@ if __name__ == "__main__":
 	if build_android_sdk:
 		stage_android()
 	if build_web_sdk:
-		stage_web(WEB_SDK_DIR)
+		stage_web(web_sdk_root(platform))
 	if build_ios_sdk:
 		for folder, _ in IOS_PLATFORMS:
 			stage_ios(os.path.join(ios_sdk_root(platform), folder), f"iOS/{folder}")

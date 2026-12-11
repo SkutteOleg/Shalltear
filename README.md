@@ -30,7 +30,7 @@ Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64*
 
 - **Windows x64 SDK:** Editor + Windows, Web (WebGPU + NativeAOT-LLVM C#), Android (`arm64-v8a`, `x86_64`), and Linux x64 cross-compilation targets.
 - **Linux x64 SDK:** Editor + Linux, Web (WebGPU + NativeAOT-LLVM C#), and Android (`arm64-v8a`, `x86_64`) targets.
-- **macOS arm64 SDK:** Self-contained `Shalltear.app` Editor (Metal 3 + CoreCLR C#) + macOS Player/Server and iOS Device/Simulator (`arm64`, static NativeAOT C#) targets.
+- **macOS arm64 SDK:** Self-contained `Shalltear.app` Editor (Metal 3 + CoreCLR C#) + macOS Player/Server, iOS Device/Simulator (`arm64`, static NativeAOT C#), and Web (WebGPU + NativeAOT-LLVM C#) targets.
 
 The `.NET` SDK, Android NDK/JDK, and Emscripten Web tools are downloaded on demand by the editor when needed (keeping the SDK slim by default).
 
@@ -119,6 +119,8 @@ cd Shalltear
 `Build.sh` takes the same commands as `Build.bat` (including `./Build.sh tests` and `./Build.sh sdk` to package self-contained `ShalltearSDK/Shalltear.app` and `Dist/*.tar.gz`), and builds into `build-macos/`. For C# scripting or packaging the SDK, fetch `.NET` and `libclang` once first (`python3 Scripts/fetch_prebuilt.py --toolchain --dotnet`).
 
 To build **iOS** games (`iOS 17.0+`, `arm64` Device or Simulator, static NativeAOT C#), install the iOS SDK in Xcode and pick the **iOS** target in a build profile (signing identities and provisioning profiles are discovered automatically).
+
+To build **Web** games (WebGPU + Emscripten + NativeAOT-LLVM C#) from a macOS checkout, fetch the Web tools (`python3 Scripts/fetch_prebuilt.py --toolchain --web`), build the Web static tree (`cmake --preset web-static-release && cmake --build --preset web-static-release`), and pick the **Web** target in a build profile.
 
 ## VS Code
 

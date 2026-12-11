@@ -757,7 +757,12 @@ def check_macos_bundle_verification(fail):
 			build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='macos')
 			if build_sdk.packaged_commit('macos') != '0123456789ab':
 				fail("packaged_commit('macos') should read ShalltearConfig.cmake inside Shalltear.app/Contents/Resources")
-		checks += 2
+			expected_web = os.path.join(directory, 'Shalltear.app', 'Contents', 'Resources', 'Web')
+			if build_sdk.web_sdk_root('macos') != expected_web:
+				fail("web_sdk_root('macos') should point inside Shalltear.app/Contents/Resources/Web")
+			if build_sdk.web_sdk_root('windows') != build_sdk.WEB_SDK_DIR or build_sdk.web_sdk_root('linux') != build_sdk.WEB_SDK_DIR:
+				fail("web_sdk_root on Windows/Linux should point to WEB_SDK_DIR")
+		checks += 4
 
 		for missing_rel in (f'{app}/Frameworks/ShalltearCore.dylib', f'{app}/Resources/Shalltear.icns'):
 			missing_path = os.path.join(directory, missing_rel)
