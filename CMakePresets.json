@@ -218,7 +218,7 @@
 		{
 			"name": "web-toolchain",
 			"hidden": true,
-			"description": "Emscripten + Dawn's WebGPU bindings from Scripts/fetch_prebuilt.py --web. Configures on Windows and Linux",
+			"description": "Emscripten + Dawn's WebGPU bindings from Scripts/fetch_prebuilt.py --web. Configures on Windows, Linux, and macOS",
 			"generator": "Ninja",
 			"toolchainFile": "${sourceDir}/CMake/Toolchains/Web.cmake",
 			"cacheVariables": {

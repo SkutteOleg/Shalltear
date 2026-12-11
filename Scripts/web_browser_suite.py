@@ -160,7 +160,12 @@ def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 	parser.add_argument("--browser", default="cft", help="browsers to run, comma separated (web_run.py's names)")
 	parser.add_argument("--tree", default=str(ROOT_DIR / "build-web-static-release"), help="web build tree with the suite")
-	parser.add_argument("--editor", default=str(ROOT_DIR / "build" / "bin" / ("Shalltear" + EXE)), help="the editor building the samples")
+	default_editor = (
+		ROOT_DIR / "build-macos-release" / "bin" / "Shalltear.app" / "Contents" / "MacOS" / "Shalltear"
+		if sys.platform == "darwin" else
+		ROOT_DIR / "build" / "bin" / ("Shalltear" + EXE)
+	)
+	parser.add_argument("--editor", default=str(default_editor), help="the editor building the samples")
 	parser.add_argument("--frames", type=int, default=3000, help="frames each sample runs (the session needs ~15 s)")
 	parser.add_argument("--out", default=str(ROOT_DIR / "build-web-suite"), help="folder for the logs and the report")
 	parser.add_argument("--timeout", type=int, default=3600, help="seconds each step may run")

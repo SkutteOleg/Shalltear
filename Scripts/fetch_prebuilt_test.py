@@ -453,14 +453,18 @@ if sys.argv[1:] == ["--check"]:
 class WebToolsTest(unittest.TestCase):
 
 	WINDOWS = fetch_prebuilt.HOST_IS_WINDOWS
+	MACOS = fetch_prebuilt.HOST_IS_MACOS
 	EXE = ".exe" if WINDOWS else ""
 	HOST = fetch_prebuilt.HOST
 	COMMIT = "e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b"
 	TAG = "v20261203.214319"
-	NODE_TOP = "node-v24.19.0-win-x64" if WINDOWS else "node-v24.19.0-linux-x64"
+	EMSCRIPTEN_SUFFIX = ".zip" if WINDOWS else ("-arm64.tar.xz" if MACOS else ".tar.xz")
+	NODE_TOP = "node-v24.19.0-win-x64" if WINDOWS else ("node-v24.19.0-darwin-arm64" if MACOS else "node-v24.19.0-linux-x64")
+	NODE_SUFFIX = ".zip" if WINDOWS else (".tar.gz" if MACOS else ".tar.xz")
 	NODE = "node.exe" if WINDOWS else "bin/node"
-	DAWN_TOP = f"Dawn-{COMMIT}-{'windows' if WINDOWS else 'ubuntu'}-latest-Release"
-	CHROME_TOP = "chrome-win64" if WINDOWS else "chrome-linux64"
+	DAWN_TOP = f"Dawn-{COMMIT}-{'windows' if WINDOWS else ('macos' if MACOS else 'ubuntu')}-latest-Release"
+	CHROME_TOP = "chrome-win64" if WINDOWS else ("chrome-mac-arm64" if MACOS else "chrome-linux64")
+	CHROME_BIN = fetch_prebuilt.CHROME_BINARY
 	TOOL = 0o755
 	DATA = 0o644
 
@@ -522,9 +526,8 @@ class WebToolsTest(unittest.TestCase):
 		return {"url": path.as_uri(), "size": path.stat().st_size, "sha256": digest or hashlib.sha256(path.read_bytes()).hexdigest()}
 
 	def write_versions(self, emscripten_digest=None, emscripten_version="7.0.1", links=()):
-		suffix = ".zip" if self.WINDOWS else ".tar.xz"
-		emscripten = self.make_archive("wasm-binaries" + suffix, self.emscripten_entries, links)
-		node = self.make_archive(self.NODE_TOP + suffix, [
+		emscripten = self.make_archive("wasm-binaries" + self.EMSCRIPTEN_SUFFIX, self.emscripten_entries, links)
+		node = self.make_archive(self.NODE_TOP + self.NODE_SUFFIX, [
 			(f"{self.NODE_TOP}/{self.NODE}", b"node", self.TOOL),
 			(f"{self.NODE_TOP}/LICENSE", b"node license", self.DATA),
 			(f"{self.NODE_TOP}/README.md", b"readme", self.DATA),
@@ -545,7 +548,7 @@ class WebToolsTest(unittest.TestCase):
 		license = self.archives / "LICENSE"
 		license.write_bytes(b"dawn license")
 		chrome = self.make_archive(self.CHROME_TOP + ".zip", [
-			(f"{self.CHROME_TOP}/chrome{self.EXE}", b"browser", self.TOOL),
+			(f"{self.CHROME_TOP}/{self.CHROME_BIN}", b"browser", self.TOOL),
 			(f"{self.CHROME_TOP}/locales/en-US.pak", b"locale", self.DATA),
 		])
 		versions = {
@@ -707,9 +710,8 @@ class WebToolsTest(unittest.TestCase):
 		fetch_prebuilt.ARCHIVES_DIR = kept
 		self.fetch()
 		self.fetch_test()
-		suffix = ".zip" if self.WINDOWS else ".tar.xz"
-		self.assertTrue((kept / ("7.0.1-wasm-binaries" + suffix)).is_file())
-		self.assertTrue((kept / (self.NODE_TOP + suffix)).is_file())
+		self.assertTrue((kept / ("7.0.1-wasm-binaries" + self.EMSCRIPTEN_SUFFIX)).is_file())
+		self.assertTrue((kept / (self.NODE_TOP + self.NODE_SUFFIX)).is_file())
 		self.assertTrue((kept / (self.DAWN_TOP + ".tar.gz")).is_file())
 		self.assertTrue((kept / f"dawn-{self.COMMIT}-LICENSE").is_file())
 		self.assertTrue((kept / f"158.0.8127.107-{self.CHROME_TOP}.zip").is_file())
@@ -717,7 +719,7 @@ class WebToolsTest(unittest.TestCase):
 	def test_chrome_lands_under_its_version_without_the_tools(self):
 		self.fetch_test()
 		chrome = self.web / "chrome" / "158.0.8127.107"
-		self.assertEqual((chrome / ("chrome" + self.EXE)).read_bytes(), b"browser")
+		self.assertEqual((chrome / self.CHROME_BIN).read_bytes(), b"browser")
 		self.assertEqual((chrome / "locales" / "en-US.pak").read_bytes(), b"locale")
 		self.assertFalse((self.web / "emscripten").exists())
 
@@ -741,7 +743,7 @@ class WebToolsTest(unittest.TestCase):
 		with mock.patch("sys.argv", ["fetch_prebuilt.py", "--skip-dxc", "--web", "--web-test"]), contextlib.redirect_stdout(io.StringIO()):
 			self.assertEqual(fetch_prebuilt.main(), 0)
 		self.assertTrue((self.web / "emscripten" / "7.0.1" / "emscripten" / ".emscripten").is_file())
-		self.assertTrue((self.web / "chrome" / "158.0.8127.107" / ("chrome" + self.EXE)).is_file())
+		self.assertTrue((self.web / "chrome" / "158.0.8127.107" / self.CHROME_BIN).is_file())
 
 	@unittest.skipIf(fetch_prebuilt.HOST_IS_WINDOWS, "Windows has no executable bit")
 	def test_tools_keep_the_archives_modes(self):
@@ -750,7 +752,7 @@ class WebToolsTest(unittest.TestCase):
 		self.assertTrue(os.access(self.web / "emscripten" / "7.0.1" / "bin" / "clang", os.X_OK))
 		self.assertTrue(os.access(self.web / "node" / "24.19.0" / "bin" / "node", os.X_OK))
 		self.assertTrue(os.access(self.web / "tint" / self.TAG / "bin" / "tint", os.X_OK))
-		self.assertTrue(os.access(self.web / "chrome" / "158.0.8127.107" / "chrome", os.X_OK))
+		self.assertTrue(os.access(self.web / "chrome" / "158.0.8127.107" / self.CHROME_BIN, os.X_OK))
 		self.assertFalse(os.access(self.web / "emscripten" / "7.0.1" / "emscripten" / "emcc.py", os.X_OK))
 
 	@unittest.skipIf(fetch_prebuilt.HOST_IS_WINDOWS, "the Windows archive has no links")

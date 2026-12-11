@@ -15,6 +15,12 @@
 				"sha256": "aebab2ffa9b758d56db9e41adfacb0bf00f95800970c64f5e6a0ae7631066b5c",
 				"kept": 1318808722
 			},
+			"macos": {
+				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/mac/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries-arm64.tar.xz",
+				"size": 262973016,
+				"sha256": "bd00b4bfb30bf025ce9d3df299d9216a3f6e6b54ba6ffb1c1400e916b3b8ea2d",
+				"kept": 1239539490
+			},
 			"windows": {
 				"url": "https://storage.googleapis.com/webassembly/emscripten-releases-builds/win/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.zip",
 				"size": 708455295,
@@ -31,6 +37,12 @@
 				"size": 31633904,
 				"sha256": "14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647",
 				"kept": 126147070
+			},
+			"macos": {
+				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-darwin-arm64.tar.gz",
+				"size": 52234372,
+				"sha256": "8294b7aa9b03997481c06babf1e8b270c859358f27da57a11509afe537ac381d",
+				"kept": 121464406
 			},
 			"windows": {
 				"url": "https://nodejs.org/dist/v24.19.0/node-v24.19.0-win-x64.zip",
@@ -61,6 +73,12 @@
 				"sha256": "dab45f4fff17e2c8192b5a91f8a722353222305021fc8c5f2504f3c6040afe3d",
 				"kept": 16015391
 			},
+			"macos": {
+				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-macos-latest-Release.tar.gz",
+				"size": 11824945,
+				"sha256": "62482231c0e905f7b51a4484497ea4291cbf8f49dda4ab241cbb5dfa9bde6b28",
+				"kept": 5786287
+			},
 			"windows": {
 				"url": "https://github.com/google/dawn/releases/download/v20261203.214319/Dawn-e7dd86c48cc66556df5a09290e7f3d9e9ace9d8b-windows-latest-Release.tar.gz",
 				"size": 109036154,
@@ -88,6 +106,11 @@
 					"url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-linux64.zip",
 					"size": 208053173,
 					"sha256": "6cd5523dce2a8fe69e1578f36602afcee2ddda3d89ca8030abe25d60929353f7"
+				},
+				"macos": {
+					"url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-arm64/chrome-mac-arm64.zip",
+					"size": 200359156,
+					"sha256": "e4d6b2ed13ff288fc7500bb6e7398a20c173e74457f8514c0fb930811952f300"
 				},
 				"windows": {
 					"url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/win64/chrome-win64.zip",

@@ -47,7 +47,8 @@ def published(url):
 
 
 NODE_CHECKSUMS = "\n".join(f"{published(NODE + name)}  {name}" for name in (
-	"node-v24.19.0-headers.tar.gz", "node-v24.19.0-linux-x64.tar.xz", "node-v24.19.0-win-arm64.zip", "node-v24.19.0-win-x64.zip")) + "\n"
+	"node-v24.19.0-darwin-arm64.tar.gz", "node-v24.19.0-headers.tar.gz", "node-v24.19.0-linux-x64.tar.xz",
+	"node-v24.19.0-win-arm64.zip", "node-v24.19.0-win-x64.zip")) + "\n"
 
 
 def dawn_asset(tag, name, size, digest=True):
@@ -61,6 +62,8 @@ def dawn_asset(tag, name, size, digest=True):
 def dawn_release(tag, commit, draft=False):
 	return {"tag_name": tag, "draft": draft, "prerelease": False, "assets": [
 		dawn_asset(tag, f"dawn-android-{commit}.tar.gz", 48),
+		dawn_asset(tag, f"Dawn-{commit}-macos-latest-Debug.tar.gz", 500),
+		dawn_asset(tag, f"Dawn-{commit}-macos-latest-Release.tar.gz", 12),
 		dawn_asset(tag, f"Dawn-{commit}-ubuntu-latest-Debug.tar.gz", 650),
 		dawn_asset(tag, f"Dawn-{commit}-ubuntu-latest-Release.tar.gz", 25),
 		dawn_asset(tag, f"Dawn-{commit}-windows-latest-Debug.tar.gz", 299),
@@ -116,7 +119,8 @@ class EmscriptenTest(unittest.TestCase):
 		self.assertEqual((emscripten["version"], emscripten["commit"]), ("7.0.1", commit))
 		self.assertEqual(emscripten["hosts"]["windows"]["url"], f"{BUILDS}win/{commit}/wasm-binaries.zip")
 		self.assertEqual(emscripten["hosts"]["linux"]["url"], f"{BUILDS}linux/{commit}/wasm-binaries.tar.xz")
-		self.assertEqual(sorted(emscripten["hosts"]), ["linux", "windows"])
+		self.assertEqual(emscripten["hosts"]["macos"]["url"], f"{BUILDS}mac/{commit}/wasm-binaries-arm64.tar.xz")
+		self.assertEqual(sorted(emscripten["hosts"]), ["linux", "macos", "windows"])
 
 	def test_entry_has_the_computed_size_and_hash(self):
 		url = f"{BUILDS}win/9146b21a8350e85c9934cf570f7a6ceb7470623b/wasm-binaries.zip"
@@ -138,8 +142,11 @@ class EmscriptenTest(unittest.TestCase):
 		names = [name for _, name, _, _ in hasher.calls]
 		self.assertIn("7.0.1-wasm-binaries.zip", names)
 		self.assertIn("7.0.1-wasm-binaries.tar.xz", names)
+		self.assertIn("7.0.1-wasm-binaries-arm64.tar.xz", names)
 		self.assertIn("158.0.8127.107-chrome-win64.zip", names)
+		self.assertIn("158.0.8127.107-chrome-mac-arm64.zip", names)
 		self.assertIn("node-v24.19.0-win-x64.zip", names)
+		self.assertIn("node-v24.19.0-darwin-arm64.tar.gz", names)
 		self.assertIn(f"dawn-{NEW_COMMIT}-LICENSE", names)
 
 
@@ -198,6 +205,7 @@ class DawnTest(unittest.TestCase):
 		self.assertEqual((dawn["tag"], dawn["commit"]), ("v20261203.214319", NEW_COMMIT))
 		self.assertEqual(dawn["hosts"]["windows"]["url"], f"{DAWN}v20261203.214319/Dawn-{NEW_COMMIT}-windows-latest-Release.tar.gz")
 		self.assertEqual(dawn["hosts"]["linux"]["url"], f"{DAWN}v20261203.214319/Dawn-{NEW_COMMIT}-ubuntu-latest-Release.tar.gz")
+		self.assertEqual(dawn["hosts"]["macos"]["url"], f"{DAWN}v20261203.214319/Dawn-{NEW_COMMIT}-macos-latest-Release.tar.gz")
 		self.assertEqual(dawn["bindings"]["url"], f"{DAWN}v20261203.214319/emdawnwebgpu_pkg-v20261203.214319.zip")
 
 	def test_named_release_is_taken(self):
@@ -255,6 +263,7 @@ class ChromeTest(unittest.TestCase):
 		self.assertEqual(chrome["version"], "158.0.8127.107")
 		self.assertEqual(chrome["hosts"]["windows"]["url"], CHROME + "win64/chrome-win64.zip")
 		self.assertEqual(chrome["hosts"]["linux"]["url"], CHROME + "linux64/chrome-linux64.zip")
+		self.assertEqual(chrome["hosts"]["macos"]["url"], CHROME + "mac-arm64/chrome-mac-arm64.zip")
 
 	def test_missing_platform_is_named(self):
 		versions = copy.deepcopy(CHROME_VERSIONS)

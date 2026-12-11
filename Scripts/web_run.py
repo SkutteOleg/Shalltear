@@ -12,6 +12,7 @@ import http.server
 import itertools
 import json
 import os
+import plistlib
 import queue
 import re
 import shutil
@@ -48,8 +49,11 @@ COOK_SHADERS_FLAG = "--shalltear-cook-test-shaders"
 COOK_TIMEOUT = 1800
 FILE_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 SHADER_INPUTS =("EngineAssets/Shaders", "Source/Tests/Fixtures/Graphics", "CMake/Toolchains/WebVersions.json")
-HOST_TREES =(("build-static-release", "build-static", "build-release", "build") if toolchain.HOST_IS_WINDOWS else
-			  ("build-linux-static-release", "build-linux-static", "build-linux-release", "build-linux"))
+HOST_TREES = (
+	("build-static-release", "build-static", "build-release", "build") if toolchain.HOST_IS_WINDOWS else
+	("build-macos-static-release", "build-macos-static", "build-macos-release", "build-macos") if toolchain.HOST_IS_MACOS else
+	("build-linux-static-release", "build-linux-static", "build-linux-release", "build-linux")
+)
 
 TYPES = {
 	".html": "text/html",
@@ -62,9 +66,11 @@ TYPES = {
 
 INSTALLED = {
 	"chrome": [Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), Path("/usr/bin/google-chrome"),
-			   Path("/opt/google/chrome/chrome")],
-	"edge": [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"), Path("/usr/bin/microsoft-edge")],
-	"firefox": [Path(r"C:\Program Files\Mozilla Firefox\firefox.exe"), Path("/usr/bin/firefox")],
+			   Path("/opt/google/chrome/chrome"), Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")],
+	"edge": [Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"), Path("/usr/bin/microsoft-edge"),
+			 Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")],
+	"firefox": [Path(r"C:\Program Files\Mozilla Firefox\firefox.exe"), Path("/usr/bin/firefox"),
+				Path("/Applications/Firefox.app/Contents/MacOS/firefox")],
 }
 CHROMIUM_FLAGS = ["--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
 				  "--disable-component-update", "--disable-sync", "--mute-audio", "--autoplay-policy=no-user-gesture-required",
@@ -84,12 +90,32 @@ class RunError(Exception):
 	pass
 
 
+def resolve_app_bundle_executable(bundle):
+	plist = bundle / "Contents" / "Info.plist"
+	if plist.is_file():
+		try:
+			executable = plistlib.loads(plist.read_bytes()).get("CFBundleExecutable")
+			if executable:
+				candidate = bundle / "Contents" / "MacOS" / executable
+				if candidate.is_file():
+					return candidate
+		except (OSError, ValueError):
+			pass
+	candidate = bundle / "Contents" / "MacOS" / bundle.stem
+	return candidate if candidate.is_file() else None
+
+
 def fetched_chrome(web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
 	try:
 		version = json.loads(Path(versions_path).read_text(encoding="utf-8"))["test"]["chrome"]["version"]
 	except (OSError, KeyError, ValueError):
 		return None
-	binary = Path(web_dir) / "chrome" / version / ("chrome.exe" if toolchain.HOST_IS_WINDOWS else "chrome")
+	relative = (
+		"chrome.exe" if toolchain.HOST_IS_WINDOWS else
+		"Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" if toolchain.HOST_IS_MACOS else
+		"chrome"
+	)
+	binary = Path(web_dir) / "chrome" / version / relative
 	return binary if binary.is_file() else None
 
 
@@ -110,6 +136,10 @@ def find_browser(name, web_dir=WEB_DIR, versions_path=VERSIONS_PATH):
 			return [found], "firefox" if name == "firefox" else "chromium"
 		raise RunError(f"{name} isn't installed on this machine")
 	path = Path(name)
+	if path.is_dir() and path.suffix.lower() == ".app":
+		resolved = resolve_app_bundle_executable(path)
+		if resolved:
+			path = resolved
 	if not path.is_file():
 		raise RunError(f"no browser named or found at '{name}'")
 	kind = "firefox" if "firefox" in path.name.lower() else "chromium" if path.suffix.lower() in ("", ".exe") else "other"

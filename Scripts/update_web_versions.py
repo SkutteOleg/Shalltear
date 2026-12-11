@@ -34,12 +34,16 @@ DAWN_RELEASES_URL = "https://api.github.com/repos/google/dawn/releases"
 DAWN_LICENSE_URL = "https://raw.githubusercontent.com/google/dawn/{commit}/LICENSE"
 CHROME_VERSIONS_URL = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json"
 
-HOSTS = ("linux", "windows")
+HOSTS = ("linux", "macos", "windows")
 RELEASES_SDK = "releases-%releases-tag%"
-EMSCRIPTEN_ARCHIVES = {"linux": ("linux", ".tar.xz"), "windows": ("win", ".zip")}
-NODE_ARCHIVES = {"linux": "node-v{version}-linux-x64.tar.xz", "windows": "node-v{version}-win-x64.zip"}
-DAWN_ARCHIVES = {"linux": "ubuntu-latest", "windows": "windows-latest"}
-CHROME_PLATFORMS = {"linux": "linux64", "windows": "win64"}
+EMSCRIPTEN_ARCHIVES = {"linux": ("linux", ".tar.xz"), "macos": ("mac", "-arm64.tar.xz"), "windows": ("win", ".zip")}
+NODE_ARCHIVES = {
+	"linux": "node-v{version}-linux-x64.tar.xz",
+	"macos": "node-v{version}-darwin-arm64.tar.gz",
+	"windows": "node-v{version}-win-x64.zip",
+}
+DAWN_ARCHIVES = {"linux": "ubuntu-latest", "macos": "macos-latest", "windows": "windows-latest"}
+CHROME_PLATFORMS = {"linux": "linux64", "macos": "mac-arm64", "windows": "win64"}
 FLOOR = {"read": "2026-11-28", "chrome": 137, "firefox": 153, "safari": 27}
 
 

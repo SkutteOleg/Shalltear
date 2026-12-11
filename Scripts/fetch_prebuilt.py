@@ -1019,6 +1019,13 @@ def check_emscripten(root: Path, python: str) -> None:
     print(f"Emscripten checked: {version}")
 
 
+CHROME_BINARY = (
+    "chrome.exe" if HOST_IS_WINDOWS else
+    "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" if HOST_IS_MACOS else
+    "chrome"
+)
+
+
 def fetch_web_test() -> None:
     versions = json.loads(WEB_VERSIONS_PATH.read_text(encoding="utf-8"))
     chrome = versions["test"]["chrome"]
@@ -1031,8 +1038,7 @@ def fetch_web_test() -> None:
                            check=True, capture_output=True)
         extract_below(archive, folder, url_stem(entry["url"]) + "/")
 
-    fetch_web_component("Chrome for Testing", "chrome", chrome["version"], entry, extract_chrome,
-                        "chrome.exe" if HOST_IS_WINDOWS else "chrome")
+    fetch_web_component("Chrome for Testing", "chrome", chrome["version"], entry, extract_chrome, CHROME_BINARY)
 
 
 def _pe_imported_dlls(dll_path: Path) -> list[str]:

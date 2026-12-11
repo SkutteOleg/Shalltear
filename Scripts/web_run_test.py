@@ -348,6 +348,29 @@ class LaunchTest(unittest.TestCase):
 			command = web_run.launch_command(["browser"], kind, "profile", "url", False, extra=["--disable-gpu"])
 			self.assertEqual(command[-2:], ["--disable-gpu", "url"], kind)
 
+	def test_macos_app_bundle_and_fetched_chrome_resolve(self):
+		root = Path(tempfile.mkdtemp())
+		bundle = root / "Custom Browser.app"
+		executable = bundle / "Contents" / "MacOS" / "RealBinary"
+		executable.parent.mkdir(parents=True)
+		executable.write_bytes(b"bin")
+		(bundle / "Contents" / "Info.plist").write_text(
+			'<?xml version="1.0" encoding="UTF-8"?>\n'
+			'<plist version="1.0"><dict><key>CFBundleExecutable</key><string>RealBinary</string></dict></plist>\n',
+			encoding="utf-8",
+		)
+		command, kind = web_run.find_browser(str(bundle))
+		self.assertEqual(command, [str(executable)])
+		self.assertEqual(kind, "chromium")
+
+		versions = root / "WebVersions.json"
+		versions.write_text(json.dumps({"test": {"chrome": {"version": "158.0.8127.107"}}}), encoding="utf-8")
+		cft = root / "chrome" / "158.0.8127.107" / "Google Chrome for Testing.app" / "Contents" / "MacOS" / "Google Chrome for Testing"
+		cft.parent.mkdir(parents=True)
+		cft.write_bytes(b"cft")
+		with mock.patch.object(web_run.toolchain, "HOST_IS_WINDOWS", False), mock.patch.object(web_run.toolchain, "HOST_IS_MACOS", True):
+			self.assertEqual(web_run.fetched_chrome(root, versions), cft)
+
 
 class ServerTest(unittest.TestCase):
 
