@@ -157,6 +157,21 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return targetId == "Web";
 		}
 
+		bool IsHostTarget(const BuildContext& context) {
+			if (!context.target) {
+				return false;
+			}
+			const std::string_view targetId = context.target->GetId();
+			const str& hostRid = DotNetToolchain::GetPin().hostRid;
+			if (hostRid.starts_with("win")) {
+				return targetId == "Windows" || targetId == "WindowsServer";
+			}
+			if (hostRid.starts_with("osx")) {
+				return targetId == "MacOS" || targetId == "MacOSServer";
+			}
+			return targetId == "Linux" || targetId == "LinuxServer";
+		}
+
 		// must match GetPlayerLibraryName in HostLibrary.h
 		str LibraryNameOf(const BuildContext& context) {
 			if (IsAndroid(context)) {
@@ -426,8 +441,15 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return ScriptProjectOps::HasScriptProject(context.projectRoot) && ResolvedString(context, "buildCommand").empty();
 		}
 
-		str ReadUserBindingsText(const str& projectRoot) {
-			const fs::path file = fs::path(projectRoot) / CSharpAssemblies::NativeFolder / "UserBindings.g.cs";
+		fs::path EditorUserBindingsPath(const str& projectRoot) {
+			return fs::path(projectRoot) / CSharpAssemblies::NativeFolder / "UserBindings.g.cs";
+		}
+
+		fs::path PlayerUserBindingsPath(const BuildContext& context) {
+			return fs::path(context.intermediateDir) / "ShalltearGenerated" / "UserBindings.g.cs";
+		}
+
+		str ReadFileText(const fs::path& file) {
 			std::error_code ec;
 			if (!fs::is_regular_file(file, ec)) {
 				return {};
@@ -507,10 +529,12 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (state.sdkRoot.empty()) {
 				state.sdkRoot = DotNetToolchain::FindSDKRoot();
 			}
-			state.userBindingsBefore = ReadUserBindingsText(context.projectRoot);
-			if (state.userBindingsBefore.empty()) {
-				// regenerate UserBindings.g.cs if Library/CSharp was cleared while intermediateDir persisted
-				std::error_code ec;
+			const fs::path editorUserBindings = EditorUserBindingsPath(context.projectRoot);
+			const fs::path playerUserBindings = PlayerUserBindingsPath(context);
+			state.userBindingsBefore = ReadFileText(editorUserBindings);
+			std::error_code ec;
+			if (!fs::is_regular_file(playerUserBindings, ec) || (IsHostTarget(context) && state.userBindingsBefore.empty())) {
+				// regenerate per-target UserBindings.g.cs if absent while intermediateDir persisted
 				fs::remove(fs::path(context.intermediateDir) / "ShalltearGenerated" / "UserThunks.generated.cpp", ec);
 			}
 
@@ -664,10 +688,15 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				return BuildStepStatus::Failed;
 			}
 
-			const str arguments = std::format("msbuild {} -restore -t:Build -p:Configuration={} -p:ShalltearPlayerScripts=true -p:ShalltearTargetPlatform={} {}",
-											  QuoteCommandArgument(project), context.configuration, targetId,
-											  QuoteCommandArgument(std::format("-p:ShalltearBuildRoot={}/{}/", state.root, ScriptsFolder))) +
-								  PlayerPackagesArgument();
+			str arguments = std::format("msbuild {} -restore -t:Build -p:Configuration={} -p:ShalltearPlayerScripts=true -p:ShalltearTargetPlatform={} {}",
+										QuoteCommandArgument(project), context.configuration, targetId,
+										QuoteCommandArgument(std::format("-p:ShalltearBuildRoot={}/{}/", state.root, ScriptsFolder))) +
+							PlayerPackagesArgument();
+			const fs::path playerUserBindings = PlayerUserBindingsPath(context);
+			std::error_code ec;
+			if (fs::is_regular_file(playerUserBindings, ec)) {
+				arguments += " " + QuoteCommandArgument("-p:ShalltearPlayerUserBindings=" + playerUserBindings.generic_string());
+			}
 			if (!Start(state, context, arguments)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", "C# script compile couldn't be started");
 				return BuildStepStatus::Failed;
@@ -878,8 +907,25 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				if (exitCode != 0) {
 					return FailHeaderBind(context, state, "C# header-binding build", exitCode);
 				}
-				const str userBindingsAfter = ReadUserBindingsText(context.projectRoot);
-				if (userBindingsAfter != state.userBindingsBefore) {
+				const fs::path editorUserBindings = EditorUserBindingsPath(context.projectRoot);
+				const str playerBindings = ReadFileText(PlayerUserBindingsPath(context));
+				bool editorBindingsChanged = false;
+				if (IsHostTarget(context)) {
+					if (playerBindings != state.userBindingsBefore) {
+						if (playerBindings.empty()) {
+							std::error_code ec;
+							fs::remove(editorUserBindings, ec);
+						} else {
+							WriteIfDifferent(editorUserBindings, playerBindings);
+						}
+						editorBindingsChanged = true;
+					}
+				} else if (state.userBindingsBefore.empty() && !playerBindings.empty()) {
+					// bootstrap *.Native.Scripts.csproj for clean batch cross-builds without prior Editor C++ compile
+					WriteIfDifferent(editorUserBindings, playerBindings);
+					editorBindingsChanged = true;
+				}
+				if (editorBindingsChanged) {
 					const CSharpProjectFiles::Options files = CSharpProjectFiles::GetDefaultOptions(context.projectRoot, state.sdkRoot);
 					CSharpProjectFiles::Result written;
 					CSharpProjectFiles::Write(files, written);

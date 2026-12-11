@@ -62,6 +62,7 @@ TEST(ModuleThunkRegistryTest, RegisterLookupUnregisterAndEpochTracking) {
 
 #include "CSharpRuntimeFixture.h"
 #include "EditorTestHooks.h"
+#include "TestPlatform.h"
 
 #include "Shalltear/Core/Config.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -69,9 +70,18 @@ TEST(ModuleThunkRegistryTest, RegisterLookupUnregisterAndEpochTracking) {
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Scene.h"
 
+#include "Shalltear/Editor/BuildProfile.h"
+#include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CompileService.h"
+#include "Shalltear/Editor/CppToolchain.h"
 #include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
+
+#include "Targets/LinuxTarget.h"
+#include "Targets/MacOSTarget.h"
+#include "Targets/WebTarget.h"
+#include "Targets/WindowsTarget.h"
+#include "Web/WebToolchain.h"
 
 #include <chrono>
 #include <filesystem>
@@ -697,6 +707,193 @@ TEST_F(CSharpUserHeadersTest, ZeroSourceLibraryBindingRoundTripsAndEmitsCppView)
 	_userModule = {};
 	EXPECT_EQ(ModuleThunkRegistry::GetModuleThunkTable("ZeroGlueGame"), nullptr);
 	EXPECT_GT(ModuleThunkRegistry::GetEpoch(), epochBeforeUnload);
+}
+
+TEST_F(CSharpUserHeadersTest, PlayerTargetHeaderBindingsKeepEditorBindingsIsolated) {
+	const str sdk = _hooks->findSDKRoot();
+	if (sdk.empty()) {
+		GTEST_SKIP() << ".NET SDK not fetched";
+	}
+
+	fs::create_directories(_project / "Source");
+	fs::create_directories(_project / "Assets" / "Scripts");
+	std::ofstream(_project / "Project.ini", std::ios::binary) << "[Project]\nname = TargetIsoGame\n";
+	std::ofstream(_project / "Source" / "PadTypes.h", std::ios::binary)
+		<< "#pragma once\n"
+		   "#include <cstdint>\n"
+		   "namespace PadSim {\n"
+		   "\tstruct PadState {\n"
+		   "\t\tbool active = false;\n"
+		   "\t\tfloat cooldown = 0.0f;\n"
+		   "\t\tvoid* locked = nullptr;\n"
+		   "\t\tuint32_t prevId = 0;\n"
+		   "\t};\n"
+		   "\tint32_t GetPadScore(const PadState& state);\n"
+		   "}\n";
+	std::ofstream(_project / "Source" / "TargetIsoModule.cpp", std::ios::binary)
+		<< "#include \"Shalltear.h\"\n"
+		   "#include \"PadTypes.h\"\n"
+		   "namespace PadSim {\n"
+		   "\tint32_t GetPadScore(const PadState& state) { return state.active ? static_cast<int32_t>(state.prevId) : 0; }\n"
+		   "}\n"
+		   "SLT_IMPLEMENT_MODULE(TargetIsoGame)\n";
+	std::ofstream(_project / "CMakeLists.txt", std::ios::binary)
+		<< "cmake_minimum_required(VERSION 3.20)\n"
+		<< "project(TargetIsoGame LANGUAGES CXX)\n"
+		<< "set(CMAKE_CXX_STANDARD 20)\n"
+		<< "set(CMAKE_CXX_STANDARD_REQUIRED ON)\n"
+		<< "find_package(Shalltear REQUIRED)\n"
+		<< "shalltear_add_module(TargetIsoGame\n"
+		<< "\tSOURCES Source/TargetIsoModule.cpp\n"
+		<< "\tBIND_HEADERS Source/PadTypes.h\n"
+		<< "\tBIND_NAMESPACES PadSim\n"
+		<< ")\n";
+
+	ScriptProjectOps::ScaffoldOptions scaffoldOpts;
+	scaffoldOpts.moduleName = "TargetIsoGame";
+	scaffoldOpts.sdkRoot = ScriptProjectOps::GetSDKRoot();
+	scaffoldOpts.editorExecutable = ScriptProjectOps::GetEditorExecutablePath();
+	scaffoldOpts.enabledPackages = Vector<str>{"dev.shalltear.csharp"};
+	scaffoldOpts.includeStarterComponent = false;
+	ScriptProjectOps::ScaffoldResult scaffolded;
+	ASSERT_TRUE(ScriptProjectOps::RegenerateProjectFiles(_project.generic_string(), scaffoldOpts, scaffolded));
+
+	{
+		CompileService service;
+		service.RefreshToolchain();
+		CompileRequest request;
+		request.projectPath = _project.generic_string();
+		request.enabledPackages = Vector<str>{"dev.shalltear.csharp"};
+		ASSERT_TRUE(service.RequestCompile(request));
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(300);
+		while (service.IsBusy() && std::chrono::steady_clock::now() < deadline) {
+			service.PumpMainThread();
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		service.PumpMainThread();
+		ASSERT_EQ(service.GetState(), CompileState::Succeeded);
+	}
+
+	const fs::path editorBindings = _project / "Library" / "CSharp" / "Generated" / "Native" / "UserBindings.g.cs";
+	ASSERT_TRUE(fs::is_regular_file(editorBindings));
+	const str hostBindings = ReadAllText(editorBindings);
+	EXPECT_NE(hostBindings.find("Size = 24"), str::npos) << hostBindings;
+	EXPECT_NE(hostBindings.find("[FieldOffset(16)]"), str::npos) << hostBindings;
+
+	// mark Editor bindings so any overwrite by a player-target header-bind pass is caught
+	const str markedEditorBindings = "// EDITOR_HOST_SENTINEL\n" + hostBindings;
+	std::ofstream(editorBindings, std::ios::binary | std::ios::trunc) << markedEditorBindings;
+
+	CppToolchain::DiscoveryOptions tcOpts;
+	tcOpts.sdkRoot = ScriptProjectOps::GetSDKRoot();
+	tcOpts.probeVersions = false;
+	const CppToolchain::ToolchainInfo tc = CppToolchain::Discover(tcOpts);
+	ASSERT_FALSE(tc.cmake.path.empty());
+	ASSERT_FALSE(tc.ninja.path.empty());
+
+	// verify player-target HeaderBinder writes into the player build dir and leaves Editor UserBindings.g.cs untouched
+	BuildProfileOps::StaticSDKProbe webProbe;
+	BuildProfileOps::FindStaticSDKRoot(webProbe, WebTarget::Triple);
+	const WebToolchain::Discovery webTools = WebToolchain::DiscoverTools();
+	const std::string_view hostTriple = std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? WindowsTarget::Triple
+										: std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? MacOSTarget::Triple
+																							: LinuxTarget::Triple;
+	BuildProfileOps::StaticSDKProbe hostStaticProbe;
+	BuildProfileOps::FindStaticSDKRoot(hostStaticProbe, hostTriple);
+
+	int exitCode = -1;
+	fs::path playerBindings = _project / "Library" / "Player" / "IsolatedTarget" / "ShalltearGenerated" / "UserBindings.g.cs";
+	if (!webProbe.root.empty() && webTools.IsComplete()) {
+		const fs::path webBuildDir = _project / "Library" / "Player" / "Web";
+		CppToolchain::DiscoveryOptions webTcOpts;
+		webTcOpts.sdkRoot = webProbe.root;
+		webTcOpts.probeVersions = false;
+		const CppToolchain::ToolchainInfo webTc = CppToolchain::Discover(webTcOpts);
+		ASSERT_FALSE(webTc.sdkToolchainFile.empty());
+		const str configureCmd = QuoteCommandArgument(tc.cmake.path) + " -S " + QuoteCommandArgument(_project.generic_string()) + " -B " +
+								 QuoteCommandArgument(webBuildDir.generic_string()) + " -G Ninja -DCMAKE_BUILD_TYPE=Release" +
+								 " -DCMAKE_MAKE_PROGRAM=" + QuoteCommandArgument(tc.ninja.path) +
+								 " -UShalltear_DIR -DShalltear_ROOT=" + QuoteCommandArgument(webProbe.root) +
+								 " -DCMAKE_TOOLCHAIN_FILE=" + QuoteCommandArgument(webTc.sdkToolchainFile) +
+								 " -DSHALLTEAR_WEB_TOOLS=" + QuoteCommandArgument(webTools.root) +
+								 " -DSHALLTEAR_PROJECT_ROOT=" + QuoteCommandArgument(_project.generic_string()) +
+								 " -DSHALLTEAR_PLAYER_TARGET=Web" +
+								 " -DSHALLTEAR_ENABLED_PACKAGES=dev.shalltear.csharp" +
+								 " -DSHALLTEAR_DOTNET_ROOT=" + QuoteCommandArgument(sdk);
+		const str cfgOut = TestPlatform::RunCommand(configureCmd, exitCode);
+		ASSERT_EQ(exitCode, 0) << cfgOut;
+
+		const str bindCmd = QuoteCommandArgument(tc.cmake.path) + " --build " + QuoteCommandArgument(webBuildDir.generic_string()) +
+							" --target ShalltearHeaderBindings";
+		const str bindOut = TestPlatform::RunCommand(bindCmd, exitCode);
+		ASSERT_EQ(exitCode, 0) << bindOut;
+
+		playerBindings = webBuildDir / "ShalltearGenerated" / "UserBindings.g.cs";
+		ASSERT_TRUE(fs::is_regular_file(playerBindings));
+		const str wasmBindings = ReadAllText(playerBindings);
+		EXPECT_NE(wasmBindings.find("Size = 16"), str::npos) << wasmBindings;
+		EXPECT_NE(wasmBindings.find("[FieldOffset(12)]"), str::npos) << wasmBindings;
+		EXPECT_EQ(ReadAllText(editorBindings), markedEditorBindings);
+	} else if (!hostStaticProbe.root.empty()) {
+		const fs::path playerBuildDir = _project / "Library" / "Player" / "IsolatedTarget";
+		str configureCmd = QuoteCommandArgument(tc.cmake.path) + " -S " + QuoteCommandArgument(_project.generic_string()) + " -B " +
+						   QuoteCommandArgument(playerBuildDir.generic_string()) + " -G Ninja -DCMAKE_BUILD_TYPE=Release" +
+						   " -DCMAKE_MAKE_PROGRAM=" + QuoteCommandArgument(tc.ninja.path) +
+						   " -UShalltear_DIR -DShalltear_ROOT=" + QuoteCommandArgument(hostStaticProbe.root) +
+						   " -DSHALLTEAR_PROJECT_ROOT=" + QuoteCommandArgument(_project.generic_string()) +
+						   " -DSHALLTEAR_PLAYER_TARGET=" + str(SLT_TEST_HOST_TARGET) +
+						   " -DSHALLTEAR_ENABLED_PACKAGES=dev.shalltear.csharp" +
+						   " -DSHALLTEAR_DOTNET_ROOT=" + QuoteCommandArgument(sdk);
+		if (!tc.compiler.path.empty()) {
+			configureCmd += " -DCMAKE_CXX_COMPILER=" + QuoteCommandArgument(tc.compiler.path);
+		}
+		if (!tc.sdkToolchainFile.empty()) {
+			configureCmd += " -DCMAKE_TOOLCHAIN_FILE=" + QuoteCommandArgument(tc.sdkToolchainFile);
+		}
+		const str cfgOut = TestPlatform::RunCommand(configureCmd, exitCode);
+		ASSERT_EQ(exitCode, 0) << cfgOut;
+
+		const str bindCmd = QuoteCommandArgument(tc.cmake.path) + " --build " + QuoteCommandArgument(playerBuildDir.generic_string()) +
+							" --target ShalltearHeaderBindings";
+		const str bindOut = TestPlatform::RunCommand(bindCmd, exitCode);
+		ASSERT_EQ(exitCode, 0) << bindOut;
+
+		ASSERT_TRUE(fs::is_regular_file(playerBindings));
+		EXPECT_NE(ReadAllText(playerBindings).find("struct PadState"), str::npos);
+		EXPECT_EQ(ReadAllText(editorBindings), markedEditorBindings);
+	}
+
+	// verify ShalltearPlayerUserBindings overrides UserBindings.g.cs during player script builds
+	fs::create_directories(playerBindings.parent_path());
+	std::ofstream(playerBindings, std::ios::binary | std::ios::trunc)
+		<< "namespace PadSim {\n"
+		   "\tpublic static class TargetOnlySentinel {\n"
+		   "\t\tpublic const int Value = 42;\n"
+		   "\t}\n"
+		   "}\n";
+	std::ofstream(_project / "Assets" / "Scripts" / "CheckOverride.cs", std::ios::binary)
+		<< "namespace TargetIsoGame;\n"
+		   "public static class CheckOverride {\n"
+		   "\tpublic static int Read() => PadSim.TargetOnlySentinel.Value;\n"
+		   "}\n";
+
+	CSharpProjectFiles::Options csFiles = _editor->getDefaultProjectOptions(_project.generic_string(), sdk);
+	csFiles.projectName = "TargetIsoGame";
+	CSharpProjectFiles::Result written;
+	ASSERT_TRUE(_editor->writeProjectFiles(csFiles, written));
+	ASSERT_TRUE(fs::is_regular_file(_project / "TargetIsoGame.Native.Scripts.csproj"));
+
+	const fs::path muxer = fs::path(sdk) / _editor->muxerName;
+	const str playerOutRoot = (_project / "Library" / "CSharp" / "Player" / "IsolatedTarget" / "scripts").generic_string() + "/";
+	const str msbuildCmd = QuoteCommandArgument(muxer.generic_string()) + " msbuild " +
+						   QuoteCommandArgument((_project / "TargetIsoGame.Scripts.csproj").generic_string()) +
+						   " -restore -t:Build -nologo -v:q -tl:off -nodeReuse:false -p:UseSharedCompilation=false" +
+						   " -p:Configuration=Release -p:ShalltearPlayerScripts=true -p:ShalltearTargetPlatform=IsolatedTarget" +
+						   " " + QuoteCommandArgument("-p:ShalltearBuildRoot=" + playerOutRoot) +
+						   " " + QuoteCommandArgument("-p:ShalltearPlayerUserBindings=" + playerBindings.generic_string());
+	const str msbuildOut = TestPlatform::RunCommand(msbuildCmd, exitCode);
+	EXPECT_EQ(exitCode, 0) << msbuildOut;
+	EXPECT_EQ(ReadAllText(editorBindings), markedEditorBindings);
 }
 
 #endif

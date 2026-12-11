@@ -1,4 +1,9 @@
 <Project>
+	<ItemGroup Condition="'$(ShalltearPlayerScripts)' == 'true' and '$(ShalltearPlayerUserBindings)' != '' and Exists('$(ShalltearPlayerUserBindings)') and $(AssemblyName.EndsWith('.Native'))">
+		<Compile Remove="**/UserBindings.g.cs" />
+		<Compile Include="$(ShalltearPlayerUserBindings)" Link="UserBindings.g.cs" />
+	</ItemGroup>
+
 	<PropertyGroup Condition="'$(ShalltearPlayerBuild)' == 'true'">
 		<SelfContained>true</SelfContained>
 		<DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
