@@ -179,7 +179,7 @@
 		{
 			"name": "android-toolchain",
 			"hidden": true,
-			"description": "Same toolchain + the Android tools from Scripts/fetch_prebuilt.py --android. Configures on Windows and Linux",
+			"description": "Same toolchain + the Android tools from Scripts/fetch_prebuilt.py --android. Configures on Windows, Linux, and macOS",
 			"generator": "Ninja",
 			"toolchainFile": "${sourceDir}/CMake/Toolchains/Android.cmake",
 			"cacheVariables": {

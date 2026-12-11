@@ -8,6 +8,7 @@ import filecmp
 import hashlib
 import json
 import os
+import platform
 import shutil
 import stat
 import subprocess
@@ -51,6 +52,11 @@ LLVM_MINGW_LINUX_URL = (
     f"https://github.com/mstorsjo/llvm-mingw/releases/download/{LLVM_MINGW_VERSION}/{LLVM_MINGW_LINUX_ARCHIVE}.tar.xz"
 )
 LLVM_MINGW_LINUX_SHA256 = "2258c745e3155870c80793f3e8c80b28fbde11b9ff73c4c78783635b3440b092"
+LLVM_MINGW_MACOS_ARCHIVE = f"llvm-mingw-{LLVM_MINGW_VERSION}-ucrt-macos-universal"
+LLVM_MINGW_MACOS_URL = (
+    f"https://github.com/mstorsjo/llvm-mingw/releases/download/{LLVM_MINGW_VERSION}/{LLVM_MINGW_MACOS_ARCHIVE}.tar.xz"
+)
+LLVM_MINGW_MACOS_SHA256 = "d1dc5d1ecf3a3ced5ed5544c72f1acd0c8e84eb3024d520ecc6b143eec62a149"
 
 CMAKE_VERSION = "4.2.0"
 CMAKE_ARCHIVE = f"cmake-{CMAKE_VERSION}-windows-x86_64"
@@ -351,6 +357,37 @@ def fetch_toolchain_linux() -> None:
         extract_tar(archive, target, LLVM_MINGW_LINUX_ARCHIVE + "/")
     if not (target / "bin" / "clang++").exists():
         raise RuntimeError(f"{target / 'bin' / 'clang++'} is absent after extraction. Layout changed?")
+    write_marker(target, LLVM_MINGW_VERSION)
+    print(f"llvm-mingw -> {target}")
+
+
+def stage_ld64_lld(bin_dir: Path) -> None:
+    # .NET NativeAOT probes `clang -fuse-ld=lld -Wl,--version` without --target, which looks for ld64.lld on macOS
+    link = bin_dir / "ld64.lld"
+    if link.is_symlink() and os.readlink(link) == "lld":
+        return
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    os.symlink("lld", link)
+
+
+def fetch_toolchain_macos() -> None:
+    target = PREBUILT_DIR / "llvm-mingw"
+    if is_current(target, LLVM_MINGW_VERSION) and (target / "bin" / "clang++").exists():
+        stage_ld64_lld(target / "bin")
+        print(f"llvm-mingw {LLVM_MINGW_VERSION} already fetched. Skipping")
+        return
+    print(f"fetching llvm-mingw {LLVM_MINGW_VERSION} (118 MB, macOS universal)")
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / (LLVM_MINGW_MACOS_ARCHIVE + ".tar.xz")
+        download_verified(LLVM_MINGW_MACOS_URL, LLVM_MINGW_MACOS_SHA256, archive)
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        extract_tar(archive, target, LLVM_MINGW_MACOS_ARCHIVE + "/")
+    if not (target / "bin" / "clang++").exists() or not (target / "bin" / "lld").exists():
+        raise RuntimeError(f"{target / 'bin' / 'clang++'} or lld is absent after extraction. Layout changed?")
+    stage_ld64_lld(target / "bin")
     write_marker(target, LLVM_MINGW_VERSION)
     print(f"llvm-mingw -> {target}")
 
@@ -774,7 +811,8 @@ def fetch_android(jobs=None) -> None:
         if archive.name.endswith(".zip"):
             extract_zip(archive, folder, below_top_folder)
         else:
-            extract_tar(archive, folder, f"jdk-{jdk['version']}/")
+            top = f"jdk-{jdk['version']}/Contents/Home/" if HOST_IS_MACOS else f"jdk-{jdk['version']}/"
+            extract_tar(archive, folder, top)
 
     fetch_component("Temurin JDK", jdk["version"], target / "jdk" / jdk["version"], jdk["hosts"][HOST],
                     extract_jdk, "bin/javac" + exe)
@@ -818,7 +856,9 @@ def fetch_android_test() -> None:
     emulator = test["emulator"]
     fetch_component("Android emulator", emulator["version"], target / "emulator", emulator["hosts"][HOST],
                     all_below_top, "emulator" + exe)
-    for image in test["systemImages"]:
+    host_abi = "arm64-v8a" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+    images = [image for image in test["systemImages"] if image.get("abi") == host_abi] or test["systemImages"]
+    for image in images:
         fetch_component(f"Android system image {image['path']}", f"r{image['revision']}",
                         target.joinpath(*image["path"].split(";")), image, all_below_top, "system.img")
     write_android_license(versions, target)
@@ -1014,6 +1054,7 @@ def main() -> int:
             fetch_cmake()
             fetch_ninja()
         elif HOST_IS_MACOS:
+            fetch_toolchain_macos()
             fetch_cmake_macos()
             fetch_ninja_macos()
         else:

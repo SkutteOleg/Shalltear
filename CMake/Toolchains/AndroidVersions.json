@@ -19,6 +19,12 @@
 				"sha1": "5107f898313790e449e87eee2183d9a20602dee9",
 				"sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2"
 			},
+			"macos": {
+				"url": "https://dl.google.com/android/repository/android-ndk-r30-darwin.zip",
+				"size": 974984488,
+				"sha1": "c060be96767eefbb8e0a27796d6f43115fc1a0c4",
+				"sha256": "d125634de97b26deb1e1bb1a562f9d839aa5803d1784a1e414485f5ccbe6739f"
+			},
 			"windows": {
 				"url": "https://dl.google.com/android/repository/android-ndk-r30-windows.zip",
 				"size": 727980788,
@@ -36,6 +42,12 @@
 				"sha1": "70954e99f4c3d9d46ee70fa32624672fe7cd6ebe",
 				"sha256": "01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060"
 			},
+			"macos": {
+				"url": "https://dl.google.com/android/repository/build-tools_r37_macosx.zip",
+				"size": 81933386,
+				"sha1": "eb080751b2b2028eb3604f571027d6f7b3c46321",
+				"sha256": "b5b1ac529028a49f11b596b89d9b34252e0f39388ee7dbd16ae3110f1c9c5722"
+			},
 			"windows": {
 				"url": "https://dl.google.com/android/repository/build-tools_r37_windows.zip",
 				"size": 61077164,
@@ -52,6 +64,12 @@
 				"size": 9571024,
 				"sha1": "e1579b288a7ae4e9bc28dedec6a154d78b3c04ed",
 				"sha256": "214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1"
+			},
+			"macos": {
+				"url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-darwin.zip",
+				"size": 16597626,
+				"sha1": "d48920e2650321710b4d15d3acd9e277d59cd55b",
+				"sha256": "df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6"
 			},
 			"windows": {
 				"url": "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip",
@@ -77,6 +95,11 @@
 				"url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
 				"size": 207869899,
 				"sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+			},
+			"macos": {
+				"url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+				"size": 199772678,
+				"sha256": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14"
 			},
 			"windows": {
 				"url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
@@ -122,6 +145,12 @@
 					"sha1": "5f7314368fc6c05c937f6991bb4106214dc389e7",
 					"sha256": "a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26"
 				},
+				"macos": {
+					"url": "https://dl.google.com/android/repository/emulator-darwin_aarch64-16970787.zip",
+					"size": 420629851,
+					"sha1": "3ec739595d44092e835f006d806dd380bc8d6dd7",
+					"sha256": "9824ef77c4319fe123e6446d9a8b88e49c51eea458ef85986f7fc309499ee3ac"
+				},
 				"windows": {
 					"url": "https://dl.google.com/android/repository/emulator-windows_x64-16970787.zip",
 					"size": 456613348,
@@ -154,6 +183,30 @@
 				"size": 1849428145,
 				"sha1": "dd783282e84bf475a02eba6777c79fc5695e1583",
 				"sha256": "56005e428f0d30105789bde96f60bbd32c5c62e710321abd7c10f9e591889ff7"
+			},
+			{
+				"path": "system-images;android-33;aosp_atd;arm64-v8a",
+				"api": 33,
+				"tag": "aosp_atd",
+				"abi": "arm64-v8a",
+				"pageSize": 4096,
+				"revision": 2,
+				"url": "https://dl.google.com/android/repository/sys-img/aosp_atd/arm64-v8a-33_r02.zip",
+				"size": 559254461,
+				"sha1": "1169bf57193024fca76f1c52470b2aab3be7d566",
+				"sha256": "88891813fa00c08e2c4d2cc9f10373bfcfa1b1695837fdcb208aa5971f1d3b41"
+			},
+			{
+				"path": "system-images;android-36;google_apis_ps16k;arm64-v8a",
+				"api": 36,
+				"tag": "google_apis_ps16k",
+				"abi": "arm64-v8a",
+				"pageSize": 16384,
+				"revision": 7,
+				"url": "https://dl.google.com/android/repository/sys-img/google_apis/arm64-v8a-ps16k-36_r07.zip",
+				"size": 1875087037,
+				"sha1": "dda632745023567113d9954101709c6526a3c250",
+				"sha256": "5c78687f7d8ea5250032c8ba92b7d30a06eb384ffbae44cc09f13d4da86e6914"
 			}
 		]
 	},

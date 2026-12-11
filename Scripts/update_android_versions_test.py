@@ -37,6 +37,7 @@ MANIFEST = """<?xml version='1.0' encoding='utf-8'?>
 		<channelRef ref="channel-0"/>
 		<archives>
 			<archive><complete><size>290</size><checksum type="sha1">b1</checksum><url>android-ndk-r29-linux.zip</url></complete><host-os>linux</host-os></archive>
+			<archive><complete><size>291</size><checksum type="sha1">b2</checksum><url>android-ndk-r29-darwin.zip</url></complete><host-os>macosx</host-os></archive>
 			<archive><complete><size>292</size><checksum type="sha1">b3</checksum><url>android-ndk-r29-windows.zip</url></complete><host-os>windows</host-os></archive>
 		</archives>
 	</remotePackage>
@@ -55,6 +56,7 @@ MANIFEST = """<?xml version='1.0' encoding='utf-8'?>
 		<channelRef ref="channel-0"/>
 		<archives>
 			<archive><complete><size>60</size><checksum type="sha1">d1</checksum><url>build-tools_r37_linux.zip</url></complete><host-os>linux</host-os></archive>
+			<archive><complete><size>62</size><checksum type="sha1">d2</checksum><url>build-tools_r37_macosx.zip</url></complete><host-os>macosx</host-os></archive>
 			<archive><complete><size>61</size><checksum type="sha1">d3</checksum><url>build-tools_r37_windows.zip</url></complete><host-os>windows</host-os></archive>
 		</archives>
 	</remotePackage>
@@ -73,6 +75,7 @@ MANIFEST = """<?xml version='1.0' encoding='utf-8'?>
 		<channelRef ref="channel-0"/>
 		<archives>
 			<archive><complete><size>9</size><checksum type="sha1">f1</checksum><url>platform-tools_r37.0.3-linux.zip</url></complete><host-os>linux</host-os></archive>
+			<archive><complete><size>10</size><checksum type="sha1">f2</checksum><url>platform-tools_r37.0.3-darwin.zip</url></complete><host-os>macosx</host-os></archive>
 			<archive><complete><size>8</size><checksum type="sha1">f3</checksum><url>platform-tools_r37.0.3-win.zip</url></complete><host-os>windows</host-os></archive>
 		</archives>
 	</remotePackage>
@@ -89,8 +92,10 @@ MANIFEST = """<?xml version='1.0' encoding='utf-8'?>
 		<uses-license ref="android-sdk-license"/>
 		<channelRef ref="channel-0"/>
 		<archives>
-			<archive><complete><size>350</size><checksum type="sha1">71</checksum><url>emulator-linux_x64-1.zip</url></complete><host-os>linux</host-os></archive>
-			<archive><complete><size>456</size><checksum type="sha1">73</checksum><url>emulator-windows_x64-1.zip</url></complete><host-os>windows</host-os></archive>
+			<archive><complete><size>350</size><checksum type="sha1">71</checksum><url>emulator-linux_x64-1.zip</url></complete><host-os>linux</host-os><host-arch>x64</host-arch></archive>
+			<archive><complete><size>487</size><checksum type="sha1">72x</checksum><url>emulator-darwin_x64-1.zip</url></complete><host-os>macosx</host-os><host-arch>x64</host-arch></archive>
+			<archive><complete><size>420</size><checksum type="sha1">72</checksum><url>emulator-darwin_aarch64-1.zip</url></complete><host-os>macosx</host-os><host-arch>aarch64</host-arch></archive>
+			<archive><complete><size>456</size><checksum type="sha1">73</checksum><url>emulator-windows_x64-1.zip</url></complete><host-os>windows</host-os><host-arch>x64</host-arch></archive>
 		</archives>
 	</remotePackage>
 	<remotePackage path="emulator">
@@ -113,7 +118,7 @@ IMAGES = """<?xml version='1.0' encoding='utf-8'?>
 </sys-img:sdk-sys-img>
 """
 
-IMAGE = """<remotePackage path="system-images;android-{api};{tag};x86_64">
+IMAGE = """<remotePackage path="system-images;android-{api};{tag};{abi}">
 		<revision><major>{revision}</major></revision>
 		<uses-license ref="android-sdk-license"/>
 		<channelRef ref="channel-0"/>
@@ -125,14 +130,21 @@ IMAGE = """<remotePackage path="system-images;android-{api};{tag};x86_64">
 
 def images_manifests(omit=()):
 	kinds = {
-		"aosp_atd": [(33, "aosp_atd", 2, 582, "a33", "x86_64-33_r02.zip"), (34, "aosp_atd", 2, 614, "a34", "x86_64-34_r02.zip")],
-		"google_apis": [(36, "google_apis", 7, 900, "g36", "x86_64-36_r07.zip"),
-						(36, "google_apis_ps16k", 7, 1849, "p36", "x86_64-ps16k-36_r07.zip")],
+		"aosp_atd": [
+			(33, "aosp_atd", "x86_64", 2, 582, "a33", "x86_64-33_r02.zip"),
+			(33, "aosp_atd", "arm64-v8a", 2, 559, "a33arm", "arm64-v8a-33_r02.zip"),
+			(34, "aosp_atd", "x86_64", 2, 614, "a34", "x86_64-34_r02.zip"),
+		],
+		"google_apis": [
+			(36, "google_apis", "x86_64", 7, 900, "g36", "x86_64-36_r07.zip"),
+			(36, "google_apis_ps16k", "x86_64", 7, 1849, "p36", "x86_64-ps16k-36_r07.zip"),
+			(36, "google_apis_ps16k", "arm64-v8a", 7, 1875, "p36arm", "arm64-v8a-ps16k-36_r07.zip"),
+		],
 	}
 	manifests = {}
 	for kind, rows in kinds.items():
-		packages = "\n\t".join(IMAGE.format(api=api, tag=tag, revision=revision, size=size, sha1=sha1, name=name)
-							   for api, tag, revision, size, sha1, name in rows if (api, tag) not in omit)
+		packages = "\n\t".join(IMAGE.format(api=api, tag=tag, abi=abi, revision=revision, size=size, sha1=sha1, name=name)
+							   for api, tag, abi, revision, size, sha1, name in rows if (api, tag) not in omit and (api, tag, abi) not in omit)
 		manifests[kind] = update_android_versions.parse_repository(IMAGES.format(license=LICENSE_TEXT, packages=packages))
 	return manifests
 
@@ -202,9 +214,12 @@ class RepositoryTest(unittest.TestCase):
 		self.assertEqual(versions["ndk"]["version"], "30.0.100")
 		self.assertEqual(versions["ndk"]["hosts"]["windows"]["url"], GOOGLE + "android-ndk-r30-windows.zip")
 		self.assertEqual(versions["ndk"]["hosts"]["linux"]["url"], GOOGLE + "android-ndk-r30-linux.zip")
+		self.assertEqual(versions["ndk"]["hosts"]["macos"]["url"], GOOGLE + "android-ndk-r30-darwin.zip")
 		self.assertEqual(versions["buildTools"]["hosts"]["windows"]["url"], GOOGLE + "build-tools_r37_windows.zip")
+		self.assertEqual(versions["buildTools"]["hosts"]["macos"]["url"], GOOGLE + "build-tools_r37_macosx.zip")
 		self.assertEqual(versions["platformTools"]["hosts"]["linux"]["url"], GOOGLE + "platform-tools_r37.0.3-linux.zip")
-		self.assertEqual(sorted(versions["ndk"]["hosts"]), ["linux", "windows"])
+		self.assertEqual(versions["platformTools"]["hosts"]["macos"]["url"], GOOGLE + "platform-tools_r37.0.3-darwin.zip")
+		self.assertEqual(sorted(versions["ndk"]["hosts"]), ["linux", "macos", "windows"])
 
 	def test_both_hashes_are_written(self):
 		entry = build()["ndk"]["hosts"]["windows"]
@@ -265,20 +280,26 @@ class EmulatorTest(unittest.TestCase):
 		emulator = build()["test"]["emulator"]
 		self.assertEqual(emulator["version"], "37.3.10")
 		self.assertEqual(emulator["hosts"]["windows"]["url"], GOOGLE + "emulator-windows_x64-1.zip")
+		self.assertEqual(emulator["hosts"]["macos"]["url"], GOOGLE + "emulator-darwin_aarch64-1.zip")
 		self.assertEqual(emulator["hosts"]["linux"]["sha1"], "71")
 
 	def test_images_are_at_the_minimum_and_the_target(self):
 		images = build()["test"]["systemImages"]
 		self.assertEqual([(image["api"], image["tag"], image["abi"], image["pageSize"], image["revision"]) for image in images],
-						 [(33, "aosp_atd", "x86_64", 4096, 2), (36, "google_apis_ps16k", "x86_64", 16384, 7)])
+						 [(33, "aosp_atd", "x86_64", 4096, 2), (36, "google_apis_ps16k", "x86_64", 16384, 7),
+						  (33, "aosp_atd", "arm64-v8a", 4096, 2), (36, "google_apis_ps16k", "arm64-v8a", 16384, 7)])
 		self.assertEqual(images[0]["path"], "system-images;android-33;aosp_atd;x86_64")
+		self.assertEqual(images[2]["path"], "system-images;android-33;aosp_atd;arm64-v8a")
 
 	def test_image_addresses_are_under_their_manifests_folder(self):
 		hasher = Hasher()
 		images = build(hasher=hasher)["test"]["systemImages"]
 		self.assertEqual(images[0]["url"], GOOGLE + "sys-img/aosp_atd/x86_64-33_r02.zip")
 		self.assertEqual(images[1]["url"], GOOGLE + "sys-img/google_apis/x86_64-ps16k-36_r07.zip")
+		self.assertEqual(images[2]["url"], GOOGLE + "sys-img/aosp_atd/arm64-v8a-33_r02.zip")
+		self.assertEqual(images[3]["url"], GOOGLE + "sys-img/google_apis/arm64-v8a-ps16k-36_r07.zip")
 		self.assertIn((GOOGLE + "sys-img/google_apis/x86_64-ps16k-36_r07.zip", 1849, "p36"), hasher.calls)
+		self.assertIn((GOOGLE + "sys-img/google_apis/arm64-v8a-ps16k-36_r07.zip", 1875, "p36arm"), hasher.calls)
 
 	def test_missing_image_is_named(self):
 		with self.assertRaisesRegex(RuntimeError, "system image 'system-images;android-36;google_apis_ps16k;x86_64' was not found"):
@@ -309,6 +330,7 @@ class ReleasesTest(unittest.TestCase):
 		self.assertEqual((jdk["version"], jdk["line"]), ("21.0.9+10", 21))
 		self.assertTrue(jdk["hosts"]["windows"]["url"].endswith(".zip"))
 		self.assertTrue(jdk["hosts"]["linux"]["url"].endswith(".tar.gz"))
+		self.assertTrue(jdk["hosts"]["macos"]["url"].endswith(".tar.gz"))
 
 	def test_jdk_outside_lts_is_refused(self):
 		jdk = {host: jdk_assets(host, optional=None) for host in update_android_versions.HOSTS}
@@ -321,7 +343,7 @@ class ReleasesTest(unittest.TestCase):
 			build(jdk=jdk)
 
 	def test_jdk_without_the_hosts_archive_form_fails(self):
-		jdk = {"linux": jdk_assets("linux"), "windows": jdk_assets("linux")}
+		jdk = {"linux": jdk_assets("linux"), "macos": jdk_assets("macos"), "windows": jdk_assets("linux")}
 		with self.assertRaisesRegex(RuntimeError, "JDK 21 has no .zip archive for windows"):
 			build(jdk=jdk)
 

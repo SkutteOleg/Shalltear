@@ -47,6 +47,12 @@ class RecipeTest(unittest.TestCase):
 		for language in ("C", "CXX", "ASM"):
 			self.assertIn(f"-DCMAKE_{language}_FLAGS=-ffile-prefix-map=some/work=.", options)
 
+	def test_sysroot_uses_host_tag(self):
+		expected = Path("prebuilt") / "android" / "ndk" / "30.0.100" / "toolchains" / "llvm" / "prebuilt" / android_pack.HOST_TAG / "sysroot"
+		self.assertEqual(android_pack.sysroot_dir(Path("prebuilt"), VERSIONS), expected)
+		if android_pack.HOST_IS_MACOS:
+			self.assertEqual(android_pack.HOST_TAG, "darwin-x86_64")
+
 	def test_abi_outside_the_engines_is_refused(self):
 		with self.assertRaisesRegex(RuntimeError, "'armeabi-v7a' isn't an Android ABI of this engine"):
 			android_pack.build(Path("nowhere"), dict(VERSIONS, abis=["armeabi-v7a"]), None, Path("clang"))

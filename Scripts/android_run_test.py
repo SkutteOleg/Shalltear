@@ -215,6 +215,16 @@ class AndroidRunTest(unittest.TestCase):
 		started = json.loads((self.tools_dir / "emulator.json").read_text(encoding="utf-8"))
 		self.assertIn("image.sysdir.1=system-images/android-36/google_apis_ps16k/x86_64/\n", started["config"])
 
+	def test_host_architecture_picks_matching_abi_image(self):
+		versions = {"test": {"systemImages": [
+			{"path": "system-images;android-33;aosp_atd;x86_64", "api": 33, "tag": "aosp_atd", "abi": "x86_64", "pageSize": 4096},
+			{"path": "system-images;android-33;aosp_atd;arm64-v8a", "api": 33, "tag": "aosp_atd", "abi": "arm64-v8a", "pageSize": 4096},
+		]}}
+		with mock.patch.object(android_run.platform, "machine", lambda: "arm64"):
+			self.assertEqual(android_run.pick_image(versions, 4096)["abi"], "arm64-v8a")
+		with mock.patch.object(android_run.platform, "machine", lambda: "x86_64"):
+			self.assertEqual(android_run.pick_image(versions, 4096)["abi"], "x86_64")
+
 	def test_binary_and_checkout_are_pushed(self):
 		checkout = self.root / "checkout"
 		for folder in ("EngineAssets", "External/Submodules/ufbx/data"):

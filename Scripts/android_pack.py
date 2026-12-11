@@ -1,6 +1,7 @@
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -19,8 +20,9 @@ SKIPPED_PARTS = ("/test/", "/unittests/", "/benchmarks/", "/www/")
 KEPT_PARTS = ("/test/configs/",)
 
 HOST_IS_WINDOWS = os.name == "nt"
+HOST_IS_MACOS = sys.platform == "darwin"
 EXE = ".exe" if HOST_IS_WINDOWS else ""
-HOST_TAG = "windows-x86_64" if HOST_IS_WINDOWS else "linux-x86_64"
+HOST_TAG = "windows-x86_64" if HOST_IS_WINDOWS else ("darwin-x86_64" if HOST_IS_MACOS else "linux-x86_64")
 
 
 def android_dir(prebuilt_dir):
