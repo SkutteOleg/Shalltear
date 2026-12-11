@@ -250,6 +250,18 @@ public sealed partial class Reader : Behavior {
 		return {};
 	}
 
+	str FindSiblingEditorExecutable() {
+		const str dir = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory();
+		if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+			const str bundle = dir + "/Shalltear.app/Contents/MacOS/Shalltear";
+			std::error_code ec;
+			if (fs::is_regular_file(fs::path(bundle), ec)) {
+				return bundle;
+			}
+		}
+		return dir + "/Shalltear" SLT_TEST_EXE_SUFFIX;
+	}
+
 	str FindStaticSibling(std::string_view config) {
 		const fs::path tree = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path().parent_path();
 		const str own = ReadBytes(tree / "ShalltearConfig.cmake");
@@ -334,7 +346,7 @@ public sealed partial class Reader : Behavior {
 				suite.skip = "no sibling static " + suite.config + " tree with the C# package";
 				return;
 			}
-			suite.editor = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() + "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			suite.editor = FindSiblingEditorExecutable();
 			std::error_code ec;
 			if (!fs::is_regular_file(fs::path(suite.editor), ec)) {
 				suite.skip = "no editor exe (" + suite.editor + ")";
@@ -456,7 +468,7 @@ public sealed partial class Reader : Behavior {
 				suite.skip = "no sibling static " + suite.config + " tree with the C# package";
 				return;
 			}
-			suite.editor = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() + "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			suite.editor = FindSiblingEditorExecutable();
 			std::error_code ec;
 			if (!fs::is_regular_file(fs::path(suite.editor), ec)) {
 				suite.skip = "no editor exe (" + suite.editor + ")";
@@ -878,8 +890,9 @@ namespace {
 			return build;
 		}
 		build.attempted = true;
-		if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows" && std::string_view(SLT_TEST_HOST_TARGET) != "Linux") {
-			build.skip = "Android builds need a Windows or Linux host";
+		const std::string_view host = SLT_TEST_HOST_TARGET;
+		if (host != "Windows" && host != "Linux" && host != "MacOS") {
+			build.skip = "Android builds need a Windows, Linux, or macOS host";
 			return build;
 		}
 		if (!AndroidTools::Locate().missing.empty()) {
@@ -1125,7 +1138,8 @@ TEST_F(CSharpBuildStepsTest, AndroidTargetNeedsTheNDK) {
 	context.configureDefinitions.push_back("SHALLTEAR_ANDROID_NDK=" + (root / "ndk").generic_string());
 	EXPECT_EQ(validate->fn(context), BuildStepStatus::Failed);
 	ASSERT_EQ(context.GetIssues().size(), 1u);
-	const str host = std::string_view(SLT_TEST_HOST_TARGET) == "Windows" ? "windows-x86_64" : "linux-x86_64";
+	const std::string_view testHost = SLT_TEST_HOST_TARGET;
+	const str host = testHost == "Windows" ? "windows-x86_64" : (testHost == "MacOS" ? "darwin-x86_64" : "linux-x86_64");
 	const str sysRoot = (root / "ndk").generic_string() + "/toolchains/llvm/prebuilt/" + host + "/sysroot";
 	EXPECT_EQ(context.GetIssues()[0].message, "C# scripts for Android need the NDK's sysroot ('" + sysRoot + "' wasn't found). Fetch the Android tools");
 

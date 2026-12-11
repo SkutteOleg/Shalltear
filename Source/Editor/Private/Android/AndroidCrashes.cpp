@@ -4,6 +4,7 @@
 
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CppToolchain.h"
+#include "Shalltear/Editor/ScriptProjectOps.h"
 
 #include "Platform/EditorPlatform.h"
 #include "Android/AndroidLibraryReader.h"
@@ -404,6 +405,36 @@ namespace Shalltear::AndroidCrashes {
 	}
 
 	str FindSymbolizer(const str& sdkRoot) {
+		const str executable = "llvm-symbolizer" + str(EditorPlatform::GetExecutableSuffix());
+		std::error_code ec;
+		// macOS Editor uses AppleClang, so probe bundled/checkout ELF LLVM before compiler discovery
+		Vector<str> starts{GetMemoryResource(MemTag::Editor)};
+		if (!sdkRoot.empty()) {
+			starts.push_back(sdkRoot);
+		} else {
+			if (const str editorSDK = ScriptProjectOps::GetSDKRoot(); !editorSDK.empty()) {
+				starts.push_back(editorSDK);
+			}
+			if (const str editorBin = ScriptProjectOps::GetEditorBinaryDirectory(); !editorBin.empty()) {
+				starts.push_back(editorBin);
+			}
+		}
+		for (const str& start : starts) {
+			fs::path probe(start);
+			for (i32 depth = 0; depth < 6 && !probe.empty(); ++depth) {
+				for (const fs::path& candidate : {probe / "Toolchain" / "LLVM" / "bin" / executable,
+												  probe / "External" / "Prebuilt" / "llvm-mingw" / "bin" / executable}) {
+					if (fs::is_regular_file(candidate, ec)) {
+						return candidate.generic_string();
+					}
+				}
+				const fs::path parent = probe.parent_path();
+				if (parent == probe) {
+					break;
+				}
+				probe = parent;
+			}
+		}
 		CppToolchain::DiscoveryOptions options;
 		options.sdkRoot = sdkRoot;
 		options.probeVersions = false;
@@ -411,8 +442,7 @@ namespace Shalltear::AndroidCrashes {
 		if (toolchain.compiler.path.empty()) {
 			return {};
 		}
-		const str candidate = fs::path{toolchain.compiler.path}.parent_path().generic_string() + "/llvm-symbolizer" + str(EditorPlatform::GetExecutableSuffix());
-		std::error_code ec;
+		const str candidate = fs::path{toolchain.compiler.path}.parent_path().generic_string() + "/" + executable;
 		return fs::is_regular_file(fs::path{candidate}, ec) ? candidate : str();
 	}
 

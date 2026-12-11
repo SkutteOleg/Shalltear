@@ -196,7 +196,9 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			constexpr std::string_view Definition = "SHALLTEAR_ANDROID_NDK=";
 			for (const str& definition : context.configureDefinitions) {
 				if (definition.starts_with(Definition)) {
-					const std::string_view host = DotNetToolchain::GetPin().hostRid.starts_with("win") ? "windows-x86_64" : "linux-x86_64";
+					const str& hostRid = DotNetToolchain::GetPin().hostRid;
+					const std::string_view host = hostRid.starts_with("win") ? "windows-x86_64"
+																			 : (hostRid.starts_with("osx") ? "darwin-x86_64" : "linux-x86_64");
 					return std::format("{}/toolchains/llvm/prebuilt/{}/sysroot", definition.substr(Definition.size()), host);
 				}
 			}

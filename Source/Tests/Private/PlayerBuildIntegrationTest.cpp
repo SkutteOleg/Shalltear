@@ -550,8 +550,15 @@ void PotionDrinker::OnEnable() {
 		}
 
 		str EditorExecutable() const {
-			return Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory() +
-				   "/Shalltear" SLT_TEST_EXE_SUFFIX;
+			const str dir = Path(ScriptProjectOps::GetEditorExecutablePath()).GetDirectory();
+			if (std::string_view(SLT_TEST_HOST_TARGET) == "MacOS") {
+				const str bundle = dir + "/Shalltear.app/Contents/MacOS/Shalltear";
+				std::error_code ec;
+				if (std::filesystem::is_regular_file(std::filesystem::path(bundle), ec)) {
+					return bundle;
+				}
+			}
+			return dir + "/Shalltear" SLT_TEST_EXE_SUFFIX;
 		}
 
 		struct AndroidPlayerBuild {
@@ -577,8 +584,8 @@ void PotionDrinker::OnEnable() {
 			}
 			build.attempted = true;
 			const std::string_view host = SLT_TEST_HOST_TARGET;
-			if (host != "Windows" && host != "Linux") {
-				build.skip = "Android builds need a Windows or Linux host";
+			if (host != "Windows" && host != "Linux" && host != "MacOS") {
+				build.skip = "Android builds need a Windows, Linux, or macOS host";
 				return build;
 			}
 			if (!AndroidTools::Locate().missing.empty()) {

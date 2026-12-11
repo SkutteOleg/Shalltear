@@ -144,7 +144,7 @@ namespace {
 
 		void SetUp() override {
 			if (!TestPlatform::RunsEditor()) {
-				GTEST_SKIP() << "signing runs in the editor on a Windows or Linux host";
+				GTEST_SKIP() << "signing runs in the editor on a Windows, Linux, or macOS host";
 			}
 			_root = MakeRoot("androidsigning");
 			_receipt = _root / "receipt.txt";

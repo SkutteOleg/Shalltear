@@ -76,7 +76,11 @@ namespace Shalltear::AndroidToolchain {
 		}
 
 		str HostTag() {
-			return GetHostName() == "windows" ? "windows-x86_64" : "linux-x86_64";
+			const std::string_view host = GetHostName();
+			if (host == "windows") {
+				return "windows-x86_64";
+			}
+			return host == "macos" ? "darwin-x86_64" : "linux-x86_64";
 		}
 
 		str ArchitectureOf(std::string_view abi) {
@@ -204,8 +208,17 @@ namespace Shalltear::AndroidToolchain {
 					out.push_back(Candidate{folder, str(source), line});
 				}
 			};
+			auto addJDK = [&](const str& folder, std::string_view source) {
+				if (folder.empty()) {
+					return;
+				}
+				add(folder, source, true);
+				if (GetHostName() == "macos") {
+					add(folder + "/Contents/Home", source, true);
+				}
+			};
 			if (component == Component::JDK && !options.jdkOverride.empty()) {
-				add(options.jdkOverride, "the JDK Folder setting", true);
+				addJDK(options.jdkOverride, "the JDK Folder setting");
 			} else if (component == Component::NDK && !options.ndkOverride.empty()) {
 				add(options.ndkOverride, "the NDK Folder setting");
 			} else if (!options.sdkOverride.empty()) {
@@ -218,7 +231,7 @@ namespace Shalltear::AndroidToolchain {
 				}
 			}
 			if (component == Component::JDK) {
-				add(options.javaHome, "JAVA_HOME", true);
+				addJDK(options.javaHome, "JAVA_HOME");
 			} else if (!options.androidHome.empty()) {
 				add(SDKFolder(component, options.androidHome, versions), "ANDROID_HOME");
 			}
@@ -250,7 +263,11 @@ namespace Shalltear::AndroidToolchain {
 	} // anonymous namespace
 
 	std::string_view GetHostName() {
-		return EditorPlatform::GetHostPlatformName() == "Windows" ? "windows" : "linux";
+		const std::string_view host = EditorPlatform::GetHostPlatformName();
+		if (host == "Windows") {
+			return "windows";
+		}
+		return host == "MacOS" ? "macos" : "linux";
 	}
 
 	std::string_view GetComponentName(Component component) {
@@ -338,7 +355,7 @@ namespace Shalltear::AndroidToolchain {
 		out.licenseId = str(Child(license, "id").AsString());
 		out.licenseHash = str(Child(license, "acceptedHash").AsString());
 		out.licenseTextSHA256 = str(Child(license, "textSHA256").AsString());
-		const char* hostKey = host == "windows" ? "windows" : "linux";
+		const char* hostKey = host == "windows" ? "windows" : (host == "macos" ? "macos" : "linux");
 		auto hosted = [&](const char* key, str& version, Archive& archive) {
 			const JSONValue entry = versions[key];
 			version = str(Child(entry, "version").AsString());
@@ -848,6 +865,9 @@ namespace Shalltear::AndroidToolchain {
 				if (component == Component::JDK) {
 					item.unpack = ToolArchives::Unpack::Tar;
 					item.firstSubfolder = true;
+					if (GetHostName() == "macos") {
+						item.subfolder = "Contents/Home";
+					}
 				} else if (component == Component::Bundletool) {
 					item.unpack = ToolArchives::Unpack::Copy;
 				} else {

@@ -8,6 +8,7 @@
 #include "AndroidFakeTools.h"
 #include "BuildIssueActions.h"
 #include "ScopedSettingsStore.h"
+#include "TestPlatform.h"
 #include "Android/AndroidKeyFlow.h"
 #include "Android/AndroidSigning.h"
 #include "Targets/AndroidTarget.h"
@@ -187,6 +188,10 @@ TEST_F(AndroidTargetTest, TripleIsTheAndroidTreesTarget) {
 TEST_F(AndroidTargetTest, BuildsRunOnADevice) {
 	const IBuildTarget* android = BuildTargetRegistry::Find(AndroidTarget::Id);
 	ASSERT_NE(android, nullptr);
+	const std::string_view host = SLT_TEST_HOST_TARGET;
+	const bool supportedHost = host == "Windows" || host == "Linux" || host == "MacOS";
+	str reason;
+	EXPECT_EQ(android->IsAvailable(reason), supportedHost) << reason;
 	const IBuildDeviceRunner* runner = android->GetDeviceRunner();
 	ASSERT_NE(runner, nullptr);
 	EXPECT_FALSE(runner->IsRunning());

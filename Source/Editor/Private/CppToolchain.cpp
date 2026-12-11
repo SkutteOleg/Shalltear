@@ -73,7 +73,7 @@ namespace Shalltear::CppToolchain {
 			return end == str::npos ? str() : text.substr(start, end - start);
 		}
 
-		Vector<str> RecordedToolchainDirectories(const str& configText) {
+		Vector<str> RecordedToolchainDirectories(const str& configText, bool includeBundledCompiler = true) {
 			Vector<str> directories{GetMemoryResource(MemTag::Editor)};
 			std::error_code ec;
 			str compiler = ReadPackageVariable(configText, "SHALLTEAR_COMPILER_PATH");
@@ -85,8 +85,13 @@ namespace Shalltear::CppToolchain {
 			if (!engineSource.empty()) {
 				const fs::path prebuilt = fs::path(engineSource) / "External" / "Prebuilt";
 				if (fs::is_directory(prebuilt, ec)) {
+					if (includeBundledCompiler) {
+						const fs::path compilerBin = prebuilt / "llvm-mingw" / "bin";
+						if (fs::is_directory(compilerBin, ec)) {
+							directories.push_back(compilerBin.generic_string());
+						}
+					}
 					const fs::path candidates[] = {
-						prebuilt / "llvm-mingw" / "bin",
 						prebuilt / "cmake" / "bin",
 						prebuilt / "ninja",
 					};
@@ -100,7 +105,7 @@ namespace Shalltear::CppToolchain {
 			return directories;
 		}
 
-		Vector<str> BundledToolchainDirectories(const str& sdkRoot) {
+		Vector<str> BundledToolchainDirectories(const str& sdkRoot, bool includeBundledCompiler = true) {
 			Vector<str> directories{GetMemoryResource(MemTag::Editor)};
 			if (sdkRoot.empty()) {
 				return directories;
@@ -110,7 +115,9 @@ namespace Shalltear::CppToolchain {
 			for (int depth = 0; depth < 4 && !probe.empty(); ++depth) {
 				if (fs::is_directory(probe / "Toolchain", ec)) {
 					str install = probe.generic_string();
-					directories.push_back(install + "/Toolchain/LLVM/bin");
+					if (includeBundledCompiler) {
+						directories.push_back(install + "/Toolchain/LLVM/bin");
+					}
 					directories.push_back(install + "/Toolchain/CMake/bin");
 					directories.push_back(install + "/Toolchain/Ninja");
 					return directories;
@@ -297,8 +304,11 @@ namespace Shalltear::CppToolchain {
 		str sdkRoot = options.sdkRoot.empty() ? ScriptProjectOps::GetSDKRoot() : options.sdkRoot;
 
 		str configText = ReadPackageConfigText(sdkRoot);
-		Vector<str> bundledDirectories = BundledToolchainDirectories(sdkRoot);
-		for (const str& recorded : RecordedToolchainDirectories(configText)) {
+		ToolchainInfo info;
+		ReadSDKIdentity(sdkRoot, info);
+		const bool appleClangSDK = info.sdkCompilerId == "AppleClang";
+		Vector<str> bundledDirectories = BundledToolchainDirectories(sdkRoot, !appleClangSDK);
+		for (const str& recorded : RecordedToolchainDirectories(configText, !appleClangSDK)) {
 			bundledDirectories.push_back(recorded);
 		}
 		Vector<str> pathDirectories = SplitSearchPath(EnvironmentValue("PATH"));
@@ -306,8 +316,6 @@ namespace Shalltear::CppToolchain {
 										   ? DefaultSearchDirectories()
 										   : options.extraSearchDirectories;
 
-		ToolchainInfo info;
-		ReadSDKIdentity(sdkRoot, info);
 		Vector<std::string_view> cmakeNames{GetMemoryResource(MemTag::Editor)};
 		cmakeNames.push_back("cmake");
 		Vector<std::string_view> ninjaNames{GetMemoryResource(MemTag::Editor)};
@@ -319,8 +327,8 @@ namespace Shalltear::CppToolchain {
 		}
 
 		Vector<str> compilerBundledDirectories = bundledDirectories;
-		if (info.sdkCompilerId == "AppleClang") {
-			// packaged macOS SDKs do not bundle LLVM; resolve AppleClang ahead of PATH so Homebrew clang++ cannot hijack builds
+		if (appleClangSDK) {
+			// AppleClang SDKs resolve Xcode's clang++ ahead of PATH and never pick bundled ELF LLVM
 			if (const str appleCompiler = FindAppleClangCompiler(); !appleCompiler.empty()) {
 				compilerBundledDirectories.push_back(fs::path(appleCompiler).parent_path().generic_string());
 			}
