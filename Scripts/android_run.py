@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import json
 import os
+import platform
 import shlex
 import shutil
 import socket
@@ -138,10 +139,18 @@ def pick_port(devices, free=None):
 	raise RunError(f"no free emulator port in {EMULATOR_PORTS.start}-{EMULATOR_PORTS.stop - 1}. Stop an emulator (adb devices lists them)")
 
 
-def pick_image(versions, page_size):
-	for image in versions.get("test", {}).get("systemImages", []):
-		if image["pageSize"] == page_size:
+def host_emulator_abi():
+	return "arm64-v8a" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+
+
+def pick_image(versions, page_size, abi=None):
+	images = [image for image in versions.get("test", {}).get("systemImages", []) if image["pageSize"] == page_size]
+	wanted = abi or host_emulator_abi()
+	for image in images:
+		if image.get("abi") == wanted:
 			return image
+	if images:
+		return images[0]
 	raise RunError(f"{VERSIONS_PATH.name} has no emulator image with {page_size} B pages. Run python Scripts/update_android_versions.py")
 
 

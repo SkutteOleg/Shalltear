@@ -231,7 +231,8 @@ class AndroidFetchTest(unittest.TestCase):
 	def make_jdk(self):
 		if fetch_prebuilt.HOST_IS_WINDOWS:
 			return self.make_zip("jdk.zip", [("jdk-21.0.9+10/bin/javac.exe", b"javac", 0)])
-		payload = self.root / "payload" / "jdk-21.0.9+10" / "bin"
+		sub = Path("jdk-21.0.9+10") / "Contents" / "Home" / "bin" if fetch_prebuilt.HOST_IS_MACOS else Path("jdk-21.0.9+10") / "bin"
+		payload = self.root / "payload" / sub
 		payload.mkdir(parents=True, exist_ok=True)
 		(payload / "javac").write_bytes(b"javac")
 		path = self.archives / "jdk.tar.gz"
@@ -407,6 +408,33 @@ class AndroidFetchTest(unittest.TestCase):
 		self.assertTrue((kept / "aosp_atd-x86_64-33_r02.zip").is_file())
 		self.assertTrue((kept / "google_apis-x86_64-36_r02.zip").is_file())
 		self.assertTrue((kept / "emulator.zip").is_file())
+
+	def test_host_abi_filters_multi_abi_system_images(self):
+		versions = json.loads(fetch_prebuilt.ANDROID_VERSIONS_PATH.read_text(encoding="utf-8"))
+		folder = self.archives / "sys-img" / "aosp_atd"
+		folder.mkdir(parents=True, exist_ok=True)
+		arm_image = folder / "arm64-v8a-33_r02.zip"
+		with zipfile.ZipFile(arm_image, "w") as zf:
+			zf.writestr("arm64-v8a/system.img", "system 33 arm64")
+		versions["test"]["systemImages"].append(dict({
+			"path": "system-images;android-33;aosp_atd;arm64-v8a",
+			"api": 33, "tag": "aosp_atd", "abi": "arm64-v8a", "pageSize": 4096, "revision": 2,
+		}, **self.entry(arm_image)))
+		fetch_prebuilt.ANDROID_VERSIONS_PATH.write_text(json.dumps(versions), encoding="utf-8")
+		with mock.patch.object(fetch_prebuilt.platform, "machine", lambda: "arm64"):
+			self.fetch_test()
+		self.assertTrue((self.android / "system-images" / "android-33" / "aosp_atd" / "arm64-v8a" / "system.img").is_file())
+		self.assertFalse((self.android / "system-images" / "android-33" / "aosp_atd" / "x86_64").exists())
+
+	@unittest.skipUnless(fetch_prebuilt.HOST_IS_MACOS, "ld64.lld symlink applies on macOS hosts")
+	def test_stage_ld64_lld_links_to_lld(self):
+		bin_dir = self.root / "llvm-bin"
+		bin_dir.mkdir()
+		(bin_dir / "lld").write_bytes(b"lld")
+		fetch_prebuilt.stage_ld64_lld(bin_dir)
+		link = bin_dir / "ld64.lld"
+		self.assertTrue(link.is_symlink())
+		self.assertEqual(os.readlink(link), "lld")
 
 	def test_gradle_lands_under_its_version_with_no_license(self):
 		output = io.StringIO()

@@ -25,7 +25,7 @@ REPOSITORY_URL = "https://dl.google.com/android/repository/"
 MANIFEST_NAME = "repository2-3.xml"
 IMAGES_FOLDER = "sys-img/{kind}/"
 IMAGES_MANIFEST_NAME = "sys-img2-3.xml"
-ADOPTIUM_URL = "https://api.adoptium.net/v3/assets/latest/{line}/hotspot?architecture=x64&image_type=jdk&os={host}&vendor=eclipse"
+ADOPTIUM_URL = "https://api.adoptium.net/v3/assets/latest/{line}/hotspot?architecture={arch}&image_type=jdk&os={os}&vendor=eclipse"
 RELEASE_URL = "https://api.github.com/repos/{repository}/releases/latest"
 LLVM_SOURCE_URL = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/llvm-project-{version}.src.tar.xz"
 GRADLE_VERSIONS_URL = "https://services.gradle.org/versions/all"
@@ -37,14 +37,19 @@ VALIDATION_LAYER_REPOSITORY = "KhronosGroup/Vulkan-ValidationLayers"
 MIN_API = 33
 TARGET_API = 36
 ABIS = ("arm64-v8a", "x86_64")
-HOSTS = ("linux", "windows")
+HOSTS = ("linux", "macos", "windows")
+GOOGLE_HOST_OS = {"linux": "linux", "macos": "macosx", "windows": "windows"}
+GOOGLE_HOST_ARCH = {"linux": "x64", "macos": "aarch64", "windows": "x64"}
+ADOPTIUM_HOST = {"linux": ("linux", "x64"), "macos": ("mac", "aarch64"), "windows": ("windows", "x64")}
 LICENSE_ID = "android-sdk-license"
 STABLE_CHANNEL = "stable"
 JDK_LINE = 21
-JDK_ARCHIVE_SUFFIX = {"linux": ".tar.gz", "windows": ".zip"}
+JDK_ARCHIVE_SUFFIX = {"linux": ".tar.gz", "macos": ".tar.gz", "windows": ".zip"}
 TEST_IMAGES = (
 	("aosp_atd", f"system-images;android-{MIN_API};aosp_atd;x86_64", 4096),
 	("google_apis", f"system-images;android-{TARGET_API};google_apis_ps16k;x86_64", 16384),
+	("aosp_atd", f"system-images;android-{MIN_API};aosp_atd;arm64-v8a", 4096),
+	("google_apis", f"system-images;android-{TARGET_API};google_apis_ps16k;arm64-v8a", 16384),
 )
 LIMITS ={"read": "2026-11-21", "apkMegabytes": 100, "baseModuleMegabytes": 500, "assetPackMegabytes": 1500}
 # a Gradle or plugin release newer than this many days isn't picked
@@ -80,6 +85,7 @@ def parse_repository(text):
 				continue
 			archives.append({
 				"host": archive.findtext("host-os"),
+				"arch": archive.findtext("host-arch"),
 				"name": complete.findtext("url"),
 				"size": int(complete.findtext("size")),
 				"sha1": complete.findtext("checksum"),
@@ -121,8 +127,10 @@ def select_newest(repository, prefix, what):
 
 
 def host_archive(package, host):
+	google_host = GOOGLE_HOST_OS[host]
+	google_arch = GOOGLE_HOST_ARCH[host]
 	for archive in package["archives"]:
-		if archive["host"] in (host, None):
+		if archive["host"] in (google_host, None) and archive.get("arch") in (google_arch, None):
 			return archive
 	raise RuntimeError(f"'{package['path']}' has no archive for {host}")
 
@@ -356,7 +364,10 @@ def main():
 					else fetch_text(REPOSITORY_URL + IMAGES_FOLDER.format(kind=kind) + IMAGES_MANIFEST_NAME))
 			images[kind] = parse_repository(text)
 		jdk_line = args.jdk or JDK_LINE
-		jdk_assets = {host: json.loads(fetch_text(ADOPTIUM_URL.format(line=jdk_line, host=host))) for host in HOSTS}
+		jdk_assets = {
+			host: json.loads(fetch_text(ADOPTIUM_URL.format(line=jdk_line, os=ADOPTIUM_HOST[host][0], arch=ADOPTIUM_HOST[host][1])))
+			for host in HOSTS
+		}
 		bundletool = json.loads(fetch_text(RELEASE_URL.format(repository=BUNDLETOOL_REPOSITORY)))
 		validation_layer = json.loads(fetch_text(RELEASE_URL.format(repository=VALIDATION_LAYER_REPOSITORY)))
 		today = datetime.date.today()

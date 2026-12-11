@@ -19,7 +19,7 @@ CXX_COMPILER = "x86_64-w64-mingw32-clang++" if HOST_IS_WINDOWS else "clang++"
 C_COMPILER = "x86_64-w64-mingw32-clang" if HOST_IS_WINDOWS else "clang"
 
 _BIN_DIRECTORIES = (
-	PREBUILT_DIR / "llvm-mingw" / "bin",
+	*((PREBUILT_DIR / "llvm-mingw" / "bin",) if not HOST_IS_MACOS else ()),
 	PREBUILT_DIR / "cmake" / "bin",
 	PREBUILT_DIR / "ninja",
 	PREBUILT_DIR / "libclang" / "bin",
