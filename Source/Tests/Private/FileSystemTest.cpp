@@ -280,6 +280,41 @@ TEST(FileSystem, FileWatcherBasic) {
 	std::filesystem::remove_all(watchDir.ToString());
 }
 
+TEST(FileSystem, FileWatcherStopsCleanlyUnderRapidWrites) {
+	if (!TestPlatform::WatchesDirectories()) {
+		GTEST_SKIP() << "no directory watcher on this platform";
+	}
+	const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / ("shalltear_watch_stop_" + std::to_string(stamp));
+	std::filesystem::create_directories(dir);
+	const Path watchDir(dir.generic_string());
+
+	std::atomic<bool> writing{true};
+	std::thread writer([&]() {
+		u32 step = 0;
+		while (writing.load(std::memory_order_relaxed)) {
+			const Path file = watchDir / ("churn_" + std::to_string(step % 4) + ".txt");
+			FileSystem::WriteTextFile(file, std::to_string(step));
+			++step;
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	});
+
+	std::atomic<u32> events{0};
+	for (i32 i = 0; i < 40; ++i) {
+		FileWatcher watcher(watchDir, [&](const Path&, FileAction) { events.fetch_add(1, std::memory_order_relaxed); });
+		if (i % 4 != 0) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(i % 4));
+		}
+	}
+
+	writing.store(false, std::memory_order_relaxed);
+	writer.join();
+
+	std::error_code ec;
+	std::filesystem::remove_all(dir, ec);
+}
+
 namespace {
 
 	u8 PatternByte(u64 index) {

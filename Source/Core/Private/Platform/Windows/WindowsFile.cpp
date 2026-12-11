@@ -98,6 +98,7 @@ namespace Shalltear::Platform {
 		std::atomic<bool> running{false};
 		std::thread workerThread;
 		HANDLE hDirectory = INVALID_HANDLE_VALUE;
+		HANDLE stopEvent = NULL;
 
 		DirectoryWatcher(const Path& dir, FileWatcher::Callback cb) : directory(dir), onEvent(cb) {
 			Start();
@@ -124,35 +125,55 @@ namespace Shalltear::Platform {
 				return;
 			}
 
-			running = true;
+			stopEvent = ::CreateEventW(NULL, TRUE, FALSE, NULL);
+			if (!stopEvent) {
+				::CloseHandle(hDirectory);
+				hDirectory = INVALID_HANDLE_VALUE;
+				return;
+			}
+
+			running.store(true, std::memory_order_release);
 			workerThread = std::thread(&DirectoryWatcher::WorkerLoop, this);
 		}
 
 		void Stop() {
-			if (running.exchange(false)) {
+			if (running.exchange(false, std::memory_order_acq_rel)) {
+				if (stopEvent) {
+					::SetEvent(stopEvent);
+				}
 				if (hDirectory != INVALID_HANDLE_VALUE) {
 					::CancelIoEx(hDirectory, NULL);
 				}
 				if (workerThread.joinable()) {
 					workerThread.join();
 				}
-				if (hDirectory != INVALID_HANDLE_VALUE) {
-					::CloseHandle(hDirectory);
-					hDirectory = INVALID_HANDLE_VALUE;
-				}
+			}
+			if (stopEvent) {
+				::CloseHandle(stopEvent);
+				stopEvent = NULL;
+			}
+			if (hDirectory != INVALID_HANDLE_VALUE) {
+				::CloseHandle(hDirectory);
+				hDirectory = INVALID_HANDLE_VALUE;
 			}
 		}
 
 		void WorkerLoop() {
 			std::vector<u8> buffer(WATCH_BUFFER_SIZE);
-			OVERLAPPED overlapped = {};
-			overlapped.hEvent = ::CreateEventW(NULL, TRUE, FALSE, NULL);
+			HANDLE ioEvent = ::CreateEventW(NULL, TRUE, FALSE, NULL);
+			if (!ioEvent) {
+				return;
+			}
 
+			OVERLAPPED overlapped = {};
+			HANDLE waitHandles[2] = {ioEvent, stopEvent};
 			bool pending = false;
 
-			while (running) {
+			while (running.load(std::memory_order_acquire)) {
 				if (!pending) {
-					::ResetEvent(overlapped.hEvent);
+					overlapped = {};
+					overlapped.hEvent = ioEvent;
+					::ResetEvent(ioEvent);
 					BOOL result = ::ReadDirectoryChangesW(
 						hDirectory,
 						buffer.data(),
@@ -169,16 +190,17 @@ namespace Shalltear::Platform {
 					pending = true;
 				}
 
-				DWORD waitResult = ::WaitForSingleObject(overlapped.hEvent, 100);
+				DWORD waitResult = ::WaitForMultipleObjects(2, waitHandles, FALSE, INFINITE);
 				if (waitResult != WAIT_OBJECT_0) {
-					continue;
+					break;
 				}
 
 				DWORD bytesReturned = 0;
-				if (!::GetOverlappedResult(hDirectory, &overlapped, &bytesReturned, FALSE)) {
+				BOOL completed = ::GetOverlappedResult(hDirectory, &overlapped, &bytesReturned, TRUE);
+				pending = false;
+				if (!completed || !running.load(std::memory_order_acquire)) {
 					break;
 				}
-				pending = false;
 
 				if (bytesReturned == 0) {
 					SLT_LOG_WARN("FileSystem", "FileWatcher: notification overflow, events were dropped ({})", directory.ToString());
@@ -223,7 +245,15 @@ namespace Shalltear::Platform {
 				} while (true);
 			}
 
-			::CloseHandle(overlapped.hEvent);
+			// drain any in-flight ReadDirectoryChangesW before buffer and overlapped leave scope
+			if (pending) {
+				::CancelIoEx(hDirectory, &overlapped);
+				DWORD ignored = 0;
+				::GetOverlappedResult(hDirectory, &overlapped, &ignored, TRUE);
+				pending = false;
+			}
+
+			::CloseHandle(ioEvent);
 		}
 	};
 
