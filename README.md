@@ -1,7 +1,7 @@
 # Shalltear (Fork)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/SkutteOleg/Shalltear/ci.yml?branch=main&style=for-the-badge&logo=githubactions&label=CI)](https://github.com/SkutteOleg/Shalltear/actions/workflows/ci.yml)
-[![GitHub Releases](https://img.shields.io/github/v/release/SkutteOleg/Shalltear?include_prereleases&style=for-the-badge&logo=github&label=Releases)](https://github.com/SkutteOleg/Shalltear/releases)
+[![GitHub Releases](https://img.shields.io/github/v/release/SkutteOleg/Shalltear?style=for-the-badge&logo=github&label=Releases)](https://github.com/SkutteOleg/Shalltear/releases)
 [![Upstream Ko-fi](https://img.shields.io/badge/Support%20Upstream%20on%20Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/mewiof)
 
 A C++ and C# game engine fork of [mewiof/Shalltear](https://github.com/mewiof/Shalltear).
@@ -26,7 +26,7 @@ Built cleanly on top of upstream [mewiof/Shalltear](https://github.com/mewiof/Sh
 
 ## Prebuilt Downloads
 
-Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64** (`.tar.gz`) Editor + SDK archives are published on [GitHub Releases](https://github.com/SkutteOleg/Shalltear/releases). The rolling `latest-dev` pre-release updates automatically whenever CI passes on `main`.
+Prebuilt **Windows x64** (`.zip`), **Linux x64** (`.tar.gz`), and **macOS arm64** (`.tar.gz`) Editor + SDK archives are published on [GitHub Releases](https://github.com/SkutteOleg/Shalltear/releases). Each passing CI build on `main` publishes a dedicated release (`dev-YYYYMMDD-<sha>`) marked as Latest.
 
 - **Windows x64 SDK:** Editor + Windows, Web (WebGPU + NativeAOT-LLVM C#), Android (`arm64-v8a`, `x86_64`), and Linux x64 cross-compilation targets.
 - **Linux x64 SDK:** Editor + Linux, Web (WebGPU + NativeAOT-LLVM C#), and Android (`arm64-v8a`, `x86_64`) targets.

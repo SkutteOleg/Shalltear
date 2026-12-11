@@ -11,13 +11,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (defaults to latest-dev)'
+        description: 'Release tag name (defaults to dev-YYYYMMDD-<short-sha>)'
         required: false
         type: string
       prerelease:
         description: 'Mark release as pre-release'
         required: false
-        default: true
+        default: false
         type: boolean
       bundle_dotnet:
         description: 'Bundle offline .NET SDK and NuGet packages into the SDK archives'
@@ -31,8 +31,8 @@ on:
         type: boolean
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_run' && 'latest-dev' || github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  group: release-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -350,6 +350,8 @@ jobs:
           done
 
           short_sha="$(git rev-parse --short=12 HEAD)"
+          commit_date="$(TZ=UTC0 git show -s --format=%cd --date=format-local:%Y%m%d HEAD)"
+          default_tag="dev-${commit_date}-${short_sha}"
           rolling="false"
           if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
             tag="$REF_NAME"
@@ -358,20 +360,19 @@ jobs:
               prerelease="true"
             fi
           elif [ "$EVENT_NAME" = "workflow_run" ]; then
-            tag="latest-dev"
-            prerelease="true"
-            rolling="true"
+            tag="$default_tag"
+            prerelease="false"
           else
-            tag="${INPUT_TAG:-latest-dev}"
-            prerelease="${INPUT_PRERELEASE:-true}"
+            tag="${INPUT_TAG:-$default_tag}"
+            prerelease="${INPUT_PRERELEASE:-false}"
             if [ "$tag" = "latest-dev" ]; then
               rolling="true"
             fi
           fi
 
-          title="Shalltear ${tag} (${short_sha})"
-          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
-            title="Shalltear ${tag}"
+          title="Shalltear ${tag}"
+          if [ "$rolling" = "true" ]; then
+            title="Shalltear ${tag} (${short_sha})"
           fi
 
           notes_file="$(mktemp)"
@@ -418,13 +419,15 @@ jobs:
             if [ "$prerelease" = "true" ]; then
               edit_args+=(--prerelease)
             else
-              edit_args+=(--prerelease=false)
+              edit_args+=(--prerelease=false --latest)
             fi
             gh "${edit_args[@]}"
           else
             create_args=(release create "$tag" "${assets[@]}" --target "$TARGET_SHA" --title "$title" --notes-file "$notes_file")
             if [ "$prerelease" = "true" ]; then
               create_args+=(--prerelease)
+            else
+              create_args+=(--latest)
             fi
             gh "${create_args[@]}"
           fi

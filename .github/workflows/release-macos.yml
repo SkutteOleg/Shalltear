@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing GitHub Release tag to attach the macOS SDK to (defaults to latest-dev)'
+        description: 'Existing GitHub Release tag to attach the macOS SDK to (defaults to dev-YYYYMMDD-<short-sha>)'
         required: false
         type: string
       bundle_dotnet:
@@ -17,8 +17,8 @@ on:
         type: boolean
 
 concurrency:
-  group: release-macos-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.tag || 'latest-dev' }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_run' }}
+  group: release-macos-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.tag || github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -71,7 +71,13 @@ jobs:
               f.write(f"bundle_dotnet={'true' if meta.get('bundle_dotnet') else 'false'}\n")
           PY
           else
-            tag="${INPUT_TAG:-latest-dev}"
+            if [ -n "$INPUT_TAG" ]; then
+              tag="$INPUT_TAG"
+            else
+              short_sha="${SHA:0:12}"
+              commit_date="$(gh api "repos/${REPO}/commits/${SHA}" --jq '.commit.committer.date[0:10] | gsub("-"; "")')"
+              tag="dev-${commit_date}-${short_sha}"
+            fi
             rolling="false"
             if [ "$tag" = "latest-dev" ]; then
               rolling="true"
