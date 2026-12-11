@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Types.h"
 
 #include <vector>
@@ -9,6 +10,7 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 	struct PinnedPack {
 		str name;
 		str sha512;
+		str url;
 	};
 
 	struct Pin {
@@ -16,13 +18,25 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 		str runtimeVersion;
 		str targetFramework;
 		str wasmAOTVersion;
+		str wasmAOTFeed;
 		str hostRid;
 		str archiveURL;
 		str archiveSHA512;
 		std::vector<PinnedPack> packs;
 	};
 
+	struct WebPack {
+		str packageId;
+		str version;
+		str sha512;
+		str url;
+		str source;
+		str probeFile;
+	};
+
 	const Pin& GetPin();
+
+	bool ResolveWebNativeAOTPacks(const Pin& pin, Vector<WebPack>& out);
 
 	enum class Tier : u8 {
 		None = 0,

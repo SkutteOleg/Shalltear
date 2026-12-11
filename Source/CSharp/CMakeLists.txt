@@ -15,6 +15,10 @@ string(JSON sltSDKVersion GET "${sltPin}" sdkVersion)
 string(JSON sltRuntimeVersion GET "${sltPin}" runtimeVersion)
 string(JSON sltTargetFramework GET "${sltPin}" targetFramework)
 string(JSON sltWasmAOTVersion GET "${sltPin}" wasmLlvmVersion)
+string(JSON sltWasmAOTFeed ERROR_VARIABLE sltWasmAOTFeedErr GET "${sltPin}" wasmLlvmFeed)
+if(sltWasmAOTFeedErr)
+	set(sltWasmAOTFeed "")
+endif()
 
 set(sltDotNetRoot "${CMAKE_SOURCE_DIR}/External/Prebuilt/dotnet/${sltSDKVersion}")
 if(CMAKE_HOST_WIN32)
@@ -263,7 +267,11 @@ if(SHALLTEAR_BUILD_SHARED)
 		foreach(sltPackIndex RANGE ${sltPackLast})
 			string(JSON sltPackName MEMBER "${sltPin}" packs ${sltPackIndex})
 			string(JSON sltPackHash GET "${sltPin}" packs "${sltPackName}")
-			string(APPEND sltPackRows "\t\t{\"${sltPackName}\", \"${sltPackHash}\"},\n")
+			string(JSON sltPackURL ERROR_VARIABLE sltPackURLErr GET "${sltPin}" packUrls "${sltPackName}")
+			if(sltPackURLErr)
+				set(sltPackURL "")
+			endif()
+			string(APPEND sltPackRows "\t\t{\"${sltPackName}\", \"${sltPackHash}\", \"${sltPackURL}\"},\n")
 		endforeach()
 	endif()
 	file(CONFIGURE OUTPUT "${sltManagedRoot}/Generated/DotNetPin.generated.h" CONTENT
@@ -275,12 +283,14 @@ namespace Shalltear::CSharpEditor::DotNetPinData {
 	struct Pack {
 		const char* name;
 		const char* sha512;
+		const char* url;
 	};
 
 	inline constexpr const char* SDK_VERSION = \"${sltSDKVersion}\";
 	inline constexpr const char* RUNTIME_VERSION = \"${sltRuntimeVersion}\";
 	inline constexpr const char* TARGET_FRAMEWORK = \"${sltTargetFramework}\";
 	inline constexpr const char* WASM_AOT_VERSION = \"${sltWasmAOTVersion}\";
+	inline constexpr const char* WASM_AOT_FEED = \"${sltWasmAOTFeed}\";
 	inline constexpr const char* HOST_RID = \"${sltHostRid}\";
 	inline constexpr const char* ARCHIVE_URL = \"${sltArchiveURL}\";
 	inline constexpr const char* ARCHIVE_SHA512 = \"${sltArchiveHash}\";

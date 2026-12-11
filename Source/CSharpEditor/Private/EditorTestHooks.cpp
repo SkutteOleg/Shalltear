@@ -33,6 +33,22 @@ namespace {
 		return outStatus.step == AcquireStep::Done;
 	}
 
+	bool RunWebPackAcquire(const WebPackAcquireOptions& options, WebPackStep cancelAt, WebPackAcquireStatus& outStatus) {
+		WebAOTPackAcquire acquire(options);
+		acquire.Start();
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+		while (!acquire.IsFinished()) {
+			if ((cancelAt != WebPackStep::Idle && acquire.GetStatus().step == cancelAt) || std::chrono::steady_clock::now() > deadline) {
+				acquire.Cancel();
+				break;
+			}
+			acquire.Pump();
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
+		outStatus = acquire.GetStatus();
+		return outStatus.step == WebPackStep::Done;
+	}
+
 	void DeclareSettings(const void* owner) {
 		CSharpSettings::Declare();
 		CSharpSettings::RegisterPage(owner);
@@ -77,6 +93,10 @@ extern "C" SLT_API_EXPORT const Shalltear::CSharpEditor::EditorTestHooks* Shallt
 		&DotNetToolchain::Describe,
 		&RunAcquire,
 		&DescribeAcquireStep,
+		&RunWebPackAcquire,
+		&WebAOTPackAcquire::CanAcquire,
+		&WebAOTPackAcquire::AreAllStaged,
+		&VerifyPacks,
 		&FindSystemTool,
 		&MakeLongPath,
 		&CSharpProjectFiles::GetDefaultOptions,

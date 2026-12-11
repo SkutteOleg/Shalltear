@@ -9,6 +9,7 @@
 
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -61,15 +62,62 @@ namespace Shalltear::CSharpEditor::DotNetToolchain {
 			made.runtimeVersion = DotNetPinData::RUNTIME_VERSION;
 			made.targetFramework = DotNetPinData::TARGET_FRAMEWORK;
 			made.wasmAOTVersion = DotNetPinData::WASM_AOT_VERSION;
+			made.wasmAOTFeed = DotNetPinData::WASM_AOT_FEED;
 			made.hostRid = DotNetPinData::HOST_RID;
 			made.archiveURL = DotNetPinData::ARCHIVE_URL;
 			made.archiveSHA512 = DotNetPinData::ARCHIVE_SHA512;
 			for (const DotNetPinData::Pack& pack : DotNetPinData::Packs) {
-				made.packs.push_back({pack.name, pack.sha512});
+				made.packs.push_back({pack.name, pack.sha512, pack.url});
 			}
 			return made;
 		}();
 		return pin;
+	}
+
+	bool ResolveWebNativeAOTPacks(const Pin& pin, Vector<WebPack>& out) {
+		out.clear();
+		if (pin.wasmAOTVersion.empty() || pin.hostRid.empty()) {
+			return false;
+		}
+		str feed = pin.wasmAOTFeed;
+		while (!feed.empty() && feed.back() == '/') {
+			feed.pop_back();
+		}
+		const struct {
+			str packageId;
+			str probeFile;
+		} specs[] = {
+			{"microsoft.dotnet.ilcompiler.llvm", "build/Microsoft.DotNet.ILCompiler.LLVM.targets"},
+			{"runtime." + pin.hostRid + ".microsoft.dotnet.ilcompiler.llvm",
+			 pin.hostRid.starts_with("win") ? "tools/ilc.exe" : "tools/ilc"},
+			{"runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm",
+			 "runtimes/browser-wasm/native-hidden/libPortableRuntime.a"},
+		};
+		for (const auto& spec : specs) {
+			const str key = spec.packageId + "/" + pin.wasmAOTVersion;
+			const auto pinned = std::find_if(pin.packs.begin(), pin.packs.end(),
+											 [&key](const PinnedPack& pack) { return pack.name == key; });
+			if (pinned == pin.packs.end() || pinned->sha512.empty()) {
+				out.clear();
+				return false;
+			}
+			str url;
+			str source;
+			if (!pinned->url.empty()) {
+				url = pinned->url;
+				const size_t slash = url.find_last_of('/');
+				source = slash == str::npos ? url : url.substr(0, slash);
+			} else {
+				if (feed.empty()) {
+					out.clear();
+					return false;
+				}
+				url = std::format("{}/{}/{}/{}.{}.nupkg", feed, spec.packageId, pin.wasmAOTVersion, spec.packageId, pin.wasmAOTVersion);
+				source = feed;
+			}
+			out.push_back(WebPack{spec.packageId, pin.wasmAOTVersion, pinned->sha512, std::move(url), std::move(source), spec.probeFile});
+		}
+		return true;
 	}
 
 	str GetCacheRoot() {

@@ -386,7 +386,7 @@ namespace Shalltear::CSharpEditor {
 		}
 		std::error_code ec;
 		for (const fs::directory_entry& id : ids) {
-			if (!id.is_directory(ec)) {
+			if (!id.is_directory(ec) || id.path().filename().generic_string().starts_with('.')) {
 				continue;
 			}
 			for (const fs::directory_entry& version : fs::directory_iterator(id.path(), ec)) {

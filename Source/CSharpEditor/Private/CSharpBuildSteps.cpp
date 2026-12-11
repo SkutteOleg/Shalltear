@@ -12,6 +12,7 @@
 #include "NativeAOTHost.h"
 #include "PackageBindings.h"
 #include "ScriptLog.h"
+#include "WebAOTPackAcquire.h"
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -24,6 +25,7 @@
 #include "Shalltear/Editor/BuildTarget.h"
 #include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CppToolchain.h"
+#include "Shalltear/Editor/EditorTasks.h"
 #include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
@@ -31,6 +33,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <limits>
+#include <memory>
 
 namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
@@ -64,12 +68,17 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			HeaderBindBuild,
 			Setup,
 			Compile,
+			WebPacks,
 			StaticCompile
 		};
 
 		struct State {
 			ChildProcess child;
 			ManagedCodeGate::Scanner gate;
+			std::unique_ptr<WebAOTPackAcquire> webPacks;
+			u64 webPacksTask = 0;
+			u32 webPacksLoggedIndex = std::numeric_limits<u32>::max();
+			WebPackStep webPacksLoggedStep = WebPackStep::Idle;
 			Stage stage = Stage::Idle;
 			Loading loading = Loading::Idle;
 			bool gating = false;
@@ -205,12 +214,10 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			outPackagesRoot.clear();
 
 			const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
-			const str& version = pin.wasmAOTVersion;
-			if (version.empty()) {
+			Vector<DotNetToolchain::WebPack> packs{GetMemoryResource(MemTag::Editor)};
+			if (!DotNetToolchain::ResolveWebNativeAOTPacks(pin, packs)) {
 				return false;
 			}
-			const str hostPackage = "runtime." + pin.hostRid + ".microsoft.dotnet.ilcompiler.llvm";
-			const str ilcExe = pin.hostRid.starts_with("win") ? "ilc.exe" : "ilc";
 
 			Vector<fs::path> nugetRoots{GetMemoryResource(MemTag::Editor)};
 			auto addRoot = [&](const fs::path& dir) {
@@ -254,16 +261,15 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 
 			std::error_code ec;
 			for (const fs::path& root : nugetRoots) {
-				const bool hasCompiler =
-					fs::is_regular_file(root / "microsoft.dotnet.ilcompiler.llvm" / version / "build" / "Microsoft.DotNet.ILCompiler.LLVM.targets", ec);
-				ec.clear();
-				const bool hasHost = fs::is_regular_file(root / hostPackage / version / "tools" / ilcExe, ec);
-				ec.clear();
-				const bool hasRuntime = fs::is_regular_file(root / "runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm" / version / "runtimes" /
-																"browser-wasm" / "native-hidden" / "libPortableRuntime.a",
-															ec);
-				ec.clear();
-				if (hasCompiler && hasHost && hasRuntime) {
+				bool allPresent = true;
+				for (const DotNetToolchain::WebPack& pack : packs) {
+					ec.clear();
+					if (!fs::is_regular_file(root / pack.packageId / pack.version / pack.probeFile, ec)) {
+						allPresent = false;
+						break;
+					}
+				}
+				if (allPresent) {
 					outPackagesRoot = root.generic_string();
 					return true;
 				}
@@ -459,7 +465,21 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			}
 		}
 
+		void EndWebPacks(State& state) {
+			if (state.webPacks) {
+				state.webPacks->Cancel();
+				state.webPacks.reset();
+			}
+			if (state.webPacksTask != 0) {
+				EditorTasks::End(state.webPacksTask);
+				state.webPacksTask = 0;
+			}
+			state.webPacksLoggedIndex = std::numeric_limits<u32>::max();
+			state.webPacksLoggedStep = WebPackStep::Idle;
+		}
+
 		BuildStepStatus EndLoad(State& state, BuildStepStatus status) {
+			EndWebPacks(state);
 			state.loading = Loading::Idle;
 			CSharpReload::SetBuildStarting(false);
 			return status;
@@ -735,6 +755,84 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			return status;
 		}
 
+		BuildStepStatus PumpWebPacks(BuildContext& context, State& state) {
+			if (!state.webPacks) {
+				return EndLoad(state, BuildStepStatus::Failed);
+			}
+			state.webPacks->Pump();
+			const WebPackAcquireStatus& status = state.webPacks->GetStatus();
+			const str step = state.webPacks->DescribeStep();
+			if (state.webPacksTask != 0 && !step.empty()) {
+				EditorTasks::Report(state.webPacksTask, step);
+			}
+			if (!step.empty() && (status.index != state.webPacksLoggedIndex || status.step != state.webPacksLoggedStep)) {
+				state.webPacksLoggedIndex = status.index;
+				state.webPacksLoggedStep = status.step;
+				if (!state.webPacks->IsFinished()) {
+					context.Log(step);
+				}
+			}
+			if (!state.webPacks->IsFinished()) {
+				return BuildStepStatus::Running;
+			}
+			const WebPackStep finalStep = status.step;
+			const str finalError = status.error;
+			EndWebPacks(state);
+			if (finalStep == WebPackStep::Done) {
+				context.Log("WebAssembly NativeAOT-LLVM packages ready");
+				return FinishLoadOrStaticCompile(context, state);
+			}
+			context.AddIssue(BuildIssueSeverity::Error, "",
+							 finalStep == WebPackStep::Cancelled ? str("WebAssembly NativeAOT-LLVM package download cancelled") : finalError);
+			return EndLoad(state, BuildStepStatus::Failed);
+		}
+
+		BuildStepStatus BeginWebPacksOrFinish(BuildContext& context, State& state) {
+			if (!context.target || !IsWeb(context.target->GetId())) {
+				return FinishLoadOrStaticCompile(context, state);
+			}
+			if (state.sdkRoot.empty()) {
+				state.sdkRoot = DotNetToolchain::FindSDKRoot();
+			}
+			str webPackagesRoot;
+			if (FindWebNativeAOTPacks(context, state.sdkRoot, webPackagesRoot)) {
+				return FinishLoadOrStaticCompile(context, state);
+			}
+			const DotNetToolchain::Pin& pin = DotNetToolchain::GetPin();
+			const str cachePackages = DotNetToolchain::GetPackagesRoot(DotNetToolchain::GetCacheRoot(), pin);
+			if (cachePackages.empty()) {
+				context.AddIssue(BuildIssueSeverity::Error, "target",
+								 "C# scripts for Web need the WebAssembly NativeAOT-LLVM packages. Run `python Scripts/fetch_prebuilt.py --web`");
+				return EndLoad(state, BuildStepStatus::Failed);
+			}
+			WebPackAcquireOptions options;
+			options.pin = pin;
+			options.packagesRoot = cachePackages;
+			state.webPacks = std::make_unique<WebAOTPackAcquire>(std::move(options));
+			state.webPacks->Start();
+			state.loading = Loading::WebPacks;
+			if (state.webPacks->IsFinished()) {
+				return PumpWebPacks(context, state);
+			}
+			const WebPackAcquireStatus& status = state.webPacks->GetStatus();
+			const str step = state.webPacks->DescribeStep();
+			state.webPacksLoggedIndex = status.index;
+			state.webPacksLoggedStep = status.step;
+			context.Log(std::format("acquiring WebAssembly NativeAOT-LLVM packages ({}) into '{}'", pin.wasmAOTVersion, cachePackages));
+			if (!step.empty()) {
+				context.Log(step);
+			}
+			state.webPacksTask = EditorTasks::Begin(
+				{step.empty() ? str("Downloading WebAssembly NativeAOT-LLVM packages") : step,
+				 []() {
+					 if (_state && _state->webPacks) {
+						 _state->webPacks->Cancel();
+					 }
+				 }},
+				state.owner);
+			return BuildStepStatus::Running;
+		}
+
 		BuildStepStatus LoadStep(BuildContext& context) {
 			State& state = GetState();
 			if (state.loading == Loading::StaticCompile) {
@@ -747,6 +845,9 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			if (context.IsCancelRequested()) {
 				state.child.Kill();
 				return EndLoad(state, BuildStepStatus::Failed);
+			}
+			if (state.loading == Loading::WebPacks) {
+				return PumpWebPacks(context, state);
 			}
 			if (state.loading == Loading::Idle) {
 				CSharpReload::SetBuildStarting(true);
@@ -801,7 +902,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 					return EndLoad(state, BuildStepStatus::Failed);
 				}
 				if (CSharpReload::IsPlaying()) {
-					return FinishLoadOrStaticCompile(context, state);
+					return BeginWebPacksOrFinish(context, state);
 				}
 				if (ScriptProjectOps::GetModuleStatus(context.projectRoot) == ScriptProjectOps::ModuleStatus::Compiling) {
 					return BuildStepStatus::Running;
@@ -827,7 +928,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 				context.AddIssue(BuildIssueSeverity::Error, "", "C# scripts couldn't be loaded (errors in log above)");
 				return EndLoad(state, BuildStepStatus::Failed);
 			}
-			return FinishLoadOrStaticCompile(context, state);
+			return BeginWebPacksOrFinish(context, state);
 		}
 
 		BuildStepStatus ValidateStep(BuildContext& context) {
@@ -886,7 +987,8 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 			}
 			if (IsWeb(context.target->GetId())) {
 				str webPackagesRoot;
-				if (!FindWebNativeAOTPacks(context, state.sdkRoot, webPackagesRoot)) {
+				if (!FindWebNativeAOTPacks(context, state.sdkRoot, webPackagesRoot) &&
+					!WebAOTPackAcquire::CanAcquire(DotNetToolchain::GetPin(), DotNetToolchain::GetCacheRoot())) {
 					context.AddIssue(BuildIssueSeverity::Error, "target",
 									 "C# scripts for Web need the WebAssembly NativeAOT-LLVM packages. Run `python Scripts/fetch_prebuilt.py --web`");
 					return BuildStepStatus::Failed;
@@ -1149,6 +1251,7 @@ namespace Shalltear::CSharpEditor::CSharpBuildSteps {
 	void Shutdown() {
 		if (_state) {
 			BuildStepRegistry::UnregisterOwnedBy(_state->owner);
+			EndWebPacks(*_state);
 			CSharpReload::SetBuildStarting(false);
 			_state->child.Kill();
 			Delete(_state);

@@ -8,6 +8,7 @@
 #include "ScopedSettingsStore.h"
 #include "TestHelperProcess.h"
 #include "TestPlatform.h"
+#include "ZipWriter.h"
 
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Reflection.h"
@@ -112,6 +113,60 @@ namespace {
 		fs::path Installed() { return _root / "cache" / _pin.sdkVersion; }
 		fs::path Partial() { return _root / "cache" / (_pin.sdkVersion + ".partial"); }
 		fs::path Packages() { return _root / "cache" / "packages" / _pin.runtimeVersion; }
+
+		static str FileURL(const fs::path& file) {
+			const str path = file.generic_string();
+			return str("file://") + (path.starts_with("/") ? "" : "/") + path;
+		}
+
+		str MakeZip(const fs::path& file, std::initializer_list<std::pair<const char*, const char*>> entries) {
+			ZipWriter writer;
+			for (const auto& [name, text] : entries) {
+				const std::string_view view(text);
+				writer.AddBytes(name, {reinterpret_cast<const u8*>(view.data()), view.size()}, 1, 0);
+			}
+			str error;
+			EXPECT_TRUE(writer.Finish(file.generic_string(), error)) << error;
+			return _editor->hashFile(file.generic_string());
+		}
+
+		void SetupMockWebPacks(const str& hostRid = "test-x64") {
+			_pin.hostRid = hostRid;
+			_pin.wasmAOTVersion = "10.0.0-test.1";
+			const fs::path feed = _root / "web-feed";
+			const fs::path custom = _root / "web-custom";
+			_pin.wasmAOTFeed = FileURL(feed);
+			_pin.packs.clear();
+
+			const str compilerId = "microsoft.dotnet.ilcompiler.llvm";
+			const fs::path compilerZip = feed / compilerId / _pin.wasmAOTVersion / (compilerId + "." + _pin.wasmAOTVersion + ".nupkg");
+			const str compilerHash = MakeZip(compilerZip, {
+															  {"Microsoft.DotNet.ILCompiler.LLVM.nuspec", "<package/>"},
+															  {"build/Microsoft.DotNet.ILCompiler.LLVM.targets", "<Project/>"},
+														  });
+			_pin.packs.push_back({compilerId + "/" + _pin.wasmAOTVersion, compilerHash, {}});
+
+			const str hostId = "runtime." + hostRid + ".microsoft.dotnet.ilcompiler.llvm";
+			const str hostNuspec = "runtime." + hostRid + ".Microsoft.DotNet.ILCompiler.LLVM.nuspec";
+			const fs::path hostZip = custom / (hostId + "." + _pin.wasmAOTVersion + ".nupkg");
+			const bool windowsHost = hostRid.starts_with("win");
+			const str hostHash = MakeZip(hostZip, {
+													  {hostNuspec.c_str(), "<package/>"},
+													  {windowsHost ? "tools/ilc.exe" : "tools/ilc", "ilc-bin"},
+													  {"tools/libjitinterface_arm64.dylib", "dylib-bin"},
+													  {"tools/libjitinterface_x64.so", "so-bin"},
+												  });
+			_pin.packs.push_back({hostId + "/" + _pin.wasmAOTVersion, hostHash, FileURL(hostZip)});
+
+			const str runtimeId = "runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm";
+			const fs::path runtimeZip = feed / runtimeId / _pin.wasmAOTVersion / (runtimeId + "." + _pin.wasmAOTVersion + ".nupkg");
+			const str runtimeHash = MakeZip(runtimeZip, {
+															{"runtime.browser-wasm.Microsoft.DotNet.ILCompiler.LLVM.nuspec", "<package/>"},
+															{"runtimes/browser-wasm/native-hidden/libPortableRuntime.a", "archive"},
+															{"THIRD-PARTY-NOTICES.TXT", "notices"},
+														});
+			_pin.packs.push_back({runtimeId + "/" + _pin.wasmAOTVersion, runtimeHash, {}});
+		}
 
 		DotNetToolchain::Info Found() {
 			DotNetToolchain::DiscoveryOptions options;
@@ -368,6 +423,108 @@ TEST_F(DotNetToolchainTest, MissingToolIsNamed) {
 	const str kept = (Partial() / "sdk.tar.gz").generic_string();
 	EXPECT_EQ(status.error, "tar was not found. Extract '" + kept + "' into '" + Installed().generic_string() + "'");
 	EXPECT_EQ(fs::file_size(kept), fs::file_size(archive));
+}
+
+TEST_F(DotNetToolchainTest, WebNativeAOTPacksAcquireStageAndVerify) {
+	SetupMockWebPacks("test-x64");
+	const str cache = (_root / "cache").generic_string();
+	const str packages = Packages().generic_string();
+	EXPECT_TRUE(_editor->canAcquireWebPacks(_pin, cache));
+	EXPECT_FALSE(_editor->canAcquireWebPacks(_pin, ""));
+	EXPECT_FALSE(_editor->areWebPacksStaged(packages, _pin));
+
+	WebPackAcquireOptions options;
+	options.pin = _pin;
+	options.packagesRoot = packages;
+	WebPackAcquireStatus status;
+	ASSERT_TRUE(_editor->acquireWebPacks(options, WebPackStep::Idle, status)) << status.error;
+	EXPECT_EQ(status.step, WebPackStep::Done);
+	EXPECT_EQ(status.count, 3u);
+	EXPECT_EQ(status.retries, 0u);
+	EXPECT_TRUE(_editor->areWebPacksStaged(packages, _pin));
+	EXPECT_FALSE(fs::exists(Packages() / ".web-aot.partial"));
+
+	str verifyError;
+	EXPECT_TRUE(_editor->verifyPacks(packages, _pin, verifyError)) << verifyError;
+
+	const fs::path compilerDir = Packages() / "microsoft.dotnet.ilcompiler.llvm" / _pin.wasmAOTVersion;
+	const fs::path hostDir = Packages() / "runtime.test-x64.microsoft.dotnet.ilcompiler.llvm" / _pin.wasmAOTVersion;
+	const fs::path runtimeDir = Packages() / "runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm" / _pin.wasmAOTVersion;
+	EXPECT_TRUE(fs::is_regular_file(compilerDir / "microsoft.dotnet.ilcompiler.llvm.nuspec"));
+	EXPECT_TRUE(fs::is_regular_file(hostDir / "runtime.test-x64.microsoft.dotnet.ilcompiler.llvm.nuspec"));
+	EXPECT_TRUE(fs::is_regular_file(runtimeDir / "runtime.browser-wasm.microsoft.dotnet.ilcompiler.llvm.nuspec"));
+
+	const auto readFile = [](const fs::path& file) {
+		std::ifstream stream(file, std::ios::binary);
+		return str(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+	};
+	const str compilerSha = readFile(compilerDir / ("microsoft.dotnet.ilcompiler.llvm." + _pin.wasmAOTVersion + ".nupkg.sha512"));
+	EXPECT_EQ(compilerSha.size(), 88u);
+	const str compilerMeta = readFile(compilerDir / ".nupkg.metadata");
+	EXPECT_NE(compilerMeta.find("\"version\": 2"), str::npos) << compilerMeta;
+	EXPECT_NE(compilerMeta.find("\"contentHash\": \"" + compilerSha + "\""), str::npos) << compilerMeta;
+	EXPECT_NE(compilerMeta.find("\"source\": \"" + _pin.wasmAOTFeed + "\""), str::npos) << compilerMeta;
+
+	const str hostMeta = readFile(hostDir / ".nupkg.metadata");
+	EXPECT_NE(hostMeta.find("\"source\": \"" + FileURL(_root / "web-custom") + "\""), str::npos) << hostMeta;
+
+	if (std::string_view(SLT_TEST_HOST_TARGET) != "Windows") {
+		const auto hasExec = [](const fs::path& file) {
+			std::error_code ec;
+			const fs::perms perms = fs::status(file, ec).permissions();
+			return !ec && (perms & fs::perms::owner_exec) != fs::perms::none;
+		};
+		EXPECT_TRUE(hasExec(hostDir / "tools" / "ilc"));
+		EXPECT_TRUE(hasExec(hostDir / "tools" / "libjitinterface_arm64.dylib"));
+		EXPECT_TRUE(hasExec(hostDir / "tools" / "libjitinterface_x64.so"));
+	}
+
+	std::error_code ec;
+	fs::remove_all(_root / "web-feed", ec);
+	fs::remove_all(_root / "web-custom", ec);
+	WebPackAcquireStatus second;
+	ASSERT_TRUE(_editor->acquireWebPacks(options, WebPackStep::Idle, second)) << second.error;
+	EXPECT_EQ(second.step, WebPackStep::Done);
+	EXPECT_EQ(second.count, 0u);
+}
+
+TEST_F(DotNetToolchainTest, WebNativeAOTPacksRejectHashMismatch) {
+	SetupMockWebPacks("test-x64");
+	const str real = _pin.packs[0].sha512;
+	_pin.packs[0].sha512 = str(128, '0');
+
+	WebPackAcquireOptions options;
+	options.pin = _pin;
+	options.packagesRoot = Packages().generic_string();
+	WebPackAcquireStatus status;
+	EXPECT_FALSE(_editor->acquireWebPacks(options, WebPackStep::Idle, status));
+	EXPECT_EQ(status.step, WebPackStep::Failed);
+	EXPECT_EQ(status.retries, 1u);
+	EXPECT_NE(status.error.find("archive has SHA-512 " + real + ", expected " + _pin.packs[0].sha512), str::npos) << status.error;
+	EXPECT_FALSE(fs::exists(Packages() / "microsoft.dotnet.ilcompiler.llvm"));
+	EXPECT_FALSE(fs::exists(Packages() / ".web-aot.partial"));
+}
+
+TEST_F(DotNetToolchainTest, WebNativeAOTPacksCancelLeavesNoPartial) {
+	SetupMockWebPacks("test-x64");
+	WebPackAcquireOptions options;
+	options.pin = _pin;
+	options.packagesRoot = Packages().generic_string();
+	for (const WebPackStep step : {WebPackStep::Downloading, WebPackStep::Verifying, WebPackStep::Extracting}) {
+		std::error_code ec;
+		fs::remove_all(Packages(), ec);
+		WebPackAcquireStatus status;
+		EXPECT_FALSE(_editor->acquireWebPacks(options, step, status));
+		EXPECT_EQ(status.step, WebPackStep::Cancelled) << static_cast<u32>(step);
+		EXPECT_FALSE(fs::exists(Packages() / ".web-aot.partial")) << static_cast<u32>(step);
+	}
+}
+
+TEST_F(DotNetToolchainTest, RealPinCanAcquireWebNativeAOTPacks) {
+	const DotNetToolchain::Pin& pin = _editor->getPin();
+	EXPECT_FALSE(pin.wasmAOTVersion.empty());
+	EXPECT_FALSE(pin.wasmAOTFeed.empty());
+	EXPECT_TRUE(_editor->canAcquireWebPacks(pin, (_root / "cache").generic_string()));
 }
 
 namespace {

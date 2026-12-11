@@ -3,6 +3,8 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/StringUtil.h"
 
+#include "Shalltear/Editor/ArchiveOps.h"
+
 #include "Checksums.h"
 #include "Platform/EditorPlatform.h"
 #include "ZipWriter.h"
@@ -453,3 +455,19 @@ namespace Shalltear::ToolArchives {
 	}
 
 } // namespace Shalltear::ToolArchives
+
+namespace Shalltear::ArchiveOps {
+
+	bool ExtractZip(const str& archive, const str& target, const std::atomic<bool>* cancel, str& outError) {
+		u32 extracted = 0;
+		if (!ToolArchives::ExtractZip(archive, target, {}, cancel, extracted, outError)) {
+			return false;
+		}
+		if (extracted == 0) {
+			outError = std::format("'{}' has no files to extract", archive);
+			return false;
+		}
+		return true;
+	}
+
+} // namespace Shalltear::ArchiveOps

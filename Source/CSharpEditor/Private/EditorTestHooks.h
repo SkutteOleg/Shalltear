@@ -13,6 +13,7 @@
 #include "DotNetToolchain.h"
 #include "EditorBindings.h"
 #include "ManagedCodeGate.h"
+#include "WebAOTPackAcquire.h"
 
 #include "Shalltear/Core/Types.h"
 
@@ -27,6 +28,10 @@ namespace Shalltear::CSharpEditor {
 		str (*describe)(const DotNetToolchain::Pin& pin, const DotNetToolchain::DiscoveryOptions& options);
 		bool (*acquire)(const AcquireOptions& options, AcquireStep cancelAt, AcquireStatus& outStatus);
 		str (*describeStep)(const AcquireStatus& status, const DotNetToolchain::Pin& pin);
+		bool (*acquireWebPacks)(const WebPackAcquireOptions& options, WebPackStep cancelAt, WebPackAcquireStatus& outStatus);
+		bool (*canAcquireWebPacks)(const DotNetToolchain::Pin& pin, const str& cacheRoot);
+		bool (*areWebPacksStaged)(const str& packagesRoot, const DotNetToolchain::Pin& pin);
+		bool (*verifyPacks)(const str& packagesRoot, const DotNetToolchain::Pin& pin, str& outError);
 		str (*findSystemTool)(std::string_view name);
 		std::filesystem::path (*makeLongPath)(const str& path);
 		CSharpProjectFiles::Options (*getDefaultProjectOptions)(const str& projectPath, const str& dotnetRoot);
