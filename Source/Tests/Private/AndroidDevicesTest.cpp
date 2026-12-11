@@ -432,3 +432,12 @@ TEST(AndroidDebugTest, StepsAndAttachEntry) {
 	std::error_code ec;
 	fs::remove_all(root, ec);
 }
+
+TEST(AndroidDevicesTest, ListWithMissingAdbFailsCleanly) {
+	AndroidTools tools;
+	Vector<AndroidDevices::Device> devices;
+	str error;
+	EXPECT_FALSE(AndroidDevices::List(tools, devices, error));
+	EXPECT_TRUE(devices.empty());
+	EXPECT_NE(error.find("adb"), str::npos) << error;
+}

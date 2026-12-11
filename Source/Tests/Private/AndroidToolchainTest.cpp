@@ -691,3 +691,24 @@ TEST_F(AndroidToolchainTest, LicenseHashMatchesGoogles) {
 	const std::string written((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
 	EXPECT_EQ(written, "\nab0272f81c6128478e51faad11792f9181750e55\n");
 }
+
+TEST_F(AndroidToolchainTest, MissingComponentsLeaveToolPathsEmpty) {
+	const Tools::Versions versions = FakeVersions("1.0");
+	Tools::DiscoveryOptions options;
+	options.cacheRoot = (_root / "Empty").generic_string();
+	const Tools::Discovery discovery = Tools::Discover(versions, options);
+	AndroidTools tools;
+	Tools::FillTools(versions, discovery, tools);
+	EXPECT_TRUE(tools.aapt2.empty());
+	EXPECT_TRUE(tools.zipalign.empty());
+	EXPECT_TRUE(tools.apksigner.empty());
+	EXPECT_TRUE(tools.d8.empty());
+	EXPECT_TRUE(tools.androidJar.empty());
+	EXPECT_TRUE(tools.java.empty());
+	EXPECT_TRUE(tools.keytool.empty());
+	EXPECT_TRUE(tools.jarsigner.empty());
+	EXPECT_TRUE(tools.bundletool.empty());
+	EXPECT_TRUE(tools.adb.empty());
+	EXPECT_TRUE(tools.ndk.empty());
+	EXPECT_TRUE(tools.sdkRoot.empty());
+}

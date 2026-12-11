@@ -420,6 +420,10 @@ namespace Shalltear::AndroidDevices {
 
 	bool List(const AndroidTools& tools, Vector<Device>& out, str& error) {
 		out.clear();
+		if (tools.adb.empty()) {
+			error = "adb wasn't found. Fetch the Android tools.";
+			return false;
+		}
 		ServerOptions options;
 		options.port = GetServerPort();
 		if (!EnsureServer(tools, options, error)) {
