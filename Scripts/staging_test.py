@@ -111,6 +111,47 @@ def check_linux_llvm_rules(fail):
 	return checks
 
 
+MACOS_LLVM_CASES = (
+	('LICENSE.TXT', build_sdk.SHIP, "LLVM's notice"),
+	('bin/clang++', build_sdk.SHIP, 'macOS Android C++ cross-compiler'),
+	('bin/clang-23', build_sdk.SHIP, 'macOS Android compiler binary'),
+	('bin/ld.lld', build_sdk.SHIP, 'ELF linker'),
+	('bin/ld64.lld', build_sdk.SHIP, 'NativeAOT lld probe symlink on macOS'),
+	('bin/llvm-strip', build_sdk.SHIP, 'Android library stripper'),
+	('bin/llvm-symbolizer', build_sdk.SHIP, 'Android crash symbolizer'),
+	('bin/clangd', build_sdk.DROP, 'not needed for Android builds on macOS'),
+	('bin/gendef', build_sdk.DROP, 'GPL tool'),
+	('bin/x86_64-w64-mingw32-clang++', build_sdk.DROP, 'MinGW cross-driver not needed on macOS'),
+	('generic-w64-mingw32/include/windows.h', build_sdk.DROP, 'MinGW headers not shipped on macOS'),
+	('x86_64-w64-mingw32/lib/libkernel32.a', build_sdk.DROP, 'MinGW sysroot not shipped on macOS'),
+	('lib/libLLVM.23.1.dylib', build_sdk.SHIP, 'LLVM shared runtime'),
+	('lib/libclang-cpp.23.1.dylib', build_sdk.SHIP, 'Clang shared runtime'),
+	('lib/liblldb.23.1.1.dylib', build_sdk.DROP, 'debugger library not shipped'),
+	('lib/clang/23/include/stddef.h', build_sdk.SHIP, 'clang resource headers'),
+	('lib/clang/23/lib/linux/libclang_rt.builtins-aarch64-android.a', build_sdk.SHIP, 'Android compiler-rt builtins'),
+	('lib/clang/23/lib/linux/aarch64/libunwind.a', build_sdk.SHIP, 'Android unwinder'),
+	('lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a', build_sdk.DROP, 'foreign runtime archive'),
+)
+
+
+def check_macos_llvm_rules(fail):
+	checks = 0
+	for relative, expected, why in MACOS_LLVM_CASES:
+		rule = build_sdk.classify(relative, build_sdk.LLVM_MACOS_RULES)
+		if rule is None or rule.verdict is not expected:
+			fail("macOS LLVM %s: expected %s (%s)" % (relative, 'SHIP' if expected else 'DROP', why))
+		checks += 1
+	for rule in build_sdk.LLVM_MACOS_RULES:
+		if rule.verdict is build_sdk.SHIP and rule.license != build_sdk.LLVM_LICENSE:
+			fail("a macOS LLVM rule ships under undeclared license %r" % rule.license)
+		if rule.verdict is build_sdk.DROP and rule.license:
+			fail("a macOS LLVM DROP rule names a license %r" % rule.license)
+		if not rule.why.strip():
+			fail("a macOS LLVM rule carries no reason: %r" % (rule.patterns[:2],))
+		checks += 1
+	return checks
+
+
 def check_rules(fail):
 	checks = 0
 	for relative, expected, why in CASES:
@@ -338,8 +379,9 @@ def check_csharp_rules(fail):
 
 def check_real_tree(fail):
 	checks = 0
-	is_linux = os.name != 'nt'
-	rules = build_sdk.LLVM_LINUX_RULES if is_linux else build_sdk.LLVM_RULES
+	is_macos = sys.platform == 'darwin'
+	is_linux = os.name != 'nt' and not is_macos
+	rules = build_sdk.LLVM_MACOS_RULES if is_macos else (build_sdk.LLVM_LINUX_RULES if is_linux else build_sdk.LLVM_RULES)
 	unclassified, shipped = [], 0
 	for directory, _, files in os.walk(PREBUILT):
 		for name in files:
@@ -362,14 +404,14 @@ def check_real_tree(fail):
 			fail("%s exists in the prebuilt and isn't dropped" % relative)
 		checks += 1
 
-	if not is_linux:
+	if not is_linux and not is_macos:
 		share = os.path.join(PREBUILT, 'x86_64-w64-mingw32', 'share', 'mingw32')
 		for name in ('COPYING.LGPLv2.1', 'COPYING.GPLv2'):
 			if not os.path.exists(os.path.join(share, name)):
 				fail("%s isn't staged. Run python Scripts/fetch_prebuilt.py --toolchain" % name)
 			checks += 1
 
-	floor = 200 if is_linux else 4000
+	floor = 200 if (is_linux or is_macos) else 4000
 	if shipped < floor:
 		fail("only %d files classify as shipped. The rules can't be describing "
 			 "a working toolchain" % shipped)
@@ -383,7 +425,7 @@ def list_unclassified():
 	if not os.path.isdir(PREBUILT):
 		print("the prebuilt is absent: python Scripts/fetch_prebuilt.py --toolchain")
 		return 1
-	rules = build_sdk.LLVM_LINUX_RULES if os.name != 'nt' else build_sdk.LLVM_RULES
+	rules = build_sdk.LLVM_MACOS_RULES if sys.platform == 'darwin' else (build_sdk.LLVM_LINUX_RULES if os.name != 'nt' else build_sdk.LLVM_RULES)
 	found = []
 	for directory, _, files in os.walk(PREBUILT):
 		for name in files:
@@ -762,7 +804,50 @@ def check_macos_bundle_verification(fail):
 				fail("web_sdk_root('macos') should point inside Shalltear.app/Contents/Resources/Web")
 			if build_sdk.web_sdk_root('windows') != build_sdk.WEB_SDK_DIR or build_sdk.web_sdk_root('linux') != build_sdk.WEB_SDK_DIR:
 				fail("web_sdk_root on Windows/Linux should point to WEB_SDK_DIR")
-		checks += 4
+			expected_android = os.path.join(directory, 'Shalltear.app', 'Contents', 'Resources', 'Android')
+			if build_sdk.android_sdk_root('macos') != expected_android:
+				fail("android_sdk_root('macos') should point inside Shalltear.app/Contents/Resources/Android")
+			expected_pack = os.path.join(directory, 'Shalltear.app', 'Contents', 'Resources', 'Toolchain', 'Android', 'pack')
+			if build_sdk.android_pack_root('macos') != expected_pack:
+				fail("android_pack_root('macos') should point inside Shalltear.app/Contents/Resources/Toolchain/Android/pack")
+		checks += 6
+
+		for rel in (
+			f'{app}/Resources/Toolchain/LLVM/bin/clang++',
+			f'{app}/Resources/Toolchain/LLVM/bin/ld.lld',
+			f'{app}/Resources/Toolchain/LLVM/bin/ld64.lld',
+			f'{app}/Resources/Toolchain/LLVM/bin/llvm-strip',
+			f'{app}/Resources/Toolchain/LLVM/bin/llvm-symbolizer',
+		):
+			target = os.path.join(directory, rel)
+			os.makedirs(os.path.dirname(target), exist_ok=True)
+			with open(target, 'w', encoding='utf-8') as out:
+				out.write(rel)
+			os.chmod(target, 0o755)
+		lic = os.path.join(directory, f'{app}/Resources/Toolchain/LLVM/LICENSE.TXT')
+		with open(lic, 'w', encoding='utf-8') as out:
+			out.write('license')
+		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
+				contextlib.redirect_stdout(io.StringIO()):
+			build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, bundle_android=True, platform='macos')
+		checks += 1
+
+		missing_ld64 = os.path.join(directory, f'{app}/Resources/Toolchain/LLVM/bin/ld64.lld')
+		saved_ld64 = open(missing_ld64, 'rb').read()
+		os.unlink(missing_ld64)
+		with mock.patch.object(build_sdk, 'SDK_DIR', directory), \
+				contextlib.redirect_stdout(io.StringIO()):
+			try:
+				build_sdk.verify_toolchain(bundle_dotnet=False, bundle_linux=False, bundle_android=True, platform='macos')
+				refused = False
+			except SystemExit:
+				refused = True
+		with open(missing_ld64, 'wb') as out:
+			out.write(saved_ld64)
+		os.chmod(missing_ld64, 0o755)
+		if not refused:
+			fail("macOS SDK verification with bundle_android=True must fail when ld64.lld is missing")
+		checks += 1
 
 		for missing_rel in (f'{app}/Frameworks/ShalltearCore.dylib', f'{app}/Resources/Shalltear.icns'):
 			missing_path = os.path.join(directory, missing_rel)
@@ -796,6 +881,7 @@ def main():
 
 	total = check_rules(fail)
 	total += check_linux_llvm_rules(fail)
+	total += check_macos_llvm_rules(fail)
 	total += check_csharp_rules(fail)
 	total += check_libclang_rules(fail)
 	total += check_archive_pruning(fail)

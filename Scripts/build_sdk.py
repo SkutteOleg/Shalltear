@@ -82,6 +82,14 @@ LLVM_LINUX_BIN_ALLOWLIST = frozenset([
 	'clangd',
 ])
 
+LLVM_MACOS_BIN_ALLOWLIST = frozenset([
+	'clang', 'clang++', 'clang-23',
+	'lld', 'ld.lld', 'ld64.lld',
+	'llvm-ar', 'llvm-ranlib', 'llvm-nm',
+	'llvm-objcopy', 'llvm-objdump', 'llvm-readelf', 'llvm-readobj',
+	'llvm-strip', 'llvm-symbolizer', 'llvm-addr2line',
+])
+
 GPL_TOOL_NAMES = frozenset([
 	'busybox', 'busybox.exe',
 	'mingw32-make', 'mingw32-make.exe',
@@ -185,6 +193,35 @@ LLVM_LINUX_RULES = (
 		 "Android builtins + unwinder placed here by the pack (linked into Android players)"),
 	Rule(('lib/*',), DROP, '',
 		 "rest of clang's lib/ (static LLVM archives, CMake files, and foreign OS runtimes)"),
+)
+
+LLVM_MACOS_RULES = (
+	Rule(('python/*',), DROP, '',
+		 'embedded Python (only lldb reads it, no debugger is staged)'),
+	Rule(('busybox/*',), DROP, '',
+		 'busybox is GPLv2 + a shell is not part of compiling a module'),
+	Rule(('aarch64-w64-mingw32/*', 'armv7-w64-mingw32/*', 'arm64ec-w64-mingw32/*',
+		  'generic-w64-mingw32/*', 'i686-w64-mingw32/*', 'x86_64-w64-mingw32/*', 'include/*'),
+		 DROP, '', 'Windows/MinGW target sysroot and headers (macOS SDK uses Toolchain/LLVM for Android ELF builds only)'),
+	Rule(('share/*',), DROP, '',
+		 'clang-format/clang-doc assets + COPYING files of make, gendef/widl. None staged'),
+	Rule(('.fetched',), DROP, '', "fetch_prebuilt.py's version marker"),
+	Rule(('LICENSE.TXT',), SHIP, LLVM_LICENSE,
+		 "the package's notice (covers every LLVM component below)"),
+	Rule(tuple('bin/' + name for name in LLVM_MACOS_BIN_ALLOWLIST), SHIP, LLVM_LICENSE,
+		 'ELF compiler, linker, and binutils for Android builds on macOS'),
+	Rule(('bin/*',), DROP, '',
+		 'every other tool in bin/ (not on the name allowlist)'),
+	Rule(('lib/libLLVM*.dylib', 'lib/libclang-cpp*.dylib'),
+		 SHIP, LLVM_LICENSE,
+		 'LLVM and Clang shared libraries imported by the macOS Android compiler toolchain'),
+	Rule(('lib/clang/*/include/*',), SHIP, LLVM_LICENSE,
+		 "clang's resource headers"),
+	Rule(('lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a', 'lib/clang/*/lib/linux/libclang_rt.builtins-x86_64-android.a',
+		  'lib/clang/*/lib/linux/aarch64/libunwind.a', 'lib/clang/*/lib/linux/x86_64/libunwind.a'), SHIP, LLVM_LICENSE,
+		 "Android builtins + unwinder placed here by the pack (linked into Android players)"),
+	Rule(('lib/*',), DROP, '',
+		 "rest of clang's lib/ (lldb libraries and foreign OS runtimes)"),
 )
 
 
@@ -361,6 +398,18 @@ def toolchain_root(platform='windows'):
 	return TOOLCHAIN_DIR
 
 
+def android_sdk_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(sdk_content_root(platform), 'Android')
+	return ANDROID_SDK_DIR
+
+
+def android_pack_root(platform='windows'):
+	if platform == 'macos':
+		return os.path.join(toolchain_root(platform), 'Android', 'pack')
+	return ANDROID_PACK_DIR
+
+
 def ios_sdk_root(platform='windows'):
 	if platform == 'macos':
 		return os.path.join(sdk_content_root(platform), 'iOS')
@@ -411,7 +460,7 @@ def build_engine(is_shared, platform='windows', clean_intermediates=False):
 	return build_path
 
 
-def android_missing():
+def android_missing(platform='windows'):
 	with open(os.path.join(ROOT_DIR, 'CMake', 'Toolchains', 'AndroidVersions.json'), encoding='utf-8') as f:
 		versions = json.load(f)
 	needed = [os.path.join(ANDROID_TOOLS_DIR, 'ndk', versions['ndk']['version']),
@@ -419,10 +468,12 @@ def android_missing():
 			  os.path.join(ANDROID_TOOLS_DIR, 'build-tools', versions['buildTools']['version']),
 			  os.path.join(ANDROID_TOOLS_DIR, 'platforms', f"android-{versions['platform']['api']}")]
 	needed += [os.path.join(ANDROID_TOOLS_DIR, 'pack', abi) for abi in ANDROID_ABIS]
+	if platform == 'macos':
+		needed.append(os.path.join(PREBUILT_DIR, 'llvm-mingw', 'bin'))
 	return [path for path in needed if not os.path.isdir(path)]
 
 
-def build_android(abi, clean_intermediates=False):
+def build_android(abi, platform='windows', clean_intermediates=False):
 	build_path = os.path.join(BUILD_DIR, f"ANDROID-{abi}")
 	os.makedirs(build_path, exist_ok=True)
 	run_cmd(["cmake", ROOT_DIR, "-G", "Ninja",
@@ -433,7 +484,7 @@ def build_android(abi, clean_intermediates=False):
 			 "-DSHALLTEAR_BUILD_BENCHMARKS=OFF",
 			 "-DCMAKE_BUILD_TYPE=Release"], cwd=build_path)
 	run_cmd(build_command(), cwd=build_path)
-	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(ANDROID_SDK_DIR, abi)], cwd=build_path)
+	run_cmd(["cmake", "--install", ".", "--config", "Release", "--prefix", os.path.join(android_sdk_root(platform), abi)], cwd=build_path)
 	if clean_intermediates:
 		shutil.rmtree(build_path, ignore_errors=True)
 
@@ -511,13 +562,15 @@ def classify_staged(directory, rules, label):
 	return shipped
 
 
-def stage_android():
+def stage_android(platform='windows'):
+	sdk_dir = android_sdk_root(platform)
+	pack_root = android_pack_root(platform)
 	for abi in ANDROID_ABIS:
-		shipped = classify_staged(os.path.join(ANDROID_SDK_DIR, abi), ANDROID_SDK_RULES, f"Android/{abi}")
-		if not os.path.isfile(os.path.join(ANDROID_SDK_DIR, abi, 'bin', 'Android', 'classes.dex')):
+		shipped = classify_staged(os.path.join(sdk_dir, abi), ANDROID_SDK_RULES, f"Android/{abi}")
+		if not os.path.isfile(os.path.join(sdk_dir, abi, 'bin', 'Android', 'classes.dex')):
 			print(f"Error: Android/{abi} has no bin/Android/classes.dex")
 			sys.exit(1)
-		pack = os.path.join(ANDROID_PACK_DIR, abi)
+		pack = os.path.join(pack_root, abi)
 		copy_tree(os.path.join(ANDROID_TOOLS_DIR, 'pack', abi), pack)
 		packed = classify_staged(pack, ANDROID_PACK_RULES, f"the pack ({abi})")
 		print(f"  Android {abi:<9} {shipped:>5} file(s), pack {packed:>5} file(s)")
@@ -768,7 +821,7 @@ def copy_tree(source, destination, wanted=None, preserve_symlinks=False):
 	return copied
 
 
-def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'):
+def verify_toolchain(bundle_dotnet=False, bundle_linux=False, bundle_android=False, platform='windows'):
 	tc_dir = toolchain_root(platform)
 	llvm_root = os.path.join(tc_dir, 'LLVM')
 	libclang_root = os.path.join(tc_dir, 'libclang')
@@ -777,11 +830,11 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'
 		os.path.join(tc_dir, name) + os.sep
 		for name in ('DotNet', 'NuGet', 'linux-x64')
 	)
-	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else LLVM_RULES
+	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else (LLVM_MACOS_RULES if platform == 'macos' else LLVM_RULES)
 	if platform == 'linux':
 		allowed = LLVM_LINUX_BIN_ALLOWLIST | {'cmake', 'ctest', 'cpack', 'ninja'}
 	elif platform == 'macos':
-		allowed = {'cmake', 'ctest', 'cpack', 'ccmake', 'ninja', 'libclang.dylib'}
+		allowed = (LLVM_MACOS_BIN_ALLOWLIST if bundle_android else set()) | {'cmake', 'ctest', 'cpack', 'ccmake', 'ninja', 'libclang.dylib'}
 	else:
 		allowed = LLVM_BIN_ALLOWLIST | {'cmake.exe', 'ninja.exe', 'libclang.dll'}
 	offenders = []
@@ -867,6 +920,14 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'
 			os.path.join(tc_dir, 'CMake', 'bin', 'cmake'),
 			os.path.join(tc_dir, 'Ninja', 'ninja'),
 		]
+		if bundle_android:
+			required_execs += [
+				os.path.join(tc_dir, 'LLVM', 'bin', 'clang++'),
+				os.path.join(tc_dir, 'LLVM', 'bin', 'ld.lld'),
+				os.path.join(tc_dir, 'LLVM', 'bin', 'ld64.lld'),
+				os.path.join(tc_dir, 'LLVM', 'bin', 'llvm-strip'),
+				os.path.join(tc_dir, 'LLVM', 'bin', 'llvm-symbolizer'),
+			]
 		for exe in required_execs:
 			if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
 				offenders.append(f"  missing or not +x: {exe}")
@@ -879,6 +940,8 @@ def verify_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'
 			os.path.join(app_contents, 'Frameworks', 'libdxcompiler.dylib'),
 			os.path.join(app_contents, 'Frameworks', 'ShalltearCore.dylib'),
 		]
+		if bundle_android:
+			required.append(os.path.join(tc_dir, 'LLVM', 'LICENSE.TXT'))
 	else:
 		required = [
 			os.path.join(tc_dir, 'LLVM', 'bin', 'x86_64-w64-mingw32-clang++.exe'),
@@ -933,19 +996,19 @@ def stage_optional_bundles(bundle_dotnet=False, bundle_linux=False, platform='wi
 		print(f"  Linux  {count:>5} file(s)")
 
 
-def stage_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows'):
+def stage_toolchain(bundle_dotnet=False, bundle_linux=False, bundle_android=False, platform='windows'):
 	unclassified = []
 	libclang_unclassified = []
 	preserve = platform in ('linux', 'macos')
 	tc_dir = toolchain_root(platform)
-	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else LLVM_RULES
+	llvm_rules = LLVM_LINUX_RULES if platform == 'linux' else (LLVM_MACOS_RULES if platform == 'macos' else LLVM_RULES)
 	sources = {
 		'CMake': (os.path.join(PREBUILT_DIR, 'cmake'), lambda rel: rel != '.fetched'),
 		'Ninja': (os.path.join(PREBUILT_DIR, 'ninja'), lambda rel: rel != '.fetched'),
 		'libclang': (os.path.join(PREBUILT_DIR, 'libclang'),
 					 lambda relative: libclang_wanted(relative, libclang_unclassified)),
 	}
-	if platform != 'macos':
+	if platform != 'macos' or bundle_android:
 		sources = {
 			'LLVM': (os.path.join(PREBUILT_DIR, 'llvm-mingw'),
 					 lambda relative: llvm_wanted(relative, unclassified, llvm_rules)),
@@ -962,7 +1025,7 @@ def stage_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows')
 		print(f"  {name:<8} {count:>5} file(s)")
 
 	if unclassified:
-		rules_name = 'LLVM_LINUX_RULES' if platform == 'linux' else 'LLVM_RULES'
+		rules_name = 'LLVM_LINUX_RULES' if platform == 'linux' else ('LLVM_MACOS_RULES' if platform == 'macos' else 'LLVM_RULES')
 		print(f"Error: {len(unclassified)} path(s) in llvm-mingw match no rule in {rules_name}.")
 		print("  Likely a toolchain bump. Read each one,")
 		print("  decide whether it may ship and under what license, then add a rule")
@@ -981,7 +1044,8 @@ def stage_toolchain(bundle_dotnet=False, bundle_linux=False, platform='windows')
 
 	stage_optional_bundles(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux, platform=platform)
 
-	executables, staged = verify_toolchain(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux, platform=platform)
+	executables, staged = verify_toolchain(bundle_dotnet=bundle_dotnet, bundle_linux=bundle_linux,
+										   bundle_android=bundle_android, platform=platform)
 	print(f"  verified {staged} staged file(s) (each has a rule shipping it)")
 	print(f"           {executables} of them executables (all on the allowlist)")
 
@@ -1065,15 +1129,15 @@ if __name__ == "__main__":
 	clean_intermediates = args.clean_intermediates
 
 	toolchain.prepare("the SDK package")
-	build_android_sdk = (platform != 'macos') and not args.no_android
+	build_android_sdk = not args.no_android
 	build_web_sdk = not args.no_web
 	build_ios_sdk = (platform == 'macos') and not args.no_ios
 
-	if build_android_sdk and android_missing():
+	if build_android_sdk and android_missing(platform):
 		print("Error: the Android part needs the Android tools and pack. Missing:")
-		for path in android_missing():
+		for path in android_missing(platform):
 			print(f"    {path}")
-		print("  fix: python Scripts/fetch_prebuilt.py --android --accept-android-sdk-license (or pass --no-android)")
+		print("  fix: python Scripts/fetch_prebuilt.py --toolchain --android --accept-android-sdk-license (or pass --no-android)")
 		sys.exit(1)
 	if build_web_sdk and web_missing():
 		print("NOTE: no Web part, the Web tools are missing:")
@@ -1097,7 +1161,7 @@ if __name__ == "__main__":
 	if build_android_sdk:
 		for abi in ANDROID_ABIS:
 			print(f"\n======== Building Shalltear Engine (Android {abi}, STATIC) ========")
-			build_android(abi, clean_intermediates=clean_intermediates)
+			build_android(abi, platform=platform, clean_intermediates=clean_intermediates)
 
 	if build_web_sdk:
 		print("\n======== Building Shalltear Engine (Web, STATIC) ========")
@@ -1111,10 +1175,11 @@ if __name__ == "__main__":
 		build_linux_static(clean_intermediates=clean_intermediates)
 
 	print("\n======== Staging the toolchain ========")
-	stage_toolchain(bundle_dotnet=args.bundle_dotnet, bundle_linux=args.bundle_linux, platform=platform)
+	stage_toolchain(bundle_dotnet=args.bundle_dotnet, bundle_linux=args.bundle_linux,
+					bundle_android=build_android_sdk, platform=platform)
 	stage_csharp(os.path.join(sdk_content_root(platform), 'CSharp'), platform=platform)
 	if build_android_sdk:
-		stage_android()
+		stage_android(platform=platform)
 	if build_web_sdk:
 		stage_web(web_sdk_root(platform))
 	if build_ios_sdk:
