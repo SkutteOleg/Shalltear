@@ -100,7 +100,7 @@ jobs:
     needs: [resolve]
     if: needs.resolve.outputs.should_run == 'true'
     runs-on: ${{ vars.SHALLTEAR_MACOS_RUNNER || 'macos-15' }}
-    timeout-minutes: 150
+    timeout-minutes: 240
     permissions:
       contents: write
 
@@ -109,13 +109,6 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           submodules: recursive
-
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
@@ -138,7 +131,6 @@ jobs:
           key: ccache-release-macos-${{ github.run_id }}
           restore-keys: |
             ccache-release-macos-
-            ccache-macos-static-release-
 
       - name: Fetch prebuilt binaries
         run: |
@@ -149,7 +141,6 @@ jobs:
             --web
             --android
             --accept-android-sdk-license
-            --archives "$HOME/prebuilt-archives"
           )
           if [ "${{ needs.resolve.outputs.bundle_dotnet }}" = "true" ]; then
             fetch_args+=(--dotnet-packs)
@@ -164,17 +155,7 @@ jobs:
           key: android-pack-macos-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
-
-      - name: Free archive scratch space
-        run: rm -rf "$HOME/prebuilt-archives"
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G
 
       - name: Put the toolchain on PATH
         run: |

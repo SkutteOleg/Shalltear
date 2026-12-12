@@ -46,7 +46,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
 
     steps:
       - uses: actions/checkout@v7
@@ -58,17 +58,10 @@ jobs:
         shell: pwsh
         run: |
           try {
-            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\prebuilt-archives", "$HOME\ccache"
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\ccache"
           } catch {
             Write-Host "::warning::Could not add Defender exclusions: $_"
           }
-
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
@@ -91,7 +84,6 @@ jobs:
           key: ccache-release-windows-${{ github.run_id }}
           restore-keys: |
             ccache-release-windows-
-            ccache-windows-shared-release-
 
       - name: Fetch prebuilt binaries
         shell: pwsh
@@ -102,8 +94,7 @@ jobs:
             '--libclang',
             '--web',
             '--android',
-            '--accept-android-sdk-license',
-            '--archives', "$HOME/prebuilt-archives"
+            '--accept-android-sdk-license'
           )
           if ('${{ inputs.bundle_dotnet }}' -eq 'true') {
             $fetchArgs += '--dotnet-packs'
@@ -122,18 +113,7 @@ jobs:
           key: android-pack-windows-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
 
       - name: Set up ccache
-        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
-
-      - name: Free archive scratch space
-        shell: pwsh
-        run: Remove-Item -Recurse -Force "$HOME/prebuilt-archives" -ErrorAction SilentlyContinue
+        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G
 
       - name: Put the toolchain on PATH
         shell: pwsh
@@ -225,7 +205,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 240
 
     steps:
       - uses: actions/checkout@v7
@@ -235,13 +215,6 @@ jobs:
 
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android
-
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
 
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
@@ -264,7 +237,6 @@ jobs:
           key: ccache-release-linux-${{ github.run_id }}
           restore-keys: |
             ccache-release-linux-
-            ccache-linux-linux-shared-release-
 
       - name: Fetch prebuilt binaries
         run: |
@@ -276,7 +248,6 @@ jobs:
             --web
             --android
             --accept-android-sdk-license
-            --archives "$HOME/prebuilt-archives"
           )
           if [ "${{ inputs.bundle_dotnet }}" = "true" ]; then
             fetch_args+=(--dotnet-packs)
@@ -291,17 +262,7 @@ jobs:
           key: android-pack-linux-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-release-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json', 'CMake/Toolchains/WebVersions.json') }}
-
-      - name: Free archive scratch space
-        run: rm -rf "$HOME/prebuilt-archives"
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1.5G
 
       - name: Put the toolchain on PATH
         run: |

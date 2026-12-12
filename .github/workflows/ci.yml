@@ -70,28 +70,13 @@ jobs:
         shell: pwsh
         run: |
           try {
-            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\prebuilt-archives"
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp"
           } catch {
             Write-Host "::warning::Could not add Defender exclusions: $_"
           }
 
-      # cached by pin content
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
-
       - name: Fetch prebuilt binaries
-        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
+        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet
 
       # pinned version (the runner's realigns comments)
       - name: Check formatting
@@ -175,7 +160,6 @@ jobs:
             tree: build
             siblings: static-debug
             sibling_skips: "|no sibling static"
-            downloads: windows
             fetch: ""
             cache_lane: shared-debug
             shard: "1/2"
@@ -187,7 +171,6 @@ jobs:
             tree: build
             siblings: static-debug
             sibling_skips: "|no sibling static"
-            downloads: windows
             fetch: ""
             cache_lane: shared-debug
             shard: "2/2"
@@ -200,7 +183,6 @@ jobs:
             tree: build-static
             siblings: ""
             sibling_skips: ""
-            downloads: windows
             fetch: ""
             cache_lane: static-debug
             shard: ""
@@ -213,7 +195,6 @@ jobs:
             tree: build-release
             siblings: static-release linux-static-release
             sibling_skips: "|no sibling static|no static SDK built for Linux"
-            downloads: windows-linux
             fetch: --linux
             cache_lane: shared-release
             shard: "1/2"
@@ -225,7 +206,6 @@ jobs:
             tree: build-release
             siblings: static-release linux-static-release
             sibling_skips: "|no sibling static|no static SDK built for Linux"
-            downloads: windows-linux
             fetch: --linux
             cache_lane: shared-release
             shard: "2/2"
@@ -237,7 +217,6 @@ jobs:
             tree: build-static-release
             siblings: ""
             sibling_skips: ""
-            downloads: windows
             fetch: ""
             cache_lane: static-release
             shard: ""
@@ -253,18 +232,10 @@ jobs:
         shell: pwsh
         run: |
           try {
-            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\prebuilt-archives", "$HOME\ccache"
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\ccache"
           } catch {
             Write-Host "::warning::Could not add Defender exclusions: $_"
           }
-
-      # cached by pin content
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-${{ matrix.downloads }}-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
 
       - name: Restore NuGet packages
         id: nuget
@@ -283,17 +254,10 @@ jobs:
             ccache-windows-${{ matrix.cache_lane }}-
 
       - name: Fetch prebuilt binaries
-        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet-packs ${{ matrix.fetch }} --archives "$HOME/prebuilt-archives"
+        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet-packs ${{ matrix.fetch }}
 
       - name: Set up ccache
-        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.siblings != '' && '1G' || '500M' }} --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-${{ matrix.downloads }}-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
+        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.siblings != '' && '1G' || '500M' }}
 
       # fetched binaru goes first because runner's clang++ targets MSVC
       - name: Put the toolchain on PATH
@@ -412,14 +376,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
             libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
 
-      # cached by pin content
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
-
       - name: Restore NuGet packages
         id: nuget
         uses: actions/cache/restore@v6
@@ -437,17 +393,10 @@ jobs:
             ccache-linux-${{ matrix.name }}-
 
       - name: Fetch prebuilt binaries
-        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --archives "$HOME/prebuilt-archives"
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.siblings != '' && '900M' || '500M' }} --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-linux-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.siblings != '' && '900M' || '500M' }}
 
       - name: Put the toolchain on PATH
         run: |
@@ -536,13 +485,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
-
       - name: Restore NuGet packages
         id: nuget
         uses: actions/cache/restore@v6
@@ -560,17 +502,10 @@ jobs:
             ccache-macos-${{ matrix.config }}-
 
       - name: Fetch prebuilt binaries
-        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang --archives "$HOME/prebuilt-archives"
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.config == 'shared-debug' && '900M' || '500M' }} --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size ${{ matrix.config == 'shared-debug' && '900M' || '500M' }}
 
       - name: Put the toolchain on PATH
         run: |
@@ -637,13 +572,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
-
       - name: Restore NuGet packages
         id: nuget
         uses: actions/cache/restore@v6
@@ -661,17 +589,10 @@ jobs:
             ccache-ios-
 
       - name: Fetch prebuilt binaries
-        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang --archives "$HOME/prebuilt-archives"
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --libclang
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1G --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-macos-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Source/CSharp/DotNetPin.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1G
 
       - name: Put the toolchain on PATH
         run: |
@@ -765,14 +686,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
             libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
 
-      # keyed on fetch scripts + version files
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-android-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
-
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
         with:
@@ -831,8 +744,7 @@ jobs:
 
       - name: Fetch prebuilt binaries and the Android tools
         run: |
-          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-gradle --accept-android-sdk-license \
-            --archives "$HOME/prebuilt-archives"
+          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-gradle --accept-android-sdk-license
 
       - name: Keep compiled Android target pack
         if: steps.android_pack.outputs.cache-hit != 'true'
@@ -842,14 +754,7 @@ jobs:
           key: android-pack-linux-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1G --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-android-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1G
 
       - name: Put the toolchain on PATH
         run: |
@@ -980,14 +885,6 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      # keyed on fetch scripts + version files
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-android-emulator-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
-
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
         with:
@@ -1002,29 +899,19 @@ jobs:
           key: android-pack-linux-${{ hashFiles('Scripts/android_pack.py', 'CMake/Toolchains/AndroidVersions.json') }}
 
       - name: Restore compiler cache
-        id: ccache
         uses: actions/cache/restore@v6
         with:
           path: ~/ccache
-          key: ccache-android-emulator-${{ github.run_id }}
+          key: ccache-android-build-${{ github.run_id }}
           restore-keys: |
-            ccache-android-emulator-
             ccache-android-build-
 
       - name: Fetch prebuilt binaries, the Android tools and the emulator
         run: |
-          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-test --accept-android-sdk-license \
-            --archives "$HOME/prebuilt-archives"
+          python3 Scripts/fetch_prebuilt.py --toolchain --dotnet-packs --android --android-test --accept-android-sdk-license
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 800M --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-android-emulator-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Scripts/android_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/AndroidVersions.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 1G
 
       - name: Put the toolchain on PATH
         run: |
@@ -1056,13 +943,6 @@ jobs:
 
       - name: Compiler cache stats
         run: ccache --show-stats
-
-      - name: Keep compiler cache
-        if: steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/ccache
-          key: ccache-android-emulator-${{ github.run_id }}
 
       # headless sample (SwiftShader has no Vulkan 1.3)
       - name: Device suite on the emulator
@@ -1105,36 +985,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb openbox mesa-vulkan-drivers libvulkan1 \
             libx11-6 libxi6 libxrandr2 libxcursor1 libxkbcommon0 libasound2t64 libpulse0 libfontconfig1 libcurl4t64
 
-      # keyed on fetch scripts + version file
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
-
       - name: Restore compiler cache
-        id: ccache
         uses: actions/cache/restore@v6
         with:
           path: ~/ccache
-          key: ccache-web-linux-${{ github.run_id }}
+          key: ccache-linux-linux-static-release-${{ github.run_id }}
           restore-keys: |
-            ccache-web-linux-
             ccache-linux-linux-static-release-
 
       - name: Fetch prebuilt binaries and the web tools
-        run: python3 Scripts/fetch_prebuilt.py --toolchain --web --archives "$HOME/prebuilt-archives"
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --web
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 500M --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-web-build-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 500M
 
       - name: Put the toolchain on PATH
         run: |
@@ -1163,13 +1026,6 @@ jobs:
 
       - name: Compiler cache stats
         run: ccache --show-stats
-
-      - name: Keep compiler cache
-        if: steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/ccache
-          key: ccache-web-linux-${{ github.run_id }}
 
       - name: Script tests of the web tools
         working-directory: Scripts
@@ -1217,35 +1073,19 @@ jobs:
             libxkbcommon0 libpango-1.0-0 libcairo2 libdbus-1-3 libasound2t64 libpulse0 \
             libfontconfig1 libcurl4t64
 
-      # keyed on fetch scripts + version file
-      - name: Restore downloads
-        id: downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
-
       - name: Restore compiler cache
         uses: actions/cache/restore@v6
         with:
           path: ~/ccache
-          key: ccache-web-linux-${{ github.run_id }}
+          key: ccache-linux-linux-static-release-${{ github.run_id }}
           restore-keys: |
-            ccache-web-linux-
             ccache-linux-linux-static-release-
 
       - name: Fetch prebuilt binaries, the web tools and Chrome for Testing
-        run: python3 Scripts/fetch_prebuilt.py --toolchain --web --web-test --archives "$HOME/prebuilt-archives"
+        run: python3 Scripts/fetch_prebuilt.py --toolchain --web --web-test
 
       - name: Set up ccache
-        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 500M --archives "$HOME/prebuilt-archives"
-
-      - name: Keep downloads
-        if: steps.downloads.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-web-suite-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json', 'CMake/Toolchains/WebVersions.json') }}
+        run: python3 Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 500M
 
       - name: Put the toolchain on PATH
         run: |
@@ -1307,17 +1147,10 @@ jobs:
         shell: pwsh
         run: |
           try {
-            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\prebuilt-archives", "$HOME\ccache"
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE", "$env:RUNNER_TEMP", "$env:TEMP", "$env:LOCALAPPDATA\Temp", "$HOME\ccache"
           } catch {
             Write-Host "::warning::Could not add Defender exclusions: $_"
           }
-
-      # cached by pin content
-      - name: Restore downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/prebuilt-archives
-          key: prebuilt-windows-${{ hashFiles('Scripts/fetch_prebuilt.py', 'Scripts/linux_pack.py', 'Source/CSharp/DotNetPin.json') }}
 
       - name: Restore compiler cache
         id: ccache
@@ -1329,10 +1162,10 @@ jobs:
             ccache-windows-nopch-
 
       - name: Fetch prebuilt binaries
-        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet --archives "$HOME/prebuilt-archives"
+        run: python Scripts/fetch_prebuilt.py --lavapipe --toolchain --dotnet
 
       - name: Set up ccache
-        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 600M --archives "$HOME/prebuilt-archives"
+        run: python Scripts/setup_ccache.py --cache-dir "$HOME/ccache" --bin-dir "${{ runner.temp }}/ccache-bin" --max-size 600M
 
       - name: Restore NuGet packages
         uses: actions/cache/restore@v6
