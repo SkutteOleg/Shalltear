@@ -286,10 +286,9 @@ jobs:
 
           if [ "$ROLLING" = "true" ]; then
             keep_macos="$(basename "$macos_tar")"
-            keep_macos_sha="$(basename "$macos_sha")"
             while IFS= read -r existing; do
               case "$existing" in
-                "$keep_macos"|"$keep_macos_sha")
+                "$keep_macos")
                   continue
                   ;;
                 Shalltear-dev-*-macos-arm64.tar.gz|Shalltear-dev-*-macos-arm64.tar.gz.sha256)
@@ -299,7 +298,7 @@ jobs:
             done < <(gh release view "$TAG" --json assets --jq '.assets[].name')
           fi
 
-          gh release upload "$TAG" "$macos_tar" "$macos_sha" --clobber
+          gh release upload "$TAG" "$macos_tar" --clobber
 
           body_file="$(mktemp)"
           updated_file="$(mktemp)"

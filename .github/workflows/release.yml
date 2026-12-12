@@ -476,19 +476,17 @@ jobs:
             echo "SHA-verified Debian corresponding source packages for the bundled Linux target sysroot (\`glibc 2.31-13+deb11u11\` under LGPL-2.1-or-later and \`gcc-10 10.2.1-6\` under GPL-3.0-or-later WITH GCC-exception-3.1) are attached directly to this release."
           } > "$notes_file"
 
-          assets=("$win_zip" "$win_sha" "$linux_tar" "$linux_sha" "${debian_srcs[@]}")
+          assets=("$win_zip" "$linux_tar" "${debian_srcs[@]}")
 
           if gh release view "$tag" >/dev/null 2>&1; then
             if [ "$rolling" = "true" ]; then
               git tag -f "$tag" "$TARGET_SHA"
               git push -f origin "refs/tags/$tag"
               keep_win="$(basename "$win_zip")"
-              keep_win_sha="$(basename "$win_sha")"
               keep_linux="$(basename "$linux_tar")"
-              keep_linux_sha="$(basename "$linux_sha")"
               while IFS= read -r existing; do
                 case "$existing" in
-                  "$keep_win"|"$keep_win_sha"|"$keep_linux"|"$keep_linux_sha")
+                  "$keep_win"|"$keep_linux")
                     continue
                     ;;
                   Shalltear-dev-*.zip|Shalltear-dev-*.zip.sha256|Shalltear-dev-*.tar.gz|Shalltear-dev-*.tar.gz.sha256)
