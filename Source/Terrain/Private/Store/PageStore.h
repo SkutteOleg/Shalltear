@@ -1,0 +1,159 @@
+#pragma once
+
+#include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Jobs/Job.h"
+#include "Shalltear/Core/Math/Vector.h"
+#include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Types.h"
+
+#include "Pages/PageFormat.h"
+#include "Pages/PageSource.h"
+
+#include <atomic>
+#include <span>
+
+namespace Shalltear::TerrainImpl {
+
+	inline constexpr f32 RING_WANT = 1.125f;
+	inline constexpr f32 RING_DROP = 1.25f;
+	inline constexpr f32 ARRIVAL_SECONDS = 0.25f;
+	inline constexpr u32 MAX_PAGE_LEVELS = 16;
+
+	struct StoreSettings {
+		f32 fullDistance = 256.0f;
+		u32 budget = 128;
+		u32 readsInFlight = 4;
+		u32 uploadsPerFrame = 2;
+	};
+
+	struct StoreViewer {
+		// terrain-local
+		Vec3 position{};
+		f32 radiusScale = 1.0f;
+	};
+
+	enum class PageState : u8 {
+		Requested,
+		Read,
+		Resident,
+		Failed,
+	};
+
+	struct StoreCounters {
+		u32 wanted = 0;
+		u32 resident = 0;
+		u32 reading = 0;
+		u64 readsStarted = 0;
+		u64 readsFailed = 0;
+		u64 uploads = 0;
+		u64 dropped = 0;
+		u64 ticks = 0;
+	};
+
+	class IPageSink {
+	public:
+		virtual ~IPageSink() = default;
+		virtual void OnUpload(u32 slot, const PageData& page) = 0;
+		virtual void OnEvict(u32 slot, PageKey key) = 0;
+	};
+
+	class PageStore {
+	public:
+		// source must outlive store
+		PageStore(IPageSource& source, const StoreSettings& settings);
+		~PageStore();
+
+		PageStore(const PageStore&) = delete;
+		PageStore& operator=(const PageStore&) = delete;
+
+		bool Initialize();
+		void SetSink(IPageSink* sink) { _sink = sink; }
+		void SetSettings(const StoreSettings& settings);
+		const StoreSettings& GetSettings() const { return _settings; }
+
+		void Tick(std::span<const StoreViewer> viewers, f32 deltaSeconds);
+		void Finish(std::span<const StoreViewer> viewers);
+
+		const TerrainGrid& GetGrid() const { return _grid; }
+		u32 GetTopLevel() const { return _topLevel; }
+		u32 GetTileLevels() const { return _tileLevels; }
+		bool Exists(PageKey key) const;
+		bool GetPageRange(u32 level, i32& firstX, i32& firstZ, i32& lastX, i32& lastZ) const;
+		f32 GetPageSize(u32 level) const;
+
+		// null unless resident, valid until next Tick
+		const PageData* FindResident(PageKey key) const;
+		f32 GetArrival(PageKey key) const;
+		bool GetSlot(PageKey key, u32& outSlot) const;
+
+		u32 GetResidentKeys(Vector<PageKey>& out) const;
+		u32 GetWantedKeys(Vector<PageKey>& out) const;
+		const StoreCounters& GetCounters() const { return _counters; }
+	private:
+		struct Entry {
+			u64 key = 0;
+			PageState state = PageState::Requested;
+			bool wanted = false;
+			u32 index = 0;
+			f32 arrival = 0.0f;
+			u64 revision = 0;
+		};
+
+		struct Staging {
+			PageData data;
+			JobHandle job;
+			std::atomic<u8> phase{0};
+			bool ok = false;
+		};
+
+		struct Want {
+			u64 key = 0;
+			f32 distance = 0.0f;
+			u8 level = 0;
+		};
+
+		Entry* Find(u64 key);
+		const Entry* Find(u64 key) const;
+		Entry& Insert(u64 key);
+		void Erase(u64 key);
+
+		void CollectFinishedReads();
+		void ComputeWanted(std::span<const StoreViewer> viewers);
+		void WantTopLevel(std::span<const StoreViewer> viewers);
+		void WantRings(u32 level, std::span<const StoreViewer> viewers);
+		void Release(Entry& entry);
+		void StartReads();
+		void StartRead(Entry& entry, u32 staging);
+		void Upload();
+		void Advance(f32 deltaSeconds);
+		f32 BoxDistance(const StoreViewer& viewer, PageKey key) const;
+		u32 AcquireSlot();
+		void CountUp();
+
+		IPageSource& _source;
+		IPageSink* _sink = nullptr;
+		StoreSettings _settings;
+		TerrainGrid _grid;
+		u32 _tileLevels = 1;
+		u32 _topLevel = 0;
+		i32 _levelFirstX[MAX_PAGE_LEVELS] = {};
+		i32 _levelFirstZ[MAX_PAGE_LEVELS] = {};
+		i32 _levelLastX[MAX_PAGE_LEVELS] = {};
+		i32 _levelLastZ[MAX_PAGE_LEVELS] = {};
+
+		Vector<u64> _tiles{GetMemoryResource(MemTag::Scene)};
+		Vector<u64> _farPages{GetMemoryResource(MemTag::Scene)};
+		Vector<Entry> _entries{GetMemoryResource(MemTag::Scene)};
+		Vector<Want> _wanted{GetMemoryResource(MemTag::Scene)};
+		Vector<PageData*> _slots{GetMemoryResource(MemTag::Scene)};
+		Vector<u32> _freeSlots{GetMemoryResource(MemTag::Scene)};
+		Vector<Staging*> _stagings{GetMemoryResource(MemTag::Scene)};
+		Vector<u64> _loggedTiles{GetMemoryResource(MemTag::Scene)};
+		StoreCounters _counters;
+		u32 _inFlight = 0;
+	};
+
+	u64 PackPageKey(PageKey key);
+	PageKey UnpackPageKey(u64 packed);
+
+} // namespace Shalltear::TerrainImpl

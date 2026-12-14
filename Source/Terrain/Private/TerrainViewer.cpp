@@ -19,6 +19,10 @@ namespace Shalltear {
 			if (_list) {
 				Vector<TerrainViewer*>& viewers = _list->viewers;
 				viewers.erase(std::remove(viewers.begin(), viewers.end(), viewer), viewers.end());
+				if (viewers.empty()) {
+					Delete(_list);
+					_list = nullptr;
+				}
 			}
 		}
 

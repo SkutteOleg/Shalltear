@@ -10,10 +10,16 @@
 
 namespace Shalltear {
 
+	namespace TerrainImpl {
+		class TerrainRuntime;
+		struct TerrainAccess;
+	} // namespace TerrainImpl
+
 	class SHALLTEAR_TERRAIN_API Terrain : public ProceduralRenderer {
 	public:
 		SLT_REFLECT_COMPONENT(Terrain, ProceduralRenderer)
 		SLT_REFLECT_FIELD(_asset)
+		SLT_REFLECT_FIELD(_fullResolutionDistance, SLT_RANGE(16.0f, 16384.0f))
 		SLT_END_REFLECT()
 
 		Terrain() = default;
@@ -24,8 +30,21 @@ namespace Shalltear {
 
 		void Declare(ProceduralPlan& plan) override;
 		void Record(ProceduralContext& context) override;
+	protected:
+		void OnEnable() override;
+		void OnDisable() override;
 	private:
+		friend struct TerrainImpl::TerrainAccess;
+
+		void TickStore(f32 deltaSeconds);
+		void DropRuntime();
+
 		Handle<TerrainAsset> _asset;
+		f32 _fullResolutionDistance = 256.0f;
+
+		TerrainImpl::TerrainRuntime* _runtime = nullptr;
+		const TerrainAsset* _triedAsset = nullptr;
+		u64 _triedRevision = 0;
 	};
 
 } // namespace Shalltear

@@ -1,0 +1,65 @@
+#pragma once
+
+#include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Math/Vector.h"
+#include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Types.h"
+
+#include "Pages/PageSource.h"
+#include "Store/PageStore.h"
+
+namespace Shalltear {
+	class Terrain;
+	class TerrainAsset;
+} // namespace Shalltear
+
+namespace Shalltear::TerrainImpl {
+
+	inline constexpr u32 MAX_NOTED_VIEWS = 16;
+
+	using SourceFactory = IPageSource* (*)(const TerrainAsset& asset, void* user);
+
+	// New'd source or null, owned by caller
+	void RegisterSourceFactory(SourceFactory factory, void* user, const void* owner);
+	u32 UnregisterSourceFactoriesOwnedBy(const void* owner);
+	IPageSource* CreateSource(const TerrainAsset& asset);
+	void ReleaseSourceFactories();
+	u64 GetSourceFactoryRevision();
+
+	class TerrainRuntime {
+	public:
+		// source New'd, deleted by runtime
+		TerrainRuntime(IPageSource* source, const StoreSettings& settings);
+		~TerrainRuntime();
+
+		TerrainRuntime(const TerrainRuntime&) = delete;
+		TerrainRuntime& operator=(const TerrainRuntime&) = delete;
+
+		bool Initialize() { return _store.Initialize(); }
+		PageStore& GetStore() { return _store; }
+		const PageStore& GetStore() const { return _store; }
+
+		// terrain-local, read by next Tick
+		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
+		void NoteView(const Vec3& origin);
+		void Tick(f32 deltaSeconds);
+	private:
+		struct OwnedSource {
+			IPageSource* source = nullptr;
+			~OwnedSource();
+		};
+
+		// must outlive _store (reads in flight)
+		OwnedSource _source;
+		PageStore _store;
+		Vector<StoreViewer> _viewers{GetMemoryResource(MemTag::Scene)};
+		Vec3 _noted[MAX_NOTED_VIEWS];
+		u32 _notedCount = 0;
+	};
+
+	struct TerrainAccess {
+		static void Tick(Terrain& terrain, f32 deltaSeconds);
+		static TerrainRuntime* GetRuntime(Terrain& terrain);
+	};
+
+} // namespace Shalltear::TerrainImpl

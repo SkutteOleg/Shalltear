@@ -1,12 +1,21 @@
 #include "TestsPCH.h"
 
 #include "Shalltear/Core/Asset/AssetImporter.h"
+#include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Module.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
+#include "Shalltear/Core/Scene/SceneObject.h"
+#include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/Settings.h"
 
 #include "Shalltear/Editor/PackageOps.h"
+
+#ifndef SHALLTEAR_SHARED
+#include "Shalltear/Terrain/Terrain.h"
+
+#include "TerrainSystem.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -57,6 +66,7 @@ namespace {
 		void TearDown() override {
 #ifndef SHALLTEAR_SHARED
 			AssetImporterRegistry::UnregisterOwnedBy(&_token);
+			FrameStages::UnregisterOwnedBy(&_token);
 #endif
 			ModuleSystem::Terminate();
 			Settings::Terminate();
@@ -150,3 +160,30 @@ TEST_F(TerrainPackageFixture, UnloadSweepsImportersAndTypes) {
 	EXPECT_EQ(AssetImporterRegistry::FindByExtension(".slterrain"), nullptr);
 #endif
 }
+
+#ifndef SHALLTEAR_SHARED
+TEST_F(TerrainPackageFixture, NoTerrainNoStageWork) {
+	ASSERT_TRUE(StandUp());
+	SceneSystem::Initialize();
+	const u64 start = TerrainImpl::GetStageVisits();
+	for (u32 frame = 0; frame < 10; ++frame) {
+		FrameStages::Run(FrameStage::EndFrame, FrameStageArgs{});
+	}
+	EXPECT_EQ(TerrainImpl::GetStageVisits(), start);
+
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	Handle<SceneObject> object = SceneSystem::CreateObject("Terrain", scene);
+	ASSERT_TRUE(object);
+	ASSERT_TRUE(object->AddComponent<Terrain>());
+	FrameStages::Run(FrameStage::EndFrame, FrameStageArgs{});
+	EXPECT_EQ(TerrainImpl::GetStageVisits(), start + 1);
+
+	object->SetActive(false);
+	for (u32 frame = 0; frame < 10; ++frame) {
+		FrameStages::Run(FrameStage::EndFrame, FrameStageArgs{});
+	}
+	EXPECT_EQ(TerrainImpl::GetStageVisits(), start + 1);
+	EXPECT_TRUE(TerrainImpl::GetEnabledTerrains().empty());
+	SceneSystem::Terminate();
+}
+#endif

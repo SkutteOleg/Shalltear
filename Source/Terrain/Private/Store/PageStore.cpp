@@ -1,0 +1,571 @@
+#include "Store/PageStore.h"
+
+#include "Shalltear/Core/Assert.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
+#include "Shalltear/Core/Log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace Shalltear::TerrainImpl {
+
+	namespace {
+
+		constexpr i64 COORD_BIAS = i64{1} << 27;
+		constexpr u64 COORD_MASK = (u64{1} << 28) - 1;
+
+		constexpr u8 PHASE_IDLE = 0;
+		constexpr u8 PHASE_BUSY = 1;
+		constexpr u8 PHASE_DONE = 2;
+
+		i32 FloorDiv(i32 value, i32 divisor) {
+			const i32 quotient = value / divisor;
+			return quotient * divisor > value ? quotient - 1 : quotient;
+		}
+
+		u64 PackTile(i32 x, i32 z) {
+			return (static_cast<u64>(static_cast<u32>(z) ^ 0x80000000u) << 32) | (static_cast<u32>(x) ^ 0x80000000u);
+		}
+
+		bool Contains(const Vector<u64>& sorted, u64 value) {
+			return std::binary_search(sorted.begin(), sorted.end(), value);
+		}
+
+		PageKey ParentOf(PageKey key) {
+			return PageKey{key.x >> 1, key.z >> 1, static_cast<u8>(key.level + 1)};
+		}
+
+	} // anonymous namespace
+
+	u64 PackPageKey(PageKey key) {
+		return (static_cast<u64>(key.level) << 56) | ((static_cast<u64>(static_cast<i64>(key.z) + COORD_BIAS) & COORD_MASK) << 28) |
+			   (static_cast<u64>(static_cast<i64>(key.x) + COORD_BIAS) & COORD_MASK);
+	}
+
+	PageKey UnpackPageKey(u64 packed) {
+		PageKey key;
+		key.level = static_cast<u8>(packed >> 56);
+		key.z = static_cast<i32>(static_cast<i64>((packed >> 28) & COORD_MASK) - COORD_BIAS);
+		key.x = static_cast<i32>(static_cast<i64>(packed & COORD_MASK) - COORD_BIAS);
+		return key;
+	}
+
+	PageStore::PageStore(IPageSource& source, const StoreSettings& settings) : _source(source), _settings(settings) {
+		_grid = source.GetGrid();
+		_tileLevels = TileLevelCount(_grid.tilePages);
+		const std::span<const TileCoord> tiles = source.GetTiles();
+		_tiles.reserve(tiles.size());
+		i32 minX = 0;
+		i32 minZ = 0;
+		i32 maxX = -1;
+		i32 maxZ = -1;
+		for (const TileCoord& tile : tiles) {
+			_tiles.push_back(PackTile(tile.x, tile.z));
+			if (maxX < minX) {
+				minX = maxX = tile.x;
+				minZ = maxZ = tile.z;
+			}
+			minX = std::min(minX, tile.x);
+			maxX = std::max(maxX, tile.x);
+			minZ = std::min(minZ, tile.z);
+			maxZ = std::max(maxZ, tile.z);
+		}
+		std::sort(_tiles.begin(), _tiles.end());
+		_tiles.erase(std::unique(_tiles.begin(), _tiles.end()), _tiles.end());
+		if (_tiles.empty()) {
+			return;
+		}
+
+		const i32 pages = static_cast<i32>(_grid.tilePages);
+		const i32 firstX = minX * pages;
+		const i32 firstZ = minZ * pages;
+		const i32 lastX = (maxX + 1) * pages - 1;
+		const i32 lastZ = (maxZ + 1) * pages - 1;
+		for (u32 level = 0; level < MAX_PAGE_LEVELS; ++level) {
+			_levelFirstX[level] = firstX >> level;
+			_levelFirstZ[level] = firstZ >> level;
+			_levelLastX[level] = lastX >> level;
+			_levelLastZ[level] = lastZ >> level;
+			_topLevel = level;
+			if (_levelLastX[level] - _levelFirstX[level] <= 1 && _levelLastZ[level] - _levelFirstZ[level] <= 1) {
+				break;
+			}
+		}
+
+		for (u32 level = _tileLevels; level <= _topLevel; ++level) {
+			const u32 shift = level - (_tileLevels - 1);
+			for (const TileCoord& tile : tiles) {
+				_farPages.push_back(PackPageKey(PageKey{tile.x >> shift, tile.z >> shift, static_cast<u8>(level)}));
+			}
+		}
+		std::sort(_farPages.begin(), _farPages.end());
+		_farPages.erase(std::unique(_farPages.begin(), _farPages.end()), _farPages.end());
+	}
+
+	PageStore::~PageStore() {
+		for (Staging* staging : _stagings) {
+			if (staging->job.IsValid()) {
+				JobSystem::WaitFor(staging->job);
+			}
+			Delete(staging);
+		}
+		for (PageData* slot : _slots) {
+			Delete(slot);
+		}
+	}
+
+	bool PageStore::Initialize() {
+		if (_tiles.empty()) {
+			return false;
+		}
+		const u32 stagings = std::max(_settings.readsInFlight, 1u) * 2;
+		_stagings.reserve(stagings);
+		for (u32 index = 0; index < stagings; ++index) {
+			_stagings.push_back(New<Staging>(MemTag::Scene));
+		}
+		_entries.reserve(static_cast<size_t>(_settings.budget) + stagings + 64);
+		_wanted.reserve(static_cast<size_t>(_settings.budget) * 4 + 64);
+		_slots.reserve(_settings.budget);
+		_freeSlots.reserve(_settings.budget);
+
+		for (i32 z = _levelFirstZ[_topLevel]; z <= _levelLastZ[_topLevel]; ++z) {
+			for (i32 x = _levelFirstX[_topLevel]; x <= _levelLastX[_topLevel]; ++x) {
+				const PageKey key{x, z, static_cast<u8>(_topLevel)};
+				if (!Exists(key)) {
+					continue;
+				}
+				Staging& staging = *_stagings[0];
+				staging.data.key = key;
+				++_counters.readsStarted;
+				if (!_source.Read(key, staging.data)) {
+					++_counters.readsFailed;
+					SLT_LOG_WARN("Terrain", "top page ({}, {}) of level {} couldn't be read (nothing drawn there)", x, z, _topLevel);
+					Entry& entry = Insert(PackPageKey(key));
+					entry.state = PageState::Failed;
+					entry.revision = _source.GetRevision(key);
+					continue;
+				}
+				const u32 slot = AcquireSlot();
+				if (_sink) {
+					_sink->OnUpload(slot, staging.data);
+				}
+				PageData& resident = *_slots[slot];
+				std::swap(resident, staging.data);
+				Entry& entry = Insert(PackPageKey(key));
+				entry.state = PageState::Resident;
+				entry.index = slot;
+				entry.arrival = 1.0f;
+				++_counters.uploads;
+			}
+		}
+		CountUp();
+		return true;
+	}
+
+	void PageStore::SetSettings(const StoreSettings& settings) {
+		const u32 budget = _settings.budget;
+		_settings = settings;
+		_settings.budget = budget;
+		_settings.uploadsPerFrame = std::max(_settings.uploadsPerFrame, 1u);
+		if (!_stagings.empty()) {
+			while (_stagings.size() < std::max(_settings.readsInFlight, 1u) * 2) {
+				_stagings.push_back(New<Staging>(MemTag::Scene));
+			}
+		}
+	}
+
+	bool PageStore::Exists(PageKey key) const {
+		if (_tiles.empty() || key.level > _topLevel) {
+			return false;
+		}
+		if (key.level < _tileLevels) {
+			const i32 perTile = static_cast<i32>(_grid.tilePages >> key.level);
+			return Contains(_tiles, PackTile(FloorDiv(key.x, perTile), FloorDiv(key.z, perTile)));
+		}
+		return Contains(_farPages, PackPageKey(key));
+	}
+
+	bool PageStore::GetPageRange(u32 level, i32& firstX, i32& firstZ, i32& lastX, i32& lastZ) const {
+		if (_tiles.empty() || level > _topLevel) {
+			return false;
+		}
+		firstX = _levelFirstX[level];
+		firstZ = _levelFirstZ[level];
+		lastX = _levelLastX[level];
+		lastZ = _levelLastZ[level];
+		return true;
+	}
+
+	f32 PageStore::GetPageSize(u32 level) const {
+		return static_cast<f32>(PAGE_CELLS) * _grid.spacing * static_cast<f32>(1u << level);
+	}
+
+	PageStore::Entry* PageStore::Find(u64 key) {
+		auto at = std::lower_bound(_entries.begin(), _entries.end(), key, [](const Entry& entry, u64 wanted) { return entry.key < wanted; });
+		return at != _entries.end() && at->key == key ? &*at : nullptr;
+	}
+
+	const PageStore::Entry* PageStore::Find(u64 key) const {
+		auto at = std::lower_bound(_entries.begin(), _entries.end(), key, [](const Entry& entry, u64 wanted) { return entry.key < wanted; });
+		return at != _entries.end() && at->key == key ? &*at : nullptr;
+	}
+
+	PageStore::Entry& PageStore::Insert(u64 key) {
+		auto at = std::lower_bound(_entries.begin(), _entries.end(), key, [](const Entry& entry, u64 wanted) { return entry.key < wanted; });
+		if (at != _entries.end() && at->key == key) {
+			return *at;
+		}
+		Entry entry;
+		entry.key = key;
+		return *_entries.insert(at, entry);
+	}
+
+	const PageData* PageStore::FindResident(PageKey key) const {
+		const Entry* entry = Find(PackPageKey(key));
+		return entry && entry->state == PageState::Resident ? _slots[entry->index] : nullptr;
+	}
+
+	f32 PageStore::GetArrival(PageKey key) const {
+		const Entry* entry = Find(PackPageKey(key));
+		return entry && entry->state == PageState::Resident ? entry->arrival : 0.0f;
+	}
+
+	bool PageStore::GetSlot(PageKey key, u32& outSlot) const {
+		const Entry* entry = Find(PackPageKey(key));
+		if (!entry || entry->state != PageState::Resident) {
+			return false;
+		}
+		outSlot = entry->index;
+		return true;
+	}
+
+	u32 PageStore::GetResidentKeys(Vector<PageKey>& out) const {
+		out.clear();
+		for (const Entry& entry : _entries) {
+			if (entry.state == PageState::Resident) {
+				out.push_back(UnpackPageKey(entry.key));
+			}
+		}
+		return static_cast<u32>(out.size());
+	}
+
+	u32 PageStore::GetWantedKeys(Vector<PageKey>& out) const {
+		out.clear();
+		for (const Want& want : _wanted) {
+			out.push_back(UnpackPageKey(want.key));
+		}
+		return static_cast<u32>(out.size());
+	}
+
+	f32 PageStore::BoxDistance(const StoreViewer& viewer, PageKey key) const {
+		const f32 size = GetPageSize(key.level);
+		const f32 x0 = static_cast<f32>(key.x) * size;
+		const f32 z0 = static_cast<f32>(key.z) * size;
+		const f32 dx = std::max({x0 - viewer.position.x, viewer.position.x - (x0 + size), 0.0f});
+		const f32 dz = std::max({z0 - viewer.position.z, viewer.position.z - (z0 + size), 0.0f});
+
+		const PageNode* bounds = nullptr;
+		if (const PageData* self = FindResident(key)) {
+			bounds = &self->nodes[0];
+		} else if (key.level < _topLevel) {
+			if (const PageData* parent = FindResident(ParentOf(key))) {
+				bounds = &parent->nodes[NodeIndex(1, static_cast<u32>(key.x & 1), static_cast<u32>(key.z & 1))];
+			}
+		}
+		f32 dy = 0.0f;
+		if (bounds && !bounds->IsEmpty()) {
+			const f32 low = _grid.heightBase + static_cast<f32>(bounds->lowest) * _grid.heightStep;
+			const f32 high = _grid.heightBase + static_cast<f32>(bounds->highest) * _grid.heightStep;
+			dy = std::max({low - viewer.position.y, viewer.position.y - high, 0.0f});
+		}
+		return std::sqrt(dx * dx + dy * dy + dz * dz);
+	}
+
+	void PageStore::WantTopLevel(std::span<const StoreViewer> viewers) {
+		const u32 level = _topLevel;
+		for (i32 z = _levelFirstZ[level]; z <= _levelLastZ[level]; ++z) {
+			for (i32 x = _levelFirstX[level]; x <= _levelLastX[level]; ++x) {
+				const PageKey key{x, z, static_cast<u8>(level)};
+				if (!Exists(key)) {
+					continue;
+				}
+				f32 nearest = 0.0f;
+				for (size_t at = 0; at < viewers.size(); ++at) {
+					const f32 distance = BoxDistance(viewers[at], key);
+					nearest = at == 0 ? distance : std::min(nearest, distance);
+				}
+				_wanted.push_back(Want{PackPageKey(key), nearest, static_cast<u8>(level)});
+			}
+		}
+	}
+
+	void PageStore::WantRings(u32 level, std::span<const StoreViewer> viewers) {
+		const f32 size = GetPageSize(level);
+		for (const StoreViewer& viewer : viewers) {
+			const f32 ring = _settings.fullDistance * static_cast<f32>(1u << level) * viewer.radiusScale;
+			const f32 reach = ring * RING_DROP;
+			if (!(ring > 0.0f)) {
+				continue;
+			}
+			const i32 firstX = std::max(_levelFirstX[level], static_cast<i32>(std::floor((viewer.position.x - reach) / size)));
+			const i32 lastX = std::min(_levelLastX[level], static_cast<i32>(std::floor((viewer.position.x + reach) / size)));
+			const i32 firstZ = std::max(_levelFirstZ[level], static_cast<i32>(std::floor((viewer.position.z - reach) / size)));
+			const i32 lastZ = std::min(_levelLastZ[level], static_cast<i32>(std::floor((viewer.position.z + reach) / size)));
+			for (i32 z = firstZ; z <= lastZ; ++z) {
+				for (i32 x = firstX; x <= lastX; ++x) {
+					const PageKey key{x, z, static_cast<u8>(level)};
+					if (!Exists(key) || !FindResident(ParentOf(key))) {
+						continue;
+					}
+					const f32 distance = BoxDistance(viewer, key);
+					if (distance >= reach) {
+						continue;
+					}
+					if (distance >= ring * RING_WANT) {
+						const Entry* entry = Find(PackPageKey(key));
+						if (!entry || entry->state == PageState::Failed) {
+							continue;
+						}
+					}
+					_wanted.push_back(Want{PackPageKey(key), distance, static_cast<u8>(level)});
+				}
+			}
+		}
+	}
+
+	void PageStore::ComputeWanted(std::span<const StoreViewer> viewers) {
+		_wanted.clear();
+		for (Entry& entry : _entries) {
+			entry.wanted = false;
+		}
+		for (u32 level = _topLevel + 1; level-- > 0;) {
+			const size_t first = _wanted.size();
+			if (level == _topLevel) {
+				WantTopLevel(viewers);
+			} else {
+				WantRings(level, viewers);
+			}
+			std::sort(_wanted.begin() + static_cast<std::ptrdiff_t>(first), _wanted.end(), [](const Want& a, const Want& b) {
+				return a.key != b.key ? a.key < b.key : a.distance < b.distance;
+			});
+			_wanted.erase(std::unique(_wanted.begin() + static_cast<std::ptrdiff_t>(first), _wanted.end(),
+									  [](const Want& a, const Want& b) { return a.key == b.key; }),
+						  _wanted.end());
+			std::sort(_wanted.begin() + static_cast<std::ptrdiff_t>(first), _wanted.end(), [](const Want& a, const Want& b) {
+				return a.distance != b.distance ? a.distance < b.distance : a.key < b.key;
+			});
+		}
+		_counters.wanted = static_cast<u32>(_wanted.size());
+		if (_wanted.size() > _settings.budget) {
+			_wanted.resize(_settings.budget);
+		}
+		for (const Want& want : _wanted) {
+			if (Entry* entry = Find(want.key)) {
+				entry->wanted = true;
+			}
+		}
+	}
+
+	u32 PageStore::AcquireSlot() {
+		if (!_freeSlots.empty()) {
+			const u32 slot = _freeSlots.back();
+			_freeSlots.pop_back();
+			return slot;
+		}
+		_slots.push_back(New<PageData>(MemTag::Scene));
+		return static_cast<u32>(_slots.size() - 1);
+	}
+
+	void PageStore::Release(Entry& entry) {
+		if (entry.state == PageState::Resident) {
+			if (_sink) {
+				_sink->OnEvict(entry.index, UnpackPageKey(entry.key));
+			}
+			_freeSlots.push_back(entry.index);
+			++_counters.dropped;
+		} else if (entry.state == PageState::Read) {
+			_stagings[entry.index]->phase.store(PHASE_IDLE, std::memory_order_relaxed);
+		}
+	}
+
+	void PageStore::CollectFinishedReads() {
+		for (Entry& entry : _entries) {
+			if (entry.state != PageState::Requested) {
+				continue;
+			}
+			Staging& staging = *_stagings[entry.index];
+			if (staging.phase.load(std::memory_order_acquire) != PHASE_DONE) {
+				continue;
+			}
+			--_inFlight;
+			staging.job = JobHandle{};
+			if (staging.ok) {
+				entry.state = PageState::Read;
+				continue;
+			}
+			staging.phase.store(PHASE_IDLE, std::memory_order_relaxed);
+			const PageKey key = UnpackPageKey(entry.key);
+			entry.state = PageState::Failed;
+			entry.revision = _source.GetRevision(key);
+			++_counters.readsFailed;
+			u64 place = PackPageKey(key);
+			if (key.level < _tileLevels) {
+				const i32 perTile = static_cast<i32>(_grid.tilePages >> key.level);
+				place = PackTile(FloorDiv(key.x, perTile), FloorDiv(key.z, perTile));
+			}
+			if (std::find(_loggedTiles.begin(), _loggedTiles.end(), place) == _loggedTiles.end()) {
+				_loggedTiles.push_back(place);
+				if (key.level < _tileLevels) {
+					const i32 perTile = static_cast<i32>(_grid.tilePages >> key.level);
+					SLT_LOG_WARN("Terrain", "tile ({}, {}) couldn't be read (its pages retried when it changes)",
+								 FloorDiv(key.x, perTile), FloorDiv(key.z, perTile));
+				} else {
+					SLT_LOG_WARN("Terrain", "page ({}, {}) of level {} couldn't be read (retried when its tiles change)", key.x, key.z, key.level);
+				}
+			}
+		}
+	}
+
+	void PageStore::StartRead(Entry& entry, u32 staging) {
+		Staging& slot = *_stagings[staging];
+		const PageKey key = UnpackPageKey(entry.key);
+		entry.state = PageState::Requested;
+		entry.index = staging;
+		slot.data.key = key;
+		slot.ok = false;
+		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
+		++_inFlight;
+		++_counters.readsStarted;
+		IPageSource* source = &_source;
+		Staging* target = &slot;
+		if (JobSystem::GetWorkerCount() == 0) {
+			target->ok = source->Read(key, target->data);
+			target->phase.store(PHASE_DONE, std::memory_order_release);
+			return;
+		}
+		slot.job = JobSystem::Submit(
+			[source, target]() {
+				target->ok = source->Read(target->data.key, target->data);
+				target->phase.store(PHASE_DONE, std::memory_order_release);
+			},
+			JobType::LongRunning);
+	}
+
+	void PageStore::StartReads() {
+		for (const Want& want : _wanted) {
+			if (_inFlight >= _settings.readsInFlight) {
+				return;
+			}
+			Entry* entry = Find(want.key);
+			if (entry) {
+				if (entry->state != PageState::Failed || _source.GetRevision(UnpackPageKey(want.key)) == entry->revision) {
+					continue;
+				}
+			}
+			u32 free = static_cast<u32>(_stagings.size());
+			for (u32 index = 0; index < _stagings.size() && free == _stagings.size(); ++index) {
+				free = _stagings[index]->phase.load(std::memory_order_relaxed) == PHASE_IDLE ? index : free;
+			}
+			if (free == _stagings.size()) {
+				return;
+			}
+			if (!entry) {
+				entry = &Insert(want.key);
+				entry->wanted = true;
+			}
+			StartRead(*entry, free);
+		}
+	}
+
+	void PageStore::Upload() {
+		u32 uploads = 0;
+		for (const Want& want : _wanted) {
+			if (uploads >= _settings.uploadsPerFrame) {
+				return;
+			}
+			Entry* entry = Find(want.key);
+			if (!entry || entry->state != PageState::Read) {
+				continue;
+			}
+			Staging& staging = *_stagings[entry->index];
+			const u32 slot = AcquireSlot();
+			if (_sink) {
+				_sink->OnUpload(slot, staging.data);
+			}
+			std::swap(*_slots[slot], staging.data);
+			staging.phase.store(PHASE_IDLE, std::memory_order_relaxed);
+			entry->state = PageState::Resident;
+			entry->index = slot;
+			entry->arrival = 0.0f;
+			++uploads;
+			++_counters.uploads;
+		}
+	}
+
+	void PageStore::Advance(f32 deltaSeconds) {
+		for (Entry& entry : _entries) {
+			if (entry.state == PageState::Resident && entry.arrival < 1.0f) {
+				entry.arrival = std::min(1.0f, entry.arrival + deltaSeconds / ARRIVAL_SECONDS);
+			}
+		}
+	}
+
+	void PageStore::CountUp() {
+		_counters.resident = 0;
+		for (const Entry& entry : _entries) {
+			_counters.resident += entry.state == PageState::Resident ? 1u : 0u;
+		}
+		_counters.reading = _inFlight;
+	}
+
+	void PageStore::Tick(std::span<const StoreViewer> viewers, f32 deltaSeconds) {
+		if (_tiles.empty()) {
+			return;
+		}
+		++_counters.ticks;
+		CollectFinishedReads();
+		ComputeWanted(viewers);
+
+		size_t write = 0;
+		for (size_t read = 0; read < _entries.size(); ++read) {
+			Entry& entry = _entries[read];
+			if (entry.wanted || entry.state == PageState::Requested || entry.state == PageState::Failed) {
+				_entries[write++] = entry;
+			} else {
+				Release(entry);
+			}
+		}
+		_entries.resize(write);
+
+		StartReads();
+		CollectFinishedReads();
+		Advance(deltaSeconds);
+		Upload();
+		CountUp();
+	}
+
+	void PageStore::Finish(std::span<const StoreViewer> viewers) {
+		for (u32 round = 0; round < 1000000; ++round) {
+			const u64 uploads = _counters.uploads;
+			Tick(viewers, 0.0f);
+			bool pending = _inFlight > 0 || _counters.uploads != uploads;
+			for (const Want& want : _wanted) {
+				const Entry* entry = Find(want.key);
+				pending = pending || !entry || entry->state == PageState::Requested || entry->state == PageState::Read;
+			}
+			if (!pending) {
+				for (Entry& entry : _entries) {
+					entry.arrival = entry.state == PageState::Resident ? 1.0f : entry.arrival;
+				}
+				return;
+			}
+			for (Staging* staging : _stagings) {
+				if (staging->job.IsValid() && staging->phase.load(std::memory_order_acquire) == PHASE_BUSY) {
+					JobSystem::WaitFor(staging->job);
+				}
+			}
+		}
+	}
+
+} // namespace Shalltear::TerrainImpl

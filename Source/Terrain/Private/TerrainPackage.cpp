@@ -9,7 +9,9 @@
 #include "Shalltear/Terrain/TerrainTileAsset.h"
 #include "Shalltear/Terrain/TerrainViewer.h"
 
+#include "TerrainRuntime.h"
 #include "TerrainSettings.h"
+#include "TerrainSystem.h"
 
 #if defined(SLT_WITH_EDITOR)
 #include "TerrainEditor.h"
@@ -48,6 +50,7 @@ namespace Shalltear::TerrainImpl {
 		TerrainViewer::GetReflectType();
 
 		RegisterAssetImporters(owner);
+		RegisterStage(owner);
 #if defined(SLT_WITH_EDITOR)
 		TerrainEditor::RegisterImporters(owner);
 #endif
@@ -55,6 +58,8 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void ShutdownPackage() {
+		ReleaseTerrainList();
+		ReleaseSourceFactories();
 		ReleaseViewerList();
 		_settings = nullptr;
 	}
