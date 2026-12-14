@@ -100,6 +100,16 @@ namespace Shalltear {
 		}
 
 		Vector<b3Vec3> _pointScratch{GetMemoryResource(MemTag::Physics)};
+		Vector<b3SurfaceMaterial> _materialScratch{GetMemoryResource(MemTag::Physics)};
+
+		b3SurfaceMaterial ToBackend(const PhysicsSurface& surface) {
+			b3SurfaceMaterial material = b3DefaultSurfaceMaterial();
+			material.friction = surface.friction;
+			material.restitution = surface.bounciness;
+			material.rollingResistance = surface.rollingResistance;
+			material.userMaterialId = surface.combineBits;
+			return material;
+		}
 
 		void FillPointScratch(const Vec3* points, u32 count) {
 			_pointScratch.clear();
@@ -503,6 +513,22 @@ namespace Shalltear {
 				}
 				break;
 			}
+			case PhysicsShapeKind::HeightField: {
+				if (!request.heightField) {
+					return false;
+				}
+				_materialScratch.clear();
+				for (u32 index = 0; index < request.cellSurfaceCount; ++index) {
+					_materialScratch.push_back(ToBackend(request.cellSurfaces[index]));
+				}
+				if (!_materialScratch.empty()) {
+					def.materials = _materialScratch.data();
+					def.materialCount = static_cast<int>(_materialScratch.size());
+				}
+				def.isSensor = false;
+				shape = b3CreateHeightFieldShape(id, &def, reinterpret_cast<const b3HeightFieldData*>(request.heightField));
+				break;
+			}
 			}
 
 			if (!b3Shape_IsValid(shape)) {
@@ -574,6 +600,53 @@ namespace Shalltear {
 
 		bool SupportsTriangleMeshOn(BodyKind kind) {
 			return kind == BodyKind::Static;
+		}
+
+		HeightFieldData* CreateHeightField(const HeightFieldDef& def) {
+			if (!def.heights || def.samplesX < 2 || def.samplesZ < 2 || !(def.spacing > 0.0f) || !(def.maxHeight >= 0.0f)) {
+				return nullptr;
+			}
+			b3HeightFieldDef data{};
+			// read only, copied by b3CreateHeightField
+			data.heights = const_cast<float*>(def.heights);
+			data.materialIndices = const_cast<uint8_t*>(def.cells);
+			data.scale = b3Vec3{def.spacing, 1.0f, def.spacing};
+			data.countX = static_cast<int>(def.samplesX);
+			data.countZ = static_cast<int>(def.samplesZ);
+			data.globalMinimumHeight = 0.0f;
+			data.globalMaximumHeight = def.maxHeight;
+			data.clockwiseWinding = false;
+			return reinterpret_cast<HeightFieldData*>(b3CreateHeightField(&data));
+		}
+
+		void DestroyHeightField(HeightFieldData* field) {
+			if (field) {
+				b3DestroyHeightField(reinterpret_cast<b3HeightFieldData*>(field));
+			}
+		}
+
+		f32 GetHeightFieldHeight(const HeightFieldData* field, u32 sampleX, u32 sampleZ) {
+			const auto* data = reinterpret_cast<const b3HeightFieldData*>(field);
+			if (!data || sampleX >= static_cast<u32>(data->columnCount) || sampleZ >= static_cast<u32>(data->rowCount)) {
+				return 0.0f;
+			}
+			const uint16_t* heights = b3GetHeightFieldCompressedHeights(data);
+			const f32 compressed = static_cast<f32>(heights[static_cast<size_t>(sampleZ) * static_cast<size_t>(data->columnCount) + sampleX]);
+			return data->scale.y * (data->minHeight + data->heightScale * compressed);
+		}
+
+		void SetShapeCellSurfaces(ShapeHandle shape, const PhysicsSurface* surfaces, u32 count) {
+			if (shape.IsNull() || !surfaces) {
+				return;
+			}
+			const b3ShapeId id = UnpackShape(shape);
+			if (!b3Shape_IsValid(id)) {
+				return;
+			}
+			const u32 slots = static_cast<u32>(b3Shape_GetMeshMaterialCount(id));
+			for (u32 index = 0; index < count && index < slots; ++index) {
+				b3Shape_SetMeshMaterial(id, ToBackend(surfaces[index]), static_cast<int>(index));
+			}
 		}
 
 		void RefreshBodyMass(BodyHandle body, const MassParams& params) {
@@ -972,6 +1045,55 @@ namespace Shalltear {
 				return b3Shape_IsValid(shapeId) ? ShapeOwnerOf(shapeId) : 0ull;
 			}
 
+			template <typename Match>
+			bool ReadContact(b3ShapeId selfId, const Match& match, ContactGeometry& out) {
+				const int capacity = b3Shape_GetContactCapacity(selfId);
+				if (capacity <= 0) {
+					return false;
+				}
+				_contactScratch.resize(static_cast<size_t>(capacity));
+				const int count = b3Shape_GetContactData(selfId, _contactScratch.data(), capacity);
+
+				for (int index = 0; index < count; ++index) {
+					const b3ContactData& data = _contactScratch[static_cast<size_t>(index)];
+					const bool selfIsA = B3_ID_EQUALS(data.shapeIdA, selfId);
+					const b3ShapeId opposite = selfIsA ? data.shapeIdB : data.shapeIdA;
+					if (!match(opposite)) {
+						continue;
+					}
+
+					const b3BodyId ownerBody = b3Shape_GetBody(selfIsA ? data.shapeIdA : data.shapeIdB);
+					const Vec3 center = FromBackend(b3Body_GetWorldCenter(ownerBody));
+
+					for (int manifoldIndex = 0; manifoldIndex < data.manifoldCount; ++manifoldIndex) {
+						const b3Manifold& manifold = data.manifolds[manifoldIndex];
+
+						if (out.pointCount == 0) {
+							const Vec3 normal = FromBackend(manifold.normal);
+							out.normal = selfIsA ? normal : Vec3{-normal.x, -normal.y, -normal.z};
+						}
+
+						for (int pointIndex = 0; pointIndex < manifold.pointCount; ++pointIndex) {
+							if (out.pointCount >= 4) {
+								break;
+							}
+							const b3ManifoldPoint& point = manifold.points[pointIndex];
+							const Vec3 anchor = FromBackend(selfIsA ? point.anchorA : point.anchorB);
+							out.point[out.pointCount] = center + anchor;
+							out.separation[out.pointCount] = point.separation;
+
+							out.normalImpulse[out.pointCount] = point.totalNormalImpulse;
+							++out.pointCount;
+						}
+					}
+					if (out.pointCount > 0) {
+						return true;
+					}
+				}
+
+				return false;
+			}
+
 		} // anonymous namespace
 
 		void SetShapeEvents(ShapeHandle shape, bool contactEvents, bool sensorEvents) {
@@ -1035,50 +1157,22 @@ namespace Shalltear {
 			if (!b3Shape_IsValid(selfId) || !b3Shape_IsValid(otherId)) {
 				return false;
 			}
+			return ReadContact(selfId, [otherId](b3ShapeId opposite) { return B3_ID_EQUALS(opposite, otherId); }, out);
+		}
 
-			const int capacity = b3Shape_GetContactCapacity(selfId);
-			if (capacity <= 0) {
+		bool GetContactGeometryWithOwner(ShapeHandle self, u64 otherOwner, ContactGeometry& out) {
+			out = ContactGeometry{};
+
+			const b3ShapeId selfId = UnpackShape(self);
+			if (otherOwner == 0 || !b3Shape_IsValid(selfId)) {
 				return false;
 			}
-			_contactScratch.resize(static_cast<size_t>(capacity));
-			const int count = b3Shape_GetContactData(selfId, _contactScratch.data(), capacity);
+			return ReadContact(selfId, [otherOwner](b3ShapeId opposite) { return LiveShapeOwnerOf(opposite) == otherOwner; }, out);
+		}
 
-			for (int index = 0; index < count; ++index) {
-				const b3ContactData& data = _contactScratch[static_cast<size_t>(index)];
-				const bool selfIsA = B3_ID_EQUALS(data.shapeIdA, selfId);
-				const b3ShapeId opposite = selfIsA ? data.shapeIdB : data.shapeIdA;
-				if (!B3_ID_EQUALS(opposite, otherId)) {
-					continue;
-				}
-
-				const b3BodyId ownerBody = b3Shape_GetBody(selfIsA ? data.shapeIdA : data.shapeIdB);
-				const Vec3 center = FromBackend(b3Body_GetWorldCenter(ownerBody));
-
-				for (int manifoldIndex = 0; manifoldIndex < data.manifoldCount; ++manifoldIndex) {
-					const b3Manifold& manifold = data.manifolds[manifoldIndex];
-
-					if (out.pointCount == 0) {
-						const Vec3 normal = FromBackend(manifold.normal);
-						out.normal = selfIsA ? normal : Vec3{-normal.x, -normal.y, -normal.z};
-					}
-
-					for (int pointIndex = 0; pointIndex < manifold.pointCount; ++pointIndex) {
-						if (out.pointCount >= 4) {
-							break;
-						}
-						const b3ManifoldPoint& point = manifold.points[pointIndex];
-						const Vec3 anchor = FromBackend(selfIsA ? point.anchorA : point.anchorB);
-						out.point[out.pointCount] = center + anchor;
-						out.separation[out.pointCount] = point.separation;
-
-						out.normalImpulse[out.pointCount] = point.totalNormalImpulse;
-						++out.pointCount;
-					}
-				}
-				return out.pointCount > 0;
-			}
-
-			return false;
+		bool TouchesOwner(ShapeHandle shape, u64 owner) {
+			ContactGeometry geometry;
+			return GetContactGeometryWithOwner(shape, owner, geometry);
 		}
 
 		namespace {

@@ -158,6 +158,10 @@ namespace Shalltear {
 				radius = std::sqrt(farthest);
 				break;
 			}
+			case PhysicsShapeKind::HeightField:
+				center = request.localPosition;
+				radius = 0.0f;
+				break;
 			}
 		}
 
@@ -760,6 +764,9 @@ namespace Shalltear {
 			if (request.kind == PhysicsShapeKind::TriangleMesh && !SupportsTriangleMeshOn(owner->params.kind)) {
 				return false;
 			}
+			if (request.kind == PhysicsShapeKind::HeightField) {
+				return false;
+			}
 
 			for (u32 slot = 0; slot < STUB_SHAPE_CAPACITY; ++slot) {
 				StubShape& entry = _shapes[slot];
@@ -822,6 +829,24 @@ namespace Shalltear {
 
 		bool SupportsTriangleMeshOn(BodyKind kind) {
 			return kind == BodyKind::Static;
+		}
+
+		HeightFieldData* CreateHeightField(const HeightFieldDef&) {
+			return nullptr;
+		}
+
+		void DestroyHeightField(HeightFieldData*) {
+		}
+
+		f32 GetHeightFieldHeight(const HeightFieldData*, u32, u32) {
+			return 0.0f;
+		}
+
+		void SetShapeCellSurfaces(ShapeHandle, const PhysicsSurface*, u32) {
+		}
+
+		bool TouchesOwner(ShapeHandle, u64) {
+			return false;
 		}
 
 		void RefreshBodyMass(BodyHandle body, const MassParams& params) {
@@ -1323,6 +1348,11 @@ namespace Shalltear {
 					sink(user, event);
 				}
 			}
+		}
+
+		bool GetContactGeometryWithOwner(ShapeHandle, u64, ContactGeometry& out) {
+			out = ContactGeometry{};
+			return false;
 		}
 
 		bool GetContactGeometry(ShapeHandle self, ShapeHandle other, ContactGeometry& out) {

@@ -51,6 +51,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillEngineControllerColliderHitBindings(SltPhysics3DBindings& table);
 	void FillEnginePhysicsQueryFilterBindings(SltPhysics3DBindings& table);
 	void FillEngineRaycastHitBindings(SltPhysics3DBindings& table);
+	void FillHeightFieldColliderBindings(SltPhysics3DBindings& table);
 	void FillHingeJointBindings(SltPhysics3DBindings& table);
 	void FillJointBindings(SltPhysics3DBindings& table);
 	void FillJointProxyBindings(SltPhysics3DBindings& table);
@@ -80,6 +81,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillEngineControllerColliderHitBindings(table);
 		FillEnginePhysicsQueryFilterBindings(table);
 		FillEngineRaycastHitBindings(table);
+		FillHeightFieldColliderBindings(table);
 		FillHingeJointBindings(table);
 		FillJointBindings(table);
 		FillJointProxyBindings(table);

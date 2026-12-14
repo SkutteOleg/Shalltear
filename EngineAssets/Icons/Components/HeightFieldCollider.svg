@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+	<title id="t">Height Field Collider</title>
+	<path fill="#3f9e4f" d="M4 44 L18 30 L30 38 L44 20 L60 30 L60 58 L4 58 Z"/>
+	<path fill="#6ee06e" d="M4 38 L18 24 L30 32 L44 14 L60 24 L60 30 L44 20 L30 38 L18 30 L4 44 Z"/>
+	<g fill="#a8f0a8">
+		<rect x="16" y="30" width="4" height="28"/>
+		<rect x="28" y="38" width="4" height="20"/>
+		<rect x="42" y="20" width="4" height="38"/>
+	</g>
+</svg>
