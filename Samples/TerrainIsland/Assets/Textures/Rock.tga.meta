@@ -1,0 +1,22 @@
+{
+	"assetId": "0a76c9d36a911881-421940f9191fa11d",
+	"type": "db8073543591287c",
+	"importer": {
+		"type": "db8073543591287c",
+		"settings": {
+			"sRGB": true,
+			"generateMips": true,
+			"filter": "trilinear",
+			"addressMode": "repeat",
+			"anisoLevel": 16,
+			"shape": "auto",
+			"cubeFaceSize": 0,
+			"convolveIBL": true,
+			"columns": 1,
+			"rows": 1,
+			"textureType": "default",
+			"compression": "highQuality",
+			"pixelsPerUnit": 100
+		}
+	}
+}

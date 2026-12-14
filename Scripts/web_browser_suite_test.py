@@ -81,7 +81,7 @@ class BrowserSuiteTest(unittest.TestCase):
 		names = [name for name, _ in browser.commands]
 		self.assertEqual(names, ["Release suite (cft)", "Release suite (firefox)", "TouchPlayground build (Web)", "TouchPlayground (cft)", "session (cft)",
 								 "TouchPlayground (firefox)", "session (firefox)", "CoinCollector build (Web)", "CoinCollector (cft)",
-								 "CoinCollector (firefox)"])
+								 "CoinCollector (firefox)", "TerrainIsland build (Web)", "TerrainIsland (cft)", "TerrainIsland (firefox)"])
 		session = dict(browser.commands)["session (cft)"]
 		self.assertIn("--reload", session)
 		self.assertIn(str(web_browser_suite.SESSION), session)
@@ -102,6 +102,7 @@ class BrowserSuiteTest(unittest.TestCase):
 		report = (self.root / "out" / "report.md").read_text(encoding="utf-8")
 		self.assertIn("| TouchPlayground (firefox) | skipped | the browser has no WebGPU adapter |", report)
 		self.assertIn("| CoinCollector (firefox) | skipped | the browser has no WebGPU adapter |", report)
+		self.assertIn("| TerrainIsland (firefox) | skipped | the browser has no WebGPU adapter |", report)
 		self.assertIn("| session (cft) | passed | the reload read the saved name |", report)
 
 	def test_missing_tree_is_reported(self):
