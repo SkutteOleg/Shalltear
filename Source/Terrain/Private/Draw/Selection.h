@@ -6,6 +6,7 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Draw/TerrainGPU.h"
 #include "Pages/PageFormat.h"
 #include "Store/PageStore.h"
 
@@ -35,7 +36,8 @@ namespace Shalltear::TerrainImpl {
 		u16 node = 0;
 		u8 depth = 0;
 		u8 level = 0;
-		f32 parentError = 0.0f;
+		// height steps, parent 1st
+		u16 errors[PATCH_ANCESTORS] = {};
 		f32 nearest = 0.0f;
 		f32 farthest = 0.0f;
 	};
@@ -55,16 +57,18 @@ namespace Shalltear::TerrainImpl {
 
 		void VisitPage(PageKey key);
 		void VisitNode(PageKey key, const PageData& page, u32 slot, u32 depth, u32 x, u32 z);
+		f32 Ring(u32 level) const;
 		Box NodeBox(PageKey key, const PageNode& node, u32 depth, u32 x, u32 z) const;
 		bool Outside(const Box& box) const;
 		f32 Nearest(const Box& box) const;
 		f32 Farthest(const Box& box) const;
-		f32 ParentError(PageKey key, const PageData& page, u32 depth, u32 x, u32 z) const;
 
 		const PageStore* _store = nullptr;
 		const SelectionView* _view = nullptr;
 		Vector<SelectedPatch> _patches{GetMemoryResource(MemTag::Scene)};
 		u32 _visited = 0;
+		// by level, nodes over the one visited
+		u16 _chain[MAX_PAGE_LEVELS + NODE_DEPTHS + PATCH_ANCESTORS] = {};
 	};
 
 } // namespace Shalltear::TerrainImpl

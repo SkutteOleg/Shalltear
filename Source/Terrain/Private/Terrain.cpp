@@ -1,6 +1,7 @@
 #include "Shalltear/Terrain/Terrain.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Graphics/GraphicsProfile.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Log.h"
@@ -37,6 +38,11 @@ namespace Shalltear {
 		}
 
 		constexpr f32 PIXEL_ERROR = 2.0f;
+
+		f32 ProfileLODBias() {
+			const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
+			return profile ? profile->lodBias : 1.0f;
+		}
 
 		Handle<MaterialAsset> _defaultMaterial;
 		bool _warnedNoMaterial = false;
@@ -109,7 +115,8 @@ namespace Shalltear {
 			}
 			return;
 		}
-		const TerrainImpl::StoreSettings settings = MakeStoreSettings(_fullResolutionDistance);
+		const TerrainImpl::StoreSettings settings =
+			MakeStoreSettings(TerrainImpl::ScaledFullDistance(_fullResolutionDistance, ProfileLODBias(), asset->spacing));
 		if (!_runtime) {
 			const u64 revision = TerrainImpl::GetSourceFactoryRevision();
 			if (_triedAsset == asset && _triedRevision == revision) {
@@ -176,7 +183,8 @@ namespace Shalltear {
 		const Vec3 origin = OriginOf(*this);
 		bounds = AABB(bounds.min + origin, bounds.max + origin);
 		plan.SetBounds(bounds);
-		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), ShadowCasting::Off);
+		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), _castShadows == ShadowCasting::TwoSided ? ShadowCasting::On : _castShadows);
+		plan.KeepInCameraDepth();
 		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
 	}
 
@@ -188,12 +196,9 @@ namespace Shalltear {
 		}
 		const ProceduralLODView& lod = context.GetLODView();
 		const Vec3 origin = OriginOf(*this);
-		TerrainImpl::SelectionView view;
-		view.viewpoint = lod.origin - origin;
-		view.scale = lod.scale;
-		view.perspective = lod.perspective;
-		view.pixelError = PIXEL_ERROR;
-		view.fullDistance = _fullResolutionDistance;
+		const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
+		TerrainImpl::SelectionView view = TerrainImpl::MakeSelectionView(lod, origin, _fullResolutionDistance, PIXEL_ERROR, profile ? profile->lodBias : 1.0f,
+																		 profile ? profile->maximumLODLevel : 0, runtime->GetStore().GetGrid().spacing);
 		FillPlanes(context, origin, view.viewpoint, view);
 		runtime->NoteView(view.viewpoint);
 		const std::span<const TerrainImpl::SelectedPatch> patches = runtime->Select(view);
@@ -223,10 +228,9 @@ namespace Shalltear {
 										 static_cast<f32>(static_cast<f64>(origin.y) - static_cast<f64>(lod.origin.y)),
 										 static_cast<f32>(cornerZ + static_cast<f64>(origin.z) - static_cast<f64>(lod.origin.z)));
 			record.page = patch.slot;
-			record.cell = (nodeX * nodeSamples) | ((nodeZ * nodeSamples) << 16);
-			record.level = patch.level;
-			record.parentError = patch.parentError;
-			record.skirt = 0.0f;
+			record.cell = (nodeX * nodeSamples) | ((nodeZ * nodeSamples) << 12) | (static_cast<u32>(patch.level) << 24);
+			std::copy(std::begin(patch.errors), std::end(patch.errors), record.errors);
+			record.skirt = 2.0f * PIXEL_ERROR * (lod.perspective ? patch.farthest : 1.0f) / lod.scale;
 			out[at] = record;
 		}
 
@@ -236,8 +240,10 @@ namespace Shalltear {
 		push.spacing = terrainGrid.spacing;
 		push.heightStep = terrainGrid.heightStep;
 		push.heightBase = terrainGrid.heightBase;
-		push.fullDistance = _fullResolutionDistance;
+		push.fullDistance = view.fullDistance;
 		push.errorScale = lod.scale / PIXEL_ERROR;
+		push.cellScale = lod.scale;
+		push.flags = lod.perspective ? 0u : TerrainImpl::FLAG_ORTHOGRAPHIC;
 		push.value = context.GetValue();
 		push.drawLayers = GetRenderingLayerMask();
 		context.DrawIndexed({reinterpret_cast<const u8*>(&push), sizeof(push)}, grid, TerrainImpl::GRID_INDEX_COUNT,
@@ -252,6 +258,14 @@ namespace Shalltear {
 
 		TerrainRuntime* TerrainAccess::GetRuntime(Terrain& terrain) {
 			return terrain._runtime;
+		}
+
+		void TerrainAccess::SetCastShadows(Terrain& terrain, ShadowCasting casting) {
+			terrain._castShadows = casting;
+		}
+
+		void TerrainAccess::SetFullResolutionDistance(Terrain& terrain, f32 distance) {
+			terrain._fullResolutionDistance = distance;
 		}
 
 		void TerrainAccess::RestoreDevice(Terrain& terrain) {

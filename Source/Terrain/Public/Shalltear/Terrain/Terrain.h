@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
+#include "Shalltear/Core/Graphics/ShadowCasting.h"
 #include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Reflection/Reflect.h"
 #include "Shalltear/Core/Types.h"
@@ -22,6 +23,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_asset)
 		SLT_REFLECT_FIELD(_material)
 		SLT_REFLECT_FIELD(_fullResolutionDistance, SLT_RANGE(16.0f, 16384.0f))
+		SLT_REFLECT_FIELD(_castShadows)
 		SLT_END_REFLECT()
 
 		Terrain() = default;
@@ -45,6 +47,7 @@ namespace Shalltear {
 		Handle<TerrainAsset> _asset;
 		Handle<MaterialAsset> _material;
 		f32 _fullResolutionDistance = 256.0f;
+		ShadowCasting _castShadows = ShadowCasting::On;
 
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;
 		const TerrainAsset* _triedAsset = nullptr;

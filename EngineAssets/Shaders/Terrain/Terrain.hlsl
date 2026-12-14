@@ -7,6 +7,7 @@
 #include "Fog.hlsli"
 #include "Decals.hlsli"
 #include "Terrain/TerrainVertex.hlsli"
+#include "Terrain/TerrainDepth.hlsli"
 
 [[vk::binding(0, 1)]] cbuffer ShalltearMaterial {
 	float4 baseColor;
@@ -17,29 +18,7 @@ TerrainVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceI
 	return TerrainVertex(vertexId, instance);
 }
 
-float3 TerrainFlatNormal(float3 positionRWS) {
-	float3 normal = normalize(cross(ddx(positionRWS), ddy(positionRWS)));
-	return normal.y < 0.0 ? -normal : normal;
-}
-
-#if defined(SHALLTEAR_DEPTH_NO_COLOR)
-
-void PSMain(TerrainVaryings input) {
-}
-
-#elif defined(SHALLTEAR_DEPTH_VALUE)
-
-uint PSMain(TerrainVaryings input) : SV_Target0 {
-	return gTerrain.value;
-}
-
-#elif defined(SHALLTEAR_DEPTH_PROGRAM)
-
-float4 PSMain(TerrainVaryings input) : SV_Target0 {
-	return float4(TerrainFlatNormal(input.positionRWS) * 0.5 + 0.5, 1.0);
-}
-
-#else
+#if !defined(SHALLTEAR_DEPTH_PROGRAM) && !defined(SHALLTEAR_DEPTH_NO_COLOR) && !defined(SHALLTEAR_DEPTH_VALUE)
 
 float4 PSMain(TerrainVaryings input) : SV_Target0 {
 	float3 positionWS = input.positionRWS + sltCameraPosition;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
@@ -34,6 +35,13 @@ namespace Shalltear::TerrainImpl {
 	void ReleaseSourceFactories();
 	u64 GetSourceFactoryRevision();
 
+	// shorter rings pop (slide band under 2 cells)
+	inline constexpr f32 MIN_RING_CELLS = 8.0f;
+
+	f32 ScaledFullDistance(f32 fullDistance, f32 lodBias, f32 spacing);
+	SelectionView MakeSelectionView(const ProceduralLODView& lod, const Vec3& origin, f32 fullDistance, f32 pixelError, f32 lodBias,
+									i32 maximumLevel, f32 spacing);
+
 	class TerrainRuntime {
 	public:
 		// source New'd, deleted by runtime
@@ -59,6 +67,9 @@ namespace Shalltear::TerrainImpl {
 		bool GetBounds(AABB& out) const;
 		// valid until next Select or BeginFrame
 		std::span<const SelectedPatch> Select(const SelectionView& view);
+		u32 GetSelectionCount() const { return _cacheCount; }
+		std::span<const SelectedPatch> GetSelection(u32 index) const { return {_cache[index].patches.data(), _cache[index].patches.size()}; }
+		const SelectionView& GetSelectionView(u32 index) const { return _cache[index].view; }
 		void RestoreDevice();
 	private:
 		struct OwnedSource {
@@ -89,6 +100,8 @@ namespace Shalltear::TerrainImpl {
 		static void Tick(Terrain& terrain, f32 deltaSeconds);
 		static TerrainRuntime* GetRuntime(Terrain& terrain);
 		static void RestoreDevice(Terrain& terrain);
+		static void SetCastShadows(Terrain& terrain, ShadowCasting casting);
+		static void SetFullResolutionDistance(Terrain& terrain, f32 distance);
 	};
 
 } // namespace Shalltear::TerrainImpl

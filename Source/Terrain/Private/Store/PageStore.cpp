@@ -524,9 +524,14 @@ namespace Shalltear::TerrainImpl {
 
 	void PageStore::Advance(f32 deltaSeconds) {
 		for (Entry& entry : _entries) {
-			if (entry.state == PageState::Resident && entry.arrival < 1.0f) {
-				entry.arrival = std::min(1.0f, entry.arrival + deltaSeconds / ARRIVAL_SECONDS);
+			if (entry.state != PageState::Resident || entry.arrival >= 1.0f) {
+				continue;
 			}
+			const PageKey key = UnpackPageKey(entry.key);
+			if (key.level < _topLevel && GetArrival(ParentOf(key)) < 1.0f) {
+				continue;
+			}
+			entry.arrival = std::min(1.0f, entry.arrival + deltaSeconds / ARRIVAL_SECONDS);
 		}
 	}
 

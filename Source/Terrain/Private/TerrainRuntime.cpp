@@ -1,6 +1,7 @@
 #include "TerrainRuntime.h"
 
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Math/MathUtil.h"
 #include "Shalltear/Core/Memory.h"
 
 #include "Draw/Pools.h"
@@ -167,6 +168,22 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 		return any;
+	}
+
+	f32 ScaledFullDistance(f32 fullDistance, f32 lodBias, f32 spacing) {
+		return std::max(fullDistance * Math::Clamp(lodBias, 0.01f, 100.0f), MIN_RING_CELLS * spacing);
+	}
+
+	SelectionView MakeSelectionView(const ProceduralLODView& lod, const Vec3& origin, f32 fullDistance, f32 pixelError, f32 lodBias,
+									i32 maximumLevel, f32 spacing) {
+		SelectionView view;
+		view.viewpoint = lod.origin - origin;
+		view.scale = lod.scale;
+		view.perspective = lod.perspective;
+		view.pixelError = pixelError;
+		view.fullDistance = ScaledFullDistance(fullDistance, lodBias, spacing);
+		view.finestLevel = static_cast<u32>(Math::Clamp(maximumLevel, 0, 7));
+		return view;
 	}
 
 	std::span<const SelectedPatch> TerrainRuntime::Select(const SelectionView& view) {

@@ -2,155 +2,14 @@
 
 #ifndef SHALLTEAR_SHARED
 
-#include "EngineShaders.h"
-#include "ShadingHarness.h"
-#include "TerrainFixtures.h"
-
-#include "Shalltear/Core/Graphics/Camera.h"
-#include "Shalltear/Core/Graphics/ProceduralRenderer.h"
-#include "Shalltear/Core/Graphics/RHIDevice.h"
-#include "Shalltear/Terrain/Terrain.h"
-#include "Shalltear/Terrain/TerrainAsset.h"
-
-#include "TerrainRuntime.h"
+#include "TerrainRenderFixture.h"
 
 using namespace Shalltear;
 using namespace TerrainTest;
 
-namespace {
+SLT_REGISTER_TYPE(TerrainTest::Reference)
 
-	using namespace ShadingTest;
-
-	constexpr const char* LIT_SHADER_ID = "5d0eee565c0eb506-d813bbcaa86ba3a8";
-
-	class Reference : public ProceduralRenderer {
-	public:
-		SLT_REFLECT_COMPONENT(Reference, ProceduralRenderer)
-		SLT_END_REFLECT()
-
-		Handle<MaterialAsset> material;
-		Vector<MeshVertex> triangles{GetMemoryResource(MemTag::Scene)};
-
-		void Declare(ProceduralPlan& plan) override {
-			AABB bounds = AABB::Empty();
-			for (const MeshVertex& vertex : triangles) {
-				bounds.Encapsulate(vertex.position);
-			}
-			plan.SetBounds(bounds);
-			plan.AddItem(material, bounds.Center(), ShadowCasting::Off);
-		}
-
-		void Record(ProceduralContext& context) override { context.DrawTriangles(triangles, true); }
-	};
-
-	SLT_REGISTER_TYPE(Reference)
-
-	f64 SurfaceHeight(const TerrainImpl::TerrainGrid& grid, Shape shape, f64 x, f64 z);
-
-	Vector<MeshVertex> Triangles(const TerrainImpl::TerrainGrid& grid, Shape shape, i32 firstX, i32 firstZ, i32 cells) {
-		Vector<MeshVertex> out{GetMemoryResource(MemTag::Scene)};
-		for (i32 z = firstZ; z < firstZ + cells; ++z) {
-			for (i32 x = firstX; x < firstX + cells; ++x) {
-				const auto at = [&](i32 sx, i32 sz) {
-					return Vec3(static_cast<f32>(sx), static_cast<f32>(SurfaceHeight(grid, shape, sx, sz)), static_cast<f32>(sz));
-				};
-				const Vec3 corners[2][3] = {{at(x, z), at(x, z + 1), at(x + 1, z)}, {at(x + 1, z), at(x, z + 1), at(x + 1, z + 1)}};
-				for (const auto& triangle : corners) {
-					Vec3 normal = Vec3::Cross(triangle[1] - triangle[0], triangle[2] - triangle[0]).Normalized();
-					normal = normal.y < 0.0f ? normal * -1.0f : normal;
-					for (const Vec3& corner : triangle) {
-						MeshVertex vertex;
-						vertex.position = corner;
-						vertex.normal = normal;
-						vertex.tangent = Vec3(1.0f, 0.0f, 0.0f);
-						out.push_back(vertex);
-					}
-				}
-			}
-		}
-		return out;
-	}
-
-	f64 SurfaceHeight(const TerrainImpl::TerrainGrid& grid, Shape shape, f64 x, f64 z) {
-		const f64 x0 = std::floor(x);
-		const f64 z0 = std::floor(z);
-		const auto sample = [&](f64 sx, f64 sz) {
-			return static_cast<f64>(grid.heightBase) +
-				   static_cast<f64>(Quantize(grid, ShapeHeight(shape, ModelFactorsX(sx), ModelFactorsZ(sz)))) * static_cast<f64>(grid.heightStep);
-		};
-		return TerrainImpl::CellHeight(static_cast<f32>(sample(x0, z0)), static_cast<f32>(sample(x0 + 1.0, z0)), static_cast<f32>(sample(x0, z0 + 1.0)),
-									   static_cast<f32>(sample(x0 + 1.0, z0 + 1.0)), static_cast<f32>(x - x0), static_cast<f32>(z - z0));
-	}
-
-} // anonymous namespace
-
-class TerrainDrawTest : public MaterialReadbackFixture {
-protected:
-	void SetUp() override {
-		MaterialReadbackFixture::SetUp();
-		TerrainImpl::RegisterSourceFactory(&MakeSource, this, this);
-	}
-
-	void TearDown() override {
-		_terrain = {};
-		SceneSystem::Terminate();
-		SceneSystem::Initialize();
-		TerrainImpl::UnregisterSourceFactoriesOwnedBy(this);
-		if (_asset) {
-			Delete(_asset);
-			_asset = nullptr;
-		}
-		MaterialReadbackFixture::TearDown();
-	}
-
-	bool Ready() { return RenderSystem::IsRenderingAvailable() && EngineShaders::Import(); }
-
-	static TerrainImpl::IPageSource* MakeSource(const TerrainAsset&, void* user) {
-		auto* self = static_cast<TerrainDrawTest*>(user);
-		return New<FunctionSource>(MemTag::Scene, ModelGrid(), self->_half, self->_shape);
-	}
-
-	Handle<Terrain> MakeTerrain(Handle<Scene> scene, Shape shape, i32 half) {
-		_shape = shape;
-		_half = half;
-		if (!_asset) {
-			_asset = New<TerrainAsset>(MemTag::Asset);
-		}
-		Handle<SceneObject> object = SceneSystem::CreateObject("Terrain", scene);
-		_terrain = object->AddComponent<Terrain>();
-		_terrain->SetAsset(Handle<TerrainAsset>(_asset));
-		SceneSystem::EndFrame();
-		return _terrain;
-	}
-
-	bool Settle(const Vec3& eye) {
-		if (!_terrain) {
-			return false;
-		}
-		TerrainImpl::TerrainAccess::Tick(*_terrain, 0.0f);
-		TerrainImpl::TerrainRuntime* runtime = TerrainImpl::TerrainAccess::GetRuntime(*_terrain);
-		if (!runtime) {
-			return false;
-		}
-		const TerrainImpl::StoreViewer viewer{eye - _terrain->GetOwner()->GetWorldPosition(), 1.0f};
-		runtime->GetStore().Finish({&viewer, 1});
-		return runtime->GetStore().GetCounters().resident > 0;
-	}
-
-	static ViewDesc LookingDown(const Vec3& eye, f32 width) {
-		ViewDesc desc;
-		desc.view = Mat4::LookAt(eye, eye - Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f));
-		desc.projection = Mat4::OrthographicReverseZ(-width * 0.5f, width * 0.5f, -width * 0.5f, width * 0.5f, 0.5f, 2000.0f);
-		desc.cameraPosition = eye;
-		desc.clearColor = Color::Black();
-		return desc;
-	}
-
-	Shape _shape = Shape::Model;
-	i32 _half = 1;
-	TerrainAsset* _asset = nullptr;
-	Handle<Terrain> _terrain;
-};
+class TerrainDrawTest : public TerrainRenderFixture {};
 
 TEST_F(TerrainDrawTest, DrawsOncePerPass) {
 	if (!Ready()) {
@@ -181,12 +40,7 @@ TEST_F(TerrainDrawTest, LitTerrainMatchesAtTexels) {
 		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
 	}
 	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
-	Handle<SceneObject> sun = SceneSystem::CreateObject("Sun", scene);
-	sun->SetLocalRotation(Quat::FromEuler(Vec3(50.0f, 30.0f, 0.0f)));
-	Handle<Light> light = sun->AddComponent<Light>();
-	light->SetLightType(LightType::Directional);
-	light->SetIntensity(1.0f);
-	light->SetCastShadows(false);
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
 	MakeTerrain(scene, Shape::Ridge, 1);
 	const Vec3 eye(8.0f, 60.0f, 4.0f);
 	ASSERT_TRUE(Settle(eye));
@@ -268,6 +122,67 @@ TEST_F(TerrainDrawTest, DepthMatchesTheFixture) {
 		}
 	}
 	EXPECT_GT(highest, lowest);
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainDrawTest, PickedAndOutlinedAsOneRenderer) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	Handle<Terrain> terrain = MakeTerrain(scene, Shape::Model, 1);
+	const Vec3 eye(0.0f, 300.0f, 0.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+
+	const auto redTexels = [](const Vector<u8>& pixels) {
+		u32 count = 0;
+		for (size_t at = 0; at + 3 < pixels.size(); at += 4) {
+			count += pixels[at] > 200 && pixels[at + 1] < 60 && pixels[at + 2] < 60 ? 1u : 0u;
+		}
+		return count;
+	};
+	const ViewOutline outline{terrain->GetOwner(), Color32(255, 0, 0, 255)};
+	const auto render = [&](bool outlined, const ViewPick* pick, Vector<u8>& pixels) {
+		ViewDesc desc = LookingDown(eye, 4000.0f);
+		desc.tonemap = false;
+		if (outlined) {
+			desc.outlines = {&outline, 1};
+			desc.outlineWidth = 3.0f;
+		}
+		desc.pick = pick;
+		RenderSystem::SubmitView(target, desc);
+		RenderSystem::RenderAll();
+		Vec2I size{};
+		return RenderSystem::ReadbackViewTarget(target, pixels, size);
+	};
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	ASSERT_TRUE(render(false, nullptr, pixels));
+	EXPECT_EQ(redTexels(pixels), 0u);
+	ASSERT_TRUE(render(true, nullptr, pixels));
+	EXPECT_GT(redTexels(pixels), 30u);
+
+	const ViewPick middle{Vec2I(32, 32), 1};
+	const ViewPick corner{Vec2I(1, 1), 2};
+	ASSERT_TRUE(render(false, &middle, pixels));
+	ASSERT_TRUE(render(false, &corner, pixels));
+	PickAnswer answers[2];
+	u32 taken = 0;
+	for (u32 frame = 0; frame < 2 * RHI::FRAMES_IN_FLIGHT && taken < 2; ++frame) {
+		while (taken < 2 && RenderSystem::TakePickAnswer(target, answers[taken])) {
+			++taken;
+		}
+		if (taken < 2) {
+			ASSERT_TRUE(render(false, nullptr, pixels));
+		}
+	}
+	ASSERT_EQ(taken, 2u);
+	EXPECT_EQ(answers[0].tag, 1u);
+	EXPECT_EQ(answers[0].object, terrain->GetOwner());
+	EXPECT_EQ(answers[1].tag, 2u);
+	EXPECT_FALSE(answers[1].object.IsValid());
 	RenderSystem::DestroyViewTarget(target);
 }
 

@@ -13,7 +13,9 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 GRID_SIDE = PATCH_CELLS + 3;
 	inline constexpr u32 GRID_INDEX_COUNT = (GRID_SIDE - 1) * (GRID_SIDE - 1) * 6;
 	inline constexpr u64 HEIGHT_RANGE = 132352;
-	inline constexpr f32 NO_PARENT_ERROR = 3.0e38f;
+	inline constexpr u32 PATCH_ANCESTORS = 8;
+	inline constexpr u16 NO_NODE_ERROR = 0xFFFF;
+	inline constexpr u32 FLAG_ORTHOGRAPHIC = 1;
 
 	struct GPUTerrainPush {
 		u64 patches = 0;
@@ -29,20 +31,22 @@ namespace Shalltear::TerrainImpl {
 		f32 heightTransition = 0.0f;
 		u32 value = 0;
 		u32 drawLayers = 0;
+		u32 flags = 0;
+		f32 cellScale = 1.0f;
 	};
-	static_assert(sizeof(GPUTerrainPush) == 72);
+	static_assert(sizeof(GPUTerrainPush) == 80);
 	static_assert(offsetof(GPUTerrainPush, relativeViewpoint) == 32 && offsetof(GPUTerrainPush, value) == 64);
 
 	struct GPUTerrainPatch {
 		Vec3 relativeOrigin{};
 		u32 page = 0;
-		// x low, z high, in page samples
+		// packed x:12, z:12, level:8 bits, low to high
 		u32 cell = 0;
-		u32 level = 0;
-		f32 parentError = 0.0f;
 		f32 skirt = 0.0f;
+		// height steps, parent 1st
+		u16 errors[PATCH_ANCESTORS] = {};
 	};
-	static_assert(sizeof(GPUTerrainPatch) == 32);
+	static_assert(sizeof(GPUTerrainPatch) == 40);
 
 	struct GPUTerrainPage {
 		u64 heights = 0;

@@ -33,6 +33,7 @@ namespace Shalltear::TerrainImpl {
 		_view = &view;
 		_patches.clear();
 		_visited = 0;
+		std::fill(std::begin(_chain), std::end(_chain), NO_NODE_ERROR);
 		const u32 top = store.GetTopLevel();
 		i32 firstX = 0;
 		i32 firstZ = 0;
@@ -73,7 +74,8 @@ namespace Shalltear::TerrainImpl {
 			VisitNode(key, *page, slot, 0, 0, 0);
 			return;
 		}
-		const f32 childRing = _view->fullDistance * static_cast<f32>(1u << (key.level - 1));
+		const f32 childRing = Ring(key.level - 1);
+		const bool arrived = _store->GetArrival(key) >= 1.0f;
 		Ordered quarters[4];
 		bool descend[4] = {};
 		bool any = false;
@@ -83,7 +85,9 @@ namespace Shalltear::TerrainImpl {
 			const PageNode& node = page->nodes[NodeIndex(1, qx, qz)];
 			const f32 distance = node.IsEmpty() ? 0.0f : Nearest(NodeBox(key, node, 1, qx, qz));
 			const PageKey child{key.x * 2 + static_cast<i32>(qx), key.z * 2 + static_cast<i32>(qz), static_cast<u8>(key.level - 1)};
-			descend[quarter] = !node.IsEmpty() && distance < childRing && _store->FindResident(child) != nullptr;
+			u32 childSlot = 0;
+			descend[quarter] =
+				arrived && !node.IsEmpty() && distance < childRing && _store->FindResident(child) != nullptr && _store->GetSlot(child, childSlot);
 			any = any || descend[quarter];
 			quarters[quarter] = Ordered{quarter, distance};
 		}
@@ -91,6 +95,8 @@ namespace Shalltear::TerrainImpl {
 			VisitNode(key, *page, slot, 0, 0, 0);
 			return;
 		}
+		const u32 rootLevel = key.level + NODE_DEPTHS - 1;
+		_chain[rootLevel] = std::min(page->nodes[0].error, _chain[rootLevel + 1]);
 		SortNearestFirst(quarters, 4);
 		for (const Ordered& ordered : quarters) {
 			const u32 qx = ordered.index & 1;
@@ -118,10 +124,12 @@ namespace Shalltear::TerrainImpl {
 		const TerrainGrid& grid = _store->GetGrid();
 		const u32 level = key.level + NODE_DEPTHS - 1 - depth;
 		const f32 nearest = Nearest(box);
-		bool emit = depth == NODE_DEPTHS - 1 || level <= view.finestLevel;
+		const u16 error = std::min(node.error, _chain[level + 1]);
+		_chain[level] = error;
+		bool emit = depth == NODE_DEPTHS - 1 || level <= view.finestLevel || nearest >= Ring(level - 1);
 		if (!emit) {
 			const f32 reach = view.perspective ? std::max(nearest, MIN_REACH) : 1.0f;
-			const f32 projected = static_cast<f32>(node.error) * grid.heightStep * view.scale / reach;
+			const f32 projected = static_cast<f32>(error) * grid.heightStep * view.scale / reach;
 			const f32 childCell = grid.spacing * static_cast<f32>(1u << (level - 1));
 			emit = projected <= view.pixelError || childCell * view.scale / reach < 1.0f;
 		}
@@ -132,7 +140,7 @@ namespace Shalltear::TerrainImpl {
 			patch.node = static_cast<u16>(index);
 			patch.depth = static_cast<u8>(depth);
 			patch.level = static_cast<u8>(level);
-			patch.parentError = ParentError(key, page, depth, x, z);
+			std::copy_n(_chain + level + 1, PATCH_ANCESTORS, patch.errors);
 			patch.nearest = nearest;
 			patch.farthest = Farthest(box);
 			_patches.push_back(patch);
@@ -149,6 +157,10 @@ namespace Shalltear::TerrainImpl {
 		for (const Ordered& child : children) {
 			VisitNode(key, page, slot, depth + 1, x * 2 + (child.index & 1), z * 2 + (child.index >> 1));
 		}
+	}
+
+	f32 PatchSelector::Ring(u32 level) const {
+		return _view->fullDistance * static_cast<f32>(1u << level);
 	}
 
 	PatchSelector::Box PatchSelector::NodeBox(PageKey key, const PageNode& node, u32 depth, u32 x, u32 z) const {
@@ -188,18 +200,6 @@ namespace Shalltear::TerrainImpl {
 		const f32 dy = std::max(std::abs(box.low.y - at.y), std::abs(box.high.y - at.y));
 		const f32 dz = std::max(std::abs(box.low.z - at.z), std::abs(box.high.z - at.z));
 		return std::sqrt(dx * dx + dy * dy + dz * dz);
-	}
-
-	f32 PatchSelector::ParentError(PageKey key, const PageData& page, u32 depth, u32 x, u32 z) const {
-		const f32 step = _store->GetGrid().heightStep;
-		if (depth > 0) {
-			return static_cast<f32>(page.nodes[NodeIndex(depth - 1, x / 2, z / 2)].error) * step;
-		}
-		const PageData* parent = _store->FindResident(PageKey{key.x >> 1, key.z >> 1, static_cast<u8>(key.level + 1)});
-		if (!parent) {
-			return NO_PARENT_ERROR;
-		}
-		return static_cast<f32>(parent->nodes[NodeIndex(1, static_cast<u32>(key.x & 1), static_cast<u32>(key.z & 1))].error) * step;
 	}
 
 } // namespace Shalltear::TerrainImpl
