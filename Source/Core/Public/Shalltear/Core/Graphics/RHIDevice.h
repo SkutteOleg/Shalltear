@@ -81,7 +81,7 @@ namespace Shalltear::RHI {
 		// copy completes with the next submit
 		void UploadBuffer(BufferHandle target, std::span<const u8> data, u64 offset = 0);
 		void UploadTexture(TextureHandle target, std::span<const u8> data, u32 mipLevel = 0, u32 layer = 0);
-		void UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel = 0);
+		void UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel = 0, u32 layer = 0);
 		void GenerateMips(TextureHandle target); // mip 0 must be filled
 		void ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel = 0, u32 layer = 0);
 		void ReadbackBuffer(BufferHandle source, std::span<u8> out, u64 offset = 0);

@@ -78,6 +78,34 @@ static class RenderingProbe {
 	}
 
 	[ConformanceTest]
+	internal static void UploadsARegionToALayer() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		RHITextureDesc desc = new() {
+			Size = new Vec2I(2, 2),
+			ArrayLayers = 2,
+			Format = RHIFormat.RGBA8Unorm,
+			Usage = RHITextureUsage.Sampled | RHITextureUsage.TransferDst | RHITextureUsage.TransferSrc,
+		};
+		desc.SetDimension(RHITextureDimension.Texture2DArray);
+		RHITextureHandle layers = device.CreateTextureResource(desc);
+		ReadOnlySpan<byte> clear = stackalloc byte[16];
+		device.UploadTexture(layers, clear, 0, 0);
+		device.UploadTexture(layers, clear, 0, 1);
+		ReadOnlySpan<byte> red = [255, 0, 0, 255];
+		device.UploadTextureRegion(layers, red, new RectI { position = new Vec2I(1, 1), size = new Vec2I(1, 1) }, 0, 1);
+		Span<byte> first = stackalloc byte[16];
+		Span<byte> second = stackalloc byte[16];
+		device.ReadbackTexture(layers, first, 0, 0);
+		device.ReadbackTexture(layers, second, 0, 1);
+		BindingProbe.Record("layer 0 red " + first[12] + " layer 1 red " + second[12]);
+		device.DestroyResource(layers);
+	}
+
+	[ConformanceTest]
 	internal static void DrawsLines() {
 		DebugLines.Draw(Vec3.Zero, new Vec3(1f, 2f, 3f), Color.Red);
 		DebugLines.DrawRay(Vec3.Zero, Vec3.Up, Color.Green, 0.5f, false);

@@ -239,13 +239,14 @@
 		},
 		{
 			"id": "UploadTextureRegion",
-			"cpp": "self->UploadTextureRegion(target, data, region, mipLevel)",
+			"cpp": "self->UploadTextureRegion(target, data, region, mipLevel, layer)",
 			"returns": "void",
 			"params": [
 				{ "name": "target", "type": "RHITextureHandle" },
 				{ "name": "data", "type": "list<u8>" },
 				{ "name": "region", "type": "RectI" },
-				{ "name": "mipLevel", "type": "u32" }
+				{ "name": "mipLevel", "type": "u32" },
+				{ "name": "layer", "type": "u32", "default": 0 }
 			],
 			"csharp": { "member": "UploadTextureRegion", "kind": "method" }
 		},

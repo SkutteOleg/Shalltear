@@ -665,7 +665,7 @@ struct Varyings {
 		++resource->contentVersion;
 	}
 
-	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel) {
+	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		TextureResource* resource = impl->textures.Resolve(target);
@@ -673,7 +673,7 @@ struct Varyings {
 			SLT_LOG_WARN("Graphics", "UploadTextureRegion: invalid handle or empty data");
 			return;
 		}
-		if (!CheckUploadTextureRegion(FactsOf(*resource), data, region, mipLevel)) {
+		if (!CheckUploadTextureRegion(FactsOf(*resource), data, region, mipLevel, layer)) {
 			return;
 		}
 		if (impl->lost) {
@@ -683,7 +683,7 @@ struct Varyings {
 		WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
 		destination.texture = resource->texture;
 		destination.mipLevel = mipLevel;
-		destination.origin = {static_cast<u32>(region.position.x), static_cast<u32>(region.position.y), 0};
+		destination.origin = {static_cast<u32>(region.position.x), static_cast<u32>(region.position.y), layer};
 		WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
 		layout.bytesPerRow = static_cast<u32>(region.size.x) * FormatBlockBytes(resource->format);
 		layout.rowsPerImage = static_cast<u32>(region.size.y);

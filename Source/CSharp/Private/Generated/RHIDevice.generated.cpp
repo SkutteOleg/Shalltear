@@ -311,7 +311,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				const std::span<const uint8_t> data(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[2])), static_cast<size_t>(arguments[3]));
 				const ::Shalltear::RectI region = Slots::Struct<::Shalltear::RectI>(arguments[4]);
 				const uint32_t mipLevel = static_cast<uint32_t>(arguments[5]);
-				self->UploadTextureRegion(target, data, region, mipLevel);
+				const uint32_t layer = static_cast<uint32_t>(arguments[6]);
+				self->UploadTextureRegion(target, data, region, mipLevel, layer);
 			});
 			ManagedTypes::FlushDirty();
 			return status;

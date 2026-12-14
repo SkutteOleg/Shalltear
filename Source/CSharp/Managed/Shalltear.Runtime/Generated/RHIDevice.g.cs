@@ -454,21 +454,22 @@ public unsafe partial class RHIDevice {
 		}
 	}
 
-	public void UploadTextureRegion(in RHITextureHandle target, ReadOnlySpan<byte> data, in RectI region, uint mipLevel) {
+	public void UploadTextureRegion(in RHITextureHandle target, ReadOnlySpan<byte> data, in RectI region, uint mipLevel, uint layer = 0) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("RHIDevice.UploadTextureRegion");
 		}
 		RHITextureHandle targetCopy = target;
 		RectI regionCopy = region;
-		ulong* slots = stackalloc ulong[6];
+		ulong* slots = stackalloc ulong[7];
 		slots[0] = Pointer;
 		slots[1] = (ulong)&targetCopy;
 		slots[4] = (ulong)&regionCopy;
 		slots[5] = (ulong)mipLevel;
+		slots[6] = (ulong)layer;
 		fixed (byte* dataData = data) {
 			slots[2] = (ulong)dataData;
 			slots[3] = (ulong)data.Length;
-			int status = Bindings.table.rhiDeviceUploadTextureRegion(slots, slots + 6);
+			int status = Bindings.table.rhiDeviceUploadTextureRegion(slots, slots + 7);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "RHIDevice.UploadTextureRegion");
 			}

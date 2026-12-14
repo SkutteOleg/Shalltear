@@ -379,6 +379,41 @@ TEST_F(RHIFixture, APartialUploadRefusesAVolume) {
 	_device->DestroyResource(volume);
 }
 
+TEST_F(RHIFixture, ARegionUploadWritesOneLayer) {
+	RHI::TextureDesc desc;
+	desc.size = {4, 4};
+	desc.arrayLayers = 3;
+	desc.dimension = RHI::TextureDimension::Texture2DArray;
+	desc.format = RHI::Format::RGBA8Unorm;
+	desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	desc.debugName = "layers";
+	RHI::TextureHandle array = _device->CreateTextureResource(desc);
+	ASSERT_TRUE(array.IsValid());
+
+	std::array<u8, 4 * 4 * 4> zeroed{};
+	for (u32 layer = 0; layer < 3; ++layer) {
+		_device->UploadTexture(array, zeroed, 0, layer);
+	}
+	std::array<u8, 2 * 2 * 4> patch{};
+	patch.fill(0xFF);
+	_device->UploadTextureRegion(array, patch, RectI{{1, 2}, {2, 2}}, 0, 1);
+	_device->UploadTextureRegion(array, patch, RectI{{0, 0}, {2, 2}}, 0, 3);
+
+	std::array<u8, 4 * 4 * 4> written = zeroed;
+	for (i32 y = 2; y < 4; ++y) {
+		for (i32 x = 1; x < 3; ++x) {
+			std::fill_n(written.begin() + (y * 4 + x) * 4, 4, u8{0xFF});
+		}
+	}
+	for (u32 layer = 0; layer < 3; ++layer) {
+		std::array<u8, 4 * 4 * 4> readback{};
+		readback.fill(0xAB);
+		_device->ReadbackTexture(array, readback, 0, layer);
+		EXPECT_EQ(readback, layer == 1 ? written : zeroed) << "layer " << layer;
+	}
+	_device->DestroyResource(array);
+}
+
 TEST_F(RHIFixture, MipGenerationAveragesDown) {
 	RHI::TextureDesc desc;
 	desc.size = {4, 4};

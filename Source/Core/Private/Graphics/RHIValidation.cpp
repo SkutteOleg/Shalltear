@@ -190,9 +190,13 @@ namespace Shalltear::RHI {
 		return true;
 	}
 
-	bool CheckUploadTextureRegion(const TextureFacts& texture, std::span<const u8> data, RectI region, u32 mipLevel) {
+	bool CheckUploadTextureRegion(const TextureFacts& texture, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		if (mipLevel >= texture.mipLevels) {
 			SLT_LOG_ERROR("Graphics", "UploadTextureRegion: mip {} out of range ({})", mipLevel, texture.mipLevels);
+			return false;
+		}
+		if (layer >= texture.arrayLayers) {
+			SLT_LOG_ERROR("Graphics", "UploadTextureRegion: layer {} out of range ({})", layer, texture.arrayLayers);
 			return false;
 		}
 		if (texture.depth > 1) {

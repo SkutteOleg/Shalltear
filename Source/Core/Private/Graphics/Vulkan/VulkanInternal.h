@@ -345,6 +345,7 @@ namespace Shalltear::RHI {
 			ResourceState from = ResourceState::Undefined;
 			RectI region{};
 			u32 mipLevel = 0;
+			u32 layer = 0;
 			bool recorded = false;
 		};
 		Vector<PendingTextureUpload> pendingTextureUploads{GetMemoryResource(MemTag::Graphics)};

@@ -622,7 +622,8 @@ namespace Shalltear::RHI {
 				bool overlaps = false;
 				for (size_t j = sinceBarrier; j < k && !overlaps; ++j) {
 					const PendingTextureUpload& earlier = pendingTextureUploads[j];
-					overlaps = earlier.target == target && earlier.mipLevel == upload.mipLevel && earlier.region.Intersects(upload.region);
+					overlaps = earlier.target == target && earlier.mipLevel == upload.mipLevel && earlier.layer == upload.layer &&
+							   earlier.region.Intersects(upload.region);
 				}
 				if (overlaps) {
 					VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -640,6 +641,7 @@ namespace Shalltear::RHI {
 				VkBufferImageCopy2 copyRegion{VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2};
 				copyRegion.imageSubresource.aspectMask = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 				copyRegion.imageSubresource.mipLevel = upload.mipLevel;
+				copyRegion.imageSubresource.baseArrayLayer = upload.layer;
 				copyRegion.imageSubresource.layerCount = 1;
 				copyRegion.imageOffset = {upload.region.position.x, upload.region.position.y, 0};
 				copyRegion.imageExtent = {static_cast<u32>(upload.region.size.x), static_cast<u32>(upload.region.size.y), 1};
@@ -724,7 +726,7 @@ namespace Shalltear::RHI {
 		vmaDestroyBuffer(impl->allocator, staging.buffer, staging.allocation);
 	}
 
-	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel) {
+	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		TextureResource* resource = impl->textures.Resolve(target);
@@ -733,7 +735,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 		if (!CheckUploadTextureRegion({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, region,
-									  mipLevel)) {
+									  mipLevel, layer)) {
 			return;
 		}
 		StagingBuffer staging = impl->lost ? StagingBuffer{} : CreateStaging(*impl, data.size(), false);
@@ -743,7 +745,7 @@ namespace Shalltear::RHI {
 		}
 		std::memcpy(staging.mapped, data.data(), data.size());
 
-		impl->pendingTextureUploads.push_back({staging.buffer, staging.allocation, target, resource->state, region, mipLevel});
+		impl->pendingTextureUploads.push_back({staging.buffer, staging.allocation, target, resource->state, region, mipLevel, layer});
 		resource->state = ResourceState::ShaderResource;
 	}
 
