@@ -9,6 +9,7 @@
 #include "Shalltear/Core/Math/Geometry.h"
 
 #include "Details/DetailField.h"
+#include "Trees/TreeField.h"
 #include "Draw/Selection.h"
 #include "Pages/PageSource.h"
 #include "Store/PageStore.h"
@@ -70,7 +71,7 @@ namespace Shalltear::TerrainImpl {
 
 		// terrain-local, read by next Tick
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
-		void NoteView(const Vec3& origin);
+		void NoteView(const Vec3& origin, f32 lodScale = DEFAULT_TREE_LOD_SCALE, bool perspective = true);
 		// terrain-local
 		std::span<const Vec3> GetDrawnViews() const { return {_kept, _keptCount}; }
 		void SetCollisionDistance(f32 meters) { _collisionDistance = meters; }
@@ -90,6 +91,10 @@ namespace Shalltear::TerrainImpl {
 		const DetailField& GetDetails() const { return *_details; }
 		void TickDetails(std::span<const DetailRule> rules, const DetailSettings& settings, bool drawing = true);
 		bool FinishDetails(std::span<const DetailRule> rules, const DetailSettings& settings, f64 timeoutSeconds, bool drawing = true);
+		TreeField& GetTrees() { return *_trees; }
+		const TreeField& GetTrees() const { return *_trees; }
+		void TickTrees(std::span<const TerrainTreeKind> kinds, Handle<SceneObject> owner, const TreeSettings& settings);
+		bool FinishTrees(std::span<const TerrainTreeKind> kinds, Handle<SceneObject> owner, const TreeSettings& settings, f64 timeoutSeconds);
 		u64 GetPageTable() const { return _pageTable; }
 		// terrain-local
 		bool GetBounds(AABB& out) const;
@@ -107,6 +112,7 @@ namespace Shalltear::TerrainImpl {
 
 		void MakePools();
 		void GatherViewers(bool drawing);
+		void GatherTreeViews();
 
 		struct CachedSelection {
 			SelectionView view;
@@ -118,11 +124,16 @@ namespace Shalltear::TerrainImpl {
 		PageStore _store;
 		// deleted before _store and _source (jobs read both)
 		DetailField* _details = nullptr;
+		TreeField* _trees = nullptr;
 		Vector<StoreViewer> _viewers{GetMemoryResource(MemTag::Scene)};
 		Vec3 _noted[MAX_NOTED_VIEWS];
+		TreeView _notedLOD[MAX_NOTED_VIEWS];
 		u32 _notedCount = 0;
 		Vec3 _kept[MAX_NOTED_VIEWS];
+		TreeView _keptLOD[MAX_NOTED_VIEWS];
 		u32 _keptCount = 0;
+		Vector<Vec3> _lastViewers{GetMemoryResource(MemTag::Scene)};
+		Vector<TreeView> _treeViews{GetMemoryResource(MemTag::Scene)};
 		f32 _collisionDistance = 0.0f;
 		u8 _heldLayer = NO_LAYER;
 		TerrainPools* _pools = nullptr;
@@ -140,6 +151,7 @@ namespace Shalltear::TerrainImpl {
 		static TerrainRuntime* GetRuntime(Terrain& terrain);
 		// false at timeout
 		static bool FinishDetails(Terrain& terrain, f64 timeoutSeconds);
+		static bool FinishTrees(Terrain& terrain, f64 timeoutSeconds);
 		static void RestoreDevice(Terrain& terrain);
 		static void SetCastShadows(Terrain& terrain, ShadowCasting casting);
 		static void SetFullResolutionDistance(Terrain& terrain, f32 distance);

@@ -57,6 +57,23 @@
 			"returns": "void",
 			"params": [{ "name": "payload", "type": "TerrainRegionEvent" }],
 			"csharp": { "member": "PublishRegionChanged", "kind": "method" }
+		},
+		{
+			"id": "SubscribeTreeCellLoaded",
+			"cpp": "EventBridge::Subscribe(::Shalltear::TerrainEvents::TreeCellLoaded, handler)",
+			"returns": "u64",
+			"params": [
+				{ "name": "handler", "type": "fn<void;TerrainRegionEvent>", "cpp": "std::function<void(const ::Shalltear::TerrainRegionEvent&)>" }
+			],
+			"csharp": { "member": "SubscribeTreeCellLoaded", "kind": "method" },
+			"doc": "Call handler after the trees of a level 0 page load (bounds around the trees)."
+		},
+		{
+			"id": "PublishTreeCellLoaded",
+			"cpp": "::Shalltear::TerrainEvents::TreeCellLoaded.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "TerrainRegionEvent" }],
+			"csharp": { "member": "PublishTreeCellLoaded", "kind": "method" }
 		}
 	]
 }

@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Handle.h"
+#include "Shalltear/Core/Math/Quat.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Reflection/Reflect.h"
@@ -57,6 +58,11 @@ namespace Shalltear {
 		const Vector<Handle<PhysicsMaterial>>& GetCellMaterials() const { return _cellMaterials; }
 		void SetCellMaterials(std::span<const Handle<PhysicsMaterial>> materials);
 
+		// colliders on prototype and its children, read again at each attach
+		u32 AddPrototypeShapes(Handle<SceneObject> prototype, const Vec3& position, const Quat& rotation, const Vec3& scale);
+		bool RemovePrototypeShapes(u32 shapes);
+		u32 GetPrototypeShapesCount() const { return _prototypeCount; }
+
 		bool DescribeShape(const Vec3& lossyScale, PhysicsShapeRequest& out) const override;
 	private:
 		friend class Collider;
@@ -65,6 +71,7 @@ namespace Shalltear {
 		Physics3DImpl::HeightFieldSet* _set = nullptr;
 		Vector<Handle<PhysicsMaterial>> _cellMaterials{GetMemoryResource(MemTag::Physics)};
 		u32 _fieldCount = 0;
+		u32 _prototypeCount = 0;
 	};
 
 } // namespace Shalltear

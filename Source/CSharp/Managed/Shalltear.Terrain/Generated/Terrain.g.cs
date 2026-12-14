@@ -9,6 +9,29 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+/// <summary>Tree of a loaded cell.</summary>
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 40)]
+public partial struct TerrainTree {
+	/// <summary>Tile, level 0 page and place in its list (the same in each run of a build).</summary>
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public ulong id;
+	/// <summary>Place in TerrainAsset.Trees.</summary>
+	[System.Runtime.InteropServices.FieldOffset(8)]
+	public uint kind;
+	/// <summary>Base of the trunk in world space.</summary>
+	[System.Runtime.InteropServices.FieldOffset(12)]
+	public Vec3 position;
+	/// <summary>Turn around the up axis in degrees.</summary>
+	[System.Runtime.InteropServices.FieldOffset(24)]
+	public float rotation;
+	/// <summary>Scale of the prefab's width.</summary>
+	[System.Runtime.InteropServices.FieldOffset(28)]
+	public float widthScale;
+	/// <summary>Scale of the prefab's height.</summary>
+	[System.Runtime.InteropServices.FieldOffset(32)]
+	public float heightScale;
+}
+
 /// <summary>Drawn surface at a point.</summary>
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]
 public partial struct TerrainSample {
@@ -479,6 +502,34 @@ public unsafe partial class Terrain {
 		}
 	}
 
+	/// <summary>Trees of each tile loaded regardless of views (a server's zone), drawn within Tree Distance.</summary>
+	public bool LoadAllTrees {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.LoadAllTrees");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetLoadAllTrees(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.LoadAllTrees");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.LoadAllTrees");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = value ? 1UL : 0UL;
+			int status = TerrainBindings.table.terrainSetLoadAllTrees(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.LoadAllTrees");
+			}
+		}
+	}
+
 	/// <summary>Speed of the wind's waves over details (0-1).</summary>
 	public float WindSpeed {
 		get {
@@ -604,6 +655,85 @@ public unsafe partial class Terrain {
 				throw Bridge.Failure(status, "Terrain.DetailInstanceCount");
 			}
 			return (uint)slots[1];
+		}
+	}
+
+	/// <summary>Shown trees of loaded cells with the trunk within radius of center (in x/z).</summary>
+	public TerrainTree[] FindTrees(Vec3 center, float radius) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.FindTrees");
+		}
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = _id;
+		SlotValues.Put(slots + 1, center);
+		slots[3] = BitConverter.SingleToUInt32Bits(radius);
+		int status = TerrainBindings.table.terrainFindTrees(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Terrain.FindTrees");
+		}
+		return SlotValues.Array<TerrainTree>(slots + 4);
+	}
+
+	/// <summary>Hide/show a tree of a loaded cell (false when its cell isn't loaded). Not saved (cleared on cell unload).</summary>
+	public bool SetTreeHidden(ulong id, bool hidden) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.SetTreeHidden");
+		}
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = _id;
+		slots[1] = (ulong)id;
+		slots[2] = hidden ? 1UL : 0UL;
+		int status = TerrainBindings.table.terrainSetTreeHidden(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Terrain.SetTreeHidden");
+		}
+		return slots[3] != 0;
+	}
+
+	/// <summary>Tree is hidden.</summary>
+	public bool IsTreeHidden(ulong id) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.IsTreeHidden");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = _id;
+		slots[1] = (ulong)id;
+		int status = TerrainBindings.table.terrainIsTreeHidden(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Terrain.IsTreeHidden");
+		}
+		return slots[2] != 0;
+	}
+
+	/// <summary>Trees of the loaded cells.</summary>
+	public uint TreeCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.TreeCount");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetTreeCount(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.TreeCount");
+			}
+			return (uint)slots[1];
+		}
+	}
+
+	/// <summary>Changes when trees of loaded cells change (a cell loaded/dropped, a tree hidden/shown).</summary>
+	public ulong TreeRevision {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.TreeRevision");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetTreeRevision(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.TreeRevision");
+			}
+			return (ulong)slots[1];
 		}
 	}
 

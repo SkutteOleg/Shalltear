@@ -49,6 +49,16 @@ namespace Shalltear {
 		u8 layer = NO_TERRAIN_LAYER;
 	};
 
+	struct TerrainTree {
+		u64 id = 0;
+		u32 kind = 0;
+		Vec3 position{};
+		// yaw in degrees
+		f32 rotation = 0.0f;
+		f32 widthScale = 1.0f;
+		f32 heightScale = 1.0f;
+	};
+
 	class SHALLTEAR_TERRAIN_API Terrain : public ProceduralRenderer {
 	public:
 		SLT_REFLECT_COMPONENT(Terrain, ProceduralRenderer)
@@ -101,6 +111,9 @@ namespace Shalltear {
 		void SetDetailDensityScale(f32 scale);
 		f32 GetTreeDistance() const { return _treeDistance; }
 		void SetTreeDistance(f32 meters);
+		// trees of each tile loaded regardless of views, drawn within Tree Distance
+		bool GetLoadAllTrees() const { return _loadAllTrees; }
+		void SetLoadAllTrees(bool load) { _loadAllTrees = load; }
 		f32 GetWindSpeed() const { return _windSpeed; }
 		void SetWindSpeed(f32 speed);
 		f32 GetWindSize() const { return _windSize; }
@@ -110,6 +123,14 @@ namespace Shalltear {
 		Color GetWindTint() const { return _windTint; }
 		void SetWindTint(Color tint) { _windTint = tint; }
 		u32 GetDetailInstanceCount() const;
+
+		// shown trees of loaded cells, trunk within radius in x/z
+		void FindTrees(const Vec3& center, f32 radius, Vector<TerrainTree>& out) const;
+		// not saved, cleared when cell unloads
+		bool SetTreeHidden(u64 id, bool hidden);
+		bool IsTreeHidden(u64 id) const;
+		u32 GetTreeCount() const;
+		u64 GetTreeRevision() const;
 
 		// level 0 when resident, else finest resident level
 		bool Sample(const Vec3& worldPosition, TerrainSample& out) const;
@@ -160,6 +181,8 @@ namespace Shalltear {
 		void DeclareDetails(ProceduralPlan& plan, const Vec3& sortPoint);
 		bool RecordDetails(ProceduralContext& context);
 		void DropDetails();
+		void TickTrees();
+		bool FinishTrees(f64 timeoutSeconds);
 
 		Handle<TerrainAsset> _asset;
 		Handle<MaterialAsset> _material;
@@ -169,6 +192,7 @@ namespace Shalltear {
 		f32 _layerDistance = 384.0f;
 		f32 _heightTransition = 0.0f;
 		f32 _collisionDistance = 0.0f;
+		bool _loadAllTrees = false;
 		ShadowCasting _castShadows = ShadowCasting::On;
 		bool _loadOnStart = true;
 		u8 _debugView = 0;

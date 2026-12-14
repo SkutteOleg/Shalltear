@@ -89,6 +89,14 @@
 			"csharp": { "member": "TreeColliders", "kind": "setter" }
 		},
 		{
+			"id": "GetTreeColliderCount",
+			"cpp": "self->GetTreeColliderCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "TreeColliderCount", "kind": "getter" },
+			"doc": "Trees with colliders in the simulation."
+		},
+		{
 			"id": "IsLoadedAt",
 			"cpp": "self->IsLoadedAt(worldPosition)",
 			"returns": "bool",

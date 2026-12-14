@@ -15,6 +15,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillTerrainLayerBindings(SltTerrainBindings& table);
 	void FillTerrainRegionEventBindings(SltTerrainBindings& table);
 	void FillTerrainTileAssetBindings(SltTerrainBindings& table);
+	void FillTerrainTreeKindBindings(SltTerrainBindings& table);
 	void FillTerrainViewerBindings(SltTerrainBindings& table);
 
 	void FillTerrainTable(SltTerrainBindings& table) {
@@ -25,6 +26,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillTerrainLayerBindings(table);
 		FillTerrainRegionEventBindings(table);
 		FillTerrainTileAssetBindings(table);
+		FillTerrainTreeKindBindings(table);
 		FillTerrainViewerBindings(table);
 	}
 

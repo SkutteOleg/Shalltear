@@ -4,6 +4,8 @@
 
 #include "Shalltear/Core/Math/AnimationCurve.h"
 
+#include <vector>
+
 using namespace Shalltear;
 using namespace TerrainTest;
 
@@ -35,6 +37,44 @@ namespace {
 		TerrainTools::StrokeParams params;
 		params.detail = kind;
 		auto stroke = tiles.Stroke(operation, RADIUS, opacity, params);
+		stroke->Begin(at, 0.0);
+		stroke->Hold(1.0);
+		stroke->End();
+		return stroke;
+	}
+
+	struct PlacedTree {
+		u16 kind = 0;
+		Vec2 place;
+	};
+
+	std::vector<PlacedTree> TreesOf(FlatTiles& tiles, i32 tileX, i32 tileZ) {
+		std::vector<PlacedTree> out;
+		const TerrainTools::HotTile* tile = tiles.Hot()->Find(tileX, tileZ);
+		if (!tile) {
+			return out;
+		}
+		const f64 cells = static_cast<f64>(tiles.Cells());
+		for (const TerrainTools::TileTree& tree : tile->data->trees) {
+			out.push_back(PlacedTree{tree.kind, Vec2(static_cast<f32>(tileX * cells + (tree.x + 0.5) / 65536.0 * cells),
+													 static_cast<f32>(tileZ * cells + (tree.z + 0.5) / 65536.0 * cells))});
+		}
+		return out;
+	}
+
+	u32 CountNear(const std::vector<PlacedTree>& trees, Vec2 center, f32 radius, i32 kind = -1) {
+		u32 count = 0;
+		for (const PlacedTree& tree : trees) {
+			count += (tree.place - center).Length() <= radius && (kind < 0 || tree.kind == kind) ? 1u : 0u;
+		}
+		return count;
+	}
+
+	std::unique_ptr<TerrainTools::TerrainStroke> PlantTrees(FlatTiles& tiles, StrokeOperation operation, u16 kind, f32 radius, Vec2 at, f32 density = 4.0f) {
+		TerrainTools::StrokeParams params;
+		params.tree = kind;
+		params.treeDensity = density;
+		auto stroke = tiles.Stroke(operation, radius, 1.0f, params);
 		stroke->Begin(at, 0.0);
 		stroke->Hold(1.0);
 		stroke->End();
@@ -449,4 +489,87 @@ TEST(TerrainEditOpsTest, ControlErasesEachKind) {
 	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), erase->GetUndo(), error)) << error;
 	EXPECT_EQ(Density(tiles, 0, 128, 128), 255);
 	EXPECT_EQ(Density(tiles, 3, 132, 128), ring);
+}
+
+TEST(TerrainEditOpsTest, TreesKeepTheirSpacing) {
+	FlatTiles tiles("edit_trees", 1, 1);
+	const auto stroke = PlantTrees(tiles, StrokeOperation::PlaceTrees, 1, 16.0f, Vec2(128.0f, 128.0f));
+	const std::vector<PlacedTree> trees = TreesOf(tiles, 0, 0);
+	ASSERT_GT(trees.size(), 10u);
+	for (size_t first = 0; first < trees.size(); ++first) {
+		EXPECT_EQ(trees[first].kind, 1);
+		EXPECT_LE((trees[first].place - Vec2(128.0f, 128.0f)).Length(), 16.5f);
+		for (size_t second = first + 1; second < trees.size(); ++second) {
+			EXPECT_GE((trees[first].place - trees[second].place).Length(), 4.99f);
+		}
+	}
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE);
+	EXPECT_NE(stroke->GetBounds().planes & TerrainImpl::EDIT_TREES, 0);
+	EXPECT_EQ(stroke->GetBounds().planes & (TerrainImpl::EDIT_HEIGHTS | TerrainImpl::EDIT_DETAILS), 0);
+	const size_t placed = trees.size();
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 1, 16.0f, Vec2(128.0f, 128.0f));
+	EXPECT_LE(TreesOf(tiles, 0, 0).size(), placed + 3);
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), stroke->GetUndo(), error)) << error;
+	EXPECT_TRUE(TreesOf(tiles, 0, 0).empty());
+}
+
+TEST(TerrainEditOpsTest, ShiftRemovesEachTree) {
+	FlatTiles tiles("edit_trees_shift", 1, 1);
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 2, 30.0f, Vec2(128.0f, 128.0f), 1.0f);
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 0, 30.0f, Vec2(128.0f, 128.0f));
+	const std::vector<PlacedTree> before = TreesOf(tiles, 0, 0);
+	ASSERT_GT(CountNear(before, Vec2(128.0f, 128.0f), 100.0f, 2), 0u);
+	ASSERT_GT(CountNear(before, Vec2(128.0f, 128.0f), 6.0f), 0u);
+	const u32 outside = static_cast<u32>(before.size()) - CountNear(before, Vec2(128.0f, 128.0f), 8.5f);
+	ASSERT_GT(outside, 0u);
+	const auto remove = PlantTrees(tiles, StrokeOperation::RemoveTrees, 0, 8.0f, Vec2(128.0f, 128.0f));
+	const std::vector<PlacedTree> after = TreesOf(tiles, 0, 0);
+	EXPECT_EQ(CountNear(after, Vec2(128.0f, 128.0f), 7.5f), 0u);
+	EXPECT_EQ(static_cast<u32>(after.size()) - CountNear(after, Vec2(128.0f, 128.0f), 8.5f), outside);
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), remove->GetUndo(), error)) << error;
+	EXPECT_EQ(TreesOf(tiles, 0, 0).size(), before.size());
+}
+
+TEST(TerrainEditOpsTest, ControlRemovesTheChosenKind) {
+	FlatTiles tiles("edit_trees_control", 1, 1);
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 3, 20.0f, Vec2(128.0f, 128.0f), 1.0f);
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 0, 20.0f, Vec2(128.0f, 128.0f));
+	const std::vector<PlacedTree> before = TreesOf(tiles, 0, 0);
+	const u32 kept = CountNear(before, Vec2(128.0f, 128.0f), 100.0f, 3);
+	ASSERT_GT(kept, 0u);
+	ASSERT_GT(CountNear(before, Vec2(128.0f, 128.0f), 100.0f, 0), 0u);
+	PlantTrees(tiles, StrokeOperation::RemoveTreeKind, 0, 30.0f, Vec2(128.0f, 128.0f));
+	const std::vector<PlacedTree> after = TreesOf(tiles, 0, 0);
+	EXPECT_EQ(CountNear(after, Vec2(128.0f, 128.0f), 100.0f, 0), 0u);
+	EXPECT_EQ(CountNear(after, Vec2(128.0f, 128.0f), 100.0f, 3), kept);
+}
+
+TEST(TerrainEditOpsTest, MassPlaceKeepsExistingTrees) {
+	FlatTiles tiles("edit_trees_mass", 2, 1);
+	PlantTrees(tiles, StrokeOperation::PlaceTrees, 0, 12.0f, Vec2(128.0f, 128.0f));
+	const size_t planted = TreesOf(tiles, 0, 0).size();
+	ASSERT_GT(planted, 0u);
+	TerrainTools::StrokeParams params;
+	params.tree = 1;
+	const TerrainImpl::TileCoord first{0, 0};
+	auto keep = tiles.Stroke(StrokeOperation::PlaceTrees, 1.0f, 1.0f, params);
+	ASSERT_TRUE(keep->MassPlaceTrees({&first, 1}, 50, true));
+	keep->End();
+	EXPECT_EQ(TreesOf(tiles, 0, 0).size(), planted + 50);
+	EXPECT_TRUE(TreesOf(tiles, 1, 0).empty());
+	auto replace = tiles.Stroke(StrokeOperation::PlaceTrees, 1.0f, 1.0f, params);
+	ASSERT_TRUE(replace->MassPlaceTrees({&first, 1}, 20, false));
+	replace->End();
+	const std::vector<PlacedTree> trees = TreesOf(tiles, 0, 0);
+	ASSERT_EQ(trees.size(), 20u);
+	for (const PlacedTree& tree : trees) {
+		EXPECT_EQ(tree.kind, 1);
+		EXPECT_GE(tree.place.x, 0.0f);
+		EXPECT_LE(tree.place.x, 256.0f);
+	}
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), replace->GetUndo(), error)) << error;
+	EXPECT_EQ(TreesOf(tiles, 0, 0).size(), planted + 50);
 }

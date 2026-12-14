@@ -272,6 +272,7 @@ namespace Shalltear::TerrainTools {
 		decoded->weights = std::move(data.weights);
 		decoded->holes = std::move(data.holes);
 		decoded->details = std::move(data.details);
+		decoded->trees = std::move(data.trees);
 		decoded->flags = data.flags;
 		decoded->unknown = std::move(data.unknown);
 

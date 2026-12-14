@@ -15,6 +15,8 @@
 #include "Shalltear/Core/Module/ModuleAPI.h"
 #include "Shalltear/Core/Module/ModuleSystem.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
+#include "Shalltear/Core/Scene/Prefab.h"
+#include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Editor/CookOps.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
@@ -165,7 +167,7 @@ namespace {
 			_log.reset();
 		}
 
-		void Stage() {
+		void Stage(const str& trees = str()) {
 			str error;
 			TerrainTools::TileData tile;
 			for (i32 z = 0; z < SIDE; ++z) {
@@ -218,8 +220,8 @@ namespace {
 			}
 			ASSERT_TRUE(FileSystem::WriteTextFile(
 				Path("project://Assets/Ground.slterrain"),
-				std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "tiles": [{}]}})",
-							_grid.spacing, _grid.heightBase, _grid.heightStep, _grid.tilePages, layers, tiles)));
+				std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "trees": [{}], "tiles": [{}]}})",
+							_grid.spacing, _grid.heightBase, _grid.heightStep, _grid.tilePages, layers, trees, tiles)));
 			AssetDatabase::ScanProjectDirectory();
 			_terrain = AssetDatabase::LookupGuid(Path("project://Assets/Ground.slterrain"));
 			ASSERT_TRUE(_terrain.IsValid());
@@ -332,6 +334,78 @@ TEST_F(TerrainCookTest, DetailDensityRoundTripsThroughAPackage) {
 	EXPECT_EQ(planes[0].density[static_cast<size_t>(30) * PAGE_SAMPLES + 40], 120);
 	ASSERT_TRUE(source.ReadDetails(PageKey{1, 1, 0}, planes));
 	EXPECT_TRUE(planes.empty());
+	AssetDatabase::UnloadAsset(terrain);
+}
+
+TEST_F(TerrainCookTest, TreesRoundTripThroughAPackage) {
+	Stage();
+	TerrainTools::TileData tile;
+	str error;
+	ASSERT_TRUE(TerrainTools::LoadTile(_files[0].path, tile, error)) << error;
+	for (u16 at = 0; at < 3; ++at) {
+		TerrainTools::TileTree& tree = tile.trees.emplace_back();
+		tree.kind = at;
+		tree.x = static_cast<u16>(1000 + at * 9000);
+		tree.z = 30000;
+		tree.angle = static_cast<u8>(at * 40);
+		tree.width = 100;
+		tree.height = 150;
+		tree.tint[1] = 200;
+	}
+	ASSERT_TRUE(TerrainTools::SaveTile(_files[0].path, tile, error)) << error;
+	Cook(TextureFamily::Desktop, "Content.slpak");
+	Mount("Content.slpak");
+	TerrainAsset* terrain = LoadTerrain();
+	ASSERT_NE(terrain, nullptr);
+	CookedSource source(*terrain, TerrainAssetAccess::GetCooked(*terrain));
+	Vector<PageTree> trees{GetMemoryResource(MemTag::Scene)};
+	ASSERT_TRUE(source.ReadTrees(PageKey{0, 0, 0}, trees));
+	TerrainTools::TileReader reader(_grid, _files, TerrainTools::DECODED_TILES);
+	Vector<PageTree> expected{GetMemoryResource(MemTag::Scene)};
+	ASSERT_TRUE(TerrainTools::ReadPageTrees(reader, PageKey{0, 0, 0}, expected, error)) << error;
+	ASSERT_EQ(trees.size(), 3u);
+	ASSERT_EQ(expected.size(), 3u);
+	EXPECT_EQ(std::memcmp(trees.data(), expected.data(), trees.size() * sizeof(PageTree)), 0);
+	const u32 side = tile.GetSide();
+	for (const PageTree& placed : trees) {
+		const f64 cellX = (placed.x + 0.5) / 65536.0 * (side - 1);
+		const f64 cellZ = (placed.z + 0.5) / 65536.0 * (side - 1);
+		const u32 x0 = static_cast<u32>(cellX);
+		const u32 z0 = static_cast<u32>(cellZ);
+		const auto at = [&](u32 x, u32 z) { return static_cast<f32>(tile.heights[static_cast<size_t>(z) * side + x]); };
+		const f32 steps = CellHeight(at(x0, z0), at(x0 + 1, z0), at(x0, z0 + 1), at(x0 + 1, z0 + 1), static_cast<f32>(cellX - x0), static_cast<f32>(cellZ - z0));
+		EXPECT_NEAR(placed.y, _grid.heightBase + steps * _grid.heightStep, 1e-3f);
+	}
+	EXPECT_EQ(trees[1].kind, 1);
+	EXPECT_EQ(trees[1].x, 10000);
+	EXPECT_EQ(trees[2].angle, 80);
+	EXPECT_EQ(trees[2].tint[1], 200);
+	ASSERT_TRUE(source.ReadTrees(PageKey{1, 1, 0}, trees));
+	EXPECT_TRUE(trees.empty());
+	ASSERT_TRUE(source.ReadTrees(PageKey{0, 0, 1}, trees));
+	EXPECT_TRUE(trees.empty());
+	AssetDatabase::UnloadAsset(terrain);
+}
+
+TEST_F(TerrainCookTest, ClosureHasTreePrefabs) {
+	SceneSystem::Initialize();
+	Handle<Scene> scene = SceneSystem::CreateScene("Grove");
+	const Guid prefab = SceneSystem::SavePrefab(SceneSystem::CreateObject("Post", scene), Path("project://Assets/Post.prefab"));
+	SceneSystem::Terminate();
+	ASSERT_TRUE(prefab.IsValid());
+	Stage(std::format(R"({{"_type": "TerrainTreeKind", "prefab": {{"_handle": true, "pointeeType": "PrefabAsset", "assetId": "{}"}}}})", prefab.ToString()));
+	CookOps::CookClosure closure;
+	str error;
+	ASSERT_TRUE(CookOps::ComputeClosure(Roots(), closure, error)) << error;
+	EXPECT_TRUE(std::binary_search(closure.assets.begin(), closure.assets.end(), prefab));
+	Cook(TextureFamily::Desktop, "Content.slpak");
+	Mount("Content.slpak");
+	TerrainAsset* terrain = LoadTerrain();
+	ASSERT_NE(terrain, nullptr);
+	ASSERT_EQ(terrain->trees.size(), 1u);
+	const PrefabAsset* packed = terrain->trees[0].prefab.Get();
+	ASSERT_NE(packed, nullptr);
+	EXPECT_EQ(packed->assetId, prefab);
 	AssetDatabase::UnloadAsset(terrain);
 }
 

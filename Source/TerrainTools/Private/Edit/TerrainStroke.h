@@ -32,6 +32,9 @@ namespace Shalltear::TerrainTools {
 		PaintDetail,
 		EraseDetail,
 		EraseDetails,
+		PlaceTrees,
+		RemoveTrees,
+		RemoveTreeKind,
 	};
 
 	enum class StrokePlane : u8 {
@@ -39,6 +42,7 @@ namespace Shalltear::TerrainTools {
 		Holes,
 		Weights,
 		Details,
+		Trees,
 	};
 
 	struct StrokeBrush {
@@ -63,6 +67,16 @@ namespace Shalltear::TerrainTools {
 		bool subtract = false;
 		u16 layer = 0;
 		u16 detail = 0;
+		u16 tree = 0;
+		// trees per 100 m2 at opacity 1
+		f32 treeDensity = 10.0f;
+		f32 treeHeight = 1.0f;
+		f32 treeHeightRandom = 0.2f;
+		f32 treeWidth = 1.0f;
+		f32 treeWidthRandom = 0.2f;
+		f32 treeColorVariation = 0.1f;
+		bool lockTreeWidth = true;
+		bool randomTreeRotation = true;
 	};
 
 	struct StrokeTileRef {
@@ -85,13 +99,20 @@ namespace Shalltear::TerrainTools {
 		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 	};
 
+	struct StrokeTrees {
+		// place in StrokeUndo::tiles
+		u32 tile = 0;
+		Vector<TileTree> trees{GetMemoryResource(MemTag::Editor)};
+	};
+
 	// changed tile blocks, values from before stroke until swapped
 	struct StrokeUndo {
 		Vector<StrokeTileRef> tiles{GetMemoryResource(MemTag::Editor)};
 		Vector<StrokeBlock> blocks{GetMemoryResource(MemTag::Editor)};
+		Vector<StrokeTrees> trees{GetMemoryResource(MemTag::Editor)};
 		TerrainImpl::PageEdit bounds;
 
-		bool IsEmpty() const { return blocks.empty(); }
+		bool IsEmpty() const { return blocks.empty() && trees.empty(); }
 		SHALLTEAR_TERRAINTOOLS_API u64 GetBytes() const;
 	};
 
@@ -122,6 +143,8 @@ namespace Shalltear::TerrainTools {
 		bool AssignWeights(std::span<const u16> layers, const Grid<u8>& values);
 		bool AssignHoles(const Grid<u8>& values);
 		bool AssignDetails(u16 kind, const Grid<u8>& values);
+		// count trees spread over tiles
+		bool MassPlaceTrees(std::span<const TerrainImpl::TileCoord> tiles, u32 count, bool keepExisting);
 
 		// valid after End
 		StrokeUndo& GetUndo() { return _undo; }
@@ -157,6 +180,9 @@ namespace Shalltear::TerrainTools {
 		bool SmoothNeighborhood(const Rect& rect, i32 reach);
 		void ApplyHoles(const Footprint& print, const Rect& rect);
 		void ApplyDetails(const Footprint& print, const Rect& rect);
+		void ApplyTrees(const Footprint& print, const Rect& rect);
+		void SaveTrees(HotTile& tile, i32 tileX, i32 tileZ);
+		TileTree MakeTree(f64 localX, f64 localZ, f64 tileCells);
 		void ApplyPaint(const Footprint& print, const Rect& rect);
 		PaintBlock& PaintBlockAt(HotTile& tile, i32 tileX, i32 tileZ, u32 ref, u32 blockX, u32 blockZ);
 		void CheckCrowding(const HotTile& tile, i32 tileX, i32 tileZ, u32 pageX, u32 pageZ);
@@ -187,6 +213,7 @@ namespace Shalltear::TerrainTools {
 		Vector<std::unique_ptr<PaintBlock>> _paint{GetMemoryResource(MemTag::Editor)};
 		Vector<u8*> _paintPlanes{GetMemoryResource(MemTag::Editor)};
 		Vector<u16> _detailKinds{GetMemoryResource(MemTag::Editor)};
+		Vector<Vec2> _nearTrees{GetMemoryResource(MemTag::Editor)};
 		Vector<u64> _checkedPages{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::PageKey> _crowded{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::TileCoord> _held{GetMemoryResource(MemTag::Editor)};

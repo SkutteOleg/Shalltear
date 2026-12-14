@@ -329,6 +329,7 @@ namespace Shalltear {
 		AddTerrainViewers(*_runtime, OriginOf(*this), _collisionDistance);
 		_runtime->Tick(deltaSeconds, _draw);
 		TickDetails();
+		TickTrees();
 		PublishRegionChanges();
 	}
 
@@ -340,6 +341,7 @@ namespace Shalltear {
 		}
 		_runtime->Finish(std::numeric_limits<f64>::infinity(), _draw);
 		FinishDetails(std::numeric_limits<f64>::infinity());
+		FinishTrees(std::numeric_limits<f64>::infinity());
 	}
 
 	void Terrain::PublishRegionChanges() {
@@ -585,7 +587,7 @@ namespace Shalltear {
 		TerrainImpl::SelectionView view = TerrainImpl::MakeSelectionView(lod, origin, _fullResolutionDistance, pixelError, profile ? profile->lodBias : 1.0f,
 																		 profile ? profile->maximumLODLevel : 0, runtime->GetStore().GetGrid().spacing);
 		FillPlanes(context, origin, view.viewpoint, view);
-		runtime->NoteView(view.viewpoint);
+		runtime->NoteView(view.viewpoint, lod.scale / static_cast<f32>(Math::Max(context.GetExtent().y, 1)), lod.perspective);
 		const std::span<const TerrainImpl::SelectedPatch> patches = runtime->Select(view);
 		if (patches.empty()) {
 			return;
@@ -634,6 +636,10 @@ namespace Shalltear {
 
 		bool TerrainAccess::FinishDetails(Terrain& terrain, f64 timeoutSeconds) {
 			return terrain.FinishDetails(timeoutSeconds);
+		}
+
+		bool TerrainAccess::FinishTrees(Terrain& terrain, f64 timeoutSeconds) {
+			return terrain.FinishTrees(timeoutSeconds);
 		}
 
 		TerrainRuntime* TerrainAccess::GetRuntime(Terrain& terrain) {

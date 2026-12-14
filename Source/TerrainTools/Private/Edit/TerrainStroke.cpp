@@ -71,6 +71,9 @@ namespace Shalltear::TerrainTools {
 			if (plane == StrokePlane::Details) {
 				return EDIT_DETAILS;
 			}
+			if (plane == StrokePlane::Trees) {
+				return EDIT_TREES;
+			}
 			return plane == StrokePlane::Heights ? EDIT_HEIGHTS : EDIT_WEIGHTS;
 		}
 
@@ -180,6 +183,9 @@ namespace Shalltear::TerrainTools {
 		for (const StrokeBlock& block : blocks) {
 			bytes += sizeof(StrokeBlock) + block.bytes.size();
 		}
+		for (const StrokeTrees& saved : trees) {
+			bytes += sizeof(StrokeTrees) + saved.trees.size() * sizeof(TileTree);
+		}
 		return bytes;
 	}
 
@@ -211,6 +217,13 @@ namespace Shalltear::TerrainTools {
 					hot.MarkDirty(*tile);
 				}
 				planes |= EditPlanes(block.plane);
+			}
+			for (StrokeTrees& saved : undo.trees) {
+				const StrokeTileRef& ref = undo.tiles[saved.tile];
+				HotTile* tile = hot.Find(ref.x, ref.z);
+				tile->data->trees.swap(saved.trees);
+				hot.MarkDirty(*tile);
+				planes |= EDIT_TREES;
 			}
 			for (const StrokeTileRef& ref : undo.tiles) {
 				if (HotTile* tile = hot.Find(ref.x, ref.z)) {
@@ -533,6 +546,9 @@ namespace Shalltear::TerrainTools {
 		case StrokeOperation::PaintDetail:
 		case StrokeOperation::EraseDetail:
 		case StrokeOperation::EraseDetails:
+		case StrokeOperation::PlaceTrees:
+		case StrokeOperation::RemoveTrees:
+		case StrokeOperation::RemoveTreeKind:
 			return opacity;
 		}
 		return 0.0f;
@@ -970,9 +986,189 @@ namespace Shalltear::TerrainTools {
 			ApplyPaint(print, rect);
 		} else if (_operation == StrokeOperation::PaintDetail || _operation == StrokeOperation::EraseDetail || _operation == StrokeOperation::EraseDetails) {
 			ApplyDetails(print, rect);
+		} else if (_operation == StrokeOperation::PlaceTrees || _operation == StrokeOperation::RemoveTrees || _operation == StrokeOperation::RemoveTreeKind) {
+			ApplyTrees(print, rect);
 		} else {
 			ApplyHeights(print, rect, strength);
 		}
+	}
+
+	void TerrainStroke::SaveTrees(HotTile& tile, i32 tileX, i32 tileZ) {
+		const u32 ref = TileRef(tileX, tileZ);
+		for (const StrokeTrees& saved : _undo.trees) {
+			if (saved.tile == ref) {
+				return;
+			}
+		}
+		StrokeTrees& saved = _undo.trees.emplace_back();
+		saved.tile = ref;
+		saved.trees = tile.data->trees;
+	}
+
+	TileTree TerrainStroke::MakeTree(f64 localX, f64 localZ, f64 tileCells) {
+		TileTree tree;
+		tree.kind = _params.tree;
+		tree.x = static_cast<u16>(std::clamp(std::floor(localX / tileCells * 65536.0), 0.0, 65535.0));
+		tree.z = static_cast<u16>(std::clamp(std::floor(localZ / tileCells * 65536.0), 0.0, 65535.0));
+		tree.angle = _params.randomTreeRotation ? static_cast<u8>(std::min(NextRandom(_random) * 256.0f, 255.0f)) : u8{0};
+		const f32 height = _params.treeHeight * (1.0f + (NextRandom(_random) * 2.0f - 1.0f) * _params.treeHeightRandom);
+		const f32 width = _params.lockTreeWidth ? height : _params.treeWidth * (1.0f + (NextRandom(_random) * 2.0f - 1.0f) * _params.treeWidthRandom);
+		tree.height = TreeScaleByte(height);
+		tree.width = TreeScaleByte(width);
+		const f32 shade = 1.0f - std::clamp(_params.treeColorVariation, 0.0f, 1.0f) * NextRandom(_random);
+		const u8 tint = static_cast<u8>(std::lround(shade * 255.0f));
+		tree.tint[0] = tint;
+		tree.tint[1] = tint;
+		tree.tint[2] = tint;
+		return tree;
+	}
+
+	void TerrainStroke::ApplyTrees(const Footprint& print, const Rect& rect) {
+		const TerrainGrid& grid = _hot->GetGrid();
+		const i32 cells = static_cast<i32>(PAGE_CELLS * grid.tilePages);
+		const f64 tileCells = static_cast<f64>(cells);
+		const size_t side = _hot->GetSide();
+		const auto weightAt = [&](f64 x, f64 z) {
+			const i32 column = static_cast<i32>(std::floor(x + 0.5)) - rect.firstX;
+			const i32 row = static_cast<i32>(std::floor(z + 0.5)) - rect.firstZ;
+			if (column < 0 || row < 0 || column >= static_cast<i32>(print.width) || row >= static_cast<i32>(print.height)) {
+				return 0.0f;
+			}
+			return print.values[static_cast<size_t>(row) * print.width + static_cast<size_t>(column)];
+		};
+		const auto placeOf = [&](const TileTree& tree, i32 tileX, i32 tileZ) {
+			return Vec2(static_cast<f32>(tileX * cells + (tree.x + 0.5) / 65536.0 * tileCells), static_cast<f32>(tileZ * cells + (tree.z + 0.5) / 65536.0 * tileCells));
+		};
+		bool changed = false;
+		{
+			std::unique_lock lock(_hot->GetMutex());
+			if (_operation == StrokeOperation::PlaceTrees) {
+				const f32 spacing = 10.0f / std::sqrt(std::max(_params.treeDensity, 0.01f)) / grid.spacing;
+				const i32 reach = static_cast<i32>(std::ceil(spacing));
+				_nearTrees.clear();
+				for (i32 tileZ = FloorDivide(rect.firstZ - reach, cells); tileZ <= FloorDivide(rect.lastZ + reach, cells); ++tileZ) {
+					for (i32 tileX = FloorDivide(rect.firstX - reach, cells); tileX <= FloorDivide(rect.lastX + reach, cells); ++tileX) {
+						const HotTile* tile = _hot->Find(tileX, tileZ);
+						for (size_t at = 0; tile && at < tile->data->trees.size(); ++at) {
+							const Vec2 place = placeOf(tile->data->trees[at], tileX, tileZ);
+							if (place.x >= rect.firstX - reach && place.x <= rect.lastX + reach && place.y >= rect.firstZ - reach && place.y <= rect.lastZ + reach) {
+								_nearTrees.push_back(place);
+							}
+						}
+					}
+				}
+				const f32 area = static_cast<f32>(print.width) * static_cast<f32>(print.height);
+				const u32 attempts = static_cast<u32>(std::clamp(area / (spacing * spacing), 1.0f, 4096.0f));
+				for (u32 attempt = 0; attempt < attempts; ++attempt) {
+					const f64 x = rect.firstX + NextRandom(_random) * static_cast<f32>(print.width - 1);
+					const f64 z = rect.firstZ + NextRandom(_random) * static_cast<f32>(print.height - 1);
+					if (NextRandom(_random) >= weightAt(x, z) * _brush.opacity) {
+						continue;
+					}
+					const Vec2 place(static_cast<f32>(x), static_cast<f32>(z));
+					if (std::any_of(_nearTrees.begin(), _nearTrees.end(), [&](const Vec2& near) { return (near - place).LengthSquared() < spacing * spacing; })) {
+						continue;
+					}
+					const i32 tileX = FloorDivide(static_cast<i32>(std::floor(x)), cells);
+					const i32 tileZ = FloorDivide(static_cast<i32>(std::floor(z)), cells);
+					HotTile* tile = _hot->Find(tileX, tileZ);
+					if (!tile) {
+						continue;
+					}
+					const f64 localX = x - tileX * cells;
+					const f64 localZ = z - tileZ * cells;
+					const size_t nearest = static_cast<size_t>(std::lround(localZ)) * side + static_cast<size_t>(std::lround(localX));
+					if (!tile->data->holes.empty() && tile->data->holes[nearest] != 0) {
+						continue;
+					}
+					SaveTrees(*tile, tileX, tileZ);
+					tile->data->trees.push_back(MakeTree(localX, localZ, tileCells));
+					_hot->MarkDirty(*tile);
+					_nearTrees.push_back(place);
+					changed = true;
+				}
+			} else {
+				for (i32 tileZ = FloorDivide(rect.firstZ, cells); tileZ <= FloorDivide(rect.lastZ, cells); ++tileZ) {
+					for (i32 tileX = FloorDivide(rect.firstX, cells); tileX <= FloorDivide(rect.lastX, cells); ++tileX) {
+						HotTile* tile = _hot->Find(tileX, tileZ);
+						if (!tile) {
+							continue;
+						}
+						const auto under = [&](const TileTree& tree) {
+							const Vec2 place = placeOf(tree, tileX, tileZ);
+							return weightAt(place.x, place.y) > 0.0f && (_operation == StrokeOperation::RemoveTrees || tree.kind == _params.tree);
+						};
+						if (std::none_of(tile->data->trees.begin(), tile->data->trees.end(), under)) {
+							continue;
+						}
+						SaveTrees(*tile, tileX, tileZ);
+						std::erase_if(tile->data->trees, under);
+						_hot->MarkDirty(*tile);
+						changed = true;
+					}
+				}
+			}
+		}
+		if (changed) {
+			Grow(_undo.bounds, rect.firstX, rect.firstZ, rect.lastX, rect.lastZ);
+			_undo.bounds.planes |= EDIT_TREES;
+			NoteChange(StrokePlane::Trees, rect, false);
+		}
+	}
+
+	bool TerrainStroke::MassPlaceTrees(std::span<const TileCoord> tiles, u32 count, bool keepExisting) {
+		const TerrainGrid& grid = _hot->GetGrid();
+		const i32 cells = static_cast<i32>(PAGE_CELLS * grid.tilePages);
+		const size_t side = _hot->GetSide();
+		_active = true;
+		_undo = StrokeUndo{};
+		Rect whole;
+		whole.firstX = std::numeric_limits<i32>::max();
+		whole.firstZ = std::numeric_limits<i32>::max();
+		whole.lastX = std::numeric_limits<i32>::min();
+		whole.lastZ = std::numeric_limits<i32>::min();
+		for (const TileCoord& coord : tiles) {
+			Rect rect{coord.x * cells, coord.z * cells, coord.x * cells + cells, coord.z * cells + cells};
+			if (!HeatOver(rect)) {
+				return false;
+			}
+			whole.firstX = std::min(whole.firstX, rect.firstX);
+			whole.firstZ = std::min(whole.firstZ, rect.firstZ);
+			whole.lastX = std::max(whole.lastX, rect.lastX);
+			whole.lastZ = std::max(whole.lastZ, rect.lastZ);
+		}
+		if (tiles.empty()) {
+			return true;
+		}
+		{
+			std::unique_lock lock(_hot->GetMutex());
+			for (const TileCoord& coord : tiles) {
+				HotTile* tile = _hot->Find(coord.x, coord.z);
+				if (!tile) {
+					return false;
+				}
+				SaveTrees(*tile, coord.x, coord.z);
+				if (!keepExisting) {
+					tile->data->trees.clear();
+				}
+				_hot->MarkDirty(*tile);
+			}
+			for (u32 placed = 0; placed < count; ++placed) {
+				const TileCoord& coord = tiles[std::min(static_cast<size_t>(NextRandom(_random) * static_cast<f32>(tiles.size())), tiles.size() - 1)];
+				HotTile* tile = _hot->Find(coord.x, coord.z);
+				const f64 localX = NextRandom(_random) * static_cast<f32>(cells);
+				const f64 localZ = NextRandom(_random) * static_cast<f32>(cells);
+				const size_t nearest = static_cast<size_t>(std::lround(localZ)) * side + static_cast<size_t>(std::lround(localX));
+				if (!tile->data->holes.empty() && tile->data->holes[nearest] != 0) {
+					continue;
+				}
+				tile->data->trees.push_back(MakeTree(localX, localZ, static_cast<f64>(cells)));
+			}
+		}
+		Grow(_undo.bounds, whole.firstX, whole.firstZ, whole.lastX, whole.lastZ);
+		_undo.bounds.planes |= EDIT_TREES;
+		NoteChange(StrokePlane::Trees, whole, false);
+		return true;
 	}
 
 	void TerrainStroke::Begin(Vec2 position, f64 time) {

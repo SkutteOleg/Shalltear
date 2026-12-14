@@ -12,6 +12,14 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::TerrainTree) == 40 && std::is_trivially_copyable_v<::Shalltear::TerrainTree>);
+	static_assert(offsetof(::Shalltear::TerrainTree, id) == 0);
+	static_assert(offsetof(::Shalltear::TerrainTree, kind) == 8);
+	static_assert(offsetof(::Shalltear::TerrainTree, position) == 12);
+	static_assert(offsetof(::Shalltear::TerrainTree, rotation) == 24);
+	static_assert(offsetof(::Shalltear::TerrainTree, widthScale) == 28);
+	static_assert(offsetof(::Shalltear::TerrainTree, heightScale) == 32);
+
 	static_assert(sizeof(::Shalltear::TerrainSample) == 20 && std::is_trivially_copyable_v<::Shalltear::TerrainSample>);
 	static_assert(offsetof(::Shalltear::TerrainSample, height) == 0);
 	static_assert(offsetof(::Shalltear::TerrainSample, normal) == 4);
@@ -386,6 +394,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainGetLoadAllTrees(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = (self->GetLoadAllTrees()) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetLoadAllTrees(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool value = arguments[1] != 0;
+				self->SetLoadAllTrees(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainGetWindSpeed(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
 			if (!self) {
@@ -493,6 +526,71 @@ namespace Shalltear::CSharpImpl::Generated {
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetDetailInstanceCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainFindTrees(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::Vec3 center = Slots::Read<::Shalltear::Vec3>(arguments + 1);
+				const float radius = Slots::ToF32(arguments[3]);
+				Slots::KeepList<::Shalltear::TerrainTree>(results, [&] { ::Shalltear::Vector<::Shalltear::TerrainTree> found{::Shalltear::GetMemoryResource(::Shalltear::MemTag::Scene)}; self->FindTrees(center, radius, found); return found; }());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetTreeHidden(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint64_t id = static_cast<uint64_t>(arguments[1]);
+				const bool hidden = arguments[2] != 0;
+				results[0] = (self->SetTreeHidden(id, hidden)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainIsTreeHidden(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint64_t id = static_cast<uint64_t>(arguments[1]);
+				results[0] = (self->IsTreeHidden(id)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetTreeCount(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetTreeCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetTreeRevision(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(self->GetTreeRevision())));
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -764,6 +862,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainSetDetailDensityScale = &TerrainSetDetailDensityScale;
 		table.terrainGetTreeDistance = &TerrainGetTreeDistance;
 		table.terrainSetTreeDistance = &TerrainSetTreeDistance;
+		table.terrainGetLoadAllTrees = &TerrainGetLoadAllTrees;
+		table.terrainSetLoadAllTrees = &TerrainSetLoadAllTrees;
 		table.terrainGetWindSpeed = &TerrainGetWindSpeed;
 		table.terrainSetWindSpeed = &TerrainSetWindSpeed;
 		table.terrainGetWindSize = &TerrainGetWindSize;
@@ -773,6 +873,11 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainGetWindTint = &TerrainGetWindTint;
 		table.terrainSetWindTint = &TerrainSetWindTint;
 		table.terrainGetDetailInstanceCount = &TerrainGetDetailInstanceCount;
+		table.terrainFindTrees = &TerrainFindTrees;
+		table.terrainSetTreeHidden = &TerrainSetTreeHidden;
+		table.terrainIsTreeHidden = &TerrainIsTreeHidden;
+		table.terrainGetTreeCount = &TerrainGetTreeCount;
+		table.terrainGetTreeRevision = &TerrainGetTreeRevision;
 		table.terrainSample = &TerrainSample;
 		table.terrainSampleHeight = &TerrainSampleHeight;
 		table.terrainSampleLayer = &TerrainSampleLayer;

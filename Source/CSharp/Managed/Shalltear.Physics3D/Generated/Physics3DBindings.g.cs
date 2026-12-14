@@ -143,6 +143,9 @@ internal unsafe struct SltPhysics3DBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetFieldHeight;
 	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetCellMaterials;
 	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderSetCellMaterials;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderAddPrototypeShapes;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderRemovePrototypeShapes;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetPrototypeShapesCount;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, Vec3*, int> hingeJointGetAxis;
 	public delegate* unmanaged<ulong, float, float, float, int> hingeJointSetAxis;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, byte*, int> hingeJointGetUseSpring;
@@ -330,7 +333,7 @@ internal unsafe struct SltPhysics3DBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class Physics3DBindings {
-	internal const ulong LAYOUT_HASH = 0xbb7e556e15136174;
+	internal const ulong LAYOUT_HASH = 0x7b407538bad3237c;
 
 	internal static SltPhysics3DBindings table;
 

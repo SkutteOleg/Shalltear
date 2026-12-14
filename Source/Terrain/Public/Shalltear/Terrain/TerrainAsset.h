@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Math/Color.h"
 #include "Shalltear/Core/Reflection/Reflect.h"
+#include "Shalltear/Core/Scene/Prefab.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Terrain/TerrainAPI.h"
@@ -73,6 +74,16 @@ namespace Shalltear {
 		bool IsFree() const { return !texture.IsValid() && !mesh.IsValid(); }
 	};
 
+	struct TerrainTreeKind {
+		Handle<PrefabAsset> prefab;
+
+		SLT_REFLECT_VALUE(TerrainTreeKind)
+		SLT_REFLECT_FIELD(prefab)
+		SLT_END_REFLECT()
+
+		bool IsFree() const { return !prefab.IsValid(); }
+	};
+
 	struct TerrainTileRef {
 		i32 x = 0;
 		i32 z = 0;
@@ -91,6 +102,7 @@ namespace Shalltear {
 		SLT_REFLECT_ARRAY(layers, SLT_HIDDEN)
 		SLT_REFLECT_ARRAY(tiles, SLT_HIDDEN)
 		SLT_REFLECT_ARRAY(details, SLT_HIDDEN)
+		SLT_REFLECT_ARRAY(trees, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
 		TerrainAsset() = default;
@@ -111,6 +123,8 @@ namespace Shalltear {
 
 		// tiles refer to kinds by index, a removed one left free
 		Vector<TerrainDetail> details{GetMemoryResource(MemTag::Asset)};
+		// tiles refer to kinds by index, a removed one left free
+		Vector<TerrainTreeKind> trees{GetMemoryResource(MemTag::Asset)};
 
 		bool Import(const Path& sourcePath) override;
 		bool Cook(CookWriter& descriptor, CookWriter& payload) const override;

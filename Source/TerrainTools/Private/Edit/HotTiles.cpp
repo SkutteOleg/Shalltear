@@ -95,6 +95,7 @@ namespace Shalltear::TerrainTools {
 			data->weights = decoded->weights;
 			data->holes = decoded->holes;
 			data->details = decoded->details;
+			data->trees = decoded->trees;
 			data->flags = decoded->flags;
 			data->unknown = decoded->unknown;
 		} else {
@@ -112,6 +113,7 @@ namespace Shalltear::TerrainTools {
 			data->weights = std::move(file.weights);
 			data->holes = std::move(file.holes);
 			data->details = std::move(file.details);
+			data->trees = std::move(file.trees);
 			data->flags = file.flags;
 			data->unknown = std::move(file.unknown);
 			DeriveTilePatches(data->heights, _grid.tilePages, data->patches);
@@ -209,6 +211,7 @@ namespace Shalltear::TerrainTools {
 			}
 			file.holes = tile.data->holes;
 			file.details = tile.data->details;
+			file.trees = tile.data->trees;
 			for (const TileChunk& chunk : tile.data->unknown) {
 				file.unknown.push_back(chunk);
 			}

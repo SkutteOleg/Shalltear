@@ -4,6 +4,7 @@
 #include "SlotSupport.h"
 
 #include "Physics3DBindings.generated.h"
+#include "Shalltear/Core/Scene/SceneObject.h"
 #include "Shalltear/Physics3D/HeightFieldCollider.h"
 
 #include <limits>
@@ -161,6 +162,50 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t HeightFieldColliderAddPrototypeShapes(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::HeightFieldCollider* const self = ResolveObject<::Shalltear::HeightFieldCollider>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			::Shalltear::SceneObject* const prototype = ResolveObject<::Shalltear::SceneObject>(arguments[1]);
+			if (!prototype) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::Vec3 position = Slots::Read<::Shalltear::Vec3>(arguments + 2);
+				const ::Shalltear::Quat rotation = Slots::Read<::Shalltear::Quat>(arguments + 4);
+				const ::Shalltear::Vec3 scale = Slots::Read<::Shalltear::Vec3>(arguments + 6);
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->AddPrototypeShapes(::Shalltear::Handle<::Shalltear::SceneObject>(prototype), position, rotation, scale))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t HeightFieldColliderRemovePrototypeShapes(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::HeightFieldCollider* const self = ResolveObject<::Shalltear::HeightFieldCollider>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint32_t shapes = static_cast<uint32_t>(arguments[1]);
+				results[0] = (self->RemovePrototypeShapes(shapes)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t HeightFieldColliderGetPrototypeShapesCount(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::HeightFieldCollider* const self = ResolveObject<::Shalltear::HeightFieldCollider>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetPrototypeShapesCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillHeightFieldColliderBindings(SltPhysics3DBindings& table) {
@@ -174,6 +219,9 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.heightFieldColliderGetFieldHeight = &HeightFieldColliderGetFieldHeight;
 		table.heightFieldColliderGetCellMaterials = &HeightFieldColliderGetCellMaterials;
 		table.heightFieldColliderSetCellMaterials = &HeightFieldColliderSetCellMaterials;
+		table.heightFieldColliderAddPrototypeShapes = &HeightFieldColliderAddPrototypeShapes;
+		table.heightFieldColliderRemovePrototypeShapes = &HeightFieldColliderRemovePrototypeShapes;
+		table.heightFieldColliderGetPrototypeShapesCount = &HeightFieldColliderGetPrototypeShapesCount;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

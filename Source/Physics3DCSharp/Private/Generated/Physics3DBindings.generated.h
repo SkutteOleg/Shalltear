@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_PHYSICS3D_LAYOUT_HASH 0xbb7e556e15136174ull
+#define SLT_PHYSICS3D_LAYOUT_HASH 0x7b407538bad3237cull
 
 typedef struct SltRaycastHit {
 	uint64_t colliderId;
@@ -179,6 +179,9 @@ typedef struct SltPhysics3DBindings {
 	int32_t (*heightFieldColliderGetFieldHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*heightFieldColliderGetCellMaterials)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*heightFieldColliderSetCellMaterials)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderAddPrototypeShapes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderRemovePrototypeShapes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetPrototypeShapesCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*hingeJointGetAxis)(uint64_t self, ::Shalltear::Vec3* outResult);
 	int32_t (*hingeJointSetAxis)(uint64_t self, float axisX, float axisY, float axisZ);
 	int32_t (*hingeJointGetUseSpring)(uint64_t self, uint8_t* outResult);

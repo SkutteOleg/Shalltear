@@ -34,6 +34,7 @@
 #include "Tiles/TerrainTileOps.h"
 #include "Tiles/TerrainTilesPanel.h"
 #include "Tools/TerrainDetailOps.h"
+#include "Tools/TerrainTreeOps.h"
 #include "Tools/TerrainLayerOps.h"
 
 #include <algorithm>
@@ -58,6 +59,7 @@ namespace Shalltear::TerrainEditor {
 		constexpr u32 PAINT_HOLES = 4;
 		constexpr u32 PAINT_TEXTURE = 5;
 		constexpr u32 PAINT_DETAILS = 6;
+		constexpr u32 PAINT_TREES = 7;
 		constexpr u32 TILES = 8;
 		constexpr u32 NO_DETAIL = ~0u;
 		constexpr u32 OUTLINE_SEGMENTS = 8;
@@ -92,7 +94,7 @@ namespace Shalltear::TerrainEditor {
 			{"Paint Holes", "Paint holes in the ground (Shift to fill them)", EditorIcons::Glyph::TerrainPaintHoles, false},
 			{"Paint Texture", "Paint the chosen layer (Shift+click to pick the layer under the cursor)", EditorIcons::Glyph::TerrainPaintTexture, true},
 			{"Paint Details", "Paint the chosen detail (Shift to erase it, Ctrl to erase all details)", EditorIcons::Glyph::TerrainPaintDetails, false},
-			{"Paint Trees", "Place trees", EditorIcons::Glyph::TerrainPaintTrees, false},
+			{"Paint Trees", "Place the chosen tree (Shift to remove all trees, Ctrl to remove the chosen tree)", EditorIcons::Glyph::TerrainPaintTrees, false},
 			{"Tiles", "Click an outlined cell to add a tile (Shift+click to remove one)", EditorIcons::Glyph::TerrainTiles, true},
 		};
 
@@ -113,6 +115,7 @@ namespace Shalltear::TerrainEditor {
 			{&TerrainEditorSettings::paintHolesSize, &TerrainEditorSettings::paintHolesOpacity, &TerrainEditorSettings::paintHolesBrush, "paintHolesSize", "paintHolesOpacity", "paintHolesBrush"},
 			{&TerrainEditorSettings::paintTextureSize, &TerrainEditorSettings::paintTextureOpacity, &TerrainEditorSettings::paintTextureBrush, "paintTextureSize", "paintTextureOpacity", "paintTextureBrush"},
 			{&TerrainEditorSettings::paintDetailsSize, &TerrainEditorSettings::paintDetailsOpacity, &TerrainEditorSettings::paintDetailsBrush, "paintDetailsSize", "paintDetailsOpacity", "paintDetailsBrush"},
+			{&TerrainEditorSettings::paintTreesSize, &TerrainEditorSettings::paintTreesOpacity, &TerrainEditorSettings::paintTreesBrush, "paintTreesSize", "paintTreesOpacity", "paintTreesBrush"},
 		};
 
 		struct Stroking {
@@ -148,6 +151,18 @@ namespace Shalltear::TerrainEditor {
 			Vector<Guid> builtDetails{GetMemoryResource(MemTag::Editor)};
 			Vector<BrushCell> detailCells{GetMemoryResource(MemTag::Editor)};
 			Vector<u32> detailKinds{GetMemoryResource(MemTag::Editor)};
+			UI::ElementHandle trees;
+			Vector<Guid> builtTrees{GetMemoryResource(MemTag::Editor)};
+			Vector<BrushCell> treeCells{GetMemoryResource(MemTag::Editor)};
+			Vector<u32> treeKinds{GetMemoryResource(MemTag::Editor)};
+			UI::Widgets::SliderParts treeDensity;
+			UI::Widgets::SliderParts treeHeight;
+			UI::Widgets::SliderParts treeHeightRandom;
+			UI::Widgets::CheckboxParts lockTreeWidth;
+			UI::Widgets::SliderParts treeWidth;
+			UI::Widgets::SliderParts treeWidthRandom;
+			UI::Widgets::CheckboxParts randomTreeRotation;
+			UI::Widgets::SliderParts treeColorVariation;
 			u32 mode = 0;
 			bool built = false;
 		};
@@ -457,6 +472,43 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		u32 ChosenTree(const Terrain& terrain) {
+			const TerrainAsset* asset = terrain.GetAsset().Get();
+			const u32 count = asset ? static_cast<u32>(asset->trees.size()) : 0u;
+			const u32 chosen = GetSettings().paintTreesKind;
+			if (chosen < count && !asset->trees[chosen].IsFree()) {
+				return chosen;
+			}
+			for (u32 index = 0; index < count; ++index) {
+				if (!asset->trees[index].IsFree()) {
+					return index;
+				}
+			}
+			return NO_DETAIL;
+		}
+
+		void ChooseTree(u32 index) {
+			SetModeValue(&TerrainEditorSettings::paintTreesKind, "paintTreesKind", index);
+		}
+
+		void StepTree(i32 step) {
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			const u32 chosen = terrain ? ChosenTree(*terrain) : NO_DETAIL;
+			if (!asset || chosen == NO_DETAIL) {
+				return;
+			}
+			const i32 count = static_cast<i32>(asset->trees.size());
+			i32 index = static_cast<i32>(chosen);
+			for (i32 tried = 0; tried < count; ++tried) {
+				index = ((index + step) % count + count) % count;
+				if (!asset->trees[static_cast<size_t>(index)].IsFree()) {
+					ChooseTree(static_cast<u32>(index));
+					return;
+				}
+			}
+		}
+
 		bool Aim(const Ray& ray) {
 			_active->cursor = false;
 			for (const Handle<Component>& target : _active->targets) {
@@ -669,6 +721,9 @@ namespace Shalltear::TerrainEditor {
 				return shift ? TerrainTools::StrokeOperation::FillHoles : TerrainTools::StrokeOperation::PaintHoles;
 			case PAINT_TEXTURE:
 				return TerrainTools::StrokeOperation::PaintLayer;
+			case PAINT_TREES:
+				return control ? TerrainTools::StrokeOperation::RemoveTreeKind
+							   : (shift ? TerrainTools::StrokeOperation::RemoveTrees : TerrainTools::StrokeOperation::PlaceTrees);
 			case PAINT_DETAILS:
 				return control ? TerrainTools::StrokeOperation::EraseDetails
 							   : (shift ? TerrainTools::StrokeOperation::EraseDetail : TerrainTools::StrokeOperation::PaintDetail);
@@ -689,6 +744,16 @@ namespace Shalltear::TerrainEditor {
 			params.layer = static_cast<u16>(ChosenLayer(terrain));
 			const u32 detail = ChosenDetail(terrain);
 			params.detail = static_cast<u16>(detail == NO_DETAIL ? 0u : detail);
+			const u32 tree = ChosenTree(terrain);
+			params.tree = static_cast<u16>(tree == NO_DETAIL ? 0u : tree);
+			params.treeDensity = settings.treeDensity;
+			params.treeHeight = settings.treeHeight;
+			params.treeHeightRandom = settings.treeHeightRandom;
+			params.treeWidth = settings.treeWidth;
+			params.treeWidthRandom = settings.treeWidthRandom;
+			params.treeColorVariation = settings.treeColorVariation;
+			params.lockTreeWidth = settings.lockTreeWidth;
+			params.randomTreeRotation = settings.randomTreeRotation;
 			return params;
 		}
 
@@ -735,6 +800,11 @@ namespace Shalltear::TerrainEditor {
 				_active->noticeUntil = Time::GetRealtimeSinceStartup() + NOTICE_SECONDS;
 				return false;
 			}
+			if (_active->mode == PAINT_TREES && (event.control || !event.shift) && ChosenTree(*terrain) == NO_DETAIL) {
+				SceneViewTools::SetStatus("Add a tree to place (the + under Trees)");
+				_active->noticeUntil = Time::GetRealtimeSinceStartup() + NOTICE_SECONDS;
+				return false;
+			}
 			if (_active->mode == SET_HEIGHT && event.shift) {
 				return SampleHeight(*terrain, *source);
 			}
@@ -763,7 +833,7 @@ namespace Shalltear::TerrainEditor {
 				FinishStroke(false);
 				return true;
 			}
-			if (_active->mode == RAISE_OR_LOWER || _active->mode == PAINT_HOLES || _active->mode == PAINT_DETAILS) {
+			if (_active->mode == RAISE_OR_LOWER || _active->mode == PAINT_HOLES || _active->mode == PAINT_DETAILS || _active->mode == PAINT_TREES) {
 				stroking.stroke->SetOperation(OperationOf(_active->mode, event.shift, event.control));
 			}
 			if (Aim(event.ray) && _active->terrain == stroking.terrain) {
@@ -847,6 +917,10 @@ namespace Shalltear::TerrainEditor {
 					}
 					if (_active->mode == PAINT_DETAILS) {
 						StepDetail(key == Key::Comma ? -1 : 1);
+						return true;
+					}
+					if (_active->mode == PAINT_TREES) {
+						StepTree(key == Key::Comma ? -1 : 1);
 						return true;
 					}
 					return false;
@@ -1306,6 +1380,110 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		void ListTreeGuids(const TerrainAsset& asset, Vector<Guid>& out) {
+			out.clear();
+			for (const TerrainTreeKind& kind : asset.trees) {
+				const PrefabAsset* prefab = kind.prefab.Get();
+				out.push_back(prefab ? prefab->assetId : Guid{});
+			}
+		}
+
+		void BuildTreeCells(UI::Context& context) {
+			Panel& panel = _active->panel;
+			context.ClearChildren(panel.trees);
+			panel.treeCells.clear();
+			panel.treeKinds.clear();
+			panel.builtTrees.clear();
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (asset) {
+				ListTreeGuids(*asset, panel.builtTrees);
+			}
+			const u64 terrainId = _active->terrain;
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle row;
+			u32 placed = 0;
+			for (size_t at = 0; at <= panel.builtTrees.size(); ++at) {
+				const bool add = at == panel.builtTrees.size();
+				if (!add && asset->trees[at].IsFree()) {
+					continue;
+				}
+				if (placed++ % BRUSHES_PER_ROW == 0) {
+					row = context.CreateElement();
+					context.AppendChild(panel.trees, row);
+					UI::Style rowStyle;
+					rowStyle.flexDirection = UI::FlexDirection::Row;
+					rowStyle.margin = {0.0f, 2.0f, 0.0f, 0.0f};
+					context.SetStyle(row, rowStyle);
+				}
+				BrushCell cell;
+				cell.element = context.CreateElement();
+				context.AppendChild(row, cell.element);
+				UI::Style style;
+				style.width = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.height = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.margin = {0.0f, 0.0f, 3.0f, 0.0f};
+				style.borderWidth = {1.0f, 1.0f, 1.0f, 1.0f};
+				style.borderRadius = UI::Radii(EditorTheme::GetMetric(EditorTheme::MetricToken::RadiusSm));
+				style.borderColor = EditorTheme::GetColor(EditorTheme::ColorToken::EdgeBright);
+				style.alignItems = UI::Align::Center;
+				style.justifyContent = UI::Align::Center;
+				context.SetStyle(cell.element, style);
+				context.SetFocusable(cell.element, true);
+				UI::ElementEvents& events = context.Events(cell.element);
+				if (add) {
+					UI::ElementHandle plus = context.CreateElement();
+					context.AppendChild(cell.element, plus);
+					context.SetHoverable(plus, false);
+					context.SetText(plus, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontHeading),
+									EditorTheme::GetColor(EditorTheme::ColorToken::Text), "+");
+					context.SetTooltip(cell.element, "Add Tree... (a prefab to place)");
+					events.onClick = [contextPtr, terrainId]() { OpenAddTreeMenu(*contextPtr, contextPtr->GetPointerPosition(), terrainId); };
+					continue;
+				}
+				cell.guid = panel.builtTrees[at];
+				context.SetTooltip(cell.element, TreeName(asset->trees[at]));
+				const u32 index = static_cast<u32>(at);
+				const Guid guid = cell.guid;
+				events.onClick = [index]() { ChooseTree(index); };
+				events.onDoubleClick = [guid]() { EditorSelection::SelectAsset(guid); };
+				panel.treeCells.push_back(cell);
+				panel.treeKinds.push_back(index);
+			}
+		}
+
+		void BuildTrees(UI::Context& context, UI::ElementHandle body) {
+			UI::ElementHandle title = context.CreateElement();
+			context.AppendChild(body, title);
+			context.SetText(title, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody),
+							EditorTheme::GetColor(EditorTheme::ColorToken::TextDim), "Trees");
+			context.SetTooltip(title, "Tree to place (Shift+, and Shift+.), with its prefab in the Inspector");
+			_active->panel.trees = context.CreateElement();
+			context.AppendChild(body, _active->panel.trees);
+			BuildTreeCells(context);
+		}
+
+		void RefreshTrees(UI::Context& context) {
+			Panel& panel = _active->panel;
+			if (!context.IsAlive(panel.trees)) {
+				return;
+			}
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			Vector<Guid> listed{GetMemoryResource(MemTag::Editor)};
+			if (const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr) {
+				ListTreeGuids(*asset, listed);
+			}
+			if (listed != panel.builtTrees) {
+				BuildTreeCells(context);
+			}
+			const u32 chosen = terrain ? ChosenTree(*terrain) : NO_DETAIL;
+			for (size_t at = 0; at < panel.treeCells.size(); ++at) {
+				if (context.IsAlive(panel.treeCells[at].element)) {
+					PaintBrushCell(context, panel.treeCells[at], panel.treeKinds[at] == chosen);
+				}
+			}
+		}
+
 		void FlattenTile() {
 			Terrain* terrain = _active ? TerrainOf(_active->terrain) : nullptr;
 			TerrainTools::EditorSource* source = terrain ? FindEditorSource(*terrain) : nullptr;
@@ -1408,6 +1586,38 @@ namespace Shalltear::TerrainEditor {
 				UI::ElementHandle mixRow = AddRow(context, body, "Max to Add", "0 to keep the higher of ground and stamp, 1 to add them");
 				panel.maxToAdd = AddSlider(context, mixRow, 0.0f, 1.0f, settings.stampMaxToAdd, 2,
 										   [](f32 value) { SetModeValue(&TerrainEditorSettings::stampMaxToAdd, "stampMaxToAdd", value); });
+			} else if (mode == PAINT_TREES) {
+				UI::ElementHandle densityRow = AddRow(context, body, "Tree Density", "Trees per 100 square meters under the brush at Opacity 100");
+				panel.treeDensity = AddSlider(context, densityRow, 0.1f, 100.0f, settings.treeDensity, 1,
+											  [](f32 value) { SetModeValue(&TerrainEditorSettings::treeDensity, "treeDensity", value); });
+				UI::ElementHandle heightRow = AddRow(context, body, "Tree Height", "Height scale of a placed tree");
+				panel.treeHeight = AddSlider(context, heightRow, 0.25f, 3.9f, settings.treeHeight, 2,
+											 [](f32 value) { SetModeValue(&TerrainEditorSettings::treeHeight, "treeHeight", value); });
+				UI::ElementHandle heightRandomRow = AddRow(context, body, "Height Random", "Relative range around Tree Height");
+				panel.treeHeightRandom = AddSlider(context, heightRandomRow, 0.0f, 1.0f, settings.treeHeightRandom, 2,
+												   [](f32 value) { SetModeValue(&TerrainEditorSettings::treeHeightRandom, "treeHeightRandom", value); });
+				UI::ElementHandle lockRow = AddRow(context, body, "Lock Width To Height", "Width scale the same as height scale");
+				panel.lockTreeWidth = UI::Widgets::Checkbox(context, lockRow, settings.lockTreeWidth,
+															[](bool value) { SetModeValue(&TerrainEditorSettings::lockTreeWidth, "lockTreeWidth", value); });
+				UI::ElementHandle widthRow = AddRow(context, body, "Tree Width", "Width scale of a placed tree");
+				panel.treeWidth = AddSlider(context, widthRow, 0.25f, 3.9f, settings.treeWidth, 2,
+											[](f32 value) { SetModeValue(&TerrainEditorSettings::treeWidth, "treeWidth", value); });
+				UI::ElementHandle widthRandomRow = AddRow(context, body, "Width Random", "Relative range around Tree Width");
+				panel.treeWidthRandom = AddSlider(context, widthRandomRow, 0.0f, 1.0f, settings.treeWidthRandom, 2,
+												  [](f32 value) { SetModeValue(&TerrainEditorSettings::treeWidthRandom, "treeWidthRandom", value); });
+				UI::ElementHandle rotationRow = AddRow(context, body, "Random Tree Rotation", "Turn each placed tree at random");
+				panel.randomTreeRotation = UI::Widgets::Checkbox(context, rotationRow, settings.randomTreeRotation,
+																 [](bool value) { SetModeValue(&TerrainEditorSettings::randomTreeRotation, "randomTreeRotation", value); });
+				UI::ElementHandle colorRow = AddRow(context, body, "Color Variation", "How much darker a placed tree may be");
+				panel.treeColorVariation = AddSlider(context, colorRow, 0.0f, 1.0f, settings.treeColorVariation, 2,
+													 [](f32 value) { SetModeValue(&TerrainEditorSettings::treeColorVariation, "treeColorVariation", value); });
+				UI::ElementHandle buttons = AddRow(context, body, "", "");
+				UI::Context* contextPtr = &context;
+				AddButton(context, buttons, "Mass Place Trees...", "Place a number of the chosen tree over the whole terrain", [contextPtr]() {
+					if (_active) {
+						OpenMassPlace(*contextPtr, _active->terrain, {});
+					}
+				});
 			}
 		}
 
@@ -1429,6 +1639,15 @@ namespace Shalltear::TerrainEditor {
 				}
 				UI::Widgets::SetCheckboxValue(context, panel.subtract, settings.stampSubtract);
 				UI::Widgets::SetSliderValue(context, panel.maxToAdd, 0.0f, 1.0f, settings.stampMaxToAdd);
+			} else if (panel.mode == PAINT_TREES) {
+				UI::Widgets::SetSliderValue(context, panel.treeDensity, 0.1f, 100.0f, settings.treeDensity);
+				UI::Widgets::SetSliderValue(context, panel.treeHeight, 0.25f, 3.9f, settings.treeHeight);
+				UI::Widgets::SetSliderValue(context, panel.treeHeightRandom, 0.0f, 1.0f, settings.treeHeightRandom);
+				UI::Widgets::SetCheckboxValue(context, panel.lockTreeWidth, settings.lockTreeWidth);
+				UI::Widgets::SetSliderValue(context, panel.treeWidth, 0.25f, 3.9f, settings.treeWidth);
+				UI::Widgets::SetSliderValue(context, panel.treeWidthRandom, 0.0f, 1.0f, settings.treeWidthRandom);
+				UI::Widgets::SetCheckboxValue(context, panel.randomTreeRotation, settings.randomTreeRotation);
+				UI::Widgets::SetSliderValue(context, panel.treeColorVariation, 0.0f, 1.0f, settings.treeColorVariation);
 			}
 		}
 
@@ -1483,6 +1702,9 @@ namespace Shalltear::TerrainEditor {
 			if (mode == PAINT_DETAILS) {
 				BuildDetails(context, body);
 			}
+			if (mode == PAINT_TREES) {
+				BuildTrees(context, body);
+			}
 			UI::ElementHandle sizeRow = AddRow(context, body, "Brush Size", "Brush's diameter in meters ([ and ])");
 			_active->panel.size = AddSlider(context, sizeRow, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize(), 1, [](f32 value) { SetBrushSize(value); });
 			UI::ElementHandle opacityRow = AddRow(context, body, "Opacity", "Strength of the brush (- and =)");
@@ -1499,6 +1721,7 @@ namespace Shalltear::TerrainEditor {
 				RefreshModeRows(refreshed);
 				RefreshLayers(refreshed);
 				RefreshDetails(refreshed);
+				RefreshTrees(refreshed);
 				const Guid chosen = ChosenBrush();
 				for (BrushCell& cell : _active->panel.brushes) {
 					if (refreshed.IsAlive(cell.element)) {

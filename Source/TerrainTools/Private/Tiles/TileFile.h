@@ -16,6 +16,7 @@ namespace Shalltear::TerrainTools {
 	inline constexpr u16 TILE_FILE_VERSION = 1;
 	inline constexpr u32 TILE_HEADER_BYTES = 24;
 	inline constexpr u32 TILE_PLANE_BLOCK = 32;
+	inline constexpr u32 TILE_TREE_BYTES = 12;
 
 	struct TileHeader {
 		u16 version = 0;
@@ -34,6 +35,17 @@ namespace Shalltear::TerrainTools {
 	struct TileDetailDensity {
 		u16 kind = 0;
 		Vector<u8> density{GetMemoryResource(MemTag::Editor)};
+	};
+
+	// place in 1/65536 of tile side, scale 2^((b-128)/64)
+	struct TileTree {
+		u16 kind = 0;
+		u16 x = 0;
+		u16 z = 0;
+		u8 angle = 0;
+		u8 width = 128;
+		u8 height = 128;
+		u8 tint[3] = {255, 255, 255};
 	};
 
 	struct TileChunk {
@@ -56,6 +68,7 @@ namespace Shalltear::TerrainTools {
 		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
 		// sorted by kind, 1 byte per sample
 		Vector<TileDetailDensity> details{GetMemoryResource(MemTag::Editor)};
+		Vector<TileTree> trees{GetMemoryResource(MemTag::Editor)};
 		// written back as read
 		Vector<TileChunk> unknown{GetMemoryResource(MemTag::Editor)};
 
@@ -81,6 +94,7 @@ namespace Shalltear::TerrainTools {
 	SHALLTEAR_TERRAINTOOLS_API void RemapTileLayers(Vector<TileLayerWeights>& weights, std::span<const i32> map, size_t samples);
 	SHALLTEAR_TERRAINTOOLS_API bool RemapTileFileLayers(const Path& physicalPath, std::span<const i32> map, str& outError);
 	SHALLTEAR_TERRAINTOOLS_API bool ClearTileFileDetails(const Path& physicalPath, u16 kind, str& outError);
+	SHALLTEAR_TERRAINTOOLS_API bool ClearTileFileTrees(const Path& physicalPath, u16 kind, str& outError);
 
 	// upper = tile at x + 1 (alongX) or z + 1
 	SHALLTEAR_TERRAINTOOLS_API bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX);

@@ -2,7 +2,9 @@
 
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Math/MathUtil.h"
+#include "Shalltear/Core/Scene/Prefab.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
+#include "Shalltear/Core/Scene/SceneSystem.h"
 
 #include "TerrainColliders.h"
 
@@ -115,7 +117,9 @@ namespace Shalltear {
 
 	} // namespace TerrainPhysics3DImpl
 
-	TerrainCollider::~TerrainCollider() = default;
+	TerrainCollider::~TerrainCollider() {
+		DropTrees();
+	}
 
 	void TerrainCollider::SetLayerMaterials(std::span<const Handle<PhysicsMaterial>> materials) {
 		_layerMaterials.assign(materials.begin(), materials.end());
@@ -144,9 +148,14 @@ namespace Shalltear {
 	void TerrainCollider::OnDisable() {
 		TerrainPhysics3DImpl::RemoveCollider(this);
 		DropFields();
+		DropTrees();
 		if (Terrain* terrain = FindTerrain()) {
 			terrain->SetCollisionDistance(0.0f);
+			if (_allTrees) {
+				terrain->SetLoadAllTrees(false);
+			}
 		}
+		_allTrees = false;
 		HeightFieldCollider::OnDisable();
 	}
 
@@ -173,6 +182,7 @@ namespace Shalltear {
 		auto at = std::lower_bound(_pages.begin(), _pages.end(), page,
 								   [](const PageField& entry, TerrainPageCoord key) { return TerrainPhysics3DImpl::Before(entry.page, key); });
 		_pages.insert(at, PageField{page, field, _ticks});
+		_pagesMoved = true;
 	}
 
 	void TerrainCollider::ReadEverything(Terrain& terrain, const TerrainAsset& asset) {
@@ -210,6 +220,7 @@ namespace Shalltear {
 				_warned = true;
 			}
 			DropFields();
+			DropTrees();
 			return;
 		}
 		_warned = false;
@@ -217,6 +228,7 @@ namespace Shalltear {
 		const TerrainAsset* asset = terrain->GetAsset().Get();
 		if (asset != _builtAsset || _mode != _builtMode) {
 			DropFields();
+			DropTrees();
 			_builtAsset = asset;
 			_builtMode = _mode;
 		}
@@ -232,12 +244,21 @@ namespace Shalltear {
 			if (terrain->GetCollisionDistance() != 0.0f) {
 				terrain->SetCollisionDistance(0.0f);
 			}
+			if (!terrain->GetLoadAllTrees()) {
+				terrain->SetLoadAllTrees(true);
+				_allTrees = true;
+			}
 			if (!_complete) {
 				ReadEverything(*terrain, *asset);
 			}
+			UpdateTrees(*terrain, *asset);
 			return;
 		}
 
+		if (_allTrees) {
+			terrain->SetLoadAllTrees(false);
+			_allTrees = false;
+		}
 		if (terrain->GetCollisionDistance() != _collisionDistance) {
 			terrain->SetCollisionDistance(_collisionDistance);
 		}
@@ -260,13 +281,122 @@ namespace Shalltear {
 				return false;
 			}
 			RemoveField(entry.field);
+			_pagesMoved = true;
 			return true;
 		});
+		UpdateTrees(*terrain, *asset);
+	}
+
+	namespace {
+
+		bool HasPrototypeColliders(Handle<SceneObject> node) {
+			const SceneObject* live = node.Get();
+			if (!live) {
+				return false;
+			}
+			if (live->GetComponent<Collider>().IsValid()) {
+				return true;
+			}
+			for (u32 child = 0; child < live->GetChildCount(); ++child) {
+				if (HasPrototypeColliders(live->GetChild(child))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+	} // anonymous namespace
+
+	void TerrainCollider::DropTrees() {
+		for (const auto& [id, entry] : _treeShapes) {
+			RemovePrototypeShapes(entry.first);
+		}
+		_treeShapes.clear();
+		for (const Handle<SceneObject>& prototype : _treePrototypes) {
+			if (prototype.IsValid()) {
+				SceneSystem::DestroyDetached(prototype);
+			}
+		}
+		_treePrototypes.clear();
+		_treePrefabs.clear();
+		_treeRevision = 0;
+	}
+
+	void TerrainCollider::UpdateTrees(Terrain& terrain, const TerrainAsset& asset) {
+		if (!_treeColliders || asset.trees.empty()) {
+			DropTrees();
+			return;
+		}
+		bool same = asset.trees.size() == _treePrefabs.size();
+		for (size_t at = 0; same && at < asset.trees.size(); ++at) {
+			const PrefabAsset* prefab = asset.trees[at].prefab.Get();
+			same = (prefab ? prefab->assetId : Guid{}) == _treePrefabs[at];
+		}
+		if (!same) {
+			DropTrees();
+			for (const TerrainTreeKind& kind : asset.trees) {
+				const PrefabAsset* prefab = kind.prefab.Get();
+				_treePrefabs.push_back(prefab ? prefab->assetId : Guid{});
+				Handle<SceneObject> prototype = prefab ? SceneSystem::InstantiateDetached(prefab->assetId) : Handle<SceneObject>{};
+				if (prototype.IsValid() && !HasPrototypeColliders(prototype)) {
+					SceneSystem::DestroyDetached(prototype);
+					prototype = {};
+				}
+				_treePrototypes.push_back(prototype);
+			}
+		}
+		const u64 revision = terrain.GetTreeRevision();
+		if (revision == _treeRevision && !_pagesMoved) {
+			return;
+		}
+		_treeRevision = revision;
+		_pagesMoved = false;
+		++_treePass;
+		const SceneObject* owner = GetOwner().Get();
+		const Vec3 origin = owner ? owner->GetWorldPosition() : Vec3{};
+		_found.clear();
+		if (_mode == TerrainCollisionMode::Everything) {
+			const AABB bounds = terrain.GetWorldBounds();
+			if (bounds.IsValid()) {
+				terrain.FindTrees(bounds.Center(), bounds.Size().Length(), _found);
+			}
+		} else {
+			const f32 pageSize = terrain.GetPageSize();
+			for (const PageField& entry : _pages) {
+				const Vec3 center = origin + Vec3((static_cast<f32>(entry.page.x) + 0.5f) * pageSize, 0.0f, (static_cast<f32>(entry.page.z) + 0.5f) * pageSize);
+				terrain.FindTrees(center, pageSize * 0.7072f, _near);
+				_found.insert(_found.end(), _near.begin(), _near.end());
+			}
+		}
+		for (const TerrainTree& tree : _found) {
+			if (tree.kind >= _treePrototypes.size() || !_treePrototypes[tree.kind].IsValid()) {
+				continue;
+			}
+			const auto known = _treeShapes.find(tree.id);
+			if (known != _treeShapes.end()) {
+				known->second.second = _treePass;
+				continue;
+			}
+			const u32 shapes = AddPrototypeShapes(_treePrototypes[tree.kind], tree.position - origin, Quat::AngleAxis(tree.rotation, Vec3(0.0f, 1.0f, 0.0f)),
+												  Vec3(tree.widthScale, tree.heightScale, tree.widthScale));
+			if (shapes != 0) {
+				_treeShapes[tree.id] = {shapes, _treePass};
+			}
+		}
+		for (auto it = _treeShapes.begin(); it != _treeShapes.end();) {
+			if (it->second.second == _treePass) {
+				++it;
+				continue;
+			}
+			RemovePrototypeShapes(it->second.first);
+			it = _treeShapes.erase(it);
+		}
 	}
 
 	void TerrainCollider::DropFields() {
 		ClearFields();
 		_pages.clear();
+		_pagesMoved = true;
 		_complete = false;
 		_builtAsset = nullptr;
 	}

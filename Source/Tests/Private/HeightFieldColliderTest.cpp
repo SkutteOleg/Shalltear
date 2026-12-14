@@ -429,4 +429,59 @@ TEST_F(HeightFieldColliderTest, UnusableLayoutIsRefused) {
 	EXPECT_EQ(ground->GetFieldCount(), 0u);
 }
 
+TEST_F(HeightFieldColliderTest, PrototypeShapesStopABall) {
+	SLT_SKIP_WITHOUT_FIELDS();
+	Handle<HeightFieldCollider> ground = MakeGround();
+	ASSERT_NE(Add(ground, FlatField(Vec3{-16.0f, 0.0f, -16.0f}, 33, 33, 0.0f)), 0u);
+	Handle<SceneObject> post = MakeObject("post", Vec3{0.0f, -500.0f, 0.0f});
+	Handle<BoxCollider> box = post->AddComponent<BoxCollider>();
+	box->SetSize(Vec3{1.0f, 1.0f, 1.0f});
+	box->SetCenter(Vec3{0.0f, 0.5f, 0.0f});
+	const u32 shapes = ground->AddPrototypeShapes(post, Vec3{5.0f, 0.0f, 5.0f}, Quat::Identity(), Vec3{1.0f, 2.0f, 1.0f});
+	ASSERT_NE(shapes, 0u);
+	EXPECT_EQ(ground->GetPrototypeShapesCount(), 1u);
+	EXPECT_EQ(ground->GetFieldCount(), 1u);
+	EXPECT_FALSE(ground->HasField(shapes));
+	Handle<SceneObject> resting = MakeBall("resting", Vec3{5.0f, 6.0f, 5.0f});
+	Handle<SceneObject> open = MakeBall("open", Vec3{-5.0f, 6.0f, 5.0f});
+	RunFixedSteps(180);
+	EXPECT_NEAR(resting->GetWorldPosition().y, 2.5f, 0.03f);
+	EXPECT_NEAR(open->GetWorldPosition().y, 0.5f, 0.03f);
+
+	EXPECT_TRUE(ground->RemovePrototypeShapes(shapes));
+	EXPECT_FALSE(ground->RemovePrototypeShapes(shapes));
+	EXPECT_EQ(ground->GetPrototypeShapesCount(), 0u);
+	EXPECT_EQ(ground->GetFieldCount(), 1u);
+	RunFixedSteps(120);
+	EXPECT_NEAR(resting->GetWorldPosition().y, 0.5f, 0.03f);
+}
+
+TEST_F(HeightFieldColliderTest, PrototypeFollowsItsTurnAndScale) {
+	SLT_SKIP_WITHOUT_FIELDS();
+	Handle<HeightFieldCollider> ground = MakeGround();
+	ASSERT_NE(Add(ground, FlatField(Vec3{-16.0f, 0.0f, -16.0f}, 33, 33, 0.0f)), 0u);
+	Handle<SceneObject> post = MakeObject("post", Vec3{0.0f, -500.0f, 0.0f});
+	Handle<SceneObject> branch = MakeObject("branch", Vec3{0.0f, -500.0f, 0.0f});
+	branch->SetParent(post);
+	branch->SetLocalPosition(Vec3{2.0f, 0.0f, 0.0f});
+	Handle<BoxCollider> box = branch->AddComponent<BoxCollider>();
+	box->SetSize(Vec3{1.0f, 1.0f, 1.0f});
+	box->SetCenter(Vec3{0.0f, 0.5f, 0.0f});
+	ASSERT_NE(ground->AddPrototypeShapes(post, Vec3{0.0f, 0.0f, 0.0f}, Quat::AngleAxis(90.0f, Vec3{0.0f, 1.0f, 0.0f}), Vec3{2.0f, 2.0f, 2.0f}), 0u);
+	const Vec3 arm = Quat::AngleAxis(90.0f, Vec3{0.0f, 1.0f, 0.0f}) * Vec3{4.0f, 0.0f, 0.0f};
+	RaycastHit hit;
+	ASSERT_TRUE(Physics::Raycast(Ray{Vec3{arm.x, 10.0f, arm.z}, Vec3{0.0f, -1.0f, 0.0f}}, hit));
+	EXPECT_NEAR(hit.point.y, 2.0f, 0.02f);
+	ASSERT_TRUE(Physics::Raycast(Ray{Vec3{4.0f, 10.0f, 0.0f}, Vec3{0.0f, -1.0f, 0.0f}}, hit));
+	EXPECT_NEAR(hit.point.y, 0.0f, 0.02f);
+}
+
+TEST_F(HeightFieldColliderTest, PrototypeWithoutCollidersAddsNothing) {
+	Handle<HeightFieldCollider> ground = MakeGround();
+	Handle<SceneObject> bare = MakeObject("bare", Vec3{0.0f, -500.0f, 0.0f});
+	EXPECT_EQ(ground->AddPrototypeShapes(bare, Vec3{}, Quat::Identity(), Vec3{1.0f, 1.0f, 1.0f}), 0u);
+	EXPECT_EQ(ground->AddPrototypeShapes(Handle<SceneObject>{}, Vec3{}, Quat::Identity(), Vec3{1.0f, 1.0f, 1.0f}), 0u);
+	EXPECT_EQ(ground->GetPrototypeShapesCount(), 0u);
+}
+
 #endif

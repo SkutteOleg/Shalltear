@@ -109,6 +109,11 @@ namespace Shalltear {
 		if (meshes) {
 			descriptor.NoteAssetRef(MeshDetailMaterial);
 		}
+		for (const TerrainTreeKind& kind : trees) {
+			if (const PrefabAsset* prefab = kind.prefab.Get()) {
+				descriptor.NoteAssetRef(prefab->assetId);
+			}
+		}
 
 		const TextureFamily family = descriptor.GetTextureFamily();
 		CookedFarBytes far;

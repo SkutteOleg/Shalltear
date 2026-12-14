@@ -2,6 +2,7 @@
 	"area": "HeightFieldCollider",
 	"slots": true,
 	"include": [
+		"Shalltear/Core/Scene/SceneObject.h",
 		"Shalltear/Physics3D/HeightFieldCollider.h"
 	],
 	"class": "Shalltear.HeightFieldCollider",
@@ -132,6 +133,35 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<PhysicsMaterial>" }],
 			"csharp": { "member": "CellMaterials", "kind": "setter" }
+		},
+		{
+			"id": "AddPrototypeShapes",
+			"cpp": "self->AddPrototypeShapes(::Shalltear::Handle<::Shalltear::SceneObject>(prototype), position, rotation, scale)",
+			"returns": "u32",
+			"params": [
+				{ "name": "prototype", "type": "SceneObject" },
+				{ "name": "position", "type": "Vec3" },
+				{ "name": "rotation", "type": "Quat" },
+				{ "name": "scale", "type": "Vec3" }
+			],
+			"csharp": { "member": "AddPrototypeShapes", "kind": "method" },
+			"doc": "Copy the colliders of prototype and its children to a collider-local placement on a static body. 0 when none."
+		},
+		{
+			"id": "RemovePrototypeShapes",
+			"cpp": "self->RemovePrototypeShapes(shapes)",
+			"returns": "bool",
+			"params": [{ "name": "shapes", "type": "u32" }],
+			"csharp": { "member": "RemovePrototypeShapes", "kind": "method" },
+			"doc": "Remove shapes added by AddPrototypeShapes (false when none)."
+		},
+		{
+			"id": "GetPrototypeShapesCount",
+			"cpp": "self->GetPrototypeShapesCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "PrototypeShapesCount", "kind": "getter" },
+			"doc": "Placements added + not removed."
 		}
 	]
 }

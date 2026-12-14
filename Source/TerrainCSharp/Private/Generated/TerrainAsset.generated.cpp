@@ -169,6 +169,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainAssetGetTrees(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::KeepPointers(results, self->trees);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainAssetSetTrees(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<::Shalltear::TerrainTreeKind* const> value(reinterpret_cast<::Shalltear::TerrainTreeKind* const*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->trees = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainTreeKind>>(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainAssetGetTiles(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
 			if (!self) {
@@ -283,6 +308,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainAssetTerrainTreeKindDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::TerrainTreeKind* const target = reinterpret_cast<::Shalltear::TerrainTreeKind*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::ForgetFields(target), delete target;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainAssetTerrainTreeKindNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Pointer<::Shalltear::TerrainTreeKind>(new ::Shalltear::TerrainTreeKind());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillTerrainAssetBindings(SltTerrainBindings& table) {
@@ -298,6 +340,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainAssetSetLayers = &TerrainAssetSetLayers;
 		table.terrainAssetGetDetails = &TerrainAssetGetDetails;
 		table.terrainAssetSetDetails = &TerrainAssetSetDetails;
+		table.terrainAssetGetTrees = &TerrainAssetGetTrees;
+		table.terrainAssetSetTrees = &TerrainAssetSetTrees;
 		table.terrainAssetGetTiles = &TerrainAssetGetTiles;
 		table.terrainAssetSetTiles = &TerrainAssetSetTiles;
 		table.terrainAssetGetTileCount = &TerrainAssetGetTileCount;
@@ -307,6 +351,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainAssetRemoveTile = &TerrainAssetRemoveTile;
 		table.terrainAssetTerrainDetailDelete = &TerrainAssetTerrainDetailDelete;
 		table.terrainAssetTerrainDetailNew = &TerrainAssetTerrainDetailNew;
+		table.terrainAssetTerrainTreeKindDelete = &TerrainAssetTerrainTreeKindDelete;
+		table.terrainAssetTerrainTreeKindNew = &TerrainAssetTerrainTreeKindNew;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

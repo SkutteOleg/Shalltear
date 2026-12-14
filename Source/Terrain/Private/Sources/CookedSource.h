@@ -26,6 +26,7 @@ namespace Shalltear::TerrainImpl {
 		std::span<const TileCoord> GetTiles() const override { return _coords; }
 		bool Read(PageKey key, PageData& out) override;
 		bool ReadDetails(PageKey key, Vector<PageDetailPlane>& out) override;
+		bool ReadTrees(PageKey key, Vector<PageTree>& out) override;
 		void Prepare(PageKey key) override;
 		void WantTextures(bool wanted) override { _textures.store(wanted, std::memory_order_release); }
 		PageFormats GetTextureFormats() const override { return _cooked->formats; }

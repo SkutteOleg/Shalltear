@@ -17,6 +17,7 @@ internal unsafe struct SltTerrainPhysics3DBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderSetCollisionDistance;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderGetTreeColliders;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderSetTreeColliders;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderGetTreeColliderCount;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderIsLoadedAt;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderRefreshPages;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainColliderRefreshAll;
@@ -25,7 +26,7 @@ internal unsafe struct SltTerrainPhysics3DBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class TerrainPhysics3DBindings {
-	internal const ulong LAYOUT_HASH = 0xade1709b3ee6b6c1;
+	internal const ulong LAYOUT_HASH = 0x60ac68a29bcd6f48;
 
 	internal static SltTerrainPhysics3DBindings table;
 

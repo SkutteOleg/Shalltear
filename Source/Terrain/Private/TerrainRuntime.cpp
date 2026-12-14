@@ -109,13 +109,18 @@ namespace Shalltear::TerrainImpl {
 
 	TerrainRuntime::TerrainRuntime(IPageSource* source, const StoreSettings& settings) : _source{source}, _store(*source, settings) {
 		_viewers.reserve(MAX_NOTED_VIEWS * 2);
+		_lastViewers.reserve(MAX_NOTED_VIEWS * 2);
+		_treeViews.reserve(MAX_NOTED_VIEWS * 3);
 		_details = New<DetailField>(MemTag::Scene, *source, _store);
+		_trees = New<TreeField>(MemTag::Scene, *source);
 		for (CachedSelection& cached : _cache) {
 			cached.patches.reserve(512);
 		}
 	}
 
 	TerrainRuntime::~TerrainRuntime() {
+		Delete(_trees);
+		_trees = nullptr;
 		Delete(_details);
 		_details = nullptr;
 		_store.SetSink(nullptr);
@@ -262,7 +267,7 @@ namespace Shalltear::TerrainImpl {
 		return _details->Finish(GetDrawnViews(), rules, live, device, timeoutSeconds);
 	}
 
-	void TerrainRuntime::NoteView(const Vec3& origin) {
+	void TerrainRuntime::NoteView(const Vec3& origin, f32 lodScale, bool perspective) {
 		for (u32 at = 0; at < _notedCount; ++at) {
 			const Vec3 delta = _noted[at] - origin;
 			if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z < SAME_VIEW_SQUARED) {
@@ -270,6 +275,7 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 		if (_notedCount < MAX_NOTED_VIEWS) {
+			_notedLOD[_notedCount] = TreeView{origin, lodScale, perspective};
 			_noted[_notedCount++] = origin;
 		}
 	}
@@ -279,6 +285,7 @@ namespace Shalltear::TerrainImpl {
 			_keptCount = 0;
 		} else if (_notedCount > 0) {
 			std::copy(_noted, _noted + _notedCount, _kept);
+			std::copy(_notedLOD, _notedLOD + _notedCount, _keptLOD);
 			_keptCount = _notedCount;
 		}
 		for (u32 at = 0; at < _keptCount; ++at) {
@@ -290,12 +297,37 @@ namespace Shalltear::TerrainImpl {
 	void TerrainRuntime::Tick(f32 deltaSeconds, bool drawing) {
 		GatherViewers(drawing);
 		_store.Tick(_viewers, deltaSeconds);
+		_lastViewers.clear();
+		for (const StoreViewer& viewer : _viewers) {
+			_lastViewers.push_back(viewer.position);
+		}
 		_viewers.clear();
+	}
+
+	void TerrainRuntime::GatherTreeViews() {
+		_treeViews.assign(_keptLOD, _keptLOD + _keptCount);
+		for (const Vec3& position : _lastViewers) {
+			_treeViews.push_back(TreeView{position, DEFAULT_TREE_LOD_SCALE, true});
+		}
+	}
+
+	void TerrainRuntime::TickTrees(std::span<const TerrainTreeKind> kinds, Handle<SceneObject> owner, const TreeSettings& settings) {
+		GatherTreeViews();
+		_trees->Tick(_treeViews, kinds, owner, settings);
+	}
+
+	bool TerrainRuntime::FinishTrees(std::span<const TerrainTreeKind> kinds, Handle<SceneObject> owner, const TreeSettings& settings, f64 timeoutSeconds) {
+		GatherTreeViews();
+		return _trees->Finish(_treeViews, kinds, owner, settings, timeoutSeconds);
 	}
 
 	bool TerrainRuntime::Finish(f64 timeoutSeconds, bool drawing) {
 		GatherViewers(drawing);
 		const bool finished = _store.Finish(_viewers, timeoutSeconds);
+		_lastViewers.clear();
+		for (const StoreViewer& viewer : _viewers) {
+			_lastViewers.push_back(viewer.position);
+		}
 		_viewers.clear();
 		return finished;
 	}

@@ -19,6 +19,7 @@ namespace Shalltear::TerrainTools {
 		constexpr std::array<char, 4> WeightsTag = {'W', 'G', 'H', 'T'};
 		constexpr std::array<char, 4> HolesTag = {'H', 'O', 'L', 'E'};
 		constexpr std::array<char, 4> DetailsTag = {'D', 'E', 'T', 'L'};
+		constexpr std::array<char, 4> TreesTag = {'T', 'R', 'E', 'E'};
 		constexpr u16 CHUNK_VERSION = 1;
 		constexpr u32 CHUNK_HEADER_BYTES = 16;
 		constexpr u32 PLANE_BLOCK_BYTES = TILE_PLANE_BLOCK * TILE_PLANE_BLOCK;
@@ -292,7 +293,7 @@ namespace Shalltear::TerrainTools {
 				return false;
 			}
 
-			const bool known = tag == HeightsTag || tag == WeightsTag || tag == HolesTag || tag == DetailsTag;
+			const bool known = tag == HeightsTag || tag == WeightsTag || tag == HolesTag || tag == DetailsTag || tag == TreesTag;
 			if (known && version > CHUNK_VERSION) {
 				outError = std::format("chunk '{}' version {} isn't supported (newest known is {})", TagText(tag), version, CHUNK_VERSION);
 				return false;
@@ -325,6 +326,23 @@ namespace Shalltear::TerrainTools {
 					return false;
 				}
 				out.details.push_back(std::move(plane));
+			} else if (tag == TreesTag) {
+				if (body.size() % TILE_TREE_BYTES != 0 || !out.trees.empty()) {
+					outError = std::format("chunk 'TREE' has {} B (should be a multiple of {} B, once)", body.size(), TILE_TREE_BYTES);
+					return false;
+				}
+				out.trees.resize(body.size() / TILE_TREE_BYTES);
+				for (size_t tree = 0; tree < out.trees.size(); ++tree) {
+					const u8* record = body.data() + tree * TILE_TREE_BYTES;
+					TileTree& placed = out.trees[tree];
+					placed.kind = ReadU16(record);
+					placed.x = ReadU16(record + 2);
+					placed.z = ReadU16(record + 4);
+					placed.angle = record[6];
+					placed.width = record[7];
+					placed.height = record[8];
+					std::memcpy(placed.tint, record + 9, 3);
+				}
 			} else {
 				TileChunk kept;
 				kept.tag = tag;
@@ -352,7 +370,7 @@ namespace Shalltear::TerrainTools {
 		PutU32(out, static_cast<u32>(tile.z));
 		PutU32(out, tile.flags);
 		const bool hasHoles = !tile.holes.empty();
-		PutU32(out, static_cast<u32>(1 + tile.weights.size() + (hasHoles ? 1 : 0) + tile.details.size() + tile.unknown.size()));
+		PutU32(out, static_cast<u32>(1 + tile.weights.size() + (hasHoles ? 1 : 0) + tile.details.size() + (tile.trees.empty() ? 0 : 1) + tile.unknown.size()));
 
 		Vector<u8> body{GetMemoryResource(MemTag::Editor)};
 		EncodeHeights(tile.heights, side, body);
@@ -371,6 +389,16 @@ namespace Shalltear::TerrainTools {
 			body.clear();
 			EncodePlane(plane.density, side, body);
 			PutChunk(out, DetailsTag, CHUNK_VERSION, plane.kind, body);
+		}
+		if (!tile.trees.empty()) {
+			body.clear();
+			for (const TileTree& tree : tile.trees) {
+				PutU16(body, tree.kind);
+				PutU16(body, tree.x);
+				PutU16(body, tree.z);
+				body.insert(body.end(), {tree.angle, tree.width, tree.height, tree.tint[0], tree.tint[1], tree.tint[2]});
+			}
+			PutChunk(out, TreesTag, CHUNK_VERSION, 0, body);
 		}
 		for (const TileChunk& chunk : tile.unknown) {
 			PutChunk(out, chunk.tag, chunk.version, chunk.index, chunk.bytes);
@@ -517,6 +545,16 @@ namespace Shalltear::TerrainTools {
 		const size_t before = tile.details.size();
 		std::erase_if(tile.details, [kind](const TileDetailDensity& detail) { return detail.kind == kind; });
 		return tile.details.size() == before || SaveTile(physicalPath, tile, outError);
+	}
+
+	bool ClearTileFileTrees(const Path& physicalPath, u16 kind, str& outError) {
+		TileData tile;
+		if (!LoadTile(physicalPath, tile, outError)) {
+			return false;
+		}
+		const size_t before = tile.trees.size();
+		std::erase_if(tile.trees, [kind](const TileTree& tree) { return tree.kind == kind; });
+		return tile.trees.size() == before || SaveTile(physicalPath, tile, outError);
 	}
 
 	bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX) {

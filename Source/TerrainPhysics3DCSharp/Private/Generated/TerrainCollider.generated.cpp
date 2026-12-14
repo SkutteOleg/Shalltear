@@ -114,6 +114,18 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainColliderGetTreeColliderCount(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::TerrainCollider* const self = ResolveObject<::Shalltear::TerrainCollider>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetTreeColliderCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainColliderIsLoadedAt(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::TerrainCollider* const self = ResolveObject<::Shalltear::TerrainCollider>(arguments[0]);
 			if (!self) {
@@ -163,6 +175,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainColliderSetCollisionDistance = &TerrainColliderSetCollisionDistance;
 		table.terrainColliderGetTreeColliders = &TerrainColliderGetTreeColliders;
 		table.terrainColliderSetTreeColliders = &TerrainColliderSetTreeColliders;
+		table.terrainColliderGetTreeColliderCount = &TerrainColliderGetTreeColliderCount;
 		table.terrainColliderIsLoadedAt = &TerrainColliderIsLoadedAt;
 		table.terrainColliderRefreshPages = &TerrainColliderRefreshPages;
 		table.terrainColliderRefreshAll = &TerrainColliderRefreshAll;

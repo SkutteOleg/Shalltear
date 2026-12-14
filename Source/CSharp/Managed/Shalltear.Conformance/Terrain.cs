@@ -7,6 +7,7 @@ namespace Shalltear.Conformance;
 static class TerrainTests {
 	const string GROUND = "project://Assets/Ground.slterrain";
 	internal static readonly Vec3 PLACE = new(20000f, 0f, 20000f);
+	internal static readonly Vec3 GROVE = new(605f, 0f, 610f);
 
 	static bool Gone(EngineObject? value) {
 		return value == null;
@@ -398,5 +399,90 @@ static class TerrainTests {
 		Check.Equal(0f, terrain.CollisionDistance);
 		Check.True(terrain.CollisionPageCount == 0 && !terrain.GetCollisionPage(0, out _), "no collision page");
 		Retire(owner);
+	}
+	[ConformanceTest]
+	internal static void AllTreesLoadWithoutViewers() {
+		Terrain terrain = Ground(out SceneObject owner);
+		Check.True(!terrain.LoadAllTrees, "off by default");
+		terrain.TreeDistance = 0f;
+		terrain.LoadAllTrees = true;
+		try {
+			PhysicsTests.Step(1);
+			Check.True(terrain.LoadAllTrees, "on");
+			Check.Equal(3u, terrain.TreeCount);
+			Check.Equal(3, terrain.FindTrees(PLACE + GROVE, 50f).Length);
+		} finally {
+			Retire(owner);
+		}
+	}
+
+	[ConformanceTest]
+	internal static void TreesAreFoundAndHidden() {
+		int cells = 0;
+		Terrain? heard = null;
+		AABB box = default;
+		ulong onCell = TerrainEvents.SubscribeTreeCellLoaded(region => {
+			++cells;
+			heard = region.Terrain;
+			box = region.Bounds;
+		});
+		Terrain terrain = Ground(out SceneObject owner);
+		Vec3 grove = PLACE + GROVE;
+		SceneObject eye = SceneSystem.CreateObject("TreeEye");
+		eye.WorldPosition = grove;
+		eye.AddComponent<TerrainViewer>().Collision = false;
+		try {
+			PhysicsTests.Step(1);
+			Check.Equal(3u, terrain.TreeCount);
+			Check.Equal(1, cells);
+			Check.Same(terrain, heard);
+			TerrainTree[] found = terrain.FindTrees(grove, 50f);
+			Check.Equal(3, found.Length);
+			foreach (TerrainTree tree in found) {
+				Check.True(terrain.SampleHeight(tree.position, out float ground), "ground under a tree");
+				Near(ground, tree.position.y, 0.01f, "tree on the ground");
+				Check.True(box.min.x <= tree.position.x && box.max.x >= tree.position.x && box.min.z <= tree.position.z && box.max.z >= tree.position.z,
+						   "tree inside the cell's bounds");
+				Check.Equal(0u, tree.kind);
+				Check.Equal(1f, tree.widthScale);
+				Check.True(!terrain.IsTreeHidden(tree.id), "shown");
+			}
+			Check.Equal(1, terrain.FindTrees(PLACE + new Vec3(600.5f, 0f, 600.5f), 2f).Length);
+			Check.Equal(0, terrain.FindTrees(grove, -1f).Length);
+			ulong revision = terrain.TreeRevision;
+			Check.True(terrain.SetTreeHidden(found[0].id, true) && terrain.IsTreeHidden(found[0].id), "hidden");
+			Check.Equal(2, terrain.FindTrees(grove, 50f).Length);
+			Check.True(terrain.TreeRevision != revision, "revision moved");
+			Check.True(terrain.SetTreeHidden(found[0].id, false) && !terrain.IsTreeHidden(found[0].id), "shown again");
+			Check.Equal(3, terrain.FindTrees(grove, 50f).Length);
+			Check.True(!terrain.SetTreeHidden(0x7FFFFFFFFFFF0000ul, true), "no tree there");
+		} finally {
+			EngineEvents.Unsubscribe(onCell);
+			Retire(eye);
+			Retire(owner);
+		}
+	}
+
+	[ConformanceTest]
+	internal static void TreeKindsRoundTrip() {
+		ulong assetId = BindingProbe.MakeAsset("TerrainAsset");
+		TerrainAsset asset = ObjectCache.Find<TerrainAsset>(assetId)!;
+		Check.Equal(0, asset.Trees.Length);
+		Prefab post = AnimationTests.Stored<Prefab>("project://Assets/Post.prefab");
+		using TerrainTreeKind pine = new();
+		Check.True(pine.IsFree && Gone(pine.Prefab), "a new kind is a free place");
+		pine.Prefab = post;
+		Check.True(!pine.IsFree && ReferenceEquals(post, pine.Prefab), "prefab set");
+		using TerrainTreeKind free = new();
+		asset.Trees = [pine, free];
+		TerrainTreeKind[] listed = asset.Trees;
+		Check.Equal(2, listed.Length);
+		Check.Same(post, listed[0].Prefab);
+		Check.True(listed[1].IsFree, "free place kept");
+		listed[0].Prefab = null;
+		Check.True(asset.Trees[0].IsFree, "cleared through the list");
+		asset.Trees = [];
+		Check.Equal(0, asset.Trees.Length);
+		BindingProbe.FreeAsset(assetId);
 	}
 }

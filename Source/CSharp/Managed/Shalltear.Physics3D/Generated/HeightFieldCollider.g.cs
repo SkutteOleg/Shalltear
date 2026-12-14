@@ -221,4 +221,54 @@ public unsafe partial class HeightFieldCollider {
 			}
 		}
 	}
+
+	/// <summary>Copy the colliders of prototype and its children to a collider-local placement on a static body. 0 when none.</summary>
+	public uint AddPrototypeShapes(SceneObject prototype, Vec3 position, Quat rotation, Vec3 scale) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("HeightFieldCollider.AddPrototypeShapes");
+		}
+		ArgumentNullException.ThrowIfNull(prototype);
+		ulong* slots = stackalloc ulong[9];
+		slots[0] = _id;
+		slots[1] = prototype._id;
+		SlotValues.Put(slots + 2, position);
+		SlotValues.Put(slots + 4, rotation);
+		SlotValues.Put(slots + 6, scale);
+		int status = Physics3DBindings.table.heightFieldColliderAddPrototypeShapes(slots, slots + 8);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "HeightFieldCollider.AddPrototypeShapes");
+		}
+		return (uint)slots[8];
+	}
+
+	/// <summary>Remove shapes added by AddPrototypeShapes (false when none).</summary>
+	public bool RemovePrototypeShapes(uint shapes) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("HeightFieldCollider.RemovePrototypeShapes");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = _id;
+		slots[1] = (ulong)shapes;
+		int status = Physics3DBindings.table.heightFieldColliderRemovePrototypeShapes(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "HeightFieldCollider.RemovePrototypeShapes");
+		}
+		return slots[2] != 0;
+	}
+
+	/// <summary>Placements added + not removed.</summary>
+	public uint PrototypeShapesCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("HeightFieldCollider.PrototypeShapesCount");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = Physics3DBindings.table.heightFieldColliderGetPrototypeShapesCount(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "HeightFieldCollider.PrototypeShapesCount");
+			}
+			return (uint)slots[1];
+		}
+	}
 }

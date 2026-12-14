@@ -69,6 +69,20 @@ namespace Shalltear::TerrainEditor {
 		SLT_REFLECT_FIELD(paintDetailsOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(paintDetailsBrush, SLT_HIDDEN)
 		SLT_REFLECT_FIELD(paintDetailsKind, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintTreesSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(paintTreesOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(paintTreesBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintTreesKind, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(treeDensity, SLT_HIDDEN, SLT_RANGE(0.1f, 100.0f))
+		SLT_REFLECT_FIELD(treeHeight, SLT_HIDDEN, SLT_RANGE(0.25f, 3.9f))
+		SLT_REFLECT_FIELD(treeHeightRandom, SLT_HIDDEN, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(lockTreeWidth, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(treeWidth, SLT_HIDDEN, SLT_RANGE(0.25f, 3.9f))
+		SLT_REFLECT_FIELD(treeWidthRandom, SLT_HIDDEN, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(randomTreeRotation, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(treeColorVariation, SLT_HIDDEN, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(massPlaceCount, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(massPlaceKeepExisting, SLT_HIDDEN)
 		SLT_REFLECT_FIELD(tilesFillFromNeighbors, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
@@ -102,6 +116,21 @@ namespace Shalltear::TerrainEditor {
 		f32 paintDetailsOpacity = 100.0f;
 		str paintDetailsBrush;
 		u32 paintDetailsKind = 0;
+		f32 paintTreesSize = 25.0f;
+		f32 paintTreesOpacity = 50.0f;
+		str paintTreesBrush;
+		u32 paintTreesKind = 0;
+		// trees per 100 m2 at Opacity 100
+		f32 treeDensity = 10.0f;
+		f32 treeHeight = 1.0f;
+		f32 treeHeightRandom = 0.2f;
+		bool lockTreeWidth = true;
+		f32 treeWidth = 1.0f;
+		f32 treeWidthRandom = 0.2f;
+		bool randomTreeRotation = true;
+		f32 treeColorVariation = 0.1f;
+		u32 massPlaceCount = 1000;
+		bool massPlaceKeepExisting = true;
 		bool tilesFillFromNeighbors = true;
 	};
 
@@ -141,6 +170,7 @@ namespace Shalltear::TerrainEditor {
 	// map[old layer] = new layer, or -1 for a removed one
 	bool StartLayerRemap(TerrainTools::EditorSource& source, Vector<i32> map, str text);
 	bool StartDetailClear(TerrainTools::EditorSource& source, u16 kind, str text);
+	bool StartTreeClear(TerrainTools::EditorSource& source, u16 kind, str text);
 
 	void RegisterEditing(const void* owner);
 	void ShutdownEditing();

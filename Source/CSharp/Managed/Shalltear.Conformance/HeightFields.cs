@@ -127,4 +127,54 @@ static partial class PhysicsTests {
 		Check.Equal(asset.TileCount * asset.TilePages * asset.TilePages, collider.FieldCount);
 		Retire(eye, owner);
 	}
+	[ConformanceTest]
+	internal static void HeightFieldPlacesPrototypeShapes() {
+		Vec3 place = FIELD_PLACE + new Vec3(40f, 0f, 0f);
+		SceneObject ground = Place("PrototypeField", place);
+		HeightFieldCollider field = ground.AddComponent<HeightFieldCollider>();
+		HeightFieldLayout layout = new() { position = new Vec3(-4f, 0f, -4f), samplesX = 9, samplesZ = 9, spacing = 1f, heightStep = 1f / 128f };
+		Check.True(field.AddField(layout, Flat(9, 0), default) != 0, "field added");
+		SceneObject post = Place("PrototypePost", new Vec3(0f, -900f, 0f));
+		post.AddComponent<BoxCollider>().Center = new Vec3(0f, 0.5f, 0f);
+		SceneObject bare = Place("PrototypeBare", new Vec3(0f, -900f, 0f));
+		Check.Equal(0u, field.AddPrototypeShapes(bare, new Vec3(0f, 0f, 0f), Quat.Identity, new Vec3(1f, 1f, 1f)));
+		uint shapes = field.AddPrototypeShapes(post, new Vec3(2f, 0f, 2f), Quat.Identity, new Vec3(1f, 3f, 1f));
+		Check.True(shapes != 0 && field.PrototypeShapesCount == 1 && field.FieldCount == 1 && !field.HasField(shapes), "prototype placed");
+		Step(1);
+		Check.True(HitsDown(place + new Vec3(2f, 10f, 2f), out RaycastHit hit), "ray hits the placement");
+		Check.Same<Collider>(field, hit.Collider);
+		Near(3f, hit.point.y, 1e-3f, "placement's top");
+		Check.True(field.RemovePrototypeShapes(shapes) && !field.RemovePrototypeShapes(shapes) && field.PrototypeShapesCount == 0, "removed once");
+		Step(1);
+		Check.True(HitsDown(place + new Vec3(2f, 10f, 2f), out hit), "ray hits the field");
+		Near(0f, hit.point.y, 1e-3f, "field under the placement");
+		Retire(post, bare, ground);
+	}
+
+	[ConformanceTest]
+	internal static void TerrainColliderGivesTreesColliders() {
+		Terrain terrain = TerrainTests.Ground(out SceneObject owner);
+		Vec3 grove = TerrainTests.PLACE + TerrainTests.GROVE;
+		SceneObject eye = Place("TreeColliderEye", grove);
+		eye.AddComponent<TerrainViewer>();
+		TerrainCollider collider = owner.AddComponent<TerrainCollider>();
+		collider.CollisionDistance = 64f;
+		Step(1);
+		Check.Equal(3u, collider.TreeColliderCount);
+		Check.Equal(3u, collider.PrototypeShapesCount);
+		TerrainTree[] found = terrain.FindTrees(grove, 50f);
+		Check.Equal(3, found.Length);
+		Check.True(terrain.SampleHeight(found[0].position, out float ground), "ground under a tree");
+		Check.True(HitsDown(found[0].position + new Vec3(0f, 10f, 0f), out RaycastHit hit), "ray hits the tree");
+		Check.Same<Collider>(collider, hit.Collider);
+		Near(ground + 0.5f, hit.point.y, 0.01f, "top of the tree's box");
+		Check.True(terrain.SetTreeHidden(found[0].id, true), "hidden");
+		Step(1);
+		Check.Equal(2u, collider.TreeColliderCount);
+		Check.True(terrain.SetTreeHidden(found[0].id, false), "shown");
+		collider.TreeColliders = false;
+		Step(1);
+		Check.Equal(0u, collider.TreeColliderCount);
+		Retire(eye, owner);
+	}
 }

@@ -58,6 +58,26 @@ public sealed unsafe partial class TerrainDetail : NativeObject {
 	}
 }
 
+public sealed unsafe partial class TerrainTreeKind : NativeObject {
+	internal TerrainTreeKind(nint pointer, bool owned) : base(pointer, owned ? TerrainBindings.table.terrainAssetTerrainTreeKindDelete : null) {}
+
+	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
+	public static TerrainTreeKind? FromAddress(ulong address) {
+		return address == 0 ? null : new TerrainTreeKind((nint)address, false);
+	}
+
+	public TerrainTreeKind() : this(Create(), true) {}
+
+	static nint Create() {
+		ulong* slots = stackalloc ulong[1];
+		int status = TerrainBindings.table.terrainAssetTerrainTreeKindNew(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "TerrainTreeKind");
+		}
+		return (nint)slots[0];
+	}
+}
+
 public unsafe partial class TerrainAsset {
 	/// <summary>Distance between samples in m.</summary>
 	public float Spacing {
@@ -227,6 +247,36 @@ public unsafe partial class TerrainAsset {
 			int status = TerrainBindings.table.terrainAssetSetDetails(slots, slots + 3);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "TerrainAsset.Details");
+			}
+		}
+	}
+
+	/// <summary>Tree kinds by index (a removed kind left as a free place).</summary>
+	public TerrainTreeKind[] Trees {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainAsset.Trees");
+			}
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainAssetGetTrees(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainAsset.Trees");
+			}
+			return SlotValues.Natives(slots + 1, static (pointer, owned) => new TerrainTreeKind(pointer, owned), false, null);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainAsset.Trees");
+			}
+			using SlotList valueList = SlotList.OfNatives(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = TerrainBindings.table.terrainAssetSetTrees(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainAsset.Trees");
 			}
 		}
 	}

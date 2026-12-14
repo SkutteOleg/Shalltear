@@ -4,6 +4,7 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Jobs/Job.h"
+#include "Shalltear/Core/Math/Quat.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
@@ -36,6 +37,13 @@ namespace Shalltear::Physics3DImpl {
 		PhysicsBackend::ShapeHandle shape;
 		// pending data, swapped in once built
 		HeightFieldBuild* build = nullptr;
+		// prototype shapes (no layout/data), body at collider-space placement
+		Handle<SceneObject> prototype;
+		Vec3 position{};
+		Quat rotation = Quat::Identity();
+		Vec3 scale{1.0f, 1.0f, 1.0f};
+		Vector<PhysicsBackend::ShapeHandle> parts{GetMemoryResource(MemTag::Physics)};
+		bool prototyped = false;
 	};
 
 	struct HeightFieldSet {
@@ -53,6 +61,8 @@ namespace Shalltear::Physics3DImpl {
 	void FinishBuild(HeightFieldBuild& build);
 	void FreeBuild(HeightFieldBuild* build);
 	HeightFieldRecord* FindRecord(const HeightFieldSet& set, u32 id);
+	u32 CountFields(const HeightFieldSet& set);
+	bool HasPrototypeColliders(const SceneObject& node);
 	Vec3 FieldOrigin(const HeightFieldLayout& layout);
 
 } // namespace Shalltear::Physics3DImpl

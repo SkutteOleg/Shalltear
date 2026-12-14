@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAIN_LAYOUT_HASH 0x004a53a2cf503a53ull
+#define SLT_TERRAIN_LAYOUT_HASH 0xb9d252f01650e089ull
 
 typedef struct SltTerrainBindings {
 	int32_t (*terrainGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
@@ -35,6 +35,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainSetDetailDensityScale)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetTreeDistance)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSetTreeDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetLoadAllTrees)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetLoadAllTrees)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetWindSpeed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSetWindSpeed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetWindSize)(const uint64_t* arguments, uint64_t* results);
@@ -44,6 +46,11 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainGetWindTint)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSetWindTint)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetDetailInstanceCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainFindTrees)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetTreeHidden)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainIsTreeHidden)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetTreeCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetTreeRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSample)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSampleHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSampleLayer)(const uint64_t* arguments, uint64_t* results);
@@ -73,6 +80,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainAssetSetLayers)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetDetails)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetDetails)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetGetTrees)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetSetTrees)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetTiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetTiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetTileCount)(const uint64_t* arguments, uint64_t* results);
@@ -82,6 +91,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainAssetRemoveTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetTerrainDetailDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetTerrainDetailNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetTerrainTreeKindDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetTerrainTreeKindNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainDetailGetMode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainDetailSetMode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainDetailGetTexture)(const uint64_t* arguments, uint64_t* results);
@@ -119,6 +130,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainEventsPublishRegionUnloaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsSubscribeRegionChanged)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsPublishRegionChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEventsSubscribeTreeCellLoaded)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEventsPublishTreeCellLoaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerGetColorTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerSetColorTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerGetNormalTexture)(const uint64_t* arguments, uint64_t* results);
@@ -152,6 +165,9 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainTileAssetGetTileX)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainTileAssetGetTileZ)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainTileAssetGetTilePages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainTreeKindGetPrefab)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainTreeKindSetPrefab)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainTreeKindIsFree)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainViewerGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainViewerGetEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainViewerGetPages)(const uint64_t* arguments, uint64_t* results);

@@ -78,16 +78,17 @@ TEST_F(TerrainInspectorTest, ShowsItsGroups) {
 	ASSERT_TRUE(CreateFromMenu().IsValid());
 	Vector<ComponentInspectorSectionDesc> sections{GetMemoryResource(MemTag::Editor)};
 	PropertyDrawers::GetComponentInspectorSections(StringHash("Terrain"), sections);
-	ASSERT_EQ(sections.size(), 4u);
+	ASSERT_EQ(sections.size(), 5u);
 	EXPECT_EQ(sections[0].label, "Grid");
 	EXPECT_EQ(sections[1].label, "Layers");
 	EXPECT_EQ(sections[2].label, "Details");
-	EXPECT_EQ(sections[3].label, "Streaming");
+	EXPECT_EQ(sections[3].label, "Trees");
+	EXPECT_EQ(sections[4].label, "Streaming");
 
 	InspectorRig rig;
 	rig.Tick();
 	for (std::string_view text : {"Grid", "Layers", "Streaming", "Spacing", "1 m", "Height Range", "Lowest Height", "-128 m", "Tile Resolution", "1024 cells",
-								  "1024 by 1024 m", "Layer 1", "Default", "Add Detail", "Pages", "Unsaved Tiles", "Debug View"}) {
+								  "1024 by 1024 m", "Layer 1", "Default", "Add Detail", "Add Tree", "Pages", "Unsaved Tiles", "Debug View"}) {
 		EXPECT_EQ(CountText(rig.context, rig.root, text), 1u) << text;
 	}
 }

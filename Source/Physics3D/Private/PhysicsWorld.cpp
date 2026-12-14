@@ -1418,7 +1418,9 @@ namespace Shalltear {
 		SyncCategoryVocabulary();
 		const PhysicsCategoryFilter filter = ResolveFilterFor(collider);
 		for (Physics3DImpl::HeightFieldRecord* record : set.records) {
-			if (record->shape.IsNull()) {
+			if (record->prototyped) {
+				AttachPrototype(collider, *record, set.syncedPosition, filter);
+			} else if (record->shape.IsNull()) {
 				AttachField(collider, *record, set.syncedPosition, filter);
 			}
 		}
@@ -1443,7 +1445,7 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::DetachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
-		if (record.shape.IsNull() && record.body.IsNull()) {
+		if (record.shape.IsNull() && record.body.IsNull() && record.parts.empty()) {
 			return;
 		}
 		DestroyFieldShape(collider, record);
@@ -1451,6 +1453,11 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::DestroyFieldShape(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
+		for (const PhysicsBackend::ShapeHandle shape : record.parts) {
+			PhysicsBackend::DestroyShape(shape);
+			--collider._set->shapes;
+		}
+		record.parts.clear();
 		if (!record.shape.IsNull()) {
 			PhysicsBackend::DestroyShape(record.shape);
 			record.shape = {};
@@ -1504,6 +1511,88 @@ namespace Shalltear {
 		++_shapesMade;
 	}
 
+	void PhysicsWorld::AttachPrototypeShapes(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
+		Physics3DImpl::HeightFieldSet* set = collider._set;
+		SceneObject* owner = collider.GetOwner().Get();
+		if (!set || !set->inWorld || _islandCount == 0 || !owner) {
+			return;
+		}
+		SyncCategoryVocabulary();
+		AttachPrototype(collider, record, set->syncedPosition, ResolveFilterFor(collider));
+	}
+
+	void PhysicsWorld::AttachPrototype(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+									   const PhysicsCategoryFilter& filter) {
+		SceneObject* root = record.prototype.Get();
+		if (!root || !record.body.IsNull()) {
+			return;
+		}
+		PhysicsBackend::BodyParams params;
+		params.kind = PhysicsBackend::BodyKind::Static;
+		params.position = objectPosition + record.position;
+		params.rotation = record.rotation;
+		params.owner = collider.GetOwner().GetInstanceId();
+		PhysicsBackend::BodyHandle body;
+		if (!PhysicsBackend::CreateBody(_islands[0].world, params, body)) {
+			SLT_LOG_ERROR("Physics", "the {} backend couldn't create a static body for '{}'", PhysicsBackend::Name(), root->name);
+			return;
+		}
+		AttachPrototypePart(collider, record, *root, *root, body, filter);
+		if (record.parts.empty()) {
+			PhysicsBackend::DestroyBody(body);
+			return;
+		}
+		record.body = body;
+	}
+
+	void PhysicsWorld::AttachPrototypePart(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, SceneObject& root, SceneObject& node,
+										   PhysicsBackend::BodyHandle body, const PhysicsCategoryFilter& filter) {
+		Vector<Handle<Collider>> colliders{GetMemoryResource(MemTag::Physics)};
+		node.GetComponents(colliders);
+		const Quat relativeRotation = root.GetWorldRotation().Inverse() * node.GetWorldRotation();
+		const Vec3 offset = root.InverseTransformPoint(node.GetWorldPosition());
+		const Vec3 relativeOffset(offset.x * record.scale.x, offset.y * record.scale.y, offset.z * record.scale.z);
+		const Vec3 rootScale = root.GetLossyScale();
+		const Vec3 nodeScale = node.GetLossyScale();
+		const Vec3 scale(record.scale.x * nodeScale.x / Math::Max(rootScale.x, 1e-6f), record.scale.y * nodeScale.y / Math::Max(rootScale.y, 1e-6f),
+						 record.scale.z * nodeScale.z / Math::Max(rootScale.z, 1e-6f));
+		for (const Handle<Collider>& handle : colliders) {
+			const Collider* part = handle.Get();
+			if (!part || AsFields(const_cast<Collider*>(part))) {
+				continue;
+			}
+			PhysicsShapeRequest request;
+			request.isTrigger = part->IsTrigger();
+			request.surface = SurfaceOf(*part);
+			request.categoryBits = filter.categoryBits;
+			request.maskBits = filter.maskBits;
+			request.groupIndex = filter.groupIndex;
+			request.owner = Handle<Collider>(&collider).GetInstanceId();
+			request.pointScratch = &_shapePoints;
+			request.indexScratch = &_shapeIndices;
+			if (!part->DescribeShape(scale, request)) {
+				continue;
+			}
+			request.localRotation = relativeRotation;
+			request.localPosition = relativeOffset + relativeRotation * request.localPosition;
+			request.capsulePoint0 = relativeOffset + relativeRotation * request.capsulePoint0;
+			request.capsulePoint1 = relativeOffset + relativeRotation * request.capsulePoint1;
+			PhysicsBackend::ShapeHandle shape;
+			if (!PhysicsBackend::CreateShape(body, request, shape)) {
+				continue;
+			}
+			PhysicsBackend::SetShapeEvents(shape, false, true);
+			record.parts.push_back(shape);
+			++collider._set->shapes;
+			++_shapesMade;
+		}
+		for (u32 child = 0; child < node.GetChildCount(); ++child) {
+			if (SceneObject* next = node.GetChild(child).Get()) {
+				AttachPrototypePart(collider, record, root, *next, body, filter);
+			}
+		}
+	}
+
 	void PhysicsWorld::FillCellSurfaces(const HeightFieldCollider& collider, u32 count) {
 		const PhysicsSurface base = SurfaceOf(collider);
 		_cellSurfaces.assign(std::max(count, 1u), base);
@@ -1520,7 +1609,7 @@ namespace Shalltear {
 			return;
 		}
 		for (Physics3DImpl::HeightFieldRecord* record : collider._set->records) {
-			if (record->shape.IsNull()) {
+			if (record->shape.IsNull() || record->prototyped) {
 				continue;
 			}
 			FillCellSurfaces(collider, record->surfaceCount);
@@ -1544,6 +1633,9 @@ namespace Shalltear {
 		for (Physics3DImpl::HeightFieldRecord* record : collider._set->records) {
 			if (!record->shape.IsNull()) {
 				PhysicsBackend::SetShapeFilter(record->shape, filter.categoryBits, filter.maskBits, filter.groupIndex);
+			}
+			for (const PhysicsBackend::ShapeHandle shape : record->parts) {
+				PhysicsBackend::SetShapeFilter(shape, filter.categoryBits, filter.maskBits, filter.groupIndex);
 			}
 		}
 	}
@@ -1580,7 +1672,9 @@ namespace Shalltear {
 				continue;
 			}
 			for (Physics3DImpl::HeightFieldRecord* record : fields->_set->records) {
-				if (!record->body.IsNull()) {
+				if (!record->body.IsNull() && record->prototyped) {
+					PhysicsBackend::SetBodyTransform(record->body, position + record->position, record->rotation);
+				} else if (!record->body.IsNull()) {
 					PhysicsBackend::SetBodyTransform(record->body, position + Physics3DImpl::FieldOrigin(record->layout), Quat::Identity());
 				}
 			}

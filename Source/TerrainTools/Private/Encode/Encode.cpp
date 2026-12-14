@@ -417,6 +417,7 @@ namespace Shalltear::TerrainTools {
 		PageData page;
 		PageTexels texels;
 		Vector<PageDetailPlane> details{GetMemoryResource(MemTag::Editor)};
+		Vector<PageTree> trees{GetMemoryResource(MemTag::Editor)};
 		for (u32 index = 0; index < pageCount; ++index) {
 			const PageKey pageKey = TilePageKey(grid.tilePages, tileX, tileZ, index);
 			if (!DeriveTilePage(reader, pageKey, page, texels, outError)) {
@@ -439,6 +440,16 @@ namespace Shalltear::TerrainTools {
 				entry.detailOffset = static_cast<u32>(out.payload.size());
 				EncodeDetailPlanes(details, out.payload);
 				entry.detailSize = static_cast<u32>(out.payload.size() - entry.detailOffset);
+			}
+			if (!ReadPageTrees(reader, pageKey, trees, outError)) {
+				outError = std::format("trees of page ({}, {}): {}", pageKey.x, pageKey.z, outError);
+				return false;
+			}
+			if (!trees.empty()) {
+				entry.treeOffset = static_cast<u32>(out.payload.size());
+				const u8* bytes = reinterpret_cast<const u8*>(trees.data());
+				out.payload.insert(out.payload.end(), bytes, bytes + trees.size() * sizeof(PageTree));
+				entry.treeSize = static_cast<u32>(out.payload.size() - entry.treeOffset);
 			}
 			out.entries.push_back(entry);
 		}

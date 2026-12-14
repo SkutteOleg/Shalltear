@@ -23,6 +23,21 @@
 	],
 	"structs": [
 		{
+			"name": "TerrainTree",
+			"cpp": "::Shalltear::TerrainTree",
+			"size": 40,
+			"align": 8,
+			"doc": "Tree of a loaded cell.",
+			"fields": [
+				{ "name": "id", "type": "u64", "offset": 0, "doc": "Tile, level 0 page and place in its list (the same in each run of a build)." },
+				{ "name": "kind", "type": "u32", "offset": 8, "doc": "Place in TerrainAsset.Trees." },
+				{ "name": "position", "type": "Vec3", "offset": 12, "doc": "Base of the trunk in world space." },
+				{ "name": "rotation", "type": "f32", "offset": 24, "doc": "Turn around the up axis in degrees." },
+				{ "name": "widthScale", "type": "f32", "offset": 28, "doc": "Scale of the prefab's width." },
+				{ "name": "heightScale", "type": "f32", "offset": 32, "doc": "Scale of the prefab's height." }
+			]
+		},
+		{
 			"name": "TerrainSample",
 			"cpp": "::Shalltear::TerrainSample",
 			"size": 20,
@@ -285,6 +300,21 @@
 			"csharp": { "member": "TreeDistance", "kind": "setter" }
 		},
 		{
+			"id": "GetLoadAllTrees",
+			"cpp": "self->GetLoadAllTrees()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "LoadAllTrees", "kind": "getter" },
+			"doc": "Trees of each tile loaded regardless of views (a server's zone), drawn within Tree Distance."
+		},
+		{
+			"id": "SetLoadAllTrees",
+			"cpp": "self->SetLoadAllTrees(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "LoadAllTrees", "kind": "setter" }
+		},
+		{
 			"id": "GetWindSpeed",
 			"cpp": "self->GetWindSpeed()",
 			"returns": "f32",
@@ -351,6 +381,52 @@
 			"params": [],
 			"csharp": { "member": "DetailInstanceCount", "kind": "getter" },
 			"doc": "Detail instances made near viewers."
+		},
+		{
+			"id": "FindTrees",
+			"cpp": "[&] { ::Shalltear::Vector<::Shalltear::TerrainTree> found{::Shalltear::GetMemoryResource(::Shalltear::MemTag::Scene)}; self->FindTrees(center, radius, found); return found; }()",
+			"returns": "list<TerrainTree>",
+			"params": [
+				{ "name": "center", "type": "Vec3" },
+				{ "name": "radius", "type": "f32" }
+			],
+			"csharp": { "member": "FindTrees", "kind": "method" },
+			"doc": "Shown trees of loaded cells with the trunk within radius of center (in x/z)."
+		},
+		{
+			"id": "SetTreeHidden",
+			"cpp": "self->SetTreeHidden(id, hidden)",
+			"returns": "bool",
+			"params": [
+				{ "name": "id", "type": "u64" },
+				{ "name": "hidden", "type": "bool" }
+			],
+			"csharp": { "member": "SetTreeHidden", "kind": "method" },
+			"doc": "Hide/show a tree of a loaded cell (false when its cell isn't loaded). Not saved (cleared on cell unload)."
+		},
+		{
+			"id": "IsTreeHidden",
+			"cpp": "self->IsTreeHidden(id)",
+			"returns": "bool",
+			"params": [{ "name": "id", "type": "u64" }],
+			"csharp": { "member": "IsTreeHidden", "kind": "method" },
+			"doc": "Tree is hidden."
+		},
+		{
+			"id": "GetTreeCount",
+			"cpp": "self->GetTreeCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "TreeCount", "kind": "getter" },
+			"doc": "Trees of the loaded cells."
+		},
+		{
+			"id": "GetTreeRevision",
+			"cpp": "self->GetTreeRevision()",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "TreeRevision", "kind": "getter" },
+			"doc": "Changes when trees of loaded cells change (a cell loaded/dropped, a tree hidden/shown)."
 		},
 		{
 			"id": "Sample",

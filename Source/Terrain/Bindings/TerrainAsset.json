@@ -26,7 +26,10 @@
 			]
 		}
 	],
-	"natives": [{ "name": "TerrainDetail", "cpp": "::Shalltear::TerrainDetail", "owned": true, "create": true }],
+	"natives": [
+		{ "name": "TerrainDetail", "cpp": "::Shalltear::TerrainDetail", "owned": true, "create": true },
+		{ "name": "TerrainTreeKind", "cpp": "::Shalltear::TerrainTreeKind", "owned": true, "create": true }
+	],
 	"structs": [
 		{
 			"name": "TerrainTileRef",
@@ -131,6 +134,21 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<TerrainDetail>" }],
 			"csharp": { "member": "Details", "kind": "setter" }
+		},
+		{
+			"id": "GetTrees",
+			"cpp": "self->trees",
+			"returns": "list<TerrainTreeKind>",
+			"params": [],
+			"csharp": { "member": "Trees", "kind": "getter" },
+			"doc": "Tree kinds by index (a removed kind left as a free place)."
+		},
+		{
+			"id": "SetTrees",
+			"cpp": "self->trees = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainTreeKind>>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<TerrainTreeKind>" }],
+			"csharp": { "member": "Trees", "kind": "setter" }
 		},
 		{
 			"id": "GetTiles",

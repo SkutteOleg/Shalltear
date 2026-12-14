@@ -41,6 +41,7 @@ namespace Shalltear::TerrainTools {
 		Vector<TileLayerWeights> weights{GetMemoryResource(MemTag::Editor)};
 		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
 		Vector<TileDetailDensity> details{GetMemoryResource(MemTag::Editor)};
+		Vector<TileTree> trees{GetMemoryResource(MemTag::Editor)};
 		u32 flags = 0;
 		Vector<TileChunk> unknown{GetMemoryResource(MemTag::Editor)};
 	};

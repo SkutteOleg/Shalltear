@@ -142,6 +142,22 @@ public unsafe partial class TerrainCollider {
 		}
 	}
 
+	/// <summary>Trees with colliders in the simulation.</summary>
+	public uint TreeColliderCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainCollider.TreeColliderCount");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainPhysics3DBindings.table.terrainColliderGetTreeColliderCount(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainCollider.TreeColliderCount");
+			}
+			return (uint)slots[1];
+		}
+	}
+
 	/// <summary>Field under a point (bodies there collide).</summary>
 	public bool IsLoadedAt(Vec3 worldPosition) {
 		if (Bridge.OffMainThread) {

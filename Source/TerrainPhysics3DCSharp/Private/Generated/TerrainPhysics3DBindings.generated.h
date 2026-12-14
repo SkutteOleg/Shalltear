@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAINPHYSICS3D_LAYOUT_HASH 0xade1709b3ee6b6c1ull
+#define SLT_TERRAINPHYSICS3D_LAYOUT_HASH 0x60ac68a29bcd6f48ull
 
 typedef struct SltTerrainPhysics3DBindings {
 	int32_t (*terrainColliderGetLayerMaterials)(const uint64_t* arguments, uint64_t* results);
@@ -14,6 +14,7 @@ typedef struct SltTerrainPhysics3DBindings {
 	int32_t (*terrainColliderSetCollisionDistance)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainColliderGetTreeColliders)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainColliderSetTreeColliders)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainColliderGetTreeColliderCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainColliderIsLoadedAt)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainColliderRefreshPages)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainColliderRefreshAll)(const uint64_t* arguments, uint64_t* results);

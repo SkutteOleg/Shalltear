@@ -8,6 +8,7 @@
 #include "Pages/PageFormat.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 
 // inline only (no Terrain link in TerrainTools)
@@ -18,6 +19,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u8 EDIT_HEIGHTS = 1u << 0;
 	inline constexpr u8 EDIT_WEIGHTS = 1u << 1;
 	inline constexpr u8 EDIT_DETAILS = 1u << 2;
+	inline constexpr u8 EDIT_TREES = 1u << 3;
 
 	struct TileCoord {
 		i32 x = 0;
@@ -51,6 +53,29 @@ namespace Shalltear::TerrainImpl {
 		u16 kind = 0;
 		Vector<u8> density{GetMemoryResource(MemTag::Scene)};
 	};
+
+	// place in 1/65536 of tile side, y terrain-local (cooked record)
+	struct PageTree {
+		u16 kind = 0;
+		u16 x = 0;
+		u16 z = 0;
+		u8 angle = 0;
+		u8 width = 128;
+		u8 height = 128;
+		u8 tint[3] = {255, 255, 255};
+		f32 y = 0.0f;
+	};
+	static_assert(sizeof(PageTree) == 16);
+
+	// 0.25-3.96, 128 = 1
+	inline f32 TreeScaleOf(u8 value) {
+		return std::exp2((static_cast<f32>(value) - 128.0f) / 64.0f);
+	}
+
+	inline u8 TreeScaleByte(f32 scale) {
+		const f32 value = std::log2(std::max(scale, 1e-6f)) * 64.0f + 128.0f;
+		return static_cast<u8>(std::clamp(std::lround(value), 0l, 255l));
+	}
 
 	// level 0 samples, last row and column included
 	struct PageEdit {
@@ -95,6 +120,12 @@ namespace Shalltear::TerrainImpl {
 
 		// level 0 keys only, same threading as Read
 		virtual bool ReadDetails(PageKey key, Vector<PageDetailPlane>& out) {
+			(void)key;
+			out.clear();
+			return true;
+		}
+		// level 0 keys only, tile's order kept
+		virtual bool ReadTrees(PageKey key, Vector<PageTree>& out) {
 			(void)key;
 			out.clear();
 			return true;

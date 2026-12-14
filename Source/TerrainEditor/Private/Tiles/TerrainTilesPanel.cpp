@@ -30,6 +30,7 @@
 #include "Tiles/TerrainExchangeDialogs.h"
 #include "Tiles/TerrainTileOps.h"
 #include "Tools/TerrainEditing.h"
+#include "Tools/TerrainTreeOps.h"
 
 #include <algorithm>
 #include <bit>
@@ -736,6 +737,7 @@ namespace Shalltear::TerrainEditor {
 				FlattenTiles(*live, tiles, TerrainTools::TargetSteps(grid, settings.setHeightHeight, OriginOf(*live).y, settings.setHeightSpace == TerrainHeightSpace::Local));
 			}
 		});
+		add("Mass Place Trees...", !tiles.empty(), true, [contextPtr, id, tiles]() { OpenMassPlace(*contextPtr, id, tiles); });
 		add("Import Heights...", true, true, [contextPtr, id, tiles]() { OpenImportHeights(*contextPtr, id, tiles); });
 		add("Export Heights...", true, false, [contextPtr, id, tiles]() { OpenExportHeights(*contextPtr, id, tiles); });
 		add("Import Weights...", !tiles.empty(), false, [contextPtr, id, tiles]() { OpenImportWeights(*contextPtr, id, tiles); });

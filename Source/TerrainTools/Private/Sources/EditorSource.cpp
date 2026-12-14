@@ -153,6 +153,15 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
+	bool EditorSource::ReadTrees(PageKey key, Vector<PageTree>& out) {
+		str error;
+		if (!ReadPageTrees(_reader, key, out, error)) {
+			Report(key, error);
+			return false;
+		}
+		return true;
+	}
+
 	bool EditorSource::Patch(PageKey key, const PageEdit& edit, PageData& page, PagePatch& out) {
 		if (key.level >= _tileLevels || page.heights.size() != PAGE_SAMPLE_COUNT) {
 			return false;

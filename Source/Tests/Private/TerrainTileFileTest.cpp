@@ -202,6 +202,93 @@ TEST(TerrainTileFileTest, UnknownChunkIsKept) {
 	EXPECT_NE(error.find("XTRA"), str::npos);
 }
 
+TEST(TerrainTileFileTest, TreesRoundTrip) {
+	TileData tile;
+	MakeFlatTile(tile, 1, 2, -3, 321);
+	TileTree first;
+	first.kind = 3;
+	first.x = 100;
+	first.z = 65000;
+	first.angle = 200;
+	first.width = 90;
+	first.height = 160;
+	first.tint[0] = 10;
+	first.tint[1] = 20;
+	first.tint[2] = 30;
+	TileTree second;
+	second.kind = 513;
+	second.x = 65535;
+	tile.trees = {first, second};
+	Vector<u8> bytes;
+	EncodeTile(tile, bytes);
+	u32 size = 0;
+	const size_t body = FindChunk(bytes, "TREE", size);
+	ASSERT_NE(body, 0u);
+	ASSERT_EQ(size, 2u * TILE_TREE_BYTES);
+	EXPECT_EQ(bytes[body], 3);
+	EXPECT_EQ(bytes[body + 12], 1);
+	EXPECT_EQ(bytes[body + 13], 2);
+
+	TileData decoded;
+	str error;
+	ASSERT_TRUE(DecodeTile(bytes, decoded, error)) << error;
+	ASSERT_EQ(decoded.trees.size(), 2u);
+	EXPECT_EQ(decoded.trees[0].kind, 3);
+	EXPECT_EQ(decoded.trees[0].x, 100);
+	EXPECT_EQ(decoded.trees[0].z, 65000);
+	EXPECT_EQ(decoded.trees[0].angle, 200);
+	EXPECT_EQ(decoded.trees[0].width, 90);
+	EXPECT_EQ(decoded.trees[0].height, 160);
+	EXPECT_EQ(decoded.trees[0].tint[0], 10);
+	EXPECT_EQ(decoded.trees[0].tint[1], 20);
+	EXPECT_EQ(decoded.trees[0].tint[2], 30);
+	EXPECT_EQ(decoded.trees[1].kind, 513);
+	EXPECT_EQ(decoded.trees[1].x, 65535);
+	EXPECT_EQ(decoded.trees[1].width, 128);
+
+	tile.trees.clear();
+	EncodeTile(tile, bytes);
+	EXPECT_EQ(FindChunk(bytes, "TREE", size), 0u);
+}
+
+TEST(TerrainTileFileTest, BrokenTreeChunkIsRefused) {
+	TileData tile;
+	MakeFlatTile(tile, 1, 0, 0, 321);
+	tile.trees.resize(2);
+	Vector<u8> bytes;
+	EncodeTile(tile, bytes);
+	u32 size = 0;
+	const size_t body = FindChunk(bytes, "TREE", size);
+	ASSERT_NE(body, 0u);
+	WriteU32(bytes, body - 8, size - 1);
+	TileData decoded;
+	str error;
+	EXPECT_FALSE(DecodeTile(bytes, decoded, error));
+	EXPECT_FALSE(error.empty());
+}
+
+TEST(TerrainTileFileTest, ClearingAKindKeepsTheOthers) {
+	const std::filesystem::path root = MakeScratchFolder("tile_trees_clear");
+	const Path path((root / "tile.slterraintile").generic_string());
+	TileData tile;
+	MakeFlatTile(tile, 1, 0, 0, 321);
+	tile.trees.resize(3);
+	tile.trees[1].kind = 2;
+	str error;
+	ASSERT_TRUE(SaveTile(path, tile, error)) << error;
+	ASSERT_TRUE(ClearTileFileTrees(path, 2, error)) << error;
+	TileData loaded;
+	ASSERT_TRUE(LoadTile(path, loaded, error)) << error;
+	ASSERT_EQ(loaded.trees.size(), 2u);
+	EXPECT_EQ(loaded.trees[0].kind, 0);
+	EXPECT_EQ(loaded.trees[1].kind, 0);
+	ASSERT_TRUE(ClearTileFileTrees(path, 5, error)) << error;
+	ASSERT_TRUE(LoadTile(path, loaded, error)) << error;
+	EXPECT_EQ(loaded.trees.size(), 2u);
+	std::error_code ec;
+	std::filesystem::remove_all(root, ec);
+}
+
 TEST(TerrainTileFileTest, WritesThroughATemporaryFile) {
 	const std::filesystem::path root = MakeScratchFolder("terrain_tile");
 	const std::filesystem::path file = root / "x0_z0.slterraintile";

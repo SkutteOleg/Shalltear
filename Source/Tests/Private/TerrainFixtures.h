@@ -458,6 +458,15 @@ namespace TerrainTest {
 		out.surface.assign(surface.values.begin(), surface.values.end());
 	}
 
+	struct FixtureTree {
+		u16 kind = 0;
+		f64 x = 0.0;
+		f64 z = 0.0;
+		f32 width = 1.0f;
+		f32 height = 1.0f;
+		f32 angle = 0.0f;
+	};
+
 	class FunctionSource : public TerrainImpl::IPageSource {
 	public:
 		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, Shape shape = Shape::Model, NodeForm form = NodeForm::Bounds)
@@ -552,6 +561,56 @@ namespace TerrainTest {
 				}
 			}
 			return true;
+		}
+
+		bool ReadTrees(TerrainImpl::PageKey key, Vector<TerrainImpl::PageTree>& out) override {
+			out.clear();
+			std::vector<FixtureTree> trees;
+			{
+				std::lock_guard<std::mutex> lock(_mutex);
+				trees = _trees;
+			}
+			if (key.level != 0) {
+				return true;
+			}
+			const f64 cells = static_cast<f64>(TerrainImpl::TileSamples(_grid.tilePages) - 1);
+			const f64 tileSide = cells * _grid.spacing;
+			for (const FixtureTree& tree : trees) {
+				const f64 tileX = std::floor(tree.x / tileSide);
+				const f64 tileZ = std::floor(tree.z / tileSide);
+				const u16 placeX = static_cast<u16>(std::clamp(std::floor((tree.x / tileSide - tileX) * 65536.0), 0.0, 65535.0));
+				const u16 placeZ = static_cast<u16>(std::clamp(std::floor((tree.z / tileSide - tileZ) * 65536.0), 0.0, 65535.0));
+				const f64 cellX = (placeX + 0.5) / 65536.0 * cells;
+				const f64 cellZ = (placeZ + 0.5) / 65536.0 * cells;
+				const i64 pageX = static_cast<i64>(tileX) * _grid.tilePages + std::min<i64>(static_cast<i64>(cellX) / TerrainImpl::PAGE_CELLS, _grid.tilePages - 1);
+				const i64 pageZ = static_cast<i64>(tileZ) * _grid.tilePages + std::min<i64>(static_cast<i64>(cellZ) / TerrainImpl::PAGE_CELLS, _grid.tilePages - 1);
+				if (pageX != key.x || pageZ != key.z) {
+					continue;
+				}
+				const f64 sampleX = tileX * cells + cellX;
+				const f64 sampleZ = tileZ * cells + cellZ;
+				const f64 x0 = std::floor(sampleX);
+				const f64 z0 = std::floor(sampleZ);
+				const auto steps = [&](f64 x, f64 z) {
+					return static_cast<f32>(Quantize(_grid, ShapeHeight(_shape, ModelFactorsX(x * _grid.spacing), ModelFactorsZ(z * _grid.spacing))));
+				};
+				const f32 height = TerrainImpl::CellHeight(steps(x0, z0), steps(x0 + 1.0, z0), steps(x0, z0 + 1.0), steps(x0 + 1.0, z0 + 1.0),
+														   static_cast<f32>(sampleX - x0), static_cast<f32>(sampleZ - z0));
+				TerrainImpl::PageTree& placed = out.emplace_back();
+				placed.kind = tree.kind;
+				placed.x = placeX;
+				placed.z = placeZ;
+				placed.angle = static_cast<u8>(std::lround(tree.angle / 360.0f * 256.0f) & 255);
+				placed.width = TerrainImpl::TreeScaleByte(tree.width);
+				placed.height = TerrainImpl::TreeScaleByte(tree.height);
+				placed.y = _grid.heightBase + height * _grid.heightStep;
+			}
+			return true;
+		}
+
+		void SetTrees(std::vector<FixtureTree> trees) {
+			std::lock_guard<std::mutex> lock(_mutex);
+			_trees = std::move(trees);
 		}
 
 		void SetDetails(std::function<u8(u16, i64, i64)> density, u32 kinds) {
@@ -664,6 +723,7 @@ namespace TerrainTest {
 		Vector<u8> _full{GetMemoryResource(MemTag::Scene)};
 		std::function<u8(u16, i64, i64)> _detailDensity;
 		u32 _detailKinds = 0;
+		std::vector<FixtureTree> _trees;
 	};
 
 } // namespace TerrainTest

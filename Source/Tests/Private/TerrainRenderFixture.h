@@ -7,12 +7,15 @@
 #include "TerrainFixtures.h"
 
 #include "Shalltear/Core/Graphics/Camera.h"
+#include "Shalltear/Core/Graphics/LODGroup.h"
+#include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
 #include "Shalltear/Core/Module/ModuleSystem.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
+#include "Shalltear/Core/Scene/Prefab.h"
 #include "Shalltear/Terrain/Terrain.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
@@ -156,6 +159,7 @@ namespace TerrainTest {
 			source->SetWideLevel(self->_wideLevel);
 			source->SetLayers(self->_weights, self->_weightCount);
 			source->SetDetails(self->_details, self->_detailKinds);
+			source->SetTrees(self->_trees);
 			return source;
 		}
 
@@ -281,6 +285,47 @@ namespace TerrainTest {
 									std::to_string(color.b) + ", " + std::to_string(color.a) + "] }");
 		}
 
+		MeshRenderer* AddPart(Handle<Scene> scene, Handle<SceneObject> root, const char* name, MaterialAsset* material, const Vec3& size) {
+			Asset* cube = AssetDatabase::LoadAsset(Path(GetPrimitiveMeshPath(PrimitiveShape::Cube)));
+			if (!cube || !material) {
+				return nullptr;
+			}
+			Handle<SceneObject> part = SceneSystem::CreateObject(name, scene);
+			part->SetParent(root);
+			part->SetLocalPosition(Vec3(0.0f, size.y * 0.5f, 0.0f));
+			part->SetLocalScale(size);
+			Handle<MeshRenderer> renderer = part->AddComponent<MeshRenderer>();
+			renderer->SetMesh(Handle<MeshAsset>(static_cast<MeshAsset*>(cube)));
+			renderer->SetMaterial(0, Handle<MaterialAsset>(material));
+			return renderer.Get();
+		}
+
+		Guid MakeTreePrefab(Handle<Scene> scene, const char* name, const Color& nearColor, const Color& farColor, const Vec3& size) {
+			const str file = str(name) + ".prefab";
+			Handle<SceneObject> root = SceneSystem::CreateObject(name, scene);
+			MeshRenderer* nearPart = AddPart(scene, root, "Near", LoadUnlitColor((str(name) + "Near.mat").c_str(), nearColor), size);
+			MeshRenderer* farPart = AddPart(scene, root, "Far", LoadUnlitColor((str(name) + "Far.mat").c_str(), farColor), size);
+			if (!nearPart || !farPart) {
+				return {};
+			}
+			Handle<LODGroup> group = root->AddComponent<LODGroup>();
+			group->SetFadeMode(LODFadeMode::None);
+			group->AddLevel(0.25f).objects.push_back(nearPart->GetOwner());
+			group->AddLevel(0.0f).objects.push_back(farPart->GetOwner());
+			const Guid saved = SceneSystem::SavePrefab(root, Path("project://" + file));
+			SceneSystem::Destroy(root);
+			return saved;
+		}
+
+		TerrainTreeKind& AddTreeKind(const Guid& prefab) {
+			if (!_asset) {
+				_asset = New<TerrainAsset>(MemTag::Asset);
+			}
+			TerrainTreeKind& kind = _asset->trees.emplace_back();
+			kind.prefab = Handle<PrefabAsset>(static_cast<PrefabAsset*>(AssetDatabase::LoadAssetByGuid(prefab)));
+			return kind;
+		}
+
 		Handle<Light> AddSun(Handle<Scene> scene, const Vec3& euler, bool shadows, f32 intensity = 1.0f) {
 			Handle<SceneObject> sun = SceneSystem::CreateObject("Sun", scene);
 			sun->SetLocalRotation(Quat::FromEuler(euler));
@@ -321,6 +366,7 @@ namespace TerrainTest {
 		u32 _weightCount = 1;
 		std::function<u8(u16, i64, i64)> _details;
 		u32 _detailKinds = 0;
+		std::vector<FixtureTree> _trees;
 		TerrainAsset* _asset = nullptr;
 		Handle<Terrain> _terrain;
 		std::vector<TerrainLayer*> _layers;

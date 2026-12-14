@@ -115,4 +115,39 @@ public static unsafe partial class TerrainEvents {
 			throw Bridge.Failure(status, "TerrainEvents.PublishRegionChanged");
 		}
 	}
+
+	/// <summary>Call handler after the trees of a level 0 page load (bounds around the trees).</summary>
+	public static ulong SubscribeTreeCellLoaded(Action<TerrainRegionEvent> handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEvents.SubscribeTreeCellLoaded");
+		}
+		ArgumentNullException.ThrowIfNull(handler);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(SubscribeTreeCellLoadedHandlerCallback(handler));
+		int status = TerrainBindings.table.terrainEventsSubscribeTreeCellLoaded(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "TerrainEvents.SubscribeTreeCellLoaded");
+		}
+		return (ulong)slots[1];
+	}
+
+	static SlotCallback SubscribeTreeCellLoadedHandlerCallback(Action<TerrainRegionEvent> handler) {
+		return (slots, results) => {
+			handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new TerrainRegionEvent(pointer, owned), null)!);
+		};
+	}
+
+	public static void PublishTreeCellLoaded(TerrainRegionEvent payload) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEvents.PublishTreeCellLoaded");
+		}
+		ArgumentNullException.ThrowIfNull(payload);
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = payload.Pointer;
+		int status = TerrainBindings.table.terrainEventsPublishTreeCellLoaded(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "TerrainEvents.PublishTreeCellLoaded");
+		}
+	}
 }

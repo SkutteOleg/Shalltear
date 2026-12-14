@@ -113,6 +113,32 @@ namespace Shalltear::TerrainImpl {
 		return tile->payload.Read(entry.detailOffset, bytes) && DecodeDetailPlanes(bytes, out);
 	}
 
+	bool CookedSource::ReadTrees(PageKey key, Vector<PageTree>& out) {
+		out.clear();
+		size_t found = 0;
+		TileCoord place;
+		if (key.level != 0 || !FindTile(key, found, place)) {
+			return true;
+		}
+		const std::shared_ptr<const CookedTile> tile = TileAt(found);
+		if (!tile) {
+			return false;
+		}
+		const i32 index = TilePageIndex(tile->header.tilePages, place.x, place.z, key);
+		if (index < 0 || static_cast<size_t>(index) >= tile->entries.size()) {
+			return false;
+		}
+		const CookedPageEntry& entry = tile->entries[static_cast<size_t>(index)];
+		if (entry.treeSize == 0) {
+			return true;
+		}
+		if (entry.treeSize % sizeof(PageTree) != 0) {
+			return false;
+		}
+		out.resize(entry.treeSize / sizeof(PageTree));
+		return tile->payload.Read(entry.treeOffset, std::span<u8>(reinterpret_cast<u8*>(out.data()), entry.treeSize));
+	}
+
 	void CookedSource::Prepare(PageKey key) {
 		size_t index = 0;
 		TileCoord place;

@@ -47,6 +47,7 @@ namespace {
 	constexpr const char* PROBE = "SHALLTEAR_TERRAIN_PROBE";
 	constexpr const char* DRAWN = "SHALLTEAR_TERRAIN_DRAWN";
 	constexpr const char* DETAILS = "SHALLTEAR_TERRAIN_DETAILS";
+	constexpr const char* TREES = "SHALLTEAR_TERRAIN_TREES";
 	constexpr f32 PROBE_X = 300.5f;
 	constexpr f32 PROBE_Z = 300.25f;
 	constexpr i32 TILES = 2;
@@ -55,6 +56,7 @@ namespace {
 	constexpr const char* PROBE_SOURCE = R"(#include "Shalltear.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Physics3D/CharacterController.h"
 #include "Shalltear/Physics3D/Physics.h"
 #include "Shalltear/Terrain/Terrain.h"
 
@@ -66,6 +68,11 @@ namespace {
 	u32 _drawn = 0;
 	u32 _details = 0;
 	bool _answered = false;
+	bool _treesReported = false;
+	bool _walkReported = false;
+	u32 _walked = 0;
+	Vec3 _treeBase;
+	Handle<SceneObject> _walker;
 	bool _reported = false;
 	bool _detailsReported = false;
 
@@ -85,6 +92,34 @@ namespace {
 		if (!_detailsReported && (_details > 0 || _frames == 240)) {
 			_detailsReported = true;
 			SLT_LOG_INFO("TerrainProbe", "SHALLTEAR_TERRAIN_DETAILS {}", _details);
+		}
+		if (!_treesReported && terrain) {
+			Vector<TerrainTree> found{GetMemoryResource(MemTag::Scene)};
+			terrain->FindTrees(Vec3(210.5f, 0.0f, 200.5f), 20.0f, found);
+			f32 ground = 0.0f;
+			RaycastHit top;
+			const bool hit = !found.empty() && terrain->SampleHeight(found[0].position, ground) &&
+							 Physics::Raycast(Ray(found[0].position + Vec3(0.0f, 50.0f, 0.0f), Vec3(0.0f, -1.0f, 0.0f)), top);
+			if ((hit && top.point.y > ground + 1.0f) || _frames == 240) {
+				_treesReported = true;
+				_treeBase = found.empty() ? Vec3(0.0f, -10000.0f, 0.0f) : found[0].position;
+				SLT_LOG_INFO("TerrainProbe", "SHALLTEAR_TERRAIN_TREES count={} top={:.4f}", found.size(), hit ? top.point.y - ground : 0.0f);
+			}
+		}
+		if (_treesReported && !_walkReported && _treeBase.y > -1000.0f) {
+			if (!_walker.IsValid()) {
+				_walker = SceneSystem::CreateObject("Walker");
+				_walker->SetWorldPosition(_treeBase + Vec3(-3.0f, 1.2f, 0.0f));
+				Handle<CharacterController> body = _walker->AddComponent<CharacterController>();
+				body->SetRadius(0.4f);
+				body->SetHeight(1.8f);
+			} else if (CharacterController* body = _walker->GetComponent<CharacterController>().Get()) {
+				body->Move(Vec3(0.1f, -0.05f, 0.0f));
+				if (++_walked == 60) {
+					_walkReported = true;
+					SLT_LOG_INFO("TerrainProbe", "SHALLTEAR_TERRAIN_WALK gap={:.4f}", _treeBase.x - _walker->GetWorldPosition().x);
+				}
+			}
 		}
 		if (!_reported && (_drawn > 0 || _frames == 240)) {
 			_reported = true;
@@ -125,6 +160,18 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		return std::format("{{\n\t\"_type\": \"Scene\",\n\t\"formatVersion\": 1,\n\t\"engineHash\": \"{:016x}\",\n\t\"name\": \"Main\",\n\t\"nextLocalId\": 6,\n"
 						   "\t\"objects\": [\n{},\n{}\n\t]\n}}\n",
 						   BuildInfo::GetEngineHash(), ObjectRow(1, "Camera", "[300, 160, 120]", camera), ObjectRow(3, "Ground", "[0, 0, 0]", ground + ", " + collider));
+	}
+
+	str TreePrefabText(const Guid& mesh, const Guid& material) {
+		const str box = std::format(R"({{"id": 2, "type": "{}", "fields": {{"_type": "BoxCollider", "_enabledSelf": true, "_center": [0, 2, 0], "_size": [1, 4, 1]}}}})", Hex("BoxCollider"));
+		const str renderer = std::format(R"({{"id": 4, "type": "{}", "fields": {{"_type": "MeshRenderer", "_enabledSelf": true, "_mesh": {}, "_materials": [{}]}}}})",
+										 Hex("MeshRenderer"), Handle("MeshAsset", mesh), Handle("MaterialAsset", material));
+		const str root = std::format(R"({{"id": 1, "parent": 0, "type": "{}", "fields": {{"_type": "SceneObject", "name": "Tree", "_activeSelf": true, "_localPosition": [0, 0, 0], "_localRotation": [0, 0, 0, 1], "_localScale": [1, 1, 1]}}, "components": [{}]}})",
+									 Hex("SceneObject"), box);
+		const str trunk = std::format(R"({{"id": 3, "parent": 1, "type": "{}", "fields": {{"_type": "SceneObject", "name": "Trunk", "_activeSelf": true, "_localPosition": [0, 2, 0], "_localRotation": [0, 0, 0, 1], "_localScale": [1, 4, 1]}}, "components": [{}]}})",
+									  Hex("SceneObject"), renderer);
+		return std::format(R"({{"_type": "Prefab", "formatVersion": 1, "engineHash": "{:016x}", "name": "Tree", "nextLocalId": 5, "prefab": {{"base": "0000000000000000-0000000000000000", "overrides": {{}}}}, "objects": [{}, {}]}})",
+						   BuildInfo::GetEngineHash(), root, trunk);
 	}
 
 	str ReadCacheValue(const fs::path& tree, std::string_view key) {
@@ -175,6 +222,7 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		str playerLog;
 		Guid terrain;
 		Vector<Guid> tiles{GetMemoryResource(MemTag::Debug)};
+		Guid tree;
 	};
 
 	Suite* _suite = nullptr;
@@ -198,6 +246,12 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 						std::fill_n(tile.holes.begin() + static_cast<std::ptrdiff_t>(row * side + 200), 40, u8{255});
 					}
 				}
+				tile.trees.clear();
+				for (u32 at = 0; x == 0 && z == 0 && at < 3; ++at) {
+					TerrainTools::TileTree& tree = tile.trees.emplace_back();
+					tree.x = static_cast<u16>((200.5 + 10.0 * at) / 512.0 * 65536.0);
+					tree.z = static_cast<u16>(200.5 / 512.0 * 65536.0);
+				}
 				if (!TerrainTools::SaveTile(Path((folder / TileFileName(x, z)).generic_string()), tile, error)) {
 					return false;
 				}
@@ -206,7 +260,7 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		return true;
 	}
 
-	bool StageAssets(const fs::path& project, Guid& outTerrain, Vector<Guid>& outTiles) {
+	bool StageAssets(const fs::path& project, Guid& outTerrain, Vector<Guid>& outTiles, Guid& outTree) {
 		if (!WriteTiles(project / "Assets" / "World" / "Ground")) {
 			return false;
 		}
@@ -226,8 +280,12 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		ModuleSystem::Initialize();
 		const ModuleHandle terrain = ModuleSystem::Load(Path("Terrain" SLT_TEST_DLL_SUFFIX), ModuleLoadPolicy::InPlace);
 		FileSystem::Mount("project", Path(project.generic_string()));
+		FileSystem::Mount("engine", Path(DeviceLossTest::RepoDir("EngineAssets").generic_string()));
 		AssetDatabase::Initialize();
 		AssetDatabase::ScanProjectDirectory();
+		const Guid cube = AssetDatabase::LookupGuid(Path("engine://Meshes/Cube.primitive"));
+		const Guid white = AssetDatabase::LookupGuid(Path("engine://Materials/Default.mat"));
+		std::ofstream(project / "Assets" / "World" / "Tree.prefab", std::ios::binary) << TreePrefabText(cube, white);
 		const Guid grass = AssetDatabase::LookupGuid(Path("project://Assets/World/Grass.tga"));
 		for (u32 index = 0; index < 3; ++index) {
 			const str texture = index == 0 ? str(", \"color\": ") + Handle("TextureAsset", grass) : str();
@@ -237,7 +295,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		AssetDatabase::ScanProjectDirectory();
 		str tiles;
 		str layers;
-		bool found = grass.IsValid() && ModuleSystem::IsLoaded(terrain);
+		outTree = AssetDatabase::LookupGuid(Path("project://Assets/World/Tree.prefab"));
+		bool found = grass.IsValid() && cube.IsValid() && white.IsValid() && outTree.IsValid() && ModuleSystem::IsLoaded(terrain);
 		for (i32 z = 0; z < TILES; ++z) {
 			for (i32 x = 0; x < TILES; ++x) {
 				const Guid guid = AssetDatabase::LookupGuid(Path(std::format("project://Assets/World/Ground/{}", TileFileName(x, z))));
@@ -254,8 +313,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const TerrainImpl::TerrainGrid grid = ModelGrid(TILE_PAGES);
 		FileSystem::WriteTextFile(
 			Path("project://Assets/World/Ground.slterrain"),
-			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "details": [{{"_type": "TerrainDetail", "texture": {}}}], "tiles": [{}]}})",
-						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, Handle("TextureAsset", grass), tiles));
+			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "details": [{{"_type": "TerrainDetail", "texture": {}}}], "trees": [{{"_type": "TerrainTreeKind", "prefab": {}}}], "tiles": [{}]}})",
+						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, Handle("TextureAsset", grass), Handle("PrefabAsset", outTree), tiles));
 		AssetDatabase::ScanProjectDirectory();
 		const Guid ground = AssetDatabase::LookupGuid(Path("project://Assets/World/Ground.slterrain"));
 		found = found && ground.IsValid();
@@ -265,6 +324,7 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		AssetDatabase::ScanProjectDirectory();
 		found = found && AssetDatabase::LookupGuid(Path("project://Assets/Scenes/Main.scene")).IsValid();
 		AssetDatabase::Terminate();
+		FileSystem::Unmount("engine");
 		FileSystem::Unmount("project");
 		ModuleSystem::Unload(terrain);
 		ModuleSystem::Terminate();
@@ -288,6 +348,16 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const size_t at = log.find(str(DRAWN) + " ");
 		u32 drawn = 0;
 		return at != str::npos && std::sscanf(log.c_str() + at, "SHALLTEAR_TERRAIN_DRAWN %u", &drawn) == 1 ? drawn : 0u;
+	}
+
+	bool ParseWalk(const str& log, f32& outGap) {
+		const size_t at = log.find("SHALLTEAR_TERRAIN_WALK gap=");
+		return at != str::npos && std::sscanf(log.c_str() + at, "SHALLTEAR_TERRAIN_WALK gap=%f", &outGap) == 1;
+	}
+
+	bool ParseTrees(const str& log, u32& outCount, f32& outTop) {
+		const size_t at = log.find(str(TREES) + " count=");
+		return at != str::npos && std::sscanf(log.c_str() + at, "SHALLTEAR_TERRAIN_TREES count=%u top=%f", &outCount, &outTop) == 2;
 	}
 
 	u32 ParseDetails(const str& log) {
@@ -361,7 +431,7 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 				}
 				ASSERT_EQ(service.GetState(), CompileState::Succeeded) << diagnostics;
 			}
-			ASSERT_TRUE(StageAssets(suite.project, suite.terrain, suite.tiles));
+			ASSERT_TRUE(StageAssets(suite.project, suite.terrain, suite.tiles, suite.tree));
 			for (const char* name : {"Game", "Server"}) {
 				BuildProfile profile;
 				profile.name = name;
@@ -418,6 +488,18 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 			return TestPlatform::RunCommand(command, outExitCode);
 		}
 
+		static void ExpectTrees(const str& log) {
+			u32 count = 0;
+			f32 top = 0.0f;
+			ASSERT_TRUE(ParseTrees(log, count, top)) << log;
+			EXPECT_EQ(count, 3u) << log;
+			EXPECT_NEAR(top, 4.0f, 0.05f) << log;
+			f32 gap = 0.0f;
+			ASSERT_TRUE(ParseWalk(log, gap)) << log;
+			EXPECT_GT(gap, 0.8f) << log;
+			EXPECT_LT(gap, 1.1f) << log;
+		}
+
 		static void ExpectAnswers(const str& log) {
 			f32 height = 0.0f;
 			f32 ray = 0.0f;
@@ -434,6 +516,7 @@ TEST_F(TerrainPlayerTest, DrawsAndAnswers) {
 	ExpectAnswers(_suite->playerLog);
 	EXPECT_GT(ParseDrawn(_suite->playerLog), 0u) << _suite->playerLog;
 	EXPECT_GT(ParseDetails(_suite->playerLog), 0u) << _suite->playerLog;
+	ExpectTrees(_suite->playerLog);
 }
 
 TEST_F(TerrainPlayerTest, ServerAnswersQueries) {
@@ -446,6 +529,7 @@ TEST_F(TerrainPlayerTest, ServerAnswersQueries) {
 	ExpectAnswers(serverLog);
 	EXPECT_EQ(ParseDrawn(serverLog), 0u) << serverLog;
 	EXPECT_EQ(ParseDetails(serverLog), 0u) << serverLog;
+	ExpectTrees(serverLog);
 }
 
 TEST_F(TerrainPlayerTest, WebPlayerRunsInABrowser) {
@@ -488,6 +572,7 @@ TEST_F(TerrainPlayerTest, WebPlayerRunsInABrowser) {
 	ExpectAnswers(output);
 	EXPECT_GT(ParseDrawn(output), 0u) << output;
 	EXPECT_GT(ParseDetails(output), 0u) << output;
+	ExpectTrees(output);
 }
 
 TEST_F(TerrainPlayerTest, AndroidPackageHasTheCookedTerrain) {
@@ -511,6 +596,7 @@ TEST_F(TerrainPlayerTest, AndroidPackageHasTheCookedTerrain) {
 	PakReader reader;
 	ASSERT_TRUE(reader.MountFromMemory(bytes.data(), bytes.size(), "Content.slpak", error)) << error;
 	EXPECT_NE(reader.FindAsset(_suite->terrain), PAK_INVALID_INDEX);
+	EXPECT_NE(reader.FindAsset(_suite->tree), PAK_INVALID_INDEX);
 	for (const Guid& tile : _suite->tiles) {
 		EXPECT_NE(reader.FindAsset(tile), PAK_INVALID_INDEX) << tile.ToString();
 	}
@@ -529,6 +615,7 @@ TEST_F(TerrainPlayerTest, AndroidPlayerRunsOnADevice) {
 	ASSERT_EQ(exitCode, 0) << log;
 	EXPECT_NE(log.find("exited with code 0"), str::npos) << log;
 	ExpectAnswers(log);
+	ExpectTrees(log);
 }
 
 #endif

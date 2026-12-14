@@ -138,6 +138,7 @@ namespace Shalltear {
 		void FlushFields();
 		void FlushFields(HeightFieldCollider& collider);
 		void DetachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
+		void AttachPrototypeShapes(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
 		void PushFieldSurfaces(HeightFieldCollider& collider);
 
 		bool CastRay(const Ray& ray, f32 maxDistance, const PhysicsQueryFilter& filter, RaycastHit& hit);
@@ -313,6 +314,10 @@ namespace Shalltear {
 		void AttachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
 						 const PhysicsCategoryFilter& filter);
 		void DestroyFieldShape(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
+		void AttachPrototype(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+							 const PhysicsCategoryFilter& filter);
+		void AttachPrototypePart(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, SceneObject& root, SceneObject& node,
+								 PhysicsBackend::BodyHandle body, const PhysicsCategoryFilter& filter);
 		void AdoptBuilds(HeightFieldCollider& collider);
 		void FillCellSurfaces(const HeightFieldCollider& collider, u32 count);
 		void ApplyFieldSurfaces(HeightFieldCollider& collider);

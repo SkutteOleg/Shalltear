@@ -30,6 +30,7 @@
 #include "Tiles/TerrainExchangeDialogs.h"
 #include "Tiles/TerrainTilesPanel.h"
 #include "Tools/TerrainDetailOps.h"
+#include "Tools/TerrainTreeOps.h"
 #include "Tools/TerrainEditing.h"
 #include "Tools/TerrainLayerOps.h"
 
@@ -700,6 +701,139 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		bool TakesPrefab(const UI::DragPayload& payload) {
+			return payload.type == "Asset"_hash && payload.data.Is<AssetDragData>() && StringHash{payload.data.As<AssetDragData>().assetTypeHash} == StringHash("PrefabAsset");
+		}
+
+		void ReplacePrefab(u64 terrain, u32 index, const Guid& picked) {
+			if (Terrain* found = TerrainById(terrain)) {
+				SetTreePrefab(*found, index, picked);
+			}
+		}
+
+		void OpenPrefabChoices(UI::Context& context, u64 terrain, u32 index) {
+			Vector<AssetBrowserOps::AssignableAsset> found{GetMemoryResource(MemTag::Editor)};
+			AssetBrowserOps::CollectAssignableAssets(StringHash("PrefabAsset"), found);
+			Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+			for (const AssetBrowserOps::AssignableAsset& asset : found) {
+				UI::Widgets::MenuItem item;
+				item.label = asset.display;
+				item.onSelect = [terrain, index, guid = asset.guid]() { ReplacePrefab(terrain, index, guid); };
+				items.push_back(std::move(item));
+			}
+			UI::Widgets::OpenMenu(context, context.GetPointerPosition(), {items.data(), items.size()}, UISystem::GetDefaultFont(), TextPx());
+		}
+
+		void TreeRow(UI::Context& context, UI::ElementHandle parent, u64 terrain, u32 index, const TerrainTreeKind& kind) {
+			UI::ElementHandle row = Row(context, parent, std::format("Tree {}", index + 1));
+			const PrefabAsset* prefab = kind.prefab.Get();
+			const Guid placed = prefab ? prefab->assetId : Guid{};
+			UI::ElementHandle thumb = context.CreateElement();
+			context.AppendChild(row, thumb);
+			UI::Style thumbStyle;
+			thumbStyle.width = UI::Length::Pixel(THUMB_PX);
+			thumbStyle.height = UI::Length::Pixel(THUMB_PX);
+			thumbStyle.flexShrink = 0.0f;
+			thumbStyle.margin = {0.0f, 0.0f, 4.0f, 0.0f};
+			thumbStyle.borderRadius = UI::Radii(EditorTheme::GetMetric(MetricToken::RadiusSm));
+			context.SetStyle(thumb, thumbStyle);
+			context.SetHoverable(thumb, false);
+			PaintThumb(context, thumb, placed);
+			PropertyDrawers::SetRowRefresh(context, thumb, [thumb, placed](UI::Context& live) { PaintThumb(live, thumb, placed); }, _owner);
+			UI::Context* contextPtr = &context;
+			const str caption = TreeName(kind);
+			ObjectField::Desc field;
+			field.caption = caption;
+			field.accepts = [](const UI::DragPayload& payload) { return TakesPrefab(payload); };
+			field.onDrop = [terrain, index](const UI::DragPayload& payload, Vec2) {
+				if (TakesPrefab(payload)) {
+					ReplacePrefab(terrain, index, payload.data.As<AssetDragData>().guid);
+				}
+			};
+			field.pickTooltip = "Replace Prefab";
+			field.onPick = [contextPtr, terrain, index]() { OpenPrefabChoices(*contextPtr, terrain, index); };
+			field.resolveTarget = [placed]() -> EditorPingTarget { return {.asset = placed}; };
+			const ObjectField::Parts parts = ObjectField::Build(context, row, field);
+			Grow(context, parts.root);
+			const auto options = [contextPtr, terrain, index]() {
+				UI::Widgets::MenuItem items[1];
+				items[0].label = "Remove Tree...";
+				items[0].onSelect = [contextPtr, terrain, index]() { AskRemoveTree(*contextPtr, terrain, index); };
+				UI::Widgets::OpenMenu(*contextPtr, contextPtr->GetPointerPosition(), items, UISystem::GetDefaultFont(), TextPx());
+			};
+			EditorIcons::IconButton(context, row, EditorIcons::Glyph::More, "...", "Options for this tree", options);
+			context.Events(row).onRightClick = options;
+		}
+
+		void ListPlaced(const TerrainAsset& asset, Vector<Guid>& out) {
+			out.clear();
+			for (const TerrainTreeKind& kind : asset.trees) {
+				const PrefabAsset* prefab = kind.prefab.Get();
+				out.push_back(prefab ? prefab->assetId : Guid{});
+			}
+		}
+
+		void TreeRows(UI::Context& context, UI::ElementHandle parent, u64 terrain, const TerrainAsset& asset) {
+			Vector<Guid> shown{GetMemoryResource(MemTag::Editor)};
+			ListPlaced(asset, shown);
+			u32 listed = 0;
+			for (u32 index = 0; index < asset.trees.size(); ++index) {
+				if (!asset.trees[index].IsFree()) {
+					TreeRow(context, parent, terrain, index, asset.trees[index]);
+					++listed;
+				}
+			}
+			if (listed == 0) {
+				ValueRow(context, parent, "Trees", "None");
+			}
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle addRow = Row(context, parent, "");
+			UI::Widgets::ButtonDesc add;
+			add.label = "Add Tree";
+			add.font = UISystem::GetDefaultFont();
+			add.fontSizePx = TextPx();
+			add.onClick = [contextPtr, terrain]() { OpenAddTreeMenu(*contextPtr, contextPtr->GetPointerPosition(), terrain); };
+			context.SetTooltip(UI::Widgets::Button(context, addRow, add), "Add a prefab to place as a tree");
+			const std::function<void()> rebuild = PropertyDrawers::GetInspectorRebuilder();
+			PropertyDrawers::SetRowRefresh(
+				context, addRow,
+				[terrain, shown, rebuild](UI::Context&) {
+					Vector<Guid> now{GetMemoryResource(MemTag::Editor)};
+					const Terrain* live = TerrainById(terrain);
+					if (const TerrainAsset* asset = live ? live->GetAsset().Get() : nullptr) {
+						ListPlaced(*asset, now);
+					}
+					if (now != shown && rebuild) {
+						rebuild();
+					}
+				},
+				_owner);
+		}
+
+		void DrawTrees(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {
+			const Terrain* terrain = TerrainIn(component);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (!asset) {
+				ValueRow(context, parent, "Asset", "None");
+				return;
+			}
+			TreeRows(context, parent, component.GetInstanceId(), *asset);
+		}
+
+		void DrawAssetTrees(UI::Context& context, UI::ElementHandle parent, const Guid&, Asset& asset) {
+			const auto& terrain = static_cast<const TerrainAsset&>(asset);
+			u32 listed = 0;
+			for (u32 index = 0; index < terrain.trees.size(); ++index) {
+				if (!terrain.trees[index].IsFree()) {
+					ValueRow(context, parent, std::format("Tree {}", index + 1), TreeName(terrain.trees[index]));
+					++listed;
+				}
+			}
+			if (listed == 0) {
+				ValueRow(context, parent, "Trees", "None");
+			}
+		}
+
 		void DrawAssetLayers(UI::Context& context, UI::ElementHandle parent, const Guid&, Asset& asset) {
 			Vector<Guid> layers{GetMemoryResource(MemTag::Editor)};
 			ListLayers(static_cast<const TerrainAsset&>(asset), layers);
@@ -719,6 +853,7 @@ namespace Shalltear::TerrainEditor {
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Grid", 10, &DrawGrid}, owner);
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Layers", 20, &DrawLayers}, owner);
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Details", 25, &DrawDetails}, owner);
+		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Trees", 27, &DrawTrees}, owner);
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Streaming", 30, &DrawStreaming}, owner);
 		PropertyDrawers::RegisterTransformNote(terrain, &NoteFor, owner);
 
@@ -726,6 +861,7 @@ namespace Shalltear::TerrainEditor {
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Grid", 10, {}, &DrawAssetGrid}, owner);
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Layers", 20, {}, &DrawAssetLayers}, owner);
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Details", 25, {}, &DrawAssetDetails}, owner);
+		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Trees", 27, {}, &DrawAssetTrees}, owner);
 	}
 
 } // namespace Shalltear::TerrainEditor

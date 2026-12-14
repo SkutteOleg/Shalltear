@@ -106,6 +106,28 @@ namespace Shalltear {
 			return nullptr;
 		}
 
+		bool HasPrototypeColliders(const SceneObject& node) {
+			Vector<Handle<Collider>> colliders{GetMemoryResource(MemTag::Physics)};
+			node.GetComponents(colliders);
+			for (const Handle<Collider>& collider : colliders) {
+				const Collider* live = collider.Get();
+				if (live && !TypeRegistry::IsDerivedFrom(live->GetType(), HeightFieldCollider::GetReflectType())) {
+					return true;
+				}
+			}
+			for (u32 child = 0; child < node.GetChildCount(); ++child) {
+				const SceneObject* next = node.GetChild(child).Get();
+				if (next && HasPrototypeColliders(*next)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		u32 CountFields(const HeightFieldSet& set) {
+			return static_cast<u32>(std::count_if(set.records.begin(), set.records.end(), [](const HeightFieldRecord* record) { return !record->prototyped; }));
+		}
+
 		Vec3 FieldOrigin(const HeightFieldLayout& layout) {
 			return Vec3{layout.position.x, layout.position.y + layout.heightBase, layout.position.z};
 		}
@@ -154,14 +176,14 @@ namespace Shalltear {
 		record->build = Physics3DImpl::StartBuild(layout, heights, cells);
 		++_set->builds;
 		_set->records.push_back(record);
-		_fieldCount = static_cast<u32>(_set->records.size());
+		_fieldCount = Physics3DImpl::CountFields(*_set);
 		GetPhysicsWorld().NoteFieldBuild(*this);
 		return record->id;
 	}
 
 	bool HeightFieldCollider::ReplaceField(u32 field, const HeightFieldLayout& layout, std::span<const u16> heights, std::span<const u8> cells) {
 		Physics3DImpl::HeightFieldRecord* record = _set ? Physics3DImpl::FindRecord(*_set, field) : nullptr;
-		if (!record) {
+		if (!record || record->prototyped) {
 			return false;
 		}
 		if (!Physics3DImpl::IsLayoutUsable(layout, heights, cells)) {
@@ -183,7 +205,7 @@ namespace Shalltear {
 			return false;
 		}
 		auto found = std::find_if(_set->records.begin(), _set->records.end(),
-								  [field](const Physics3DImpl::HeightFieldRecord* record) { return record->id == field; });
+								  [field](const Physics3DImpl::HeightFieldRecord* record) { return record->id == field && !record->prototyped; });
 		if (found == _set->records.end()) {
 			return false;
 		}
@@ -196,23 +218,26 @@ namespace Shalltear {
 		PhysicsBackend::DestroyHeightField(record->data);
 		Delete(record);
 		_set->records.erase(found);
-		_fieldCount = static_cast<u32>(_set->records.size());
+		_fieldCount = Physics3DImpl::CountFields(*_set);
 		return true;
 	}
 
 	void HeightFieldCollider::ClearFields() {
-		while (_set && !_set->records.empty()) {
-			RemoveField(_set->records.back()->id);
+		for (size_t at = _set ? _set->records.size() : 0; at-- > 0;) {
+			if (!_set->records[at]->prototyped) {
+				RemoveField(_set->records[at]->id);
+			}
 		}
 	}
 
 	bool HeightFieldCollider::HasField(u32 field) const {
-		return _set && Physics3DImpl::FindRecord(*_set, field);
+		const Physics3DImpl::HeightFieldRecord* record = _set ? Physics3DImpl::FindRecord(*_set, field) : nullptr;
+		return record && !record->prototyped;
 	}
 
 	bool HeightFieldCollider::GetFieldLayout(u32 field, HeightFieldLayout& out) const {
 		const Physics3DImpl::HeightFieldRecord* record = _set ? Physics3DImpl::FindRecord(*_set, field) : nullptr;
-		if (!record) {
+		if (!record || record->prototyped) {
 			return false;
 		}
 		out = record->build ? record->build->layout : record->layout;
@@ -235,6 +260,46 @@ namespace Shalltear {
 	void HeightFieldCollider::SetCellMaterials(std::span<const Handle<PhysicsMaterial>> materials) {
 		_cellMaterials.assign(materials.begin(), materials.end());
 		GetPhysicsWorld().PushFieldSurfaces(*this);
+	}
+
+	u32 HeightFieldCollider::AddPrototypeShapes(Handle<SceneObject> prototype, const Vec3& position, const Quat& rotation, const Vec3& scale) {
+		if (!prototype.IsValid() || !Physics3DImpl::HasPrototypeColliders(*prototype)) {
+			return 0;
+		}
+		if (!_set) {
+			_set = New<Physics3DImpl::HeightFieldSet>(MemTag::Physics);
+		}
+		Physics3DImpl::HeightFieldRecord* record = New<Physics3DImpl::HeightFieldRecord>(MemTag::Physics);
+		if (_set->nextId == 0) {
+			_set->nextId = 1;
+		}
+		record->id = _set->nextId++;
+		record->prototyped = true;
+		record->prototype = prototype;
+		record->position = position;
+		record->rotation = rotation;
+		record->scale = scale;
+		_set->records.push_back(record);
+		++_prototypeCount;
+		GetPhysicsWorld().AttachPrototypeShapes(*this, *record);
+		return record->id;
+	}
+
+	bool HeightFieldCollider::RemovePrototypeShapes(u32 shapes) {
+		if (!_set) {
+			return false;
+		}
+		auto found = std::find_if(_set->records.begin(), _set->records.end(),
+								  [shapes](const Physics3DImpl::HeightFieldRecord* record) { return record->id == shapes && record->prototyped; });
+		if (found == _set->records.end()) {
+			return false;
+		}
+		Physics3DImpl::HeightFieldRecord* record = *found;
+		GetPhysicsWorld().DetachField(*this, *record);
+		Delete(record);
+		_set->records.erase(found);
+		--_prototypeCount;
+		return true;
 	}
 
 	bool HeightFieldCollider::DescribeShape(const Vec3&, PhysicsShapeRequest&) const {

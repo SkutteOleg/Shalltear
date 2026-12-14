@@ -57,6 +57,7 @@ namespace Shalltear {
 		void SetCollisionDistance(f32 meters);
 		bool GetTreeColliders() const { return _treeColliders; }
 		void SetTreeColliders(bool on) { _treeColliders = on; }
+		u32 GetTreeColliderCount() const { return static_cast<u32>(_treeShapes.size()); }
 
 		bool IsLoadedAt(const Vec3& worldPosition) const;
 		void RefreshPages(std::span<const TerrainPageCoord> pages);
@@ -80,6 +81,8 @@ namespace Shalltear {
 		void AddPage(const TerrainAsset& asset, TerrainPageCoord page);
 		void ReadEverything(Terrain& terrain, const TerrainAsset& asset);
 		void DropFields();
+		void UpdateTrees(Terrain& terrain, const TerrainAsset& asset);
+		void DropTrees();
 
 		Vector<Handle<PhysicsMaterial>> _layerMaterials{GetMemoryResource(MemTag::Physics)};
 		TerrainCollisionMode _mode = TerrainCollisionMode::AroundViewers;
@@ -92,6 +95,16 @@ namespace Shalltear {
 		u64 _ticks = 0;
 		bool _complete = false;
 		bool _warned = false;
+		bool _pagesMoved = false;
+		bool _allTrees = false;
+		Vector<Guid> _treePrefabs{GetMemoryResource(MemTag::Physics)};
+		Vector<Handle<SceneObject>> _treePrototypes{GetMemoryResource(MemTag::Physics)};
+		// per tree id: shapes + last pass seen
+		HashMap<u64, std::pair<u32, u64>> _treeShapes{GetMemoryResource(MemTag::Physics)};
+		Vector<TerrainTree> _found{GetMemoryResource(MemTag::Physics)};
+		Vector<TerrainTree> _near{GetMemoryResource(MemTag::Physics)};
+		u64 _treeRevision = 0;
+		u64 _treePass = 0;
 	};
 
 } // namespace Shalltear
