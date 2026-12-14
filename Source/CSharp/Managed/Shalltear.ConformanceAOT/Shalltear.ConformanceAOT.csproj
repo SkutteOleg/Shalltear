@@ -13,6 +13,7 @@
 		<Reference Include="Shalltear.Runtime" HintPath="$(ShalltearManagedOutput)Shalltear.Runtime.dll" />
 		<Reference Include="Shalltear.Physics3D" HintPath="$(ShalltearManagedOutput)Shalltear.Physics3D.dll" />
 		<Reference Include="Shalltear.Animation" HintPath="$(ShalltearManagedOutput)Shalltear.Animation.dll" />
+		<Reference Include="Shalltear.Terrain" HintPath="$(ShalltearManagedOutput)Shalltear.Terrain.dll" />
 		<Reference Include="Shalltear.Conformance" HintPath="$(ShalltearManagedOutput)Shalltear.Conformance.dll" />
 		<ShalltearRenameAssembly Include="Shalltear.Conformance" />
 	</ItemGroup>

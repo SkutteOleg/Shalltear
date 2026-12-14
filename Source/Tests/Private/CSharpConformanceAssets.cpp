@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "CSharpConformance.h"
+#include "TerrainFixtures.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
@@ -8,6 +9,10 @@
 #include "Shalltear/Core/Graphics/ImageEncoding.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Scene.h"
+
+#ifndef SHALLTEAR_SHARED
+#include "TerrainRuntime.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -67,6 +72,41 @@ namespace Shalltear::CSharpConformance {
 							   clip.ToString());
 		}
 
+#ifndef SHALLTEAR_SHARED
+		TerrainImpl::IPageSource* MakeGround(const TerrainAsset&, void*) {
+			auto* source = New<TerrainTest::FunctionSource>(MemTag::Scene, TerrainTest::ModelGrid(), 1);
+			source->SetNormals(false, 0.0);
+			return source;
+		}
+#endif
+
+		bool StageGround(const std::filesystem::path& root, const void* owner) {
+			const TerrainImpl::TerrainGrid grid = TerrainTest::ModelGrid();
+			str tiles;
+#ifdef SHALLTEAR_SHARED
+			(void)owner;
+			TerrainTools::TileData tile;
+			TerrainTest::FillModelTile(tile, grid, 0, 0);
+			str error;
+			std::filesystem::create_directories(root / "Assets" / "Ground");
+			if (!TerrainTools::SaveTile(Path((root / "Assets" / "Ground" / "x0_z0.slterraintile").generic_string()), tile, error)) {
+				return false;
+			}
+			AssetDatabase::ScanProjectDirectory();
+			const Guid placed = AssetDatabase::LookupGuid(Path("project://Assets/Ground/x0_z0.slterraintile"));
+			if (!placed.IsValid()) {
+				return false;
+			}
+			tiles = std::format("\"0 0 {}\"", placed.ToString());
+#else
+			(void)root;
+			TerrainImpl::RegisterSourceFactory(&MakeGround, nullptr, owner);
+#endif
+			return FileSystem::WriteTextFile(Path("project://Assets/Ground.slterrain"),
+											 std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "tiles": [{}]}})",
+														 grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, tiles));
+		}
+
 	} // anonymous namespace
 
 	StagedAssets::StagedAssets() {
@@ -124,6 +164,9 @@ namespace Shalltear::CSharpConformance {
 			_staged = bytes && FileSystem::WriteFile(Path("project://Assets/Dot.png"), bytes) && _staged;
 		}
 #endif
+		if (AssetImporterRegistry::FindByExtension(".slterrain")) {
+			_staged = StageGround(_root, this) && _staged;
+		}
 		AssetDatabase::ScanProjectDirectory();
 		if (AssetImporterRegistry::FindByExtension(".recipe")) {
 			const Guid glow = AssetDatabase::LookupGuid(Path("project://Assets/Glow.mat"));
@@ -133,6 +176,9 @@ namespace Shalltear::CSharpConformance {
 	}
 
 	StagedAssets::~StagedAssets() {
+#ifndef SHALLTEAR_SHARED
+		TerrainImpl::UnregisterSourceFactoriesOwnedBy(this);
+#endif
 		AssetDatabase::CollectGarbage();
 		AssetDatabase::Terminate();
 		FileSystem::Unmount("project");

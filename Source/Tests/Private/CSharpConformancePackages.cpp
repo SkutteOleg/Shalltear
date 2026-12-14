@@ -12,13 +12,15 @@ SLT_DECLARE_LINKED_PACKAGE(Physics3D)
 SLT_DECLARE_LINKED_PACKAGE(Physics3DCSharp)
 SLT_DECLARE_LINKED_PACKAGE(Animation)
 SLT_DECLARE_LINKED_PACKAGE(AnimationCSharp)
+SLT_DECLARE_LINKED_PACKAGE(Terrain)
+SLT_DECLARE_LINKED_PACKAGE(TerrainCSharp)
 #endif
 
 namespace Shalltear::CSharpConformance {
 
 #ifdef SHALLTEAR_SHARED
 	namespace {
-		constexpr std::array<const char*, 4> Packages{"Physics3D", "Physics3DCSharp", "Animation", "AnimationCSharp"};
+		constexpr std::array<const char*, 6> Packages{"Physics3D", "Physics3DCSharp", "Animation", "AnimationCSharp", "Terrain", "TerrainCSharp"};
 
 		std::array<ModuleHandle, Packages.size()> _loaded;
 	} // anonymous namespace
@@ -40,6 +42,8 @@ namespace Shalltear::CSharpConformance {
 		SLT_CALL_LINKED_PACKAGE(Physics3DCSharp, owner);
 		SLT_CALL_LINKED_PACKAGE(Animation, owner);
 		SLT_CALL_LINKED_PACKAGE(AnimationCSharp, owner);
+		SLT_CALL_LINKED_PACKAGE(Terrain, owner);
+		SLT_CALL_LINKED_PACKAGE(TerrainCSharp, owner);
 		return true;
 #endif
 	}

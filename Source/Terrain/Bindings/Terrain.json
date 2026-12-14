@@ -1,0 +1,302 @@
+{
+	"area": "Terrain",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/Terrain.h",
+		"TerrainBindings.h"
+	],
+	"class": "Shalltear.Terrain",
+	"instance": "Terrain",
+	"types": [
+		{
+			"name": "Terrain",
+			"cpp": "::Shalltear::Terrain",
+			"engine": "Terrain",
+			"base": "ProceduralRenderer",
+			"doc": "Height field ground streamed from a terrain asset."
+		}
+	],
+	"constants": [{ "name": "NO_TERRAIN_LAYER", "cpp": "::Shalltear::NO_TERRAIN_LAYER", "type": "u8", "value": 255 }],
+	"structs": [
+		{
+			"name": "TerrainSample",
+			"cpp": "::Shalltear::TerrainSample",
+			"size": 20,
+			"align": 4,
+			"doc": "Drawn surface at a point.",
+			"fields": [
+				{ "name": "height", "type": "f32", "offset": 0, "doc": "Height in world space." },
+				{ "name": "normal", "type": "Vec3", "offset": 4, "doc": "Normal of the cell's triangle." },
+				{ "name": "layer", "type": "u8", "offset": 16, "doc": "Place in TerrainAsset.Layers (NO_TERRAIN_LAYER when none)." },
+				{ "name": "level", "type": "u8", "offset": 17, "doc": "Page level sampled (0 when level 0 is resident)." },
+				{ "name": "hole", "type": "bool", "offset": 18, "doc": "Point is over a hole." }
+			]
+		},
+		{
+			"name": "TerrainHit",
+			"cpp": "::Shalltear::TerrainHit",
+			"size": 32,
+			"align": 4,
+			"doc": "Where a ray hit a terrain.",
+			"fields": [
+				{ "name": "point", "type": "Vec3", "offset": 0, "doc": "Hit point in world space." },
+				{ "name": "normal", "type": "Vec3", "offset": 12, "doc": "Surface normal at point." },
+				{ "name": "distance", "type": "f32", "offset": 24, "doc": "Distance traveled to the hit." },
+				{ "name": "layer", "type": "u8", "offset": 28, "doc": "Place in TerrainAsset.Layers (NO_TERRAIN_LAYER when none)." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "GetEnabledCount",
+			"cpp": "::Shalltear::Terrain::GetEnabledCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "EnabledCount", "kind": "getter" },
+			"static": true,
+			"doc": "Number of enabled terrains."
+		},
+		{
+			"id": "GetEnabled",
+			"cpp": "::Shalltear::Terrain::GetEnabled(index)",
+			"returns": "Terrain",
+			"params": [{ "name": "index", "type": "u32" }],
+			"csharp": { "member": "GetEnabled", "kind": "method" },
+			"static": true,
+			"doc": "Enabled terrain at index (null past the count)."
+		},
+		{
+			"id": "FindAt",
+			"cpp": "::Shalltear::Terrain::FindAt(worldPosition)",
+			"returns": "Terrain",
+			"params": [{ "name": "worldPosition", "type": "Vec3" }],
+			"csharp": { "member": "FindAt", "kind": "method" },
+			"static": true,
+			"doc": "Enabled terrain over a point (null when none)."
+		},
+		{
+			"id": "GetAsset",
+			"cpp": "self->GetAsset()",
+			"returns": "TerrainAsset",
+			"params": [],
+			"csharp": { "member": "Asset", "kind": "getter" },
+			"doc": "Heights, layers + tiles drawn."
+		},
+		{
+			"id": "SetAsset",
+			"cpp": "self->SetAsset(::Shalltear::Handle<::Shalltear::TerrainAsset>(value))",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TerrainAsset", "optional": true }],
+			"csharp": { "member": "Asset", "kind": "setter" }
+		},
+		{
+			"id": "GetDraw",
+			"cpp": "self->GetDraw()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Draw", "kind": "getter" },
+			"doc": "Drawn in views (pages loaded around TerrainViewers only when off)."
+		},
+		{
+			"id": "SetDraw",
+			"cpp": "self->SetDraw(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Draw", "kind": "setter" }
+		},
+		{
+			"id": "GetPixelError",
+			"cpp": "self->GetPixelError()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "PixelError", "kind": "getter" },
+			"doc": "Screen height error allowed per patch in px (1-32)."
+		},
+		{
+			"id": "SetPixelError",
+			"cpp": "self->SetPixelError(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "PixelError", "kind": "setter" }
+		},
+		{
+			"id": "GetFullResolutionDistance",
+			"cpp": "self->GetFullResolutionDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "FullResolutionDistance", "kind": "getter" },
+			"doc": "Reach of level 0 pages in m (doubled per level)."
+		},
+		{
+			"id": "SetFullResolutionDistance",
+			"cpp": "self->SetFullResolutionDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "FullResolutionDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetLayerDistance",
+			"cpp": "self->GetLayerDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "LayerDistance", "kind": "getter" },
+			"doc": "Reach of layer textures in m."
+		},
+		{
+			"id": "SetLayerDistance",
+			"cpp": "self->SetLayerDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "LayerDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetHeightTransition",
+			"cpp": "self->GetHeightTransition()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "HeightTransition", "kind": "getter" },
+			"doc": "Blend width in mask height (0-1, 0 to mix by weight only)."
+		},
+		{
+			"id": "SetHeightTransition",
+			"cpp": "self->SetHeightTransition(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "HeightTransition", "kind": "setter" }
+		},
+		{
+			"id": "GetCastShadows",
+			"cpp": "self->GetCastShadows()",
+			"returns": "ShadowCasting",
+			"params": [],
+			"csharp": { "member": "CastShadows", "kind": "getter" },
+			"doc": "Shadow casting mode."
+		},
+		{
+			"id": "SetCastShadows",
+			"cpp": "self->SetCastShadows(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "ShadowCasting" }],
+			"csharp": { "member": "CastShadows", "kind": "setter" }
+		},
+		{
+			"id": "GetMaterial",
+			"cpp": "self->GetMaterial()",
+			"returns": "Material",
+			"params": [],
+			"csharp": { "member": "Material", "kind": "getter" },
+			"doc": "Material to draw with (null for the engine's terrain material)."
+		},
+		{
+			"id": "SetMaterial",
+			"cpp": "self->SetMaterial(::Shalltear::Handle<::Shalltear::MaterialAsset>(value))",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Material", "optional": true }],
+			"csharp": { "member": "Material", "kind": "setter" }
+		},
+		{
+			"id": "GetLoadOnStart",
+			"cpp": "self->GetLoadOnStart()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "LoadOnStart", "kind": "getter" },
+			"doc": "Load level 0 around each viewer + camera before the 1st frame."
+		},
+		{
+			"id": "SetLoadOnStart",
+			"cpp": "self->SetLoadOnStart(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "LoadOnStart", "kind": "setter" }
+		},
+		{
+			"id": "Sample",
+			"cpp": "self->Sample(worldPosition, sample)",
+			"returns": "bool",
+			"params": [
+				{ "name": "worldPosition", "type": "Vec3" },
+				{ "name": "sample", "type": "TerrainSample", "out": true }
+			],
+			"csharp": { "member": "Sample", "kind": "method" },
+			"doc": "Drawn surface at a point (finest resident level, false without a page)."
+		},
+		{
+			"id": "SampleHeight",
+			"cpp": "self->SampleHeight(worldPosition, height)",
+			"returns": "bool",
+			"params": [
+				{ "name": "worldPosition", "type": "Vec3" },
+				{ "name": "height", "type": "f32", "out": true }
+			],
+			"csharp": { "member": "SampleHeight", "kind": "method" },
+			"doc": "Height of the drawn surface (false over a hole or without a page)."
+		},
+		{
+			"id": "SampleLayer",
+			"cpp": "::Shalltear::TerrainCSharpImpl::SampleLayerAt(*self, worldPosition)",
+			"returns": "TerrainLayer",
+			"params": [{ "name": "worldPosition", "type": "Vec3" }],
+			"csharp": { "member": "SampleLayer", "kind": "method" },
+			"doc": "Layer at a point (null over a hole or without level 0)."
+		},
+		{
+			"id": "Raycast",
+			"cpp": "self->Raycast(ray, maxDistance, hit)",
+			"returns": "bool",
+			"params": [
+				{ "name": "ray", "type": "Ray" },
+				{ "name": "maxDistance", "type": "f32" },
+				{ "name": "hit", "type": "TerrainHit", "out": true }
+			],
+			"csharp": { "member": "Raycast", "kind": "method" },
+			"doc": "Closest hit on resident pages."
+		},
+		{
+			"id": "IsRegionLoaded",
+			"cpp": "self->IsRegionLoaded(center, radius)",
+			"returns": "bool",
+			"params": [
+				{ "name": "center", "type": "Vec3" },
+				{ "name": "radius", "type": "f32" }
+			],
+			"csharp": { "member": "IsRegionLoaded", "kind": "method" },
+			"doc": "Level 0 resident within radius of center."
+		},
+		{
+			"id": "LoadRegion",
+			"cpp": "self->LoadRegion(center, radius, timeoutSeconds)",
+			"returns": "bool",
+			"params": [
+				{ "name": "center", "type": "Vec3" },
+				{ "name": "radius", "type": "f32" },
+				{ "name": "timeoutSeconds", "type": "f32", "default": 10.0 }
+			],
+			"csharp": { "member": "LoadRegion", "kind": "method" },
+			"doc": "Block until level 0 is resident within radius (held 2 s after, false at timeout)."
+		},
+		{
+			"id": "GetWorldBounds",
+			"cpp": "self->GetWorldBounds()",
+			"returns": "AABB",
+			"params": [],
+			"csharp": { "member": "WorldBounds", "kind": "getter" },
+			"doc": "Box of resident top pages (invalid until pages load)."
+		},
+		{
+			"id": "GetResidentPageCount",
+			"cpp": "self->GetResidentPageCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "ResidentPageCount", "kind": "getter" },
+			"doc": "Pages in memory."
+		},
+		{
+			"id": "GetWantedPageCount",
+			"cpp": "self->GetWantedPageCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "WantedPageCount", "kind": "getter" },
+			"doc": "Pages wanted by viewers + regions."
+		}
+	]
+}

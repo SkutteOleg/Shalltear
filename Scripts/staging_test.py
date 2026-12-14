@@ -138,6 +138,8 @@ CSHARP_CASES = (
 	('Shalltear.ImportPipeline.xml', build_sdk.SHIP),
 	('Shalltear.Editor.dll', build_sdk.SHIP),
 	('Shalltear.Editor.xml', build_sdk.SHIP),
+	('Shalltear.Terrain.dll', build_sdk.SHIP),
+	('Shalltear.Terrain.xml', build_sdk.SHIP),
 	('Shalltear.Generators.dll', build_sdk.SHIP),
 	('Renamer/Shalltear.Renamer.dll', build_sdk.SHIP),
 	('Renamer/Shalltear.Renamer.runtimeconfig.json', build_sdk.SHIP),

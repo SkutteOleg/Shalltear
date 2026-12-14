@@ -1,0 +1,269 @@
+using System;
+
+using Shalltear.Interop;
+
+namespace Shalltear.Conformance;
+
+static class TerrainTests {
+	const string GROUND = "project://Assets/Ground.slterrain";
+	static readonly Vec3 PLACE = new(20000f, 0f, 20000f);
+
+	static bool Gone(EngineObject? value) {
+		return value == null;
+	}
+
+	static void Near(float expected, float actual, float tolerance, string what) {
+		Check.True(MathF.Abs(expected - actual) <= tolerance, what + ": expected " + expected + ", got " + actual);
+	}
+
+	static Terrain Ground(out SceneObject owner) {
+		owner = SceneSystem.CreateObject("Ground");
+		owner.WorldPosition = PLACE;
+		Terrain terrain = owner.AddComponent<Terrain>();
+		terrain.Asset = AnimationTests.Stored<TerrainAsset>(GROUND);
+		return terrain;
+	}
+
+	static void Retire(SceneObject used) {
+		used.SetActive(false);
+		used.Destroy();
+	}
+
+	[ConformanceTest]
+	internal static void SettingsRoundTrip() {
+		SceneObject owner = SceneSystem.CreateObject("Unloaded");
+		owner.WorldPosition = PLACE;
+		Terrain terrain = owner.AddComponent<Terrain>();
+		Check.Same(terrain, owner.GetComponent<Terrain>());
+		Check.True(Gone(terrain.Asset) && Gone(terrain.Material), "no asset, no material");
+		Check.True(terrain.Draw && terrain.LoadOnStart, "defaults on");
+		Check.Equal(2f, terrain.PixelError);
+		Check.Equal(256f, terrain.FullResolutionDistance);
+		Check.Equal(384f, terrain.LayerDistance);
+		Check.Equal(0f, terrain.HeightTransition);
+		Check.Equal(ShadowCasting.On, terrain.CastShadows);
+
+		terrain.Draw = false;
+		terrain.LoadOnStart = false;
+		terrain.PixelError = 4f;
+		terrain.FullResolutionDistance = 512f;
+		terrain.LayerDistance = 100f;
+		terrain.HeightTransition = 0.25f;
+		terrain.CastShadows = ShadowCasting.Off;
+		Check.True(!terrain.Draw && !terrain.LoadOnStart, "switches");
+		Check.Equal(4f, terrain.PixelError);
+		Check.Equal(512f, terrain.FullResolutionDistance);
+		Check.Equal(100f, terrain.LayerDistance);
+		Check.Equal(0.25f, terrain.HeightTransition);
+		Check.Equal(ShadowCasting.Off, terrain.CastShadows);
+
+		terrain.PixelError = 64f;
+		terrain.FullResolutionDistance = 1f;
+		terrain.LayerDistance = -5f;
+		terrain.HeightTransition = 2f;
+		Check.Equal(32f, terrain.PixelError);
+		Check.Equal(16f, terrain.FullResolutionDistance);
+		Check.Equal(0f, terrain.LayerDistance);
+		Check.Equal(1f, terrain.HeightTransition);
+
+		Material glow = AnimationTests.Stored<Material>("project://Assets/Glow.mat");
+		terrain.Material = glow;
+		Check.Same(glow, terrain.Material);
+		terrain.Material = null;
+		Check.True(Gone(terrain.Material), "material cleared");
+
+		Check.True(!terrain.Sample(PLACE, out TerrainSample sample) && !terrain.SampleHeight(PLACE, out float height), "nothing to sample");
+		Check.True(Gone(terrain.SampleLayer(PLACE)) && !terrain.Raycast(new Ray(PLACE, new Vec3(0f, -1f, 0f)), 100f, out TerrainHit hit), "nothing to hit");
+		Check.True(!terrain.IsRegionLoaded(PLACE, 10f) && !terrain.LoadRegion(PLACE, 10f, 0.5f), "nothing to load");
+		Check.Equal(0u, terrain.ResidentPageCount);
+		Check.Equal(0u, terrain.WantedPageCount);
+		AABB bounds = terrain.WorldBounds;
+		Check.True(bounds.min.x > bounds.max.x, "bounds invalid before pages load");
+		Retire(owner);
+	}
+
+	[ConformanceTest]
+	internal static void ReadsAHeightAndCastsARay() {
+		Terrain terrain = Ground(out SceneObject owner);
+		Vec3 center = PLACE + new Vec3(300.5f, 0f, 400.25f);
+		Check.True(terrain.LoadRegion(center, 20f), "region loaded");
+		Check.True(terrain.IsRegionLoaded(center, 20f), "region reported loaded");
+		Check.True(terrain.SampleHeight(center, out float height), "height read");
+		Check.True(terrain.Sample(center, out TerrainSample sample), "sample read");
+		Check.Equal(0, (int)sample.level);
+		Check.True(!sample.hole && sample.normal.y > 0f, "ground faces up");
+		Near(height, sample.height, 1e-4f, "sample height");
+
+		Vec3 above = center + new Vec3(0f, 500f, 0f);
+		Check.True(terrain.Raycast(new Ray(above, new Vec3(0f, -1f, 0f)), 1000f, out TerrainHit hit), "ray hit");
+		Near(height, hit.point.y, 0.01f, "hit height");
+		Near(above.y - height, hit.distance, 0.01f, "hit distance");
+		Near(sample.normal.y, hit.normal.y, 1e-4f, "hit normal");
+		Check.True(!terrain.Raycast(new Ray(above, new Vec3(0f, 1f, 0f)), 1000f, out hit), "ray away misses");
+		Check.True(!terrain.Raycast(new Ray(above, new Vec3(0f, -1f, 0f)), 10f, out hit), "short ray misses");
+
+		TerrainAsset asset = terrain.Asset!;
+		Check.True(Gone(terrain.SampleLayer(center)), "no layer before the asset has one");
+		ulong layerId = BindingProbe.MakeAsset("TerrainLayer");
+		TerrainLayer layer = ObjectCache.Find<TerrainLayer>(layerId)!;
+		asset.Layers = new[] { layer };
+		Check.Same(layer, terrain.SampleLayer(center));
+		asset.Layers = Array.Empty<TerrainLayer>();
+		BindingProbe.FreeAsset(layerId);
+		Retire(owner);
+	}
+
+	[ConformanceTest]
+	internal static void FindsEnabledTerrains() {
+		uint before = Terrain.EnabledCount;
+		Terrain terrain = Ground(out SceneObject owner);
+		Check.Equal(before + 1, Terrain.EnabledCount);
+		Vec3 inside = PLACE + new Vec3(100f, 0f, 100f);
+		Check.True(terrain.LoadRegion(inside, 1f), "region loaded");
+		Check.Same(terrain, Terrain.FindAt(inside));
+		Check.True(Gone(Terrain.FindAt(PLACE + new Vec3(-5000f, 0f, 0f))), "nothing far outside");
+		bool listed = false;
+		for (uint index = 0; index < Terrain.EnabledCount; ++index) {
+			listed = listed || ReferenceEquals(terrain, Terrain.GetEnabled(index));
+		}
+		Check.True(listed, "listed while enabled");
+		Check.True(Gone(Terrain.GetEnabled(Terrain.EnabledCount)), "nothing past the count");
+
+		AABB bounds = terrain.WorldBounds;
+		Check.True(bounds.min.x <= inside.x && bounds.max.x >= inside.x && bounds.min.z <= inside.z && bounds.max.z >= inside.z, "bounds cover the region");
+		Check.True(terrain.ResidentPageCount > 0 && terrain.WantedPageCount > 0, "pages counted");
+
+		terrain.SetEnabled(false);
+		Check.Equal(before, Terrain.EnabledCount);
+		Check.True(Gone(Terrain.FindAt(inside)), "disabled terrain not found");
+		Retire(owner);
+	}
+
+	[ConformanceTest]
+	internal static void EventsReachScripts() {
+		int loaded = 0;
+		int unloaded = 0;
+		Terrain? heard = null;
+		AABB box = default;
+		ulong onLoad = TerrainEvents.SubscribeRegionLoaded(region => {
+			++loaded;
+			heard = region.Terrain;
+			box = region.Bounds;
+		});
+		ulong onDrop = TerrainEvents.SubscribeRegionUnloaded(region => ++unloaded);
+		Terrain terrain = Ground(out SceneObject owner);
+		try {
+			Vec3 corner = PLACE + new Vec3(512f, 0f, 512f);
+			Check.True(terrain.LoadRegion(corner, 4f), "region loaded");
+			Check.Equal(4, loaded);
+			Check.Same(terrain, heard);
+			Near(256f, box.max.x - box.min.x, 1e-3f, "page width");
+			Check.Equal(0, unloaded);
+			owner.SetActive(false);
+			Check.Equal(4, unloaded);
+		} finally {
+			EngineEvents.Unsubscribe(onLoad);
+			EngineEvents.Unsubscribe(onDrop);
+			Retire(owner);
+		}
+	}
+
+	[ConformanceTest]
+	internal static void AssetFieldsRoundTrip() {
+		ulong assetId = BindingProbe.MakeAsset("TerrainAsset");
+		TerrainAsset asset = ObjectCache.Find<TerrainAsset>(assetId)!;
+		Check.Equal(1f, asset.Spacing);
+		Check.Equal(-128f, asset.HeightBase);
+		Check.Equal(1f / 128f, asset.HeightStep);
+		Check.Equal(4u, asset.TilePages);
+		asset.Spacing = 0.5f;
+		asset.HeightBase = -64f;
+		asset.HeightStep = 1f / 256f;
+		asset.TilePages = 2;
+		Check.Equal(0.5f, asset.Spacing);
+		Check.Equal(-64f, asset.HeightBase);
+		Check.Equal(1f / 256f, asset.HeightStep);
+		Check.Equal(2u, asset.TilePages);
+
+		Check.Equal(0u, asset.TileCount);
+		EngineGuid tile = new() { low = 5, high = 6 };
+		Check.True(asset.SetTile(2, -3, tile) && !asset.SetTile(1, 1, default), "tile set once");
+		Check.True(asset.FindTile(2, -3, out EngineGuid found) && found.low == 5 && found.high == 6, "tile found");
+		Check.True(asset.GetTile(0, out TerrainTileRef entry) && entry.x == 2 && entry.z == -3 && entry.tile.low == 5, "tile listed");
+		Check.True(!asset.GetTile(1, out entry), "nothing past the count");
+		Check.Equal(1, asset.Tiles.Length);
+		Check.True(asset.RemoveTile(2, -3) && !asset.RemoveTile(2, -3), "tile removed once");
+		asset.Tiles = new[] { "0 0 " + new string('1', 16) + "-" + new string('2', 16) };
+		Check.Equal(1u, asset.TileCount);
+
+		ulong layerId = BindingProbe.MakeAsset("TerrainLayer");
+		TerrainLayer layer = ObjectCache.Find<TerrainLayer>(layerId)!;
+		Check.True(Gone(layer.ColorTexture) && Gone(layer.NormalTexture) && Gone(layer.MaskTexture), "no textures");
+		Check.Equal(Color.White, layer.Tint);
+		Check.Equal(new Vec2(2f, 2f), layer.Size);
+		layer.Tint = new Color(1f, 0.5f, 0.25f, 1f);
+		layer.NormalScale = 2f;
+		layer.Metallic = 0.25f;
+		layer.Smoothness = 0.75f;
+		layer.Size = new Vec2(4f, 8f);
+		layer.Offset = new Vec2(1f, 2f);
+		layer.Triplanar = true;
+		layer.HeightBias = -0.5f;
+		layer.Surface = "Gravel";
+		Check.Equal(new Color(1f, 0.5f, 0.25f, 1f), layer.Tint);
+		Check.Equal(2f, layer.NormalScale);
+		Check.Equal(0.25f, layer.Metallic);
+		Check.Equal(0.75f, layer.Smoothness);
+		Check.Equal(new Vec2(4f, 8f), layer.Size);
+		Check.Equal(new Vec2(1f, 2f), layer.Offset);
+		Check.True(layer.Triplanar, "triplanar");
+		Check.Equal(-0.5f, layer.HeightBias);
+		Check.Equal("Gravel", layer.Surface);
+		ulong textureId = BindingProbe.MakeAsset("TextureAsset");
+		Texture texture = ObjectCache.Find<Texture>(textureId)!;
+		layer.ColorTexture = texture;
+		layer.NormalTexture = texture;
+		layer.MaskTexture = texture;
+		Check.True(ReferenceEquals(texture, layer.ColorTexture) && ReferenceEquals(texture, layer.NormalTexture) && ReferenceEquals(texture, layer.MaskTexture),
+				   "textures set");
+		layer.ColorTexture = null;
+		Check.True(Gone(layer.ColorTexture), "texture cleared");
+
+		asset.Layers = new[] { layer, layer };
+		Check.Equal(2, asset.Layers.Length);
+		Check.Same(layer, asset.Layers[1]);
+		asset.Layers = Array.Empty<TerrainLayer>();
+
+		ulong tileId = BindingProbe.MakeAsset("TerrainTileAsset");
+		TerrainTileAsset tileAsset = ObjectCache.Find<TerrainTileAsset>(tileId)!;
+		Check.True(tileAsset.TileX == 0 && tileAsset.TileZ == 0 && tileAsset.TilePages == 0, "unread tile");
+		BindingProbe.FreeAsset(tileId);
+		BindingProbe.FreeAsset(textureId);
+		BindingProbe.FreeAsset(layerId);
+		BindingProbe.FreeAsset(assetId);
+	}
+
+	[ConformanceTest]
+	internal static void ViewerFieldsRoundTrip() {
+		SceneObject owner = SceneSystem.CreateObject("Viewer");
+		owner.WorldPosition = PLACE;
+		uint before = TerrainViewer.EnabledCount;
+		TerrainViewer viewer = owner.AddComponent<TerrainViewer>();
+		Check.Equal(before + 1, TerrainViewer.EnabledCount);
+		Check.True(viewer.Pages && viewer.Collision, "follows by default");
+		Check.Equal(1f, viewer.RadiusScale);
+		viewer.Pages = false;
+		viewer.Collision = false;
+		viewer.RadiusScale = 0.5f;
+		Check.True(!viewer.Pages && !viewer.Collision, "switches");
+		Check.Equal(0.5f, viewer.RadiusScale);
+		bool listed = false;
+		for (uint index = 0; index < TerrainViewer.EnabledCount; ++index) {
+			listed = listed || ReferenceEquals(viewer, TerrainViewer.GetEnabled(index));
+		}
+		Check.True(listed, "listed while enabled");
+		Check.True(Gone(TerrainViewer.GetEnabled(TerrainViewer.EnabledCount)), "nothing past the count");
+		Retire(owner);
+		Check.Equal(before, TerrainViewer.EnabledCount);
+	}
+}

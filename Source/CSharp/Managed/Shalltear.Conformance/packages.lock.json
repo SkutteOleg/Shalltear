@@ -22,6 +22,12 @@
       },
       "shalltear.runtime": {
         "type": "Project"
+      },
+      "shalltear.terrain": {
+        "type": "Project",
+        "dependencies": {
+          "Shalltear.Runtime": "[1.0.0, )"
+        }
       }
     }
   }
