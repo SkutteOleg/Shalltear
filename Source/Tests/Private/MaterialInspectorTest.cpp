@@ -550,6 +550,21 @@ TEST(MaterialRowSchemaTest, DeclaredKeywordsAreRows) {
 	EXPECT_EQ(groups[groups.size() - 1].name, MaterialInspectorOps::AdvancedOptionsGroup);
 }
 
+TEST(MaterialRowSchemaTest, HiddenKeywordHasNoRow) {
+	ShaderAsset shader;
+	DeclareAnnotatedShader(shader);
+	shader.keywords.push_back("DETAIL_MAP");
+	shader.keywords.push_back("FAST_PATH");
+	shader.memberHints.push_back({"FAST_PATH", ShaderHint::Hidden});
+
+	Vector<MaterialInspectorOps::Group> groups{GetMemoryResource(MemTag::Editor)};
+	MaterialInspectorOps::BuildLayout(shader, groups);
+	const MaterialInspectorOps::Group* keywords = GroupNamed(groups, MaterialInspectorOps::KeywordsGroup);
+	ASSERT_NE(keywords, nullptr);
+	ASSERT_EQ(keywords->rows.size(), 1u);
+	EXPECT_EQ(keywords->rows[0].name, "DETAIL_MAP");
+}
+
 TEST(MaterialRowSchemaTest, BoundKeywordReadsAsTogglesLabel) {
 	ShaderAsset shader;
 	DeclareAnnotatedShader(shader);

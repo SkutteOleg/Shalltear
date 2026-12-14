@@ -294,7 +294,7 @@ namespace Shalltear::MaterialInspectorOps {
 		Group keywords;
 		keywords.name = str(KeywordsGroup);
 		for (const str& keyword : shader.keywords) {
-			if (keyword == ShaderAlphaClipKeyword) {
+			if (keyword == ShaderAlphaClipKeyword || Hidden(shader, keyword)) {
 				continue;
 			}
 			const ShaderKeywordBinding* bound = nullptr;

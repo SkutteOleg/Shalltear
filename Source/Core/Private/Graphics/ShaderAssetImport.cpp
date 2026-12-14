@@ -1111,7 +1111,8 @@ namespace Shalltear {
 				continue;
 			}
 			const UniformMember* member = findMember(declared.name);
-			if (declared.hint == ShaderHint::Hidden && (member || isTextureSlot(declared.name))) {
+			const bool keyword = std::find(keywords.begin(), keywords.end(), declared.name) != keywords.end();
+			if (declared.hint == ShaderHint::Hidden && (member || isTextureSlot(declared.name) || keyword)) {
 				memberHints.push_back(std::move(declared));
 				continue;
 			}
