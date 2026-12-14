@@ -127,6 +127,8 @@ namespace Shalltear {
 
 		u32 GetShapeCountOnBodyOf(const Collider& collider) const;
 
+		u64 GetShapesMade() const { return _shapesMade; }
+
 		bool CastRay(const Ray& ray, f32 maxDistance, const PhysicsQueryFilter& filter, RaycastHit& hit);
 
 		bool CastShape(const Vec3* points, u32 pointCount, f32 radius, const Vec3& direction,
@@ -289,6 +291,7 @@ namespace Shalltear {
 
 		PhysicsBackend::BodyHandle AcquireStaticBody(Handle<SceneObject> object);
 		void ReleaseStaticBody(PhysicsBackend::BodyHandle body);
+		bool IsStaticBody(u64 bodyBits) const;
 
 		void BeginPopulation();
 
@@ -350,6 +353,8 @@ namespace Shalltear {
 #endif
 
 		u32 _carrierCount = 0;
+
+		u64 _shapesMade = 0;
 	};
 
 	PhysicsWorld& GetPhysicsWorld();

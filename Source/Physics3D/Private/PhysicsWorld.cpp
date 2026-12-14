@@ -494,6 +494,7 @@ namespace Shalltear {
 
 		collider._shapeBits = shape.bits;
 		collider._ownerBodyBits = body.bits;
+		++_shapesMade;
 		TrackSurface(collider, request.surface);
 
 		PhysicsBackend::SetShapeEvents(shape, rigidbody != nullptr && !rigidbody->IsKinematic(), true);
@@ -531,8 +532,8 @@ namespace Shalltear {
 				continue;
 			}
 			Rigidbody* wanted = FindOwningBody(*collider);
-			const u64 wantedBits = wanted ? wanted->_bodyBits : 0;
-			if (collider->_shapeBits != 0 && collider->_ownerBodyBits == wantedBits) {
+			const bool settled = wanted ? collider->_ownerBodyBits == wanted->_bodyBits : IsStaticBody(collider->_ownerBodyBits);
+			if (collider->_shapeBits != 0 && settled) {
 				continue;
 			}
 			DetachCollider(*collider);
@@ -1212,6 +1213,15 @@ namespace Shalltear {
 		entry.syncedRotation = rotation;
 		_staticBodies.push_back(entry);
 		return body;
+	}
+
+	bool PhysicsWorld::IsStaticBody(u64 bodyBits) const {
+		for (const StaticBody& entry : _staticBodies) {
+			if (entry.body.bits == bodyBits) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void PhysicsWorld::ReleaseStaticBody(PhysicsBackend::BodyHandle body) {
