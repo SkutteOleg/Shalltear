@@ -70,6 +70,8 @@ namespace Shalltear::TerrainImpl {
 		// terrain-local, read by next Tick
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
 		void NoteView(const Vec3& origin);
+		void SetCollisionDistance(f32 meters) { _collisionDistance = meters; }
+		bool ReadPage(PageKey key, PageData& out);
 		// while drawing, last noted views kept for a tick with none noted
 		void Tick(f32 deltaSeconds, bool drawing = true);
 		// false at timeout
@@ -110,6 +112,7 @@ namespace Shalltear::TerrainImpl {
 		u32 _notedCount = 0;
 		Vec3 _kept[MAX_NOTED_VIEWS];
 		u32 _keptCount = 0;
+		f32 _collisionDistance = 0.0f;
 		TerrainPools* _pools = nullptr;
 		bool _initialized = false;
 		u64 _pageTable = 0;
@@ -121,6 +124,7 @@ namespace Shalltear::TerrainImpl {
 
 	struct TerrainAccess {
 		static void Tick(Terrain& terrain, f32 deltaSeconds);
+		static void Start(Terrain& terrain);
 		static TerrainRuntime* GetRuntime(Terrain& terrain);
 		static void RestoreDevice(Terrain& terrain);
 		static void SetCastShadows(Terrain& terrain, ShadowCasting casting);

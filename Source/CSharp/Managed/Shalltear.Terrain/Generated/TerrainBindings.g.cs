@@ -39,6 +39,14 @@ internal unsafe struct SltTerrainBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWorldBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainGetResidentPageCount;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWantedPageCount;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetCollisionDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetCollisionDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetCollisionPageCount;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetCollisionPage;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetPageSize;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainIsPageLoaded;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainCopyPage;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainReadPage;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetSpacing;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetSpacing;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetHeightBase;
@@ -106,7 +114,7 @@ internal unsafe struct SltTerrainBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class TerrainBindings {
-	internal const ulong LAYOUT_HASH = 0x35874e3ab1720d21;
+	internal const ulong LAYOUT_HASH = 0x7730485dc224c74d;
 
 	internal static SltTerrainBindings table;
 
@@ -121,6 +129,9 @@ public static unsafe partial class TerrainBindings {
 		}
 		if (sizeof(TerrainHit) != 32) {
 			throw new EngineException("TerrainHit size " + sizeof(TerrainHit) + " (engine 32)");
+		}
+		if (sizeof(TerrainPageCoord) != 8) {
+			throw new EngineException("TerrainPageCoord size " + sizeof(TerrainPageCoord) + " (engine 8)");
 		}
 		if (sizeof(TerrainTileRef) != 24) {
 			throw new EngineException("TerrainTileRef size " + sizeof(TerrainTileRef) + " (engine 24)");

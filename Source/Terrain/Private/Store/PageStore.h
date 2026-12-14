@@ -35,6 +35,8 @@ namespace Shalltear::TerrainImpl {
 		// terrain-local
 		Vec3 position{};
 		f32 radiusScale = 1.0f;
+		f32 collisionRadius = 0.0f;
+		bool pages = true;
 	};
 
 	struct StoreRegion {
@@ -106,6 +108,8 @@ namespace Shalltear::TerrainImpl {
 		bool LoadRegion(std::span<const StoreViewer> viewers, const StoreRegion& region, f64 timeoutSeconds);
 		bool IsRegionResident(f32 x, f32 z, f32 radius) const;
 		std::span<const RegionChange> GetRegionChanges() const { return _changes; }
+		// sorted by z then x, valid until next Tick
+		std::span<const PageKey> GetCollisionKeys() const { return _collisionKeys; }
 		void ClearRegionChanges() { _changes.clear(); }
 		void RequestTextures();
 
@@ -164,6 +168,9 @@ namespace Shalltear::TerrainImpl {
 		void WantTopLevel(std::span<const StoreViewer> viewers);
 		void WantRings(u32 level, std::span<const StoreViewer> viewers);
 		void WantRegions(u32 level);
+		void WantCircle(u32 level, f32 x, f32 z, f32 radius);
+		void WantCollision(u32 level, std::span<const StoreViewer> viewers);
+		void ListCollision(std::span<const StoreViewer> viewers);
 		bool Overlaps(const StoreRegion& region, PageKey key) const;
 		bool Settle(std::span<const StoreViewer> viewers, f64 timeoutSeconds, const StoreRegion* region);
 		void SettleArrivals(const StoreRegion* region);
@@ -194,6 +201,7 @@ namespace Shalltear::TerrainImpl {
 		Vector<u64> _farPages{GetMemoryResource(MemTag::Scene)};
 		Vector<Entry> _entries{GetMemoryResource(MemTag::Scene)};
 		Vector<Want> _wanted{GetMemoryResource(MemTag::Scene)};
+		Vector<PageKey> _collisionKeys{GetMemoryResource(MemTag::Scene)};
 		Vector<PageData*> _slots{GetMemoryResource(MemTag::Scene)};
 		struct FreeSlot {
 			u32 slot = 0;

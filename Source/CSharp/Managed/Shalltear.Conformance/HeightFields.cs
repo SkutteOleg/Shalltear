@@ -75,4 +75,56 @@ static partial class PhysicsTests {
 		Check.Equal(0u, field.FieldCount);
 		Retire(ground);
 	}
+
+	[ConformanceTest]
+	internal static void TerrainColliderFollowsAViewer() {
+		Terrain terrain = TerrainTests.Ground(out SceneObject owner);
+		Vec3 spot = TerrainTests.PLACE + new Vec3(300.5f, 0f, 400.25f);
+		SceneObject eye = Place("TerrainEye", spot);
+		eye.AddComponent<TerrainViewer>().Pages = false;
+		TerrainCollider collider = owner.AddComponent<TerrainCollider>();
+		Check.Same<HeightFieldCollider>(collider, owner.GetComponent<HeightFieldCollider>());
+		Check.True(collider.Mode == TerrainCollisionMode.AroundViewers && collider.TreeColliders && collider.LayerMaterials.Length == 0, "defaults");
+		Check.Equal(256f, collider.CollisionDistance);
+		Check.Equal(256f, terrain.CollisionDistance);
+		collider.CollisionDistance = 1f;
+		Check.Equal(16f, collider.CollisionDistance);
+		collider.CollisionDistance = 100000f;
+		Check.Equal(4096f, collider.CollisionDistance);
+		collider.CollisionDistance = 16f;
+		collider.TreeColliders = false;
+		Check.True(!collider.TreeColliders, "tree colliders off");
+		collider.SetEnabled(false);
+		Check.Equal(0f, terrain.CollisionDistance);
+		collider.SetEnabled(true);
+		Check.Equal(16f, terrain.CollisionDistance);
+
+		Step(1);
+		Check.Equal(1u, terrain.CollisionPageCount);
+		Check.True(terrain.GetCollisionPage(0, out TerrainPageCoord page) && page.x == 1 && page.z == 1, "page under the viewer");
+		Check.True(!terrain.GetCollisionPage(1, out _), "nothing past the count");
+		Check.True(collider.FieldCount == 1 && terrain.IsPageLoaded(1, 1), "1 field");
+		Check.True(collider.IsLoadedAt(spot) && !collider.IsLoadedAt(TerrainTests.PLACE + new Vec3(100f, 0f, 100f)), "field under the viewer only");
+		Check.True(terrain.SampleHeight(spot, out float height), "height read");
+		Check.True(Physics.Raycast(new Ray(new Vec3(spot.x, height + 50f, spot.z), new Vec3(0f, -1f, 0f)), out RaycastHit hit), "ray hits the field");
+		Check.Same<Collider>(collider, hit.Collider);
+		Near(height, hit.point.y, 0.01f, "field height");
+
+		PhysicsMaterial surface = StagedSurface();
+		collider.LayerMaterials = new[] { surface };
+		Check.Same(surface, collider.LayerMaterials[0]);
+		Check.Same(surface, collider.CellMaterials[0]);
+		collider.LayerMaterials = Array.Empty<PhysicsMaterial>();
+		collider.RefreshPages(new[] { page });
+		collider.RefreshAll();
+		Step(1);
+		Check.Equal(1u, collider.FieldCount);
+
+		collider.Mode = TerrainCollisionMode.Everything;
+		Step(1);
+		TerrainAsset asset = terrain.Asset!;
+		Check.Equal(0f, terrain.CollisionDistance);
+		Check.Equal(asset.TileCount * asset.TilePages * asset.TilePages, collider.FieldCount);
+		Retire(eye, owner);
+	}
 }

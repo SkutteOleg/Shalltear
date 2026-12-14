@@ -6,7 +6,7 @@ namespace Shalltear.Conformance;
 
 static class TerrainTests {
 	const string GROUND = "project://Assets/Ground.slterrain";
-	static readonly Vec3 PLACE = new(20000f, 0f, 20000f);
+	internal static readonly Vec3 PLACE = new(20000f, 0f, 20000f);
 
 	static bool Gone(EngineObject? value) {
 		return value == null;
@@ -16,7 +16,7 @@ static class TerrainTests {
 		Check.True(MathF.Abs(expected - actual) <= tolerance, what + ": expected " + expected + ", got " + actual);
 	}
 
-	static Terrain Ground(out SceneObject owner) {
+	internal static Terrain Ground(out SceneObject owner) {
 		owner = SceneSystem.CreateObject("Ground");
 		owner.WorldPosition = PLACE;
 		Terrain terrain = owner.AddComponent<Terrain>();
@@ -265,5 +265,38 @@ static class TerrainTests {
 		Check.True(Gone(TerrainViewer.GetEnabled(TerrainViewer.EnabledCount)), "nothing past the count");
 		Retire(owner);
 		Check.Equal(before, TerrainViewer.EnabledCount);
+	}
+
+	[ConformanceTest]
+	internal static void CopiesAndReadsPages() {
+		Terrain terrain = Ground(out SceneObject owner);
+		Check.Equal(256f, terrain.PageSize);
+		ushort[] heights = new ushort[Terrain.TERRAIN_PAGE_SAMPLES * Terrain.TERRAIN_PAGE_SAMPLES];
+		byte[] surface = new byte[Terrain.TERRAIN_PAGE_CELLS * Terrain.TERRAIN_PAGE_CELLS];
+		Check.True(!terrain.IsPageLoaded(1, 1) && !terrain.CopyPage(1, 1, heights, surface), "page not resident");
+		Check.True(terrain.ReadPage(1, 1, heights, surface), "page read");
+		Check.True(!terrain.ReadPage(1, 1, heights.AsSpan(0, 10), surface) && !terrain.ReadPage(1, 1, heights, surface.AsSpan(0, 10)), "short spans refused");
+		ushort[] copied = new ushort[heights.Length];
+		Check.True(terrain.ReadPage(1, 1, copied, default), "surface left out");
+		Check.True(copied.AsSpan().SequenceEqual(heights), "same heights");
+
+		Vec3 spot = PLACE + new Vec3(300f, 0f, 400f);
+		Check.True(terrain.LoadRegion(spot, 1f) && terrain.IsPageLoaded(1, 1), "page resident");
+		Array.Clear(copied);
+		Check.True(terrain.CopyPage(1, 1, copied, surface), "page copied");
+		Check.True(copied.AsSpan().SequenceEqual(heights), "copy matches the read");
+		Check.True(terrain.SampleHeight(spot, out float height), "height read");
+		TerrainAsset asset = terrain.Asset!;
+		Near(asset.HeightBase + asset.HeightStep * copied[144 * Terrain.TERRAIN_PAGE_SAMPLES + 44], height, 1e-3f, "height of the sample");
+
+		Check.Equal(0f, terrain.CollisionDistance);
+		terrain.CollisionDistance = 100f;
+		Check.Equal(100f, terrain.CollisionDistance);
+		terrain.CollisionDistance = 1e9f;
+		Check.Equal(16384f, terrain.CollisionDistance);
+		terrain.CollisionDistance = -5f;
+		Check.Equal(0f, terrain.CollisionDistance);
+		Check.True(terrain.CollisionPageCount == 0 && !terrain.GetCollisionPage(0, out _), "no collision page");
+		Retire(owner);
 	}
 }

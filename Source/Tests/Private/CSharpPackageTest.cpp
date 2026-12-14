@@ -128,7 +128,7 @@ TEST(CSharpPackageTest, ManagedOutputsExist) {
 	for (const char* name : {"Shalltear.Runtime.dll", "Shalltear.Runtime.xml", "Shalltear.Physics3D.dll", "Shalltear.Physics3D.xml", "Shalltear.Audio.dll",
 							 "Shalltear.Audio.xml", "Shalltear.Animation.dll", "Shalltear.Animation.xml", "Shalltear.Network.dll", "Shalltear.Network.xml",
 							 "Shalltear.PostProcessing.dll", "Shalltear.PostProcessing.xml", "Shalltear.VisualEffects.dll", "Shalltear.VisualEffects.xml",
-							 "Shalltear.ImportPipeline.dll", "Shalltear.ImportPipeline.xml", "Shalltear.Terrain.dll", "Shalltear.Terrain.xml", "Shalltear.Editor.dll", "Shalltear.Editor.xml", "Shalltear.Generators.dll",
+							 "Shalltear.ImportPipeline.dll", "Shalltear.ImportPipeline.xml", "Shalltear.Terrain.dll", "Shalltear.Terrain.xml", "Shalltear.TerrainPhysics3D.dll", "Shalltear.TerrainPhysics3D.xml", "Shalltear.Editor.dll", "Shalltear.Editor.xml", "Shalltear.Generators.dll",
 							 "Shalltear.Conformance.dll",
 							 "Shalltear.Conformance.Audio.dll"}) {
 		std::error_code ec;

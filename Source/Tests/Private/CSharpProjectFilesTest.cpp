@@ -430,7 +430,7 @@ TEST_F(CSharpProjectFilesTest, BuildSeesOnlyEnabledPackages) {
 	if (!UseRealToolchain()) {
 		GTEST_SKIP() << "pinned .NET SDK not found";
 	}
-	EXPECT_EQ(_options.packageAssemblies, (Vector<str>{"Shalltear.Animation", "Shalltear.Physics3D", "Shalltear.Terrain"}));
+	EXPECT_EQ(_options.packageAssemblies, (Vector<str>{"Shalltear.Animation", "Shalltear.Physics3D", "Shalltear.Terrain", "Shalltear.TerrainPhysics3D"}));
 	Put("Assets/Scripts/Bumper.cs", "using Shalltear;\n\nnamespace Space_Game;\n\npublic sealed class Bumper : Behavior, IPhysicsListener {\n"
 									"\tpublic Rigidbody? body;\n\n\tpublic void OnCollisionEnter(in Collision collision) {\n"
 									"\t\tbody = collision.Rigidbody;\n\t}\n}\n");

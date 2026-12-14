@@ -43,6 +43,12 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 
+		void StartStage(const FrameStageArgs&, void*) {
+			for (size_t at = 0; _list && at < _list->terrains.size(); ++at) {
+				TerrainAccess::Start(*_list->terrains[at]);
+			}
+		}
+
 		void TickStage(const FrameStageArgs&, void*) {
 			if (!_list || _list->terrains.empty()) {
 				return;
@@ -57,6 +63,7 @@ namespace Shalltear::TerrainImpl {
 	} // anonymous namespace
 
 	void RegisterStage(const void* owner) {
+		FrameStages::Register(FrameStage::FixedUpdate, FrameStagePosition::Early, &StartStage, nullptr, owner);
 		FrameStages::Register(FrameStage::EndFrame, FrameStagePosition::Late, &TickStage, nullptr, owner);
 	}
 

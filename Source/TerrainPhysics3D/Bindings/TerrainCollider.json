@@ -1,0 +1,116 @@
+{
+	"area": "TerrainCollider",
+	"slots": true,
+	"include": [
+		"Shalltear/TerrainPhysics3D/TerrainCollider.h"
+	],
+	"class": "Shalltear.TerrainCollider",
+	"instance": "TerrainCollider",
+	"types": [
+		{
+			"name": "TerrainCollider",
+			"cpp": "::Shalltear::TerrainCollider",
+			"engine": "TerrainCollider",
+			"base": "HeightFieldCollider",
+			"doc": "Collision of the Terrain on this object."
+		}
+	],
+	"enums": [
+		{
+			"name": "TerrainCollisionMode",
+			"cpp": "::Shalltear::TerrainCollisionMode",
+			"underlying": "u8",
+			"doc": "Level 0 pages given a field.",
+			"values": [
+				{ "name": "AroundViewers", "value": 0, "doc": "Pages within CollisionDistance of cameras + viewers with collision on." },
+				{ "name": "Everything", "value": 1, "doc": "Each page, read at scene load." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "GetLayerMaterials",
+			"cpp": "self->GetLayerMaterials()",
+			"returns": "list<PhysicsMaterial>",
+			"params": [],
+			"csharp": { "member": "LayerMaterials", "kind": "getter" },
+			"doc": "Physics material per place in TerrainAsset.Layers (Material where null)."
+		},
+		{
+			"id": "SetLayerMaterials",
+			"cpp": "self->SetLayerMaterials(Slots::ToVector<::Shalltear::Handle<::Shalltear::PhysicsMaterial>>(value))",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<PhysicsMaterial>" }],
+			"csharp": { "member": "LayerMaterials", "kind": "setter" }
+		},
+		{
+			"id": "GetMode",
+			"cpp": "self->GetMode()",
+			"returns": "TerrainCollisionMode",
+			"params": [],
+			"csharp": { "member": "Mode", "kind": "getter" },
+			"doc": "Level 0 pages given a field."
+		},
+		{
+			"id": "SetMode",
+			"cpp": "self->SetMode(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TerrainCollisionMode" }],
+			"csharp": { "member": "Mode", "kind": "setter" }
+		},
+		{
+			"id": "GetCollisionDistance",
+			"cpp": "self->GetCollisionDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "CollisionDistance", "kind": "getter" },
+			"doc": "Reach of fields around viewers in m (16-4096)."
+		},
+		{
+			"id": "SetCollisionDistance",
+			"cpp": "self->SetCollisionDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "CollisionDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetTreeColliders",
+			"cpp": "self->GetTreeColliders()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "TreeColliders", "kind": "getter" },
+			"doc": "Trees with a collider collide."
+		},
+		{
+			"id": "SetTreeColliders",
+			"cpp": "self->SetTreeColliders(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "TreeColliders", "kind": "setter" }
+		},
+		{
+			"id": "IsLoadedAt",
+			"cpp": "self->IsLoadedAt(worldPosition)",
+			"returns": "bool",
+			"params": [{ "name": "worldPosition", "type": "Vec3" }],
+			"csharp": { "member": "IsLoadedAt", "kind": "method" },
+			"doc": "Field under a point (bodies there collide)."
+		},
+		{
+			"id": "RefreshPages",
+			"cpp": "self->RefreshPages(pages)",
+			"returns": "void",
+			"params": [{ "name": "pages", "type": "span<TerrainPageCoord>" }],
+			"csharp": { "member": "RefreshPages", "kind": "method" },
+			"doc": "Read the fields of edited level 0 pages again."
+		},
+		{
+			"id": "RefreshAll",
+			"cpp": "self->RefreshAll()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "RefreshAll", "kind": "method" },
+			"doc": "Read each field again."
+		}
+	]
+}

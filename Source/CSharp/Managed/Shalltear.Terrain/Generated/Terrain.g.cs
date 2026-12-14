@@ -46,6 +46,17 @@ public partial struct TerrainHit {
 	public byte layer;
 }
 
+/// <summary>Place of a level 0 page.</summary>
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 8)]
+public partial struct TerrainPageCoord {
+	/// <summary>Page column.</summary>
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public int x;
+	/// <summary>Page row.</summary>
+	[System.Runtime.InteropServices.FieldOffset(4)]
+	public int z;
+}
+
 /// <summary>Height field ground streamed from a terrain asset.</summary>
 [EngineType(ENGINE_TYPE)]
 public sealed partial class Terrain : ProceduralRenderer {
@@ -58,6 +69,8 @@ public sealed partial class Terrain : ProceduralRenderer {
 
 public unsafe partial class Terrain {
 	public const byte NO_TERRAIN_LAYER = 255;
+	public const uint TERRAIN_PAGE_CELLS = 256;
+	public const uint TERRAIN_PAGE_SAMPLES = 257;
 
 	/// <summary>Number of enabled terrains.</summary>
 	public static uint EnabledCount {
@@ -505,6 +518,147 @@ public unsafe partial class Terrain {
 				throw Bridge.Failure(status, "Terrain.WantedPageCount");
 			}
 			return (uint)slots[1];
+		}
+	}
+
+	/// <summary>Reach in m of level 0 kept around viewers with collision on (0-16384, set by TerrainCollider).</summary>
+	public float CollisionDistance {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.CollisionDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetCollisionDistance(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.CollisionDistance");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.CollisionDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetCollisionDistance(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.CollisionDistance");
+			}
+		}
+	}
+
+	/// <summary>Level 0 pages within CollisionDistance of viewers.</summary>
+	public uint CollisionPageCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.CollisionPageCount");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetCollisionPageCount(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.CollisionPageCount");
+			}
+			return (uint)slots[1];
+		}
+	}
+
+	/// <summary>Page within CollisionDistance at index (false past the count).</summary>
+	public bool GetCollisionPage(uint index, out TerrainPageCoord page) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.GetCollisionPage");
+		}
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = _id;
+		slots[1] = (ulong)index;
+		page = default;
+		TerrainPageCoord pageOut = default;
+		slots[3] = (ulong)&pageOut;
+		int status = TerrainBindings.table.terrainGetCollisionPage(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Terrain.GetCollisionPage");
+		}
+		page = pageOut;
+		return slots[2] != 0;
+	}
+
+	/// <summary>Side of a level 0 page in m (0 without an asset).</summary>
+	public float PageSize {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.PageSize");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetPageSize(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.PageSize");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+	}
+
+	/// <summary>Level 0 page is resident.</summary>
+	public bool IsPageLoaded(int pageX, int pageZ) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.IsPageLoaded");
+		}
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = _id;
+		slots[1] = (ulong)(long)pageX;
+		slots[2] = (ulong)(long)pageZ;
+		int status = TerrainBindings.table.terrainIsPageLoaded(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Terrain.IsPageLoaded");
+		}
+		return slots[3] != 0;
+	}
+
+	/// <summary>Heights (rows of TERRAIN_PAGE_SAMPLES) + surface layers (rows of TERRAIN_PAGE_CELLS, NO_TERRAIN_LAYER over a hole) of a resident level 0 page.</summary>
+	public bool CopyPage(int pageX, int pageZ, Span<ushort> heights, Span<byte> surface) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.CopyPage");
+		}
+		ulong* slots = stackalloc ulong[8];
+		slots[0] = _id;
+		slots[1] = (ulong)(long)pageX;
+		slots[2] = (ulong)(long)pageZ;
+		fixed (ushort* heightsData = heights)
+		fixed (byte* surfaceData = surface) {
+			slots[3] = (ulong)heightsData;
+			slots[4] = (ulong)heights.Length;
+			slots[5] = (ulong)surfaceData;
+			slots[6] = (ulong)surface.Length;
+			int status = TerrainBindings.table.terrainCopyPage(slots, slots + 7);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.CopyPage");
+			}
+			return slots[7] != 0;
+		}
+	}
+
+	/// <summary>Like CopyPage, from the tile when the page isn't resident (blocks).</summary>
+	public bool ReadPage(int pageX, int pageZ, Span<ushort> heights, Span<byte> surface) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Terrain.ReadPage");
+		}
+		ulong* slots = stackalloc ulong[8];
+		slots[0] = _id;
+		slots[1] = (ulong)(long)pageX;
+		slots[2] = (ulong)(long)pageZ;
+		fixed (ushort* heightsData = heights)
+		fixed (byte* surfaceData = surface) {
+			slots[3] = (ulong)heightsData;
+			slots[4] = (ulong)heights.Length;
+			slots[5] = (ulong)surfaceData;
+			slots[6] = (ulong)surface.Length;
+			int status = TerrainBindings.table.terrainReadPage(slots, slots + 7);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.ReadPage");
+			}
+			return slots[7] != 0;
 		}
 	}
 }

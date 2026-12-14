@@ -257,7 +257,7 @@ namespace Shalltear::TerrainImpl {
 			_keptCount = _notedCount;
 		}
 		for (u32 at = 0; at < _keptCount; ++at) {
-			_viewers.push_back(StoreViewer{_kept[at], 1.0f});
+			_viewers.push_back(StoreViewer{_kept[at], 1.0f, _collisionDistance, true});
 		}
 		_notedCount = 0;
 	}
@@ -273,6 +273,11 @@ namespace Shalltear::TerrainImpl {
 		const bool finished = _store.Finish(_viewers, timeoutSeconds);
 		_viewers.clear();
 		return finished;
+	}
+
+	bool TerrainRuntime::ReadPage(PageKey key, PageData& out) {
+		IPageSource* source = _source.source;
+		return _initialized && source && source->IsReady() && _store.Exists(key) && source->Read(key, out);
 	}
 
 	bool TerrainRuntime::LoadRegion(const StoreRegion& region, f64 timeoutSeconds, bool drawing) {

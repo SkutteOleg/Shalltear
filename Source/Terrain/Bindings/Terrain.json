@@ -16,7 +16,11 @@
 			"doc": "Height field ground streamed from a terrain asset."
 		}
 	],
-	"constants": [{ "name": "NO_TERRAIN_LAYER", "cpp": "::Shalltear::NO_TERRAIN_LAYER", "type": "u8", "value": 255 }],
+	"constants": [
+		{ "name": "NO_TERRAIN_LAYER", "cpp": "::Shalltear::NO_TERRAIN_LAYER", "type": "u8", "value": 255 },
+		{ "name": "TERRAIN_PAGE_CELLS", "cpp": "::Shalltear::TERRAIN_PAGE_CELLS", "type": "u32", "value": 256 },
+		{ "name": "TERRAIN_PAGE_SAMPLES", "cpp": "::Shalltear::TERRAIN_PAGE_SAMPLES", "type": "u32", "value": 257 }
+	],
 	"structs": [
 		{
 			"name": "TerrainSample",
@@ -43,6 +47,17 @@
 				{ "name": "normal", "type": "Vec3", "offset": 12, "doc": "Surface normal at point." },
 				{ "name": "distance", "type": "f32", "offset": 24, "doc": "Distance traveled to the hit." },
 				{ "name": "layer", "type": "u8", "offset": 28, "doc": "Place in TerrainAsset.Layers (NO_TERRAIN_LAYER when none)." }
+			]
+		},
+		{
+			"name": "TerrainPageCoord",
+			"cpp": "::Shalltear::TerrainPageCoord",
+			"size": 8,
+			"align": 4,
+			"doc": "Place of a level 0 page.",
+			"fields": [
+				{ "name": "x", "type": "i32", "offset": 0, "doc": "Page column." },
+				{ "name": "z", "type": "i32", "offset": 4, "doc": "Page row." }
 			]
 		}
 	],
@@ -297,6 +312,85 @@
 			"params": [],
 			"csharp": { "member": "WantedPageCount", "kind": "getter" },
 			"doc": "Pages wanted by viewers + regions."
+		},
+		{
+			"id": "GetCollisionDistance",
+			"cpp": "self->GetCollisionDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "CollisionDistance", "kind": "getter" },
+			"doc": "Reach in m of level 0 kept around viewers with collision on (0-16384, set by TerrainCollider)."
+		},
+		{
+			"id": "SetCollisionDistance",
+			"cpp": "self->SetCollisionDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "CollisionDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetCollisionPageCount",
+			"cpp": "self->GetCollisionPageCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "CollisionPageCount", "kind": "getter" },
+			"doc": "Level 0 pages within CollisionDistance of viewers."
+		},
+		{
+			"id": "GetCollisionPage",
+			"cpp": "self->GetCollisionPage(index, page)",
+			"returns": "bool",
+			"params": [
+				{ "name": "index", "type": "u32" },
+				{ "name": "page", "type": "TerrainPageCoord", "out": true }
+			],
+			"csharp": { "member": "GetCollisionPage", "kind": "method" },
+			"doc": "Page within CollisionDistance at index (false past the count)."
+		},
+		{
+			"id": "GetPageSize",
+			"cpp": "self->GetPageSize()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "PageSize", "kind": "getter" },
+			"doc": "Side of a level 0 page in m (0 without an asset)."
+		},
+		{
+			"id": "IsPageLoaded",
+			"cpp": "self->IsPageLoaded(pageX, pageZ)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pageX", "type": "i32" },
+				{ "name": "pageZ", "type": "i32" }
+			],
+			"csharp": { "member": "IsPageLoaded", "kind": "method" },
+			"doc": "Level 0 page is resident."
+		},
+		{
+			"id": "CopyPage",
+			"cpp": "self->CopyPage(pageX, pageZ, heights, surface)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pageX", "type": "i32" },
+				{ "name": "pageZ", "type": "i32" },
+				{ "name": "heights", "type": "span<u16>", "out": true },
+				{ "name": "surface", "type": "span<u8>", "out": true }
+			],
+			"csharp": { "member": "CopyPage", "kind": "method" },
+			"doc": "Heights (rows of TERRAIN_PAGE_SAMPLES) + surface layers (rows of TERRAIN_PAGE_CELLS, NO_TERRAIN_LAYER over a hole) of a resident level 0 page."
+		},
+		{
+			"id": "ReadPage",
+			"cpp": "self->ReadPage(pageX, pageZ, heights, surface)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pageX", "type": "i32" },
+				{ "name": "pageZ", "type": "i32" },
+				{ "name": "heights", "type": "span<u16>", "out": true },
+				{ "name": "surface", "type": "span<u8>", "out": true }
+			],
+			"csharp": { "member": "ReadPage", "kind": "method" },
+			"doc": "Like CopyPage, from the tile when the page isn't resident (blocks)."
 		}
 	]
 }

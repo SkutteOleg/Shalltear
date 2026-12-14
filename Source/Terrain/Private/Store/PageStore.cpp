@@ -341,6 +341,9 @@ namespace Shalltear::TerrainImpl {
 	void PageStore::WantRings(u32 level, std::span<const StoreViewer> viewers) {
 		const f32 size = GetPageSize(level);
 		for (const StoreViewer& viewer : viewers) {
+			if (!viewer.pages) {
+				continue;
+			}
 			const f32 ring = _settings.fullDistance * static_cast<f32>(1u << level) * viewer.radiusScale;
 			const f32 reach = ring * RING_DROP;
 			if (!(ring > 0.0f)) {
@@ -382,21 +385,60 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void PageStore::WantRegions(u32 level) {
-		const f32 size = GetPageSize(level);
 		for (const StoreRegion& region : _regions) {
-			const i32 firstX = std::max(_levelFirstX[level], PageCoordOf(region.x - region.radius, size));
-			const i32 lastX = std::min(_levelLastX[level], PageCoordOf(region.x + region.radius, size));
-			const i32 firstZ = std::max(_levelFirstZ[level], PageCoordOf(region.z - region.radius, size));
-			const i32 lastZ = std::min(_levelLastZ[level], PageCoordOf(region.z + region.radius, size));
-			for (i32 z = firstZ; z <= lastZ; ++z) {
-				for (i32 x = firstX; x <= lastX; ++x) {
-					const PageKey key{x, z, static_cast<u8>(level)};
-					if (Exists(key) && Overlaps(region, key) && (level == _topLevel || FindResident(ParentOf(key)))) {
-						_wanted.push_back(Want{PackPageKey(key), 0.0f, static_cast<u8>(level)});
+			WantCircle(level, region.x, region.z, region.radius);
+		}
+	}
+
+	void PageStore::WantCollision(u32 level, std::span<const StoreViewer> viewers) {
+		for (const StoreViewer& viewer : viewers) {
+			if (viewer.collisionRadius > 0.0f) {
+				WantCircle(level, viewer.position.x, viewer.position.z, viewer.collisionRadius);
+			}
+		}
+	}
+
+	void PageStore::WantCircle(u32 level, f32 x, f32 z, f32 radius) {
+		const f32 size = GetPageSize(level);
+		const StoreRegion circle{x, z, radius, 0.0f};
+		const i32 firstX = std::max(_levelFirstX[level], PageCoordOf(x - radius, size));
+		const i32 lastX = std::min(_levelLastX[level], PageCoordOf(x + radius, size));
+		const i32 firstZ = std::max(_levelFirstZ[level], PageCoordOf(z - radius, size));
+		const i32 lastZ = std::min(_levelLastZ[level], PageCoordOf(z + radius, size));
+		for (i32 pageZ = firstZ; pageZ <= lastZ; ++pageZ) {
+			for (i32 pageX = firstX; pageX <= lastX; ++pageX) {
+				const PageKey key{pageX, pageZ, static_cast<u8>(level)};
+				if (Exists(key) && Overlaps(circle, key) && (level == _topLevel || FindResident(ParentOf(key)))) {
+					_wanted.push_back(Want{PackPageKey(key), 0.0f, static_cast<u8>(level)});
+				}
+			}
+		}
+	}
+
+	void PageStore::ListCollision(std::span<const StoreViewer> viewers) {
+		_collisionKeys.clear();
+		const f32 size = GetPageSize(0);
+		for (const StoreViewer& viewer : viewers) {
+			if (!(viewer.collisionRadius > 0.0f)) {
+				continue;
+			}
+			const StoreRegion circle{viewer.position.x, viewer.position.z, viewer.collisionRadius, 0.0f};
+			const i32 firstX = std::max(_levelFirstX[0], PageCoordOf(circle.x - circle.radius, size));
+			const i32 lastX = std::min(_levelLastX[0], PageCoordOf(circle.x + circle.radius, size));
+			const i32 firstZ = std::max(_levelFirstZ[0], PageCoordOf(circle.z - circle.radius, size));
+			const i32 lastZ = std::min(_levelLastZ[0], PageCoordOf(circle.z + circle.radius, size));
+			for (i32 pageZ = firstZ; pageZ <= lastZ; ++pageZ) {
+				for (i32 pageX = firstX; pageX <= lastX; ++pageX) {
+					const PageKey key{pageX, pageZ, 0};
+					if (Exists(key) && Overlaps(circle, key)) {
+						_collisionKeys.push_back(key);
 					}
 				}
 			}
 		}
+		std::sort(_collisionKeys.begin(), _collisionKeys.end(),
+				  [](const PageKey& a, const PageKey& b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+		_collisionKeys.erase(std::unique(_collisionKeys.begin(), _collisionKeys.end()), _collisionKeys.end());
 	}
 
 	bool PageStore::IsRegionResident(f32 x, f32 z, f32 radius) const {
@@ -422,6 +464,7 @@ namespace Shalltear::TerrainImpl {
 		for (Entry& entry : _entries) {
 			entry.wanted = false;
 		}
+		ListCollision(viewers);
 		for (u32 level = _topLevel + 1; level-- > 0;) {
 			const size_t first = _wanted.size();
 			if (level == _topLevel) {
@@ -430,6 +473,7 @@ namespace Shalltear::TerrainImpl {
 				WantRings(level, viewers);
 			}
 			WantRegions(level);
+			WantCollision(level, viewers);
 			std::sort(_wanted.begin() + static_cast<std::ptrdiff_t>(first), _wanted.end(), [](const Want& a, const Want& b) {
 				return a.key != b.key ? a.key < b.key : a.distance < b.distance;
 			});

@@ -124,15 +124,35 @@ namespace Shalltear {
 			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 		}
 
-		void AddTerrainViewers(TerrainImpl::TerrainRuntime& runtime, const Vec3& origin) {
+		static_assert(TERRAIN_PAGE_CELLS == TerrainImpl::PAGE_CELLS);
+
+		constexpr size_t PAGE_HEIGHT_COUNT = static_cast<size_t>(TERRAIN_PAGE_SAMPLES) * TERRAIN_PAGE_SAMPLES;
+		constexpr size_t PAGE_CELL_COUNT = static_cast<size_t>(TERRAIN_PAGE_CELLS) * TERRAIN_PAGE_CELLS;
+
+		bool CopyOut(const TerrainImpl::PageData& page, std::span<u16> heights, std::span<u8> surface) {
+			if (heights.size() < PAGE_HEIGHT_COUNT || page.heights.size() < PAGE_HEIGHT_COUNT) {
+				return false;
+			}
+			if (!surface.empty() && (surface.size() < PAGE_CELL_COUNT || page.surface.size() < PAGE_CELL_COUNT)) {
+				return false;
+			}
+			std::copy_n(page.heights.begin(), PAGE_HEIGHT_COUNT, heights.begin());
+			if (!surface.empty()) {
+				std::copy_n(page.surface.begin(), PAGE_CELL_COUNT, surface.begin());
+			}
+			return true;
+		}
+
+		void AddTerrainViewers(TerrainImpl::TerrainRuntime& runtime, const Vec3& origin, f32 collisionDistance) {
 			const u32 count = TerrainViewer::GetEnabledCount();
 			for (u32 index = 0; index < count; ++index) {
 				const TerrainViewer* viewer = TerrainViewer::GetEnabled(index);
-				if (!viewer || !viewer->pages) {
+				if (!viewer || (!viewer->pages && !viewer->collision)) {
 					continue;
 				}
 				if (Handle<SceneObject> object = viewer->GetOwner()) {
-					runtime.AddViewer(TerrainImpl::StoreViewer{object->GetWorldPosition() - origin, viewer->radiusScale});
+					const f32 collision = viewer->collision ? collisionDistance * viewer->radiusScale : 0.0f;
+					runtime.AddViewer(TerrainImpl::StoreViewer{object->GetWorldPosition() - origin, viewer->radiusScale, collision, viewer->pages});
 				}
 			}
 		}
@@ -278,6 +298,7 @@ namespace Shalltear {
 				return;
 			}
 			_runtime = New<TerrainImpl::TerrainRuntime>(MemTag::Scene, source, settings);
+			_runtime->SetCollisionDistance(_collisionDistance);
 			_startPending = true;
 		} else if (!SameLiveSettings(_runtime->GetStore().GetSettings(), settings)) {
 			_runtime->GetStore().SetSettings(settings);
@@ -291,14 +312,14 @@ namespace Shalltear {
 				LoadAroundViewers();
 			}
 		}
-		AddTerrainViewers(*_runtime, OriginOf(*this));
+		AddTerrainViewers(*_runtime, OriginOf(*this), _collisionDistance);
 		_runtime->Tick(deltaSeconds, _draw);
 		PublishRegionChanges();
 	}
 
 	void Terrain::LoadAroundViewers() {
 		const Vec3 origin = OriginOf(*this);
-		AddTerrainViewers(*_runtime, origin);
+		AddTerrainViewers(*_runtime, origin, _collisionDistance);
 		if (_draw) {
 			NoteCameras(*_runtime, origin);
 		}
@@ -385,7 +406,7 @@ namespace Shalltear {
 		}
 		const Vec3 origin = OriginOf(*this);
 		const Vec3 local = center - origin;
-		AddTerrainViewers(*_runtime, origin);
+		AddTerrainViewers(*_runtime, origin, _collisionDistance);
 		const TerrainImpl::StoreRegion region{local.x, local.z, std::max(radius, 0.0f), REGION_HOLD_SECONDS};
 		const bool loaded = _runtime->LoadRegion(region, std::max(static_cast<f64>(timeoutSeconds), 0.0), _draw);
 		PublishRegionChanges();
@@ -409,6 +430,64 @@ namespace Shalltear {
 	u32 Terrain::GetWantedPageCount() const {
 		const TerrainImpl::PageStore* store = StoreOf(_runtime);
 		return store ? store->GetCounters().wanted : 0;
+	}
+
+	void Terrain::SetCollisionDistance(f32 meters) {
+		if (!std::isfinite(meters)) {
+			return;
+		}
+		_collisionDistance = Math::Clamp(meters, 0.0f, 16384.0f);
+		if (_runtime) {
+			_runtime->SetCollisionDistance(_collisionDistance);
+		}
+	}
+
+	u32 Terrain::GetCollisionPageCount() const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		return store ? static_cast<u32>(store->GetCollisionKeys().size()) : 0;
+	}
+
+	bool Terrain::GetCollisionPage(u32 index, TerrainPageCoord& out) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		if (!store || index >= store->GetCollisionKeys().size()) {
+			return false;
+		}
+		const TerrainImpl::PageKey key = store->GetCollisionKeys()[index];
+		out = TerrainPageCoord{key.x, key.z};
+		return true;
+	}
+
+	f32 Terrain::GetPageSize() const {
+		const TerrainAsset* asset = _asset.Get();
+		return asset ? static_cast<f32>(TERRAIN_PAGE_CELLS) * asset->spacing : 0.0f;
+	}
+
+	bool Terrain::IsPageLoaded(i32 pageX, i32 pageZ) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		return store && store->FindResident(TerrainImpl::PageKey{pageX, pageZ, 0});
+	}
+
+	bool Terrain::CopyPage(i32 pageX, i32 pageZ, std::span<u16> heights, std::span<u8> surface) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		const TerrainImpl::PageData* page = store ? store->FindResident(TerrainImpl::PageKey{pageX, pageZ, 0}) : nullptr;
+		return page && CopyOut(*page, heights, surface);
+	}
+
+	bool Terrain::ReadPage(i32 pageX, i32 pageZ, std::span<u16> heights, std::span<u8> surface) {
+		if (CopyPage(pageX, pageZ, heights, surface)) {
+			return true;
+		}
+		if (!IsEffectivelyEnabled()) {
+			return false;
+		}
+		if (!StoreOf(_runtime)) {
+			TickStore(0.0f);
+		}
+		if (!StoreOf(_runtime)) {
+			return false;
+		}
+		TerrainImpl::PageData page;
+		return _runtime->ReadPage(TerrainImpl::PageKey{pageX, pageZ, 0}, page) && CopyOut(page, heights, surface);
 	}
 
 	u32 Terrain::GetEnabledCount() {
@@ -525,6 +604,12 @@ namespace Shalltear {
 
 		void TerrainAccess::Tick(Terrain& terrain, f32 deltaSeconds) {
 			terrain.TickStore(deltaSeconds);
+		}
+
+		void TerrainAccess::Start(Terrain& terrain) {
+			if (!terrain._runtime || terrain._startPending) {
+				terrain.TickStore(0.0f);
+			}
 		}
 
 		TerrainRuntime* TerrainAccess::GetRuntime(Terrain& terrain) {

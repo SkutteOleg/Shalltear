@@ -25,7 +25,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::TerrainHit, distance) == 24);
 	static_assert(offsetof(::Shalltear::TerrainHit, layer) == 28);
 
+	static_assert(sizeof(::Shalltear::TerrainPageCoord) == 8 && std::is_trivially_copyable_v<::Shalltear::TerrainPageCoord>);
+	static_assert(offsetof(::Shalltear::TerrainPageCoord, x) == 0);
+	static_assert(offsetof(::Shalltear::TerrainPageCoord, z) == 4);
+
 	static_assert(static_cast<uint64_t>(::Shalltear::NO_TERRAIN_LAYER) == 255ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::TERRAIN_PAGE_CELLS) == 256ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::TERRAIN_PAGE_SAMPLES) == 257ull);
 
 	namespace {
 
@@ -404,6 +410,116 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainGetCollisionDistance(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetCollisionDistance());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetCollisionDistance(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetCollisionDistance(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetCollisionPageCount(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetCollisionPageCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetCollisionPage(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint32_t index = static_cast<uint32_t>(arguments[1]);
+				::Shalltear::TerrainPageCoord page{};
+				results[0] = (self->GetCollisionPage(index, page)) ? 1 : 0;
+				Slots::StructOut<::Shalltear::TerrainPageCoord>(results[1], page);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetPageSize(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetPageSize());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainIsPageLoaded(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const int32_t pageX = static_cast<int32_t>(arguments[1]);
+				const int32_t pageZ = static_cast<int32_t>(arguments[2]);
+				results[0] = (self->IsPageLoaded(pageX, pageZ)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainCopyPage(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const int32_t pageX = static_cast<int32_t>(arguments[1]);
+				const int32_t pageZ = static_cast<int32_t>(arguments[2]);
+				const std::span<uint16_t> heights(reinterpret_cast<uint16_t*>(static_cast<uintptr_t>(arguments[3])), static_cast<size_t>(arguments[4]));
+				const std::span<uint8_t> surface(reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(arguments[5])), static_cast<size_t>(arguments[6]));
+				results[0] = (self->CopyPage(pageX, pageZ, heights, surface)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainReadPage(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const int32_t pageX = static_cast<int32_t>(arguments[1]);
+				const int32_t pageZ = static_cast<int32_t>(arguments[2]);
+				const std::span<uint16_t> heights(reinterpret_cast<uint16_t*>(static_cast<uintptr_t>(arguments[3])), static_cast<size_t>(arguments[4]));
+				const std::span<uint8_t> surface(reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(arguments[5])), static_cast<size_t>(arguments[6]));
+				results[0] = (self->ReadPage(pageX, pageZ, heights, surface)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillTerrainBindings(SltTerrainBindings& table) {
@@ -437,6 +553,14 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainGetWorldBounds = &TerrainGetWorldBounds;
 		table.terrainGetResidentPageCount = &TerrainGetResidentPageCount;
 		table.terrainGetWantedPageCount = &TerrainGetWantedPageCount;
+		table.terrainGetCollisionDistance = &TerrainGetCollisionDistance;
+		table.terrainSetCollisionDistance = &TerrainSetCollisionDistance;
+		table.terrainGetCollisionPageCount = &TerrainGetCollisionPageCount;
+		table.terrainGetCollisionPage = &TerrainGetCollisionPage;
+		table.terrainGetPageSize = &TerrainGetPageSize;
+		table.terrainIsPageLoaded = &TerrainIsPageLoaded;
+		table.terrainCopyPage = &TerrainCopyPage;
+		table.terrainReadPage = &TerrainReadPage;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

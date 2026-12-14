@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAIN_LAYOUT_HASH 0x35874e3ab1720d21ull
+#define SLT_TERRAIN_LAYOUT_HASH 0x7730485dc224c74dull
 
 typedef struct SltTerrainBindings {
 	int32_t (*terrainGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
@@ -36,6 +36,14 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainGetWorldBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetResidentPageCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetWantedPageCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetCollisionDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetCollisionDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetCollisionPageCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetCollisionPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetPageSize)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainIsPageLoaded)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainCopyPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainReadPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetSpacing)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetSpacing)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetHeightBase)(const uint64_t* arguments, uint64_t* results);

@@ -13,6 +13,8 @@
 #include "Shalltear/Terrain/TerrainAsset.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include <span>
+
 namespace Shalltear {
 
 	namespace TerrainImpl {
@@ -21,6 +23,13 @@ namespace Shalltear {
 	} // namespace TerrainImpl
 
 	inline constexpr u8 NO_TERRAIN_LAYER = 255;
+	inline constexpr u32 TERRAIN_PAGE_CELLS = 256;
+	inline constexpr u32 TERRAIN_PAGE_SAMPLES = TERRAIN_PAGE_CELLS + 1;
+
+	struct TerrainPageCoord {
+		i32 x = 0;
+		i32 z = 0;
+	};
 
 	struct TerrainSample {
 		f32 height = 0.0f;
@@ -91,6 +100,16 @@ namespace Shalltear {
 		u32 GetResidentPageCount() const;
 		u32 GetWantedPageCount() const;
 
+		f32 GetCollisionDistance() const { return _collisionDistance; }
+		void SetCollisionDistance(f32 meters);
+		u32 GetCollisionPageCount() const;
+		bool GetCollisionPage(u32 index, TerrainPageCoord& out) const;
+		f32 GetPageSize() const;
+		bool IsPageLoaded(i32 pageX, i32 pageZ) const;
+		// heights in rows of TERRAIN_PAGE_SAMPLES, surface in rows of TERRAIN_PAGE_CELLS
+		bool CopyPage(i32 pageX, i32 pageZ, std::span<u16> heights, std::span<u8> surface) const;
+		bool ReadPage(i32 pageX, i32 pageZ, std::span<u16> heights, std::span<u8> surface);
+
 		static u32 GetEnabledCount();
 		static Terrain* GetEnabled(u32 index);
 		// null when no enabled terrain is over the point
@@ -117,6 +136,7 @@ namespace Shalltear {
 		f32 _fullResolutionDistance = 256.0f;
 		f32 _layerDistance = 384.0f;
 		f32 _heightTransition = 0.0f;
+		f32 _collisionDistance = 0.0f;
 		ShadowCasting _castShadows = ShadowCasting::On;
 		bool _loadOnStart = true;
 		u8 _debugView = 0;
