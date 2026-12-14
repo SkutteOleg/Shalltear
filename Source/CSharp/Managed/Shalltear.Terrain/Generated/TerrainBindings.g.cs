@@ -30,6 +30,23 @@ internal unsafe struct SltTerrainBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainSetMaterial;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainGetLoadOnStart;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainSetLoadOnStart;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetDrawDetailsAndTrees;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetDrawDetailsAndTrees;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetDetailDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetDetailDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetDetailDensityScale;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetDetailDensityScale;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetTreeDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetTreeDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWindSpeed;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetWindSpeed;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWindSize;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetWindSize;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWindBending;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetWindBending;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetWindTint;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainSetWindTint;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainGetDetailInstanceCount;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainSample;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainSampleHeight;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainSampleLayer;
@@ -57,6 +74,8 @@ internal unsafe struct SltTerrainBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetTilePages;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetLayers;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetLayers;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetDetails;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetDetails;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetTiles;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetTiles;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetGetTileCount;
@@ -64,6 +83,39 @@ internal unsafe struct SltTerrainBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetFindTile;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetSetTile;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetRemoveTile;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetTerrainDetailDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainAssetTerrainDetailNew;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMode;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMode;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetTexture;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetTexture;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetDensity;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetDensity;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMinWidth;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMinWidth;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMaxWidth;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMaxWidth;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMinHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMinHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMaxHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMaxHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetHealthyColor;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetHealthyColor;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetDryColor;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetDryColor;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetNoiseSpread;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetNoiseSpread;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetAlignToGround;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetAlignToGround;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetSeed;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetSeed;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetBending;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetBending;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailIsFree;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEventsSubscribeRegionLoaded;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEventsPublishRegionLoaded;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEventsSubscribeRegionUnloaded;
@@ -116,7 +168,7 @@ internal unsafe struct SltTerrainBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class TerrainBindings {
-	internal const ulong LAYOUT_HASH = 0xc70736cf4446be58;
+	internal const ulong LAYOUT_HASH = 0x004a53a2cf503a53;
 
 	internal static SltTerrainBindings table;
 

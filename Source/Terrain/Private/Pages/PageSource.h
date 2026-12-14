@@ -17,6 +17,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 PAGE_FLAG_WIDE_WEIGHTS = 1u << 1;
 	inline constexpr u8 EDIT_HEIGHTS = 1u << 0;
 	inline constexpr u8 EDIT_WEIGHTS = 1u << 1;
+	inline constexpr u8 EDIT_DETAILS = 1u << 2;
 
 	struct TileCoord {
 		i32 x = 0;
@@ -43,6 +44,12 @@ namespace Shalltear::TerrainImpl {
 		Vector<u8> normals{GetMemoryResource(MemTag::Scene)};
 		Vector<u8> weights{GetMemoryResource(MemTag::Scene)};
 		Vector<u8> wide{GetMemoryResource(MemTag::Scene)};
+	};
+
+	// level 0 only, PAGE_SAMPLE_COUNT bytes per kind, 0 in holes
+	struct PageDetailPlane {
+		u16 kind = 0;
+		Vector<u8> density{GetMemoryResource(MemTag::Scene)};
 	};
 
 	// level 0 samples, last row and column included
@@ -86,6 +93,12 @@ namespace Shalltear::TerrainImpl {
 		// must be safe from several jobs at once and resize out's vectors
 		virtual bool Read(PageKey key, PageData& out) = 0;
 
+		// level 0 keys only, same threading as Read
+		virtual bool ReadDetails(PageKey key, Vector<PageDetailPlane>& out) {
+			(void)key;
+			out.clear();
+			return true;
+		}
 		// failed page retried on a new value
 		virtual u64 GetRevision(PageKey key) const {
 			(void)key;

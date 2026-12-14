@@ -155,6 +155,7 @@ namespace TerrainTest {
 			source->SetNormals(self->_normals, self->_tilt);
 			source->SetWideLevel(self->_wideLevel);
 			source->SetLayers(self->_weights, self->_weightCount);
+			source->SetDetails(self->_details, self->_detailKinds);
 			return source;
 		}
 
@@ -318,6 +319,8 @@ namespace TerrainTest {
 		i32 _wideLevel = -1;
 		LayerWeights _weights;
 		u32 _weightCount = 1;
+		std::function<u8(u16, i64, i64)> _details;
+		u32 _detailKinds = 0;
 		TerrainAsset* _asset = nullptr;
 		Handle<Terrain> _terrain;
 		std::vector<TerrainLayer*> _layers;

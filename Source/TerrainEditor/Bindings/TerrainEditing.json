@@ -82,6 +82,32 @@
 			"doc": "Open a hole at each non-zero value + fill each 0, as 1 undo step."
 		},
 		{
+			"id": "GetDetailDensity",
+			"cpp": "::Shalltear::TerrainEditing::GetDetailDensity(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), detail, samples, outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "detail", "type": "u32" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "outValue", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" }
+			],
+			"csharp": { "member": "GetDetailDensity", "kind": "method" },
+			"doc": "Painted density of a detail kind (0-255) at level 0 samples."
+		},
+		{
+			"id": "SetDetailDensity",
+			"cpp": "::Shalltear::TerrainEditing::SetDetailDensity(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), detail, samples, density)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "detail", "type": "u32" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "density", "type": "span<u8>" }
+			],
+			"csharp": { "member": "SetDetailDensity", "kind": "method" },
+			"doc": "Set a detail kind's density at level 0 samples, as 1 undo step."
+		},
+		{
 			"id": "AddTile",
 			"cpp": "::Shalltear::TerrainEditing::AddTile(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), x, z)",
 			"returns": "bool",

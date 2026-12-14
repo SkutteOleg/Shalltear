@@ -15,6 +15,8 @@ internal unsafe struct SltTerrainEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingSetWeights;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingGetHoles;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingSetHoles;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingGetDetailDensity;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingSetDetailDensity;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingAddTile;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingRemoveTile;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainEditingBeginEdit;
@@ -24,7 +26,7 @@ internal unsafe struct SltTerrainEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class TerrainEditorBindings {
-	internal const ulong LAYOUT_HASH = 0x98bd7400c2ade9de;
+	internal const ulong LAYOUT_HASH = 0xb3efb2509862634e;
 
 	internal static SltTerrainEditorBindings table;
 

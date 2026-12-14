@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Log.h"
 
+#include "Derive/PageDetails.h"
 #include "Derive/PageTextures.h"
 
 #include <algorithm>
@@ -140,6 +141,15 @@ namespace Shalltear::TerrainTools {
 			return false;
 		}
 		BuildTextureChain(texels.normals.values, 2, true, out.normals);
+		return true;
+	}
+
+	bool EditorSource::ReadDetails(PageKey key, Vector<PageDetailPlane>& out) {
+		str error;
+		if (!ReadPageDetails(_reader, key, out, error)) {
+			Report(key, error);
+			return false;
+		}
 		return true;
 	}
 

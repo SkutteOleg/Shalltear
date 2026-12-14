@@ -169,6 +169,106 @@ static class TerrainTests {
 	}
 
 	[ConformanceTest]
+	internal static void DetailSettingsRoundTrip() {
+		SceneObject owner = SceneSystem.CreateObject("Meadow");
+		owner.WorldPosition = PLACE;
+		Terrain terrain = owner.AddComponent<Terrain>();
+		Check.True(terrain.DrawDetailsAndTrees, "details drawn by default");
+		Check.Equal(80f, terrain.DetailDistance);
+		Check.Equal(1f, terrain.DetailDensityScale);
+		Check.Equal(1000f, terrain.TreeDistance);
+		Check.Equal(0.5f, terrain.WindSpeed);
+		Check.Equal(0.5f, terrain.WindSize);
+		Check.Equal(0.5f, terrain.WindBending);
+		Check.Equal(0u, terrain.DetailInstanceCount);
+
+		terrain.DrawDetailsAndTrees = false;
+		terrain.DetailDistance = 40f;
+		terrain.DetailDensityScale = 0.25f;
+		terrain.TreeDistance = 600f;
+		terrain.WindSpeed = 0.75f;
+		terrain.WindSize = 0.25f;
+		terrain.WindBending = 1f;
+		terrain.WindTint = new Color(1f, 0.9f, 0.5f, 1f);
+		Check.True(!terrain.DrawDetailsAndTrees, "switch");
+		Check.Equal(40f, terrain.DetailDistance);
+		Check.Equal(0.25f, terrain.DetailDensityScale);
+		Check.Equal(600f, terrain.TreeDistance);
+		Check.Equal(0.75f, terrain.WindSpeed);
+		Check.Equal(0.25f, terrain.WindSize);
+		Check.Equal(1f, terrain.WindBending);
+		Check.Equal(new Color(1f, 0.9f, 0.5f, 1f), terrain.WindTint);
+
+		terrain.DetailDistance = 5000f;
+		terrain.DetailDensityScale = 2f;
+		terrain.WindSpeed = -1f;
+		Check.Equal(1000f, terrain.DetailDistance);
+		Check.Equal(1f, terrain.DetailDensityScale);
+		Check.Equal(0f, terrain.WindSpeed);
+		Retire(owner);
+	}
+
+	[ConformanceTest]
+	internal static void DetailKindsRoundTrip() {
+		ulong assetId = BindingProbe.MakeAsset("TerrainAsset");
+		TerrainAsset asset = ObjectCache.Find<TerrainAsset>(assetId)!;
+		Check.Equal(0, asset.Details.Length);
+		using TerrainDetail grass = new();
+		Check.True(grass.IsFree, "a new kind is a free place");
+		Check.Equal(TerrainDetailMode.Grass, grass.Mode);
+		Check.Equal(4f, grass.Density);
+		ulong textureId = BindingProbe.MakeAsset("TextureAsset");
+		Texture texture = ObjectCache.Find<Texture>(textureId)!;
+		grass.Texture = texture;
+		grass.Density = 8f;
+		grass.MinWidth = 0.2f;
+		grass.MaxWidth = 0.4f;
+		grass.MinHeight = 0.3f;
+		grass.MaxHeight = 0.6f;
+		grass.HealthyColor = new Color(0.1f, 0.8f, 0.2f, 1f);
+		grass.DryColor = new Color(0.7f, 0.6f, 0.3f, 1f);
+		grass.NoiseSpread = 12f;
+		grass.AlignToGround = 0.5f;
+		grass.Seed = 9;
+		grass.CastShadows = true;
+		grass.Bending = 0.25f;
+		Check.True(!grass.IsFree, "a kind with a texture");
+		using TerrainDetail rock = new();
+		rock.Mode = TerrainDetailMode.Mesh;
+		ulong meshId = BindingProbe.MakeMesh(0);
+		Mesh mesh = ObjectCache.Find<Mesh>(meshId)!;
+		rock.Mesh = mesh;
+
+		using TerrainDetail free = new();
+		asset.Details = [grass, free, rock];
+		TerrainDetail[] listed = asset.Details;
+		Check.Equal(3, listed.Length);
+		Check.True(ReferenceEquals(texture, listed[0].Texture), "texture kept");
+		Check.Equal(8f, listed[0].Density);
+		Check.Equal(0.2f, listed[0].MinWidth);
+		Check.Equal(0.4f, listed[0].MaxWidth);
+		Check.Equal(0.3f, listed[0].MinHeight);
+		Check.Equal(0.6f, listed[0].MaxHeight);
+		Check.Equal(new Color(0.1f, 0.8f, 0.2f, 1f), listed[0].HealthyColor);
+		Check.Equal(new Color(0.7f, 0.6f, 0.3f, 1f), listed[0].DryColor);
+		Check.Equal(12f, listed[0].NoiseSpread);
+		Check.Equal(0.5f, listed[0].AlignToGround);
+		Check.Equal(9u, listed[0].Seed);
+		Check.True(listed[0].CastShadows, "shadows kept");
+		Check.Equal(0.25f, listed[0].Bending);
+		Check.True(listed[1].IsFree, "free place kept");
+		Check.Equal(TerrainDetailMode.Mesh, listed[2].Mode);
+		Check.True(ReferenceEquals(mesh, listed[2].Mesh) && Gone(listed[2].Texture), "mesh kept");
+		listed[0].Density = 1f;
+		Check.Equal(1f, asset.Details[0].Density);
+		asset.Details = [];
+		Check.Equal(0, asset.Details.Length);
+		BindingProbe.FreeAsset(meshId);
+		BindingProbe.FreeAsset(textureId);
+		BindingProbe.FreeAsset(assetId);
+	}
+
+	[ConformanceTest]
 	internal static void AssetFieldsRoundTrip() {
 		ulong assetId = BindingProbe.MakeAsset("TerrainAsset");
 		TerrainAsset asset = ObjectCache.Find<TerrainAsset>(assetId)!;

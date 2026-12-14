@@ -367,6 +367,246 @@ public unsafe partial class Terrain {
 		}
 	}
 
+	/// <summary>Details + trees drawn.</summary>
+	public bool DrawDetailsAndTrees {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DrawDetailsAndTrees");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetDrawDetailsAndTrees(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DrawDetailsAndTrees");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DrawDetailsAndTrees");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = value ? 1UL : 0UL;
+			int status = TerrainBindings.table.terrainSetDrawDetailsAndTrees(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DrawDetailsAndTrees");
+			}
+		}
+	}
+
+	/// <summary>Reach of details in m (0-1000), scaled by the LOD bias.</summary>
+	public float DetailDistance {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DetailDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetDetailDistance(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DetailDistance");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DetailDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetDetailDistance(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DetailDistance");
+			}
+		}
+	}
+
+	/// <summary>Part of the painted density drawn (0-1).</summary>
+	public float DetailDensityScale {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DetailDensityScale");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetDetailDensityScale(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DetailDensityScale");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DetailDensityScale");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetDetailDensityScale(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DetailDensityScale");
+			}
+		}
+	}
+
+	/// <summary>Reach of trees in m, scaled by the LOD bias.</summary>
+	public float TreeDistance {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.TreeDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetTreeDistance(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.TreeDistance");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.TreeDistance");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetTreeDistance(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.TreeDistance");
+			}
+		}
+	}
+
+	/// <summary>Speed of the wind's waves over details (0-1).</summary>
+	public float WindSpeed {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindSpeed");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetWindSpeed(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindSpeed");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindSpeed");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetWindSpeed(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindSpeed");
+			}
+		}
+	}
+
+	/// <summary>Size of the wind's waves (0-1).</summary>
+	public float WindSize {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindSize");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetWindSize(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindSize");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindSize");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetWindSize(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindSize");
+			}
+		}
+	}
+
+	/// <summary>Bending of details by the wind (0-1).</summary>
+	public float WindBending {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindBending");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetWindBending(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindBending");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindBending");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = TerrainBindings.table.terrainSetWindBending(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindBending");
+			}
+		}
+	}
+
+	/// <summary>Tint of details bent by the wind.</summary>
+	public Color WindTint {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindTint");
+			}
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetWindTint(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindTint");
+			}
+			return SlotValues.Color(slots + 1);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.WindTint");
+			}
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			SlotValues.Put(slots + 1, value);
+			int status = TerrainBindings.table.terrainSetWindTint(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.WindTint");
+			}
+		}
+	}
+
+	/// <summary>Detail instances made near viewers.</summary>
+	public uint DetailInstanceCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Terrain.DetailInstanceCount");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainGetDetailInstanceCount(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Terrain.DetailInstanceCount");
+			}
+			return (uint)slots[1];
+		}
+	}
+
 	/// <summary>Drawn surface at a point (finest resident level, false without a page).</summary>
 	public bool Sample(Vec3 worldPosition, out TerrainSample sample) {
 		if (Bridge.OffMainThread) {

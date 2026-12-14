@@ -21,6 +21,26 @@ namespace {
 		return static_cast<f64>(dabs) * static_cast<f64>(TerrainTools::DAB_SECONDS);
 	}
 
+	u8 Density(FlatTiles& tiles, u16 kind, i32 x, i32 z) {
+		TerrainTools::Grid<u8> grid;
+		str error;
+		if (!tiles.Reader().ReadPlane(TerrainTools::SampleRect{x, z, x, z}, static_cast<u16>(TerrainTools::DETAIL_PLANE | kind), grid, error) ||
+			grid.values.empty()) {
+			return 0;
+		}
+		return grid.values[0];
+	}
+
+	std::unique_ptr<TerrainTools::TerrainStroke> PaintDetail(FlatTiles& tiles, StrokeOperation operation, u16 kind, f32 opacity, Vec2 at) {
+		TerrainTools::StrokeParams params;
+		params.detail = kind;
+		auto stroke = tiles.Stroke(operation, RADIUS, opacity, params);
+		stroke->Begin(at, 0.0);
+		stroke->Hold(1.0);
+		stroke->End();
+		return stroke;
+	}
+
 } // anonymous namespace
 
 TEST(TerrainEditOpsTest, FootprintOfADisc) {
@@ -365,4 +385,68 @@ TEST(TerrainEditOpsTest, ShiftFillsAHole) {
 	str error;
 	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), fill->GetUndo(), error)) << error;
 	EXPECT_FALSE(tiles.Hot()->Find(0, 0)->data->holes.empty());
+}
+
+TEST(TerrainEditOpsTest, DetailDensityUnderAStroke) {
+	FlatTiles tiles("edit_detail", 1, 1);
+	TerrainTools::StrokeParams params;
+	params.detail = 2;
+	auto stroke = tiles.Stroke(StrokeOperation::PaintDetail, RADIUS, 1.0f, params);
+	stroke->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stroke->End();
+	EXPECT_EQ(Density(tiles, 2, 128, 128), 255);
+	EXPECT_GT(Density(tiles, 2, 132, 128), 0);
+	EXPECT_LT(Density(tiles, 2, 132, 128), 255);
+	EXPECT_EQ(Density(tiles, 2, 140, 128), 0);
+	EXPECT_EQ(Density(tiles, 1, 128, 128), 0);
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE);
+	EXPECT_NE(stroke->GetBounds().planes & TerrainImpl::EDIT_DETAILS, 0);
+	EXPECT_EQ(stroke->GetBounds().planes & (TerrainImpl::EDIT_HEIGHTS | TerrainImpl::EDIT_WEIGHTS), 0);
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), stroke->GetUndo(), error)) << error;
+	EXPECT_EQ(Density(tiles, 2, 128, 128), 0);
+}
+
+TEST(TerrainEditOpsTest, DetailCeiling) {
+	FlatTiles tiles("edit_detail_ceiling", 1, 1);
+	for (u32 round = 0; round < 3; ++round) {
+		PaintDetail(tiles, StrokeOperation::PaintDetail, 0, 0.5f, Vec2(128.0f, 128.0f));
+	}
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 128);
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 0, 0.25f, Vec2(128.0f, 128.0f));
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 128);
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 0, 1.0f, Vec2(128.0f, 128.0f));
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 255);
+}
+
+TEST(TerrainEditOpsTest, ShiftErasesTheKind) {
+	FlatTiles tiles("edit_detail_shift", 1, 1);
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 0, 1.0f, Vec2(128.0f, 128.0f));
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 1, 1.0f, Vec2(128.0f, 128.0f));
+	const auto erase = PaintDetail(tiles, StrokeOperation::EraseDetail, 0, 1.0f, Vec2(128.0f, 128.0f));
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 0);
+	EXPECT_EQ(Density(tiles, 1, 128, 128), 255);
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), erase->GetUndo(), error)) << error;
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 255);
+	PaintDetail(tiles, StrokeOperation::EraseDetail, 0, 0.5f, Vec2(128.0f, 128.0f));
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 128);
+}
+
+TEST(TerrainEditOpsTest, ControlErasesEachKind) {
+	FlatTiles tiles("edit_detail_control", 1, 1);
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 0, 1.0f, Vec2(128.0f, 128.0f));
+	PaintDetail(tiles, StrokeOperation::PaintDetail, 3, 1.0f, Vec2(128.0f, 128.0f));
+	const u8 ring = Density(tiles, 3, 132, 128);
+	ASSERT_GT(ring, 0);
+	const auto erase = PaintDetail(tiles, StrokeOperation::EraseDetails, 0, 1.0f, Vec2(128.0f, 128.0f));
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 0);
+	EXPECT_EQ(Density(tiles, 3, 128, 128), 0);
+	EXPECT_LT(Density(tiles, 0, 132, 128), ring);
+	EXPECT_LT(Density(tiles, 3, 132, 128), ring);
+	EXPECT_GT(Density(tiles, 3, 132, 128), 0);
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), erase->GetUndo(), error)) << error;
+	EXPECT_EQ(Density(tiles, 0, 128, 128), 255);
+	EXPECT_EQ(Density(tiles, 3, 132, 128), ring);
 }

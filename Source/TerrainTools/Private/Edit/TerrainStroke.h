@@ -29,12 +29,16 @@ namespace Shalltear::TerrainTools {
 		PaintHoles,
 		FillHoles,
 		PaintLayer,
+		PaintDetail,
+		EraseDetail,
+		EraseDetails,
 	};
 
 	enum class StrokePlane : u8 {
 		Heights,
 		Holes,
 		Weights,
+		Details,
 	};
 
 	struct StrokeBrush {
@@ -58,6 +62,7 @@ namespace Shalltear::TerrainTools {
 		f32 maxToAdd = 1.0f;
 		bool subtract = false;
 		u16 layer = 0;
+		u16 detail = 0;
 	};
 
 	struct StrokeTileRef {
@@ -116,6 +121,7 @@ namespace Shalltear::TerrainTools {
 		// channel c of values is layers[c], other layers scaled to fill
 		bool AssignWeights(std::span<const u16> layers, const Grid<u8>& values);
 		bool AssignHoles(const Grid<u8>& values);
+		bool AssignDetails(u16 kind, const Grid<u8>& values);
 
 		// valid after End
 		StrokeUndo& GetUndo() { return _undo; }
@@ -150,6 +156,7 @@ namespace Shalltear::TerrainTools {
 		void ApplyHeights(const Footprint& print, const Rect& rect, f32 strength);
 		bool SmoothNeighborhood(const Rect& rect, i32 reach);
 		void ApplyHoles(const Footprint& print, const Rect& rect);
+		void ApplyDetails(const Footprint& print, const Rect& rect);
 		void ApplyPaint(const Footprint& print, const Rect& rect);
 		PaintBlock& PaintBlockAt(HotTile& tile, i32 tileX, i32 tileZ, u32 ref, u32 blockX, u32 blockZ);
 		void CheckCrowding(const HotTile& tile, i32 tileX, i32 tileZ, u32 pageX, u32 pageZ);
@@ -179,6 +186,7 @@ namespace Shalltear::TerrainTools {
 		HashMap<u64, u32> _paintIndex{GetMemoryResource(MemTag::Editor)};
 		Vector<std::unique_ptr<PaintBlock>> _paint{GetMemoryResource(MemTag::Editor)};
 		Vector<u8*> _paintPlanes{GetMemoryResource(MemTag::Editor)};
+		Vector<u16> _detailKinds{GetMemoryResource(MemTag::Editor)};
 		Vector<u64> _checkedPages{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::PageKey> _crowded{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::TileCoord> _held{GetMemoryResource(MemTag::Editor)};

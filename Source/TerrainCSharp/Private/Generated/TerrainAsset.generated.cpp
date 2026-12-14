@@ -8,6 +8,10 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::TerrainDetailMode) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::TerrainDetailMode::Grass) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::TerrainDetailMode::Mesh) == 1);
+
 	static_assert(sizeof(::Shalltear::TerrainTileRef) == 24 && std::is_trivially_copyable_v<::Shalltear::TerrainTileRef>);
 	static_assert(offsetof(::Shalltear::TerrainTileRef, x) == 0);
 	static_assert(offsetof(::Shalltear::TerrainTileRef, z) == 4);
@@ -140,6 +144,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainAssetGetDetails(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::KeepPointers(results, self->details);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainAssetSetDetails(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<::Shalltear::TerrainDetail* const> value(reinterpret_cast<::Shalltear::TerrainDetail* const*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->details = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainDetail>>(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainAssetGetTiles(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::TerrainAsset* const self = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
 			if (!self) {
@@ -237,6 +266,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainAssetTerrainDetailDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::TerrainDetail* const target = reinterpret_cast<::Shalltear::TerrainDetail*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::ForgetFields(target), delete target;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainAssetTerrainDetailNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Pointer<::Shalltear::TerrainDetail>(new ::Shalltear::TerrainDetail());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillTerrainAssetBindings(SltTerrainBindings& table) {
@@ -250,6 +296,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainAssetSetTilePages = &TerrainAssetSetTilePages;
 		table.terrainAssetGetLayers = &TerrainAssetGetLayers;
 		table.terrainAssetSetLayers = &TerrainAssetSetLayers;
+		table.terrainAssetGetDetails = &TerrainAssetGetDetails;
+		table.terrainAssetSetDetails = &TerrainAssetSetDetails;
 		table.terrainAssetGetTiles = &TerrainAssetGetTiles;
 		table.terrainAssetSetTiles = &TerrainAssetSetTiles;
 		table.terrainAssetGetTileCount = &TerrainAssetGetTileCount;
@@ -257,6 +305,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainAssetFindTile = &TerrainAssetFindTile;
 		table.terrainAssetSetTile = &TerrainAssetSetTile;
 		table.terrainAssetRemoveTile = &TerrainAssetRemoveTile;
+		table.terrainAssetTerrainDetailDelete = &TerrainAssetTerrainDetailDelete;
+		table.terrainAssetTerrainDetailNew = &TerrainAssetTerrainDetailNew;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

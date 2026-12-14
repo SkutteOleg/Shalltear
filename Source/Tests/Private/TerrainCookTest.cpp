@@ -28,6 +28,7 @@
 #include "Encode/Encode.h"
 #include "FarCache/FarCache.h"
 #include "Layers/LayerPack.h"
+#include "Derive/PageDetails.h"
 #include "Sources/CookedSource.h"
 #include "Sources/EditorSource.h"
 #include "Sources/TileReader.h"
@@ -295,6 +296,42 @@ TEST_F(TerrainCookTest, TileRoundTripsThroughAPackage) {
 	}
 	EXPECT_EQ(holes, 1u);
 	EXPECT_EQ(source.GetLoadedTileCount(), static_cast<u32>(SIDE * SIDE));
+	AssetDatabase::UnloadAsset(terrain);
+}
+
+TEST_F(TerrainCookTest, DetailDensityRoundTripsThroughAPackage) {
+	Stage();
+	TerrainTools::TileData tile;
+	str error;
+	ASSERT_TRUE(TerrainTools::LoadTile(_files[0].path, tile, error)) << error;
+	const u32 side = tile.GetSide();
+	TerrainTools::TileDetailDensity painted;
+	painted.kind = 1;
+	painted.density.assign(static_cast<size_t>(side) * side, u8{0});
+	for (u32 z = 10; z < 60; ++z) {
+		for (u32 x = 20; x < 90; ++x) {
+			painted.density[static_cast<size_t>(z) * side + x] = static_cast<u8>((x + z) % 200 + 50);
+		}
+	}
+	tile.details.push_back(painted);
+	ASSERT_TRUE(TerrainTools::SaveTile(_files[0].path, tile, error)) << error;
+	Cook(TextureFamily::Desktop, "Content.slpak");
+	Mount("Content.slpak");
+	TerrainAsset* terrain = LoadTerrain();
+	ASSERT_NE(terrain, nullptr);
+	CookedSource source(*terrain, TerrainAssetAccess::GetCooked(*terrain));
+	Vector<PageDetailPlane> planes{GetMemoryResource(MemTag::Scene)};
+	ASSERT_TRUE(source.ReadDetails(PageKey{0, 0, 0}, planes));
+	ASSERT_EQ(planes.size(), 1u);
+	EXPECT_EQ(planes[0].kind, 1);
+	TerrainTools::TileReader reader(_grid, _files, TerrainTools::DECODED_TILES);
+	Vector<PageDetailPlane> expected{GetMemoryResource(MemTag::Scene)};
+	ASSERT_TRUE(TerrainTools::ReadPageDetails(reader, PageKey{0, 0, 0}, expected, error)) << error;
+	ASSERT_EQ(expected.size(), 1u);
+	EXPECT_EQ(planes[0].density, expected[0].density);
+	EXPECT_EQ(planes[0].density[static_cast<size_t>(30) * PAGE_SAMPLES + 40], 120);
+	ASSERT_TRUE(source.ReadDetails(PageKey{1, 1, 0}, planes));
+	EXPECT_TRUE(planes.empty());
 	AssetDatabase::UnloadAsset(terrain);
 }
 

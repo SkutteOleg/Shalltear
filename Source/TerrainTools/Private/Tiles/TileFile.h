@@ -31,6 +31,11 @@ namespace Shalltear::TerrainTools {
 		Vector<u8> weights{GetMemoryResource(MemTag::Editor)};
 	};
 
+	struct TileDetailDensity {
+		u16 kind = 0;
+		Vector<u8> density{GetMemoryResource(MemTag::Editor)};
+	};
+
 	struct TileChunk {
 		std::array<char, 4> tag{};
 		u16 version = 0;
@@ -49,6 +54,8 @@ namespace Shalltear::TerrainTools {
 		Vector<TileLayerWeights> weights{GetMemoryResource(MemTag::Editor)};
 		// empty or 0/255 per sample
 		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
+		// sorted by kind, 1 byte per sample
+		Vector<TileDetailDensity> details{GetMemoryResource(MemTag::Editor)};
 		// written back as read
 		Vector<TileChunk> unknown{GetMemoryResource(MemTag::Editor)};
 
@@ -73,6 +80,7 @@ namespace Shalltear::TerrainTools {
 	// map[old layer] = new or -1, removed weight given to kept layers
 	SHALLTEAR_TERRAINTOOLS_API void RemapTileLayers(Vector<TileLayerWeights>& weights, std::span<const i32> map, size_t samples);
 	SHALLTEAR_TERRAINTOOLS_API bool RemapTileFileLayers(const Path& physicalPath, std::span<const i32> map, str& outError);
+	SHALLTEAR_TERRAINTOOLS_API bool ClearTileFileDetails(const Path& physicalPath, u16 kind, str& outError);
 
 	// upper = tile at x + 1 (alongX) or z + 1
 	SHALLTEAR_TERRAINTOOLS_API bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX);

@@ -61,7 +61,7 @@ namespace {
 
 			static UI::ContextDesc Desc() {
 				UI::ContextDesc desc;
-				desc.sizePx = {600, 900};
+				desc.sizePx = {600, 2000};
 				return desc;
 			}
 		};

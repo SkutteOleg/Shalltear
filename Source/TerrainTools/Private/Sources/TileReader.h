@@ -30,6 +30,8 @@ namespace Shalltear::TerrainTools {
 	};
 
 	inline constexpr u16 HOLE_PLANE = 0xFFFF;
+	// kind in low bits
+	inline constexpr u16 DETAIL_PLANE = 0x8000;
 
 	struct DecodedTile {
 		i32 x = 0;
@@ -38,6 +40,7 @@ namespace Shalltear::TerrainTools {
 		TilePatches patches;
 		Vector<TileLayerWeights> weights{GetMemoryResource(MemTag::Editor)};
 		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
+		Vector<TileDetailDensity> details{GetMemoryResource(MemTag::Editor)};
 		u32 flags = 0;
 		Vector<TileChunk> unknown{GetMemoryResource(MemTag::Editor)};
 	};
@@ -63,10 +66,12 @@ namespace Shalltear::TerrainTools {
 
 		// absent tiles' samples copied from nearest present sample
 		bool ReadHeights(const SampleRect& rect, Grid<u16>& out, str& outError);
-		// layer or HOLE_PLANE
+		// layer, HOLE_PLANE or DETAIL_PLANE with a kind
 		bool ReadPlane(const SampleRect& rect, u16 plane, Grid<u8>& out, str& outError);
 		// sorted, HOLE_PLANE last when a tile has holes
 		bool ListPlanes(const SampleRect& rect, Vector<u16>& out, str& outError);
+		// sorted
+		bool ListDetailKinds(const SampleRect& rect, Vector<u16>& out, str& outError);
 
 		u64 GetLoads() const { return _loads.load(std::memory_order_relaxed); }
 		u64 GetLoadsOnOwnerThread() const { return _ownerLoads.load(std::memory_order_relaxed); }

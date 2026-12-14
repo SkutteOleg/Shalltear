@@ -109,12 +109,15 @@ namespace Shalltear::TerrainImpl {
 
 	TerrainRuntime::TerrainRuntime(IPageSource* source, const StoreSettings& settings) : _source{source}, _store(*source, settings) {
 		_viewers.reserve(MAX_NOTED_VIEWS * 2);
+		_details = New<DetailField>(MemTag::Scene, *source, _store);
 		for (CachedSelection& cached : _cache) {
 			cached.patches.reserve(512);
 		}
 	}
 
 	TerrainRuntime::~TerrainRuntime() {
+		Delete(_details);
+		_details = nullptr;
 		_store.SetSink(nullptr);
 		if (_pools) {
 			Delete(_pools);
@@ -238,10 +241,25 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void TerrainRuntime::RestoreDevice() {
+		_details->RestoreDevice();
 		if (_pools) {
 			_pools->Restore();
 			_store.RequestTextures();
 		}
+	}
+
+	void TerrainRuntime::TickDetails(std::span<const DetailRule> rules, const DetailSettings& settings, bool drawing) {
+		RHI::Device* device = drawing ? RenderSystem::GetDevice() : nullptr;
+		DetailSettings live = settings;
+		live.draw = settings.draw && device && _initialized;
+		_details->Tick(GetDrawnViews(), rules, live, device);
+	}
+
+	bool TerrainRuntime::FinishDetails(std::span<const DetailRule> rules, const DetailSettings& settings, f64 timeoutSeconds, bool drawing) {
+		RHI::Device* device = drawing ? RenderSystem::GetDevice() : nullptr;
+		DetailSettings live = settings;
+		live.draw = settings.draw && device && _initialized;
+		return _details->Finish(GetDrawnViews(), rules, live, device, timeoutSeconds);
 	}
 
 	void TerrainRuntime::NoteView(const Vec3& origin) {

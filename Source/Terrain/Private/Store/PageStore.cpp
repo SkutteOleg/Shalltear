@@ -872,6 +872,9 @@ namespace Shalltear::TerrainImpl {
 				_editScratch.assign(1, whole);
 			}
 			for (const PageEdit& edit : _editScratch) {
+				if ((edit.planes & (EDIT_HEIGHTS | EDIT_WEIGHTS)) == 0) {
+					continue;
+				}
 				for (const Entry& entry : _entries) {
 					const PageKey key = UnpackPageKey(entry.key);
 					if (entry.state == PageState::Resident && key.level < _tileLevels && Covers(key, edit, static_cast<i32>(PAGE_BORDER) + 1)) {

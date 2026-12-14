@@ -33,6 +33,7 @@ namespace Shalltear::TerrainTools {
 		const TerrainImpl::TerrainGrid& GetGrid() const override { return _reader.GetGrid(); }
 		std::span<const TerrainImpl::TileCoord> GetTiles() const override { return _reader.GetCoords(); }
 		bool Read(TerrainImpl::PageKey key, TerrainImpl::PageData& out) override;
+		bool ReadDetails(TerrainImpl::PageKey key, Vector<TerrainImpl::PageDetailPlane>& out) override;
 		u64 GetRevision(TerrainImpl::PageKey key) const override;
 		bool IsReady() const override;
 		void Update() override;

@@ -10,7 +10,7 @@
 
 namespace Shalltear::TerrainTools {
 
-	inline constexpr u32 ENCODER_VERSION = 1;
+	inline constexpr u32 ENCODER_VERSION = 2;
 
 	struct EncodeCounters {
 		u32 tilesEncoded = 0;

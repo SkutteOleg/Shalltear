@@ -1,0 +1,29 @@
+{
+	"shader": "dbc1003695a1bac5-57ec171e0222c831",
+	"floats": {
+		"alignToGround": 0,
+		"bending": 1,
+		"smoothness": 0.1
+	},
+	"colors": {
+		"dryColor": [
+			0.72,
+			0.66,
+			0.38,
+			1
+		],
+		"healthyColor": [
+			0.36,
+			0.55,
+			0.22,
+			1
+		],
+		"sizeRange": [
+			0.3,
+			0.6,
+			0.25,
+			0.5
+		]
+	},
+	"textures": {}
+}

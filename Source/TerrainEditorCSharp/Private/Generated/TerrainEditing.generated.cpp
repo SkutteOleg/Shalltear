@@ -100,6 +100,37 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainEditingGetDetailDensity(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const terrain = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!terrain) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint32_t detail = static_cast<uint32_t>(arguments[1]);
+				const ::Shalltear::RectI samples = Slots::Struct<::Shalltear::RectI>(arguments[2]);
+				::Shalltear::Vector<u8> outValue{};
+				results[0] = (::Shalltear::TerrainEditing::GetDetailDensity(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), detail, samples, outValue)) ? 1 : 0;
+				Slots::KeepList<uint8_t>(results + 1, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainEditingSetDetailDensity(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::TerrainAsset* const terrain = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
+			if (!terrain) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const uint32_t detail = static_cast<uint32_t>(arguments[1]);
+				const ::Shalltear::RectI samples = Slots::Struct<::Shalltear::RectI>(arguments[2]);
+				const std::span<const uint8_t> density(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[3])), static_cast<size_t>(arguments[4]));
+				results[0] = (::Shalltear::TerrainEditing::SetDetailDensity(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), detail, samples, density)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainEditingAddTile(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::TerrainAsset* const terrain = ResolveObject<::Shalltear::TerrainAsset>(arguments[0]);
 			if (!terrain) {
@@ -154,6 +185,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainEditingSetWeights = &TerrainEditingSetWeights;
 		table.terrainEditingGetHoles = &TerrainEditingGetHoles;
 		table.terrainEditingSetHoles = &TerrainEditingSetHoles;
+		table.terrainEditingGetDetailDensity = &TerrainEditingGetDetailDensity;
+		table.terrainEditingSetDetailDensity = &TerrainEditingSetDetailDensity;
 		table.terrainEditingAddTile = &TerrainEditingAddTile;
 		table.terrainEditingRemoveTile = &TerrainEditingRemoveTile;
 		table.terrainEditingBeginEdit = &TerrainEditingBeginEdit;

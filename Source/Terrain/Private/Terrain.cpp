@@ -16,6 +16,7 @@
 #include "Shalltear/Terrain/TerrainViewer.h"
 
 #include "Assets/TileAssetAccess.h"
+#include "Details/DetailState.h"
 #include "Draw/PatchRecords.h"
 #include "Draw/Pools.h"
 #include "Draw/TerrainGPU.h"
@@ -211,6 +212,7 @@ namespace Shalltear {
 
 	Terrain::~Terrain() {
 		DropRuntime(false);
+		DropDetails();
 	}
 
 	void Terrain::SetAsset(const Handle<TerrainAsset>& asset) {
@@ -326,6 +328,7 @@ namespace Shalltear {
 		}
 		AddTerrainViewers(*_runtime, OriginOf(*this), _collisionDistance);
 		_runtime->Tick(deltaSeconds, _draw);
+		TickDetails();
 		PublishRegionChanges();
 	}
 
@@ -336,6 +339,7 @@ namespace Shalltear {
 			NoteCameras(*_runtime, origin);
 		}
 		_runtime->Finish(std::numeric_limits<f64>::infinity(), _draw);
+		FinishDetails(std::numeric_limits<f64>::infinity());
 	}
 
 	void Terrain::PublishRegionChanges() {
@@ -550,6 +554,7 @@ namespace Shalltear {
 		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), _castShadows == ShadowCasting::TwoSided ? ShadowCasting::On : _castShadows);
 		plan.KeepInCameraDepth();
 		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
+		DeclareDetails(plan, bounds.Center());
 		if (static_cast<TerrainImpl::TerrainDebugView>(_debugView) != TerrainImpl::TerrainDebugView::Wireframe) {
 			return;
 		}
@@ -565,6 +570,9 @@ namespace Shalltear {
 
 	void Terrain::Record(ProceduralContext& context) {
 		SLT_PROFILE_ZONE("Terrain.Record");
+		if (RecordDetails(context)) {
+			return;
+		}
 		TerrainImpl::TerrainRuntime* runtime = _runtime;
 		RHI::Device* device = RenderSystem::GetDevice();
 		if (!runtime || !device || !runtime->GetPools() || runtime->GetPageTable() == 0) {
@@ -622,6 +630,10 @@ namespace Shalltear {
 			if (!terrain._runtime || terrain._startPending) {
 				terrain.TickStore(0.0f);
 			}
+		}
+
+		bool TerrainAccess::FinishDetails(Terrain& terrain, f64 timeoutSeconds) {
+			return terrain.FinishDetails(timeoutSeconds);
 		}
 
 		TerrainRuntime* TerrainAccess::GetRuntime(Terrain& terrain) {

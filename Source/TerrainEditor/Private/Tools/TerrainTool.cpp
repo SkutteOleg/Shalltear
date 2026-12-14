@@ -33,6 +33,7 @@
 #include "Tools/TerrainEditing.h"
 #include "Tiles/TerrainTileOps.h"
 #include "Tiles/TerrainTilesPanel.h"
+#include "Tools/TerrainDetailOps.h"
 #include "Tools/TerrainLayerOps.h"
 
 #include <algorithm>
@@ -56,7 +57,9 @@ namespace Shalltear::TerrainEditor {
 		constexpr u32 STAMP = 3;
 		constexpr u32 PAINT_HOLES = 4;
 		constexpr u32 PAINT_TEXTURE = 5;
+		constexpr u32 PAINT_DETAILS = 6;
 		constexpr u32 TILES = 8;
+		constexpr u32 NO_DETAIL = ~0u;
 		constexpr u32 OUTLINE_SEGMENTS = 8;
 		constexpr f64 NOTICE_SECONDS = 2.0;
 		constexpr f64 FLASH_SECONDS = 0.6;
@@ -88,7 +91,7 @@ namespace Shalltear::TerrainEditor {
 			{"Stamp", "Click to add the brush's shape to the ground", EditorIcons::Glyph::TerrainStamp, false},
 			{"Paint Holes", "Paint holes in the ground (Shift to fill them)", EditorIcons::Glyph::TerrainPaintHoles, false},
 			{"Paint Texture", "Paint the chosen layer (Shift+click to pick the layer under the cursor)", EditorIcons::Glyph::TerrainPaintTexture, true},
-			{"Paint Details", "Paint grass and small plants", EditorIcons::Glyph::TerrainPaintDetails, false},
+			{"Paint Details", "Paint the chosen detail (Shift to erase it, Ctrl to erase all details)", EditorIcons::Glyph::TerrainPaintDetails, false},
 			{"Paint Trees", "Place trees", EditorIcons::Glyph::TerrainPaintTrees, false},
 			{"Tiles", "Click an outlined cell to add a tile (Shift+click to remove one)", EditorIcons::Glyph::TerrainTiles, true},
 		};
@@ -109,6 +112,7 @@ namespace Shalltear::TerrainEditor {
 			{&TerrainEditorSettings::stampSize, &TerrainEditorSettings::stampOpacity, &TerrainEditorSettings::stampBrush, "stampSize", "stampOpacity", "stampBrush"},
 			{&TerrainEditorSettings::paintHolesSize, &TerrainEditorSettings::paintHolesOpacity, &TerrainEditorSettings::paintHolesBrush, "paintHolesSize", "paintHolesOpacity", "paintHolesBrush"},
 			{&TerrainEditorSettings::paintTextureSize, &TerrainEditorSettings::paintTextureOpacity, &TerrainEditorSettings::paintTextureBrush, "paintTextureSize", "paintTextureOpacity", "paintTextureBrush"},
+			{&TerrainEditorSettings::paintDetailsSize, &TerrainEditorSettings::paintDetailsOpacity, &TerrainEditorSettings::paintDetailsBrush, "paintDetailsSize", "paintDetailsOpacity", "paintDetailsBrush"},
 		};
 
 		struct Stroking {
@@ -140,6 +144,10 @@ namespace Shalltear::TerrainEditor {
 			UI::ElementHandle layers;
 			Vector<Guid> builtLayers{GetMemoryResource(MemTag::Editor)};
 			Vector<BrushCell> layerCells{GetMemoryResource(MemTag::Editor)};
+			UI::ElementHandle details;
+			Vector<Guid> builtDetails{GetMemoryResource(MemTag::Editor)};
+			Vector<BrushCell> detailCells{GetMemoryResource(MemTag::Editor)};
+			Vector<u32> detailKinds{GetMemoryResource(MemTag::Editor)};
 			u32 mode = 0;
 			bool built = false;
 		};
@@ -412,6 +420,43 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		u32 ChosenDetail(const Terrain& terrain) {
+			const TerrainAsset* asset = terrain.GetAsset().Get();
+			const u32 count = asset ? static_cast<u32>(asset->details.size()) : 0u;
+			const u32 chosen = GetSettings().paintDetailsKind;
+			if (chosen < count && !asset->details[chosen].IsFree()) {
+				return chosen;
+			}
+			for (u32 index = 0; index < count; ++index) {
+				if (!asset->details[index].IsFree()) {
+					return index;
+				}
+			}
+			return NO_DETAIL;
+		}
+
+		void ChooseDetail(u32 index) {
+			SetModeValue(&TerrainEditorSettings::paintDetailsKind, "paintDetailsKind", index);
+		}
+
+		void StepDetail(i32 step) {
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			const u32 chosen = terrain ? ChosenDetail(*terrain) : NO_DETAIL;
+			if (!asset || chosen == NO_DETAIL) {
+				return;
+			}
+			const i32 count = static_cast<i32>(asset->details.size());
+			i32 index = static_cast<i32>(chosen);
+			for (i32 tried = 0; tried < count; ++tried) {
+				index = ((index + step) % count + count) % count;
+				if (!asset->details[static_cast<size_t>(index)].IsFree()) {
+					ChooseDetail(static_cast<u32>(index));
+					return;
+				}
+			}
+		}
+
 		bool Aim(const Ray& ray) {
 			_active->cursor = false;
 			for (const Handle<Component>& target : _active->targets) {
@@ -612,7 +657,7 @@ namespace Shalltear::TerrainEditor {
 			_active->asked = false;
 		}
 
-		TerrainTools::StrokeOperation OperationOf(u32 mode, bool shift) {
+		TerrainTools::StrokeOperation OperationOf(u32 mode, bool shift, bool control) {
 			switch (mode) {
 			case SET_HEIGHT:
 				return TerrainTools::StrokeOperation::SetHeight;
@@ -624,6 +669,9 @@ namespace Shalltear::TerrainEditor {
 				return shift ? TerrainTools::StrokeOperation::FillHoles : TerrainTools::StrokeOperation::PaintHoles;
 			case PAINT_TEXTURE:
 				return TerrainTools::StrokeOperation::PaintLayer;
+			case PAINT_DETAILS:
+				return control ? TerrainTools::StrokeOperation::EraseDetails
+							   : (shift ? TerrainTools::StrokeOperation::EraseDetail : TerrainTools::StrokeOperation::PaintDetail);
 			default:
 				return shift ? TerrainTools::StrokeOperation::Lower : TerrainTools::StrokeOperation::Raise;
 			}
@@ -639,6 +687,8 @@ namespace Shalltear::TerrainEditor {
 			params.maxToAdd = settings.stampMaxToAdd;
 			params.subtract = settings.stampSubtract;
 			params.layer = static_cast<u16>(ChosenLayer(terrain));
+			const u32 detail = ChosenDetail(terrain);
+			params.detail = static_cast<u16>(detail == NO_DETAIL ? 0u : detail);
 			return params;
 		}
 
@@ -680,6 +730,11 @@ namespace Shalltear::TerrainEditor {
 					return true;
 				}
 			}
+			if (_active->mode == PAINT_DETAILS && !event.control && ChosenDetail(*terrain) == NO_DETAIL) {
+				SceneViewTools::SetStatus("Add a detail to paint (the + under Details)");
+				_active->noticeUntil = Time::GetRealtimeSinceStartup() + NOTICE_SECONDS;
+				return false;
+			}
 			if (_active->mode == SET_HEIGHT && event.shift) {
 				return SampleHeight(*terrain, *source);
 			}
@@ -692,7 +747,7 @@ namespace Shalltear::TerrainEditor {
 			stroking.hot = source->GetHotTiles();
 			stroking.terrain = terrain->GetInstanceId();
 			stroking.label = Modes[_active->mode].name;
-			stroking.stroke = std::make_unique<TerrainTools::TerrainStroke>(stroking.hot, source->GetReader(), OperationOf(_active->mode, event.shift), brush,
+			stroking.stroke = std::make_unique<TerrainTools::TerrainStroke>(stroking.hot, source->GetReader(), OperationOf(_active->mode, event.shift, event.control), brush,
 																			ParamsOf(source->GetReader().GetGrid(), *terrain), ++_seed);
 			stroking.stroke->Begin(LocalPoint(), event.time);
 			AfterDabs();
@@ -708,8 +763,8 @@ namespace Shalltear::TerrainEditor {
 				FinishStroke(false);
 				return true;
 			}
-			if (_active->mode == RAISE_OR_LOWER || _active->mode == PAINT_HOLES) {
-				stroking.stroke->SetOperation(OperationOf(_active->mode, event.shift));
+			if (_active->mode == RAISE_OR_LOWER || _active->mode == PAINT_HOLES || _active->mode == PAINT_DETAILS) {
+				stroking.stroke->SetOperation(OperationOf(_active->mode, event.shift, event.control));
 			}
 			if (Aim(event.ray) && _active->terrain == stroking.terrain) {
 				stroking.stroke->MoveTo(LocalPoint(), event.time);
@@ -786,11 +841,15 @@ namespace Shalltear::TerrainEditor {
 			case Key::Comma:
 			case Key::Period:
 				if (shift) {
-					if (_active->mode != PAINT_TEXTURE) {
-						return false;
+					if (_active->mode == PAINT_TEXTURE) {
+						StepLayer(key == Key::Comma ? -1 : 1);
+						return true;
 					}
-					StepLayer(key == Key::Comma ? -1 : 1);
-					return true;
+					if (_active->mode == PAINT_DETAILS) {
+						StepDetail(key == Key::Comma ? -1 : 1);
+						return true;
+					}
+					return false;
 				}
 				StepBrush(key == Key::Comma ? -1 : 1);
 				return true;
@@ -1144,6 +1203,109 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		void ListDetailGuids(const TerrainAsset& asset, Vector<Guid>& out) {
+			out.clear();
+			for (const TerrainDetail& detail : asset.details) {
+				out.push_back(detail.IsFree() ? Guid{} : DetailAsset(detail));
+			}
+		}
+
+		void BuildDetailCells(UI::Context& context) {
+			Panel& panel = _active->panel;
+			context.ClearChildren(panel.details);
+			panel.detailCells.clear();
+			panel.detailKinds.clear();
+			panel.builtDetails.clear();
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (asset) {
+				ListDetailGuids(*asset, panel.builtDetails);
+			}
+			const u64 terrainId = _active->terrain;
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle row;
+			u32 placed = 0;
+			for (size_t at = 0; at <= panel.builtDetails.size(); ++at) {
+				const bool add = at == panel.builtDetails.size();
+				if (!add && asset->details[at].IsFree()) {
+					continue;
+				}
+				if (placed++ % BRUSHES_PER_ROW == 0) {
+					row = context.CreateElement();
+					context.AppendChild(panel.details, row);
+					UI::Style rowStyle;
+					rowStyle.flexDirection = UI::FlexDirection::Row;
+					rowStyle.margin = {0.0f, 2.0f, 0.0f, 0.0f};
+					context.SetStyle(row, rowStyle);
+				}
+				BrushCell cell;
+				cell.element = context.CreateElement();
+				context.AppendChild(row, cell.element);
+				UI::Style style;
+				style.width = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.height = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.margin = {0.0f, 0.0f, 3.0f, 0.0f};
+				style.borderWidth = {1.0f, 1.0f, 1.0f, 1.0f};
+				style.borderRadius = UI::Radii(EditorTheme::GetMetric(EditorTheme::MetricToken::RadiusSm));
+				style.borderColor = EditorTheme::GetColor(EditorTheme::ColorToken::EdgeBright);
+				style.alignItems = UI::Align::Center;
+				style.justifyContent = UI::Align::Center;
+				context.SetStyle(cell.element, style);
+				context.SetFocusable(cell.element, true);
+				UI::ElementEvents& events = context.Events(cell.element);
+				if (add) {
+					UI::ElementHandle plus = context.CreateElement();
+					context.AppendChild(cell.element, plus);
+					context.SetHoverable(plus, false);
+					context.SetText(plus, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontHeading),
+									EditorTheme::GetColor(EditorTheme::ColorToken::Text), "+");
+					context.SetTooltip(cell.element, "Add a grass texture or a detail mesh");
+					events.onClick = [contextPtr, terrainId]() { OpenAddDetailMenu(*contextPtr, contextPtr->GetPointerPosition(), terrainId); };
+					continue;
+				}
+				cell.guid = panel.builtDetails[at];
+				context.SetTooltip(cell.element, DetailName(asset->details[at]));
+				const u32 index = static_cast<u32>(at);
+				const Guid guid = cell.guid;
+				events.onClick = [index]() { ChooseDetail(index); };
+				events.onDoubleClick = [guid]() { EditorSelection::SelectAsset(guid); };
+				panel.detailCells.push_back(cell);
+				panel.detailKinds.push_back(index);
+			}
+		}
+
+		void BuildDetails(UI::Context& context, UI::ElementHandle body) {
+			UI::ElementHandle title = context.CreateElement();
+			context.AppendChild(body, title);
+			context.SetText(title, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody),
+							EditorTheme::GetColor(EditorTheme::ColorToken::TextDim), "Details");
+			context.SetTooltip(title, "Detail to paint (Shift+, and Shift+.), with its fields in the Inspector");
+			_active->panel.details = context.CreateElement();
+			context.AppendChild(body, _active->panel.details);
+			BuildDetailCells(context);
+		}
+
+		void RefreshDetails(UI::Context& context) {
+			Panel& panel = _active->panel;
+			if (!context.IsAlive(panel.details)) {
+				return;
+			}
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			Vector<Guid> listed{GetMemoryResource(MemTag::Editor)};
+			if (const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr) {
+				ListDetailGuids(*asset, listed);
+			}
+			if (listed != panel.builtDetails) {
+				BuildDetailCells(context);
+			}
+			const u32 chosen = terrain ? ChosenDetail(*terrain) : NO_DETAIL;
+			for (size_t at = 0; at < panel.detailCells.size(); ++at) {
+				if (context.IsAlive(panel.detailCells[at].element)) {
+					PaintBrushCell(context, panel.detailCells[at], panel.detailKinds[at] == chosen);
+				}
+			}
+		}
+
 		void FlattenTile() {
 			Terrain* terrain = _active ? TerrainOf(_active->terrain) : nullptr;
 			TerrainTools::EditorSource* source = terrain ? FindEditorSource(*terrain) : nullptr;
@@ -1318,6 +1480,9 @@ namespace Shalltear::TerrainEditor {
 			if (mode == PAINT_TEXTURE) {
 				BuildLayers(context, body);
 			}
+			if (mode == PAINT_DETAILS) {
+				BuildDetails(context, body);
+			}
 			UI::ElementHandle sizeRow = AddRow(context, body, "Brush Size", "Brush's diameter in meters ([ and ])");
 			_active->panel.size = AddSlider(context, sizeRow, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize(), 1, [](f32 value) { SetBrushSize(value); });
 			UI::ElementHandle opacityRow = AddRow(context, body, "Opacity", "Strength of the brush (- and =)");
@@ -1333,6 +1498,7 @@ namespace Shalltear::TerrainEditor {
 				UI::Widgets::SetSliderValue(refreshed, _active->panel.opacity, 0.0f, 100.0f, Opacity());
 				RefreshModeRows(refreshed);
 				RefreshLayers(refreshed);
+				RefreshDetails(refreshed);
 				const Guid chosen = ChosenBrush();
 				for (BrushCell& cell : _active->panel.brushes) {
 					if (refreshed.IsAlive(cell.element)) {

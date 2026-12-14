@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAIN_LAYOUT_HASH 0xc70736cf4446be58ull
+#define SLT_TERRAIN_LAYOUT_HASH 0x004a53a2cf503a53ull
 
 typedef struct SltTerrainBindings {
 	int32_t (*terrainGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
@@ -27,6 +27,23 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainSetMaterial)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainGetLoadOnStart)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSetLoadOnStart)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetDrawDetailsAndTrees)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetDrawDetailsAndTrees)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetDetailDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetDetailDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetDetailDensityScale)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetDetailDensityScale)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetTreeDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetTreeDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetWindSpeed)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetWindSpeed)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetWindSize)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetWindSize)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetWindBending)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetWindBending)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetWindTint)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainSetWindTint)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainGetDetailInstanceCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSample)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSampleHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainSampleLayer)(const uint64_t* arguments, uint64_t* results);
@@ -54,6 +71,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainAssetSetTilePages)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetLayers)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetLayers)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetGetDetails)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetSetDetails)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetTiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetTiles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetGetTileCount)(const uint64_t* arguments, uint64_t* results);
@@ -61,6 +80,39 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainAssetFindTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetSetTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainAssetRemoveTile)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetTerrainDetailDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainAssetTerrainDetailNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetTexture)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetTexture)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetDensity)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetDensity)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMinWidth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMinWidth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMaxWidth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMaxWidth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMinHeight)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMinHeight)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetMaxHeight)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetMaxHeight)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetHealthyColor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetHealthyColor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetDryColor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetDryColor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetNoiseSpread)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetNoiseSpread)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetAlignToGround)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetAlignToGround)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetSeed)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetSeed)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailGetBending)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailSetBending)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainDetailIsFree)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsSubscribeRegionLoaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsPublishRegionLoaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsSubscribeRegionUnloaded)(const uint64_t* arguments, uint64_t* results);

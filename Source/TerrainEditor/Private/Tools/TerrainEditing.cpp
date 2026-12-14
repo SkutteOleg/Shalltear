@@ -341,6 +341,16 @@ namespace Shalltear::TerrainEditor {
 		return StartTileTask(source.GetHotTiles(), std::move(desc));
 	}
 
+	bool StartDetailClear(TerrainTools::EditorSource& source, u16 kind, str text) {
+		Vector<Path> files = TileFilesOf(source);
+		TileTaskDesc desc;
+		desc.text = std::move(text);
+		desc.cancellable = false;
+		desc.count = static_cast<u32>(files.size());
+		desc.work = [files = std::move(files), kind](u32 index, str& error) { return TerrainTools::ClearTileFileDetails(files[index], kind, error); };
+		return StartTileTask(source.GetHotTiles(), std::move(desc));
+	}
+
 	void RegisterEditing(const void* owner) {
 		_owner = owner;
 		// declared importers need the type registered

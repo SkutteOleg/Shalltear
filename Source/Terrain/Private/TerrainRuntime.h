@@ -8,6 +8,7 @@
 
 #include "Shalltear/Core/Math/Geometry.h"
 
+#include "Details/DetailField.h"
 #include "Draw/Selection.h"
 #include "Pages/PageSource.h"
 #include "Store/PageStore.h"
@@ -85,6 +86,10 @@ namespace Shalltear::TerrainImpl {
 		// palette indices are places in layers
 		bool BeginFrame(std::span<const Handle<TerrainLayer>> layers = {});
 		TerrainPools* GetPools() { return _pools; }
+		DetailField& GetDetails() { return *_details; }
+		const DetailField& GetDetails() const { return *_details; }
+		void TickDetails(std::span<const DetailRule> rules, const DetailSettings& settings, bool drawing = true);
+		bool FinishDetails(std::span<const DetailRule> rules, const DetailSettings& settings, f64 timeoutSeconds, bool drawing = true);
 		u64 GetPageTable() const { return _pageTable; }
 		// terrain-local
 		bool GetBounds(AABB& out) const;
@@ -111,6 +116,8 @@ namespace Shalltear::TerrainImpl {
 		// must outlive _store (reads in flight)
 		OwnedSource _source;
 		PageStore _store;
+		// deleted before _store and _source (jobs read both)
+		DetailField* _details = nullptr;
 		Vector<StoreViewer> _viewers{GetMemoryResource(MemTag::Scene)};
 		Vec3 _noted[MAX_NOTED_VIEWS];
 		u32 _notedCount = 0;
@@ -131,6 +138,8 @@ namespace Shalltear::TerrainImpl {
 		static void Tick(Terrain& terrain, f32 deltaSeconds);
 		static void Start(Terrain& terrain);
 		static TerrainRuntime* GetRuntime(Terrain& terrain);
+		// false at timeout
+		static bool FinishDetails(Terrain& terrain, f64 timeoutSeconds);
 		static void RestoreDevice(Terrain& terrain);
 		static void SetCastShadows(Terrain& terrain, ShadowCasting casting);
 		static void SetFullResolutionDistance(Terrain& terrain, f32 distance);

@@ -1,7 +1,10 @@
 #include "TerrainEditor.h"
 
+#include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Math/MathUtil.h"
+#include "Shalltear/Core/Graphics/MeshAsset.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Object.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
@@ -16,6 +19,7 @@
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/PropertyDrawers.h"
+#include "Shalltear/Editor/UndoSystem.h"
 
 #include "Shalltear/Terrain/Terrain.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
@@ -25,6 +29,7 @@
 #include "TerrainRuntime.h"
 #include "Tiles/TerrainExchangeDialogs.h"
 #include "Tiles/TerrainTilesPanel.h"
+#include "Tools/TerrainDetailOps.h"
 #include "Tools/TerrainEditing.h"
 #include "Tools/TerrainLayerOps.h"
 
@@ -248,6 +253,310 @@ namespace Shalltear::TerrainEditor {
 				_owner);
 		}
 
+		constexpr std::string_view DetailGroup = "Edit Detail";
+
+		using DetailFloat = f32 TerrainDetail::*;
+
+		const TerrainDetail* DetailOf(u64 terrain, u32 index) {
+			const Terrain* live = TerrainById(terrain);
+			const TerrainAsset* asset = live ? live->GetAsset().Get() : nullptr;
+			return asset && index < asset->details.size() && !asset->details[index].IsFree() ? &asset->details[index] : nullptr;
+		}
+
+		template <typename Change>
+		void EditDetail(u64 terrain, u32 index, std::string_view field, Change change) {
+			Terrain* live = TerrainById(terrain);
+			const TerrainDetail* found = DetailOf(terrain, index);
+			if (!live || !found) {
+				return;
+			}
+			TerrainDetail value = *found;
+			change(value);
+			SetDetail(*live, index, value, field);
+		}
+
+		void BeginDetailEdit() {
+			UndoSystem::BeginGroup(DetailGroup);
+		}
+
+		void EndDetailEdit() {
+			if (UndoSystem::IsGroupOpen()) {
+				UndoSystem::EndGroup();
+			}
+		}
+
+		void Grow(UI::Context& context, UI::ElementHandle element) {
+			UI::Style grow = context.GetStyle(element);
+			grow.flexGrow = 1.0f;
+			context.SetStyle(element, grow);
+		}
+
+		UI::ElementHandle DetailRow(UI::Context& context, UI::ElementHandle parent, std::string_view label, std::string_view tooltip) {
+			UI::ElementHandle row = Row(context, parent, label);
+			context.SetTooltip(row, tooltip);
+			return row;
+		}
+
+		void DetailNumber(UI::Context& context, UI::ElementHandle parent, std::string_view label, std::string_view tooltip, u64 terrain, u32 index,
+						  DetailFloat field, std::string_view name, f32 low, f32 high) {
+			UI::ElementHandle row = DetailRow(context, parent, label, tooltip);
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			UI::Widgets::NumberFieldDesc desc;
+			desc.value = detail ? detail->*field : 0.0f;
+			desc.minValue = low;
+			desc.maxValue = high;
+			desc.decimals = 2;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = TextPx();
+			desc.onChange = [terrain, index, field, name = str(name), low, high](f64 value) {
+				EditDetail(terrain, index, name, [&](TerrainDetail& edited) { edited.*field = std::clamp(static_cast<f32>(value), low, high); });
+			};
+			desc.onScrubBegin = &BeginDetailEdit;
+			desc.onScrubEnd = &EndDetailEdit;
+			const UI::Widgets::NumberFieldParts parts = UI::Widgets::NumberField(context, row, desc);
+			Grow(context, parts.root);
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[parts, terrain, index, field](UI::Context& live) {
+					const TerrainDetail* now = DetailOf(terrain, index);
+					if (now && live.IsAlive(parts.field) && live.GetFocused() != parts.field) {
+						UI::Widgets::SetNumberFieldValue(live, parts, now->*field, 2);
+					}
+				},
+				_owner);
+		}
+
+		void DetailSlider(UI::Context& context, UI::ElementHandle parent, std::string_view label, std::string_view tooltip, u64 terrain, u32 index,
+						  DetailFloat field, std::string_view name) {
+			UI::ElementHandle row = DetailRow(context, parent, label, tooltip);
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			UI::Widgets::SliderDesc desc;
+			desc.value = detail ? detail->*field : 0.0f;
+			desc.showValueField = true;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = TextPx();
+			desc.onChange = [terrain, index, field, name = str(name)](f32 value) {
+				EditDetail(terrain, index, name, [&](TerrainDetail& edited) { edited.*field = std::clamp(value, 0.0f, 1.0f); });
+			};
+			desc.onDragBegin = &BeginDetailEdit;
+			desc.onDragEnd = &EndDetailEdit;
+			const UI::Widgets::SliderParts parts = UI::Widgets::Slider(context, row, desc);
+			Grow(context, parts.root);
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[parts, terrain, index, field](UI::Context& live) {
+					if (const TerrainDetail* now = DetailOf(terrain, index)) {
+						UI::Widgets::SetSliderValue(live, parts, 0.0f, 1.0f, now->*field);
+					}
+				},
+				_owner);
+		}
+
+		void DetailColor(UI::Context& context, UI::ElementHandle parent, std::string_view label, std::string_view tooltip, u64 terrain, u32 index,
+						 Color TerrainDetail::* field, std::string_view name) {
+			UI::ElementHandle row = DetailRow(context, parent, label, tooltip);
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			const UI::Widgets::ColorFieldParts parts = UI::Widgets::ColorSwatchField(
+				context, row, detail ? detail->*field : Color::White(), UISystem::GetDefaultFont(), TextPx(),
+				[terrain, index, field, name = str(name)](Color value) { EditDetail(terrain, index, name, [&](TerrainDetail& edited) { edited.*field = value; }); },
+				&BeginDetailEdit, &EndDetailEdit);
+			Grow(context, parts.root);
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[parts, terrain, index, field](UI::Context& live) {
+					if (const TerrainDetail* now = DetailOf(terrain, index)) {
+						UI::Widgets::SetColorSwatchFieldValue(live, parts, now->*field);
+					}
+				},
+				_owner);
+		}
+
+		void DetailSeed(UI::Context& context, UI::ElementHandle parent, u64 terrain, u32 index) {
+			UI::ElementHandle row = DetailRow(context, parent, "Seed", "Seed of the pattern of instances (change it for another pattern)");
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			UI::Widgets::NumberFieldDesc desc;
+			desc.value = detail ? static_cast<f64>(detail->seed) : 0.0;
+			desc.minValue = 0.0;
+			desc.maxValue = 4294967295.0;
+			desc.decimals = 0;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = TextPx();
+			desc.onChange = [terrain, index](f64 value) {
+				EditDetail(terrain, index, "seed", [&](TerrainDetail& edited) { edited.seed = static_cast<u32>(std::clamp(std::round(value), 0.0, 4294967295.0)); });
+			};
+			desc.onScrubBegin = &BeginDetailEdit;
+			desc.onScrubEnd = &EndDetailEdit;
+			const UI::Widgets::NumberFieldParts parts = UI::Widgets::NumberField(context, row, desc);
+			Grow(context, parts.root);
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[parts, terrain, index](UI::Context& live) {
+					const TerrainDetail* now = DetailOf(terrain, index);
+					if (now && live.IsAlive(parts.field) && live.GetFocused() != parts.field) {
+						UI::Widgets::SetNumberFieldValue(live, parts, static_cast<f64>(now->seed), 0);
+					}
+				},
+				_owner);
+		}
+
+		void DetailShadows(UI::Context& context, UI::ElementHandle parent, u64 terrain, u32 index) {
+			UI::ElementHandle row = DetailRow(context, parent, "Cast Shadows", "Instances of this detail cast shadows (off by default)");
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			const UI::Widgets::CheckboxParts parts = UI::Widgets::Checkbox(context, row, detail && detail->castShadows, [terrain, index](bool value) {
+				EditDetail(terrain, index, "castShadows", [&](TerrainDetail& edited) { edited.castShadows = value; });
+			});
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[parts, terrain, index](UI::Context& live) {
+					if (const TerrainDetail* now = DetailOf(terrain, index)) {
+						UI::Widgets::SetCheckboxValue(live, parts, now->castShadows);
+					}
+				},
+				_owner);
+		}
+
+		bool TakesDrawn(const UI::DragPayload& payload, TerrainDetailMode mode) {
+			if (mode == TerrainDetailMode::Grass) {
+				return ObjectField::TakesTexture(payload, RHI::TextureDimension::Texture2D);
+			}
+			return payload.type == "Asset"_hash && payload.data.Is<AssetDragData>() && StringHash{payload.data.As<AssetDragData>().assetTypeHash} == StringHash("MeshAsset");
+		}
+
+		void ReplaceDrawn(u64 terrain, u32 index, const Guid& picked) {
+			Asset* loaded = picked.IsValid() ? AssetDatabase::LoadAssetByGuid(picked) : nullptr;
+			const TerrainDetail* detail = DetailOf(terrain, index);
+			if (!loaded || !detail) {
+				return;
+			}
+			if (detail->mode == TerrainDetailMode::Grass && loaded->GetAssetTypeId() == StringHash("TextureAsset")) {
+				EditDetail(terrain, index, "texture", [loaded](TerrainDetail& edited) { edited.texture = Handle<TextureAsset>(static_cast<TextureAsset*>(loaded)); });
+			} else if (detail->mode == TerrainDetailMode::Mesh && loaded->GetAssetTypeId() == StringHash("MeshAsset")) {
+				EditDetail(terrain, index, "mesh", [loaded](TerrainDetail& edited) { edited.mesh = Handle<MeshAsset>(static_cast<MeshAsset*>(loaded)); });
+			}
+		}
+
+		void OpenDrawnChoices(UI::Context& context, u64 terrain, u32 index, TerrainDetailMode mode) {
+			Vector<AssetBrowserOps::AssignableAsset> found{GetMemoryResource(MemTag::Editor)};
+			AssetBrowserOps::CollectAssignableAssets(mode == TerrainDetailMode::Mesh ? StringHash("MeshAsset") : StringHash("TextureAsset"), found);
+			Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+			for (const AssetBrowserOps::AssignableAsset& asset : found) {
+				UI::Widgets::MenuItem item;
+				item.label = asset.display;
+				item.onSelect = [terrain, index, guid = asset.guid]() { ReplaceDrawn(terrain, index, guid); };
+				items.push_back(std::move(item));
+			}
+			UI::Widgets::OpenMenu(context, context.GetPointerPosition(), {items.data(), items.size()}, UISystem::GetDefaultFont(), TextPx());
+		}
+
+		void DetailHeader(UI::Context& context, UI::ElementHandle parent, u64 terrain, u32 index, const TerrainDetail& detail) {
+			UI::ElementHandle row = Row(context, parent, std::format("Detail {}", index + 1));
+			const Guid drawn = DetailAsset(detail);
+			UI::ElementHandle thumb = context.CreateElement();
+			context.AppendChild(row, thumb);
+			UI::Style thumbStyle;
+			thumbStyle.width = UI::Length::Pixel(THUMB_PX);
+			thumbStyle.height = UI::Length::Pixel(THUMB_PX);
+			thumbStyle.flexShrink = 0.0f;
+			thumbStyle.margin = {0.0f, 0.0f, 4.0f, 0.0f};
+			thumbStyle.borderRadius = UI::Radii(EditorTheme::GetMetric(MetricToken::RadiusSm));
+			context.SetStyle(thumb, thumbStyle);
+			context.SetHoverable(thumb, false);
+			PaintThumb(context, thumb, drawn);
+			PropertyDrawers::SetRowRefresh(context, thumb, [thumb, drawn](UI::Context& live) { PaintThumb(live, thumb, drawn); }, _owner);
+			const TerrainDetailMode mode = detail.mode;
+			UI::Context* contextPtr = &context;
+			const str caption = DetailName(detail);
+			ObjectField::Desc field;
+			field.caption = caption;
+			field.accepts = [mode](const UI::DragPayload& payload) { return TakesDrawn(payload, mode); };
+			field.onDrop = [terrain, index, mode](const UI::DragPayload& payload, Vec2) {
+				if (TakesDrawn(payload, mode)) {
+					ReplaceDrawn(terrain, index, payload.data.As<AssetDragData>().guid);
+				}
+			};
+			field.pickTooltip = mode == TerrainDetailMode::Mesh ? "Replace Mesh" : "Replace Texture";
+			field.onPick = [contextPtr, terrain, index, mode]() { OpenDrawnChoices(*contextPtr, terrain, index, mode); };
+			field.resolveTarget = [drawn]() -> EditorPingTarget { return {.asset = drawn}; };
+			const ObjectField::Parts parts = ObjectField::Build(context, row, field);
+			Grow(context, parts.root);
+			const auto options = [contextPtr, terrain, index]() {
+				UI::Widgets::MenuItem items[1];
+				items[0].label = "Remove Detail...";
+				items[0].onSelect = [contextPtr, terrain, index]() { AskRemoveDetail(*contextPtr, terrain, index); };
+				UI::Widgets::OpenMenu(*contextPtr, contextPtr->GetPointerPosition(), items, UISystem::GetDefaultFont(), TextPx());
+			};
+			EditorIcons::IconButton(context, row, EditorIcons::Glyph::More, "...", "Options for this detail", options);
+			context.Events(row).onRightClick = options;
+		}
+
+		void ListDrawn(const TerrainAsset& asset, Vector<Guid>& out) {
+			out.clear();
+			for (const TerrainDetail& detail : asset.details) {
+				out.push_back(detail.IsFree() ? Guid{} : DetailAsset(detail));
+			}
+		}
+
+		void DetailRows(UI::Context& context, UI::ElementHandle parent, u64 terrain, const TerrainAsset& asset) {
+			Vector<Guid> shown{GetMemoryResource(MemTag::Editor)};
+			ListDrawn(asset, shown);
+			u32 listed = 0;
+			for (u32 index = 0; index < asset.details.size(); ++index) {
+				const TerrainDetail& detail = asset.details[index];
+				if (detail.IsFree()) {
+					continue;
+				}
+				++listed;
+				DetailHeader(context, parent, terrain, index, detail);
+				DetailNumber(context, parent, "Density", "Instances per square meter where the painted density is full", terrain, index, &TerrainDetail::density, "density", 0.0f, 64.0f);
+				DetailNumber(context, parent, "Min Width", "Narrowest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::minWidth, "minWidth", 0.01f, 16.0f);
+				DetailNumber(context, parent, "Max Width", "Widest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::maxWidth, "maxWidth", 0.01f, 16.0f);
+				DetailNumber(context, parent, "Min Height", "Shortest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::minHeight, "minHeight", 0.01f, 16.0f);
+				DetailNumber(context, parent, "Max Height", "Tallest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::maxHeight, "maxHeight", 0.01f, 16.0f);
+				DetailColor(context, parent, "Healthy Color", "Tint mixed with Dry Color by a noise of Noise Spread meters", terrain, index, &TerrainDetail::healthyColor, "healthyColor");
+				DetailColor(context, parent, "Dry Color", "Tint mixed with Healthy Color by a noise of Noise Spread meters", terrain, index, &TerrainDetail::dryColor, "dryColor");
+				DetailNumber(context, parent, "Noise Spread", "Size in meters of the noise mixing the 2 tints", terrain, index, &TerrainDetail::noiseSpread, "noiseSpread", 0.1f, 1000.0f);
+				DetailSlider(context, parent, "Align To Ground", "0 to stand up, 1 to follow the ground's slope", terrain, index, &TerrainDetail::alignToGround, "alignToGround");
+				DetailSeed(context, parent, terrain, index);
+				DetailShadows(context, parent, terrain, index);
+				DetailSlider(context, parent, "Bending", "Effect of wind on this detail (0-1)", terrain, index, &TerrainDetail::bending, "bending");
+			}
+			if (listed == 0) {
+				ValueRow(context, parent, "Details", "None");
+			}
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle addRow = Row(context, parent, "");
+			UI::Widgets::ButtonDesc add;
+			add.label = "Add Detail";
+			add.font = UISystem::GetDefaultFont();
+			add.fontSizePx = TextPx();
+			add.onClick = [contextPtr, terrain]() { OpenAddDetailMenu(*contextPtr, contextPtr->GetPointerPosition(), terrain); };
+			context.SetTooltip(UI::Widgets::Button(context, addRow, add), "Add a grass texture or a detail mesh");
+			const std::function<void()> rebuild = PropertyDrawers::GetInspectorRebuilder();
+			PropertyDrawers::SetRowRefresh(
+				context, addRow,
+				[terrain, shown, rebuild](UI::Context&) {
+					Vector<Guid> now{GetMemoryResource(MemTag::Editor)};
+					const Terrain* live = TerrainById(terrain);
+					if (const TerrainAsset* asset = live ? live->GetAsset().Get() : nullptr) {
+						ListDrawn(*asset, now);
+					}
+					if (now != shown && rebuild) {
+						rebuild();
+					}
+				},
+				_owner);
+		}
+
+		void DrawDetails(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {
+			const Terrain* terrain = TerrainIn(component);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (!asset) {
+				ValueRow(context, parent, "Asset", "None");
+				return;
+			}
+			DetailRows(context, parent, component.GetInstanceId(), *asset);
+		}
+
 		struct GridShape {
 			f32 spacing = 0.0f;
 			f32 heightBase = 0.0f;
@@ -376,6 +685,21 @@ namespace Shalltear::TerrainEditor {
 			GridRows(context, parent, static_cast<const TerrainAsset&>(asset));
 		}
 
+		void DrawAssetDetails(UI::Context& context, UI::ElementHandle parent, const Guid&, Asset& asset) {
+			const auto& terrain = static_cast<const TerrainAsset&>(asset);
+			u32 listed = 0;
+			for (u32 index = 0; index < terrain.details.size(); ++index) {
+				const TerrainDetail& detail = terrain.details[index];
+				if (!detail.IsFree()) {
+					ValueRow(context, parent, std::format("Detail {}", index + 1), DetailName(detail));
+					++listed;
+				}
+			}
+			if (listed == 0) {
+				ValueRow(context, parent, "Details", "None");
+			}
+		}
+
 		void DrawAssetLayers(UI::Context& context, UI::ElementHandle parent, const Guid&, Asset& asset) {
 			Vector<Guid> layers{GetMemoryResource(MemTag::Editor)};
 			ListLayers(static_cast<const TerrainAsset&>(asset), layers);
@@ -394,12 +718,14 @@ namespace Shalltear::TerrainEditor {
 		const StringHash terrain = Terrain::GetReflectType()->name;
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Grid", 10, &DrawGrid}, owner);
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Layers", 20, &DrawLayers}, owner);
+		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Details", 25, &DrawDetails}, owner);
 		PropertyDrawers::RegisterComponentInspectorSection(terrain, {"Streaming", 30, &DrawStreaming}, owner);
 		PropertyDrawers::RegisterTransformNote(terrain, &NoteFor, owner);
 
 		const StringHash asset = TerrainAsset::GetReflectType()->name;
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Grid", 10, {}, &DrawAssetGrid}, owner);
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Layers", 20, {}, &DrawAssetLayers}, owner);
+		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Details", 25, {}, &DrawAssetDetails}, owner);
 	}
 
 } // namespace Shalltear::TerrainEditor

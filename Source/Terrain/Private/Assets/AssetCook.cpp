@@ -89,6 +89,26 @@ namespace Shalltear {
 		}
 		// material of a terrain component with none set
 		descriptor.NoteAssetRef(TerrainMaterial);
+		bool grass = false;
+		bool meshes = false;
+		for (const TerrainDetail& detail : details) {
+			const TextureAsset* texture = detail.mode == TerrainDetailMode::Grass ? detail.texture.Get() : nullptr;
+			const MeshAsset* mesh = detail.mode == TerrainDetailMode::Mesh ? detail.mesh.Get() : nullptr;
+			if (texture) {
+				descriptor.NoteAssetRef(texture->assetId);
+			}
+			if (mesh) {
+				descriptor.NoteAssetRef(mesh->assetId);
+			}
+			grass = grass || texture;
+			meshes = meshes || mesh;
+		}
+		if (grass) {
+			descriptor.NoteAssetRef(GrassDetailMaterial);
+		}
+		if (meshes) {
+			descriptor.NoteAssetRef(MeshDetailMaterial);
+		}
 
 		const TextureFamily family = descriptor.GetTextureFamily();
 		CookedFarBytes far;

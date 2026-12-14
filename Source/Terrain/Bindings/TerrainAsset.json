@@ -15,6 +15,18 @@
 			"doc": "Grid, layers + tile list of a terrain."
 		}
 	],
+	"enums": [
+		{
+			"name": "TerrainDetailMode",
+			"cpp": "::Shalltear::TerrainDetailMode",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Grass", "value": 0 },
+				{ "name": "Mesh", "value": 1 }
+			]
+		}
+	],
+	"natives": [{ "name": "TerrainDetail", "cpp": "::Shalltear::TerrainDetail", "owned": true, "create": true }],
 	"structs": [
 		{
 			"name": "TerrainTileRef",
@@ -104,6 +116,21 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<TerrainLayer>" }],
 			"csharp": { "member": "Layers", "kind": "setter" }
+		},
+		{
+			"id": "GetDetails",
+			"cpp": "self->details",
+			"returns": "list<TerrainDetail>",
+			"params": [],
+			"csharp": { "member": "Details", "kind": "getter" },
+			"doc": "Detail kinds by index (a removed kind left as a free place)."
+		},
+		{
+			"id": "SetDetails",
+			"cpp": "self->details = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainDetail>>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<TerrainDetail>" }],
+			"csharp": { "member": "Details", "kind": "setter" }
 		},
 		{
 			"id": "GetTiles",

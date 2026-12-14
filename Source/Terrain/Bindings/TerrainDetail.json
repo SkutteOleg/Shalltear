@@ -1,0 +1,246 @@
+{
+	"area": "TerrainDetail",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Graphics/MeshAsset.h",
+		"Shalltear/Core/Graphics/TextureAsset.h",
+		"Shalltear/Terrain/TerrainAsset.h"
+	],
+	"class": "Shalltear.TerrainDetail",
+	"instance": "TerrainDetail",
+	"functions": [
+		{
+			"id": "GetMode",
+			"cpp": "self->mode",
+			"returns": "TerrainDetailMode",
+			"params": [],
+			"csharp": { "member": "Mode", "kind": "getter" },
+			"doc": "Grass (a texture on crossed quads) or Mesh."
+		},
+		{
+			"id": "SetMode",
+			"cpp": "self->mode = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TerrainDetailMode" }],
+			"csharp": { "member": "Mode", "kind": "setter" }
+		},
+		{
+			"id": "GetTexture",
+			"cpp": "self->texture",
+			"returns": "Texture",
+			"params": [],
+			"csharp": { "member": "Texture", "kind": "getter" },
+			"doc": "Texture of a Grass kind, clipped by its alpha."
+		},
+		{
+			"id": "SetTexture",
+			"cpp": "self->texture = ::Shalltear::Handle<::Shalltear::TextureAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Texture", "optional": true }],
+			"csharp": { "member": "Texture", "kind": "setter" }
+		},
+		{
+			"id": "GetMesh",
+			"cpp": "self->mesh",
+			"returns": "Mesh",
+			"params": [],
+			"csharp": { "member": "Mesh", "kind": "getter" },
+			"doc": "Mesh of a Mesh kind (1 sub-mesh, up to 256 triangles)."
+		},
+		{
+			"id": "SetMesh",
+			"cpp": "self->mesh = ::Shalltear::Handle<::Shalltear::MeshAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Mesh", "optional": true }],
+			"csharp": { "member": "Mesh", "kind": "setter" }
+		},
+		{
+			"id": "GetDensity",
+			"cpp": "self->density",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Density", "kind": "getter" },
+			"doc": "Instances per square meter where the painted density is full (0-64)."
+		},
+		{
+			"id": "SetDensity",
+			"cpp": "self->density = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Density", "kind": "setter" }
+		},
+		{
+			"id": "GetMinWidth",
+			"cpp": "self->minWidth",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "MinWidth", "kind": "getter" },
+			"doc": "Narrowest instance in m (a scale for a mesh)."
+		},
+		{
+			"id": "SetMinWidth",
+			"cpp": "self->minWidth = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "MinWidth", "kind": "setter" }
+		},
+		{
+			"id": "GetMaxWidth",
+			"cpp": "self->maxWidth",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "MaxWidth", "kind": "getter" },
+			"doc": "Widest instance in m (a scale for a mesh)."
+		},
+		{
+			"id": "SetMaxWidth",
+			"cpp": "self->maxWidth = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "MaxWidth", "kind": "setter" }
+		},
+		{
+			"id": "GetMinHeight",
+			"cpp": "self->minHeight",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "MinHeight", "kind": "getter" },
+			"doc": "Shortest instance in m (a scale for a mesh)."
+		},
+		{
+			"id": "SetMinHeight",
+			"cpp": "self->minHeight = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "MinHeight", "kind": "setter" }
+		},
+		{
+			"id": "GetMaxHeight",
+			"cpp": "self->maxHeight",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "MaxHeight", "kind": "getter" },
+			"doc": "Tallest instance in m (a scale for a mesh)."
+		},
+		{
+			"id": "SetMaxHeight",
+			"cpp": "self->maxHeight = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "MaxHeight", "kind": "setter" }
+		},
+		{
+			"id": "GetHealthyColor",
+			"cpp": "self->healthyColor",
+			"returns": "Color",
+			"params": [],
+			"csharp": { "member": "HealthyColor", "kind": "getter" },
+			"doc": "Tint mixed with DryColor by a noise of NoiseSpread m."
+		},
+		{
+			"id": "SetHealthyColor",
+			"cpp": "self->healthyColor = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Color" }],
+			"csharp": { "member": "HealthyColor", "kind": "setter" }
+		},
+		{
+			"id": "GetDryColor",
+			"cpp": "self->dryColor",
+			"returns": "Color",
+			"params": [],
+			"csharp": { "member": "DryColor", "kind": "getter" },
+			"doc": "Tint mixed with HealthyColor by a noise of NoiseSpread m."
+		},
+		{
+			"id": "SetDryColor",
+			"cpp": "self->dryColor = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Color" }],
+			"csharp": { "member": "DryColor", "kind": "setter" }
+		},
+		{
+			"id": "GetNoiseSpread",
+			"cpp": "self->noiseSpread",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "NoiseSpread", "kind": "getter" },
+			"doc": "Size of the tint noise in m."
+		},
+		{
+			"id": "SetNoiseSpread",
+			"cpp": "self->noiseSpread = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "NoiseSpread", "kind": "setter" }
+		},
+		{
+			"id": "GetAlignToGround",
+			"cpp": "self->alignToGround",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "AlignToGround", "kind": "getter" },
+			"doc": "0 to stand up, 1 to follow the ground's slope."
+		},
+		{
+			"id": "SetAlignToGround",
+			"cpp": "self->alignToGround = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "AlignToGround", "kind": "setter" }
+		},
+		{
+			"id": "GetSeed",
+			"cpp": "self->seed",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "Seed", "kind": "getter" },
+			"doc": "Seed of the pattern of instances."
+		},
+		{
+			"id": "SetSeed",
+			"cpp": "self->seed = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u32" }],
+			"csharp": { "member": "Seed", "kind": "setter" }
+		},
+		{
+			"id": "GetCastShadows",
+			"cpp": "self->castShadows",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "CastShadows", "kind": "getter" },
+			"doc": "Cast shadows (off by default)."
+		},
+		{
+			"id": "SetCastShadows",
+			"cpp": "self->castShadows = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "CastShadows", "kind": "setter" }
+		},
+		{
+			"id": "GetBending",
+			"cpp": "self->bending",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Bending", "kind": "getter" },
+			"doc": "Effect of wind on this kind (0-1)."
+		},
+		{
+			"id": "SetBending",
+			"cpp": "self->bending = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Bending", "kind": "setter" }
+		},
+		{
+			"id": "IsFree",
+			"cpp": "self->IsFree()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsFree", "kind": "getter" },
+			"doc": "Removed kind's place (no texture/mesh)."
+		}
+	]
+}

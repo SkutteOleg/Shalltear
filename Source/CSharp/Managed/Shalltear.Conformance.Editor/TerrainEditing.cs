@@ -73,6 +73,32 @@ static class TerrainEditingProbe {
 	}
 
 	[ConformanceTest]
+	internal static void DetailDensityCross() {
+		TerrainAsset terrain = Edited();
+		RectI samples = Samples(600, 600, 2, 2);
+		TerrainDetail[] before = terrain.Details;
+		Check.Equal(0, before.Length);
+		Check.True(!TerrainEditing.SetDetailDensity(terrain, 0, samples, [9, 9, 9, 9]), "no detail kind yet");
+		using TerrainDetail free = new();
+		terrain.Details = [free];
+		uint depth = UndoSystem.UndoDepth;
+		Check.True(TerrainEditing.SetDetailDensity(terrain, 0, samples, [200, 100, 0, 255]), "density set");
+		Check.Equal(depth + 1, UndoSystem.UndoDepth);
+		Check.Equal("Set Detail Density", UndoSystem.UndoLabel);
+		Check.True(TerrainEditing.GetDetailDensity(terrain, 0, samples, out byte[] density), "density read");
+		Check.Equal(4, density.Length);
+		Check.Equal(100, (int)density[1]);
+		Check.Equal(255, (int)density[3]);
+		Check.True(!TerrainEditing.GetDetailDensity(terrain, 1, samples, out _), "no 2nd kind");
+		Check.True(!TerrainEditing.SetDetailDensity(terrain, 0, samples, [1, 2]), "short span");
+		Check.True(UndoSystem.Undo(), "undone");
+		Check.True(TerrainEditing.GetDetailDensity(terrain, 0, samples, out density), "read after undo");
+		Check.Equal(0, (int)density[0]);
+		terrain.Details = before;
+		UndoSystem.Clear();
+	}
+
+	[ConformanceTest]
 	internal static void TilesCross() {
 		TerrainAsset terrain = Edited();
 		Check.True(TerrainEditing.AddTile(terrain, 1, 0), "tile added");

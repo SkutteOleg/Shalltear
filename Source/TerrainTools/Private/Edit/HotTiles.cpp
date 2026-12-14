@@ -94,6 +94,7 @@ namespace Shalltear::TerrainTools {
 			data->patches = decoded->patches;
 			data->weights = decoded->weights;
 			data->holes = decoded->holes;
+			data->details = decoded->details;
 			data->flags = decoded->flags;
 			data->unknown = decoded->unknown;
 		} else {
@@ -110,6 +111,7 @@ namespace Shalltear::TerrainTools {
 			data->heights = std::move(file.heights);
 			data->weights = std::move(file.weights);
 			data->holes = std::move(file.holes);
+			data->details = std::move(file.details);
 			data->flags = file.flags;
 			data->unknown = std::move(file.unknown);
 			DeriveTilePatches(data->heights, _grid.tilePages, data->patches);
@@ -171,7 +173,7 @@ namespace Shalltear::TerrainTools {
 			_edits.emplace_back(serial, edit);
 			_editSerial.store(serial, std::memory_order_release);
 		}
-		if (edit.final) {
+		if (edit.final && (edit.planes & (EDIT_HEIGHTS | EDIT_WEIGHTS)) != 0) {
 			_finalSerial.fetch_add(1, std::memory_order_acq_rel);
 		}
 	}
@@ -206,6 +208,7 @@ namespace Shalltear::TerrainTools {
 				file.weights.push_back(weights);
 			}
 			file.holes = tile.data->holes;
+			file.details = tile.data->details;
 			for (const TileChunk& chunk : tile.data->unknown) {
 				file.unknown.push_back(chunk);
 			}

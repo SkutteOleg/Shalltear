@@ -129,6 +129,47 @@ public static unsafe partial class TerrainEditing {
 		}
 	}
 
+	/// <summary>Painted density of a detail kind (0-255) at level 0 samples.</summary>
+	public static bool GetDetailDensity(TerrainAsset terrain, uint detail, in RectI samples, out byte[] outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEditing.GetDetailDensity");
+		}
+		ArgumentNullException.ThrowIfNull(terrain);
+		RectI samplesCopy = samples;
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = terrain._id;
+		slots[1] = (ulong)detail;
+		slots[2] = (ulong)&samplesCopy;
+		int status = TerrainEditorBindings.table.terrainEditingGetDetailDensity(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "TerrainEditing.GetDetailDensity");
+		}
+		outValue = SlotValues.Array<byte>(slots + 4);
+		return slots[3] != 0;
+	}
+
+	/// <summary>Set a detail kind's density at level 0 samples, as 1 undo step.</summary>
+	public static bool SetDetailDensity(TerrainAsset terrain, uint detail, in RectI samples, ReadOnlySpan<byte> density) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEditing.SetDetailDensity");
+		}
+		ArgumentNullException.ThrowIfNull(terrain);
+		RectI samplesCopy = samples;
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = terrain._id;
+		slots[1] = (ulong)detail;
+		slots[2] = (ulong)&samplesCopy;
+		fixed (byte* densityData = density) {
+			slots[3] = (ulong)densityData;
+			slots[4] = (ulong)density.Length;
+			int status = TerrainEditorBindings.table.terrainEditingSetDetailDensity(slots, slots + 5);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainEditing.SetDetailDensity");
+			}
+			return slots[5] != 0;
+		}
+	}
+
 	/// <summary>Add the tile at x, z as a new file, edges from its neighbors (false without a neighbor).</summary>
 	public static bool AddTile(TerrainAsset terrain, int x, int z) {
 		if (Bridge.OffMainThread) {

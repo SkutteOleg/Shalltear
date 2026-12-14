@@ -11,6 +11,8 @@
 #include "Shalltear/Terrain/TerrainViewer.h"
 #include "Shalltear/TerrainPhysics3D/TerrainCollider.h"
 
+#include "Details/DetailField.h"
+#include "Details/DetailState.h"
 #include "Sources/EditorSource.h"
 #include "Store/PageStore.h"
 
@@ -402,6 +404,42 @@ TEST_F(TerrainEditFrameTest, PatchedPagesMatchFreshReads) {
 	EXPECT_NE(levels & 1u, 0u);
 	EXPECT_NE(levels & 2u, 0u);
 	EXPECT_NE(levels & ~3u, 0u);
+}
+
+TEST_F(TerrainEditFrameTest, DetailPatchFollowsInTheFrame) {
+	Stage(1, 2);
+	TerrainDetail grass;
+	grass.texture = Handle<TextureAsset>(MakeLayerTexture({4, 4}, true, [](i32, i32) { return Color32(255, 255, 255, 255); }));
+	_asset->details.push_back(grass);
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	MakeTerrain(scene, Shape::Model, 1);
+	const Vec3 eye(200.0f, 30.0f, 200.0f);
+	ASSERT_TRUE(Settle(eye));
+	TerrainImpl::DetailField& field = Runtime()->GetDetails();
+	Vector<TerrainImpl::DetailRule> rules{GetMemoryResource(MemTag::Scene)};
+	TerrainImpl::FillDetailRules(*_asset, rules);
+	const TerrainImpl::DetailSettings settings;
+	ASSERT_TRUE(field.Finish({&eye, 1}, rules, settings, nullptr, 20.0));
+	ASSERT_EQ(field.GetCounters().instances, 0u);
+
+	auto stroke = MakeStroke(6.0f, StrokeOperation::PaintDetail);
+	stroke->Begin(Vec2(200.0f, 200.0f), 0.0);
+	const u64 generations = field.GetCounters().generations;
+	field.Tick({&eye, 1}, rules, settings, nullptr);
+	const u64 id = TerrainImpl::PackDetailPatch(TerrainImpl::PageKey{0, 0, 0}, 6, 6, 0);
+	auto found = field.GetPatches().find(id);
+	ASSERT_NE(found, field.GetPatches().end());
+	EXPECT_TRUE(found->second.ready);
+	EXPECT_GT(found->second.instances, 0u);
+	EXPECT_GT(field.GetCounters().generations, generations);
+
+	const u32 before = found->second.instances;
+	stroke->MoveTo(Vec2(214.0f, 200.0f), 0.1);
+	field.Tick({&eye, 1}, rules, settings, nullptr);
+	found = field.GetPatches().find(id);
+	ASSERT_NE(found, field.GetPatches().end());
+	EXPECT_GT(found->second.instances, before);
+	stroke->End();
 }
 
 TEST_F(TerrainEditFrameTest, FieldFollowsAtStrokeEnd) {

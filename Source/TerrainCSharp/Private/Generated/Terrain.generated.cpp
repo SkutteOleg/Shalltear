@@ -286,6 +286,218 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t TerrainGetDrawDetailsAndTrees(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = (self->GetDrawDetailsAndTrees()) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetDrawDetailsAndTrees(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool value = arguments[1] != 0;
+				self->SetDrawDetailsAndTrees(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetDetailDistance(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetDetailDistance());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetDetailDistance(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetDetailDistance(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetDetailDensityScale(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetDetailDensityScale());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetDetailDensityScale(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetDetailDensityScale(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetTreeDistance(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetTreeDistance());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetTreeDistance(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetTreeDistance(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetWindSpeed(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetWindSpeed());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetWindSpeed(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetWindSpeed(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetWindSize(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetWindSize());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetWindSize(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetWindSize(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetWindBending(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->GetWindBending());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetWindBending(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->SetWindBending(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetWindTint(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Write(results, ::Shalltear::Color(self->GetWindTint()));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainSetWindTint(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::Color value = Slots::Read<::Shalltear::Color>(arguments + 1);
+				self->SetWindTint(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainGetDetailInstanceCount(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetDetailInstanceCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t TerrainSample(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::Terrain* const self = ResolveObject<::Shalltear::Terrain>(arguments[0]);
 			if (!self) {
@@ -544,6 +756,23 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainSetMaterial = &TerrainSetMaterial;
 		table.terrainGetLoadOnStart = &TerrainGetLoadOnStart;
 		table.terrainSetLoadOnStart = &TerrainSetLoadOnStart;
+		table.terrainGetDrawDetailsAndTrees = &TerrainGetDrawDetailsAndTrees;
+		table.terrainSetDrawDetailsAndTrees = &TerrainSetDrawDetailsAndTrees;
+		table.terrainGetDetailDistance = &TerrainGetDetailDistance;
+		table.terrainSetDetailDistance = &TerrainSetDetailDistance;
+		table.terrainGetDetailDensityScale = &TerrainGetDetailDensityScale;
+		table.terrainSetDetailDensityScale = &TerrainSetDetailDensityScale;
+		table.terrainGetTreeDistance = &TerrainGetTreeDistance;
+		table.terrainSetTreeDistance = &TerrainSetTreeDistance;
+		table.terrainGetWindSpeed = &TerrainGetWindSpeed;
+		table.terrainSetWindSpeed = &TerrainSetWindSpeed;
+		table.terrainGetWindSize = &TerrainGetWindSize;
+		table.terrainSetWindSize = &TerrainSetWindSize;
+		table.terrainGetWindBending = &TerrainGetWindBending;
+		table.terrainSetWindBending = &TerrainSetWindBending;
+		table.terrainGetWindTint = &TerrainGetWindTint;
+		table.terrainSetWindTint = &TerrainSetWindTint;
+		table.terrainGetDetailInstanceCount = &TerrainGetDetailInstanceCount;
 		table.terrainSample = &TerrainSample;
 		table.terrainSampleHeight = &TerrainSampleHeight;
 		table.terrainSampleLayer = &TerrainSampleLayer;

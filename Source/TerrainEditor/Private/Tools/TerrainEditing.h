@@ -65,6 +65,10 @@ namespace Shalltear::TerrainEditor {
 		SLT_REFLECT_FIELD(paintTextureOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(paintTextureBrush, SLT_HIDDEN)
 		SLT_REFLECT_FIELD(paintTextureLayer, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintDetailsSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(paintDetailsOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(paintDetailsBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintDetailsKind, SLT_HIDDEN)
 		SLT_REFLECT_FIELD(tilesFillFromNeighbors, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
@@ -94,6 +98,10 @@ namespace Shalltear::TerrainEditor {
 		f32 paintTextureOpacity = 50.0f;
 		str paintTextureBrush;
 		u32 paintTextureLayer = 0;
+		f32 paintDetailsSize = 25.0f;
+		f32 paintDetailsOpacity = 100.0f;
+		str paintDetailsBrush;
+		u32 paintDetailsKind = 0;
 		bool tilesFillFromNeighbors = true;
 	};
 
@@ -132,6 +140,7 @@ namespace Shalltear::TerrainEditor {
 	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample);
 	// map[old layer] = new layer, or -1 for a removed one
 	bool StartLayerRemap(TerrainTools::EditorSource& source, Vector<i32> map, str text);
+	bool StartDetailClear(TerrainTools::EditorSource& source, u16 kind, str text);
 
 	void RegisterEditing(const void* owner);
 	void ShutdownEditing();

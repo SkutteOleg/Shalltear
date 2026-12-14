@@ -18,6 +18,7 @@ namespace Shalltear::TerrainTools {
 		constexpr std::array<char, 4> HeightsTag = {'H', 'G', 'H', 'T'};
 		constexpr std::array<char, 4> WeightsTag = {'W', 'G', 'H', 'T'};
 		constexpr std::array<char, 4> HolesTag = {'H', 'O', 'L', 'E'};
+		constexpr std::array<char, 4> DetailsTag = {'D', 'E', 'T', 'L'};
 		constexpr u16 CHUNK_VERSION = 1;
 		constexpr u32 CHUNK_HEADER_BYTES = 16;
 		constexpr u32 PLANE_BLOCK_BYTES = TILE_PLANE_BLOCK * TILE_PLANE_BLOCK;
@@ -291,7 +292,7 @@ namespace Shalltear::TerrainTools {
 				return false;
 			}
 
-			const bool known = tag == HeightsTag || tag == WeightsTag || tag == HolesTag;
+			const bool known = tag == HeightsTag || tag == WeightsTag || tag == HolesTag || tag == DetailsTag;
 			if (known && version > CHUNK_VERSION) {
 				outError = std::format("chunk '{}' version {} isn't supported (newest known is {})", TagText(tag), version, CHUNK_VERSION);
 				return false;
@@ -316,6 +317,14 @@ namespace Shalltear::TerrainTools {
 					outError = "chunk 'HOLE' is malformed";
 					return false;
 				}
+			} else if (tag == DetailsTag) {
+				TileDetailDensity plane;
+				plane.kind = index;
+				if (!DecodePlane(body, side, plane.density)) {
+					outError = std::format("chunk 'DETL' of detail {} is malformed", index);
+					return false;
+				}
+				out.details.push_back(std::move(plane));
 			} else {
 				TileChunk kept;
 				kept.tag = tag;
@@ -343,7 +352,7 @@ namespace Shalltear::TerrainTools {
 		PutU32(out, static_cast<u32>(tile.z));
 		PutU32(out, tile.flags);
 		const bool hasHoles = !tile.holes.empty();
-		PutU32(out, static_cast<u32>(1 + tile.weights.size() + (hasHoles ? 1 : 0) + tile.unknown.size()));
+		PutU32(out, static_cast<u32>(1 + tile.weights.size() + (hasHoles ? 1 : 0) + tile.details.size() + tile.unknown.size()));
 
 		Vector<u8> body{GetMemoryResource(MemTag::Editor)};
 		EncodeHeights(tile.heights, side, body);
@@ -357,6 +366,11 @@ namespace Shalltear::TerrainTools {
 			body.clear();
 			EncodePlane(tile.holes, side, body);
 			PutChunk(out, HolesTag, CHUNK_VERSION, 0, body);
+		}
+		for (const TileDetailDensity& plane : tile.details) {
+			body.clear();
+			EncodePlane(plane.density, side, body);
+			PutChunk(out, DetailsTag, CHUNK_VERSION, plane.kind, body);
 		}
 		for (const TileChunk& chunk : tile.unknown) {
 			PutChunk(out, chunk.tag, chunk.version, chunk.index, chunk.bytes);
@@ -493,6 +507,16 @@ namespace Shalltear::TerrainTools {
 		}
 		RemapTileLayers(tile.weights, map, tile.heights.size());
 		return SaveTile(physicalPath, tile, outError);
+	}
+
+	bool ClearTileFileDetails(const Path& physicalPath, u16 kind, str& outError) {
+		TileData tile;
+		if (!LoadTile(physicalPath, tile, outError)) {
+			return false;
+		}
+		const size_t before = tile.details.size();
+		std::erase_if(tile.details, [kind](const TileDetailDensity& detail) { return detail.kind == kind; });
+		return tile.details.size() == before || SaveTile(physicalPath, tile, outError);
 	}
 
 	bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX) {

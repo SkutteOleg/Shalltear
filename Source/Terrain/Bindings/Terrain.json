@@ -225,6 +225,134 @@
 			"csharp": { "member": "LoadOnStart", "kind": "setter" }
 		},
 		{
+			"id": "GetDrawDetailsAndTrees",
+			"cpp": "self->GetDrawDetailsAndTrees()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "DrawDetailsAndTrees", "kind": "getter" },
+			"doc": "Details + trees drawn."
+		},
+		{
+			"id": "SetDrawDetailsAndTrees",
+			"cpp": "self->SetDrawDetailsAndTrees(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "DrawDetailsAndTrees", "kind": "setter" }
+		},
+		{
+			"id": "GetDetailDistance",
+			"cpp": "self->GetDetailDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "DetailDistance", "kind": "getter" },
+			"doc": "Reach of details in m (0-1000), scaled by the LOD bias."
+		},
+		{
+			"id": "SetDetailDistance",
+			"cpp": "self->SetDetailDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "DetailDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetDetailDensityScale",
+			"cpp": "self->GetDetailDensityScale()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "DetailDensityScale", "kind": "getter" },
+			"doc": "Part of the painted density drawn (0-1)."
+		},
+		{
+			"id": "SetDetailDensityScale",
+			"cpp": "self->SetDetailDensityScale(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "DetailDensityScale", "kind": "setter" }
+		},
+		{
+			"id": "GetTreeDistance",
+			"cpp": "self->GetTreeDistance()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "TreeDistance", "kind": "getter" },
+			"doc": "Reach of trees in m, scaled by the LOD bias."
+		},
+		{
+			"id": "SetTreeDistance",
+			"cpp": "self->SetTreeDistance(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "TreeDistance", "kind": "setter" }
+		},
+		{
+			"id": "GetWindSpeed",
+			"cpp": "self->GetWindSpeed()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "WindSpeed", "kind": "getter" },
+			"doc": "Speed of the wind's waves over details (0-1)."
+		},
+		{
+			"id": "SetWindSpeed",
+			"cpp": "self->SetWindSpeed(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "WindSpeed", "kind": "setter" }
+		},
+		{
+			"id": "GetWindSize",
+			"cpp": "self->GetWindSize()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "WindSize", "kind": "getter" },
+			"doc": "Size of the wind's waves (0-1)."
+		},
+		{
+			"id": "SetWindSize",
+			"cpp": "self->SetWindSize(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "WindSize", "kind": "setter" }
+		},
+		{
+			"id": "GetWindBending",
+			"cpp": "self->GetWindBending()",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "WindBending", "kind": "getter" },
+			"doc": "Bending of details by the wind (0-1)."
+		},
+		{
+			"id": "SetWindBending",
+			"cpp": "self->SetWindBending(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "WindBending", "kind": "setter" }
+		},
+		{
+			"id": "GetWindTint",
+			"cpp": "self->GetWindTint()",
+			"returns": "Color",
+			"params": [],
+			"csharp": { "member": "WindTint", "kind": "getter" },
+			"doc": "Tint of details bent by the wind."
+		},
+		{
+			"id": "SetWindTint",
+			"cpp": "self->SetWindTint(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Color" }],
+			"csharp": { "member": "WindTint", "kind": "setter" }
+		},
+		{
+			"id": "GetDetailInstanceCount",
+			"cpp": "self->GetDetailInstanceCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "DetailInstanceCount", "kind": "getter" },
+			"doc": "Detail instances made near viewers."
+		},
+		{
 			"id": "Sample",
 			"cpp": "self->Sample(worldPosition, sample)",
 			"returns": "bool",

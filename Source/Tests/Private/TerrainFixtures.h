@@ -521,6 +521,45 @@ namespace TerrainTest {
 			return true;
 		}
 
+		bool ReadDetails(TerrainImpl::PageKey key, Vector<TerrainImpl::PageDetailPlane>& out) override {
+			out.clear();
+			std::function<u8(u16, i64, i64)> density;
+			u32 kinds = 0;
+			{
+				std::lock_guard<std::mutex> lock(_mutex);
+				density = _detailDensity;
+				kinds = _detailKinds;
+			}
+			if (!density || key.level != 0) {
+				return true;
+			}
+			for (u32 kind = 0; kind < kinds; ++kind) {
+				TerrainImpl::PageDetailPlane plane;
+				plane.kind = static_cast<u16>(kind);
+				plane.density.resize(TerrainImpl::PAGE_SAMPLE_COUNT);
+				bool any = false;
+				for (u32 z = 0; z < TerrainImpl::PAGE_SAMPLES; ++z) {
+					for (u32 x = 0; x < TerrainImpl::PAGE_SAMPLES; ++x) {
+						const i64 sampleX = static_cast<i64>(key.x) * TerrainImpl::PAGE_CELLS + x;
+						const i64 sampleZ = static_cast<i64>(key.z) * TerrainImpl::PAGE_CELLS + z;
+						const u8 value = density(plane.kind, sampleX, sampleZ);
+						plane.density[static_cast<size_t>(z) * TerrainImpl::PAGE_SAMPLES + x] = value;
+						any = any || value != 0;
+					}
+				}
+				if (any) {
+					out.push_back(std::move(plane));
+				}
+			}
+			return true;
+		}
+
+		void SetDetails(std::function<u8(u16, i64, i64)> density, u32 kinds) {
+			std::lock_guard<std::mutex> lock(_mutex);
+			_detailDensity = std::move(density);
+			_detailKinds = kinds;
+		}
+
 		void SetNormals(bool normals, f64 tiltPerLevel) {
 			_normals = normals;
 			_tilt = tiltPerLevel;
@@ -623,6 +662,8 @@ namespace TerrainTest {
 		LayerWeights _layers;
 		u32 _layerCount = 1;
 		Vector<u8> _full{GetMemoryResource(MemTag::Scene)};
+		std::function<u8(u16, i64, i64)> _detailDensity;
+		u32 _detailKinds = 0;
 	};
 
 } // namespace TerrainTest

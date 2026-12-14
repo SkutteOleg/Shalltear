@@ -3,7 +3,9 @@
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Core/Log.h"
 
+#include "Derive/PageDetails.h"
 #include "Derive/PageTextures.h"
+#include "Details/DetailPlanes.h"
 #include "FarCache/FarCache.h"
 #include "Sources/EditorSource.h"
 #include "Sources/TileReader.h"
@@ -414,6 +416,7 @@ namespace Shalltear::TerrainTools {
 		const PageFormats formats = PageFormatsFor(family);
 		PageData page;
 		PageTexels texels;
+		Vector<PageDetailPlane> details{GetMemoryResource(MemTag::Editor)};
 		for (u32 index = 0; index < pageCount; ++index) {
 			const PageKey pageKey = TilePageKey(grid.tilePages, tileX, tileZ, index);
 			if (!DeriveTilePage(reader, pageKey, page, texels, outError)) {
@@ -428,6 +431,15 @@ namespace Shalltear::TerrainTools {
 				return false;
 			}
 			entry.size = static_cast<u32>(out.payload.size() - entry.offset);
+			if (!ReadPageDetails(reader, pageKey, details, outError)) {
+				outError = std::format("details of page ({}, {}): {}", pageKey.x, pageKey.z, outError);
+				return false;
+			}
+			if (!details.empty()) {
+				entry.detailOffset = static_cast<u32>(out.payload.size());
+				EncodeDetailPlanes(details, out.payload);
+				entry.detailSize = static_cast<u32>(out.payload.size() - entry.detailOffset);
+			}
 			out.entries.push_back(entry);
 		}
 		++state.counters.tilesEncoded;

@@ -1,6 +1,7 @@
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Math/Geometry.h"
 #include "Shalltear/Core/Module/ModuleAPI.h"
@@ -86,6 +87,30 @@ extern "C" SLT_API_EXPORT bool TerrainScriptModuleGetHoles(const char* terrain, 
 extern "C" SLT_API_EXPORT bool TerrainScriptModuleSetHoles(const char* terrain, i32 x, i32 z, i32 width, i32 height, const u8* holes) {
 	LoadedTerrain loaded(terrain);
 	return TerrainEditing::SetHoles(loaded.Get(), RectI(x, z, width, height), std::span<const u8>(holes, CountOf(width, height)));
+}
+
+extern "C" SLT_API_EXPORT bool TerrainScriptModuleGetDetailDensity(const char* terrain, u32 detail, i32 x, i32 z, i32 width, i32 height, u8* out) {
+	LoadedTerrain loaded(terrain);
+	Vector<u8> density;
+	return TerrainEditing::GetDetailDensity(loaded.Get(), detail, RectI(x, z, width, height), density) && CopyOut(density, width, height, out);
+}
+
+extern "C" SLT_API_EXPORT bool TerrainScriptModuleSetDetailDensity(const char* terrain, u32 detail, i32 x, i32 z, i32 width, i32 height, const u8* density) {
+	LoadedTerrain loaded(terrain);
+	return TerrainEditing::SetDetailDensity(loaded.Get(), detail, RectI(x, z, width, height), std::span<const u8>(density, CountOf(width, height)));
+}
+
+extern "C" SLT_API_EXPORT bool TerrainScriptModuleAddGrass(const char* terrain, const char* texture) {
+	LoadedTerrain loaded(terrain);
+	TerrainAsset* asset = loaded.Get().Get();
+	Asset* found = AssetDatabase::LoadAssetByGuid(AssetDatabase::LookupGuid(Path(texture)));
+	if (!asset || !found || found->GetAssetTypeId() != StringHash("TextureAsset")) {
+		return false;
+	}
+	TerrainDetail grass;
+	grass.texture = Handle<TextureAsset>(static_cast<TextureAsset*>(found));
+	asset->details.push_back(grass);
+	return true;
 }
 
 extern "C" SLT_API_EXPORT bool TerrainScriptModuleAddTile(const char* terrain, i32 x, i32 z) {

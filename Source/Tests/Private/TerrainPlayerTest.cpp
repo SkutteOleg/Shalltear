@@ -46,6 +46,7 @@ namespace {
 
 	constexpr const char* PROBE = "SHALLTEAR_TERRAIN_PROBE";
 	constexpr const char* DRAWN = "SHALLTEAR_TERRAIN_DRAWN";
+	constexpr const char* DETAILS = "SHALLTEAR_TERRAIN_DETAILS";
 	constexpr f32 PROBE_X = 300.5f;
 	constexpr f32 PROBE_Z = 300.25f;
 	constexpr i32 TILES = 2;
@@ -63,8 +64,10 @@ namespace {
 
 	u32 _frames = 0;
 	u32 _drawn = 0;
+	u32 _details = 0;
 	bool _answered = false;
 	bool _reported = false;
+	bool _detailsReported = false;
 
 	void OnEndFrame(const FrameStageArgs&, void*) {
 		++_frames;
@@ -77,6 +80,11 @@ namespace {
 			Physics::Raycast(Ray(Vec3(at.x, 400.0f, at.z), Vec3(0.0f, -1.0f, 0.0f)), hit)) {
 			_answered = true;
 			SLT_LOG_INFO("TerrainProbe", "SHALLTEAR_TERRAIN_PROBE height={:.4f} ray={:.4f}", height, hit.point.y);
+		}
+		_details = terrain ? std::max(_details, terrain->GetDetailInstanceCount()) : _details;
+		if (!_detailsReported && (_details > 0 || _frames == 240)) {
+			_detailsReported = true;
+			SLT_LOG_INFO("TerrainProbe", "SHALLTEAR_TERRAIN_DETAILS {}", _details);
 		}
 		if (!_reported && (_drawn > 0 || _frames == 240)) {
 			_reported = true;
@@ -180,6 +188,9 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 			for (i32 x = 0; x < TILES; ++x) {
 				FillModelTile(tile, grid, x, z);
 				AddModelPlanes(tile, x, z);
+				tile.details.clear();
+				TerrainTools::TileDetailDensity& meadow = tile.details.emplace_back();
+				meadow.density.assign(static_cast<size_t>(tile.GetSide()) * tile.GetSide(), u8{255});
 				if (x == 1 && z == 1) {
 					const u32 side = tile.GetSide();
 					tile.holes.assign(static_cast<size_t>(side) * side, u8{0});
@@ -243,8 +254,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const TerrainImpl::TerrainGrid grid = ModelGrid(TILE_PAGES);
 		FileSystem::WriteTextFile(
 			Path("project://Assets/World/Ground.slterrain"),
-			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "tiles": [{}]}})",
-						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, tiles));
+			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "details": [{{"_type": "TerrainDetail", "texture": {}}}], "tiles": [{}]}})",
+						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, Handle("TextureAsset", grass), tiles));
 		AssetDatabase::ScanProjectDirectory();
 		const Guid ground = AssetDatabase::LookupGuid(Path("project://Assets/World/Ground.slterrain"));
 		found = found && ground.IsValid();
@@ -277,6 +288,12 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const size_t at = log.find(str(DRAWN) + " ");
 		u32 drawn = 0;
 		return at != str::npos && std::sscanf(log.c_str() + at, "SHALLTEAR_TERRAIN_DRAWN %u", &drawn) == 1 ? drawn : 0u;
+	}
+
+	u32 ParseDetails(const str& log) {
+		const size_t at = log.find(str(DETAILS) + " ");
+		u32 details = 0;
+		return at != str::npos && std::sscanf(log.c_str() + at, "SHALLTEAR_TERRAIN_DETAILS %u", &details) == 1 ? details : 0u;
 	}
 
 	class TerrainPlayerTest : public ::testing::Test {
@@ -416,6 +433,7 @@ TEST_F(TerrainPlayerTest, DrawsAndAnswers) {
 	ASSERT_EQ(_suite->playerExit, 0) << _suite->playerLog;
 	ExpectAnswers(_suite->playerLog);
 	EXPECT_GT(ParseDrawn(_suite->playerLog), 0u) << _suite->playerLog;
+	EXPECT_GT(ParseDetails(_suite->playerLog), 0u) << _suite->playerLog;
 }
 
 TEST_F(TerrainPlayerTest, ServerAnswersQueries) {
@@ -427,6 +445,7 @@ TEST_F(TerrainPlayerTest, ServerAnswersQueries) {
 	ASSERT_EQ(exitCode, 0) << serverLog;
 	ExpectAnswers(serverLog);
 	EXPECT_EQ(ParseDrawn(serverLog), 0u) << serverLog;
+	EXPECT_EQ(ParseDetails(serverLog), 0u) << serverLog;
 }
 
 TEST_F(TerrainPlayerTest, WebPlayerRunsInABrowser) {
@@ -468,6 +487,7 @@ TEST_F(TerrainPlayerTest, WebPlayerRunsInABrowser) {
 	EXPECT_EQ(exitCode, 0) << output;
 	ExpectAnswers(output);
 	EXPECT_GT(ParseDrawn(output), 0u) << output;
+	EXPECT_GT(ParseDetails(output), 0u) << output;
 }
 
 TEST_F(TerrainPlayerTest, AndroidPackageHasTheCookedTerrain) {

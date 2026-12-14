@@ -6,6 +6,7 @@
 
 #include "Shalltear/Terrain/TerrainAsset.h"
 
+#include "Details/DetailFormat.h"
 #include "Edit/TerrainStroke.h"
 #include "Tiles/TerrainTileOps.h"
 #include "Tools/TerrainEditing.h"
@@ -154,6 +155,26 @@ namespace Shalltear::TerrainEditing {
 		}
 		TerrainTools::TerrainStroke stroke(tiles.hot, *tiles.reader, TerrainTools::StrokeOperation::PaintHoles, TerrainTools::StrokeBrush{});
 		return Push(tiles, stroke, stroke.AssignHoles(GridOf(rect, holes)), "Set Holes");
+	}
+
+	bool GetDetailDensity(const Handle<TerrainAsset>& terrain, u32 detail, const RectI& samples, Vector<u8>& outDensity) {
+		const TerrainAsset* asset = terrain.Get();
+		if (!asset || detail >= asset->details.size() || detail >= TerrainImpl::MAX_DETAIL_KINDS) {
+			return false;
+		}
+		return ReadPlane(terrain, static_cast<u16>(TerrainTools::DETAIL_PLANE | detail), samples, outDensity);
+	}
+
+	bool SetDetailDensity(const Handle<TerrainAsset>& terrain, u32 detail, const RectI& samples, std::span<const u8> density) {
+		const TerrainAsset* listed = terrain.Get();
+		PreparedTiles tiles;
+		SampleRect rect;
+		if (!listed || detail >= listed->details.size() || detail >= TerrainImpl::MAX_DETAIL_KINDS || density.size() != CountOf(samples) ||
+			!Open(terrain, samples, tiles, rect) || !Covered(tiles, rect)) {
+			return false;
+		}
+		TerrainTools::TerrainStroke stroke(tiles.hot, *tiles.reader, TerrainTools::StrokeOperation::PaintDetail, TerrainTools::StrokeBrush{});
+		return Push(tiles, stroke, stroke.AssignDetails(static_cast<u16>(detail), GridOf(rect, density)), "Set Detail Density");
 	}
 
 	bool AddTile(const Handle<TerrainAsset>& terrain, i32 x, i32 z) {

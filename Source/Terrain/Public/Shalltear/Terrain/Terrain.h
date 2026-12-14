@@ -4,6 +4,7 @@
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/ShadowCasting.h"
 #include "Shalltear/Core/Handle.h"
+#include "Shalltear/Core/Math/Color.h"
 #include "Shalltear/Core/Math/Geometry.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Reflection/Reflect.h"
@@ -20,6 +21,7 @@ namespace Shalltear {
 	namespace TerrainImpl {
 		class TerrainRuntime;
 		struct TerrainAccess;
+		struct DetailState;
 	} // namespace TerrainImpl
 
 	inline constexpr u8 NO_TERRAIN_LAYER = 255;
@@ -59,6 +61,14 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_castShadows)
 		SLT_REFLECT_FIELD(_material)
 		SLT_REFLECT_FIELD(_loadOnStart)
+		SLT_REFLECT_FIELD(_drawDetailsAndTrees, SLT_HEADER("Details and Trees"))
+		SLT_REFLECT_FIELD(_detailDistance, SLT_RANGE(0.0f, 1000.0f))
+		SLT_REFLECT_FIELD(_detailDensityScale, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(_treeDistance, SLT_RANGE(0.0f, 16384.0f))
+		SLT_REFLECT_FIELD(_windSpeed, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(_windSize, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(_windBending, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(_windTint)
 		SLT_END_REFLECT()
 
 		Terrain() = default;
@@ -83,6 +93,23 @@ namespace Shalltear {
 		void SetMaterial(const Handle<MaterialAsset>& material) { _material = material; }
 		bool GetLoadOnStart() const { return _loadOnStart; }
 		void SetLoadOnStart(bool load) { _loadOnStart = load; }
+		bool GetDrawDetailsAndTrees() const { return _drawDetailsAndTrees; }
+		void SetDrawDetailsAndTrees(bool draw) { _drawDetailsAndTrees = draw; }
+		f32 GetDetailDistance() const { return _detailDistance; }
+		void SetDetailDistance(f32 meters);
+		f32 GetDetailDensityScale() const { return _detailDensityScale; }
+		void SetDetailDensityScale(f32 scale);
+		f32 GetTreeDistance() const { return _treeDistance; }
+		void SetTreeDistance(f32 meters);
+		f32 GetWindSpeed() const { return _windSpeed; }
+		void SetWindSpeed(f32 speed);
+		f32 GetWindSize() const { return _windSize; }
+		void SetWindSize(f32 size);
+		f32 GetWindBending() const { return _windBending; }
+		void SetWindBending(f32 bending);
+		Color GetWindTint() const { return _windTint; }
+		void SetWindTint(Color tint) { _windTint = tint; }
+		u32 GetDetailInstanceCount() const;
 
 		// level 0 when resident, else finest resident level
 		bool Sample(const Vec3& worldPosition, TerrainSample& out) const;
@@ -128,6 +155,11 @@ namespace Shalltear {
 		void PublishRegionChanges();
 		void DropRuntime(bool publish);
 		MaterialAsset* ResolveMaterial();
+		void TickDetails();
+		bool FinishDetails(f64 timeoutSeconds);
+		void DeclareDetails(ProceduralPlan& plan, const Vec3& sortPoint);
+		bool RecordDetails(ProceduralContext& context);
+		void DropDetails();
 
 		Handle<TerrainAsset> _asset;
 		Handle<MaterialAsset> _material;
@@ -140,6 +172,15 @@ namespace Shalltear {
 		ShadowCasting _castShadows = ShadowCasting::On;
 		bool _loadOnStart = true;
 		u8 _debugView = 0;
+		bool _drawDetailsAndTrees = true;
+		f32 _detailDistance = 80.0f;
+		f32 _detailDensityScale = 1.0f;
+		f32 _treeDistance = 1000.0f;
+		f32 _windSpeed = 0.5f;
+		f32 _windSize = 0.5f;
+		f32 _windBending = 0.5f;
+		Color _windTint = Color(0.95f, 0.91f, 0.68f);
+		TerrainImpl::DetailState* _detailState = nullptr;
 
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;
 		const TerrainAsset* _triedAsset = nullptr;

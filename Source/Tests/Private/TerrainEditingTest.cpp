@@ -24,6 +24,9 @@ namespace {
 	using WriteWeightsFn = bool (*)(const char*, u32, i32, i32, i32, i32, const u8*);
 	using ReadHolesFn = bool (*)(const char*, i32, i32, i32, i32, u8*);
 	using WriteHolesFn = bool (*)(const char*, i32, i32, i32, i32, const u8*);
+	using ReadDensityFn = bool (*)(const char*, u32, i32, i32, i32, i32, u8*);
+	using WriteDensityFn = bool (*)(const char*, u32, i32, i32, i32, i32, const u8*);
+	using AddGrassFn = bool (*)(const char*, const char*);
 	using TileFn = bool (*)(const char*, i32, i32);
 	using BeginFn = void (*)(const char*);
 	using EndFn = void (*)();
@@ -47,6 +50,37 @@ namespace {
 	};
 
 } // anonymous namespace
+
+TEST_F(TerrainEditingTest, SetDetailDensityIsOneUndoStep) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	const auto read = Resolve<ReadDensityFn>("TerrainScriptModuleGetDetailDensity");
+	const auto write = Resolve<WriteDensityFn>("TerrainScriptModuleSetDetailDensity");
+	const auto add = Resolve<AddGrassFn>("TerrainScriptModuleAddGrass");
+	ASSERT_TRUE(read && write && add);
+	std::array<u8, 12> painted{};
+	painted.fill(200);
+	std::array<u8, 12> density{};
+	EXPECT_FALSE(write(GROUND, 0, 100, 200, 4, 3, painted.data()));
+	EXPECT_FALSE(read(GROUND, 0, 100, 200, 4, 3, density.data()));
+	ASSERT_TRUE(add(GROUND, "engine://Terrain/Brushes/Splat.png"));
+	ASSERT_TRUE(read(GROUND, 0, 100, 200, 4, 3, density.data()));
+	EXPECT_EQ(density, (std::array<u8, 12>{}));
+	const u32 depth = UndoSystem::GetUndoDepth();
+
+	ASSERT_TRUE(write(GROUND, 0, 100, 200, 4, 3, painted.data()));
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), depth + 1);
+	EXPECT_EQ(UndoSystem::GetUndoLabel(), "Set Detail Density");
+	ASSERT_TRUE(read(GROUND, 0, 100, 200, 4, 3, density.data()));
+	EXPECT_EQ(density, painted);
+	std::array<u8, 1> outside{};
+	ASSERT_TRUE(read(GROUND, 0, 104, 200, 1, 1, outside.data()));
+	EXPECT_EQ(outside[0], 0);
+
+	ASSERT_TRUE(UndoSystem::Undo());
+	ASSERT_TRUE(read(GROUND, 0, 100, 200, 4, 3, density.data()));
+	EXPECT_EQ(density, (std::array<u8, 12>{}));
+}
 
 TEST_F(TerrainEditingTest, SetHeightsIsOneUndoStep) {
 	ASSERT_TRUE(Loaded());

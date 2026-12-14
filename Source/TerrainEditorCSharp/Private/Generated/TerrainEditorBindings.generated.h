@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAINEDITOR_LAYOUT_HASH 0x98bd7400c2ade9deull
+#define SLT_TERRAINEDITOR_LAYOUT_HASH 0xb3efb2509862634eull
 
 typedef struct SltTerrainEditorBindings {
 	int32_t (*terrainEditingGetHeights)(const uint64_t* arguments, uint64_t* results);
@@ -12,6 +12,8 @@ typedef struct SltTerrainEditorBindings {
 	int32_t (*terrainEditingSetWeights)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEditingGetHoles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEditingSetHoles)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEditingGetDetailDensity)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEditingSetDetailDensity)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEditingAddTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEditingRemoveTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEditingBeginEdit)(const uint64_t* arguments, uint64_t* results);

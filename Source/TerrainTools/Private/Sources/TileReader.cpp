@@ -271,6 +271,7 @@ namespace Shalltear::TerrainTools {
 		DeriveTilePatches(decoded->heights, _grid.tilePages, decoded->patches);
 		decoded->weights = std::move(data.weights);
 		decoded->holes = std::move(data.holes);
+		decoded->details = std::move(data.details);
 		decoded->flags = data.flags;
 		decoded->unknown = std::move(data.unknown);
 
@@ -370,6 +371,10 @@ namespace Shalltear::TerrainTools {
 			u8 fill = 0;
 			if (plane == HOLE_PLANE) {
 				values = tile.holes.empty() ? nullptr : tile.holes.data();
+			} else if ((plane & DETAIL_PLANE) != 0) {
+				for (const TileDetailDensity& detail : tile.details) {
+					values = detail.kind == (plane & ~DETAIL_PLANE) ? detail.density.data() : values;
+				}
 			} else {
 				for (const TileLayerWeights& weights : tile.weights) {
 					values = weights.layer == plane ? weights.weights.data() : values;
@@ -412,6 +417,18 @@ namespace Shalltear::TerrainTools {
 		if (holes) {
 			out.push_back(HOLE_PLANE);
 		}
+		return read;
+	}
+
+	bool TileReader::ListDetailKinds(const SampleRect& rect, Vector<u16>& out, str& outError) {
+		out.clear();
+		const bool read = ForEachTile(rect, false, outError, [&](const DecodedTile& tile, const SampleRect&, i32, i32) {
+			for (const TileDetailDensity& detail : tile.details) {
+				out.push_back(detail.kind);
+			}
+		});
+		std::sort(out.begin(), out.end());
+		out.erase(std::unique(out.begin(), out.end()), out.end());
 		return read;
 	}
 

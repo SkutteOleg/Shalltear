@@ -9,6 +9,11 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+public enum TerrainDetailMode : byte {
+	Grass = 0,
+	Mesh = 1,
+}
+
 /// <summary>Tile of a terrain asset.</summary>
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]
 public partial struct TerrainTileRef {
@@ -30,6 +35,26 @@ public sealed partial class TerrainAsset : Asset {
 
 	internal TerrainAsset(ulong id) {
 		_id = id;
+	}
+}
+
+public sealed unsafe partial class TerrainDetail : NativeObject {
+	internal TerrainDetail(nint pointer, bool owned) : base(pointer, owned ? TerrainBindings.table.terrainAssetTerrainDetailDelete : null) {}
+
+	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
+	public static TerrainDetail? FromAddress(ulong address) {
+		return address == 0 ? null : new TerrainDetail((nint)address, false);
+	}
+
+	public TerrainDetail() : this(Create(), true) {}
+
+	static nint Create() {
+		ulong* slots = stackalloc ulong[1];
+		int status = TerrainBindings.table.terrainAssetTerrainDetailNew(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "TerrainDetail");
+		}
+		return (nint)slots[0];
 	}
 }
 
@@ -172,6 +197,36 @@ public unsafe partial class TerrainAsset {
 			int status = TerrainBindings.table.terrainAssetSetLayers(slots, slots + 3);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "TerrainAsset.Layers");
+			}
+		}
+	}
+
+	/// <summary>Detail kinds by index (a removed kind left as a free place).</summary>
+	public TerrainDetail[] Details {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainAsset.Details");
+			}
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			int status = TerrainBindings.table.terrainAssetGetDetails(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainAsset.Details");
+			}
+			return SlotValues.Natives(slots + 1, static (pointer, owned) => new TerrainDetail(pointer, owned), false, null);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainAsset.Details");
+			}
+			using SlotList valueList = SlotList.OfNatives(value);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = _id;
+			slots[1] = (ulong)valueList.Data;
+			slots[2] = (ulong)value.Length;
+			int status = TerrainBindings.table.terrainAssetSetDetails(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainAsset.Details");
 			}
 		}
 	}

@@ -23,6 +23,8 @@ namespace Shalltear {
 		SHALLTEAR_TERRAIN_API bool SetWeights(const Handle<TerrainAsset>& terrain, u32 layer, const RectI& samples, std::span<const u8> weights);
 		SHALLTEAR_TERRAIN_API bool GetHoles(const Handle<TerrainAsset>& terrain, const RectI& samples, Vector<u8>& outHoles);
 		SHALLTEAR_TERRAIN_API bool SetHoles(const Handle<TerrainAsset>& terrain, const RectI& samples, std::span<const u8> holes);
+		SHALLTEAR_TERRAIN_API bool GetDetailDensity(const Handle<TerrainAsset>& terrain, u32 detail, const RectI& samples, Vector<u8>& outDensity);
+		SHALLTEAR_TERRAIN_API bool SetDetailDensity(const Handle<TerrainAsset>& terrain, u32 detail, const RectI& samples, std::span<const u8> density);
 		SHALLTEAR_TERRAIN_API bool AddTile(const Handle<TerrainAsset>& terrain, i32 x, i32 z);
 		SHALLTEAR_TERRAIN_API bool RemoveTile(const Handle<TerrainAsset>& terrain, i32 x, i32 z);
 		// calls between BeginEdit and EndEdit are 1 undo step

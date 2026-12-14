@@ -92,7 +92,7 @@ namespace {
 
 TEST_F(CSharpTerrainEditingTest, EditingCallsCross) {
 	ASSERT_TRUE(_staged);
-	for (const char* name : {"TerrainEditingProbe.HeightsCross", "TerrainEditingProbe.WeightsCross", "TerrainEditingProbe.HolesCross", "TerrainEditingProbe.TilesCross"}) {
+	for (const char* name : {"TerrainEditingProbe.HeightsCross", "TerrainEditingProbe.WeightsCross", "TerrainEditingProbe.HolesCross", "TerrainEditingProbe.DetailDensityCross", "TerrainEditingProbe.TilesCross"}) {
 		str message;
 		EXPECT_EQ(Run(name, message), SLT_OK) << name << ": " << message;
 	}
