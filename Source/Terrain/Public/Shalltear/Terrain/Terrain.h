@@ -21,11 +21,13 @@ namespace Shalltear {
 	public:
 		SLT_REFLECT_COMPONENT(Terrain, ProceduralRenderer)
 		SLT_REFLECT_FIELD(_asset)
-		SLT_REFLECT_FIELD(_material)
+		SLT_REFLECT_FIELD(_draw)
+		SLT_REFLECT_FIELD(_pixelError, SLT_RANGE(1.0f, 32.0f))
 		SLT_REFLECT_FIELD(_fullResolutionDistance, SLT_RANGE(16.0f, 16384.0f))
 		SLT_REFLECT_FIELD(_layerDistance, SLT_RANGE(0.0f, 16384.0f))
 		SLT_REFLECT_FIELD(_heightTransition, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(_castShadows)
+		SLT_REFLECT_FIELD(_material)
 		SLT_END_REFLECT()
 
 		Terrain() = default;
@@ -48,10 +50,13 @@ namespace Shalltear {
 
 		Handle<TerrainAsset> _asset;
 		Handle<MaterialAsset> _material;
+		bool _draw = true;
+		f32 _pixelError = 2.0f;
 		f32 _fullResolutionDistance = 256.0f;
 		f32 _layerDistance = 384.0f;
 		f32 _heightTransition = 0.0f;
 		ShadowCasting _castShadows = ShadowCasting::On;
+		u8 _debugView = 0;
 
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;
 		const TerrainAsset* _triedAsset = nullptr;

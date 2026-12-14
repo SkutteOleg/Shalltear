@@ -2,6 +2,8 @@
 #pragma shalltear_depth test_write
 #pragma shalltear_cull back
 #pragma shalltear_depth_program clip value
+#pragma shalltear_keyword TERRAIN_NO_HOLES
+#pragma shalltear_hint TERRAIN_NO_HOLES hidden
 
 #include "Shading.hlsli"
 #include "Fog.hlsli"
@@ -27,9 +29,11 @@ float4 PSMain(TerrainVaryings input) : SV_Target0 {
 	float3 positionDdy = ddy(input.positionRWS);
 	TerrainPixel pixel = TerrainPixelOf(input);
 	TerrainWeights weights = TerrainPixelWeights(pixel);
+#if !defined(TERRAIN_NO_HOLES)
 	if (weights.coverage < 0.5) {
 		discard;
 	}
+#endif
 	float3 normalWS = TerrainPixelNormal(pixel);
 	float3 positionWS = input.positionRWS + sltCameraPosition;
 

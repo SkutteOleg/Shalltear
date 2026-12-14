@@ -6,5 +6,8 @@ namespace Shalltear::TerrainImpl {
 
 	inline constexpr Guid TerrainMaterial{0xd8367393ea91d9cc, 0x546a8dd91fdea9d5};
 	inline constexpr Guid DefaultLayer{0x5d3f1e0a7c2b4986, 0xa1e4c7d20b9f3e65};
+	inline constexpr Guid DebugMaterial{0x0e7c5b2d94a1f836, 0xd9b3e60a1c72f45e};
+	inline constexpr Guid WireMaterial{0x6f81d3b0a5c2e947, 0x28a4f7c1e90b5d36};
+	inline constexpr const char* NO_HOLES_KEYWORD = "TERRAIN_NO_HOLES";
 
 } // namespace Shalltear::TerrainImpl

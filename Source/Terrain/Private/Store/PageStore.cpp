@@ -229,10 +229,6 @@ namespace Shalltear::TerrainImpl {
 		return true;
 	}
 
-	f32 PageStore::GetPageSize(u32 level) const {
-		return static_cast<f32>(PAGE_CELLS) * _grid.spacing * static_cast<f32>(1u << level);
-	}
-
 	PageStore::Entry* PageStore::Find(u64 key) {
 		auto at = std::lower_bound(_entries.begin(), _entries.end(), key, [](const Entry& entry, u64 wanted) { return entry.key < wanted; });
 		return at != _entries.end() && at->key == key ? &*at : nullptr;
@@ -270,6 +266,14 @@ namespace Shalltear::TerrainImpl {
 		}
 		outSlot = entry->index;
 		return true;
+	}
+
+	ResidentPage PageStore::FindResidentPage(PageKey key) const {
+		const Entry* entry = Find(PackPageKey(key));
+		if (!entry || entry->state != PageState::Resident) {
+			return {};
+		}
+		return ResidentPage{_slots[entry->index], entry->index, entry->arrival};
 	}
 
 	u32 PageStore::GetResidentKeys(Vector<PageKey>& out) const {

@@ -5,11 +5,14 @@
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/Math/MathUtil.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Profiler.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
 
 #include "Shalltear/Terrain/TerrainViewer.h"
 
+#include "Draw/PatchRecords.h"
 #include "Draw/Pools.h"
 #include "Draw/TerrainGPU.h"
 #include "TerrainRuntime.h"
@@ -37,15 +40,37 @@ namespace Shalltear {
 			return a.fullDistance == b.fullDistance && a.readsInFlight == b.readsInFlight && a.uploadsPerFrame == b.uploadsPerFrame;
 		}
 
-		constexpr f32 PIXEL_ERROR = 2.0f;
-
 		f32 ProfileLODBias() {
 			const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
 			return profile ? profile->lodBias : 1.0f;
 		}
 
-		Handle<MaterialAsset> _defaultMaterial;
-		bool _warnedNoMaterial = false;
+		struct EngineMaterial {
+			Guid guid;
+			const char* path;
+			Handle<MaterialAsset> loaded;
+			bool warned = false;
+		};
+
+		EngineMaterial _defaultMaterial{TerrainImpl::TerrainMaterial, "engine://Materials/Terrain.mat"};
+		EngineMaterial _debugMaterial{TerrainImpl::DebugMaterial, "engine://Materials/TerrainDebug.mat"};
+		EngineMaterial _wireMaterial{TerrainImpl::WireMaterial, "engine://Materials/TerrainWire.mat"};
+
+		MaterialAsset* LoadEngineMaterial(EngineMaterial& material) {
+			if (MaterialAsset* loaded = material.loaded.Get()) {
+				return loaded;
+			}
+			Asset* asset = AssetDatabase::LoadAssetByGuid(material.guid);
+			if (asset && asset->GetAssetTypeId() == StringHash("MaterialAsset")) {
+				material.loaded = Handle<MaterialAsset>(static_cast<MaterialAsset*>(asset));
+				return material.loaded.Get();
+			}
+			if (!material.warned) {
+				material.warned = true;
+				SLT_LOG_WARN("Terrain", "{} can't be loaded (terrains using it not drawn)", material.path);
+			}
+			return nullptr;
+		}
 
 		Vec3 OriginOf(const Terrain& terrain) {
 			const SceneObject* owner = terrain.GetOwner().Get();
@@ -108,6 +133,7 @@ namespace Shalltear {
 	}
 
 	void Terrain::TickStore(f32 deltaSeconds) {
+		SLT_PROFILE_ZONE("Terrain.Tick");
 		const TerrainAsset* asset = _asset.Get();
 		if (!asset) {
 			if (_runtime || _triedAsset) {
@@ -132,7 +158,7 @@ namespace Shalltear {
 		} else if (!SameLiveSettings(_runtime->GetStore().GetSettings(), settings)) {
 			_runtime->GetStore().SetSettings(settings);
 		}
-		if (!_runtime->Initialize()) {
+		if (!_runtime->Initialize(_draw)) {
 			return;
 		}
 
@@ -150,32 +176,23 @@ namespace Shalltear {
 				_runtime->AddViewer(TerrainImpl::StoreViewer{object->GetWorldPosition() - origin, viewer->radiusScale});
 			}
 		}
-		_runtime->Tick(deltaSeconds);
+		_runtime->Tick(deltaSeconds, _draw);
 	}
 
 	MaterialAsset* Terrain::ResolveMaterial() {
+		if (static_cast<TerrainImpl::TerrainDebugView>(_debugView) >= TerrainImpl::TerrainDebugView::Levels) {
+			return LoadEngineMaterial(_debugMaterial);
+		}
 		if (MaterialAsset* material = _material.Get()) {
 			return material;
 		}
-		if (MaterialAsset* material = _defaultMaterial.Get()) {
-			return material;
-		}
-		Asset* asset = AssetDatabase::LoadAssetByGuid(TerrainImpl::TerrainMaterial);
-		if (asset && asset->GetAssetTypeId() == StringHash("MaterialAsset")) {
-			_defaultMaterial = Handle<MaterialAsset>(static_cast<MaterialAsset*>(asset));
-			return _defaultMaterial.Get();
-		}
-		if (!_warnedNoMaterial) {
-			_warnedNoMaterial = true;
-			SLT_LOG_WARN("Terrain", "engine://Materials/Terrain.mat can't be loaded (terrains with no material draw nothing)");
-		}
-		return nullptr;
+		return LoadEngineMaterial(_defaultMaterial);
 	}
 
 	void Terrain::Declare(ProceduralPlan& plan) {
 		TerrainImpl::TerrainRuntime* runtime = _runtime;
 		const TerrainAsset* asset = _asset.Get();
-		if (!runtime || !asset || !runtime->BeginFrame(asset->layers)) {
+		if (!_draw || !runtime || !asset || !runtime->BeginFrame(asset->layers)) {
 			return;
 		}
 		MaterialAsset* material = runtime->GetPools()->GetMaterial(ResolveMaterial());
@@ -189,9 +206,21 @@ namespace Shalltear {
 		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), _castShadows == ShadowCasting::TwoSided ? ShadowCasting::On : _castShadows);
 		plan.KeepInCameraDepth();
 		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
+		if (static_cast<TerrainImpl::TerrainDebugView>(_debugView) != TerrainImpl::TerrainDebugView::Wireframe) {
+			return;
+		}
+		RHI::Device* device = RenderSystem::GetDevice();
+		if (!device || !device->SupportsFillMode(RHI::FillMode::Wireframe)) {
+			return;
+		}
+		if (MaterialAsset* wire = LoadEngineMaterial(_wireMaterial)) {
+			plan.AddItem(Handle<MaterialAsset>(wire), bounds.Center(), ShadowCasting::Off);
+			plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
+		}
 	}
 
 	void Terrain::Record(ProceduralContext& context) {
+		SLT_PROFILE_ZONE("Terrain.Record");
 		TerrainImpl::TerrainRuntime* runtime = _runtime;
 		RHI::Device* device = RenderSystem::GetDevice();
 		if (!runtime || !device || !runtime->GetPools() || runtime->GetPageTable() == 0) {
@@ -200,7 +229,8 @@ namespace Shalltear {
 		const ProceduralLODView& lod = context.GetLODView();
 		const Vec3 origin = OriginOf(*this);
 		const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
-		TerrainImpl::SelectionView view = TerrainImpl::MakeSelectionView(lod, origin, _fullResolutionDistance, PIXEL_ERROR, profile ? profile->lodBias : 1.0f,
+		const f32 pixelError = Math::Clamp(_pixelError, 1.0f, 32.0f);
+		TerrainImpl::SelectionView view = TerrainImpl::MakeSelectionView(lod, origin, _fullResolutionDistance, pixelError, profile ? profile->lodBias : 1.0f,
 																		 profile ? profile->maximumLODLevel : 0, runtime->GetStore().GetGrid().spacing);
 		FillPlanes(context, origin, view.viewpoint, view);
 		runtime->NoteView(view.viewpoint);
@@ -214,28 +244,8 @@ namespace Shalltear {
 			return;
 		}
 
-		const TerrainImpl::PageStore& store = runtime->GetStore();
-		const TerrainImpl::TerrainGrid& terrainGrid = store.GetGrid();
-		auto* out = static_cast<TerrainImpl::GPUTerrainPatch*>(records.cpu);
-		for (size_t at = 0; at < patches.size(); ++at) {
-			const TerrainImpl::SelectedPatch& patch = patches[at];
-			const u32 local = patch.node - TerrainImpl::NodeFirst(patch.depth);
-			const u32 nodeX = local & ((1u << patch.depth) - 1);
-			const u32 nodeZ = local >> patch.depth;
-			const u32 nodeSamples = TerrainImpl::PAGE_CELLS >> patch.depth;
-			const f64 cell = static_cast<f64>(terrainGrid.spacing) * static_cast<f64>(1u << patch.page.level);
-			const f64 cornerX = (static_cast<f64>(patch.page.x) * TerrainImpl::PAGE_CELLS + nodeX * nodeSamples) * cell;
-			const f64 cornerZ = (static_cast<f64>(patch.page.z) * TerrainImpl::PAGE_CELLS + nodeZ * nodeSamples) * cell;
-			TerrainImpl::GPUTerrainPatch record;
-			record.relativeOrigin = Vec3(static_cast<f32>(cornerX + static_cast<f64>(origin.x) - static_cast<f64>(lod.origin.x)),
-										 static_cast<f32>(static_cast<f64>(origin.y) - static_cast<f64>(lod.origin.y)),
-										 static_cast<f32>(cornerZ + static_cast<f64>(origin.z) - static_cast<f64>(lod.origin.z)));
-			record.page = patch.slot;
-			record.cell = (nodeX * nodeSamples) | ((nodeZ * nodeSamples) << 12) | (static_cast<u32>(patch.level) << 24);
-			std::copy(std::begin(patch.errors), std::end(patch.errors), record.errors);
-			record.skirt = 2.0f * PIXEL_ERROR * (lod.perspective ? patch.farthest : 1.0f) / lod.scale;
-			out[at] = record;
-		}
+		const TerrainImpl::TerrainGrid& terrainGrid = runtime->GetStore().GetGrid();
+		TerrainImpl::WritePatchRecords(patches, terrainGrid, origin, lod, pixelError, static_cast<TerrainImpl::GPUTerrainPatch*>(records.cpu));
 
 		TerrainImpl::GPUTerrainPush push;
 		push.patches = device->GetBufferDeviceAddress(records.buffer) + records.offset;
@@ -244,9 +254,9 @@ namespace Shalltear {
 		push.heightStep = terrainGrid.heightStep;
 		push.heightBase = terrainGrid.heightBase;
 		push.fullDistance = view.fullDistance;
-		push.errorScale = lod.scale / PIXEL_ERROR;
+		push.errorScale = lod.scale / pixelError;
 		push.cellScale = lod.scale;
-		push.flags = lod.perspective ? 0u : TerrainImpl::FLAG_ORTHOGRAPHIC;
+		push.flags = (lod.perspective ? 0u : TerrainImpl::FLAG_ORTHOGRAPHIC) | (static_cast<u32>(_debugView) << TerrainImpl::DEBUG_VIEW_SHIFT);
 		push.value = context.GetValue();
 		push.drawLayers = GetRenderingLayerMask();
 		const f64 cameraFromTerrain[3] = {static_cast<f64>(lod.origin.x) - static_cast<f64>(origin.x), static_cast<f64>(lod.origin.y) - static_cast<f64>(origin.y),
@@ -286,6 +296,22 @@ namespace Shalltear {
 
 		void TerrainAccess::SetMaterial(Terrain& terrain, const Handle<MaterialAsset>& material) {
 			terrain._material = material;
+		}
+
+		void TerrainAccess::SetDraw(Terrain& terrain, bool draw) {
+			terrain._draw = draw;
+		}
+
+		void TerrainAccess::SetPixelError(Terrain& terrain, f32 pixels) {
+			terrain._pixelError = pixels;
+		}
+
+		void TerrainAccess::SetDebugView(Terrain& terrain, TerrainDebugView view) {
+			terrain._debugView = static_cast<u8>(view);
+		}
+
+		TerrainDebugView TerrainAccess::GetDebugView(const Terrain& terrain) {
+			return static_cast<TerrainDebugView>(terrain._debugView);
 		}
 
 		void TerrainAccess::RestoreDevice(Terrain& terrain) {

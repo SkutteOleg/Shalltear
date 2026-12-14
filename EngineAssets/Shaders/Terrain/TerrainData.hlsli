@@ -177,9 +177,11 @@ bool TerrainPixelHasHoles(TerrainPixel pixel) {
 
 // a color stage should discard below 0.5 coverage too
 void TerrainClipHoles(TerrainPixel pixel) {
+#if !defined(TERRAIN_NO_HOLES)
 	if (TerrainPixelHasHoles(pixel) && TerrainPixelWeights(pixel).coverage < 0.5) {
 		discard;
 	}
+#endif
 }
 
 #endif

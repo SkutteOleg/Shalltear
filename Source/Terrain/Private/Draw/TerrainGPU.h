@@ -16,6 +16,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 PATCH_ANCESTORS = 8;
 	inline constexpr u16 NO_NODE_ERROR = 0xFFFF;
 	inline constexpr u32 FLAG_ORTHOGRAPHIC = 1;
+	inline constexpr u32 DEBUG_VIEW_SHIFT = 4;
 	inline constexpr u32 NO_PAGE_DATA = ~0u;
 	inline constexpr u32 PAGE_RECORD_WIDE = 1u << 2;
 	inline constexpr u32 PAGE_RECORD_HOLES = 1u << 3;

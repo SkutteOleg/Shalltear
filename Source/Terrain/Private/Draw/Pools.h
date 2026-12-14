@@ -62,6 +62,7 @@ namespace Shalltear::TerrainImpl {
 		u64 WritePageTable();
 		// copy of source with page arrays bound, owned by pools
 		MaterialAsset* GetMaterial(MaterialAsset* source);
+		bool DrawsWithoutHoles() const { return _drawsSolid; }
 
 		static RHI::BufferHandle AcquireGrid();
 		static RHI::BufferHandle GetGrid();
@@ -74,6 +75,7 @@ namespace Shalltear::TerrainImpl {
 		void UploadTextures(RHI::Device& device, u32 slot, const PageData& page);
 		bool MakeWide(RHI::Device& device);
 		void DestroyTextures();
+		MaterialAsset* SolidInstance(MaterialAsset& source);
 
 		const PageStore& _store;
 		RHI::BufferHandle _heights;
@@ -85,6 +87,10 @@ namespace Shalltear::TerrainImpl {
 		TextureAsset* _wideAsset = nullptr;
 		Handle<MaterialAsset> _instance;
 		Handle<MaterialAsset> _instanceSource;
+		Handle<MaterialAsset> _solid;
+		bool _solidTried = false;
+		bool _drawsSolid = false;
+		bool _anyHoles = false;
 		u32 _slotCount = 0;
 		Vector<GPUTerrainPage> _records{GetMemoryResource(MemTag::Graphics)};
 		Vector<GPUTerrainPage> _table{GetMemoryResource(MemTag::Graphics)};

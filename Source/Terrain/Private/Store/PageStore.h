@@ -61,6 +61,12 @@ namespace Shalltear::TerrainImpl {
 		virtual void OnEvict(u32 slot, PageKey key) = 0;
 	};
 
+	struct ResidentPage {
+		const PageData* data = nullptr;
+		u32 slot = 0;
+		f32 arrival = 0.0f;
+	};
+
 	class PageStore {
 	public:
 		// source must outlive store
@@ -84,7 +90,7 @@ namespace Shalltear::TerrainImpl {
 		u32 GetTileLevels() const { return _tileLevels; }
 		bool Exists(PageKey key) const;
 		bool GetPageRange(u32 level, i32& firstX, i32& firstZ, i32& lastX, i32& lastZ) const;
-		f32 GetPageSize(u32 level) const;
+		f32 GetPageSize(u32 level) const { return static_cast<f32>(PAGE_CELLS) * _grid.spacing * static_cast<f32>(1u << level); }
 		u64 GetPageCount() const { return _pageCount; }
 		u32 GetSlotCapacity() const;
 
@@ -92,6 +98,8 @@ namespace Shalltear::TerrainImpl {
 		const PageData* FindResident(PageKey key) const;
 		f32 GetArrival(PageKey key) const;
 		bool GetSlot(PageKey key, u32& outSlot) const;
+		// data null unless resident, valid until next Tick
+		ResidentPage FindResidentPage(PageKey key) const;
 
 		u32 GetResidentKeys(Vector<PageKey>& out) const;
 		u32 GetWantedKeys(Vector<PageKey>& out) const;

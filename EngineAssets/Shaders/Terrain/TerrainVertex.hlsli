@@ -10,6 +10,7 @@
 #define TERRAIN_GRID_SIDE (TERRAIN_PATCH_CELLS + 3u)
 #define TERRAIN_PAGE_SAMPLES 257u
 #define TERRAIN_FLAG_ORTHOGRAPHIC 1u
+#define TERRAIN_DEBUG_SHIFT 4u
 #define TERRAIN_PAGE_WIDE 4u
 #define TERRAIN_PAGE_HOLES 8u
 #define TERRAIN_NO_ERROR 0xFFFFu
@@ -119,6 +120,7 @@ struct TerrainVaryings {
 	float3 positionRWS : TEXCOORD0;
 	float2 pageCell : TEXCOORD1;
 	nointerpolation uint page : TEXCOORD2;
+	nointerpolation uint level : TEXCOORD3;
 };
 
 TerrainVaryings TerrainVertex(uint vertexId, uint instance) {
@@ -169,6 +171,7 @@ TerrainVaryings TerrainVertex(uint vertexId, uint instance) {
 	output.positionCS = ShalltearClipFromRWS(position);
 	output.pageCell = sample;
 	output.page = patch.page;
+	output.level = level;
 	return output;
 }
 

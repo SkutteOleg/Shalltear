@@ -25,6 +25,16 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 MAX_NOTED_VIEWS = 16;
 	inline constexpr u32 MAX_CACHED_SELECTIONS = 8;
 
+	// values must match TerrainDebug.hlsl
+	enum class TerrainDebugView : u8 {
+		None,
+		Wireframe,
+		Levels,
+		Pages,
+		Weights,
+		Normals,
+	};
+
 	class TerrainPools;
 
 	using SourceFactory = IPageSource* (*)(const TerrainAsset& asset, void* user);
@@ -52,7 +62,7 @@ namespace Shalltear::TerrainImpl {
 		TerrainRuntime(const TerrainRuntime&) = delete;
 		TerrainRuntime& operator=(const TerrainRuntime&) = delete;
 
-		bool Initialize();
+		bool Initialize(bool drawing = true);
 		bool IsInitialized() const { return _initialized; }
 		PageStore& GetStore() { return _store; }
 		const PageStore& GetStore() const { return _store; }
@@ -60,7 +70,8 @@ namespace Shalltear::TerrainImpl {
 		// terrain-local, read by next Tick
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
 		void NoteView(const Vec3& origin);
-		void Tick(f32 deltaSeconds);
+		// while drawing, last noted views kept for a tick with none noted
+		void Tick(f32 deltaSeconds, bool drawing = true);
 
 		// palette indices are places in layers
 		bool BeginFrame(std::span<const Handle<TerrainLayer>> layers = {});
@@ -93,6 +104,8 @@ namespace Shalltear::TerrainImpl {
 		Vector<StoreViewer> _viewers{GetMemoryResource(MemTag::Scene)};
 		Vec3 _noted[MAX_NOTED_VIEWS];
 		u32 _notedCount = 0;
+		Vec3 _kept[MAX_NOTED_VIEWS];
+		u32 _keptCount = 0;
 		TerrainPools* _pools = nullptr;
 		bool _initialized = false;
 		u64 _pageTable = 0;
@@ -111,6 +124,10 @@ namespace Shalltear::TerrainImpl {
 		static void SetLayerDistance(Terrain& terrain, f32 distance);
 		static void SetHeightTransition(Terrain& terrain, f32 transition);
 		static void SetMaterial(Terrain& terrain, const Handle<MaterialAsset>& material);
+		static void SetDraw(Terrain& terrain, bool draw);
+		static void SetPixelError(Terrain& terrain, f32 pixels);
+		static void SetDebugView(Terrain& terrain, TerrainDebugView view);
+		static TerrainDebugView GetDebugView(const Terrain& terrain);
 	};
 
 } // namespace Shalltear::TerrainImpl

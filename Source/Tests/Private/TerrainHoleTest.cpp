@@ -3,6 +3,7 @@
 #ifndef SHALLTEAR_SHARED
 
 #include "TerrainRenderFixture.h"
+#include "TestPlatform.h"
 
 using namespace Shalltear;
 using namespace TerrainTest;
@@ -17,6 +18,48 @@ protected:
 		return RenderSystem::ReadbackViewTarget(target, pixels, size);
 	}
 };
+
+TEST_F(TerrainHoleTest, HoleFreeTerrainSkipsTheTest) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler for the hole-free variant";
+	}
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), true);
+	MakeTerrain(scene, Shape::Model, 1);
+	const Vec3 eye(100.0f, static_cast<f32>(ModelHeight(100.0, 100.0) + 30.0), 100.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	const ViewDesc desc = LookingDown(eye, 32.0f);
+	ASSERT_TRUE(SettleLayers(target, desc));
+	Vector<u8> solid{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Draw(target, desc, solid, size));
+	EXPECT_TRUE(Runtime()->GetPools()->DrawsWithoutHoles());
+
+	_weights = [](f64 x, f64 z, std::span<f64> weights) {
+		weights[0] = 1.0;
+		return x > 700.0 && x < 760.0 && z > 700.0 && z < 760.0 ? 0.0 : 1.0;
+	};
+	_terrain->GetOwner()->SetActive(false);
+	SceneSystem::EndFrame();
+	_terrain->GetOwner()->SetActive(true);
+	SceneSystem::EndFrame();
+	ASSERT_TRUE(Settle(eye));
+	ASSERT_TRUE(SettleLayers(target, desc));
+	Vector<u8> tested{GetMemoryResource(MemTag::Graphics)};
+	ASSERT_TRUE(Draw(target, desc, tested, size));
+	EXPECT_FALSE(Runtime()->GetPools()->DrawsWithoutHoles());
+	i32 largest = 0;
+	for (size_t at = 0; at < solid.size(); ++at) {
+		largest = std::max(largest, std::abs(static_cast<i32>(solid[at]) - static_cast<i32>(tested[at])));
+	}
+	EXPECT_LE(largest, 2);
+	RenderSystem::DestroyViewTarget(target);
+}
 
 TEST_F(TerrainHoleTest, SceneShadowAndValueSeeTheHole) {
 	if (!Ready()) {

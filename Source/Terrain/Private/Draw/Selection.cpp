@@ -16,10 +16,23 @@ namespace Shalltear::TerrainImpl {
 			f32 distance = 0.0f;
 		};
 
+		bool Before(const Ordered& a, const Ordered& b) {
+			return a.distance != b.distance ? a.distance < b.distance : a.index < b.index;
+		}
+
 		void SortNearestFirst(Ordered* items, u32 count) {
-			std::sort(items, items + count, [](const Ordered& a, const Ordered& b) {
-				return a.distance != b.distance ? a.distance < b.distance : a.index < b.index;
-			});
+			for (u32 at = 1; at < count; ++at) {
+				const Ordered item = items[at];
+				u32 to = at;
+				for (; to > 0 && Before(item, items[to - 1]); --to) {
+					items[to] = items[to - 1];
+				}
+				items[to] = item;
+			}
+		}
+
+		PageKey ChildKey(PageKey key, u32 qx, u32 qz) {
+			return PageKey{key.x * 2 + static_cast<i32>(qx), key.z * 2 + static_cast<i32>(qz), static_cast<u8>(key.level - 1)};
 		}
 
 	} // anonymous namespace
@@ -44,86 +57,94 @@ namespace Shalltear::TerrainImpl {
 		}
 		Ordered order[4];
 		PageKey keys[4];
+		ResidentPage pages[4];
 		u32 count = 0;
 		for (i32 z = firstZ; z <= lastZ; ++z) {
 			for (i32 x = firstX; x <= lastX && count < 4; ++x) {
 				const PageKey key{x, z, static_cast<u8>(top)};
-				const PageData* page = store.FindResident(key);
-				if (!page || page->nodes[0].IsEmpty()) {
+				const ResidentPage page = store.FindResidentPage(key);
+				if (!page.data || page.data->nodes[0].IsEmpty()) {
 					continue;
 				}
 				keys[count] = key;
-				order[count] = Ordered{count, Nearest(NodeBox(key, page->nodes[0], 0, 0, 0))};
+				pages[count] = page;
+				order[count] = Ordered{count, Nearest(NodeBox(key, page.data->nodes[0], 0, 0, 0))};
 				++count;
 			}
 		}
 		SortNearestFirst(order, count);
 		for (u32 at = 0; at < count; ++at) {
-			VisitPage(keys[order[at].index]);
+			VisitPage(keys[order[at].index], pages[order[at].index]);
 		}
 		return static_cast<u32>(_patches.size());
 	}
 
-	void PatchSelector::VisitPage(PageKey key) {
-		const PageData* page = _store->FindResident(key);
-		u32 slot = 0;
-		if (!page || !_store->GetSlot(key, slot)) {
-			return;
-		}
+	void PatchSelector::VisitPage(PageKey key, const ResidentPage& page) {
 		if (key.level == 0) {
-			VisitNode(key, *page, slot, 0, 0, 0);
+			VisitRoot(key, page);
 			return;
 		}
 		const f32 childRing = Ring(key.level - 1);
-		const bool arrived = _store->GetArrival(key) >= 1.0f;
+		const bool arrived = page.arrival >= 1.0f;
 		Ordered quarters[4];
-		bool descend[4] = {};
+		Box boxes[4];
+		ResidentPage children[4];
 		bool any = false;
 		for (u32 quarter = 0; quarter < 4; ++quarter) {
 			const u32 qx = quarter & 1;
 			const u32 qz = quarter >> 1;
-			const PageNode& node = page->nodes[NodeIndex(1, qx, qz)];
-			const f32 distance = node.IsEmpty() ? 0.0f : Nearest(NodeBox(key, node, 1, qx, qz));
-			const PageKey child{key.x * 2 + static_cast<i32>(qx), key.z * 2 + static_cast<i32>(qz), static_cast<u8>(key.level - 1)};
-			u32 childSlot = 0;
-			descend[quarter] =
-				arrived && !node.IsEmpty() && distance < childRing && _store->FindResident(child) != nullptr && _store->GetSlot(child, childSlot);
-			any = any || descend[quarter];
+			const PageNode& node = page.data->nodes[NodeIndex(1, qx, qz)];
+			f32 distance = 0.0f;
+			if (!node.IsEmpty()) {
+				boxes[quarter] = NodeBox(key, node, 1, qx, qz);
+				distance = Nearest(boxes[quarter]);
+				if (arrived && distance < childRing) {
+					children[quarter] = _store->FindResidentPage(ChildKey(key, qx, qz));
+					any = any || children[quarter].data != nullptr;
+				}
+			}
 			quarters[quarter] = Ordered{quarter, distance};
 		}
 		if (!any) {
-			VisitNode(key, *page, slot, 0, 0, 0);
+			VisitRoot(key, page);
 			return;
 		}
 		const u32 rootLevel = key.level + NODE_DEPTHS - 1;
-		_chain[rootLevel] = std::min(page->nodes[0].error, _chain[rootLevel + 1]);
+		_chain[rootLevel] = std::min(page.data->nodes[0].error, _chain[rootLevel + 1]);
 		SortNearestFirst(quarters, 4);
 		for (const Ordered& ordered : quarters) {
 			const u32 qx = ordered.index & 1;
 			const u32 qz = ordered.index >> 1;
-			if (descend[ordered.index]) {
-				VisitPage(PageKey{key.x * 2 + static_cast<i32>(qx), key.z * 2 + static_cast<i32>(qz), static_cast<u8>(key.level - 1)});
+			if (children[ordered.index].data) {
+				VisitPage(ChildKey(key, qx, qz), children[ordered.index]);
+			} else if (page.data->nodes[NodeIndex(1, qx, qz)].IsEmpty()) {
+				++_visited;
 			} else {
-				VisitNode(key, *page, slot, 1, qx, qz);
+				VisitNode(key, page, 1, qx, qz, boxes[ordered.index], ordered.distance);
 			}
 		}
 	}
 
-	void PatchSelector::VisitNode(PageKey key, const PageData& page, u32 slot, u32 depth, u32 x, u32 z) {
-		++_visited;
-		const u32 index = NodeIndex(depth, x, z);
-		const PageNode& node = page.nodes[index];
-		if (node.IsEmpty()) {
+	void PatchSelector::VisitRoot(PageKey key, const ResidentPage& page) {
+		const PageNode& root = page.data->nodes[0];
+		if (root.IsEmpty()) {
+			++_visited;
 			return;
 		}
-		const Box box = NodeBox(key, node, depth, x, z);
+		const Box box = NodeBox(key, root, 0, 0, 0);
+		VisitNode(key, page, 0, 0, 0, box, Nearest(box));
+	}
+
+	void PatchSelector::VisitNode(PageKey key, const ResidentPage& page, u32 depth, u32 x, u32 z, const Box& box, f32 nearest) {
+		++_visited;
 		if (Outside(box)) {
 			return;
 		}
+		const u32 index = NodeIndex(depth, x, z);
+		const PageNode& node = page.data->nodes[index];
 		const SelectionView& view = *_view;
 		const TerrainGrid& grid = _store->GetGrid();
 		const u32 level = key.level + NODE_DEPTHS - 1 - depth;
-		const f32 nearest = Nearest(box);
 		const u16 error = std::min(node.error, _chain[level + 1]);
 		_chain[level] = error;
 		bool emit = depth == NODE_DEPTHS - 1 || level <= view.finestLevel || nearest >= Ring(level - 1);
@@ -136,7 +157,7 @@ namespace Shalltear::TerrainImpl {
 		if (emit) {
 			SelectedPatch patch;
 			patch.page = key;
-			patch.slot = slot;
+			patch.slot = page.slot;
 			patch.node = static_cast<u16>(index);
 			patch.depth = static_cast<u8>(depth);
 			patch.level = static_cast<u8>(level);
@@ -147,15 +168,23 @@ namespace Shalltear::TerrainImpl {
 			return;
 		}
 		Ordered children[4];
+		Box boxes[4];
+		u32 count = 0;
 		for (u32 child = 0; child < 4; ++child) {
 			const u32 cx = x * 2 + (child & 1);
 			const u32 cz = z * 2 + (child >> 1);
-			const PageNode& under = page.nodes[NodeIndex(depth + 1, cx, cz)];
-			children[child] = Ordered{child, under.IsEmpty() ? 0.0f : Nearest(NodeBox(key, under, depth + 1, cx, cz))};
+			const PageNode& under = page.data->nodes[NodeIndex(depth + 1, cx, cz)];
+			if (under.IsEmpty()) {
+				++_visited;
+				continue;
+			}
+			boxes[child] = NodeBox(key, under, depth + 1, cx, cz);
+			children[count++] = Ordered{child, Nearest(boxes[child])};
 		}
-		SortNearestFirst(children, 4);
-		for (const Ordered& child : children) {
-			VisitNode(key, page, slot, depth + 1, x * 2 + (child.index & 1), z * 2 + (child.index >> 1));
+		SortNearestFirst(children, count);
+		for (u32 at = 0; at < count; ++at) {
+			const u32 child = children[at].index;
+			VisitNode(key, page, depth + 1, x * 2 + (child & 1), z * 2 + (child >> 1), boxes[child], children[at].distance);
 		}
 	}
 

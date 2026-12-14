@@ -55,8 +55,9 @@ namespace Shalltear::TerrainImpl {
 			Vec3 high;
 		};
 
-		void VisitPage(PageKey key);
-		void VisitNode(PageKey key, const PageData& page, u32 slot, u32 depth, u32 x, u32 z);
+		void VisitPage(PageKey key, const ResidentPage& page);
+		void VisitRoot(PageKey key, const ResidentPage& page);
+		void VisitNode(PageKey key, const ResidentPage& page, u32 depth, u32 x, u32 z, const Box& box, f32 nearest);
 		f32 Ring(u32 level) const;
 		Box NodeBox(PageKey key, const PageNode& node, u32 depth, u32 x, u32 z) const;
 		bool Outside(const Box& box) const;

@@ -3,10 +3,18 @@
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/StringHash.h"
 
+#if defined(SLT_WITH_EDITOR)
+#include "Shalltear/Editor/EditorVariantCompiles.h"
+#endif
+
+#include "TerrainShaders.h"
+
+#include <algorithm>
 #include <cstring>
 #include <span>
 
@@ -22,6 +30,79 @@ namespace Shalltear::TerrainImpl {
 		GridState _grid;
 
 		constexpr u8 PAGE_ANISOTROPY = 8;
+
+		void RequestVariant(ShaderAsset& shader, std::span<const str> keywords) {
+#if defined(SLT_WITH_EDITOR)
+			EditorVariantCompiles::Request(shader, keywords);
+#else
+			if (!shader.dependencies.empty()) {
+				shader.GetOrCompileVariant(keywords);
+			}
+#endif
+		}
+
+		bool SameParams(const MaterialAsset& a, const MaterialAsset& b) {
+			if (a.params.size() != b.params.size()) {
+				return false;
+			}
+			for (size_t at = 0; at < a.params.size(); ++at) {
+				const MaterialAsset::Param& mine = a.params[at];
+				const MaterialAsset::Param& theirs = b.params[at];
+				if (mine.hash != theirs.hash || mine.kind != theirs.kind || mine.integer != theirs.integer ||
+					std::memcmp(mine.numbers, theirs.numbers, sizeof(mine.numbers)) != 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		bool SameKeywords(std::span<const str> mine, std::span<const str> source, std::string_view extra) {
+			size_t at = 0;
+			bool extraSeen = extra.empty();
+			for (const str& keyword : mine) {
+				if (!extraSeen && keyword == extra) {
+					extraSeen = true;
+					at += at < source.size() && source[at] == keyword ? 1 : 0;
+					continue;
+				}
+				if (at >= source.size() || source[at] != keyword) {
+					return false;
+				}
+				++at;
+			}
+			return extraSeen && at == source.size();
+		}
+
+		bool Follow(MaterialAsset& instance, const MaterialAsset& source, std::string_view extraKeyword) {
+			if (!SameParams(instance, source)) {
+				instance.params.assign(source.params.begin(), source.params.end());
+			}
+			for (const MaterialAsset::TextureParam& texture : source.textures) {
+				auto mine = std::find_if(instance.textures.begin(), instance.textures.end(),
+										 [&](const MaterialAsset::TextureParam& param) { return param.hash == texture.hash; });
+				if (mine == instance.textures.end()) {
+					instance.textures.push_back(texture);
+				} else if (mine->texture != texture.texture || mine->resolved.Get() != texture.resolved.Get()) {
+					mine->texture = texture.texture;
+					mine->resolved = texture.resolved;
+				}
+			}
+			instance.blend = source.blend;
+			instance.cull = source.cull;
+			instance.sortingPriority = source.sortingPriority;
+			if (instance.alphaClipThreshold != source.alphaClipThreshold) {
+				instance.SetAlphaClipThreshold(source.alphaClipThreshold);
+			}
+			if (SameKeywords(instance.keywords, source.keywords, extraKeyword)) {
+				return false;
+			}
+			Vector<str> keywords{source.keywords.begin(), source.keywords.end(), GetMemoryResource(MemTag::Graphics)};
+			if (!extraKeyword.empty()) {
+				keywords.push_back(str(extraKeyword));
+			}
+			instance.SetKeywords({keywords.data(), keywords.size()});
+			return true;
+		}
 
 		void UploadGrid(RHI::Device& device, RHI::BufferHandle buffer) {
 			u16 indices[GRID_INDEX_COUNT];
@@ -108,6 +189,7 @@ namespace Shalltear::TerrainImpl {
 
 	TerrainPools::~TerrainPools() {
 		MaterialAsset::DestroyInstance(_instance);
+		MaterialAsset::DestroyInstance(_solid);
 		DestroyTextures();
 		if (RHI::Device* device = RenderSystem::GetDevice(); device && _heights.IsValid()) {
 			device->DestroyResource(_heights);
@@ -318,6 +400,7 @@ namespace Shalltear::TerrainImpl {
 		if (!table.IsValid()) {
 			return 0;
 		}
+		_anyHoles = false;
 		for (u32 slot = 0; slot < _slotCount; ++slot) {
 			GPUTerrainPage record = _records[slot];
 			record.heights = base + HEIGHT_RANGE * slot;
@@ -345,6 +428,7 @@ namespace Shalltear::TerrainImpl {
 				record.widePalette = ~0u;
 				record.flags &= ~(PAGE_RECORD_WIDE | PAGE_RECORD_HOLES);
 			}
+			_anyHoles = _anyHoles || (record.flags & PAGE_RECORD_HOLES) != 0;
 			_table[slot] = record;
 		}
 		std::memcpy(table.cpu, _table.data(), sizeof(GPUTerrainPage) * _slotCount);
@@ -352,17 +436,26 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	MaterialAsset* TerrainPools::GetMaterial(MaterialAsset* source) {
+		_drawsSolid = false;
 		if (!source) {
 			return nullptr;
 		}
-		if (_instanceSource.Get() != source || !_instance.IsValid()) {
+		if (_instanceSource.Get() != source || !_instance.IsValid() || _instance->shaderGuid != source->shaderGuid) {
 			MaterialAsset::DestroyInstance(_instance);
+			MaterialAsset::DestroyInstance(_solid);
 			_instance = MaterialAsset::CreateInstance(Handle<MaterialAsset>(source));
+			_solid = {};
+			_solidTried = false;
 			_instanceSource = Handle<MaterialAsset>(source);
 		}
 		MaterialAsset* instance = _instance.Get();
 		if (!instance) {
 			return nullptr;
+		}
+		Follow(*instance, *source, {});
+		if (MaterialAsset* solid = _anyHoles ? nullptr : SolidInstance(*source)) {
+			instance = solid;
+			_drawsSolid = true;
 		}
 		Bind(*instance, NORMALS_SLOT, _normalAsset);
 		Bind(*instance, WEIGHTS_SLOT, _weightAsset);
@@ -371,6 +464,30 @@ namespace Shalltear::TerrainImpl {
 			Bind(*instance, LAYER_SLOTS[kind], _layers.GetArray(static_cast<LayerKind>(kind)));
 		}
 		return instance;
+	}
+
+	MaterialAsset* TerrainPools::SolidInstance(MaterialAsset& source) {
+		ShaderAsset* shader = source.shader.Get();
+		if (!shader) {
+			return nullptr;
+		}
+		if (!_solidTried) {
+			_solidTried = true;
+			if (std::find(shader->keywords.begin(), shader->keywords.end(), NO_HOLES_KEYWORD) == shader->keywords.end()) {
+				return nullptr;
+			}
+			_solid = MaterialAsset::CreateInstance(Handle<MaterialAsset>(&source));
+		}
+		MaterialAsset* solid = _solid.Get();
+		if (!solid) {
+			return nullptr;
+		}
+		if (Follow(*solid, source, NO_HOLES_KEYWORD) && shader->FindVariant(solid->keywordHash) == SHADER_BASE_VARIANT) {
+			Vector<str> effective{GetMemoryResource(MemTag::Graphics)};
+			solid->GetEffectiveKeywords(effective);
+			RequestVariant(*shader, {effective.data(), effective.size()});
+		}
+		return shader->FindVariant(solid->keywordHash) != SHADER_BASE_VARIANT ? solid : nullptr;
 	}
 
 	RHI::BufferHandle TerrainPools::AcquireGrid() {

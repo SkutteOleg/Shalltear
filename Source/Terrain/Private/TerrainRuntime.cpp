@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Math/MathUtil.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Profiler.h"
 
 #include "Draw/Pools.h"
 
@@ -129,14 +130,16 @@ namespace Shalltear::TerrainImpl {
 		_store.SetSink(_pools);
 	}
 
-	bool TerrainRuntime::Initialize() {
+	bool TerrainRuntime::Initialize(bool drawing) {
 		if (_initialized) {
 			return true;
 		}
 		if (!_source.source->IsReady()) {
 			return false;
 		}
-		MakePools();
+		if (drawing) {
+			MakePools();
+		}
 		_initialized = _store.Initialize();
 		return _initialized;
 	}
@@ -220,6 +223,7 @@ namespace Shalltear::TerrainImpl {
 		_cacheNext = (_cacheNext + 1) % MAX_CACHED_SELECTIONS;
 		_cacheCount = _cacheCount < MAX_CACHED_SELECTIONS ? _cacheCount + 1 : _cacheCount;
 		cached.view = view;
+		SLT_PROFILE_ZONE("Terrain.Select");
 		_selector.Select(_store, view);
 		const std::span<const SelectedPatch> patches = _selector.GetPatches();
 		cached.patches.assign(patches.begin(), patches.end());
@@ -245,9 +249,15 @@ namespace Shalltear::TerrainImpl {
 		}
 	}
 
-	void TerrainRuntime::Tick(f32 deltaSeconds) {
-		for (u32 at = 0; at < _notedCount; ++at) {
-			_viewers.push_back(StoreViewer{_noted[at], 1.0f});
+	void TerrainRuntime::Tick(f32 deltaSeconds, bool drawing) {
+		if (!drawing) {
+			_keptCount = 0;
+		} else if (_notedCount > 0) {
+			std::copy(_noted, _noted + _notedCount, _kept);
+			_keptCount = _notedCount;
+		}
+		for (u32 at = 0; at < _keptCount; ++at) {
+			_viewers.push_back(StoreViewer{_kept[at], 1.0f});
 		}
 		_notedCount = 0;
 		_store.Tick(_viewers, deltaSeconds);
