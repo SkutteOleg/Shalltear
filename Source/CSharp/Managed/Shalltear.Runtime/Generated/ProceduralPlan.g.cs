@@ -111,6 +111,18 @@ public unsafe partial class ProceduralPlan {
 		return (uint)slots[1];
 	}
 
+	public void KeepInCameraDepth() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralPlan.KeepInCameraDepth");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = Pointer;
+		int status = Bindings.table.proceduralPlanKeepInCameraDepth(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ProceduralPlan.KeepInCameraDepth");
+		}
+	}
+
 	public void Read(in RHIBufferHandle buffer, RHIResourceState state) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ProceduralPlan.Read");

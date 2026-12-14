@@ -142,6 +142,7 @@ namespace Shalltear {
 				u32 index = 0;
 				u32 renderer = 0;
 				ShadowCasting castShadows = ShadowCasting::Off;
+				bool keptDepth = false;
 			};
 			struct Read {
 				RHI::BufferHandle buffer;
@@ -3258,6 +3259,13 @@ namespace Shalltear {
 			return extracted;
 		}
 
+		enum class ProceduralItems : u8 {
+			None = 0,
+			All,
+			Kept,
+			Unkept,
+		};
+
 		struct ProceduralDepthView {
 			ProceduralPass pass = ProceduralPass::Prepass;
 			Mat4 view = Mat4::Identity();
@@ -3268,6 +3276,7 @@ namespace Shalltear {
 			RHI::TransientAllocation viewBlock{};
 			Vec2 casterBias{};
 			u32 samples = 1;
+			ProceduralItems items = ProceduralItems::All;
 		};
 
 		u32 RecordProceduralDepth(RHI::CommandList& cmd, RHI::Device& device, std::span<const u32> renderers,
@@ -3293,6 +3302,10 @@ namespace Shalltear {
 					continue;
 				}
 				for (u32 item = declared.firstItem; item < declared.firstItem + declared.itemCount; ++item) {
+					if ((depthView.items == ProceduralItems::Kept && !frame.items[item].keptDepth) ||
+						(depthView.items == ProceduralItems::Unkept && frame.items[item].keptDepth)) {
+						continue;
+					}
 					MaterialAsset* material = frame.items[item].material.Get();
 					ShaderAsset* shader = material ? material->shader.Get() : nullptr;
 					if (!shader || !DrawsProceduralItem(*shader, *material)) {
@@ -5036,7 +5049,7 @@ namespace Shalltear {
 								   RHI::TextureHandle normals, RHI::TextureHandle depth, Vec2I extent, RHI::StoreOp normalsStore,
 								   RHI::StoreOp depthStore, u32& outTriangles, std::span<const u64> onlyScenes = {},
 								   SceneKind kind = SceneKind::World, std::span<const u32> procedural = {},
-								   u32 renderingLayerMask = ~0u) {
+								   u32 renderingLayerMask = ~0u, ProceduralItems items = ProceduralItems::All) {
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
 			const Mat4 viewProjection = projection * view;
@@ -5110,6 +5123,7 @@ namespace Shalltear {
 				itemView.colorFormat = hasNormals ? SCENE_NORMALS_FORMAT : RHI::Format::Unknown;
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
+				itemView.items = items;
 				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr);
 			}
 			cmd.EndRenderPass();
@@ -5475,6 +5489,7 @@ namespace Shalltear {
 				itemView.colorFormat = normals.IsValid() ? SCENE_NORMALS_FORMAT : RHI::Format::Unknown;
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
+				itemView.items = ProceduralItems::Unkept;
 				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr);
 			}
 			cmd.EndRenderPass();
@@ -6613,9 +6628,9 @@ namespace Shalltear {
 				state.ViewRenderSize(pending, targetIt->second.size), hasNormals ? pass.StoreOpFor(pass.textures[0]) : RHI::StoreOp::DontCare,
 				pass.StoreOpFor(pass.textures[hasNormals ? 1 : 0]), exec.triangles,
 				{state.viewScenes.data() + pending.firstScene, pending.sceneCount}, pending.kind,
-				pass.work.produced ? std::span<const u32>{state.proceduralVisible.data() + pending.firstProcedural, pending.proceduralCount}
-								   : std::span<const u32>{},
-				pending.cullingMask);
+				pass.work.items != 0 ? std::span<const u32>{state.proceduralVisible.data() + pending.firstProcedural, pending.proceduralCount}
+									 : std::span<const u32>{},
+				pending.cullingMask, static_cast<ProceduralItems>(pass.work.items));
 		}
 
 		void PassRecordViewPrepassItems(GraphExecution& exec, const GraphPass& pass) {
@@ -6660,9 +6675,9 @@ namespace Shalltear {
 				hasNormals ? pass.textures[0] : RHI::TextureHandle{}, pass.textures[hasNormals ? 1 : 0], renderSize,
 				hasNormals ? pass.StoreOpFor(pass.textures[0]) : RHI::StoreOp::DontCare, pass.StoreOpFor(pass.textures[hasNormals ? 1 : 0]),
 				exec.triangles, {}, SceneKind::World,
-				pass.work.produced ? std::span<const u32>{state.proceduralVisible.data() + cameraWork.firstProcedural, cameraWork.proceduralCount}
-								   : std::span<const u32>{},
-				camera->GetCullingMask());
+				pass.work.items != 0 ? std::span<const u32>{state.proceduralVisible.data() + cameraWork.firstProcedural, cameraWork.proceduralCount}
+									 : std::span<const u32>{},
+				camera->GetCullingMask(), static_cast<ProceduralItems>(pass.work.items));
 		}
 
 		void PassRecordWindowPrepassItems(GraphExecution& exec, const GraphPass& pass) {
@@ -7470,6 +7485,7 @@ namespace Shalltear {
 			u32 count = 0;
 			PassRequests reads = PassRequests::None;
 			bool opaqueItems = false;
+			bool keptItems = false;
 		};
 
 		bool DrawsInPrepass(const GraphicsInternal::ProceduralFrame::Item& item) {
@@ -7524,6 +7540,7 @@ namespace Shalltear {
 						}
 					}
 					slice.opaqueItems = slice.opaqueItems || DrawsInPrepass(frame.items[item]);
+					slice.keptItems = slice.keptItems || (frame.items[item].keptDepth && DrawsInPrepass(frame.items[item]));
 				}
 			}
 			slice.count = static_cast<u32>(state.proceduralVisible.size()) - slice.first;
@@ -7732,11 +7749,12 @@ namespace Shalltear {
 			GraphResourceId read = GraphicsInternal::INVALID_GRAPH_RESOURCE;
 			bool items = false;
 			bool itemsOverCopy = false;
+			bool keptItems = false;
 		};
 
 		PrepassImages DeclarePrepassImages(RenderState& state, RHI::Device& device, GraphicsInternal::RenderGraph& graph,
 										   RenderState::CameraDepthRecord* kept, Vec2I size, const Mat4& view, const Mat4& projection,
-										   bool items) {
+										   bool items, bool keptItems) {
 			PrepassImages out;
 			if (kept) {
 				out.target = KeepCameraDepth(state, device, graph, *kept, size, view, projection);
@@ -7753,6 +7771,7 @@ namespace Shalltear {
 				return out;
 			}
 			out.read = out.target;
+			out.keptItems = keptItems;
 			if (items && EnsureDepthCopyShader()) {
 				out.read = graph.CreateTransient(desc);
 				out.itemsOverCopy = true;
@@ -7767,13 +7786,15 @@ namespace Shalltear {
 			const bool hasNormals = normals != GraphicsInternal::INVALID_GRAPH_RESOURCE;
 			work.flag = hasNormals;
 			work.produced = images.items;
+			const ProceduralItems kept = images.keptItems ? ProceduralItems::Kept : ProceduralItems::None;
+			work.items = static_cast<u8>(images.items ? ProceduralItems::All : kept);
 			graph.AddPass(name, site, record, work);
 			if (hasNormals) {
 				graph.WriteWhole(normals, RHI::ResourceState::RenderTarget);
 			}
 			graph.WriteWhole(images.target, RHI::ResourceState::DepthWrite);
 			graph.Read(skin, RHI::ResourceState::ShaderResource);
-			if (images.items) {
+			if (images.items || images.keptItems) {
 				DeclareProceduralReads(state, graph, procedural);
 			}
 			if (images.itemsOverCopy) {
@@ -8302,7 +8323,7 @@ namespace Shalltear {
 					prepassImages = DeclarePrepassImages(state, device, graph, keptOwner ? keptDepth : nullptr, extent,
 														 keptOwner ? keptOwner->GetWorldMatrix().Inverse() : Mat4::Identity(),
 														 keptOwner ? cameraRows.camera->BuildProjection(aspect) : Mat4::Identity(),
-														 prepassRead && procedural.opaqueItems);
+														 prepassRead && procedural.opaqueItems, procedural.keptItems);
 				}
 				const GraphResourceId prepassDepth = prepassImages.read;
 				GraphResourceId prepassNormals = GraphicsInternal::INVALID_GRAPH_RESOURCE;
@@ -8592,7 +8613,7 @@ namespace Shalltear {
 				}
 				const PrepassImages prepassImages =
 					wantsPrepass ? DeclarePrepassImages(state, device, graph, keptDepth, viewRenderSize, pending.view, pending.projection,
-														prepassRead && procedural.opaqueItems)
+														prepassRead && procedural.opaqueItems, procedural.keptItems)
 								 : PrepassImages{};
 				const GraphResourceId prepassDepth = prepassImages.read;
 				GraphResourceId prepassNormals = GraphicsInternal::INVALID_GRAPH_RESOURCE;
@@ -9495,6 +9516,13 @@ namespace Shalltear {
 		item.castShadows = castShadows;
 		_inStep = false;
 		return renderer.itemCount++;
+	}
+
+	void ProceduralPlan::KeepInCameraDepth() {
+		GraphicsInternal::ProceduralFrame& frame = *_frame;
+		if (!frame.items.empty() && frame.items.back().renderer == _renderer && !_inStep) {
+			frame.items.back().keptDepth = true;
+		}
 	}
 
 	u32 ProceduralPlan::AddViewStep() {

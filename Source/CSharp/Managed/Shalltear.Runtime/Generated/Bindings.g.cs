@@ -1671,6 +1671,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanSetBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddItem;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddViewStep;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanKeepInCameraDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanRead;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanWrite;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanProceduralViewDelete;
@@ -4418,7 +4419,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x0782db29cc3d4664;
+	internal const ulong LAYOUT_HASH = 0x5f27287009d7969c;
 
 	internal static SltBindings table;
 

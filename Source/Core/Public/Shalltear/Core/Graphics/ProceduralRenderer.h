@@ -41,6 +41,9 @@ namespace Shalltear {
 
 		u32 AddViewStep();
 
+		// last item, drawn into camera depth read by later frames
+		void KeepInCameraDepth();
+
 		void Read(RHI::BufferHandle buffer, RHI::ResourceState state);
 		void Write(RHI::BufferHandle buffer, RHI::ResourceState state);
 	private:

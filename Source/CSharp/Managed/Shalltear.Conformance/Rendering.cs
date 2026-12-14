@@ -31,7 +31,10 @@ static class RenderingProbe {
 		ProceduralRendererProxy.Register(
 			"Conformance.PatchDrawer",
 			drawer => {
-				drawer.SetDeclare(plan => plan.AddItem(patch, Vec3.Zero, ShadowCasting.Off));
+				drawer.SetDeclare(plan => {
+					plan.AddItem(patch, Vec3.Zero, ShadowCasting.Off);
+					plan.KeepInCameraDepth();
+				});
 				drawer.SetRecord(context => {
 					ProceduralLODView view = context.LODView;
 					ReadOnlySpan<float> push = [0f, 0f, 0f, 0.4f, 0f, 1f, 0f, 1f];

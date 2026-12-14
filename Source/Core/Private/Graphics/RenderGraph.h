@@ -61,6 +61,7 @@ namespace Shalltear::GraphicsInternal {
 		bool flag = false;
 		u8 step = 0;
 		bool produced = false;
+		u8 items = 0;
 	};
 
 	struct GraphPass;

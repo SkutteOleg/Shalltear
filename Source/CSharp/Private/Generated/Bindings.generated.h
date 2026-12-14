@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x0782db29cc3d4664ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x8e6696a5f85a3bb3ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x5f27287009d7969cull
+#define SLT_BINDINGS_INPUT_DIGEST 0xbf9fcf0f4cb38051ull
 
 typedef struct SltString SltString;
 
@@ -1723,6 +1723,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralPlanSetBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddItem)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddViewStep)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralPlanKeepInCameraDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanRead)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanWrite)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanProceduralViewDelete)(const uint64_t* arguments, uint64_t* results);

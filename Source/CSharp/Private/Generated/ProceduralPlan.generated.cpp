@@ -50,6 +50,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProceduralPlanKeepInCameraDepth(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ProceduralPlan* const self = reinterpret_cast<::Shalltear::ProceduralPlan*>(static_cast<uintptr_t>(arguments[0]));
+				self->KeepInCameraDepth();
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ProceduralPlanRead(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::ProceduralPlan* const self = reinterpret_cast<::Shalltear::ProceduralPlan*>(static_cast<uintptr_t>(arguments[0]));
@@ -95,6 +104,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralPlanSetBounds = &ProceduralPlanSetBounds;
 		table.proceduralPlanAddItem = &ProceduralPlanAddItem;
 		table.proceduralPlanAddViewStep = &ProceduralPlanAddViewStep;
+		table.proceduralPlanKeepInCameraDepth = &ProceduralPlanKeepInCameraDepth;
 		table.proceduralPlanRead = &ProceduralPlanRead;
 		table.proceduralPlanWrite = &ProceduralPlanWrite;
 		table.proceduralPlanProceduralViewDelete = &ProceduralPlanProceduralViewDelete;

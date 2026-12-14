@@ -58,6 +58,13 @@
 			"csharp": { "member": "AddViewStep", "kind": "method" }
 		},
 		{
+			"id": "KeepInCameraDepth",
+			"cpp": "self->KeepInCameraDepth()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "KeepInCameraDepth", "kind": "method" }
+		},
+		{
 			"id": "Read",
 			"cpp": "self->Read(buffer, state)",
 			"returns": "void",

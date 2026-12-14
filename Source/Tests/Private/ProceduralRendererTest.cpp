@@ -257,6 +257,7 @@ namespace {
 		ProceduralLODView prepassLOD;
 		RHI::BufferHandle indices;
 		u32 indexCount = 0;
+		bool keepDepth = false;
 
 		Vec3 Center() const {
 			const SceneObject* owner = GetOwner().Get();
@@ -275,6 +276,9 @@ namespace {
 				}
 			}
 			plan.AddItem(material, Center(), castShadows ? ShadowCasting::On : ShadowCasting::Off);
+			if (keepDepth) {
+				plan.KeepInCameraDepth();
+			}
 			if (arguments.IsValid()) {
 				plan.Read(arguments, RHI::ResourceState::IndirectArgument);
 			}
@@ -1531,6 +1535,72 @@ TEST_F(ProceduralRendererFixture, OpaqueItemInPrepassOnly) {
 	SceneSystem::EndFrame();
 	ASSERT_TRUE(RenderStage(stage, pixels, size));
 	EXPECT_LT(CenterTexel(pixels, size).x, 235.0f);
+
+	TearDownStage(stage);
+	device.DestroyResource(keep->values);
+}
+
+TEST_F(ProceduralRendererFixture, KeptItemInCameraDepth) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	ShaderAsset* kernel = LoadKernelFixture("ComputeDepthFixture.hlsl");
+	ASSERT_NE(kernel, nullptr);
+	MaterialAsset* wall = LoadUnlit("Wall.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* caster = LoadShaderMaterial("Caster.mat", "Caster.hlsl", CASTER_SPRITE_SHADER, "");
+	MaterialAsset* reader = LoadShaderMaterial("Depth.mat", "Depth.hlsl", DEPTH_READING_SHADER, "");
+	ASSERT_NE(wall, nullptr);
+	ASSERT_NE(caster, nullptr);
+	ASSERT_NE(reader, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(wall, stage));
+	stage.quad->SetLocalScale(Vec3(8.0f, 8.0f, 1.0f));
+	SceneSystem::EndFrame();
+	Handle<TestSprite> kept = AddSprite(stage.scene, caster, Vec3(0.0f, 0.0f, 2.0f), Color::Black());
+	kept->halfSize = 0.3f;
+	kept->keepDepth = true;
+	Handle<TestSprite> reading = AddSprite(stage.scene, reader, Vec3(0.0f, 0.0f, 2.5f), Color::White());
+	reading->halfSize = 0.05f;
+
+	const ViewDesc quadView = QuadView();
+	const auto depthAt = [&](f32 z) {
+		const Vec4 clip = quadView.projection * (quadView.view * Vec4(0.0f, 0.0f, z, 1.0f));
+		return clip.z / clip.w;
+	};
+	Handle<SceneObject> cameraObject = SceneSystem::CreateObject("Camera", stage.scene);
+	Handle<Camera> camera = cameraObject->AddComponent<Camera>();
+	SceneSystem::EndFrame();
+	RHI::Device& device = *RenderSystem::GetDevice();
+	RHI::BufferDesc valuesDesc;
+	valuesDesc.size = 16;
+	valuesDesc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferSrc;
+	auto keep = std::make_unique<DepthKeepPass>();
+	keep->kernel = Handle<ShaderAsset>(kernel);
+	keep->camera = camera;
+	keep->values = device.CreateBufferResource(valuesDesc);
+	ASSERT_TRUE(FramePasses::Register(*keep, &argumentsPassOwner));
+	ViewDesc keeping = QuadView();
+	keeping.camera = camera;
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	const auto keptDepth = [&] {
+		for (u32 frame = 0; frame < 2; ++frame) {
+			RenderSystem::SubmitView(stage.target, keeping);
+			RenderSystem::RenderAll();
+			EXPECT_TRUE(RenderSystem::ReadbackViewTarget(stage.target, pixels, size));
+		}
+		device.WaitIdle();
+		f32 value = -1.0f;
+		device.ReadbackBuffer(keep->values, {reinterpret_cast<u8*>(&value), sizeof(value)});
+		return value;
+	};
+	EXPECT_NEAR(keptDepth(), depthAt(2.0f), 1.0e-4f);
+	reading->GetOwner()->SetActive(false);
+	SceneSystem::EndFrame();
+	EXPECT_NEAR(keptDepth(), depthAt(2.0f), 1.0e-4f);
+	kept->keepDepth = false;
+	EXPECT_NEAR(keptDepth(), depthAt(0.0f), 1.0e-4f);
+	FramePasses::UnregisterOwnedBy(&argumentsPassOwner);
 
 	TearDownStage(stage);
 	device.DestroyResource(keep->values);
