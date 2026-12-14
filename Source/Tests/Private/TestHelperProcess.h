@@ -88,6 +88,10 @@ namespace Shalltear::TestHelpers {
 
 	int RunCSharpShimProbe(const char* library, const char* map, const char* mode);
 
+	inline constexpr const char* TERRAIN_WORLD_FLAG = "--shalltear-terrain-world";
+
+	int WriteTerrainWorld(const char* folder, const char* tilesSide);
+
 	void RestoreNodeShader();
 
 } // namespace Shalltear::TestHelpers

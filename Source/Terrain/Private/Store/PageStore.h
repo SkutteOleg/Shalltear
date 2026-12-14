@@ -122,6 +122,7 @@ namespace Shalltear::TerrainImpl {
 		f32 GetPageSize(u32 level) const { return static_cast<f32>(PAGE_CELLS) * _grid.spacing * static_cast<f32>(1u << level); }
 		u64 GetPageCount() const { return _pageCount; }
 		u32 GetSlotCapacity() const;
+		u32 GetSlotsInUse() const { return static_cast<u32>(_slots.size() - _freeSlots.size()); }
 
 		// null unless resident, valid until next Tick
 		const PageData* FindResident(PageKey key) const;

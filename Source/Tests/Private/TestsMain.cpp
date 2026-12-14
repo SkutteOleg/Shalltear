@@ -94,6 +94,9 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::COOK_TEST_SHADERS_FLAG) == 0) {
 			return Shalltear::TestHelpers::CookTestShaders(arg + 1 < argc ? argv[arg + 1] : nullptr);
 		}
+		if (std::strcmp(argv[arg], Shalltear::TestHelpers::TERRAIN_WORLD_FLAG) == 0) {
+			return Shalltear::TestHelpers::WriteTerrainWorld(arg + 1 < argc ? argv[arg + 1] : nullptr, arg + 2 < argc ? argv[arg + 2] : nullptr);
+		}
 #ifdef SLT_TEST_CSHARP_AOT
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::CSHARP_AOT_HOST_FLAG) == 0) {
 			return Shalltear::TestHelpers::RunCSharpAOTHost(arg + 1 < argc ? argv[arg + 1] : nullptr);
