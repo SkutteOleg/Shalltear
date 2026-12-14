@@ -84,6 +84,8 @@ namespace Shalltear::CSharpImpl::SlotProbe {
 	i32 CountNamed(std::span<SceneObject* const> objects, std::string_view name);
 	Vector<Tone> Tones();
 	Vector<f64> Halves(std::span<const f64> values);
+	f64 Weigh(std::span<const Wide> wides);
+	void Stretch(std::span<Wide> wides, f64 by);
 
 	Counter& GetCounter();
 	Vector<Counter*> Counters();
@@ -126,6 +128,7 @@ namespace Shalltear::CSharpImpl::SlotProbe {
 	i32 Peek(const std::function<const Recipe*()>& find);
 	str Named(const std::function<Recipe(i32)>& make);
 	i32 Gather(const std::function<Vector<i32>()>& numbers, const std::function<std::vector<Recipe>()>& recipes);
+	f64 Collect(const std::function<Vector<Wide>()>& make);
 	std::shared_ptr<Recipe> ShareRecipe(std::string_view name);
 	i32 CountShared(const std::shared_ptr<Recipe>& recipe);
 

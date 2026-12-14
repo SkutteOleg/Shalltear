@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x406267d701778798ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xcf50920d17051823ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x9d5a1d47ae414425ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xb95d94ff5890f489ull
 
 typedef struct SltString SltString;
 
@@ -2733,6 +2733,8 @@ typedef struct SltBindings {
 	int32_t (*slotProbeCountNamed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeTones)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeHalves)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeWeigh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeStretch)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeGetCounter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeCounters)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeTotalOf)(const uint64_t* arguments, uint64_t* results);
@@ -2760,6 +2762,7 @@ typedef struct SltBindings {
 	int32_t (*slotProbeShareRecipe)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeCountShared)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeGather)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeCollect)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeRecipeDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeRecipeNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeKitchenDelete)(const uint64_t* arguments, uint64_t* results);

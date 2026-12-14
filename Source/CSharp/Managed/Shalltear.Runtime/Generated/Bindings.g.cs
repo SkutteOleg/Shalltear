@@ -2681,6 +2681,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCountNamed;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeTones;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeHalves;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeWeigh;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeStretch;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeGetCounter;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCounters;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeTotalOf;
@@ -2708,6 +2710,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeShareRecipe;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCountShared;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeGather;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCollect;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeRecipeDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeRecipeNew;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeKitchenDelete;
@@ -4477,7 +4480,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x406267d701778798;
+	internal const ulong LAYOUT_HASH = 0x9d5a1d47ae414425;
 
 	internal static SltBindings table;
 

@@ -231,7 +231,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				return SLT_ERR_DESTROYED;
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
-				const std::span<const ::Shalltear::MeshInstance> value(reinterpret_cast<const ::Shalltear::MeshInstance*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				Slots::Aligned<const ::Shalltear::MeshInstance> valueAligned(arguments[1], arguments[2]);
+				const std::span<const ::Shalltear::MeshInstance> value = valueAligned.View();
 				self->SetInstances(value);
 			});
 			ManagedTypes::FlushDirty();
@@ -245,7 +246,8 @@ namespace Shalltear::CSharpImpl::Generated {
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const uint32_t first = static_cast<uint32_t>(arguments[1]);
-				const std::span<const ::Shalltear::MeshInstance> instances(reinterpret_cast<const ::Shalltear::MeshInstance*>(static_cast<uintptr_t>(arguments[2])), static_cast<size_t>(arguments[3]));
+				Slots::Aligned<const ::Shalltear::MeshInstance> instancesAligned(arguments[2], arguments[3]);
+				const std::span<const ::Shalltear::MeshInstance> instances = instancesAligned.View();
 				results[0] = (self->SetInstanceRange(first, instances)) ? 1 : 0;
 			});
 			ManagedTypes::FlushDirty();

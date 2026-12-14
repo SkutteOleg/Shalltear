@@ -1282,6 +1282,18 @@ def cpp_type_of(kind, type_name, catalog):
 	return "std::string_view"
 
 
+def wide_items(type_name, catalog):
+	return type_name in WIDE or (type_name in catalog.structs and catalog.structs[type_name].alignment > 8)
+
+
+def span_lines(inner, name, items, at, wide):
+	if wide:
+		return [f"{inner}Slots::Aligned<{items}> {name}Aligned(arguments[{at}], arguments[{at + 1}]);",
+				f"{inner}const std::span<{items}> {name} = {name}Aligned.View();"]
+	return [f"{inner}const std::span<{items}> {name}(reinterpret_cast<{items}*>(static_cast<uintptr_t>(arguments[{at}])), "
+			f"static_cast<size_t>(arguments[{at + 1}]));"]
+
+
 def cpp_slot_read(kind, type_name, catalog, base, offset):
 	source = f"{base} + {offset}" if offset else base
 	cell = f"{base}[{offset}]"
@@ -1390,6 +1402,10 @@ def callback_thunk(param, catalog, inner, at):
 		if element_kind == "native":
 			lines.append(f"{body}return Slots::Copies<Slots::ResultOf<{param.cpp}>>(std::span<{element}* const>(reinterpret_cast<{element}* const*>("
 						 f"static_cast<uintptr_t>(callResults[0])), static_cast<size_t>(callResults[1])));")
+		elif wide_items(result_type, catalog):
+			lines += [f"{body}Slots::Aligned<const {element}> kept(callResults[0], callResults[1]);",
+					  f"{body}const std::span<const {element}> items = kept.View();",
+					  f"{body}return Slots::ResultOf<{param.cpp}>(items.begin(), items.end());"]
 		else:
 			lines += [f"{body}const auto* const items = reinterpret_cast<const {element}*>(static_cast<uintptr_t>(callResults[0]));",
 					  f"{body}return Slots::ResultOf<{param.cpp}>(items, items + callResults[1]);"]
@@ -1502,8 +1518,7 @@ def render_slot_thunk(function):
 			element = (SCALARS[param.type][0] if param.type in SCALARS else "::Shalltear::" + param.type if param.type in VALUES else
 					   cpp_type_of("struct", param.type, catalog))
 			items = ("" if param.out else "const ") + element
-			out.append(f"{inner}const std::span<{items}> {param.name}(reinterpret_cast<{items}*>(static_cast<uintptr_t>(arguments[{at}])), "
-					   f"static_cast<size_t>(arguments[{at + 1}]));")
+			out += span_lines(inner, param.name, items, at, wide_items(param.type, catalog))
 		elif param.kind == "list":
 			element_kind, _ = classify(param.type, catalog)
 			if element_kind == "object":
@@ -1516,8 +1531,7 @@ def render_slot_thunk(function):
 						   f"static_cast<size_t>(arguments[{at + 1}]));")
 			else:
 				element = cpp_type_of(element_kind, param.type, catalog)
-				out.append(f"{inner}const std::span<const {element}> {param.name}(reinterpret_cast<const {element}*>(static_cast<uintptr_t>(arguments[{at}])), "
-						   f"static_cast<size_t>(arguments[{at + 1}]));")
+				out += span_lines(inner, param.name, "const " + element, at, wide_items(param.type, catalog))
 		elif param.kind == "callback":
 			out += callback_thunk(param, catalog, inner, at)
 		elif param.kind == "native" and param.shared == "unique":

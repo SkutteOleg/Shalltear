@@ -328,6 +328,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t SlotProbeWeigh(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Aligned<const ::Shalltear::CSharpImpl::SlotProbe::Wide> widesAligned(arguments[0], arguments[1]);
+				const std::span<const ::Shalltear::CSharpImpl::SlotProbe::Wide> wides = widesAligned.View();
+				results[0] = Slots::OfF64(::Shalltear::CSharpImpl::SlotProbe::Weigh(wides));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t SlotProbeStretch(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Aligned<::Shalltear::CSharpImpl::SlotProbe::Wide> widesAligned(arguments[0], arguments[1]);
+				const std::span<::Shalltear::CSharpImpl::SlotProbe::Wide> wides = widesAligned.View();
+				const double by = Slots::ToF64(arguments[2]);
+				::Shalltear::CSharpImpl::SlotProbe::Stretch(wides, by);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t SlotProbeGetCounter([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Pointer<::Shalltear::CSharpImpl::SlotProbe::Counter>(::Shalltear::CSharpImpl::SlotProbe::GetCounter());
@@ -733,6 +754,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t SlotProbeCollect(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				std::function<::Shalltear::Vector<::Shalltear::CSharpImpl::SlotProbe::Wide>()> make;
+				if (const auto makeHold = Slots::HoldCallback(arguments[0])) {
+					make = [makeHold]() -> Slots::ResultOf<std::function<::Shalltear::Vector<::Shalltear::CSharpImpl::SlotProbe::Wide>()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[2]{};
+						if (Slots::InvokeCallback(*makeHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<::Shalltear::Vector<::Shalltear::CSharpImpl::SlotProbe::Wide>()>>();
+						}
+						Slots::Aligned<const ::Shalltear::CSharpImpl::SlotProbe::Wide> kept(callResults[0], callResults[1]);
+						const std::span<const ::Shalltear::CSharpImpl::SlotProbe::Wide> items = kept.View();
+						return Slots::ResultOf<std::function<::Shalltear::Vector<::Shalltear::CSharpImpl::SlotProbe::Wide>()>>(items.begin(), items.end());
+					};
+				}
+				results[0] = Slots::OfF64(::Shalltear::CSharpImpl::SlotProbe::Collect(make));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t SlotProbeProbeRecipeDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::CSharpImpl::SlotProbe::Recipe* const target = reinterpret_cast<::Shalltear::CSharpImpl::SlotProbe::Recipe*>(static_cast<uintptr_t>(arguments[0]));
@@ -798,6 +840,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.slotProbeCountNamed = &SlotProbeCountNamed;
 		table.slotProbeTones = &SlotProbeTones;
 		table.slotProbeHalves = &SlotProbeHalves;
+		table.slotProbeWeigh = &SlotProbeWeigh;
+		table.slotProbeStretch = &SlotProbeStretch;
 		table.slotProbeGetCounter = &SlotProbeGetCounter;
 		table.slotProbeCounters = &SlotProbeCounters;
 		table.slotProbeTotalOf = &SlotProbeTotalOf;
@@ -825,6 +869,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.slotProbeShareRecipe = &SlotProbeShareRecipe;
 		table.slotProbeCountShared = &SlotProbeCountShared;
 		table.slotProbeGather = &SlotProbeGather;
+		table.slotProbeCollect = &SlotProbeCollect;
 		table.slotProbeProbeRecipeDelete = &SlotProbeProbeRecipeDelete;
 		table.slotProbeProbeRecipeNew = &SlotProbeProbeRecipeNew;
 		table.slotProbeProbeKitchenDelete = &SlotProbeProbeKitchenDelete;
