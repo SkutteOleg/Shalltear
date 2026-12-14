@@ -88,6 +88,9 @@ namespace Shalltear::EditorIcons {
 		inline constexpr Icon AssetAudioRandomContainer{"\ue905"};
 		inline constexpr Icon AssetAudioLayeredContainer{"\ue906"};
 		inline constexpr Icon AssetAudioInteractiveContainer{"\ue907"};
+		inline constexpr Icon AssetTerrain{"\ue52f"};
+		inline constexpr Icon AssetTerrainTile{"\uf84c"};
+		inline constexpr Icon AssetTerrainLayer{"\uf5c3"};
 
 		inline constexpr Icon SceneObject{"\uf1b2", Face::Regular};
 

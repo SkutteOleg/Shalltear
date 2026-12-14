@@ -1,0 +1,11 @@
+{
+	"name": "dev.shalltear.terrain",
+	"version": "1.0.0",
+	"displayName": "Terrain",
+	"description": "Height field terrain with streamed tiles, painted layers, holes, details and trees.",
+	"kind": "engine",
+	"stage": "EndFrame",
+	"dependencies": {
+		"dev.shalltear.terraintools": "1.0.0"
+	}
+}

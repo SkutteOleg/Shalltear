@@ -148,6 +148,22 @@ if(TARGET Network)
     target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Network/Private)
 endif()
 
+if(TARGET TerrainTools)
+    target_link_libraries(ShalltearTests PRIVATE TerrainTools)
+    target_include_directories(ShalltearTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Source/TerrainTools/Private
+        ${CMAKE_SOURCE_DIR}/Source/Terrain/Private)
+endif()
+
+if(TARGET Terrain)
+    if(SHALLTEAR_BUILD_SHARED)
+        add_dependencies(ShalltearTests Terrain)
+        target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Terrain/Public)
+    else()
+        target_link_libraries(ShalltearTests PRIVATE Terrain)
+    endif()
+endif()
+
 if(TARGET CSharp)
     if(SHALLTEAR_BUILD_SHARED)
         add_dependencies(ShalltearTests CSharp)

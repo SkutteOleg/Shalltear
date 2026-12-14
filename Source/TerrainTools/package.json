@@ -1,0 +1,7 @@
+{
+	"name": "dev.shalltear.terraintools",
+	"version": "1.0.0",
+	"displayName": "Terrain Tools",
+	"description": "Tile files, sculpting, painting and height map exchange for Terrain.",
+	"kind": "tool"
+}
