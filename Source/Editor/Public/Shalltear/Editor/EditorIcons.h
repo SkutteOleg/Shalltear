@@ -237,6 +237,7 @@ namespace Shalltear::EditorIcons {
 		inline constexpr std::string_view Light = "engine://Icons/Components/Light.svg";
 		inline constexpr std::string_view Decal = "engine://Icons/Components/Decal.svg";
 		inline constexpr std::string_view MeshRenderer = "engine://Icons/Components/MeshRenderer.svg";
+		inline constexpr std::string_view InstancedMeshRenderer = "engine://Icons/Components/InstancedMeshRenderer.svg";
 		inline constexpr std::string_view SkinnedMeshRenderer = "engine://Icons/Components/SkinnedMeshRenderer.svg";
 		inline constexpr std::string_view Skeleton = "engine://Icons/Components/Skeleton.svg";
 		inline constexpr std::string_view Environment = "engine://Icons/Components/Environment.svg";

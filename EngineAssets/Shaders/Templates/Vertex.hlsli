@@ -84,7 +84,7 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 	output.tangentWS.xyz = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.tangent.xyz);
 	output.tangentWS.w = vertex.tangent.w * ShalltearDrawHandedness(draw);
 	output.uv = float2(vertex.u, vertex.v);
-	output.color = ShalltearUnpackColor(vertex.color);
+	output.color = ShalltearUnpackColor(vertex.color) * ShalltearInstanceColor(draw);
 	return output;
 }
 

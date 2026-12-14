@@ -848,6 +848,57 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsGetMousePosition;
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsSetGameplayInputRouted;
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsSetGameplayPointerRouted;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetOwner;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetOwner;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMeshMatrix;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMeshMatrix;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMaterialCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMaterials;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstanceCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetInstanceRange;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchResizeInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetBounds;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetDrawn;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetDrawn;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetLODFade;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetLODFade;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchIsLODFadeAbove;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchInstanceBatchDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchInstanceBatchNew;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMaterialCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstanceCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererAddInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererRemoveInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstanceRange;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererClearInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonJSONParse;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonJSONSerialize;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonValueIsNull;
@@ -1200,6 +1251,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameSetPositionDeltas;
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameGetNormalDeltas;
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameSetNormalDeltas;
+	public delegate* unmanaged<ulong*, ulong*, int> meshInstanceToMatrix;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, ulong*, int> meshRendererGetMesh;
 	public delegate* unmanaged<ulong, ulong, int> meshRendererSetMesh;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, uint*, int> meshRendererGetMaterialCount;
@@ -4425,7 +4477,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xe3fe13183b3efc44;
+	internal const ulong LAYOUT_HASH = 0x406267d701778798;
 
 	internal static SltBindings table;
 
@@ -4579,6 +4631,9 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(HermiteWeights) != 16) {
 			return "HermiteWeights size " + sizeof(HermiteWeights) + " (engine 16)";
+		}
+		if (sizeof(MeshInstance) != 64) {
+			return "MeshInstance size " + sizeof(MeshInstance) + " (engine 64)";
 		}
 		if (sizeof(MeshVertex) != 52) {
 			return "MeshVertex size " + sizeof(MeshVertex) + " (engine 52)";

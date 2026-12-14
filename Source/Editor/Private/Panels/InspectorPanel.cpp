@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Graphics/ReflectionProbe.h"
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
@@ -3735,6 +3736,30 @@ namespace Shalltear {
 		}
 	}
 
+	void BuildMeshRows(UI::Context& context, UI::ElementHandle parent, Handle<Object> target, const MeshAsset* mesh, InspectorPanel* panel) {
+		UI::ElementHandle meshRow = panel->MakeValueRow(context, parent, "Mesh", target, StringHash("_mesh"));
+		panel->BuildHandleRow(context, meshRow, target, StringHash("_mesh"),
+							  StringHash("MeshAsset"), "Mesh", -1,
+							  [target](u64 meshInstanceId) {
+								  EditorSceneOps::BindDefaultMaterials(target, meshInstanceId);
+							  });
+
+		u32 slotCount = 1;
+		if (mesh) {
+			for (const SubMesh& submesh : mesh->submeshes) {
+				if (submesh.materialSlot + 1 > slotCount) {
+					slotCount = submesh.materialSlot + 1;
+				}
+			}
+		}
+		for (u32 slot = 0; slot < slotCount; ++slot) {
+			str label = std::format("Material {}", slot);
+			UI::ElementHandle row = panel->MakeValueRow(context, parent, label, target, StringHash("_materials"), static_cast<i32>(slot));
+			panel->BuildHandleRow(context, row, target, StringHash("_materials"),
+								  StringHash("MaterialAsset"), label, static_cast<i32>(slot));
+		}
+	}
+
 	void RegisterBuiltInComponentInspectors() {
 		PropertyDrawers::Initialize();
 
@@ -3747,29 +3772,25 @@ namespace Shalltear {
 					return;
 				}
 				Handle<Object> target(static_cast<Object*>(renderer));
-
-				UI::ElementHandle meshRow = panel->MakeValueRow(context, parent, "Mesh", target, StringHash("_mesh"));
-				panel->BuildHandleRow(context, meshRow, target, StringHash("_mesh"),
-									  StringHash("MeshAsset"), "Mesh", -1,
-									  [target](u64 meshInstanceId) {
-										  EditorSceneOps::BindDefaultMaterials(target, meshInstanceId);
-									  });
-
-				u32 slotCount = 1;
-				if (MeshAsset* mesh = renderer->GetMesh().Get()) {
-					for (const SubMesh& submesh : mesh->submeshes) {
-						if (submesh.materialSlot + 1 > slotCount) {
-							slotCount = submesh.materialSlot + 1;
-						}
-					}
-				}
-				for (u32 slot = 0; slot < slotCount; ++slot) {
-					str label = std::format("Material {}", slot);
-					UI::ElementHandle row = panel->MakeValueRow(context, parent, label, target, StringHash("_materials"), static_cast<i32>(slot));
-					panel->BuildHandleRow(context, row, target, StringHash("_materials"),
-										  StringHash("MaterialAsset"), label, static_cast<i32>(slot));
-				}
+				BuildMeshRows(context, parent, target, renderer->GetMesh().Get(), panel);
 				BuildRendererRows(context, parent, MeshRenderer::GetReflectType(), target, panel);
+			});
+
+		PropertyDrawers::RegisterComponentInspector(
+			StringHash("InstancedMeshRenderer"),
+			[](UI::Context& context, UI::ElementHandle parent, Handle<Component> componentHandle) {
+				InstancedMeshRenderer* renderer = static_cast<InstancedMeshRenderer*>(componentHandle.Get());
+				InspectorPanel* panel = InspectorPanel::GetBuildingPanel();
+				if (!renderer || !panel) {
+					return;
+				}
+				Handle<Object> target(static_cast<Object*>(renderer));
+				BuildMeshRows(context, parent, target, renderer->GetMesh().Get(), panel);
+				const TypeInfo* type = InstancedMeshRenderer::GetReflectType();
+				BuildRendererRows(context, parent, type, target, panel);
+				if (const FieldInfo* instances = FindField(type, StringHash("_instances"))) {
+					panel->BuildFieldRow(context, parent, *instances, target);
+				}
 			});
 
 		PropertyDrawers::RegisterComponentInspector(

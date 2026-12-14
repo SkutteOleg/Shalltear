@@ -4,7 +4,7 @@
 // converted from the SVG paths into padded boxes with outlines unchanged
 // 26 original artwork drawn for Shalltear under the repository's LICENSE.txt
 // sources sha256:cdfe6c2cd5df9a57
-// icon table sha256:343498d2fdeaf410
+// icon table sha256:10de1786ba9a0566
 
 #include "EditorIconGlyphs.generated.h"
 

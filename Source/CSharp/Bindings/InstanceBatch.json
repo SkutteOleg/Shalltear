@@ -1,0 +1,248 @@
+{
+	"area": "InstanceBatch",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Graphics/InstancedMeshRenderer.h",
+		"Shalltear/Core/Scene/SceneObject.h"
+	],
+	"class": "Shalltear.InstanceBatch",
+	"instance": "InstanceBatch",
+	"natives": [
+		{
+			"name": "InstanceBatch",
+			"cpp": "::Shalltear::InstanceBatch",
+			"owned": true,
+			"create": true,
+			"doc": "Instances of 1 mesh drawn at an object, never saved with a scene."
+		}
+	],
+	"functions": [
+		{
+			"id": "GetOwner",
+			"cpp": "self->GetOwner()",
+			"returns": "SceneObject",
+			"params": [],
+			"csharp": { "member": "Owner", "kind": "getter" },
+			"doc": "Object placing the instances (picked/outlined as this object)."
+		},
+		{
+			"id": "SetOwner",
+			"cpp": "self->SetOwner(::Shalltear::Handle<::Shalltear::SceneObject>(owner))",
+			"returns": "void",
+			"params": [{ "name": "owner", "type": "SceneObject", "optional": true }],
+			"csharp": { "member": "Owner", "kind": "setter" }
+		},
+		{
+			"id": "GetMesh",
+			"cpp": "self->GetMesh()",
+			"returns": "Mesh",
+			"params": [],
+			"csharp": { "member": "Mesh", "kind": "getter" },
+			"doc": "Mesh drawn at each instance (null to draw nothing)."
+		},
+		{
+			"id": "SetMesh",
+			"cpp": "self->SetMesh(::Shalltear::Handle<::Shalltear::MeshAsset>(mesh))",
+			"returns": "void",
+			"params": [{ "name": "mesh", "type": "Mesh", "optional": true }],
+			"csharp": { "member": "Mesh", "kind": "setter" }
+		},
+		{
+			"id": "GetMeshMatrix",
+			"cpp": "self->GetMeshMatrix()",
+			"returns": "Mat4",
+			"params": [],
+			"csharp": { "member": "MeshMatrix", "kind": "getter" },
+			"owns": true,
+			"nullable": false,
+			"doc": "Placement of the mesh inside each instance (identity by default)."
+		},
+		{
+			"id": "SetMeshMatrix",
+			"cpp": "self->SetMeshMatrix(*matrix)",
+			"returns": "void",
+			"params": [{ "name": "matrix", "type": "Mat4" }],
+			"csharp": { "member": "MeshMatrix", "kind": "setter" }
+		},
+		{
+			"id": "GetMaterialCount",
+			"cpp": "self->GetMaterialCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "MaterialCount", "kind": "getter" },
+			"doc": "Number of bound material slots."
+		},
+		{
+			"id": "GetMaterial",
+			"cpp": "self->GetMaterial(slot)",
+			"returns": "Material",
+			"params": [{ "name": "slot", "type": "u32" }],
+			"csharp": { "member": "GetMaterial", "kind": "method" },
+			"doc": "Material bound to slot (null when none)."
+		},
+		{
+			"id": "SetMaterial",
+			"cpp": "self->SetMaterial(slot, ::Shalltear::Handle<::Shalltear::MaterialAsset>(material))",
+			"returns": "void",
+			"params": [
+				{ "name": "slot", "type": "u32" },
+				{ "name": "material", "type": "Material", "optional": true }
+			],
+			"csharp": { "member": "SetMaterial", "kind": "method" },
+			"doc": "Bind material to slot (null to clear)."
+		},
+		{
+			"id": "SetMaterials",
+			"cpp": "self->SetMaterials(Slots::ToVector<::Shalltear::Handle<::Shalltear::MaterialAsset>>(materials))",
+			"returns": "void",
+			"params": [{ "name": "materials", "type": "list<Material>" }],
+			"csharp": { "member": "SetMaterials", "kind": "method" },
+			"doc": "Bind materials to slots from 0 (later slots dropped)."
+		},
+		{
+			"id": "GetCastShadows",
+			"cpp": "self->GetCastShadows()",
+			"returns": "ShadowCasting",
+			"params": [],
+			"csharp": { "member": "CastShadows", "kind": "getter" },
+			"doc": "How the instances cast shadows."
+		},
+		{
+			"id": "SetCastShadows",
+			"cpp": "self->SetCastShadows(castShadows)",
+			"returns": "void",
+			"params": [{ "name": "castShadows", "type": "ShadowCasting" }],
+			"csharp": { "member": "CastShadows", "kind": "setter" }
+		},
+		{
+			"id": "GetReceiveShadows",
+			"cpp": "self->GetReceiveShadows()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "ReceiveShadows", "kind": "getter" },
+			"doc": "Shadows fall on the instances."
+		},
+		{
+			"id": "SetReceiveShadows",
+			"cpp": "self->SetReceiveShadows(receiveShadows)",
+			"returns": "void",
+			"params": [{ "name": "receiveShadows", "type": "bool" }],
+			"csharp": { "member": "ReceiveShadows", "kind": "setter" }
+		},
+		{
+			"id": "GetRenderingLayerMask",
+			"cpp": "self->GetRenderingLayerMask()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "RenderingLayerMask", "kind": "getter" },
+			"doc": "Rendering layers the instances are in."
+		},
+		{
+			"id": "SetRenderingLayerMask",
+			"cpp": "self->SetRenderingLayerMask(renderingLayerMask)",
+			"returns": "void",
+			"params": [{ "name": "renderingLayerMask", "type": "u32" }],
+			"csharp": { "member": "RenderingLayerMask", "kind": "setter" }
+		},
+		{
+			"id": "GetInstanceCount",
+			"cpp": "self->GetInstanceCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "InstanceCount", "kind": "getter" },
+			"doc": "Number of instances."
+		},
+		{
+			"id": "GetInstance",
+			"cpp": "self->GetInstance(index)",
+			"returns": "MeshInstance",
+			"params": [{ "name": "index", "type": "u32" }],
+			"csharp": { "member": "GetInstance", "kind": "method" },
+			"doc": "Instance at index (a default one past the end)."
+		},
+		{
+			"id": "GetInstances",
+			"cpp": "self->GetInstances()",
+			"returns": "list<MeshInstance>",
+			"params": [],
+			"csharp": { "member": "Instances", "kind": "getter" },
+			"doc": "All instances, in order."
+		},
+		{
+			"id": "SetInstances",
+			"cpp": "self->SetInstances(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<MeshInstance>" }],
+			"csharp": { "member": "Instances", "kind": "setter" }
+		},
+		{
+			"id": "SetInstanceRange",
+			"cpp": "self->SetInstanceRange(first, instances)",
+			"returns": "bool",
+			"params": [
+				{ "name": "first", "type": "u32" },
+				{ "name": "instances", "type": "list<MeshInstance>" }
+			],
+			"csharp": { "member": "SetInstanceRange", "kind": "method" },
+			"doc": "Replace the instances from first on (false for a range past the end, nothing changed)."
+		},
+		{
+			"id": "ResizeInstances",
+			"cpp": "self->ResizeInstances(count)",
+			"returns": "void",
+			"params": [{ "name": "count", "type": "u32" }],
+			"csharp": { "member": "ResizeInstances", "kind": "method" },
+			"doc": "Set the number of instances, adding default ones past the old end."
+		},
+		{
+			"id": "GetBounds",
+			"cpp": "self->GetBounds()",
+			"returns": "AABB",
+			"params": [],
+			"csharp": { "member": "Bounds", "kind": "getter" },
+			"doc": "Box around all instances' meshes, relative to the owner."
+		},
+		{
+			"id": "GetDrawn",
+			"cpp": "self->IsDrawn()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Drawn", "kind": "getter" },
+			"doc": "Instances are drawn."
+		},
+		{
+			"id": "SetDrawn",
+			"cpp": "self->SetDrawn(drawn)",
+			"returns": "void",
+			"params": [{ "name": "drawn", "type": "bool" }],
+			"csharp": { "member": "Drawn", "kind": "setter" }
+		},
+		{
+			"id": "SetLODFade",
+			"cpp": "self->SetLODFade(fade, above)",
+			"returns": "void",
+			"params": [
+				{ "name": "fade", "type": "u8" },
+				{ "name": "above", "type": "bool" }
+			],
+			"csharp": { "member": "SetLODFade", "kind": "method" },
+			"doc": "Hide a dithered share of the instances out of 255, above for the level fading in."
+		},
+		{
+			"id": "GetLODFade",
+			"cpp": "self->GetLODFade()",
+			"returns": "u8",
+			"params": [],
+			"csharp": { "member": "LODFade", "kind": "getter" },
+			"doc": "Dithered share hidden out of 255."
+		},
+		{
+			"id": "IsLODFadeAbove",
+			"cpp": "self->IsLODFadeAbove()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "LODFadeAbove", "kind": "getter" },
+			"doc": "The faded share is the level fading in."
+		}
+	]
+}

@@ -301,6 +301,101 @@ static class RenderingTests {
 	}
 
 	[ConformanceTest]
+	internal static void InstancedRendererStoresInstances() {
+		ulong meshId = BindingProbe.MakeMesh(0);
+		Mesh cube = ObjectCache.Find<Mesh>(meshId)!;
+		Material glow = AnimationTests.Stored<Material>(GLOW);
+		SceneObject grove = SceneSystem.CreateObject("Grove");
+		InstancedMeshRenderer renderer = grove.AddComponent<InstancedMeshRenderer>();
+		Check.True(Gone(renderer.Mesh), "no mesh");
+		Check.Equal(0u, renderer.InstanceCount);
+		renderer.Mesh = cube;
+		renderer.SetMaterial(0, glow);
+		Check.Same(cube, renderer.Mesh);
+		Check.Equal(1u, renderer.MaterialCount);
+		Check.Same(glow, renderer.GetMaterial(0));
+		Check.True(Gone(renderer.GetMaterial(3)), "no 4th slot");
+
+		MeshInstance far = new(new Vec3(4f, 0f, 0f), Quat.Identity, new Vec3(2f, 2f, 2f), new Color(1f, 0f, 0f, 1f));
+		renderer.AddInstance(new MeshInstance(new Vec3(1f, 0f, 0f)));
+		renderer.AddInstance(far);
+		Check.Equal(2u, renderer.InstanceCount);
+		Check.Equal(new Vec3(4f, 0f, 0f), renderer.GetInstance(1).position);
+		Check.Equal(new Color(1f, 0f, 0f, 1f), renderer.GetInstance(1).color);
+		Check.Equal(Vec3.One, renderer.GetInstance(0).scale);
+		Check.Equal(Vec3.One, renderer.GetInstance(9).scale);
+		Check.True(renderer.SetInstance(0, new MeshInstance(new Vec3(-1f, 0f, 0f))) && !renderer.SetInstance(5, far), "set once");
+		AABB mesh = cube.Bounds;
+		Check.Equal(mesh.min.x - 1f, renderer.Bounds.min.x);
+		Check.Equal(mesh.max.x * 2f + 4f, renderer.Bounds.max.x);
+		using Mat4 placed = far.ToMatrix();
+		using Mat4 expected = Mat4.TRS(far.position, far.rotation, far.scale);
+		Check.True(Mat4.Approximately(placed, expected, 0f), "instance's matrix");
+		MeshInstance[] listed = renderer.Instances;
+		Check.Equal(2, listed.Length);
+		Check.True(renderer.SetInstanceRange(1, [new MeshInstance(new Vec3(2f, 0f, 0f))]) && !renderer.SetInstanceRange(2, [far]), "range");
+		Check.Equal(2f, renderer.GetInstance(1).position.x);
+		Check.True(renderer.RemoveInstance(0) && !renderer.RemoveInstance(4), "removed once");
+		Check.Equal(1u, renderer.InstanceCount);
+		renderer.Instances = listed;
+		Check.Equal(4f, renderer.GetInstance(1).position.x);
+		renderer.ClearInstances();
+		Check.Equal(0u, renderer.InstanceCount);
+
+		Check.Equal(ShadowCasting.On, renderer.CastShadows);
+		renderer.CastShadows = ShadowCasting.TwoSided;
+		renderer.ReceiveShadows = false;
+		renderer.RenderingLayerMask = 5u;
+		Check.Equal(ShadowCasting.TwoSided, renderer.CastShadows);
+		Check.True(!renderer.ReceiveShadows, "receives none");
+		Check.Equal(5u, renderer.RenderingLayerMask);
+		Retire(grove);
+		BindingProbe.FreeAsset(meshId);
+	}
+
+	[ConformanceTest]
+	internal static void InstanceBatchDrawsForItsOwner() {
+		ulong meshId = BindingProbe.MakeMesh(0);
+		Mesh cube = ObjectCache.Find<Mesh>(meshId)!;
+		Material glow = AnimationTests.Stored<Material>(GLOW);
+		SceneObject owner = SceneSystem.CreateObject("Orchard");
+		using InstanceBatch batch = new();
+		Check.True(!batch.Drawn && Gone(batch.Owner) && Gone(batch.Mesh), "empty batch");
+		Check.True(batch.LODFade == 0 && !batch.LODFadeAbove, "no fade");
+		batch.SetLODFade(128, true);
+		Check.True(batch.LODFade == 128 && batch.LODFadeAbove, "fade kept");
+		batch.SetLODFade(0, false);
+		batch.Owner = owner;
+		batch.Mesh = cube;
+		batch.SetMaterials([glow, glow]);
+		Check.Equal(2u, batch.MaterialCount);
+		batch.SetMaterial(1, null);
+		Check.Same(glow, batch.GetMaterial(0));
+		Check.True(Gone(batch.GetMaterial(1)) && Gone(batch.GetMaterial(7)), "slot cleared");
+		batch.Instances = [new MeshInstance(new Vec3(1f, 0f, 0f)), new MeshInstance(new Vec3(3f, 0f, 0f))];
+		Check.Equal(2u, batch.InstanceCount);
+		Check.Equal(3f, batch.GetInstance(1).position.x);
+		Check.Equal(Vec3.One, batch.GetInstance(4).scale);
+		Check.True(batch.SetInstanceRange(0, [new MeshInstance(new Vec3(-2f, 0f, 0f))]) && !batch.SetInstanceRange(1, [Far(), Far()]), "range");
+		Check.Equal(cube.Bounds.min.x - 2f, batch.Bounds.min.x);
+		batch.ResizeInstances(3);
+		Check.Equal(3u, batch.InstanceCount);
+		Check.Equal(3, batch.Instances.Length);
+		batch.CastShadows = ShadowCasting.Off;
+		batch.ReceiveShadows = false;
+		batch.RenderingLayerMask = 2u;
+		Check.True(batch.CastShadows == ShadowCasting.Off && !batch.ReceiveShadows && batch.RenderingLayerMask == 2u, "settings");
+		batch.Drawn = true;
+		Check.True(batch.Drawn && ReferenceEquals(owner, batch.Owner), "drawn for owner");
+		Check.Equal(0u, owner.ComponentCount);
+		batch.Drawn = false;
+		Retire(owner);
+		BindingProbe.FreeAsset(meshId);
+
+		static MeshInstance Far() => new(new Vec3(9f, 0f, 0f));
+	}
+
+	[ConformanceTest]
 	internal static void SkinnedRendererHoldsBlendShapes() {
 		ulong meshId = BindingProbe.MakeMesh(2);
 		Mesh shaped = ObjectCache.Find<Mesh>(meshId)!;

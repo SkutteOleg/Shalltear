@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xe3fe13183b3efc44ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xdfd073443b5e7935ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x406267d701778798ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x7add0a7f97e8a885ull
 
 typedef struct SltString SltString;
 
@@ -900,6 +900,57 @@ typedef struct SltBindings {
 	int32_t (*inputSlotsGetMousePosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputSlotsSetGameplayInputRouted)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputSlotsSetGameplayPointerRouted)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetOwner)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetOwner)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMeshMatrix)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMeshMatrix)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMaterialCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMaterials)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstanceCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetInstanceRange)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchResizeInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetBounds)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetDrawn)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetDrawn)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetLODFade)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetLODFade)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchIsLODFadeAbove)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchInstanceBatchDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchInstanceBatchNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMaterialCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstanceCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererAddInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererRemoveInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstanceRange)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererClearInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonJSONParse)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonJSONSerialize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonValueIsNull)(const uint64_t* arguments, uint64_t* results);
@@ -1252,6 +1303,7 @@ typedef struct SltBindings {
 	int32_t (*meshBlendShapeFrameSetPositionDeltas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshBlendShapeFrameGetNormalDeltas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshBlendShapeFrameSetNormalDeltas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*meshInstanceToMatrix)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshRendererGetMesh)(uint64_t self, uint64_t* outResult);
 	int32_t (*meshRendererSetMesh)(uint64_t self, uint64_t mesh);
 	int32_t (*meshRendererGetMaterialCount)(uint64_t self, uint32_t* outResult);

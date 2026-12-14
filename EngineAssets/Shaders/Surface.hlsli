@@ -132,7 +132,7 @@ ShalltearVertexInput ShalltearBuildVertexInput(ShalltearPerDraw draw, ShalltearV
 	input.normalOS = vertex.normal;
 	input.tangentOS = vertex.tangent;
 	input.uv = float2(vertex.u, vertex.v);
-	input.color = ShalltearUnpackColor(vertex.color);
+	input.color = ShalltearUnpackColor(vertex.color) * ShalltearInstanceColor(draw);
 	input.vertexId = vertexId;
 
 	input.positionWS = ShalltearTransformPosition(draw, vertex.position).xyz;

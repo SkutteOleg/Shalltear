@@ -16,6 +16,7 @@
 #include "Shalltear/Core/Graphics/FramePass.h"
 #include "Shalltear/Core/Graphics/GraphicsEvents.h"
 #include "Shalltear/Core/Graphics/GraphicsProfile.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/Light.h"
 #include "Shalltear/Core/Graphics/LODGroup.h"
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
@@ -58,6 +59,7 @@
 #include "Graphics/FrameCapture.h"
 #include "Graphics/FramePassInternal.h"
 #include "Graphics/GraphicsSettings.h"
+#include "Graphics/InstanceBatchCache.h"
 #include "Graphics/LightCulling.h"
 #include "Graphics/PresentPolicy.h"
 #include "Graphics/ProceduralRendererInternal.h"
@@ -604,6 +606,9 @@ namespace Shalltear {
 			Vector<WarnedSkySource> warnedSkySources{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<ReflectionProbe>> reflectionProbes{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<ReflectionProbe>> isolatedReflectionProbes{GetMemoryResource(MemTag::Graphics)};
+			Vector<InstanceBatch*> instanceBatches{GetMemoryResource(MemTag::Graphics)};
+			Vector<InstanceBatch*> isolatedInstanceBatches{GetMemoryResource(MemTag::Graphics)};
+			Vector<Handle<InstancedMeshRenderer>> instancedRenderers{GetMemoryResource(MemTag::Graphics)};
 
 			struct LODRecord {
 				Handle<LODGroup> group;
@@ -1149,6 +1154,7 @@ namespace Shalltear {
 			Vector<SceneObject*> objectShadowStack{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<MeshRenderer>> objectShadowMeshes{GetMemoryResource(MemTag::Graphics)};
 			Vector<Handle<SkinnedMeshRenderer>> objectShadowSkinned{GetMemoryResource(MemTag::Graphics)};
+			Vector<Handle<InstancedMeshRenderer>> objectShadowInstanced{GetMemoryResource(MemTag::Graphics)};
 			u32 objectShadowBudget = 4;
 			u32 objectShadowResolution = 1024;
 
@@ -1948,6 +1954,8 @@ namespace Shalltear {
 			u64 volumeMask = 0;
 			u8 lodFade = 0;
 			bool lodFadeAbove = false;
+			const InstanceRecord* batch = nullptr;
+			u32 batchCount = 0;
 		};
 
 		enum class DrawListUse : u8 {
@@ -2681,6 +2689,9 @@ namespace Shalltear {
 			Vector<DrawOrder> orders{GetMemoryResource(MemTag::Graphics)};
 			Vector<DrawOrder> bucket{GetMemoryResource(MemTag::Graphics)};
 			Vector<LaneDeferral> deferred{GetMemoryResource(MemTag::Graphics)};
+			Vector<u32> recordsBefore{GetMemoryResource(MemTag::Graphics)};
+			u32 extraRecords = 0;
+			bool batches = false;
 		};
 
 		struct CasterSplit {
@@ -2700,6 +2711,7 @@ namespace Shalltear {
 			const Vector<Handle<MeshRenderer>>* meshRenderers = nullptr;
 			const Vector<Handle<SkinnedMeshRenderer>>* skinnedRenderers = nullptr;
 			const Vector<RenderState::SkinnedOutput>* skinnedOutputs = nullptr;
+			const Vector<InstanceBatch*>* batches = nullptr;
 			std::span<const LODChoice> lodChoices;
 			const HashMap<u64, RenderState::LODMember>* lodMembers = nullptr;
 			const CasterSplit* split = nullptr;
@@ -2742,6 +2754,8 @@ namespace Shalltear {
 			lane.entries.clear();
 			lane.orders.clear();
 			lane.deferred.clear();
+			lane.extraRecords = 0;
+			lane.batches = false;
 			if (lane.ownsArena) {
 				lane.arena->Reset();
 			}
@@ -2832,7 +2846,8 @@ namespace Shalltear {
 			}
 
 			const Vector<RenderState::SkinnedOutput>& skinnedOutputs = *walk.skinnedOutputs;
-			for (u32 index = Math::Max(first, meshCount); index < end; ++index) {
+			const u32 skinnedEnd = Math::Min(end, meshCount + static_cast<u32>(walk.skinnedRenderers->size()));
+			for (u32 index = Math::Max(first, meshCount); index < skinnedEnd; ++index) {
 				const u32 i = index - meshCount;
 				SkinnedMeshRenderer* renderer = (*walk.skinnedRenderers)[i].Get();
 				if (!renderer) {
@@ -2863,7 +2878,93 @@ namespace Shalltear {
 						  renderer->GetInstanceId(),
 						  [&](u32 slot) { return walk.overrideMaterial ? walk.overrideMaterial : renderer->GetRenderedMaterial(slot).Get(); });
 			}
+
+			const u32 drawnCount = meshCount + static_cast<u32>(walk.skinnedRenderers->size());
+			const Vector<InstanceBatch*>& batches = *walk.batches;
+			for (u32 index = Math::Max(first, drawnCount); index < end; ++index) {
+				const InstanceBatch& batch = *batches[index - drawnCount];
+				const InstanceBatch::Cache& cache = GraphicsInternal::InstanceBatchAccess::CacheOf(batch);
+				MeshAsset* mesh = batch.GetMesh().Get();
+				if (!cache.recordsValid || cache.records.empty() || !mesh || mesh->vertexBufferAddress == 0 ||
+					!mesh->indexBuffer.IsValid()) {
+					continue;
+				}
+				SceneObject* owner = batch.GetOwner().Get();
+				if (!owner || !passesSceneFilter(*owner)) {
+					continue;
+				}
+				if ((batch.GetRenderingLayerMask() & walk.renderingLayerMask) == 0 || !DrawsFor(batch.GetCastShadows(), walk.use)) {
+					continue;
+				}
+				const u64 renderer = GraphicsInternal::InstanceBatchAccess::RendererOf(batch);
+				lodFade = renderer == 0 ? batch.GetLODFade() : u8{0};
+				lodFadeAbove = renderer == 0 && batch.IsLODFadeAbove();
+				if (lodFade == 255 || (walk.lodMembers && renderer != 0 && !LODDraws(walk, renderer, lodFade, lodFadeAbove))) {
+					continue;
+				}
+				const bool bounded = cache.localBounds.IsValid();
+				const AABB worldBounds = bounded ? cache.localBounds.Transformed(cache.ownerWorld) : AABB{};
+				u64 volumeMask = 0;
+				for (u32 volume = 0; volume < static_cast<u32>(volumes.size()); ++volume) {
+					if ((batch.GetRenderingLayerMask() & volumes[volume].layerMask) != 0 && (!bounded || volumes[volume].Intersects(worldBounds))) {
+						volumeMask |= 1ull << volume;
+					}
+				}
+				if (walk.split && (volumeMask & walk.split->objectBits) != 0) {
+					const CasterSplit& split = *walk.split;
+					const auto member = split.members->find(renderer);
+					const u64 own = member != split.members->end() ? 1ull << (split.firstObject + member->second) : 0ull;
+					volumeMask &= (volumeMask & own) != 0 ? ~(split.cascadeBits | split.objectBits) | own : ~split.objectBits;
+				}
+				if (volumeMask == 0) {
+					continue;
+				}
+				const Vec3 center = bounded ? worldBounds.Center() : cache.ownerWorld.TransformPoint(Vec3::Zero());
+				const f32 depth = Vec3::DistanceSquared(walk.sortOrigin, center);
+				const u32 depthBand = walk.use == DrawListUse::View ? DepthBand(depth) : 0u;
+				const u32 parts[3] = {0, cache.mirroredFirst, static_cast<u32>(cache.records.size())};
+				for (const SubMesh& submesh : mesh->submeshes) {
+					MaterialAsset* material = walk.overrideMaterial ? walk.overrideMaterial : batch.GetMaterial(submesh.materialSlot).Get();
+					for (u32 part = 0; part < 2; ++part) {
+						if (parts[part] == parts[part + 1]) {
+							continue;
+						}
+						DrawEntry* entry = arena.Construct<DrawEntry>();
+						if (!materials.Resolve(material, *entry)) {
+							continue;
+						}
+						entry->mesh = mesh;
+						entry->submesh = &submesh;
+						entry->vertexAddress = mesh->vertexBufferAddress;
+						entry->world = cache.ownerWorld;
+						entry->mirrored = part == 1;
+						entry->depth = depth;
+						entry->volumeMask = volumeMask;
+						entry->renderingLayerMask = batch.GetRenderingLayerMask();
+						entry->castShadows = batch.GetCastShadows();
+						entry->receiveShadows = batch.GetReceiveShadows();
+						entry->object = batch.GetOwner();
+						entry->lodFade = lodFade;
+						entry->lodFadeAbove = lodFadeAbove;
+						entry->batch = cache.records.data() + parts[part];
+						entry->batchCount = parts[part + 1] - parts[part];
+						lane.orders.push_back(OrderOf(*entry, depthBand, laneBits | static_cast<u32>(lane.entries.size())));
+						lane.entries.push_back(entry);
+						lane.extraRecords += entry->batchCount - 1;
+						lane.batches = true;
+					}
+				}
+			}
 			std::sort(lane.orders.begin(), lane.orders.end(), DrawOrderLess{});
+			if (lane.batches) {
+				lane.recordsBefore.resize(lane.orders.size() + 1);
+				u32 records = 0;
+				for (size_t at = 0; at < lane.orders.size(); ++at) {
+					lane.recordsBefore[at] = records;
+					records += Math::Max(lane.entries[lane.orders[at].entry & ((1u << LANE_ENTRY_BITS) - 1)]->batchCount, 1u);
+				}
+				lane.recordsBefore[lane.orders.size()] = records;
+			}
 		}
 
 		void ApplyLaneDeferrals(RenderState& state, Vector<LaneDeferral>& deferred) {
@@ -2888,6 +2989,20 @@ namespace Shalltear {
 			deferred.clear();
 		}
 
+		u32 DrawFlags(const DrawEntry& entry, bool transparentReceiveShadows) {
+			u32 flags = 0;
+			if (entry.receiveShadows && (!entry.alpha || transparentReceiveShadows)) {
+				flags |= DRAW_RECEIVES_SHADOWS;
+			}
+			flags |= static_cast<u32>(entry.renderState.blend) << DRAW_BLEND_SHIFT;
+			flags |= (entry.renderingLayerMask & LIGHT_LAYERS) << DRAW_LAYERS_SHIFT;
+			flags |= static_cast<u32>(entry.lodFade) << DRAW_FADE_SHIFT;
+			if (entry.lodFadeAbove) {
+				flags |= DRAW_FADE_ABOVE;
+			}
+			return flags;
+		}
+
 		void PackPerDraw(GPUPerDraw& out, const DrawEntry& entry, bool transparentReceiveShadows) {
 			GPUPerDraw element;
 			element.world = entry.world;
@@ -2902,16 +3017,22 @@ namespace Shalltear {
 			element.normalMatrix2 = Vec4(normalMatrix.GetColumn(2), 0.0f);
 			element.vertexAddress = entry.vertexAddress;
 			element.alphaClipThreshold = entry.alphaClipThreshold;
-			if (entry.receiveShadows && (!entry.alpha || transparentReceiveShadows)) {
-				element.flags |= DRAW_RECEIVES_SHADOWS;
-			}
-			element.flags |= static_cast<u32>(entry.renderState.blend) << DRAW_BLEND_SHIFT;
-			element.flags |= (entry.renderingLayerMask & LIGHT_LAYERS) << DRAW_LAYERS_SHIFT;
-			element.flags |= static_cast<u32>(entry.lodFade) << DRAW_FADE_SHIFT;
-			if (entry.lodFadeAbove) {
-				element.flags |= DRAW_FADE_ABOVE;
-			}
+			element.flags = DrawFlags(entry, transparentReceiveShadows);
 			out = element;
+		}
+
+		static_assert(offsetof(GPUPerDraw, vertexAddress) == sizeof(InstanceRecord));
+
+		void PackBatchDraws(GPUPerDraw* out, const DrawEntry& entry, bool transparentReceiveShadows) {
+			const u32 flags = DrawFlags(entry, transparentReceiveShadows);
+			for (u32 at = 0; at < entry.batchCount; ++at) {
+				GPUPerDraw element;
+				std::memcpy(static_cast<void*>(&element), entry.batch + at, sizeof(InstanceRecord));
+				element.vertexAddress = entry.vertexAddress;
+				element.alphaClipThreshold = entry.alphaClipThreshold;
+				element.flags = flags;
+				out[at] = element;
+			}
 		}
 
 		u64 LODSignature(const LODGroup& group) {
@@ -2986,6 +3107,14 @@ namespace Shalltear {
 					join(renderer, renderer ? renderer->GetMesh().Get() : nullptr);
 					const SkinnedMeshRenderer* skinned = object->GetComponent<SkinnedMeshRenderer>().Get();
 					join(skinned, skinned ? skinned->GetMesh().Get() : nullptr);
+					const InstancedMeshRenderer* instanced = object->GetComponent<InstancedMeshRenderer>().Get();
+					join(instanced, nullptr);
+					if (instanced && instanced->IsEffectivelyEnabled()) {
+						const AABB local = instanced->GetBounds();
+						if (local.IsValid()) {
+							bounds.Encapsulate(local.Transformed(toLocal * object->GetWorldMatrix()));
+						}
+					}
 					procedural.clear();
 					object->GetComponents(procedural);
 					for (const Handle<ProceduralRenderer>& item : procedural) {
@@ -3042,6 +3171,21 @@ namespace Shalltear {
 				} else {
 					frame.center = owner->GetWorldPosition();
 				}
+			}
+		}
+
+		void PrepareInstanceBatches(RenderState& state) {
+			SLT_PROFILE_ZONE("Render.InstanceBatches");
+			for (const Handle<InstancedMeshRenderer>& handle : state.instancedRenderers) {
+				if (InstancedMeshRenderer* renderer = handle.Get()) {
+					GraphicsInternal::InstanceBatchAccess::Sync(*renderer);
+				}
+			}
+			for (InstanceBatch* batch : state.instanceBatches) {
+				GraphicsInternal::InstanceBatchAccess::Prepare(*batch);
+			}
+			for (InstanceBatch* batch : state.isolatedInstanceBatches) {
+				GraphicsInternal::InstanceBatchAccess::Prepare(*batch);
 			}
 		}
 
@@ -3168,13 +3312,14 @@ namespace Shalltear {
 			walk.meshRenderers = isolated ? &state.isolatedMeshRenderers : &state.meshRenderers;
 			walk.skinnedRenderers = isolated ? &state.isolatedSkinnedMeshRenderers : &state.skinnedMeshRenderers;
 			walk.skinnedOutputs = isolated ? &state.isolatedSkinnedOutputs : &state.skinnedOutputs;
+			walk.batches = isolated ? &state.isolatedInstanceBatches : &state.instanceBatches;
 			walk.errorShader = state.standardShader.Get();
 			walk.errorMaterial = state.errorMaterial;
 
 			arena.Reset();
 			walk.lodChoices = ChooseLODs(state, arena, sortOrigin, lodProjection);
 			walk.lodMembers = walk.lodChoices.empty() || state.lodMembers.empty() ? nullptr : &state.lodMembers;
-			const u32 rendererCount = static_cast<u32>(walk.meshRenderers->size() + walk.skinnedRenderers->size());
+			const u32 rendererCount = static_cast<u32>(walk.meshRenderers->size() + walk.skinnedRenderers->size() + walk.batches->size());
 			const u32 lanes = JobSystem::LaneCount(rendererCount, RENDERERS_PER_LANE);
 			Vector<ExtractionLane*>& laneStates = state.extractionLanes;
 			while (laneStates.size() < lanes) {
@@ -3193,7 +3338,7 @@ namespace Shalltear {
 			u32 drawCount = 0;
 			for (u32 lane = 0; lane < lanes; ++lane) {
 				ApplyLaneDeferrals(state, laneStates[lane]->deferred);
-				drawCount += static_cast<u32>(laneStates[lane]->orders.size());
+				drawCount += static_cast<u32>(laneStates[lane]->orders.size()) + laneStates[lane]->extraRecords;
 			}
 
 			ExtractedDraws extracted;
@@ -3211,13 +3356,20 @@ namespace Shalltear {
 				for (u32 i = 0; i < count; ++i) {
 					const u32 entry = orders[i].entry;
 					DrawEntry* drawn = laneStates[entry >> LANE_ENTRY_BITS]->entries[entry & ((1u << LANE_ENTRY_BITS) - 1)];
-					extracted.list[offset + i] = drawn;
-					PackPerDraw(perDraw[offset + i], *drawn, transparentReceiveShadows);
+					if (drawn->batchCount == 0) {
+						extracted.list[offset] = drawn;
+						PackPerDraw(perDraw[offset], *drawn, transparentReceiveShadows);
+						++offset;
+						continue;
+					}
+					PackBatchDraws(perDraw + offset, *drawn, transparentReceiveShadows);
+					std::fill_n(extracted.list + offset, drawn->batchCount, drawn);
+					offset += drawn->batchCount;
 				}
 			};
 
 			if (lanes == 1) {
-				writeDraws(laneStates[0]->orders.data(), drawCount, 0);
+				writeDraws(laneStates[0]->orders.data(), static_cast<u32>(laneStates[0]->orders.size()), 0);
 			} else {
 				constexpr u32 SAMPLES_PER_LANE = 8;
 				DrawOrder* samples = arena.AllocateAs<DrawOrder>(lanes * SAMPLES_PER_LANE);
@@ -3246,7 +3398,8 @@ namespace Shalltear {
 						const DrawOrder* finish = begin + orders.size();
 						const DrawOrder* low = bucket == 0 ? begin : std::lower_bound(begin, finish, splitters[bucket - 1], DrawOrderLess{});
 						const DrawOrder* high = bucket + 1 == lanes ? finish : std::lower_bound(begin, finish, splitters[bucket], DrawOrderLess{});
-						offset += static_cast<u32>(low - begin);
+						const ExtractionLane& from = *laneStates[source];
+						offset += from.batches ? from.recordsBefore[static_cast<size_t>(low - begin)] : static_cast<u32>(low - begin);
 						merged.insert(merged.end(), low, high);
 					}
 					std::sort(merged.begin(), merged.end(), DrawOrderLess{});
@@ -4545,6 +4698,18 @@ namespace Shalltear {
 						continue;
 					}
 					bounds.Encapsulate(mesh->bounds.Transformed(object->GetWorldMatrix()));
+					state.objectShadowMemberIds.push_back(renderer->GetInstanceId());
+				}
+				state.objectShadowInstanced.clear();
+				object->GetComponents<InstancedMeshRenderer>(state.objectShadowInstanced);
+				for (const Handle<InstancedMeshRenderer>& handle : state.objectShadowInstanced) {
+					const InstancedMeshRenderer* renderer = handle.Get();
+					const AABB local = renderer ? renderer->GetBounds() : AABB::Empty();
+					if (!local.IsValid() || !renderer->IsEnabledSelf() || renderer->GetCastShadows() == ShadowCasting::Off ||
+						(renderer->GetRenderingLayerMask() & layerMask) == 0) {
+						continue;
+					}
+					bounds.Encapsulate(local.Transformed(object->GetWorldMatrix()));
 					state.objectShadowMemberIds.push_back(renderer->GetInstanceId());
 				}
 				state.objectShadowSkinned.clear();
@@ -10782,6 +10947,36 @@ namespace Shalltear {
 			MarkLODRecordDirty(*_state, renderer.GetInstanceId());
 		}
 	}
+	bool GraphicsInternal::RegisterInstanceBatch(InstanceBatch& batch) {
+		if (!_state) {
+			return false;
+		}
+		const SceneObject* owner = batch.GetOwner().Get();
+		const Scene* scene = owner ? owner->GetScene().Get() : nullptr;
+		Vector<InstanceBatch*>& list = scene && scene->GetKind() != SceneKind::World ? _state->isolatedInstanceBatches : _state->instanceBatches;
+		if (std::find(list.begin(), list.end(), &batch) == list.end()) {
+			list.push_back(&batch);
+		}
+		MarkLODRecordDirty(*_state, InstanceBatchAccess::RendererOf(batch));
+		return true;
+	}
+	void GraphicsInternal::UnregisterInstanceBatch(InstanceBatch& batch) {
+		if (_state) {
+			std::erase(_state->instanceBatches, &batch);
+			std::erase(_state->isolatedInstanceBatches, &batch);
+			MarkLODRecordDirty(*_state, InstanceBatchAccess::RendererOf(batch));
+		}
+	}
+	void GraphicsInternal::RegisterInstancedRenderer(Handle<InstancedMeshRenderer> renderer) {
+		if (_state && renderer.Get() && std::find(_state->instancedRenderers.begin(), _state->instancedRenderers.end(), renderer) == _state->instancedRenderers.end()) {
+			_state->instancedRenderers.push_back(renderer);
+		}
+	}
+	void GraphicsInternal::UnregisterInstancedRenderer(Handle<InstancedMeshRenderer> renderer) {
+		if (_state) {
+			std::erase(_state->instancedRenderers, renderer);
+		}
+	}
 	f32 GraphicsInternal::GetCameraDepthFit(u64 cameraInstanceId) {
 		if (!_state || cameraInstanceId == 0) {
 			return 0.0f;
@@ -10940,6 +11135,8 @@ namespace Shalltear {
 		ReconcileReflectionProbeArray(state);
 
 		BuildLODFrame(state);
+
+		PrepareInstanceBatches(state);
 
 		using WindowWork = RenderState::WindowWork;
 		Vector<WindowWork>& work = state.frameWork;
