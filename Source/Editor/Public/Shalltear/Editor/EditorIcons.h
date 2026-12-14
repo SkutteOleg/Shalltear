@@ -105,6 +105,17 @@ namespace Shalltear::EditorIcons {
 		inline constexpr Icon SpaceWorld{"\uf0ac"};
 		inline constexpr Icon SpaceLocal{"\uf05b"};
 
+		inline constexpr Icon ToolTerrain{"\uf6fc"};
+		inline constexpr Icon TerrainRaiseLower{"\uf07d"};
+		inline constexpr Icon TerrainSetHeight{"\uf548"};
+		inline constexpr Icon TerrainSmoothHeight{"\uf773"};
+		inline constexpr Icon TerrainStamp{"\uf5bf"};
+		inline constexpr Icon TerrainPaintHoles{"\uf12d"};
+		inline constexpr Icon TerrainPaintTexture{"\uf55d"};
+		inline constexpr Icon TerrainPaintDetails{"\uf4d8"};
+		inline constexpr Icon TerrainPaintTrees{"\uf1bb"};
+		inline constexpr Icon TerrainTiles{"\uf009"};
+
 		inline constexpr Icon Back{"\uf053"};
 		inline constexpr Icon Forward{"\uf054"};
 		inline constexpr Icon Folder{"\uf07b"};

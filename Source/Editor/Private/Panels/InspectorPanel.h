@@ -144,6 +144,7 @@ namespace Shalltear {
 		Handle<Object> ResolveTarget() const;
 		Guid ShownAsset() const;
 		Handle<SceneObject> ResolveDropTarget() const;
+		void BuildTransformNotes(UI::Context& context, UI::ElementHandle parent, Handle<SceneObject> object);
 		void BuildComponentInsertStrip(UI::Context& context, Handle<SceneObject> owner, u32 index);
 		void FillHeader(UI::Context& context);
 		u64 ComputeVersion() const;

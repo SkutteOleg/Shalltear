@@ -34,6 +34,7 @@
 #include "Shalltear/Editor/SceneAssetDrops.h"
 #include "Shalltear/Editor/SceneViewEffects.h"
 #include "Shalltear/Editor/SceneViewOverlays.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include <algorithm>
@@ -115,6 +116,14 @@ namespace Shalltear {
 		context.AddClass(_componentOverlays, EditorTheme::Class::SceneOverlay);
 		_componentOverlaysKey = 0;
 		SceneViewOverlays::Release(this);
+		SceneViewTools::ReleasePanel(this);
+		_toolStrip = context.CreateElement();
+		context.AppendChild(_viewport.GetElement(), _toolStrip);
+		context.AddClass(_toolStrip, EditorTheme::Class::SceneToolStrip);
+		UI::Style stripStyle = context.GetStyle(_toolStrip);
+		stripStyle.display = UI::Display::None;
+		context.SetStyle(_toolStrip, stripStyle);
+		_toolStripKey = 0;
 
 		_vertexSnapAction = _viewportKeys.RegisterAction("SceneView.VertexSnap"_hash, ActionType::Button);
 		InputBinding vertexSnap;
@@ -136,6 +145,14 @@ namespace Shalltear {
 			OnViewportDrop(*contextPtr, payload, point);
 		};
 		events.onKeyDown = [this](Key key, KeyMod mods) {
+			if ((mods & KeyMod::Alt) == KeyMod::None &&
+				SceneViewTools::RouteKey(key, (mods & KeyMod::Shift) != KeyMod::None, (mods & KeyMod::Ctrl) != KeyMod::None)) {
+				AABB bounds;
+				if (SceneViewTools::TakeFrameRequest(bounds)) {
+					FrameBounds(bounds);
+				}
+				return true;
+			}
 			if (key == Key::F && mods == KeyMod::Shift) {
 				Follow(Ops::ResolveSceneObject(EditorSelection::GetActive()));
 				return true;
@@ -148,6 +165,7 @@ namespace Shalltear {
 				return true;
 			}
 			if (key == Key::W || key == Key::E || key == Key::R) {
+				SceneViewTools::Deactivate();
 				gizmoMode = static_cast<i32>(key == Key::W	 ? GizmoMode::Translate
 											 : key == Key::E ? GizmoMode::Rotate
 															 : GizmoMode::Scale);
@@ -190,8 +208,10 @@ namespace Shalltear {
 		};
 
 		GizmoMode mode = static_cast<GizmoMode>(gizmoMode);
+		const std::string_view activeTool = SceneViewTools::GetActive();
 		auto modeButton = [&](EditorIcons::Icon icon, const char* word, const char* tooltip, GizmoMode target) {
-			toolButton(icon, word, tooltip, mode == target, [this, target]() {
+			toolButton(icon, word, tooltip, activeTool.empty() && mode == target, [this, target]() {
+				SceneViewTools::Deactivate();
 				gizmoMode = static_cast<i32>(target);
 				_toolbarDirty = true;
 			});
@@ -199,6 +219,19 @@ namespace Shalltear {
 		modeButton(EditorIcons::Glyph::ToolMove, "Move", "Move (W)", GizmoMode::Translate);
 		modeButton(EditorIcons::Glyph::ToolRotate, "Rotate", "Rotate (E)", GizmoMode::Rotate);
 		modeButton(EditorIcons::Glyph::ToolScale, "Scale", "Scale (R)", GizmoMode::Scale);
+		for (const str& name : _offeredTools) {
+			const SceneViewTools::ToolDesc* tool = SceneViewTools::FindTool(name);
+			if (!tool) {
+				continue;
+			}
+			toolButton(tool->icon, tool->name.c_str(), tool->tooltip.empty() ? tool->name.c_str() : tool->tooltip.c_str(), activeTool == name, [name]() {
+				if (SceneViewTools::GetActive() == name) {
+					SceneViewTools::Deactivate();
+				} else {
+					SceneViewTools::Activate(name);
+				}
+			});
+		}
 
 		PinSize(context, UI::Widgets::Separator(context, bar));
 		bool world = static_cast<GizmoSpace>(gizmoSpace) == GizmoSpace::World;
@@ -307,7 +340,9 @@ namespace Shalltear {
 	}
 
 	void SceneViewPanel::RefreshToolbar(UI::Context& context) {
-		if (context.IsAlive(_statusLabel)) {
+		if (context.IsAlive(_statusLabel) && ToolActive() && !SceneViewTools::GetStatus().empty()) {
+			context.SetTextString(_statusLabel, str(SceneViewTools::GetStatus()));
+		} else if (context.IsAlive(_statusLabel)) {
 			context.SetTextString(_statusLabel,
 								  std::format("cam {:.1f}, {:.1f}, {:.1f}   speed {:.1f}",
 											  cameraPosition.x, cameraPosition.y, cameraPosition.z, flySpeed));
@@ -322,9 +357,17 @@ namespace Shalltear {
 
 	void SceneViewPanel::OnClose() {
 		EventBus::GetGlobal().UnsubscribeAll(GetInstanceId());
+		if (_toolStroke || _toolHovering) {
+			SceneViewTools::PointerEvent ended;
+			ended.kind = _toolStroke ? SceneViewTools::PointerKind::Cancel : SceneViewTools::PointerKind::Leave;
+			SceneViewTools::RoutePointer(ended);
+			_toolStroke = false;
+			_toolHovering = false;
+		}
 		OnViewportRelease();
 		_viewport.Release();
 		SceneViewOverlays::Release(this);
+		SceneViewTools::ReleasePanel(this);
 	}
 
 	i32 SceneViewPanel::ClampedShadingMode() const {
@@ -457,7 +500,10 @@ namespace Shalltear {
 	}
 
 	void SceneViewPanel::FrameSelection() {
-		AABB bounds = Ops::GetSelectionWorldBounds();
+		FrameBounds(Ops::GetSelectionWorldBounds());
+	}
+
+	void SceneViewPanel::FrameBounds(const AABB& bounds) {
 		if (!bounds.IsValid()) {
 			return;
 		}
@@ -552,16 +598,65 @@ namespace Shalltear {
 			return;
 		}
 		const std::span<const Handle<Object>> selection = EditorSelection::GetSelection();
-		const u64 key = SceneViewOverlays::KeyFor(selection);
+		const u64 key = SceneViewOverlays::KeyFor(selection) ^ (SceneViewTools::GetGeneration() * 0x9e3779b97f4a7c15ull);
 		if (key != _componentOverlaysKey) {
 			_componentOverlaysKey = key;
 			context.ClearChildren(_componentOverlays);
-			const u32 cards = SceneViewOverlays::Build(context, _componentOverlays, selection, this);
+			u32 cards = SceneViewTools::BuildPanel(context, _componentOverlays, this) ? 1u : 0u;
+			cards += SceneViewOverlays::Build(context, _componentOverlays, selection, this);
 			UI::Style style = context.GetStyle(_componentOverlays);
 			style.display = cards > 0 ? UI::Display::Flex : UI::Display::None;
 			context.SetStyle(_componentOverlays, style);
 		}
+		SceneViewTools::RefreshPanel(context, this);
 		SceneViewOverlays::Refresh(context, this);
+	}
+
+	void SceneViewPanel::UpdateToolStrip(UI::Context& context) {
+		if (!context.IsAlive(_toolStrip) || _toolStripKey == SceneViewTools::GetGeneration()) {
+			return;
+		}
+		_toolStripKey = SceneViewTools::GetGeneration();
+		context.ClearChildren(_toolStrip);
+		const SceneViewTools::ToolDesc* tool = SceneViewTools::FindTool(SceneViewTools::GetActive());
+		const bool shown = tool && !tool->modes.empty();
+		UI::Style style = context.GetStyle(_toolStrip);
+		style.display = shown ? UI::Display::Flex : UI::Display::None;
+		context.SetStyle(_toolStrip, style);
+		if (!shown) {
+			return;
+		}
+		const u32 activeMode = SceneViewTools::GetActiveMode();
+		for (u32 index = 0; index < tool->modes.size(); ++index) {
+			const SceneViewTools::ModeDesc& mode = tool->modes[index];
+			if (mode.separatorBefore && index > 0) {
+				PinSize(context, UI::Widgets::Separator(context, _toolStrip));
+			}
+			PanelHeader::ToolButtonDesc desc;
+			desc.icon = mode.icon;
+			desc.fallback = mode.name;
+			desc.tooltip = mode.tooltip.empty() ? std::string_view(mode.name) : std::string_view(mode.tooltip);
+			desc.checked = index == activeMode;
+			desc.onClick = [index]() { SceneViewTools::SetMode(index); };
+			PinSize(context, PanelHeader::ToolButton(context, _toolStrip, desc).button);
+		}
+	}
+
+	bool SceneViewPanel::ToolActive() const {
+		return !SceneViewTools::GetActive().empty();
+	}
+
+	SceneViewTools::PointerEvent SceneViewPanel::ToolEvent(UI::Context& context, SceneViewTools::PointerKind kind, Vec2 contextPx) const {
+		SceneViewTools::PointerEvent event;
+		event.kind = kind;
+		event.ray = RayAt(context, contextPx);
+		event.viewPosition = _viewport.ToLocal(context, contextPx);
+		event.time = Time::GetRealtimeSinceStartup();
+		const KeyMod mods = context.GetPointerMods();
+		event.shift = (mods & KeyMod::Shift) != KeyMod::None;
+		event.control = (mods & KeyMod::Ctrl) != KeyMod::None;
+		event.alt = (mods & KeyMod::Alt) != KeyMod::None;
+		return event;
 	}
 
 	void SceneViewPanel::BuildOrientationOverlay(UI::Context& context) {
@@ -954,6 +1049,10 @@ namespace Shalltear {
 		UI::Rect area = _viewport.GetRect(context);
 		Vec2 sizePx{area.w, area.h};
 		Ray ray = RayAt(context, context.GetPointerPosition());
+		if (ToolActive() && SceneViewTools::RoutePointer(ToolEvent(context, SceneViewTools::PointerKind::Press, context.GetPointerPosition()))) {
+			_toolStroke = true;
+			return;
+		}
 
 		RefreshGizmoTargets();
 
@@ -1058,6 +1157,10 @@ namespace Shalltear {
 
 	void SceneViewPanel::OnViewportDrag(UI::Context& context, Vec2 contextPx) {
 		if (!_viewport.IsReady()) {
+			return;
+		}
+		if (_toolStroke) {
+			_toolStroke = SceneViewTools::RoutePointer(ToolEvent(context, SceneViewTools::PointerKind::Drag, contextPx));
 			return;
 		}
 		if (_vertexDrag) {
@@ -1176,6 +1279,13 @@ namespace Shalltear {
 	}
 
 	void SceneViewPanel::OnViewportRelease() {
+		if (_toolStroke) {
+			_toolStroke = false;
+			UI::Context* context = GetPanelContext();
+			SceneViewTools::PointerEvent ended;
+			ended.kind = SceneViewTools::PointerKind::Cancel;
+			SceneViewTools::RoutePointer(context ? ToolEvent(*context, SceneViewTools::PointerKind::Release, context->GetPointerPosition()) : ended);
+		}
 		if (_dragGroupOpen) {
 			UndoSystem::EndGroup();
 			_dragGroupOpen = false;
@@ -1193,7 +1303,7 @@ namespace Shalltear {
 	void SceneViewPanel::UpdateRadii(UI::Context& context, const Vec2& sizePx) {
 		_radiusDots.clear();
 		_radiusDotOwners.clear();
-		if (!showGizmos) {
+		if (!showGizmos || ToolActive()) {
 			_radii.clear();
 			_radiusHover = -1;
 			return;
@@ -1249,7 +1359,7 @@ namespace Shalltear {
 	}
 
 	void SceneViewPanel::UpdateSceneHandles(UI::Context& context, const Vec2& sizePx) {
-		if (!showGizmos) {
+		if (!showGizmos || ToolActive()) {
 			_sceneHandles.clear();
 			_sceneHover = -1;
 			return;
@@ -1352,7 +1462,7 @@ namespace Shalltear {
 		}
 		_vertexAnchorValid = false;
 		if (static_cast<GizmoMode>(gizmoMode) != GizmoMode::Translate || !VertexSnapHeld() ||
-			_gizmoTargets.empty()) {
+			_gizmoTargets.empty() || ToolActive()) {
 			return;
 		}
 		_vertexAnchorValid = Ops::FindNearestVertexIn(_gizmoTargets, ViewProjection(), sizePx,
@@ -1378,7 +1488,7 @@ namespace Shalltear {
 			}
 		}
 
-		if (!showGizmos) {
+		if (!showGizmos && !ToolActive()) {
 			return;
 		}
 
@@ -1397,7 +1507,10 @@ namespace Shalltear {
 			gizmos.cursorRay = RayAt(*context, context->GetPointerPosition());
 		}
 
-		EditorGizmos::DrawSceneGizmos(gizmos);
+		if (showGizmos) {
+			EditorGizmos::DrawSceneGizmos(gizmos);
+		}
+		SceneViewTools::Draw(gizmos);
 	}
 
 	void SceneViewPanel::LayOutIcons(UI::Context& context, const Vec2& sizePx) {
@@ -1442,13 +1555,25 @@ namespace Shalltear {
 		if (!context->IsAlive(_viewport.GetElement())) {
 			return;
 		}
+		Vector<str> offered{GetMemoryResource(MemTag::Editor)};
+		SceneViewTools::GetOffered(EditorSelection::GetSelection(), offered);
+		if (offered != _offeredTools || _toolGeneration != SceneViewTools::GetGeneration()) {
+			_offeredTools = std::move(offered);
+			_toolGeneration = SceneViewTools::GetGeneration();
+			_toolbarDirty = true;
+		}
 		if (_toolbarDirty) {
 			_toolbarDirty = false;
 			FillToolbar(*context);
 		}
+		UpdateToolStrip(*context);
 		UpdateComponentOverlays(*context);
+		AABB framed;
+		if (SceneViewTools::TakeFrameRequest(framed)) {
+			FrameBounds(framed);
+		}
 		_statusAccum += deltaSeconds;
-		if (_statusAccum >= STATUS_REFRESH_SECONDS) {
+		if (_statusAccum >= STATUS_REFRESH_SECONDS || ToolActive()) {
 			_statusAccum = 0.0f;
 			RefreshToolbar(*context);
 		}
@@ -1476,6 +1601,13 @@ namespace Shalltear {
 		_viewportKeys.Evaluate();
 
 		UpdateCamera(*context, deltaSeconds);
+		if (ToolActive() && !_toolStroke && _pointerRouteOpen && !_looking && _viewport.IsReady()) {
+			SceneViewTools::RoutePointer(ToolEvent(*context, SceneViewTools::PointerKind::Hover, context->GetPointerPosition()));
+			_toolHovering = true;
+		} else if (_toolHovering && !_toolStroke) {
+			SceneViewTools::RoutePointer(ToolEvent(*context, SceneViewTools::PointerKind::Leave, context->GetPointerPosition()));
+			_toolHovering = false;
+		}
 		BuildDebugLines();
 
 		UI::Rect area = _viewport.GetRect(*context);
@@ -1489,7 +1621,7 @@ namespace Shalltear {
 		UpdateSceneHandles(*context, sizePx);
 
 		RefreshGizmoTargets();
-		SceneObject* frame = _gizmoTargets.empty() ? nullptr : _gizmoTargets.front().Get();
+		SceneObject* frame = _gizmoTargets.empty() || ToolActive() ? nullptr : _gizmoTargets.front().Get();
 		UpdateVertexAnchor(*context, sizePx);
 		Vec3 origin = _vertexAnchorValid ? _vertexLive : Gizmo::PivotFor(_gizmoTargets);
 		Gizmo::GizmoDesc desc;

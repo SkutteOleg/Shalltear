@@ -39,6 +39,7 @@
 #include "Shalltear/Editor/SceneAssetDrops.h"
 #include "Shalltear/Editor/SceneViewEffects.h"
 #include "Shalltear/Editor/SceneViewOverlays.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/SettingsPresentation.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 #include "Shalltear/Editor/UIBuilderOps.h"
@@ -422,6 +423,7 @@ namespace Shalltear {
 		SceneAssetDrops::Terminate();
 		ComponentDrops::Terminate();
 		SceneViewOverlays::Terminate();
+		SceneViewTools::Terminate();
 		ProfilerModules::Terminate();
 		EditorConsole::Terminate();
 		EventBus::GetGlobal().UnsubscribeAll(GetInstanceId());
@@ -1150,6 +1152,8 @@ namespace Shalltear {
 			SLT_PROFILE_ZONE("Editor.Panels");
 			{
 				SLT_PROFILE_ZONE("Editor.PanelTick");
+				SceneViewTools::SyncSelection(EditorSelection::GetSelection());
+				SceneViewTools::Tick(deltaSeconds);
 				PanelManager::TickAll(deltaSeconds);
 			}
 			{

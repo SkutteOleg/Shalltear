@@ -67,6 +67,7 @@ namespace Shalltear::TerrainImpl {
 		ReleaseCookHooks();
 #if defined(SLT_WITH_EDITOR)
 		TerrainEditor::ShutdownCook();
+		TerrainEditor::ShutdownTool();
 #endif
 		ReleaseViewerList();
 		_settings = nullptr;

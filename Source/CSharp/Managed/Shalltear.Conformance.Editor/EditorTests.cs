@@ -18,6 +18,24 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void RegistersASceneViewTool() {
+		SceneViewToolsToolDesc tool = new() { Name = "Probe Tool", Tooltip = "Probe", Component = new StringHash("Light") };
+		tool.AddMode(new SceneViewToolsModeDesc { Name = "First", Tooltip = "First mode" });
+		tool.AddMode(new SceneViewToolsModeDesc { Name = "Second", SeparatorBefore = true });
+		Check.Equal(2u, tool.ModeCount);
+		tool.SetActivate(static (targets, mode) => BindingProbe.Record($"activate {targets.Length} {mode}"));
+		tool.SetPointer(static pointerEvent => {
+			BindingProbe.Record($"pointer {pointerEvent.Kind}");
+			return pointerEvent.Kind == SceneViewToolsPointerKind.Press;
+		});
+		tool.SetKey(static (key, shift, control) => {
+			BindingProbe.Record($"key {key}");
+			return key == Key.F;
+		});
+		Check.True(SceneViewTools.Register(tool), "registered");
+	}
+
+	[ConformanceTest]
 	internal static void BuildContextTakesToolchainCompiler() {
 		BuildContext context = new();
 		Check.Equal(true, context.UseEditorCompiler);

@@ -1,3 +1,4 @@
+#include "Shalltear/Editor/ComponentMenu.h"
 #include "Shalltear/Editor/EditorExtensions.h"
 #include "Shalltear/Editor/EditorIcons.h"
 
@@ -13,6 +14,7 @@ namespace Shalltear::TerrainPhysics3DEditor {
 
 	void RegisterEditorExtensions(const void* owner) {
 		EditorIcons::ComponentIcons::Register(TerrainCollider::GetReflectType()->name, ColliderMark, owner);
+		ComponentMenu::Register(TerrainCollider::GetReflectType()->name, "Terrain", owner);
 	}
 
 } // namespace Shalltear::TerrainPhysics3DEditor

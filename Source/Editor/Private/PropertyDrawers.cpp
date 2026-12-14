@@ -3,6 +3,8 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Scene/Component.h"
+#include "Shalltear/Core/Scene/SceneObject.h"
 
 #include "Panels/InspectorPanel.h"
 #include "ValueDrawers.h"
@@ -49,6 +51,20 @@ namespace Shalltear {
 				const void* owner = nullptr;
 			};
 			Vector<AssetSectionEntry> assetSections{GetMemoryResource(MemTag::Editor)};
+
+			struct ComponentSectionEntry {
+				StringHash componentType;
+				ComponentInspectorSectionDesc desc;
+				const void* owner = nullptr;
+			};
+			Vector<ComponentSectionEntry> componentSections{GetMemoryResource(MemTag::Editor)};
+
+			struct TransformNoteEntry {
+				StringHash componentType;
+				TransformNoteFn note;
+				const void* owner = nullptr;
+			};
+			Vector<TransformNoteEntry> transformNotes{GetMemoryResource(MemTag::Editor)};
 			Vector<RowEntry> rows{GetMemoryResource(MemTag::Editor)};
 
 			bool refreshing = false;
@@ -140,6 +156,65 @@ namespace Shalltear {
 		std::stable_sort(out.begin(), out.end(), [](const AssetInspectorSection& a, const AssetInspectorSection& b) {
 			return a.order < b.order;
 		});
+	}
+
+	bool PropertyDrawers::RegisterComponentInspectorSection(StringHash componentTypeName, ComponentInspectorSectionDesc desc,
+															const void* owner) {
+		if (!_state || !desc.draw || desc.label.empty()) {
+			SLT_LOG_WARN("Editor", "discarded a component inspector section registered before PropertyDrawers::Initialize, or with no label or body");
+			return false;
+		}
+		_state->componentSections.push_back(DrawerState::ComponentSectionEntry{componentTypeName, std::move(desc), owner});
+		return true;
+	}
+
+	void PropertyDrawers::GetComponentInspectorSections(StringHash componentTypeName, Vector<ComponentInspectorSectionDesc>& out) {
+		out.clear();
+		if (!_state) {
+			return;
+		}
+		for (const DrawerState::ComponentSectionEntry& entry : _state->componentSections) {
+			if (entry.componentType == componentTypeName) {
+				out.push_back(entry.desc);
+			}
+		}
+		std::stable_sort(out.begin(), out.end(), [](const ComponentInspectorSectionDesc& a, const ComponentInspectorSectionDesc& b) {
+			return a.order < b.order;
+		});
+	}
+
+	bool PropertyDrawers::RegisterTransformNote(StringHash componentTypeName, TransformNoteFn note, const void* owner) {
+		if (!_state || !note) {
+			SLT_LOG_WARN("Editor", "discarded a transform note registered before PropertyDrawers::Initialize, or with no function");
+			return false;
+		}
+		_state->transformNotes.push_back(DrawerState::TransformNoteEntry{componentTypeName, std::move(note), owner});
+		return true;
+	}
+
+	void PropertyDrawers::GetTransformNotes(Handle<SceneObject> object, Vector<str>& out) {
+		out.clear();
+		const SceneObject* live = object.Get();
+		if (!_state || !live) {
+			return;
+		}
+		const Vector<DrawerState::TransformNoteEntry> notes = _state->transformNotes;
+		for (u32 index = 0; index < live->GetComponentCount(); ++index) {
+			const Handle<Component> component = live->GetComponentAt(index);
+			const Component* resolved = component.Get();
+			if (!resolved) {
+				continue;
+			}
+			for (const DrawerState::TransformNoteEntry& entry : notes) {
+				if (entry.componentType != resolved->GetType()->name) {
+					continue;
+				}
+				str line = entry.note(component);
+				if (!line.empty() && std::find(out.begin(), out.end(), line) == out.end()) {
+					out.push_back(std::move(line));
+				}
+			}
+		}
 	}
 
 	std::function<void()> PropertyDrawers::GetInspectorRebuilder() {
@@ -255,6 +330,12 @@ namespace Shalltear {
 			return pair.second.owner == owner;
 		}));
 		removed += static_cast<u32>(std::erase_if(_state->assetSections, [owner](const DrawerState::AssetSectionEntry& entry) {
+			return entry.owner == owner;
+		}));
+		removed += static_cast<u32>(std::erase_if(_state->componentSections, [owner](const DrawerState::ComponentSectionEntry& entry) {
+			return entry.owner == owner;
+		}));
+		removed += static_cast<u32>(std::erase_if(_state->transformNotes, [owner](const DrawerState::TransformNoteEntry& entry) {
 			return entry.owner == owner;
 		}));
 		removed += static_cast<u32>(std::erase_if(_state->rows, [owner](const RowEntry& entry) {

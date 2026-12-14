@@ -21,12 +21,14 @@
 #include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorTasks.h"
+#include "Shalltear/Editor/EditorViewportOps.h"
 #include "Shalltear/Editor/PropertyDrawers.h"
 #include "Shalltear/Editor/ProfilerModules.h"
 #include "Shalltear/Editor/RuntimeViewToolbar.h"
 #include "Shalltear/Editor/SceneAssetDrops.h"
 #include "Shalltear/Editor/SceneViewEffects.h"
 #include "Shalltear/Editor/SceneViewOverlays.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 #include "Shalltear/Editor/SettingsPresentation.h"
 
@@ -67,6 +69,8 @@ namespace Shalltear::EditorExtensions {
 		removed += ComponentDrops::UnregisterOwnedBy(moduleBase);
 		removed += EditorSceneOps::UnregisterCreateEntriesOwnedBy(moduleBase);
 		removed += SceneViewOverlays::UnregisterOwnedBy(moduleBase);
+		removed += SceneViewTools::UnregisterOwnedBy(moduleBase);
+		removed += EditorViewportOps::UnregisterPlacementSurfacesOwnedBy(moduleBase);
 		removed += ProfilerModules::UnregisterOwnedBy(moduleBase);
 		removed += AssetOpeners::UnregisterOwnedBy(moduleBase);
 		removed += AssetBrowserOps::UnregisterCreateEntriesOwnedBy(moduleBase);

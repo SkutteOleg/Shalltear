@@ -305,6 +305,29 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorSceneOpsRegisterCreateAction(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view group = Slots::View(arguments);
+				const std::string_view label = Slots::View(arguments + 2);
+				std::function<Shalltear::Handle<Shalltear::SceneObject> (Shalltear::Handle<Shalltear::Scene>, Shalltear::Handle<Shalltear::SceneObject>)> action;
+				if (const auto actionHold = Slots::HoldCallback(arguments[4])) {
+					action = [actionHold](const auto& a0, const auto& a1) -> Slots::ResultOf<std::function<Shalltear::Handle<Shalltear::SceneObject> (Shalltear::Handle<Shalltear::Scene>, Shalltear::Handle<Shalltear::SceneObject>)>> {
+						uint64_t callArguments[2]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::IdOfItem(a0);
+						callArguments[1] = Slots::IdOfItem(a1);
+						if (Slots::InvokeCallback(*actionHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<Shalltear::Handle<Shalltear::SceneObject> (Shalltear::Handle<Shalltear::Scene>, Shalltear::Handle<Shalltear::SceneObject>)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<Shalltear::Handle<Shalltear::SceneObject> (Shalltear::Handle<Shalltear::Scene>, Shalltear::Handle<Shalltear::SceneObject>)>>>(ResolveObject<::Shalltear::SceneObject>(callResults[0]));
+					};
+				}
+				results[0] = (::Shalltear::EditorSceneOps::RegisterCreateAction(group, label, action, ScriptRuntime::GetScriptsOwner())) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorSceneOpsUnregisterCreateEntriesOwnedBy([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::EditorSceneOps::UnregisterCreateEntriesOwnedBy(ScriptRuntime::GetScriptsOwner()))));
@@ -628,6 +651,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorSceneOpsBuildCreateMenu = &EditorSceneOpsBuildCreateMenu;
 		table.editorSceneOpsBuildCreateSubmenu = &EditorSceneOpsBuildCreateSubmenu;
 		table.editorSceneOpsRegisterCreateEntry = &EditorSceneOpsRegisterCreateEntry;
+		table.editorSceneOpsRegisterCreateAction = &EditorSceneOpsRegisterCreateAction;
 		table.editorSceneOpsUnregisterCreateEntriesOwnedBy = &EditorSceneOpsUnregisterCreateEntriesOwnedBy;
 		table.editorSceneOpsBindDefaultMaterials = &EditorSceneOpsBindDefaultMaterials;
 		table.editorSceneOpsOpenPrefab = &EditorSceneOpsOpenPrefab;

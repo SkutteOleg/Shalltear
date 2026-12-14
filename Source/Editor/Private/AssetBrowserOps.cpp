@@ -575,7 +575,9 @@ namespace Shalltear::AssetBrowserOps {
 				entry.typeId = typeId;
 				entry.fileName = str(importer->GetCreateTemplateFileName(index));
 				entry.templateIndex = index;
-				if (!entry.label.empty() && !entry.fileName.empty()) {
+				const bool replaced = std::any_of(_namedCreateEntries.begin(), _namedCreateEntries.end(),
+												  [&entry](const NamedCreateEntry& named) { return named.label == entry.label; });
+				if (!entry.label.empty() && !entry.fileName.empty() && !replaced) {
 					out.push_back(std::move(entry));
 				}
 			}

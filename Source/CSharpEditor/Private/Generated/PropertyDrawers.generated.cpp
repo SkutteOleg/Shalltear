@@ -8,6 +8,7 @@
 #include "Shalltear/Editor/EditorAssetOps.h"
 #include "Shalltear/Core/Asset/Asset.h"
 #include "Shalltear/Core/Scene/Component.h"
+#include "Shalltear/Core/Scene/SceneObject.h"
 #include "Shalltear/Editor/EditTarget.h"
 #include "Shalltear/Core/Types.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
@@ -169,6 +170,59 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t PropertyDrawersRegisterComponentInspectorSection(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::StringHash componentTypeName = Slots::Struct<::Shalltear::StringHash>(arguments[0]);
+				::Shalltear::ComponentInspectorSectionDesc* const desc = reinterpret_cast<::Shalltear::ComponentInspectorSectionDesc*>(static_cast<uintptr_t>(arguments[1]));
+				results[0] = (::Shalltear::PropertyDrawers::RegisterComponentInspectorSection(componentTypeName, *desc, ScriptRuntime::GetScriptsOwner())) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PropertyDrawersGetComponentInspectorSections(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::StringHash componentTypeName = Slots::Struct<::Shalltear::StringHash>(arguments[0]);
+				::Shalltear::Vector<::Shalltear::ComponentInspectorSectionDesc> outValue{};
+				::Shalltear::PropertyDrawers::GetComponentInspectorSections(componentTypeName, outValue);
+				Slots::KeepBoxes<::Shalltear::ComponentInspectorSectionDesc>(results, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PropertyDrawersRegisterTransformNote(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::StringHash componentTypeName = Slots::Struct<::Shalltear::StringHash>(arguments[0]);
+				std::function<std::string (Shalltear::Handle<Shalltear::Component>)> note;
+				if (const auto noteHold = Slots::HoldCallback(arguments[1])) {
+					note = [noteHold](const auto& a0) -> Slots::ResultOf<std::function<std::string (Shalltear::Handle<Shalltear::Component>)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[2]{};
+						callArguments[0] = Slots::IdOfItem(a0);
+						if (Slots::InvokeCallback(*noteHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<std::string (Shalltear::Handle<Shalltear::Component>)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<std::string (Shalltear::Handle<Shalltear::Component>)>>>(Slots::View(callResults));
+					};
+				}
+				results[0] = (::Shalltear::PropertyDrawers::RegisterTransformNote(componentTypeName, note, ScriptRuntime::GetScriptsOwner())) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PropertyDrawersGetTransformNotes(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::SceneObject* const sceneObject = ResolveObject<::Shalltear::SceneObject>(arguments[0]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::Vector<::Shalltear::str> outValue{};
+				::Shalltear::PropertyDrawers::GetTransformNotes(::Shalltear::Handle<::Shalltear::SceneObject>(sceneObject), outValue);
+				Slots::KeepTexts(results, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t PropertyDrawersGetInspectorRebuilder([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Box<std::function<void ()>>(::Shalltear::PropertyDrawers::GetInspectorRebuilder());
@@ -286,6 +340,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t PropertyDrawersComponentInspectorSectionDescDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ComponentInspectorSectionDesc* const target = reinterpret_cast<::Shalltear::ComponentInspectorSectionDesc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::ForgetFields(target), delete target;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PropertyDrawersComponentInspectorSectionDescNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Pointer<::Shalltear::ComponentInspectorSectionDesc>(new ::Shalltear::ComponentInspectorSectionDesc());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillPropertyDrawersBindings(SltEditorBindings& table) {
@@ -299,6 +370,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.propertyDrawersFindAssetInspector = &PropertyDrawersFindAssetInspector;
 		table.propertyDrawersRegisterAssetInspectorSection = &PropertyDrawersRegisterAssetInspectorSection;
 		table.propertyDrawersGetAssetInspectorSections = &PropertyDrawersGetAssetInspectorSections;
+		table.propertyDrawersRegisterComponentInspectorSection = &PropertyDrawersRegisterComponentInspectorSection;
+		table.propertyDrawersGetComponentInspectorSections = &PropertyDrawersGetComponentInspectorSections;
+		table.propertyDrawersRegisterTransformNote = &PropertyDrawersRegisterTransformNote;
+		table.propertyDrawersGetTransformNotes = &PropertyDrawersGetTransformNotes;
 		table.propertyDrawersGetInspectorRebuilder = &PropertyDrawersGetInspectorRebuilder;
 		table.propertyDrawersSetRowRefresh = &PropertyDrawersSetRowRefresh;
 		table.propertyDrawersRefreshRows = &PropertyDrawersRefreshRows;
@@ -311,6 +386,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.propertyDrawersAssetInspectorSectionDescNew = &PropertyDrawersAssetInspectorSectionDescNew;
 		table.propertyDrawersAssetInspectorSectionDelete = &PropertyDrawersAssetInspectorSectionDelete;
 		table.propertyDrawersAssetInspectorSectionNew = &PropertyDrawersAssetInspectorSectionNew;
+		table.propertyDrawersComponentInspectorSectionDescDelete = &PropertyDrawersComponentInspectorSectionDescDelete;
+		table.propertyDrawersComponentInspectorSectionDescNew = &PropertyDrawersComponentInspectorSectionDescNew;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

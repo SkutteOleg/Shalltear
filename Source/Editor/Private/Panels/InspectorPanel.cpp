@@ -1352,6 +1352,7 @@ namespace Shalltear {
 		_eulerCache[objectId] = euler;
 		vectorRow("Rotation", "_localRotation"_hash, euler, Binding::Kind::EulerField);
 		vectorRow("Scale", "_localScale"_hash, object->GetLocalScale(), Binding::Kind::VectorField);
+		BuildTransformNotes(context, trs, objectHandle);
 
 		auto removedAt = [&](u32 slot, bool andPast) {
 			for (const PrefabInstanceDiff::RemovedComponent& removed : _overrides.removedComponents) {
@@ -1401,6 +1402,33 @@ namespace Shalltear {
 		if (!structural) {
 			MakeDisabled(context, addElement);
 		}
+	}
+
+	void InspectorPanel::BuildTransformNotes(UI::Context& context, UI::ElementHandle parent, Handle<SceneObject> object) {
+		UI::ElementHandle line = context.CreateElement();
+		context.AppendChild(parent, line);
+		context.SetHoverable(line, false);
+		context.SetText(line, UISystem::GetDefaultFont(), FieldFont(), TextDim(), "");
+		auto show = [object, line](UI::Context& target) {
+			Vector<str> notes{GetMemoryResource(MemTag::Editor)};
+			PropertyDrawers::GetTransformNotes(object, notes);
+			str text;
+			for (const str& note : notes) {
+				text += text.empty() ? note : "\n" + note;
+			}
+			if (target.GetTextString(line) != text) {
+				target.SetTextString(line, text);
+			}
+			UI::Style style = target.GetStyle(line);
+			const UI::Display display = text.empty() ? UI::Display::None : UI::Display::Flex;
+			if (style.display != display) {
+				style.display = display;
+				style.padding = {8.0f, 2.0f, 8.0f, 4.0f};
+				target.SetStyle(line, style);
+			}
+		};
+		show(context);
+		PropertyDrawers::SetRowRefresh(context, line, show, this);
 	}
 
 	void InspectorPanel::BuildComponentInsertStrip(UI::Context& context, Handle<SceneObject> owner, u32 index) {
@@ -1455,7 +1483,11 @@ namespace Shalltear {
 		if (!preserved && !customInspector) {
 			ForEachField(component, type, [&fields](const FieldInfo* field, const Variant*) { fields.push_back(field); }, FieldWalkFlagIncludeInherited | FieldWalkFlagExcludeHidden);
 		}
-		const bool hasBody = preserved || customInspector || !fields.empty();
+		Vector<ComponentInspectorSectionDesc> sections{GetMemoryResource(MemTag::Editor)};
+		if (!preserved) {
+			PropertyDrawers::GetComponentInspectorSections(type->name, sections);
+		}
+		const bool hasBody = preserved || customInspector || !fields.empty() || !sections.empty();
 
 		bool collapsed = !hasBody || _collapsedSections.contains(componentId);
 
@@ -1637,16 +1669,31 @@ namespace Shalltear {
 							"component returns as soon as a compile defines the type again.");
 			return;
 		}
+		InspectorPanel* previous = _buildingPanel;
+		_buildingPanel = this;
 		if (customInspector) {
-			InspectorPanel* previous = _buildingPanel;
-			_buildingPanel = this;
 			(*customInspector)(context, card, componentHandle);
-			_buildingPanel = previous;
-			return;
+		} else {
+			for (const FieldInfo* field : fields) {
+				BuildFieldRow(context, card, *field, componentTarget);
+			}
 		}
-		for (const FieldInfo* field : fields) {
-			BuildFieldRow(context, card, *field, componentTarget);
+		for (const ComponentInspectorSectionDesc& section : sections) {
+			UI::ElementHandle title = context.CreateElement();
+			context.AppendChild(card, title);
+			UI::Style titleStyle;
+			titleStyle.padding = {8.0f, 8.0f, 8.0f, 2.0f};
+			context.SetStyle(title, titleStyle);
+			context.SetHoverable(title, false);
+			context.SetText(title, font, FieldFont(), TextStrong(), section.label);
+			UI::ElementHandle body = context.CreateElement();
+			context.AppendChild(card, body);
+			UI::Style bodyStyle;
+			bodyStyle.flexDirection = UI::FlexDirection::Column;
+			context.SetStyle(body, bodyStyle);
+			section.draw(context, body, componentHandle);
 		}
+		_buildingPanel = previous;
 	}
 
 	void InspectorPanel::RefreshOverrides(Handle<SceneObject> object) {

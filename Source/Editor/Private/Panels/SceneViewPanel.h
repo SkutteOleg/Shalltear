@@ -19,6 +19,7 @@
 #include "Shalltear/Editor/EditorInputOps.h"
 #include "Shalltear/Editor/EditorPanel.h"
 #include "Shalltear/Editor/EditorViewportOps.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 
 #include "EditorGrid.h"
 #include "ViewportHost.h"
@@ -116,6 +117,7 @@ namespace Shalltear {
 		ViewFill GetShadingFill() const;
 		DebugView GetDebugView() const;
 		void FrameSelection();
+		void FrameBounds(const AABB& bounds);
 		void ToggleProjection();
 		void SetMode2D(bool enabled);
 		bool RotationIsLocked() const { return mode2D || _rotationLocked; }
@@ -132,6 +134,9 @@ namespace Shalltear {
 
 		void BuildOrientationOverlay(UI::Context& context);
 		void UpdateComponentOverlays(UI::Context& context);
+		void UpdateToolStrip(UI::Context& context);
+		bool ToolActive() const;
+		SceneViewTools::PointerEvent ToolEvent(UI::Context& context, SceneViewTools::PointerKind kind, Vec2 contextPx) const;
 		void RefreshOrientationVisibility(UI::Context& context);
 		void FillOrientationBar(UI::Context& context);
 		void LayOutOrientation(UI::Context& context);
@@ -257,6 +262,13 @@ namespace Shalltear {
 
 		UI::ElementHandle _componentOverlays;
 		u64 _componentOverlaysKey = 0;
+
+		UI::ElementHandle _toolStrip;
+		u64 _toolStripKey = 0;
+		Vector<str> _offeredTools{GetMemoryResource(MemTag::Editor)};
+		u64 _toolGeneration = 0;
+		bool _toolStroke = false;
+		bool _toolHovering = false;
 
 		UI::ElementHandle _orientation;
 		UI::ElementHandle _orientationCanvas;

@@ -70,6 +70,7 @@ namespace Shalltear::EditorTheme {
 .ed-scene-orientation-cube { cursor: hand; }
 .ed-scene-overlay { position: absolute; right: 10; bottom: 10; flex-direction: column; align-items: stretch; }
 .ed-scene-overlay-card { flex-direction: column; padding: 6 8 6 8; margin-top: 6; border-radius: var(--slt-radius-sm); background-color: var(--slt-surface); box-shadow: inset 0 0 0 1 var(--ed-card-edge); }
+.ed-scene-tool-strip { position: absolute; left: 8; top: 40; flex-direction: column; align-items: center; padding: 3 3 3 3; border-radius: var(--slt-radius-sm); background-color: var(--slt-surface); box-shadow: inset 0 0 0 1 var(--ed-card-edge); }
 .ed-clickable { cursor: hand; }
 .ed-clickable:active { background-color: var(--slt-row-active); }
 .ed-drag-handle { cursor: hand; }

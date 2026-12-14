@@ -13,6 +13,7 @@
 
 #include "Shalltear/Editor/EditorAPI.h"
 
+#include <functional>
 #include <span>
 
 namespace Shalltear {
@@ -77,6 +78,11 @@ namespace Shalltear {
 		SHALLTEAR_EDITOR_API Handle<SceneObject> PickObject(const Ray& ray);
 
 		SHALLTEAR_EDITOR_API bool FindPlacementPoint(const Ray& ray, Vec3& outWorld);
+
+		using PlacementSurfaceFn = std::function<bool(const Ray& ray, f32& outDistance)>;
+
+		SHALLTEAR_EDITOR_API bool RegisterPlacementSurface(PlacementSurfaceFn surface, const void* owner);
+		SHALLTEAR_EDITOR_API u32 UnregisterPlacementSurfacesOwnedBy(const void* owner);
 
 		SHALLTEAR_EDITOR_API bool FindNearestVertexIn(std::span<const Handle<SceneObject>> roots,
 													  const Mat4& viewProjection, const Vec2& sizePx,

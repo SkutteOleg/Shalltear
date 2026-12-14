@@ -11,6 +11,7 @@
 #include "Shalltear/Editor/EditorAPI.h"
 #include "Shalltear/Editor/EditTarget.h"
 
+#include <functional>
 #include <span>
 #include <string_view>
 
@@ -73,6 +74,9 @@ namespace Shalltear {
 
 		// label = created object's name
 		static bool RegisterCreateEntry(std::string_view group, std::string_view label, StringHash component, const void* owner);
+		using CreateActionFn = std::function<Handle<SceneObject>(Handle<Scene> scene, Handle<SceneObject> parent)>;
+		// undo step pushed by action
+		static bool RegisterCreateAction(std::string_view group, std::string_view label, CreateActionFn action, const void* owner);
 		static u32 UnregisterCreateEntriesOwnedBy(const void* owner);
 
 		static u32 BindDefaultMaterials(Handle<Object> renderer, u64 meshInstanceId);

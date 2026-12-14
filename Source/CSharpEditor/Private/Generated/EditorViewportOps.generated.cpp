@@ -210,6 +210,35 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorViewportOpsRegisterPlacementSurface(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				std::function<bool (const Shalltear::Ray &, f32 &)> surface;
+				if (const auto surfaceHold = Slots::HoldCallback(arguments[0])) {
+					surface = [surfaceHold](const auto& a0, auto& a1) -> Slots::ResultOf<std::function<bool (const Shalltear::Ray &, f32 &)>> {
+						uint64_t callArguments[2]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::Ray>(a0);
+						callArguments[1] = Slots::Bits(&a1);
+						if (Slots::InvokeCallback(*surfaceHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool (const Shalltear::Ray &, f32 &)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool (const Shalltear::Ray &, f32 &)>>>(callResults[0] != 0);
+					};
+				}
+				results[0] = (::Shalltear::EditorViewportOps::RegisterPlacementSurface(surface, ScriptRuntime::GetScriptsOwner())) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorViewportOpsUnregisterPlacementSurfacesOwnedBy([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::EditorViewportOps::UnregisterPlacementSurfacesOwnedBy(ScriptRuntime::GetScriptsOwner()))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorViewportOpsFindNearestVertexIn(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const auto roots = Slots::Objects<::Shalltear::SceneObject>(arguments);
@@ -503,6 +532,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorViewportOpsProjectToViewport2 = &EditorViewportOpsProjectToViewport2;
 		table.editorViewportOpsPickObject = &EditorViewportOpsPickObject;
 		table.editorViewportOpsFindPlacementPoint = &EditorViewportOpsFindPlacementPoint;
+		table.editorViewportOpsRegisterPlacementSurface = &EditorViewportOpsRegisterPlacementSurface;
+		table.editorViewportOpsUnregisterPlacementSurfacesOwnedBy = &EditorViewportOpsUnregisterPlacementSurfacesOwnedBy;
 		table.editorViewportOpsFindNearestVertexIn = &EditorViewportOpsFindNearestVertexIn;
 		table.editorViewportOpsFindNearestVertexUnderCursor = &EditorViewportOpsFindNearestVertexUnderCursor;
 		table.editorViewportOpsGetObjectWorldBounds = &EditorViewportOpsGetObjectWorldBounds;
