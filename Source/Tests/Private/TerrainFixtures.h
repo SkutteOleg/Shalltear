@@ -1,13 +1,16 @@
 #pragma once
 
+#include "Derive/PageTextures.h"
 #include "Pages/PageFormat.h"
 #include "Pages/PageSource.h"
+#include "Sources/TileReader.h"
 #include "Tiles/TileFile.h"
 
 #include "Shalltear/Core/Types.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -26,6 +29,7 @@ namespace TerrainTest {
 		Rolling,
 		Level,
 		Ridge,
+		Slope,
 	};
 
 	struct ModelX {
@@ -73,6 +77,8 @@ namespace TerrainTest {
 			const f64 across = x.at / 20.0;
 			return 40.0 * std::exp(-across * across);
 		}
+		case Shape::Slope:
+			return 0.3 * x.at + 0.15 * z.at;
 		case Shape::Model:
 			break;
 		}
@@ -115,6 +121,35 @@ namespace TerrainTest {
 
 	inline str TileFileName(i32 tileX, i32 tileZ) {
 		return std::format("x{}_z{}.slterraintile", tileX, tileZ);
+	}
+
+	inline std::filesystem::path MakeTerrainScratch(const char* name) {
+		static std::atomic<u64> counter{0};
+		const u64 stamp = static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count());
+		std::filesystem::path root = std::filesystem::temp_directory_path() /
+									 (str("shalltear_") + name + "_" + std::to_string(stamp) + "_" + std::to_string(counter.fetch_add(1)));
+		std::filesystem::create_directories(root);
+		return root;
+	}
+
+	inline Vector<TerrainTools::TileFile> WriteTileFiles(const std::filesystem::path& folder, const TerrainImpl::TerrainGrid& grid, i32 firstX, i32 firstZ,
+														 i32 countX, i32 countZ) {
+		std::filesystem::create_directories(folder);
+		Vector<TerrainTools::TileFile> files{GetMemoryResource(MemTag::Scene)};
+		TerrainTools::TileData tile;
+		str error;
+		for (i32 z = firstZ; z < firstZ + countZ; ++z) {
+			for (i32 x = firstX; x < firstX + countX; ++x) {
+				FillModelTile(tile, grid, x, z);
+				const std::filesystem::path path = folder / TileFileName(x, z);
+				if (!TerrainTools::SaveTile(Path(path.generic_string()), tile, error)) {
+					files.clear();
+					return files;
+				}
+				files.push_back(TerrainTools::TileFile{x, z, Path(path.generic_string())});
+			}
+		}
+		return files;
 	}
 
 	inline bool WriteModelTiles(const std::filesystem::path& folder, const TerrainImpl::TerrainGrid& grid, i32 half, str& outError) {
@@ -257,6 +292,48 @@ namespace TerrainTest {
 		}
 	}
 
+	inline u8 EncodeNormalByte(f64 value) {
+		return static_cast<u8>(std::lround(std::clamp(value * 0.5 + 0.5, 0.0, 1.0) * 255.0));
+	}
+
+	inline void FillModelNormals(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, Shape shape, f64 tilt, Vector<u8>& out) {
+		using namespace TerrainImpl;
+		const f64 cell = static_cast<f64>(grid.spacing) * std::ldexp(1.0, key.level);
+		const f64 epsilon = 0.25 * static_cast<f64>(grid.spacing);
+		std::vector<ModelX> columns[3];
+		std::vector<ModelZ> rows[3];
+		for (u32 at = 0; at < 3; ++at) {
+			columns[at].resize(PAGE_TEXELS);
+			rows[at].resize(PAGE_TEXELS);
+		}
+		for (u32 texel = 0; texel < PAGE_TEXELS; ++texel) {
+			const f64 x = (static_cast<f64>(key.x) * PAGE_CELLS + texel - PAGE_BORDER) * cell;
+			const f64 z = (static_cast<f64>(key.z) * PAGE_CELLS + texel - PAGE_BORDER) * cell;
+			for (u32 at = 0; at < 3; ++at) {
+				columns[at][texel] = ModelFactorsX(x + (static_cast<f64>(at) - 1.0) * epsilon);
+				rows[at][texel] = ModelFactorsZ(z + (static_cast<f64>(at) - 1.0) * epsilon);
+			}
+		}
+		const f64 lean = tilt * static_cast<f64>(key.level);
+		Vector<u8> texels(static_cast<size_t>(PAGE_TEXELS) * PAGE_TEXELS * 2, u8{0}, GetMemoryResource(MemTag::Scene));
+		for (u32 z = 0; z < PAGE_TEXELS; ++z) {
+			for (u32 x = 0; x < PAGE_TEXELS; ++x) {
+				const f64 dx = (ShapeHeight(shape, columns[2][x], rows[1][z]) - ShapeHeight(shape, columns[0][x], rows[1][z])) / (2.0 * epsilon);
+				const f64 dz = (ShapeHeight(shape, columns[1][x], rows[2][z]) - ShapeHeight(shape, columns[1][x], rows[0][z])) / (2.0 * epsilon);
+				f64 nx = -dx;
+				f64 ny = 1.0;
+				f64 nz = -dz;
+				const f64 length = std::sqrt(nx * nx + ny * ny + nz * nz);
+				nx = nx / length * std::cos(lean) + std::sin(lean);
+				nz /= length;
+				u8* to = texels.data() + (static_cast<size_t>(z) * PAGE_TEXELS + x) * 2;
+				to[0] = EncodeNormalByte(nx);
+				to[1] = EncodeNormalByte(nz);
+			}
+		}
+		TerrainTools::BuildTextureChain(texels, 2, true, out);
+	}
+
 	class FunctionSource : public TerrainImpl::IPageSource {
 	public:
 		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, Shape shape = Shape::Model, NodeForm form = NodeForm::Bounds)
@@ -280,6 +357,17 @@ namespace TerrainTest {
 				}
 			}
 			FillModelPage(_grid, key, out, _shape, _form);
+			if (_normals) {
+				FillModelNormals(_grid, key, _shape, _tilt, out.normals);
+			} else {
+				out.normals.clear();
+			}
+			out.weights.clear();
+			out.wide.clear();
+			if (_wideLevel >= 0 && key.level == static_cast<u32>(_wideLevel)) {
+				out.flags |= TerrainImpl::PAGE_FLAG_WIDE_WEIGHTS;
+				out.wide.assign(TerrainImpl::PAGE_TEXTURE_BYTES, u8{64});
+			}
 			for (u32 depth = 0; depth < TerrainImpl::NODE_DEPTHS && _errorFactor != 1.0f; ++depth) {
 				const u32 level = key.level + TerrainImpl::NODE_DEPTHS - 1 - depth;
 				if (level < _scaledFirst || level > _scaledLast) {
@@ -291,6 +379,13 @@ namespace TerrainTest {
 			}
 			return true;
 		}
+
+		void SetNormals(bool normals, f64 tiltPerLevel) {
+			_normals = normals;
+			_tilt = tiltPerLevel;
+		}
+
+		void SetWideLevel(i32 level) { _wideLevel = level; }
 
 		void ScaleErrors(u32 first, u32 last, f32 factor) {
 			_scaledFirst = first;
@@ -354,6 +449,9 @@ namespace TerrainTest {
 		u32 _scaledFirst = 0;
 		u32 _scaledLast = 0;
 		f32 _errorFactor = 1.0f;
+		bool _normals = true;
+		f64 _tilt = 0.0;
+		i32 _wideLevel = -1;
 	};
 
 } // namespace TerrainTest

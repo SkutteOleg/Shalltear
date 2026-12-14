@@ -17,7 +17,6 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr f32 RING_WANT = 1.125f;
 	inline constexpr f32 RING_DROP = 1.25f;
 	inline constexpr f32 ARRIVAL_SECONDS = 0.25f;
-	inline constexpr u32 MAX_PAGE_LEVELS = 16;
 	inline constexpr u32 NO_SLOT = ~0u;
 	// frames a GPU may still read an evicted slot
 	inline constexpr u64 SLOT_REUSE_TICKS = 3;
@@ -49,8 +48,10 @@ namespace Shalltear::TerrainImpl {
 		u64 readsStarted = 0;
 		u64 readsFailed = 0;
 		u64 uploads = 0;
+		u64 refreshes = 0;
 		u64 dropped = 0;
 		u64 ticks = 0;
+		u32 missingTextures = 0;
 	};
 
 	class IPageSink {
@@ -76,6 +77,7 @@ namespace Shalltear::TerrainImpl {
 
 		void Tick(std::span<const StoreViewer> viewers, f32 deltaSeconds);
 		void Finish(std::span<const StoreViewer> viewers);
+		void RequestTextures();
 
 		const TerrainGrid& GetGrid() const { return _grid; }
 		u32 GetTopLevel() const { return _topLevel; }
@@ -102,6 +104,9 @@ namespace Shalltear::TerrainImpl {
 			u32 index = 0;
 			f32 arrival = 0.0f;
 			u64 revision = 0;
+			u32 refresh = NO_SLOT;
+			bool needsTextures = false;
+			bool refreshFailed = false;
 		};
 
 		struct Staging {
@@ -129,6 +134,9 @@ namespace Shalltear::TerrainImpl {
 		void Release(Entry& entry);
 		void StartReads();
 		void StartRead(Entry& entry, u32 staging);
+		void StartRefresh(Entry& entry, u32 staging);
+		void CollectFinishedRefreshes();
+		u32 FreeStaging() const;
 		void Upload();
 		void Advance(f32 deltaSeconds);
 		f32 BoxDistance(const StoreViewer& viewer, PageKey key) const;
@@ -161,6 +169,7 @@ namespace Shalltear::TerrainImpl {
 		Vector<u64> _loggedTiles{GetMemoryResource(MemTag::Scene)};
 		StoreCounters _counters;
 		u32 _inFlight = 0;
+		u32 _uploadsThisTick = 0;
 	};
 
 	u64 PackPageKey(PageKey key);

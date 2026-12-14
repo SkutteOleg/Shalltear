@@ -7,6 +7,7 @@
 #include "Fog.hlsli"
 #include "Decals.hlsli"
 #include "Terrain/TerrainVertex.hlsli"
+#include "Terrain/TerrainData.hlsli"
 #include "Terrain/TerrainDepth.hlsli"
 
 [[vk::binding(0, 1)]] cbuffer ShalltearMaterial {
@@ -22,7 +23,7 @@ TerrainVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceI
 
 float4 PSMain(TerrainVaryings input) : SV_Target0 {
 	float3 positionWS = input.positionRWS + sltCameraPosition;
-	float3 normalWS = TerrainFlatNormal(input.positionRWS);
+	float3 normalWS = TerrainPageNormal(input);
 
 	ShalltearSurface surface = ShalltearDefaultSurface();
 	surface.baseColor = baseColor.rgb;

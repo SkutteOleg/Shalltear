@@ -50,15 +50,16 @@ struct TerrainPatch {
 struct TerrainPage {
 	ShalltearAddress heights;
 	uint parent;
-	// level in high half
+	// level in high half, quadrant in bits 0 (x) and 1 (z)
 	uint flags;
-	float normalSlice;
-	float weightSlice;
-	float wideSlice;
+	uint dataSlice;
+	float dataScale;
+	float dataOffsetX;
+	float dataOffsetZ;
 	float arrival;
 	uint palette;
 	uint widePalette;
-	float2 parentCell;
+	uint reserved;
 };
 
 TerrainPatch TerrainLoadPatch(uint instance) {

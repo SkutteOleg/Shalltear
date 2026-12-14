@@ -1,12 +1,7 @@
 #ifndef SHALLTEAR_TERRAIN_DEPTH_HLSLI
 #define SHALLTEAR_TERRAIN_DEPTH_HLSLI
 
-#include "Terrain/TerrainVertex.hlsli"
-
-float3 TerrainFlatNormal(float3 positionRWS) {
-	float3 normal = normalize(cross(ddx(positionRWS), ddy(positionRWS)));
-	return normal.y < 0.0 ? -normal : normal;
-}
+#include "Terrain/TerrainData.hlsli"
 
 #if defined(SHALLTEAR_DEPTH_NO_COLOR)
 
@@ -22,7 +17,7 @@ uint PSMain(TerrainVaryings input) : SV_Target0 {
 #elif defined(SHALLTEAR_DEPTH_PROGRAM)
 
 float4 PSMain(TerrainVaryings input) : SV_Target0 {
-	return float4(TerrainFlatNormal(input.positionRWS) * 0.5 + 0.5, 1.0);
+	return float4(TerrainPageNormal(input) * 0.5 + 0.5, 1.0);
 }
 
 #endif

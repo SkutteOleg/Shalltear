@@ -1,8 +1,11 @@
 #include "Draw/Pools.h"
 
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Log.h"
+#include "Shalltear/Core/StringHash.h"
 
 #include <cstring>
 #include <span>
@@ -17,6 +20,8 @@ namespace Shalltear::TerrainImpl {
 		};
 
 		GridState _grid;
+
+		constexpr u8 PAGE_ANISOTROPY = 8;
 
 		void UploadGrid(RHI::Device& device, RHI::BufferHandle buffer) {
 			u16 indices[GRID_INDEX_COUNT];
@@ -49,17 +54,80 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 
+		RHI::TextureHandle MakeArray(RHI::Device& device, u32 slots, const char* name) {
+			RHI::TextureDesc desc;
+			desc.size = {static_cast<i32>(PAGE_TEXELS), static_cast<i32>(PAGE_TEXELS)};
+			desc.format = RHI::Format::RGBA8Unorm;
+			desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+			desc.mipLevels = PAGE_MIPS;
+			desc.arrayLayers = slots;
+			desc.dimension = RHI::TextureDimension::Texture2DArray;
+			desc.debugName = name;
+			return device.CreateTextureResource(desc);
+		}
+
+		TextureAsset* MakeArrayAsset(RHI::TextureHandle texture, u32 slots) {
+			TextureAsset* asset = New<TextureAsset>(MemTag::Graphics);
+			asset->settings.sRGB = false;
+			asset->settings.generateMips = false;
+			asset->settings.filter = TextureFilter::Trilinear;
+			asset->settings.addressMode = RHI::AddressMode::ClampToEdge;
+			asset->settings.anisoLevel = PAGE_ANISOTROPY;
+			asset->settings.shape = TextureShape::Texture2DArray;
+			asset->size = Vec2I(static_cast<i32>(PAGE_TEXELS), static_cast<i32>(PAGE_TEXELS));
+			asset->slices = slots;
+			asset->format = RHI::Format::RGBA8Unorm;
+			asset->storedMipLevels = PAGE_MIPS;
+			asset->texture = texture;
+			return asset;
+		}
+
+		void DeleteAsset(TextureAsset*& asset) {
+			if (asset) {
+				asset->texture = {};
+				Delete(asset);
+				asset = nullptr;
+			}
+		}
+
+		void Bind(MaterialAsset& material, const char* slot, TextureAsset* texture) {
+			const StringHash hash{std::string_view{slot}};
+			const Handle<TextureAsset> resolved = texture ? Handle<TextureAsset>(texture) : Handle<TextureAsset>{};
+			for (MaterialAsset::TextureParam& param : material.textures) {
+				if (param.hash == hash) {
+					param.resolved = resolved;
+					return;
+				}
+			}
+			material.textures.push_back({str(slot), hash, Guid{}, resolved});
+		}
+
 	} // anonymous namespace
 
 	TerrainPools::TerrainPools(const PageStore& store) : _store(store) {}
 
 	TerrainPools::~TerrainPools() {
+		MaterialAsset::DestroyInstance(_instance);
+		DestroyTextures();
 		if (RHI::Device* device = RenderSystem::GetDevice(); device && _heights.IsValid()) {
 			device->DestroyResource(_heights);
 		}
 		if (_gridAcquired) {
 			ReleaseGrid();
 		}
+	}
+
+	void TerrainPools::DestroyTextures() {
+		RHI::Device* device = RenderSystem::GetDevice();
+		for (RHI::TextureHandle* texture : {&_normals, &_weights, &_wide}) {
+			if (device && texture->IsValid()) {
+				device->DestroyResource(*texture);
+			}
+			*texture = {};
+		}
+		DeleteAsset(_normalAsset);
+		DeleteAsset(_weightAsset);
+		DeleteAsset(_wideAsset);
 	}
 
 	bool TerrainPools::Create(u32 slots) {
@@ -72,29 +140,78 @@ namespace Shalltear::TerrainImpl {
 		desc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::DeviceAddress | RHI::BufferUsage::TransferDst;
 		desc.debugName = "TerrainHeights";
 		_heights = device->CreateBufferResource(desc);
-		if (!_heights.IsValid()) {
-			SLT_LOG_ERROR("Terrain", "couldn't make the height pool ({} pages, {} B)", slots, desc.size);
+		_normals = MakeArray(*device, slots, "TerrainNormals");
+		_weights = MakeArray(*device, slots, "TerrainWeights");
+		if (!_heights.IsValid() || !_normals.IsValid() || !_weights.IsValid()) {
+			SLT_LOG_ERROR("Terrain", "couldn't make the page pools ({} pages, {} B of heights)", slots, desc.size);
+			DestroyTextures();
+			if (_heights.IsValid()) {
+				device->DestroyResource(_heights);
+				_heights = {};
+			}
 			return false;
 		}
+		_normalAsset = MakeArrayAsset(_normals, slots);
+		_weightAsset = MakeArrayAsset(_weights, slots);
 		_slotCount = slots;
 		_records.assign(slots, GPUTerrainPage{});
+		_table.assign(slots, GPUTerrainPage{});
 		_keys.assign(slots, PageKey{});
 		_valid.assign(slots, u8{0});
+		_textured.assign(slots, u8{0});
 		_gridAcquired = AcquireGrid().IsValid();
 		return _gridAcquired;
 	}
 
-	void TerrainPools::WriteRecord(u32 slot, PageKey key) {
+	bool TerrainPools::MakeWide(RHI::Device& device) {
+		if (_wide.IsValid()) {
+			return true;
+		}
+		_wide = MakeArray(device, _slotCount, "TerrainWideWeights");
+		if (!_wide.IsValid()) {
+			SLT_LOG_ERROR("Terrain", "couldn't make the 2nd weights array ({} pages)", _slotCount);
+			return false;
+		}
+		_wideAsset = MakeArrayAsset(_wide, _slotCount);
+		return true;
+	}
+
+	void TerrainPools::WriteRecord(u32 slot, PageKey key, const PageData& page) {
 		GPUTerrainPage& record = _records[slot];
 		record = GPUTerrainPage{};
-		record.flags = static_cast<u32>(key.level) << 16;
+		record.flags = (static_cast<u32>(key.level) << 16) | static_cast<u32>(key.x & 1) | (static_cast<u32>(key.z & 1) << 1);
+		record.flags |= (page.flags & PAGE_FLAG_WIDE_WEIGHTS) ? PAGE_RECORD_WIDE : 0u;
+		record.flags |= (page.flags & PAGE_FLAG_HOLES) ? PAGE_RECORD_HOLES : 0u;
 		const PageKey parent{key.x >> 1, key.z >> 1, static_cast<u8>(key.level + 1)};
 		u32 parentSlot = slot;
 		record.parent = _store.GetSlot(parent, parentSlot) ? parentSlot : slot;
-		record.parentCellX = static_cast<f32>((key.x & 1) * static_cast<i32>(PAGE_CELLS / 2));
-		record.parentCellZ = static_cast<f32>((key.z & 1) * static_cast<i32>(PAGE_CELLS / 2));
+		for (u32 entry = 0; entry < 4; ++entry) {
+			record.palette |= static_cast<u32>(page.palette[entry]) << (entry * 8);
+			record.widePalette |= static_cast<u32>(page.palette[entry + 4]) << (entry * 8);
+		}
 		_keys[slot] = key;
 		_valid[slot] = 1;
+	}
+
+	void TerrainPools::UploadTextures(RHI::Device& device, u32 slot, const PageData& page) {
+		const auto upload = [&](RHI::TextureHandle target, const Vector<u8>& chain) {
+			for (u32 mip = 0; mip < PAGE_MIPS; ++mip) {
+				const i32 side = static_cast<i32>(PageMipSide(mip));
+				device.UploadTextureRegion(target, {chain.data() + PageMipOffset(mip), static_cast<size_t>(side) * static_cast<size_t>(side) * 4},
+										   RectI{{0, 0}, {side, side}}, mip, slot);
+			}
+		};
+		const bool normals = page.normals.size() == PAGE_TEXTURE_BYTES;
+		if (normals) {
+			upload(_normals, page.normals);
+		}
+		if (page.weights.size() == PAGE_TEXTURE_BYTES) {
+			upload(_weights, page.weights);
+		}
+		if ((page.flags & PAGE_FLAG_WIDE_WEIGHTS) && page.wide.size() == PAGE_TEXTURE_BYTES && MakeWide(device)) {
+			upload(_wide, page.wide);
+		}
+		_textured[slot] = normals ? 1 : 0;
 	}
 
 	void TerrainPools::OnUpload(u32 slot, const PageData& page) {
@@ -103,13 +220,15 @@ namespace Shalltear::TerrainImpl {
 			return;
 		}
 		UploadHeights(*device, _heights, slot, page.heights);
-		WriteRecord(slot, page.key);
+		UploadTextures(*device, slot, page);
+		WriteRecord(slot, page.key, page);
 	}
 
 	void TerrainPools::OnEvict(u32 slot, PageKey key) {
 		(void)key;
 		if (slot < _slotCount) {
 			_valid[slot] = 0;
+			_textured[slot] = 0;
 		}
 	}
 
@@ -123,6 +242,7 @@ namespace Shalltear::TerrainImpl {
 			if (page && page->heights.size() == PAGE_SAMPLE_COUNT) {
 				UploadHeights(*device, _heights, slot, page->heights);
 			}
+			_textured[slot] = 0;
 		}
 	}
 
@@ -147,14 +267,46 @@ namespace Shalltear::TerrainImpl {
 		if (!table.IsValid()) {
 			return 0;
 		}
-		auto* out = static_cast<GPUTerrainPage*>(table.cpu);
 		for (u32 slot = 0; slot < _slotCount; ++slot) {
 			GPUTerrainPage record = _records[slot];
 			record.heights = base + HEIGHT_RANGE * slot;
 			record.arrival = _valid[slot] ? _store.GetArrival(_keys[slot]) : 1.0f;
-			out[slot] = record;
+			u32 data = slot;
+			for (u32 step = 0; step < MAX_PAGE_LEVELS && data != NO_PAGE_DATA && !_textured[data]; ++step) {
+				const GPUTerrainPage& up = _records[data];
+				if (!_valid[data] || up.parent == data) {
+					data = NO_PAGE_DATA;
+					break;
+				}
+				record.dataOffsetX = static_cast<f32>((up.flags & 1u) * (PAGE_CELLS / 2)) + record.dataOffsetX * 0.5f;
+				record.dataOffsetZ = static_cast<f32>(((up.flags >> 1) & 1u) * (PAGE_CELLS / 2)) + record.dataOffsetZ * 0.5f;
+				record.dataScale *= 0.5f;
+				data = up.parent;
+			}
+			record.dataSlice = data != NO_PAGE_DATA && _textured[data] ? data : NO_PAGE_DATA;
+			_table[slot] = record;
 		}
+		std::memcpy(table.cpu, _table.data(), sizeof(GPUTerrainPage) * _slotCount);
 		return device->GetBufferDeviceAddress(table.buffer) + table.offset;
+	}
+
+	MaterialAsset* TerrainPools::GetMaterial(MaterialAsset* source) {
+		if (!source) {
+			return nullptr;
+		}
+		if (_instanceSource.Get() != source || !_instance.IsValid()) {
+			MaterialAsset::DestroyInstance(_instance);
+			_instance = MaterialAsset::CreateInstance(Handle<MaterialAsset>(source));
+			_instanceSource = Handle<MaterialAsset>(source);
+		}
+		MaterialAsset* instance = _instance.Get();
+		if (!instance) {
+			return nullptr;
+		}
+		Bind(*instance, NORMALS_SLOT, _normalAsset);
+		Bind(*instance, WEIGHTS_SLOT, _weightAsset);
+		Bind(*instance, WIDE_SLOT, _wideAsset);
+		return instance;
 	}
 
 	RHI::BufferHandle TerrainPools::AcquireGrid() {

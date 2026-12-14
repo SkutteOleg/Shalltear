@@ -16,6 +16,9 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 PATCH_ANCESTORS = 8;
 	inline constexpr u16 NO_NODE_ERROR = 0xFFFF;
 	inline constexpr u32 FLAG_ORTHOGRAPHIC = 1;
+	inline constexpr u32 NO_PAGE_DATA = ~0u;
+	inline constexpr u32 PAGE_RECORD_WIDE = 1u << 2;
+	inline constexpr u32 PAGE_RECORD_HOLES = 1u << 3;
 
 	struct GPUTerrainPush {
 		u64 patches = 0;
@@ -51,16 +54,18 @@ namespace Shalltear::TerrainImpl {
 	struct GPUTerrainPage {
 		u64 heights = 0;
 		u32 parent = 0;
-		// level in high half
+		// level in high half, quadrant in bits 0 (x) and 1 (z)
 		u32 flags = 0;
-		f32 normalSlice = 0.0f;
-		f32 weightSlice = 0.0f;
-		f32 wideSlice = 0.0f;
+		// slot of textures read, an ancestor's for a page without textures
+		u32 dataSlice = NO_PAGE_DATA;
+		// cell in dataSlice = offset + cell * scale
+		f32 dataScale = 1.0f;
+		f32 dataOffsetX = 0.0f;
+		f32 dataOffsetZ = 0.0f;
 		f32 arrival = 1.0f;
 		u32 palette = 0;
 		u32 widePalette = 0;
-		f32 parentCellX = 0.0f;
-		f32 parentCellZ = 0.0f;
+		u32 reserved = 0;
 	};
 	static_assert(sizeof(GPUTerrainPage) == 48);
 	static_assert((PAGE_SAMPLE_COUNT + 1) * 2 <= HEIGHT_RANGE && HEIGHT_RANGE % 256 == 0);

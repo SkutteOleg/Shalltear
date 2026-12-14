@@ -129,9 +129,11 @@ namespace Shalltear {
 				return;
 			}
 			_runtime = New<TerrainImpl::TerrainRuntime>(MemTag::Scene, source, settings);
-			_runtime->Initialize();
 		} else if (!SameLiveSettings(_runtime->GetStore().GetSettings(), settings)) {
 			_runtime->GetStore().SetSettings(settings);
+		}
+		if (!_runtime->Initialize()) {
+			return;
 		}
 
 		Vec3 origin{};
@@ -175,7 +177,7 @@ namespace Shalltear {
 		if (!runtime || !runtime->BeginFrame()) {
 			return;
 		}
-		MaterialAsset* material = ResolveMaterial();
+		MaterialAsset* material = runtime->GetPools()->GetMaterial(ResolveMaterial());
 		AABB bounds;
 		if (!material || !runtime->GetBounds(bounds)) {
 			return;

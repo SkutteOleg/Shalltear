@@ -54,6 +54,7 @@ namespace Shalltear::TerrainImpl {
 		RegisterStage(owner);
 #if defined(SLT_WITH_EDITOR)
 		TerrainEditor::RegisterImporters(owner);
+		TerrainEditor::RegisterSources(owner);
 #endif
 		SLT_LOG_INFO("Terrain", "{} up: terrains, tiles and layers", PACKAGE_DISPLAY_NAME);
 	}

@@ -51,7 +51,8 @@ namespace Shalltear::TerrainImpl {
 		TerrainRuntime(const TerrainRuntime&) = delete;
 		TerrainRuntime& operator=(const TerrainRuntime&) = delete;
 
-		bool Initialize() { return _store.Initialize(); }
+		bool Initialize();
+		bool IsInitialized() const { return _initialized; }
 		PageStore& GetStore() { return _store; }
 		const PageStore& GetStore() const { return _store; }
 
@@ -77,6 +78,8 @@ namespace Shalltear::TerrainImpl {
 			~OwnedSource();
 		};
 
+		void MakePools();
+
 		struct CachedSelection {
 			SelectionView view;
 			Vector<SelectedPatch> patches{GetMemoryResource(MemTag::Scene)};
@@ -89,6 +92,7 @@ namespace Shalltear::TerrainImpl {
 		Vec3 _noted[MAX_NOTED_VIEWS];
 		u32 _notedCount = 0;
 		TerrainPools* _pools = nullptr;
+		bool _initialized = false;
 		u64 _pageTable = 0;
 		PatchSelector _selector;
 		CachedSelection _cache[MAX_CACHED_SELECTIONS];

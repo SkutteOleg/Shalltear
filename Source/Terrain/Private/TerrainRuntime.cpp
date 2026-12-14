@@ -116,22 +116,45 @@ namespace Shalltear::TerrainImpl {
 		}
 	}
 
+	void TerrainRuntime::MakePools() {
+		if (_pools || !RenderSystem::GetDevice() || _store.GetSlotCapacity() == 0) {
+			return;
+		}
+		TerrainPools* pools = New<TerrainPools>(MemTag::Graphics, _store);
+		if (!pools->Create(_store.GetSlotCapacity())) {
+			Delete(pools);
+			return;
+		}
+		_pools = pools;
+		_store.SetSink(_pools);
+	}
+
+	bool TerrainRuntime::Initialize() {
+		if (_initialized) {
+			return true;
+		}
+		if (!_source.source->IsReady()) {
+			return false;
+		}
+		MakePools();
+		_initialized = _store.Initialize();
+		return _initialized;
+	}
+
 	bool TerrainRuntime::BeginFrame() {
 		_cacheCount = 0;
 		_cacheNext = 0;
 		_pageTable = 0;
+		if (!_initialized) {
+			return false;
+		}
 		if (!_pools) {
-			if (!RenderSystem::GetDevice() || _store.GetSlotCapacity() == 0) {
+			MakePools();
+			if (!_pools) {
 				return false;
 			}
-			TerrainPools* pools = New<TerrainPools>(MemTag::Graphics, _store);
-			if (!pools->Create(_store.GetSlotCapacity())) {
-				Delete(pools);
-				return false;
-			}
-			_pools = pools;
-			_store.SetSink(_pools);
 			_pools->UploadResident();
+			_store.RequestTextures();
 		}
 		_pageTable = _pools->WritePageTable();
 		return _pageTable != 0 && _store.GetCounters().resident > 0;
@@ -205,6 +228,7 @@ namespace Shalltear::TerrainImpl {
 	void TerrainRuntime::RestoreDevice() {
 		if (_pools) {
 			_pools->Restore();
+			_store.RequestTextures();
 		}
 	}
 

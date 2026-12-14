@@ -14,7 +14,9 @@
 
 #include "TerrainRuntime.h"
 
+#include <chrono>
 #include <cmath>
+#include <thread>
 
 namespace TerrainTest {
 
@@ -55,19 +57,25 @@ namespace TerrainTest {
 
 	inline Vector<MeshVertex> Triangles(const TerrainImpl::TerrainGrid& grid, Shape shape, i32 firstX, i32 firstZ, i32 cells) {
 		Vector<MeshVertex> out{GetMemoryResource(MemTag::Scene)};
+		const auto normalAt = [&](i32 sx, i32 sz) {
+			const f64 epsilon = 0.25;
+			const f64 dx = (ShapeHeight(shape, ModelFactorsX(sx + epsilon), ModelFactorsZ(sz)) - ShapeHeight(shape, ModelFactorsX(sx - epsilon), ModelFactorsZ(sz))) /
+						   (2.0 * epsilon);
+			const f64 dz = (ShapeHeight(shape, ModelFactorsX(sx), ModelFactorsZ(sz + epsilon)) - ShapeHeight(shape, ModelFactorsX(sx), ModelFactorsZ(sz - epsilon))) /
+						   (2.0 * epsilon);
+			return Vec3(static_cast<f32>(-dx), 1.0f, static_cast<f32>(-dz)).Normalized();
+		};
 		for (i32 z = firstZ; z < firstZ + cells; ++z) {
 			for (i32 x = firstX; x < firstX + cells; ++x) {
 				const auto at = [&](i32 sx, i32 sz) {
 					return Vec3(static_cast<f32>(sx), static_cast<f32>(SurfaceHeight(grid, shape, sx, sz)), static_cast<f32>(sz));
 				};
-				const Vec3 corners[2][3] = {{at(x, z), at(x, z + 1), at(x + 1, z)}, {at(x + 1, z), at(x, z + 1), at(x + 1, z + 1)}};
+				const i32 corners[2][3][2] = {{{x, z}, {x, z + 1}, {x + 1, z}}, {{x + 1, z}, {x, z + 1}, {x + 1, z + 1}}};
 				for (const auto& triangle : corners) {
-					Vec3 normal = Vec3::Cross(triangle[1] - triangle[0], triangle[2] - triangle[0]).Normalized();
-					normal = normal.y < 0.0f ? normal * -1.0f : normal;
-					for (const Vec3& corner : triangle) {
+					for (const auto& corner : triangle) {
 						MeshVertex vertex;
-						vertex.position = corner;
-						vertex.normal = normal;
+						vertex.position = at(corner[0], corner[1]);
+						vertex.normal = normalAt(corner[0], corner[1]);
 						vertex.tangent = Vec3(1.0f, 0.0f, 0.0f);
 						out.push_back(vertex);
 					}
@@ -118,6 +126,8 @@ namespace TerrainTest {
 			auto* self = static_cast<TerrainRenderFixture*>(user);
 			auto* source = New<FunctionSource>(MemTag::Scene, ModelGrid(), self->_half, self->_shape, NodeForm::Model);
 			source->ScaleErrors(self->_scaledFirst, self->_scaledLast, self->_errorFactor);
+			source->SetNormals(self->_normals, self->_tilt);
+			source->SetWideLevel(self->_wideLevel);
 			return source;
 		}
 
@@ -141,8 +151,12 @@ namespace TerrainTest {
 				return false;
 			}
 			TerrainImpl::TerrainAccess::Tick(*_terrain, 0.0f);
+			for (u32 round = 0; round < 2000 && Runtime() && !Runtime()->IsInitialized(); ++round) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+				TerrainImpl::TerrainAccess::Tick(*_terrain, 0.0f);
+			}
 			TerrainImpl::TerrainRuntime* runtime = Runtime();
-			if (!runtime) {
+			if (!runtime || !runtime->IsInitialized()) {
 				return false;
 			}
 			const TerrainImpl::StoreViewer viewer{eye - _terrain->GetOwner()->GetWorldPosition(), 1.0f};
@@ -193,6 +207,9 @@ namespace TerrainTest {
 		u32 _scaledFirst = 0;
 		u32 _scaledLast = 0;
 		f32 _errorFactor = 1.0f;
+		bool _normals = true;
+		f64 _tilt = 0.0;
+		i32 _wideLevel = -1;
 		TerrainAsset* _asset = nullptr;
 		Handle<Terrain> _terrain;
 	};

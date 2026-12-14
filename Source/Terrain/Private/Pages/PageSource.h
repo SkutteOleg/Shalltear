@@ -6,6 +6,7 @@
 
 #include "Pages/PageFormat.h"
 
+#include <algorithm>
 #include <span>
 
 // inline only (no Terrain link in TerrainTools)
@@ -27,6 +28,10 @@ namespace Shalltear::TerrainImpl {
 		Vector<u16> heights{GetMemoryResource(MemTag::Scene)};
 		// level 0 only, 1 byte per cell
 		Vector<u8> surface{GetMemoryResource(MemTag::Scene)};
+		// RGBA8 mips, PAGE_TEXTURE_BYTES or empty
+		Vector<u8> normals{GetMemoryResource(MemTag::Scene)};
+		Vector<u8> weights{GetMemoryResource(MemTag::Scene)};
+		Vector<u8> wide{GetMemoryResource(MemTag::Scene)};
 	};
 
 	class IPageSource {
@@ -46,6 +51,56 @@ namespace Shalltear::TerrainImpl {
 			(void)key;
 			return 0;
 		}
+
+		// no read started before this is true
+		virtual bool IsReady() const { return true; }
 	};
+
+	inline u32 TopLevelOf(std::span<const TileCoord> tiles, u32 tilePages) {
+		if (tiles.empty()) {
+			return 0;
+		}
+		i32 minX = tiles[0].x;
+		i32 maxX = tiles[0].x;
+		i32 minZ = tiles[0].z;
+		i32 maxZ = tiles[0].z;
+		for (const TileCoord& tile : tiles) {
+			minX = std::min(minX, tile.x);
+			maxX = std::max(maxX, tile.x);
+			minZ = std::min(minZ, tile.z);
+			maxZ = std::max(maxZ, tile.z);
+		}
+		const i32 pages = static_cast<i32>(tilePages);
+		const i32 firstX = minX * pages;
+		const i32 firstZ = minZ * pages;
+		const i32 lastX = (maxX + 1) * pages - 1;
+		const i32 lastZ = (maxZ + 1) * pages - 1;
+		for (u32 level = 0; level < MAX_PAGE_LEVELS; ++level) {
+			if ((lastX >> level) - (firstX >> level) <= 1 && (lastZ >> level) - (firstZ >> level) <= 1) {
+				return level;
+			}
+		}
+		return MAX_PAGE_LEVELS - 1;
+	}
+
+	// far pages up to topLevel, sorted by level, then z, then x
+	inline void ListFarPages(std::span<const TileCoord> tiles, u32 tilePages, u32 topLevel, Vector<PageKey>& out) {
+		out.clear();
+		const u32 tileLevels = TileLevelCount(tilePages);
+		for (u32 level = tileLevels; level <= topLevel; ++level) {
+			const u32 shift = level - (tileLevels - 1);
+			for (const TileCoord& tile : tiles) {
+				out.push_back(PageKey{tile.x >> shift, tile.z >> shift, static_cast<u8>(level)});
+			}
+		}
+		const auto before = [](const PageKey& a, const PageKey& b) {
+			if (a.level != b.level) {
+				return a.level < b.level;
+			}
+			return a.z != b.z ? a.z < b.z : a.x < b.x;
+		};
+		std::sort(out.begin(), out.end(), before);
+		out.erase(std::unique(out.begin(), out.end()), out.end());
+	}
 
 } // namespace Shalltear::TerrainImpl

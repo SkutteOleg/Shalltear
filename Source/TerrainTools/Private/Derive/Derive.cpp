@@ -67,7 +67,7 @@ namespace Shalltear::TerrainTools {
 		}
 
 		u8 EncodeNormal(f32 value) {
-			return static_cast<u8>(std::lround(std::clamp(value * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f));
+			return static_cast<u8>(std::clamp(value * 127.5f + 127.5f, 0.0f, 255.0f) + 0.5f);
 		}
 
 		struct Normal {
@@ -91,8 +91,6 @@ namespace Shalltear::TerrainTools {
 				texel[1] = EncodeNormal(z * scale);
 			}
 		};
-
-		constexpr i32 TENT[3] = {1, 2, 1};
 
 	} // anonymous namespace
 
@@ -335,19 +333,45 @@ namespace Shalltear::TerrainTools {
 		SLT_CORE_ASSERT(out.channels == 2 && fine.channels == 2 &&
 						fine.Covers(out.x * 2 - 1, out.z * 2 - 1, (out.x + static_cast<i32>(out.width) - 1) * 2 + 1,
 									(out.z + static_cast<i32>(out.height) - 1) * 2 + 1));
-		for (u32 z = 0; z < out.height; ++z) {
-			for (u32 x = 0; x < out.width; ++x) {
-				const i32 centerX = (out.x + static_cast<i32>(x)) * 2;
-				const i32 centerZ = (out.z + static_cast<i32>(z)) * 2;
-				Normal sum;
-				for (i32 dz = -1; dz <= 1; ++dz) {
-					const u8* row = fine.At(centerX - 1, centerZ + dz);
-					for (i32 dx = 0; dx < 3; ++dx) {
-						sum.Add(row + dx * 2, static_cast<f32>(TENT[dx] * TENT[dz + 1]));
-					}
-				}
-				sum.Write(out.At(out.x + static_cast<i32>(x), out.z + static_cast<i32>(z)));
+		const f32* table = GetNormalTable().values;
+		const u32 width = out.width;
+		const u32 span = width * 2 + 1;
+		Vector<f32> decoded(static_cast<size_t>(span) * 3, 0.0f, GetMemoryResource(MemTag::Editor));
+		Vector<f32> sums(static_cast<size_t>(width) * 9, 0.0f, GetMemoryResource(MemTag::Editor));
+		f32* top = sums.data();
+		f32* middle = top + static_cast<size_t>(width) * 3;
+		f32* bottom = middle + static_cast<size_t>(width) * 3;
+		const auto across = [&](i32 fineZ, f32* to) {
+			const u8* row = fine.At(out.x * 2 - 1, fineZ);
+			for (u32 at = 0; at < span; ++at) {
+				const f32 nx = table[row[static_cast<size_t>(at) * 2]];
+				const f32 nz = table[row[static_cast<size_t>(at) * 2 + 1]];
+				decoded[static_cast<size_t>(at) * 3] = nx;
+				decoded[static_cast<size_t>(at) * 3 + 1] = std::sqrt(std::max(0.0f, 1.0f - nx * nx - nz * nz));
+				decoded[static_cast<size_t>(at) * 3 + 2] = nz;
 			}
+			for (u32 x = 0; x < width; ++x) {
+				const f32* left = decoded.data() + static_cast<size_t>(x) * 6;
+				for (u32 axis = 0; axis < 3; ++axis) {
+					to[static_cast<size_t>(x) * 3 + axis] = left[axis] + left[3 + axis] * 2.0f + left[6 + axis];
+				}
+			}
+		};
+		across(out.z * 2 - 1, top);
+		for (u32 z = 0; z < out.height; ++z) {
+			const i32 centerZ = (out.z + static_cast<i32>(z)) * 2;
+			across(centerZ, middle);
+			across(centerZ + 1, bottom);
+			u8* to = out.At(out.x, out.z + static_cast<i32>(z));
+			for (u32 x = 0; x < width; ++x) {
+				const size_t at = static_cast<size_t>(x) * 3;
+				Normal sum;
+				sum.x = top[at] + middle[at] * 2.0f + bottom[at];
+				sum.y = top[at + 1] + middle[at + 1] * 2.0f + bottom[at + 1];
+				sum.z = top[at + 2] + middle[at + 2] * 2.0f + bottom[at + 2];
+				sum.Write(to + static_cast<size_t>(x) * 2);
+			}
+			std::swap(top, bottom);
 		}
 	}
 

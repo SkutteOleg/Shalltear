@@ -186,4 +186,88 @@ TEST_F(TerrainDrawTest, PickedAndOutlinedAsOneRenderer) {
 	RenderSystem::DestroyViewTarget(target);
 }
 
+TEST_F(TerrainDrawTest, NormalsShadeASlope) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Slope, 1);
+	const Vec3 eye(100.0f, 300.0f, 60.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	const ViewDesc desc = LookingDown(eye, 32.0f);
+	Vector<u8> drawn{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	RenderSystem::SubmitView(target, desc);
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, drawn, size));
+
+	MaterialAsset* gray = LoadMaterial("Gray.mat", Guid::FromString(LIT_SHADER_ID),
+									   "\t\"floats\": { \"roughness\": 0.9, \"metallic\": 0 },\n\t\"colors\": { \"baseColor\": [0.5, 0.5, 0.5, 1] }");
+	ASSERT_NE(gray, nullptr);
+	_terrain->GetOwner()->SetActive(false);
+	Handle<Reference> reference = SceneSystem::CreateObject("Reference", scene)->AddComponent<Reference>();
+	reference->material = Handle<MaterialAsset>(gray);
+	reference->triangles = Triangles(ModelGrid(), Shape::Slope, 80, 40, 40);
+	SceneSystem::EndFrame();
+	Vector<u8> expected{GetMemoryResource(MemTag::Graphics)};
+	RenderSystem::SubmitView(target, desc);
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, expected, size));
+
+	for (u32 row = 0; row < 3; ++row) {
+		for (u32 column = 0; column < 3; ++column) {
+			const size_t index = (static_cast<size_t>(12 + row * 20) * size.x + 12 + column * 20) * 4;
+			for (u32 channel = 0; channel < 3; ++channel) {
+				EXPECT_NEAR(static_cast<i32>(drawn[index + channel]), static_cast<i32>(expected[index + channel]), 3)
+					<< "pixel " << 12 + column * 20 << ", " << 12 + row * 20 << " channel " << channel;
+			}
+		}
+	}
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainDrawTest, DataFadesToTheParent) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	_tilt = 0.2;
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Level, 2);
+	TerrainImpl::TerrainAccess::SetFullResolutionDistance(*_terrain, 32.0f);
+	const Vec3 eye(8.0f, 4.0f, 8.0f);
+	ASSERT_TRUE(Settle(eye));
+	constexpr i32 WIDTH = 256;
+	const ViewTargetId target = RenderSystem::CreateViewTarget({WIDTH, 16});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	ViewDesc desc = LookingDown(eye, 16.0f);
+	desc.projection = Mat4::OrthographicReverseZ(-400.0f, 0.0f, -8.0f, 8.0f, 0.5f, 100.0f);
+	Vector<u8> drawn{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	for (u32 frame = 0; frame < 2; ++frame) {
+		RenderSystem::SubmitView(target, desc);
+		RenderSystem::RenderAll();
+	}
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, drawn, size));
+
+	i32 largest = 0;
+	i32 at = 0;
+	for (i32 x = 0; x + 1 < WIDTH - 2; ++x) {
+		const i32 step = std::abs(static_cast<i32>(drawn[(8 * static_cast<size_t>(size.x) + x + 1) * 4]) -
+								  static_cast<i32>(drawn[(8 * static_cast<size_t>(size.x) + x) * 4]));
+		if (step > largest) {
+			largest = step;
+			at = x;
+		}
+	}
+	const i32 change = std::abs(static_cast<i32>(drawn[(8 * static_cast<size_t>(size.x) + 2) * 4]) -
+								static_cast<i32>(drawn[(8 * static_cast<size_t>(size.x) + WIDTH - 3) * 4]));
+	EXPECT_GT(change, 12);
+	EXPECT_LE(largest, 4) << "at pixel " << at;
+	RenderSystem::DestroyViewTarget(target);
+}
+
 #endif

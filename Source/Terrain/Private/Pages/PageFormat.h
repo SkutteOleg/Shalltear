@@ -14,6 +14,11 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 MAX_TILE_PAGES = 4;
 	inline constexpr u32 PALETTE_SIZE = 8;
 	inline constexpr u8 NO_LAYER = 255;
+	inline constexpr u32 MAX_PAGE_LEVELS = 16;
+	inline constexpr u32 PAGE_TEXELS = 272;
+	// vertex v is texel v + PAGE_BORDER
+	inline constexpr u32 PAGE_BORDER = 7;
+	inline constexpr u32 PAGE_MIPS = 9;
 
 	struct TerrainGrid {
 		f32 spacing = 1.0f;
@@ -58,6 +63,22 @@ namespace Shalltear::TerrainImpl {
 	constexpr u32 TileSamples(u32 tilePages) {
 		return PAGE_CELLS * tilePages + 1;
 	}
+
+	constexpr u32 PageMipSide(u32 mip) {
+		return (PAGE_TEXELS >> mip) > 0 ? PAGE_TEXELS >> mip : 1u;
+	}
+
+	// in RGBA8 bytes
+	constexpr size_t PageMipOffset(u32 mip) {
+		size_t bytes = 0;
+		for (u32 at = 0; at < mip; ++at) {
+			bytes += static_cast<size_t>(PageMipSide(at)) * PageMipSide(at) * 4;
+		}
+		return bytes;
+	}
+
+	inline constexpr size_t PAGE_TEXTURE_BYTES = PageMipOffset(PAGE_MIPS);
+	static_assert(PAGE_TEXTURE_BYTES == 394536);
 
 	// split on h10-h01 diagonal, must match physics backend's height field
 	constexpr f32 CellHeight(f32 h00, f32 h10, f32 h01, f32 h11, f32 tx, f32 tz) {

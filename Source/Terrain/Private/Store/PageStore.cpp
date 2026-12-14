@@ -36,6 +36,12 @@ namespace Shalltear::TerrainImpl {
 			return PageKey{key.x >> 1, key.z >> 1, static_cast<u8>(key.level + 1)};
 		}
 
+		void KeepTexturesStaged(PageData& resident, PageData& staged) {
+			std::swap(resident.normals, staged.normals);
+			std::swap(resident.weights, staged.weights);
+			std::swap(resident.wide, staged.wide);
+		}
+
 	} // anonymous namespace
 
 	u64 PackPageKey(PageKey key) {
@@ -82,25 +88,20 @@ namespace Shalltear::TerrainImpl {
 		const i32 firstZ = minZ * pages;
 		const i32 lastX = (maxX + 1) * pages - 1;
 		const i32 lastZ = (maxZ + 1) * pages - 1;
-		for (u32 level = 0; level < MAX_PAGE_LEVELS; ++level) {
+		_topLevel = TopLevelOf(tiles, _grid.tilePages);
+		for (u32 level = 0; level <= _topLevel; ++level) {
 			_levelFirstX[level] = firstX >> level;
 			_levelFirstZ[level] = firstZ >> level;
 			_levelLastX[level] = lastX >> level;
 			_levelLastZ[level] = lastZ >> level;
-			_topLevel = level;
-			if (_levelLastX[level] - _levelFirstX[level] <= 1 && _levelLastZ[level] - _levelFirstZ[level] <= 1) {
-				break;
-			}
 		}
 
-		for (u32 level = _tileLevels; level <= _topLevel; ++level) {
-			const u32 shift = level - (_tileLevels - 1);
-			for (const TileCoord& tile : tiles) {
-				_farPages.push_back(PackPageKey(PageKey{tile.x >> shift, tile.z >> shift, static_cast<u8>(level)}));
-			}
+		Vector<PageKey> far{GetMemoryResource(MemTag::Scene)};
+		ListFarPages(tiles, _grid.tilePages, _topLevel, far);
+		for (const PageKey& key : far) {
+			_farPages.push_back(PackPageKey(key));
 		}
 		std::sort(_farPages.begin(), _farPages.end());
-		_farPages.erase(std::unique(_farPages.begin(), _farPages.end()), _farPages.end());
 
 		for (u32 level = 0; level < _tileLevels && level <= _topLevel; ++level) {
 			const u64 side = _grid.tilePages >> level;
@@ -129,7 +130,7 @@ namespace Shalltear::TerrainImpl {
 		if (_tiles.empty()) {
 			return false;
 		}
-		const u32 stagings = std::max(_settings.readsInFlight, 1u) * 2;
+		const u32 stagings = std::max(std::max(_settings.readsInFlight, 1u) * 2, 4u);
 		_stagings.reserve(stagings);
 		for (u32 index = 0; index < stagings; ++index) {
 			_stagings.push_back(New<Staging>(MemTag::Scene));
@@ -139,38 +140,56 @@ namespace Shalltear::TerrainImpl {
 		_slots.reserve(_settings.budget);
 		_freeSlots.reserve(_settings.budget);
 
+		u32 started = 0;
 		for (i32 z = _levelFirstZ[_topLevel]; z <= _levelLastZ[_topLevel]; ++z) {
 			for (i32 x = _levelFirstX[_topLevel]; x <= _levelLastX[_topLevel]; ++x) {
 				const PageKey key{x, z, static_cast<u8>(_topLevel)};
-				if (!Exists(key)) {
+				if (!Exists(key) || started >= _stagings.size()) {
 					continue;
 				}
-				Staging& staging = *_stagings[0];
+				Staging& staging = *_stagings[started++];
 				staging.data.key = key;
+				staging.ok = false;
 				++_counters.readsStarted;
-				if (!_source.Read(key, staging.data)) {
-					++_counters.readsFailed;
-					SLT_LOG_WARN("Terrain", "top page ({}, {}) of level {} couldn't be read (nothing drawn there)", x, z, _topLevel);
-					Entry& entry = Insert(PackPageKey(key));
-					entry.state = PageState::Failed;
-					entry.revision = _source.GetRevision(key);
+				IPageSource* source = &_source;
+				Staging* target = &staging;
+				if (JobSystem::GetWorkerCount() == 0) {
+					target->ok = source->Read(key, target->data);
 					continue;
 				}
-				const u32 slot = AcquireSlot();
-				if (slot == NO_SLOT) {
-					break;
-				}
-				if (_sink) {
-					_sink->OnUpload(slot, staging.data);
-				}
-				PageData& resident = *_slots[slot];
-				std::swap(resident, staging.data);
-				Entry& entry = Insert(PackPageKey(key));
-				entry.state = PageState::Resident;
-				entry.index = slot;
-				entry.arrival = 1.0f;
-				++_counters.uploads;
+				staging.job = JobSystem::Submit([source, target]() { target->ok = source->Read(target->data.key, target->data); }, JobType::LongRunning);
 			}
+		}
+		for (u32 index = 0; index < started; ++index) {
+			Staging& staging = *_stagings[index];
+			if (staging.job.IsValid()) {
+				JobSystem::WaitFor(staging.job);
+				staging.job = JobHandle{};
+			}
+			const PageKey key = staging.data.key;
+			if (!staging.ok) {
+				++_counters.readsFailed;
+				SLT_LOG_WARN("Terrain", "top page ({}, {}) of level {} couldn't be read (nothing drawn there)", key.x, key.z, _topLevel);
+				Entry& entry = Insert(PackPageKey(key));
+				entry.state = PageState::Failed;
+				entry.revision = _source.GetRevision(key);
+				continue;
+			}
+			const u32 slot = AcquireSlot();
+			if (slot == NO_SLOT) {
+				break;
+			}
+			if (_sink) {
+				_sink->OnUpload(slot, staging.data);
+			}
+			PageData& resident = *_slots[slot];
+			std::swap(resident, staging.data);
+			KeepTexturesStaged(resident, staging.data);
+			Entry& entry = Insert(PackPageKey(key));
+			entry.state = PageState::Resident;
+			entry.index = slot;
+			entry.arrival = 1.0f;
+			++_counters.uploads;
 		}
 		CountUp();
 		return true;
@@ -468,22 +487,108 @@ namespace Shalltear::TerrainImpl {
 			JobType::LongRunning);
 	}
 
+	u32 PageStore::FreeStaging() const {
+		for (u32 index = 0; index < _stagings.size(); ++index) {
+			if (_stagings[index]->phase.load(std::memory_order_relaxed) == PHASE_IDLE) {
+				return index;
+			}
+		}
+		return NO_SLOT;
+	}
+
+	void PageStore::RequestTextures() {
+		for (Entry& entry : _entries) {
+			if (entry.state == PageState::Resident) {
+				entry.needsTextures = true;
+				entry.refreshFailed = false;
+			}
+		}
+	}
+
+	void PageStore::StartRefresh(Entry& entry, u32 staging) {
+		Staging& slot = *_stagings[staging];
+		const PageKey key = UnpackPageKey(entry.key);
+		entry.refresh = staging;
+		slot.data.key = key;
+		slot.ok = false;
+		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
+		++_inFlight;
+		++_counters.readsStarted;
+		IPageSource* source = &_source;
+		Staging* target = &slot;
+		if (JobSystem::GetWorkerCount() == 0) {
+			target->ok = source->Read(key, target->data);
+			target->phase.store(PHASE_DONE, std::memory_order_release);
+			return;
+		}
+		slot.job = JobSystem::Submit(
+			[source, target]() {
+				target->ok = source->Read(target->data.key, target->data);
+				target->phase.store(PHASE_DONE, std::memory_order_release);
+			},
+			JobType::LongRunning);
+	}
+
+	void PageStore::CollectFinishedRefreshes() {
+		for (Entry& entry : _entries) {
+			if (entry.refresh == NO_SLOT) {
+				continue;
+			}
+			Staging& staging = *_stagings[entry.refresh];
+			if (staging.phase.load(std::memory_order_acquire) != PHASE_DONE) {
+				continue;
+			}
+			const bool upload = staging.ok && entry.state == PageState::Resident && entry.wanted;
+			if (upload && _uploadsThisTick >= _settings.uploadsPerFrame) {
+				continue;
+			}
+			--_inFlight;
+			staging.job = JobHandle{};
+			if (upload) {
+				if (_sink) {
+					_sink->OnUpload(entry.index, staging.data);
+				}
+				entry.needsTextures = false;
+				++_uploadsThisTick;
+				++_counters.refreshes;
+			} else if (staging.ok) {
+				entry.needsTextures = entry.state == PageState::Resident;
+			} else {
+				entry.refreshFailed = true;
+				entry.revision = _source.GetRevision(UnpackPageKey(entry.key));
+				++_counters.readsFailed;
+			}
+			staging.phase.store(PHASE_IDLE, std::memory_order_relaxed);
+			entry.refresh = NO_SLOT;
+		}
+	}
+
 	void PageStore::StartReads() {
 		for (const Want& want : _wanted) {
 			if (_inFlight >= _settings.readsInFlight) {
 				return;
 			}
 			Entry* entry = Find(want.key);
+			if (entry && entry->state == PageState::Resident) {
+				if (!entry->needsTextures || entry->refresh != NO_SLOT ||
+					(entry->refreshFailed && _source.GetRevision(UnpackPageKey(want.key)) == entry->revision)) {
+					continue;
+				}
+				const u32 free = FreeStaging();
+				if (free == NO_SLOT) {
+					return;
+				}
+				entry->refreshFailed = false;
+				StartRefresh(*entry, free);
+				continue;
+			}
 			if (entry) {
 				if (entry->state != PageState::Failed || _source.GetRevision(UnpackPageKey(want.key)) == entry->revision) {
 					continue;
 				}
 			}
-			u32 free = static_cast<u32>(_stagings.size());
-			for (u32 index = 0; index < _stagings.size() && free == _stagings.size(); ++index) {
-				free = _stagings[index]->phase.load(std::memory_order_relaxed) == PHASE_IDLE ? index : free;
-			}
-			if (free == _stagings.size()) {
+			const u32 free = FreeStaging();
+			if (free == NO_SLOT) {
 				return;
 			}
 			if (!entry) {
@@ -495,9 +600,8 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void PageStore::Upload() {
-		u32 uploads = 0;
 		for (const Want& want : _wanted) {
-			if (uploads >= _settings.uploadsPerFrame) {
+			if (_uploadsThisTick >= _settings.uploadsPerFrame) {
 				return;
 			}
 			Entry* entry = Find(want.key);
@@ -513,11 +617,12 @@ namespace Shalltear::TerrainImpl {
 				_sink->OnUpload(slot, staging.data);
 			}
 			std::swap(*_slots[slot], staging.data);
+			KeepTexturesStaged(*_slots[slot], staging.data);
 			staging.phase.store(PHASE_IDLE, std::memory_order_relaxed);
 			entry->state = PageState::Resident;
 			entry->index = slot;
 			entry->arrival = 0.0f;
-			++uploads;
+			++_uploadsThisTick;
 			++_counters.uploads;
 		}
 	}
@@ -537,8 +642,10 @@ namespace Shalltear::TerrainImpl {
 
 	void PageStore::CountUp() {
 		_counters.resident = 0;
+		_counters.missingTextures = 0;
 		for (const Entry& entry : _entries) {
 			_counters.resident += entry.state == PageState::Resident ? 1u : 0u;
+			_counters.missingTextures += entry.state == PageState::Resident && entry.needsTextures ? 1u : 0u;
 		}
 		_counters.reading = _inFlight;
 	}
@@ -548,13 +655,15 @@ namespace Shalltear::TerrainImpl {
 			return;
 		}
 		++_counters.ticks;
+		_uploadsThisTick = 0;
 		CollectFinishedReads();
+		CollectFinishedRefreshes();
 		ComputeWanted(viewers);
 
 		size_t write = 0;
 		for (size_t read = 0; read < _entries.size(); ++read) {
 			Entry& entry = _entries[read];
-			if (entry.wanted || entry.state == PageState::Requested || entry.state == PageState::Failed) {
+			if (entry.wanted || entry.state == PageState::Requested || entry.state == PageState::Failed || entry.refresh != NO_SLOT) {
 				_entries[write++] = entry;
 			} else {
 				Release(entry);
@@ -564,19 +673,21 @@ namespace Shalltear::TerrainImpl {
 
 		StartReads();
 		CollectFinishedReads();
+		CollectFinishedRefreshes();
 		Advance(deltaSeconds);
 		Upload();
 		CountUp();
 	}
 
 	void PageStore::Finish(std::span<const StoreViewer> viewers) {
-		for (u32 round = 0; round < 1000000; ++round) {
+		for (u32 round = 0; round < 1000000 && !_stagings.empty(); ++round) {
 			const u64 uploads = _counters.uploads;
 			Tick(viewers, 0.0f);
 			bool pending = _inFlight > 0 || _counters.uploads != uploads;
 			for (const Want& want : _wanted) {
 				const Entry* entry = Find(want.key);
-				pending = pending || !entry || entry->state == PageState::Requested || entry->state == PageState::Read;
+				pending = pending || !entry || entry->state == PageState::Requested || entry->state == PageState::Read || entry->refresh != NO_SLOT ||
+						  (entry->state == PageState::Resident && entry->needsTextures && !entry->refreshFailed);
 			}
 			if (!pending) {
 				for (Entry& entry : _entries) {
