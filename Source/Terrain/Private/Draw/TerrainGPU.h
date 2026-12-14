@@ -1,0 +1,64 @@
+#pragma once
+
+#include "Shalltear/Core/Math/Vector.h"
+#include "Shalltear/Core/Types.h"
+
+#include "Pages/PageFormat.h"
+
+#include <cstddef>
+
+// must match TerrainVertex.hlsli
+namespace Shalltear::TerrainImpl {
+
+	inline constexpr u32 GRID_SIDE = PATCH_CELLS + 3;
+	inline constexpr u32 GRID_INDEX_COUNT = (GRID_SIDE - 1) * (GRID_SIDE - 1) * 6;
+	inline constexpr u64 HEIGHT_RANGE = 132352;
+	inline constexpr f32 NO_PARENT_ERROR = 3.0e38f;
+
+	struct GPUTerrainPush {
+		u64 patches = 0;
+		u64 pages = 0;
+		u64 layers = 0;
+		f32 spacing = 1.0f;
+		f32 heightStep = 1.0f;
+		Vec3 relativeViewpoint{};
+		f32 heightBase = 0.0f;
+		f32 fullDistance = 256.0f;
+		f32 errorScale = 1.0f;
+		f32 layerDistance = 0.0f;
+		f32 heightTransition = 0.0f;
+		u32 value = 0;
+		u32 drawLayers = 0;
+	};
+	static_assert(sizeof(GPUTerrainPush) == 72);
+	static_assert(offsetof(GPUTerrainPush, relativeViewpoint) == 32 && offsetof(GPUTerrainPush, value) == 64);
+
+	struct GPUTerrainPatch {
+		Vec3 relativeOrigin{};
+		u32 page = 0;
+		// x low, z high, in page samples
+		u32 cell = 0;
+		u32 level = 0;
+		f32 parentError = 0.0f;
+		f32 skirt = 0.0f;
+	};
+	static_assert(sizeof(GPUTerrainPatch) == 32);
+
+	struct GPUTerrainPage {
+		u64 heights = 0;
+		u32 parent = 0;
+		// level in high half
+		u32 flags = 0;
+		f32 normalSlice = 0.0f;
+		f32 weightSlice = 0.0f;
+		f32 wideSlice = 0.0f;
+		f32 arrival = 1.0f;
+		u32 palette = 0;
+		u32 widePalette = 0;
+		f32 parentCellX = 0.0f;
+		f32 parentCellZ = 0.0f;
+	};
+	static_assert(sizeof(GPUTerrainPage) == 48);
+	static_assert((PAGE_SAMPLE_COUNT + 1) * 2 <= HEIGHT_RANGE && HEIGHT_RANGE % 256 == 0);
+
+} // namespace Shalltear::TerrainImpl

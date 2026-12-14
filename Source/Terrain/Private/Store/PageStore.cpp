@@ -101,6 +101,16 @@ namespace Shalltear::TerrainImpl {
 		}
 		std::sort(_farPages.begin(), _farPages.end());
 		_farPages.erase(std::unique(_farPages.begin(), _farPages.end()), _farPages.end());
+
+		for (u32 level = 0; level < _tileLevels && level <= _topLevel; ++level) {
+			const u64 side = _grid.tilePages >> level;
+			_pageCount += _tiles.size() * side * side;
+		}
+		_pageCount += _farPages.size();
+	}
+
+	u32 PageStore::GetSlotCapacity() const {
+		return static_cast<u32>(std::min<u64>(_settings.budget, _pageCount));
 	}
 
 	PageStore::~PageStore() {
@@ -147,6 +157,9 @@ namespace Shalltear::TerrainImpl {
 					continue;
 				}
 				const u32 slot = AcquireSlot();
+				if (slot == NO_SLOT) {
+					break;
+				}
 				if (_sink) {
 					_sink->OnUpload(slot, staging.data);
 				}
@@ -368,10 +381,13 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	u32 PageStore::AcquireSlot() {
-		if (!_freeSlots.empty()) {
-			const u32 slot = _freeSlots.back();
-			_freeSlots.pop_back();
+		if (!_freeSlots.empty() && _counters.ticks - _freeSlots.front().tick >= SLOT_REUSE_TICKS) {
+			const u32 slot = _freeSlots.front().slot;
+			_freeSlots.erase(_freeSlots.begin());
 			return slot;
+		}
+		if (_slots.size() >= GetSlotCapacity()) {
+			return NO_SLOT;
 		}
 		_slots.push_back(New<PageData>(MemTag::Scene));
 		return static_cast<u32>(_slots.size() - 1);
@@ -382,7 +398,7 @@ namespace Shalltear::TerrainImpl {
 			if (_sink) {
 				_sink->OnEvict(entry.index, UnpackPageKey(entry.key));
 			}
-			_freeSlots.push_back(entry.index);
+			_freeSlots.push_back(FreeSlot{entry.index, _counters.ticks});
 			++_counters.dropped;
 		} else if (entry.state == PageState::Read) {
 			_stagings[entry.index]->phase.store(PHASE_IDLE, std::memory_order_relaxed);
@@ -490,6 +506,9 @@ namespace Shalltear::TerrainImpl {
 			}
 			Staging& staging = *_stagings[entry->index];
 			const u32 slot = AcquireSlot();
+			if (slot == NO_SLOT) {
+				return;
+			}
 			if (_sink) {
 				_sink->OnUpload(slot, staging.data);
 			}

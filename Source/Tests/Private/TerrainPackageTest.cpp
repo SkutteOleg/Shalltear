@@ -14,6 +14,7 @@
 #ifndef SHALLTEAR_SHARED
 #include "Shalltear/Terrain/Terrain.h"
 
+#include "TerrainPackage.h"
 #include "TerrainSystem.h"
 #endif
 
@@ -65,6 +66,7 @@ namespace {
 
 		void TearDown() override {
 #ifndef SHALLTEAR_SHARED
+			TerrainImpl::ShutdownPackage();
 			AssetImporterRegistry::UnregisterOwnedBy(&_token);
 			FrameStages::UnregisterOwnedBy(&_token);
 #endif

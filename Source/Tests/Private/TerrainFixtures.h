@@ -21,24 +21,31 @@ namespace TerrainTest {
 	inline constexpr f32 MODEL_HEIGHT_BASE = -128.0f;
 	inline constexpr f32 MODEL_HEIGHT_STEP = 1.0f / 64.0f;
 
+	enum class Shape : u8 {
+		Model,
+		Rolling,
+		Level,
+		Ridge,
+	};
+
 	struct ModelX {
+		f64 at = 0.0;
 		f64 relief = 0.0;
 		f64 waves[5] = {};
 	};
 
 	struct ModelZ {
+		f64 at = 0.0;
 		f64 relief = 0.0;
 		f64 waves[5] = {};
 	};
 
 	inline ModelX ModelFactorsX(f64 x) {
-		return ModelX{std::sin(x * 0.0011),
-					  {std::sin(x * 0.0057 + 1.3), std::sin(x * 0.021 + 2.1), std::sin(x * 0.09), std::sin(x * 0.4 + 0.7), std::sin(x * 1.7)}};
+		return ModelX{x, std::sin(x * 0.0011), {std::sin(x * 0.0057 + 1.3), std::sin(x * 0.021 + 2.1), std::sin(x * 0.09), std::sin(x * 0.4 + 0.7), std::sin(x * 1.7)}};
 	}
 
 	inline ModelZ ModelFactorsZ(f64 z) {
-		return ModelZ{std::cos(z * 0.0009),
-					  {std::sin(z * 0.0049 + 0.4), std::cos(z * 0.025 + 0.9), std::sin(z * 0.11), std::sin(z * 0.37), std::sin(z * 1.9 + 0.2)}};
+		return ModelZ{z, std::cos(z * 0.0009), {std::sin(z * 0.0049 + 0.4), std::cos(z * 0.025 + 0.9), std::sin(z * 0.11), std::sin(z * 0.37), std::sin(z * 1.9 + 0.2)}};
 	}
 
 	inline f64 ModelCombine(const ModelX& x, const ModelZ& z, bool flat) {
@@ -54,6 +61,22 @@ namespace TerrainTest {
 
 	inline f64 ModelHeight(f64 x, f64 z, bool flat = false) {
 		return ModelCombine(ModelFactorsX(x), ModelFactorsZ(z), flat);
+	}
+
+	inline f64 ShapeHeight(Shape shape, const ModelX& x, const ModelZ& z) {
+		switch (shape) {
+		case Shape::Rolling:
+			return ModelCombine(x, z, true);
+		case Shape::Level:
+			return 0.0;
+		case Shape::Ridge: {
+			const f64 across = x.at / 20.0;
+			return 40.0 * std::exp(-across * across);
+		}
+		case Shape::Model:
+			break;
+		}
+		return ModelCombine(x, z, false);
 	}
 
 	inline TerrainImpl::TerrainGrid ModelGrid(u32 tilePages = 4) {
@@ -108,7 +131,77 @@ namespace TerrainTest {
 		return true;
 	}
 
-	inline void FillModelPage(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, TerrainImpl::PageData& out, bool flat = false) {
+	enum class NodeForm : u8 {
+		Bounds,
+		Model,
+	};
+
+	inline void FillModelNodes(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, TerrainImpl::PageData& out, Shape shape) {
+		using namespace TerrainImpl;
+		constexpr u32 DENSE = PAGE_CELLS * 4 + 1;
+		const f64 denseStep = std::ldexp(1.0, static_cast<i32>(key.level) - 2) * grid.spacing;
+		const f64 firstX = static_cast<f64>(key.x) * PAGE_CELLS * std::ldexp(1.0, key.level) * grid.spacing;
+		const f64 firstZ = static_cast<f64>(key.z) * PAGE_CELLS * std::ldexp(1.0, key.level) * grid.spacing;
+		std::vector<ModelX> columns(DENSE);
+		for (u32 x = 0; x < DENSE; ++x) {
+			columns[x] = ModelFactorsX(firstX + x * denseStep);
+		}
+		std::vector<f64> truth(static_cast<size_t>(DENSE) * DENSE);
+		for (u32 z = 0; z < DENSE; ++z) {
+			const ModelZ row = ModelFactorsZ(firstZ + z * denseStep);
+			for (u32 x = 0; x < DENSE; ++x) {
+				truth[static_cast<size_t>(z) * DENSE + x] = ShapeHeight(shape, columns[x], row);
+			}
+		}
+		const auto at = [&](u32 x, u32 z) { return truth[static_cast<size_t>(z) * DENSE + x]; };
+		for (u32 depth = 0; depth < NODE_DEPTHS; ++depth) {
+			const u32 count = 1u << depth;
+			const u32 span = (DENSE - 1) / count;
+			const u32 fine = span / (PATCH_CELLS * 4);
+			const u32 coarse = fine * 4;
+			const bool levelZero = key.level + NODE_DEPTHS - 1 - depth == 0;
+			for (u32 nz = 0; nz < count; ++nz) {
+				for (u32 nx = 0; nx < count; ++nx) {
+					const u32 x0 = nx * span;
+					const u32 z0 = nz * span;
+					f64 low = at(x0, z0);
+					f64 high = low;
+					f64 error = 0.0;
+					for (u32 j = 0; j <= PATCH_CELLS * 4; ++j) {
+						for (u32 i = 0; i <= PATCH_CELLS * 4; ++i) {
+							const bool onCoarse = i % 4 == 0 && j % 4 == 0;
+							if (levelZero && !onCoarse) {
+								continue;
+							}
+							const f64 value = at(x0 + i * fine, z0 + j * fine);
+							low = std::min(low, value);
+							high = std::max(high, value);
+							if (levelZero) {
+								continue;
+							}
+							const u32 ci = std::min(i / 4, PATCH_CELLS - 1);
+							const u32 cj = std::min(j / 4, PATCH_CELLS - 1);
+							const f64 ti = (static_cast<f64>(i) - ci * 4.0) / 4.0;
+							const f64 tj = (static_cast<f64>(j) - cj * 4.0) / 4.0;
+							const f64 a = at(x0 + ci * coarse, z0 + cj * coarse);
+							const f64 b = at(x0 + (ci + 1) * coarse, z0 + cj * coarse);
+							const f64 c = at(x0 + ci * coarse, z0 + (cj + 1) * coarse);
+							const f64 d = at(x0 + (ci + 1) * coarse, z0 + (cj + 1) * coarse);
+							const f64 surface = (a * (1.0 - ti) + b * ti) * (1.0 - tj) + (c * (1.0 - ti) + d * ti) * tj;
+							error = std::max(error, std::abs(surface - value));
+						}
+					}
+					PageNode& node = out.nodes[NodeIndex(depth, nx, nz)];
+					node.lowest = static_cast<u16>(std::clamp(std::floor((low - grid.heightBase) / grid.heightStep), 0.0, 65535.0));
+					node.highest = static_cast<u16>(std::clamp(std::ceil((high - grid.heightBase) / grid.heightStep), 0.0, 65535.0));
+					node.error = static_cast<u16>(std::clamp(std::ceil(error / grid.heightStep), 0.0, 65535.0));
+				}
+			}
+		}
+	}
+
+	inline void FillModelPage(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, TerrainImpl::PageData& out, Shape shape = Shape::Model,
+							  NodeForm form = NodeForm::Bounds) {
 		using namespace TerrainImpl;
 		constexpr u32 SIDE = PAGE_SAMPLES;
 		const i64 step = i64{1} << key.level;
@@ -122,7 +215,7 @@ namespace TerrainTest {
 		for (u32 z = 0; z < SIDE; ++z) {
 			const ModelZ row = ModelFactorsZ(static_cast<f64>(firstZ + z * step) * grid.spacing);
 			for (u32 x = 0; x < SIDE; ++x) {
-				meters[static_cast<size_t>(z) * SIDE + x] = ModelCombine(columns[x], row, flat);
+				meters[static_cast<size_t>(z) * SIDE + x] = ShapeHeight(shape, columns[x], row);
 			}
 		}
 
@@ -134,7 +227,7 @@ namespace TerrainTest {
 		for (size_t at = 0; at < PAGE_SAMPLE_COUNT; ++at) {
 			out.heights[at] = Quantize(grid, meters[at]);
 		}
-		for (u32 depth = 0; depth < NODE_DEPTHS; ++depth) {
+		for (u32 depth = 0; depth < NODE_DEPTHS && form == NodeForm::Bounds; ++depth) {
 			const u32 count = 1u << depth;
 			const u32 cells = PAGE_CELLS / count;
 			const u32 stride = cells / PATCH_CELLS;
@@ -156,6 +249,9 @@ namespace TerrainTest {
 				}
 			}
 		}
+		if (form == NodeForm::Model) {
+			FillModelNodes(grid, key, out, shape);
+		}
 		if (key.level == 0) {
 			out.surface.assign(static_cast<size_t>(PAGE_CELLS) * PAGE_CELLS, u8{0});
 		} else {
@@ -165,7 +261,8 @@ namespace TerrainTest {
 
 	class FunctionSource : public TerrainImpl::IPageSource {
 	public:
-		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, bool flat = false) : _grid(grid), _flat(flat) {
+		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, Shape shape = Shape::Model, NodeForm form = NodeForm::Bounds)
+			: _grid(grid), _shape(shape), _form(form) {
 			for (i32 z = -half; z < half; ++z) {
 				for (i32 x = -half; x < half; ++x) {
 					_tiles.push_back(TerrainImpl::TileCoord{x, z});
@@ -184,7 +281,7 @@ namespace TerrainTest {
 					return false;
 				}
 			}
-			FillModelPage(_grid, key, out, _flat);
+			FillModelPage(_grid, key, out, _shape, _form);
 			return true;
 		}
 
@@ -234,7 +331,8 @@ namespace TerrainTest {
 		}
 
 		TerrainImpl::TerrainGrid _grid;
-		bool _flat = false;
+		Shape _shape = Shape::Model;
+		NodeForm _form = NodeForm::Bounds;
 		std::vector<TerrainImpl::TileCoord> _tiles;
 		mutable std::mutex _mutex;
 		std::vector<TerrainImpl::PageKey> _log;

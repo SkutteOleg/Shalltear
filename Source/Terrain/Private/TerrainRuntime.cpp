@@ -1,6 +1,9 @@
 #include "TerrainRuntime.h"
 
+#include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Memory.h"
+
+#include "Draw/Pools.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +27,19 @@ namespace Shalltear::TerrainImpl {
 
 		// 1 cm apart = same view
 		constexpr f32 SAME_VIEW_SQUARED = 1e-4f;
+
+		bool SameView(const SelectionView& a, const SelectionView& b) {
+			if (a.viewpoint != b.viewpoint || a.scale != b.scale || a.perspective != b.perspective || a.pixelError != b.pixelError ||
+				a.fullDistance != b.fullDistance || a.finestLevel != b.finestLevel || a.planeCount != b.planeCount) {
+				return false;
+			}
+			for (u32 at = 0; at < a.planeCount; ++at) {
+				if (a.planes[at].normal != b.planes[at].normal || a.planes[at].distance != b.planes[at].distance) {
+					return false;
+				}
+			}
+			return true;
+		}
 
 	} // anonymous namespace
 
@@ -86,9 +102,94 @@ namespace Shalltear::TerrainImpl {
 
 	TerrainRuntime::TerrainRuntime(IPageSource* source, const StoreSettings& settings) : _source{source}, _store(*source, settings) {
 		_viewers.reserve(MAX_NOTED_VIEWS * 2);
+		for (CachedSelection& cached : _cache) {
+			cached.patches.reserve(512);
+		}
 	}
 
-	TerrainRuntime::~TerrainRuntime() = default;
+	TerrainRuntime::~TerrainRuntime() {
+		_store.SetSink(nullptr);
+		if (_pools) {
+			Delete(_pools);
+			_pools = nullptr;
+		}
+	}
+
+	bool TerrainRuntime::BeginFrame() {
+		_cacheCount = 0;
+		_cacheNext = 0;
+		_pageTable = 0;
+		if (!_pools) {
+			if (!RenderSystem::GetDevice() || _store.GetSlotCapacity() == 0) {
+				return false;
+			}
+			TerrainPools* pools = New<TerrainPools>(MemTag::Graphics, _store);
+			if (!pools->Create(_store.GetSlotCapacity())) {
+				Delete(pools);
+				return false;
+			}
+			_pools = pools;
+			_store.SetSink(_pools);
+			_pools->UploadResident();
+		}
+		_pageTable = _pools->WritePageTable();
+		return _pageTable != 0 && _store.GetCounters().resident > 0;
+	}
+
+	bool TerrainRuntime::GetBounds(AABB& out) const {
+		const u32 top = _store.GetTopLevel();
+		i32 firstX = 0;
+		i32 firstZ = 0;
+		i32 lastX = 0;
+		i32 lastZ = 0;
+		if (!_store.GetPageRange(top, firstX, firstZ, lastX, lastZ)) {
+			return false;
+		}
+		const TerrainGrid& grid = _store.GetGrid();
+		const f32 size = _store.GetPageSize(top);
+		bool any = false;
+		for (i32 z = firstZ; z <= lastZ; ++z) {
+			for (i32 x = firstX; x <= lastX; ++x) {
+				const PageData* page = _store.FindResident(PageKey{x, z, static_cast<u8>(top)});
+				if (!page || page->nodes[0].IsEmpty()) {
+					continue;
+				}
+				const Vec3 low(static_cast<f32>(x) * size, grid.heightBase + static_cast<f32>(page->nodes[0].lowest) * grid.heightStep,
+							   static_cast<f32>(z) * size);
+				const Vec3 high(low.x + size, grid.heightBase + static_cast<f32>(page->nodes[0].highest) * grid.heightStep, low.z + size);
+				if (!any) {
+					out = AABB(low, high);
+					any = true;
+				} else {
+					out.Encapsulate(low);
+					out.Encapsulate(high);
+				}
+			}
+		}
+		return any;
+	}
+
+	std::span<const SelectedPatch> TerrainRuntime::Select(const SelectionView& view) {
+		for (u32 at = 0; at < _cacheCount; ++at) {
+			if (SameView(_cache[at].view, view)) {
+				return _cache[at].patches;
+			}
+		}
+		CachedSelection& cached = _cache[_cacheNext];
+		_cacheNext = (_cacheNext + 1) % MAX_CACHED_SELECTIONS;
+		_cacheCount = _cacheCount < MAX_CACHED_SELECTIONS ? _cacheCount + 1 : _cacheCount;
+		cached.view = view;
+		_selector.Select(_store, view);
+		const std::span<const SelectedPatch> patches = _selector.GetPatches();
+		cached.patches.assign(patches.begin(), patches.end());
+		return cached.patches;
+	}
+
+	void TerrainRuntime::RestoreDevice() {
+		if (_pools) {
+			_pools->Restore();
+		}
+	}
 
 	void TerrainRuntime::NoteView(const Vec3& origin) {
 		for (u32 at = 0; at < _notedCount; ++at) {

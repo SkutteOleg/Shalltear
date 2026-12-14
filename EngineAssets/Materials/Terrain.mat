@@ -1,0 +1,15 @@
+{
+	"shader": "4f3b17fb95792d15-5eeb665ea2aa7deb",
+	"floats": {
+		"smoothness": 0.1
+	},
+	"colors": {
+		"baseColor": [
+			0.5,
+			0.5,
+			0.5,
+			1
+		]
+	},
+	"textures": {}
+}

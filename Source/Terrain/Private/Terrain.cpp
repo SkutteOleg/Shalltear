@@ -1,13 +1,22 @@
 #include "Shalltear/Terrain/Terrain.h"
 
+#include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Graphics/RHIDevice.h"
+#include "Shalltear/Core/Graphics/RenderSystem.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
 
 #include "Shalltear/Terrain/TerrainViewer.h"
 
+#include "Draw/Pools.h"
+#include "Draw/TerrainGPU.h"
 #include "TerrainRuntime.h"
 #include "TerrainSettings.h"
+#include "TerrainShaders.h"
 #include "TerrainSystem.h"
+
+#include <cmath>
 
 namespace Shalltear {
 
@@ -25,6 +34,38 @@ namespace Shalltear {
 
 		bool SameLiveSettings(const TerrainImpl::StoreSettings& a, const TerrainImpl::StoreSettings& b) {
 			return a.fullDistance == b.fullDistance && a.readsInFlight == b.readsInFlight && a.uploadsPerFrame == b.uploadsPerFrame;
+		}
+
+		constexpr f32 PIXEL_ERROR = 2.0f;
+
+		Handle<MaterialAsset> _defaultMaterial;
+		bool _warnedNoMaterial = false;
+
+		Vec3 OriginOf(const Terrain& terrain) {
+			const SceneObject* owner = terrain.GetOwner().Get();
+			return owner ? owner->GetWorldPosition() : Vec3{};
+		}
+
+		u32 FillPlanes(const ProceduralContext& context, const Vec3& origin, const Vec3& viewpoint, TerrainImpl::SelectionView& view) {
+			const Frustum frustum = Frustum::FromMatrix(context.GetProjection() * context.GetView());
+			view.planeCount = 0;
+			for (u32 side = Frustum::Left; side <= Frustum::Top; ++side) {
+				Plane plane = frustum.planes[side];
+				plane.distance += Vec3::Dot(plane.normal, origin);
+				view.planes[view.planeCount++] = plane;
+			}
+			if (context.GetPass() == ProceduralPass::Shadow) {
+				return view.planeCount;
+			}
+			Plane depth[2] = {frustum.planes[Frustum::NearZ], frustum.planes[Frustum::FarZ]};
+			for (Plane& plane : depth) {
+				plane.distance += Vec3::Dot(plane.normal, origin);
+			}
+			const Plane& far = depth[0].SignedDistance(viewpoint) > depth[1].SignedDistance(viewpoint) ? depth[0] : depth[1];
+			if (std::isfinite(far.distance) && far.SignedDistance(viewpoint) > 0.0f) {
+				view.planes[view.planeCount++] = far;
+			}
+			return view.planeCount;
 		}
 
 	} // anonymous namespace
@@ -103,12 +144,104 @@ namespace Shalltear {
 		_runtime->Tick(deltaSeconds);
 	}
 
+	MaterialAsset* Terrain::ResolveMaterial() {
+		if (MaterialAsset* material = _material.Get()) {
+			return material;
+		}
+		if (MaterialAsset* material = _defaultMaterial.Get()) {
+			return material;
+		}
+		Asset* asset = AssetDatabase::LoadAssetByGuid(TerrainImpl::TerrainMaterial);
+		if (asset && asset->GetAssetTypeId() == StringHash("MaterialAsset")) {
+			_defaultMaterial = Handle<MaterialAsset>(static_cast<MaterialAsset*>(asset));
+			return _defaultMaterial.Get();
+		}
+		if (!_warnedNoMaterial) {
+			_warnedNoMaterial = true;
+			SLT_LOG_WARN("Terrain", "engine://Materials/Terrain.mat can't be loaded (terrains with no material draw nothing)");
+		}
+		return nullptr;
+	}
+
 	void Terrain::Declare(ProceduralPlan& plan) {
-		(void)plan;
+		TerrainImpl::TerrainRuntime* runtime = _runtime;
+		if (!runtime || !runtime->BeginFrame()) {
+			return;
+		}
+		MaterialAsset* material = ResolveMaterial();
+		AABB bounds;
+		if (!material || !runtime->GetBounds(bounds)) {
+			return;
+		}
+		const Vec3 origin = OriginOf(*this);
+		bounds = AABB(bounds.min + origin, bounds.max + origin);
+		plan.SetBounds(bounds);
+		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), ShadowCasting::Off);
+		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
 	}
 
 	void Terrain::Record(ProceduralContext& context) {
-		(void)context;
+		TerrainImpl::TerrainRuntime* runtime = _runtime;
+		RHI::Device* device = RenderSystem::GetDevice();
+		if (!runtime || !device || !runtime->GetPools() || runtime->GetPageTable() == 0) {
+			return;
+		}
+		const ProceduralLODView& lod = context.GetLODView();
+		const Vec3 origin = OriginOf(*this);
+		TerrainImpl::SelectionView view;
+		view.viewpoint = lod.origin - origin;
+		view.scale = lod.scale;
+		view.perspective = lod.perspective;
+		view.pixelError = PIXEL_ERROR;
+		view.fullDistance = _fullResolutionDistance;
+		FillPlanes(context, origin, view.viewpoint, view);
+		runtime->NoteView(view.viewpoint);
+		const std::span<const TerrainImpl::SelectedPatch> patches = runtime->Select(view);
+		if (patches.empty()) {
+			return;
+		}
+		RHI::TransientAllocation records = device->AllocateTransient(sizeof(TerrainImpl::GPUTerrainPatch) * patches.size(), 16);
+		const RHI::BufferHandle grid = TerrainImpl::TerrainPools::GetGrid();
+		if (!records.IsValid() || !grid.IsValid()) {
+			return;
+		}
+
+		const TerrainImpl::PageStore& store = runtime->GetStore();
+		const TerrainImpl::TerrainGrid& terrainGrid = store.GetGrid();
+		auto* out = static_cast<TerrainImpl::GPUTerrainPatch*>(records.cpu);
+		for (size_t at = 0; at < patches.size(); ++at) {
+			const TerrainImpl::SelectedPatch& patch = patches[at];
+			const u32 local = patch.node - TerrainImpl::NodeFirst(patch.depth);
+			const u32 nodeX = local & ((1u << patch.depth) - 1);
+			const u32 nodeZ = local >> patch.depth;
+			const u32 nodeSamples = TerrainImpl::PAGE_CELLS >> patch.depth;
+			const f64 cell = static_cast<f64>(terrainGrid.spacing) * static_cast<f64>(1u << patch.page.level);
+			const f64 cornerX = (static_cast<f64>(patch.page.x) * TerrainImpl::PAGE_CELLS + nodeX * nodeSamples) * cell;
+			const f64 cornerZ = (static_cast<f64>(patch.page.z) * TerrainImpl::PAGE_CELLS + nodeZ * nodeSamples) * cell;
+			TerrainImpl::GPUTerrainPatch record;
+			record.relativeOrigin = Vec3(static_cast<f32>(cornerX + static_cast<f64>(origin.x) - static_cast<f64>(lod.origin.x)),
+										 static_cast<f32>(static_cast<f64>(origin.y) - static_cast<f64>(lod.origin.y)),
+										 static_cast<f32>(cornerZ + static_cast<f64>(origin.z) - static_cast<f64>(lod.origin.z)));
+			record.page = patch.slot;
+			record.cell = (nodeX * nodeSamples) | ((nodeZ * nodeSamples) << 16);
+			record.level = patch.level;
+			record.parentError = patch.parentError;
+			record.skirt = 0.0f;
+			out[at] = record;
+		}
+
+		TerrainImpl::GPUTerrainPush push;
+		push.patches = device->GetBufferDeviceAddress(records.buffer) + records.offset;
+		push.pages = runtime->GetPageTable();
+		push.spacing = terrainGrid.spacing;
+		push.heightStep = terrainGrid.heightStep;
+		push.heightBase = terrainGrid.heightBase;
+		push.fullDistance = _fullResolutionDistance;
+		push.errorScale = lod.scale / PIXEL_ERROR;
+		push.value = context.GetValue();
+		push.drawLayers = GetRenderingLayerMask();
+		context.DrawIndexed({reinterpret_cast<const u8*>(&push), sizeof(push)}, grid, TerrainImpl::GRID_INDEX_COUNT,
+							static_cast<u32>(patches.size()));
 	}
 
 	namespace TerrainImpl {
@@ -119,6 +252,12 @@ namespace Shalltear {
 
 		TerrainRuntime* TerrainAccess::GetRuntime(Terrain& terrain) {
 			return terrain._runtime;
+		}
+
+		void TerrainAccess::RestoreDevice(Terrain& terrain) {
+			if (terrain._runtime) {
+				terrain._runtime->RestoreDevice();
+			}
 		}
 
 	} // namespace TerrainImpl

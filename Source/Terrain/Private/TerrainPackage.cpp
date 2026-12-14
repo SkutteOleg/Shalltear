@@ -10,6 +10,7 @@
 #include "Shalltear/Terrain/TerrainViewer.h"
 
 #include "TerrainRuntime.h"
+#include "TerrainPackage.h"
 #include "TerrainSettings.h"
 #include "TerrainSystem.h"
 

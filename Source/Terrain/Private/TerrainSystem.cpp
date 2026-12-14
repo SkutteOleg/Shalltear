@@ -1,12 +1,17 @@
 #include "TerrainSystem.h"
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
+#include "Shalltear/Core/Graphics/GraphicsEvents.h"
+#include "Shalltear/Core/Handle.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Object.h"
 #include "Shalltear/Core/Time.h"
 
 #include "Shalltear/Terrain/Terrain.h"
 
+#include "Draw/Pools.h"
 #include "TerrainRuntime.h"
 
 #include <algorithm>
@@ -15,12 +20,28 @@ namespace Shalltear::TerrainImpl {
 
 	namespace {
 
+		class DeviceWatcher : public Object {
+		public:
+			void OnDeviceRestored(const GraphicsDeviceRestoredEvent&);
+		};
+
 		struct TerrainList {
 			Vector<Terrain*> terrains{GetMemoryResource(MemTag::Scene)};
+			DeviceWatcher* watcher = nullptr;
 		};
 
 		TerrainList* _list = nullptr;
 		u64 _visits = 0;
+
+		void DeviceWatcher::OnDeviceRestored(const GraphicsDeviceRestoredEvent&) {
+			TerrainPools::RestoreGrid();
+			if (!_list) {
+				return;
+			}
+			for (Terrain* terrain : _list->terrains) {
+				TerrainAccess::RestoreDevice(*terrain);
+			}
+		}
 
 		void TickStage(const FrameStageArgs&, void*) {
 			if (!_list || _list->terrains.empty()) {
@@ -40,15 +61,22 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void ReleaseTerrainList() {
-		if (_list) {
-			Delete(_list);
-			_list = nullptr;
+		if (!_list) {
+			return;
 		}
+		if (_list->watcher) {
+			EventBus::GetGlobal().UnsubscribeAll(_list->watcher->GetInstanceId());
+			Delete(_list->watcher);
+		}
+		Delete(_list);
+		_list = nullptr;
 	}
 
 	void AddTerrain(Terrain* terrain) {
 		if (!_list) {
 			_list = New<TerrainList>(MemTag::Scene);
+			_list->watcher = New<DeviceWatcher>(MemTag::Scene);
+			GraphicsEvents::DeviceRestored.Subscribe(EventBus::GetGlobal(), Handle<DeviceWatcher>(_list->watcher), &DeviceWatcher::OnDeviceRestored);
 		}
 		if (std::find(_list->terrains.begin(), _list->terrains.end(), terrain) == _list->terrains.end()) {
 			_list->terrains.push_back(terrain);

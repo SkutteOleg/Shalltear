@@ -18,6 +18,9 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr f32 RING_DROP = 1.25f;
 	inline constexpr f32 ARRIVAL_SECONDS = 0.25f;
 	inline constexpr u32 MAX_PAGE_LEVELS = 16;
+	inline constexpr u32 NO_SLOT = ~0u;
+	// frames a GPU may still read an evicted slot
+	inline constexpr u64 SLOT_REUSE_TICKS = 3;
 
 	struct StoreSettings {
 		f32 fullDistance = 256.0f;
@@ -80,6 +83,8 @@ namespace Shalltear::TerrainImpl {
 		bool Exists(PageKey key) const;
 		bool GetPageRange(u32 level, i32& firstX, i32& firstZ, i32& lastX, i32& lastZ) const;
 		f32 GetPageSize(u32 level) const;
+		u64 GetPageCount() const { return _pageCount; }
+		u32 GetSlotCapacity() const;
 
 		// null unless resident, valid until next Tick
 		const PageData* FindResident(PageKey key) const;
@@ -146,7 +151,12 @@ namespace Shalltear::TerrainImpl {
 		Vector<Entry> _entries{GetMemoryResource(MemTag::Scene)};
 		Vector<Want> _wanted{GetMemoryResource(MemTag::Scene)};
 		Vector<PageData*> _slots{GetMemoryResource(MemTag::Scene)};
-		Vector<u32> _freeSlots{GetMemoryResource(MemTag::Scene)};
+		struct FreeSlot {
+			u32 slot = 0;
+			u64 tick = 0;
+		};
+		Vector<FreeSlot> _freeSlots{GetMemoryResource(MemTag::Scene)};
+		u64 _pageCount = 0;
 		Vector<Staging*> _stagings{GetMemoryResource(MemTag::Scene)};
 		Vector<u64> _loggedTiles{GetMemoryResource(MemTag::Scene)};
 		StoreCounters _counters;

@@ -5,8 +5,13 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Shalltear/Core/Math/Geometry.h"
+
+#include "Draw/Selection.h"
 #include "Pages/PageSource.h"
 #include "Store/PageStore.h"
+
+#include <span>
 
 namespace Shalltear {
 	class Terrain;
@@ -16,6 +21,9 @@ namespace Shalltear {
 namespace Shalltear::TerrainImpl {
 
 	inline constexpr u32 MAX_NOTED_VIEWS = 16;
+	inline constexpr u32 MAX_CACHED_SELECTIONS = 8;
+
+	class TerrainPools;
 
 	using SourceFactory = IPageSource* (*)(const TerrainAsset& asset, void* user);
 
@@ -43,10 +51,24 @@ namespace Shalltear::TerrainImpl {
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
 		void NoteView(const Vec3& origin);
 		void Tick(f32 deltaSeconds);
+
+		bool BeginFrame();
+		TerrainPools* GetPools() { return _pools; }
+		u64 GetPageTable() const { return _pageTable; }
+		// terrain-local
+		bool GetBounds(AABB& out) const;
+		// valid until next Select or BeginFrame
+		std::span<const SelectedPatch> Select(const SelectionView& view);
+		void RestoreDevice();
 	private:
 		struct OwnedSource {
 			IPageSource* source = nullptr;
 			~OwnedSource();
+		};
+
+		struct CachedSelection {
+			SelectionView view;
+			Vector<SelectedPatch> patches{GetMemoryResource(MemTag::Scene)};
 		};
 
 		// must outlive _store (reads in flight)
@@ -55,11 +77,18 @@ namespace Shalltear::TerrainImpl {
 		Vector<StoreViewer> _viewers{GetMemoryResource(MemTag::Scene)};
 		Vec3 _noted[MAX_NOTED_VIEWS];
 		u32 _notedCount = 0;
+		TerrainPools* _pools = nullptr;
+		u64 _pageTable = 0;
+		PatchSelector _selector;
+		CachedSelection _cache[MAX_CACHED_SELECTIONS];
+		u32 _cacheCount = 0;
+		u32 _cacheNext = 0;
 	};
 
 	struct TerrainAccess {
 		static void Tick(Terrain& terrain, f32 deltaSeconds);
 		static TerrainRuntime* GetRuntime(Terrain& terrain);
+		static void RestoreDevice(Terrain& terrain);
 	};
 
 } // namespace Shalltear::TerrainImpl
