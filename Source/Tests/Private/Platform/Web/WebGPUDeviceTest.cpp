@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Checkout.h"
+#include "ThreadAllocationWatch.h"
 #include "WebGPUTestSupport.h"
 
 #include <algorithm>
@@ -61,6 +62,13 @@ namespace {
 	let depth = textureLoad(depthTexture, coord, 0);
 	let id = textureLoad(idTexture, coord, 0).x;
 	return vec4f(depth, f32(id) / 255.0, 0.0, 1.0);
+}
+)";
+
+	constexpr std::string_view SampleImage = R"(@group(0) @binding(0) var image : texture_2d<f32>;
+@group(0) @binding(1) var imageSampler : sampler;
+@fragment fn PSMain(@builtin(position) position : vec4f) -> @location(0) vec4f {
+	return textureSampleLevel(image, imageSampler, position.xy / 4.0, 0.0);
 }
 )";
 
@@ -222,6 +230,55 @@ TEST_F(WebGPUDeviceTest, PushBlockChangesPerDraw) {
 	}
 	_device->DestroyResource(target);
 	_device->DestroyResource(pipeline);
+}
+
+TEST_F(WebGPUDeviceTest, RepeatedSetsAllocateNothing) {
+	RHI::SamplerDesc samplerDesc;
+	samplerDesc.filter = RHI::FilterMode::Nearest;
+	RHI::SamplerHandle nearest = _device->CreateSamplerResource(samplerDesc);
+	RHI::TextureHandle image = MakeTarget({4, 4});
+	RHI::TextureHandle target = MakeTarget({4, 4});
+	constexpr RHI::DescriptorBindingDesc bindings[] = {{0, 0, RHI::DescriptorType::SampledTexture, RHI::ShaderStage::Pixel},
+													   {0, 1, RHI::DescriptorType::Sampler, RHI::ShaderStage::Pixel}};
+	RHI::PipelineHandle pipeline = MakeDraw(SampleImage, 0, bindings);
+	ASSERT_TRUE(nearest.IsValid());
+	ASSERT_TRUE(pipeline.IsValid());
+
+	for (u32 frame = 0; frame <= RHI::FRAMES_IN_FLIGHT; ++frame) {
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(image, RHI::ResourceState::ShaderResource);
+		cmd->TransitionTexture(target, RHI::ResourceState::RenderTarget);
+		RHI::RenderPassDesc::Attachment color;
+		color.texture = target;
+		RHI::RenderPassDesc pass;
+		pass.colorAttachments = {&color, 1};
+		cmd->BeginRenderPass(pass);
+		cmd->SetPipeline(pipeline);
+		RHI::TransientSet sets[8];
+		if (frame == RHI::FRAMES_IN_FLIGHT) {
+			ThreadAllocationWatch::Watch(std::this_thread::get_id());
+		}
+		for (RHI::TransientSet& set : sets) {
+			set = _device->CreateTransientSet(pipeline, 0).WriteTexture(0, image).WriteSampler(1, nearest).Commit();
+		}
+		if (frame == RHI::FRAMES_IN_FLIGHT) {
+			ThreadAllocationWatch::Stop();
+		}
+		for (const RHI::TransientSet& set : sets) {
+			ASSERT_TRUE(set.IsValid());
+			cmd->BindTransientSet(0, set);
+			cmd->Draw(3);
+		}
+		cmd->EndRenderPass();
+		_device->EndFrame();
+		_device->WaitIdle();
+	}
+	EXPECT_EQ(ThreadAllocationWatch::GetCount(), 0u);
+	EXPECT_EQ(_log.Delivered().CountAtLeast(LogLevel::Error), 0u) << _log.Delivered().Joined();
+	_device->DestroyResource(target);
+	_device->DestroyResource(image);
+	_device->DestroyResource(pipeline);
+	_device->DestroyResource(nearest);
 }
 
 TEST_F(WebGPUDeviceTest, FrontFaceVariantIsMadeOnce) {

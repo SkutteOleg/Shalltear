@@ -817,18 +817,23 @@ namespace Shalltear::RHI {
 			hash ^= value;
 			hash *= 1099511628211ull;
 		};
-		Vector<GroupKeyEntry> key{GetMemoryResource(MemTag::Graphics)};
-		for (const WGPUBindGroupEntry& entry : entries) {
-			const GroupKeyEntry entryKey{entry.binding, ObjectOf(entry), entry.offset, entry.size};
-			mix(entryKey.binding);
-			mix(entryKey.object);
-			mix(entryKey.offset);
-			mix(entryKey.size);
-			key.push_back(entryKey);
+		GroupKeyEntry key[TransientSetWriter::MAX_WRITES];
+		if (entries.size() > std::size(key)) {
+			SLT_LOG_ERROR("Graphics", "'{}' binds {} entries in 1 group (at most {})", name, entries.size(), std::size(key));
+			return nullptr;
+		}
+		const size_t count = entries.size();
+		for (size_t at = 0; at < count; ++at) {
+			const WGPUBindGroupEntry& entry = entries[at];
+			key[at] = GroupKeyEntry{entry.binding, ObjectOf(entry), entry.offset, entry.size};
+			mix(key[at].binding);
+			mix(key[at].object);
+			mix(key[at].offset);
+			mix(key[at].size);
 		}
 		auto cached = groupCache.find(hash);
-		if (cached != groupCache.end() && cached->second.layoutIndex == layoutIndex && cached->second.entries.size() == key.size() &&
-			std::equal(key.begin(), key.end(), cached->second.entries.begin(), [](const GroupKeyEntry& a, const GroupKeyEntry& b) {
+		if (cached != groupCache.end() && cached->second.layoutIndex == layoutIndex && cached->second.entries.size() == count &&
+			std::equal(key, key + count, cached->second.entries.begin(), [](const GroupKeyEntry& a, const GroupKeyEntry& b) {
 				return a.binding == b.binding && a.object == b.object && a.offset == b.offset && a.size == b.size;
 			})) {
 			cached->second.lastUsedFrame = frameNumber;
@@ -852,7 +857,7 @@ namespace Shalltear::RHI {
 		}
 		CachedGroup entry;
 		entry.layoutIndex = layoutIndex;
-		entry.entries = std::move(key);
+		entry.entries.assign(key, key + count);
 		entry.group = group;
 		entry.lastUsedFrame = frameNumber;
 		groupCache.emplace(hash, std::move(entry));
@@ -888,7 +893,8 @@ namespace Shalltear::RHI {
 			}
 		}
 		frame.records.clear();
-		frame.recordByKey.clear();
+		frame.recordKeys.clear();
+		std::fill(std::begin(frame.recordSlots), std::end(frame.recordSlots), 0u);
 	}
 
 	TransientSet TransientSetWriter::Commit() {
@@ -1066,22 +1072,35 @@ namespace Shalltear::RHI {
 		for (u32 i = 0; i < record.baseCount; ++i) {
 			mix((static_cast<u64>(record.bases[i].word) << 32) | record.bases[i].offset);
 		}
-		if (auto found = frame.recordByKey.find(key); found != frame.recordByKey.end()) {
-			const TransientRecord& earlier = frame.records[found->second];
+		u32 free = FrameContext::RECORD_SLOTS;
+		for (u32 probe = 0; probe < FrameContext::RECORD_PROBES; ++probe) {
+			const u32 slot = (static_cast<u32>(key) + probe) & (FrameContext::RECORD_SLOTS - 1);
+			if (frame.recordSlots[slot] == 0) {
+				free = slot;
+				break;
+			}
+			const u32 index = frame.recordSlots[slot] - 1;
+			if (frame.recordKeys[index] != key) {
+				continue;
+			}
+			const TransientRecord& earlier = frame.records[index];
 			const bool same = earlier.setIndex == record.setIndex && earlier.layoutIndex == record.layoutIndex && earlier.group == record.group &&
 							  earlier.dynamicCount == record.dynamicCount && earlier.baseCount == record.baseCount &&
 							  std::equal(record.dynamicOffsets, record.dynamicOffsets + record.dynamicCount, earlier.dynamicOffsets) &&
 							  std::equal(record.bases, record.bases + record.baseCount, earlier.bases,
 										 [](const TransientRecord::Base& a, const TransientRecord::Base& b) { return a.word == b.word && a.offset == b.offset; });
 			if (same) {
-				return TransientSet{static_cast<u64>(found->second) + 1};
+				return TransientSet{static_cast<u64>(index) + 1};
 			}
 		}
 		if (record.group) {
 			wgpuBindGroupAddRef(record.group);
 		}
-		frame.recordByKey.emplace(key, static_cast<u32>(frame.records.size()));
 		frame.records.push_back(record);
+		frame.recordKeys.push_back(key);
+		if (free != FrameContext::RECORD_SLOTS) {
+			frame.recordSlots[free] = static_cast<u32>(frame.records.size());
+		}
 		return TransientSet{static_cast<u64>(frame.records.size())};
 	}
 

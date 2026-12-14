@@ -317,6 +317,9 @@ namespace Shalltear::RHI {
 	};
 
 	struct FrameContext {
+		static constexpr u32 RECORD_SLOTS = 256;
+		static constexpr u32 RECORD_PROBES = 8;
+
 		CommandList commandList;
 		CommandListImpl commandListImpl;
 		DeletionQueue deletionQueue;
@@ -325,7 +328,8 @@ namespace Shalltear::RHI {
 		Vector<TransientRecord> records{GetMemoryResource(MemTag::Graphics)};
 		Vector<StagingPage> staging{GetMemoryResource(MemTag::Graphics)};
 		Vector<ReadbackCopy> readbacks{GetMemoryResource(MemTag::Graphics)};
-		HashMap<u64, u32> recordByKey{GetMemoryResource(MemTag::Graphics)};
+		Vector<u64> recordKeys{GetMemoryResource(MemTag::Graphics)};
+		u32 recordSlots[RECORD_SLOTS] = {};
 	};
 
 	struct SwapChainImpl {
