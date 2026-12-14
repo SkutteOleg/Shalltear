@@ -63,6 +63,14 @@ namespace Shalltear {
 		Value,
 	};
 
+	// view's viewpoint in each of its passes, shadow passes included
+	struct ProceduralLODView {
+		Vec3 origin{};
+		// pixels per meter at 1 m, LOD bias included
+		f32 scale = 1.0f;
+		bool perspective = true;
+	};
+
 	class SHALLTEAR_CORE_API ProceduralContext {
 	public:
 		explicit ProceduralContext(const GraphicsInternal::ProceduralContextInit& init);
@@ -77,6 +85,9 @@ namespace Shalltear {
 
 		bool DrawIndirect(std::span<const u8> pushConstants, RHI::BufferHandle arguments, u64 offset = 0);
 
+		// 16-bit indices
+		bool DrawIndexed(std::span<const u8> pushConstants, RHI::BufferHandle indices, u32 indexCount, u32 instanceCount = 1);
+
 		// world space, mesh winding. Item material should be a mesh surface
 		bool DrawTriangles(std::span<const MeshVertex> vertices, bool receiveShadows);
 
@@ -84,6 +95,7 @@ namespace Shalltear {
 		const Mat4& GetProjection() const { return _projection; }
 		const Vec3& GetCameraPosition() const { return _cameraPosition; }
 		Vec2I GetExtent() const { return _extent; }
+		const ProceduralLODView& GetLODView() const { return _lodView; }
 	private:
 		bool BindItem(std::span<const u8> pushConstants, bool surface) const;
 
@@ -112,6 +124,7 @@ namespace Shalltear {
 		Vec3 _cameraPosition{};
 		Vec2I _extent{1, 1};
 		Vec2 _casterBias{};
+		ProceduralLODView _lodView;
 	};
 
 	class SHALLTEAR_CORE_API ProceduralRenderer : public Component {

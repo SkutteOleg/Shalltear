@@ -14,6 +14,43 @@ sealed class Lamp : Behavior {
 }
 
 static class RenderingProbe {
+	static RHIBufferHandle _patchIndices;
+
+	[ConformanceTest]
+	internal static void DrawsIndexedPatches() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		Material? patch = AssetDatabase.Load<Material>("project://Patch.mat");
+		RHIDevice device = RenderSystem.Device!;
+		RHIBufferHandle indices = device.CreateBufferResource(new RHIBufferDesc { Size = 12, Usage = RHIBufferUsage.Index | RHIBufferUsage.TransferDst });
+		ReadOnlySpan<ushort> corners = [0, 1, 2, 2, 1, 3];
+		device.UploadBuffer(indices, MemoryMarshal.AsBytes(corners), 0);
+		_patchIndices = indices;
+		ProceduralRendererProxy.Register(
+			"Conformance.PatchDrawer",
+			drawer => {
+				drawer.SetDeclare(plan => plan.AddItem(patch, Vec3.Zero, ShadowCasting.Off));
+				drawer.SetRecord(context => {
+					ProceduralLODView view = context.LODView;
+					ReadOnlySpan<float> push = [0f, 0f, 0f, 0.4f, 0f, 1f, 0f, 1f];
+					bool drew = context.DrawIndexed(MemoryMarshal.AsBytes(push), indices, 6, 1);
+					BindingProbe.Record("lod " + (int)view.origin.x + " " + (int)view.origin.y + " " + (int)view.origin.z + " scale " + (int)MathF.Round(view.scale) +
+										" perspective " + view.perspective + " drew " + drew);
+				});
+			},
+			null);
+	}
+
+	[ConformanceTest]
+	internal static void ReleasesPatchIndices() {
+		if (RenderSystem.IsRenderingAvailable && _patchIndices.IsValid) {
+			RenderSystem.Device!.DestroyResource(_patchIndices);
+			_patchIndices = default;
+		}
+	}
+
 	[ConformanceTest]
 	internal static void ListsCameras() {
 		SceneObject eye = SceneSystem.CreateObject("Lister");

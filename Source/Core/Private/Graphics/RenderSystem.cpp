@@ -195,6 +195,7 @@ namespace Shalltear {
 			u32* drawCalls = nullptr;
 			u32 value = 0;
 			Vec2 casterBias{};
+			ProceduralLODView lodView{};
 		};
 
 		struct ProceduralCulling {
@@ -637,6 +638,8 @@ namespace Shalltear {
 			HashMap<u64, LODFadeSlot> lodFades{GetMemoryResource(MemTag::Graphics)};
 			u64 lodFrameIndex = 0;
 			u64 lodView = 0;
+			ProceduralLODView viewLOD{};
+			bool hasViewLOD = false;
 
 			struct SkinnedOutput {
 				u64 vertexAddress = 0;
@@ -738,6 +741,7 @@ namespace Shalltear {
 				bool hasPick = false;
 				ViewPick pick;
 				u32 pickSlot = ~0u;
+				ProceduralLODView lod{};
 			};
 			Vector<PendingView> pendingViews{GetMemoryResource(MemTag::Graphics)};
 			bool hasViewTime = false;
@@ -872,6 +876,7 @@ namespace Shalltear {
 				u32 casterCount = 0;
 				RectI pixels;
 				bool composited = false;
+				ProceduralLODView lod{};
 			};
 			struct WindowWork {
 				Handle<Window> window;
@@ -3072,6 +3077,21 @@ namespace Shalltear {
 			return from;
 		}
 
+		ProceduralLODView ProceduralLODViewOf(const LODViewpoint& from, Vec2I extent) {
+			ProceduralLODView view;
+			view.origin = from.origin;
+			view.scale = from.scale * static_cast<f32>(extent.y);
+			view.perspective = from.perspective;
+			return view;
+		}
+
+		ProceduralLODView PassLODView(const RenderState& state, const Vec3& eye, const Mat4& projection, Vec2I extent) {
+			if (state.hasViewLOD) {
+				return state.viewLOD;
+			}
+			return ProceduralLODViewOf(LODViewpointOf(state, eye, projection, 0, false, 0.0), extent);
+		}
+
 		LODChoice ChooseLOD(RenderState& state, u32 index, const LODViewpoint& from) {
 			const RenderState::LODFrameGroup& frame = state.lodFrame[index];
 			if (!frame.group) {
@@ -3313,6 +3333,7 @@ namespace Shalltear {
 					init.drawCalls = &drawCalls;
 					init.value = value;
 					init.casterBias = depthView.casterBias;
+					init.lodView = PassLODView(state, eye, depthView.projection, depthView.extent);
 					ProceduralContext context(init);
 					renderer->Record(context);
 				}
@@ -4288,9 +4309,15 @@ namespace Shalltear {
 		class ViewRecordScope {
 		public:
 			explicit ViewRecordScope(const RenderState::PendingView& view)
-				: ViewRecordScope(view.hasTime, view.time, _state->passScopes[view.scopeIndex].exposureAddress, LODViewKey(view)) {}
+				: ViewRecordScope(view.hasTime, view.time, _state->passScopes[view.scopeIndex].exposureAddress, LODViewKey(view)) {
+				_state->viewLOD = view.lod;
+				_state->hasViewLOD = true;
+			}
 			explicit ViewRecordScope(const RenderState::CameraWork& camera)
-				: ViewRecordScope(false, 0.0, _state->passScopes[camera.scopeIndex].exposureAddress, LODViewKey(camera.camera)) {}
+				: ViewRecordScope(false, 0.0, _state->passScopes[camera.scopeIndex].exposureAddress, LODViewKey(camera.camera)) {
+				_state->viewLOD = camera.lod;
+				_state->hasViewLOD = true;
+			}
 			ViewRecordScope(bool hasTime, f64 time, u64 exposureAddress, u64 lodView = 0) {
 				RenderState& state = *_state;
 				state.hasViewTime = hasTime;
@@ -4303,6 +4330,7 @@ namespace Shalltear {
 				_state->viewTime = 0.0;
 				_state->viewExposureAddress = 0;
 				_state->lodView = 0;
+				_state->hasViewLOD = false;
 			}
 			ViewRecordScope(const ViewRecordScope&) = delete;
 			ViewRecordScope& operator=(const ViewRecordScope&) = delete;
@@ -5937,6 +5965,7 @@ namespace Shalltear {
 				init.environmentCube2 = environment.cube[1];
 				init.ambientOcclusion = draw.alpha ? RHI::TextureHandle{} : ambientOcclusion;
 				init.drawCalls = &drawCalls;
+				init.lodView = PassLODView(state, cameraPosition, projection, targets.extent);
 				ProceduralContext context(init);
 				renderer->Record(context);
 				boundPipeline = RHI::PipelineHandle{};
@@ -8235,6 +8264,7 @@ namespace Shalltear {
 					proceduralView.cameraPosition = cullOwner->GetWorldPosition();
 					lodFrom = LODViewpointOf(state, proceduralView.cameraPosition, proceduralView.projection, LODViewKey(cameraRows.camera),
 											 false, 0.0);
+					windowWork.cameras[cameraIndex].lod = ProceduralLODViewOf(lodFrom, extent);
 					procedural = CullProceduralRenderers(state, false, {}, {}, proceduralView.projection * proceduralView.view,
 														 cameraRows.camera->GetCullingMask(), lodFrom);
 					sceneReads = procedural.reads | SceneReadsInView(state, false, {}, proceduralView.projection * proceduralView.view,
@@ -8527,6 +8557,7 @@ namespace Shalltear {
 					slices.firstProcedural = procedural.first;
 					slices.proceduralCount = procedural.count;
 					slices.sceneReads = sceneReads;
+					slices.lod = ProceduralLODViewOf(lodFrom, viewRenderSize);
 				}
 				if (HasAnyFlag(sceneReads, PassRequests::SceneDepth | PassRequests::SceneNormals)) {
 					viewRequests |= sceneReads & (PassRequests::SceneDepth | PassRequests::SceneNormals);
@@ -9539,7 +9570,7 @@ namespace Shalltear {
 		  _shadowAtlas(init.shadowAtlas),
 		  _punctualAtlas(init.punctualAtlas), _environmentCube(init.environmentCube), _environmentCube2(init.environmentCube2), _ambientOcclusion(init.ambientOcclusion),
 		  _drawCalls(init.drawCalls), _view(init.view), _projection(init.projection), _cameraPosition(init.cameraPosition),
-		  _extent(init.extent), _casterBias(init.casterBias) {}
+		  _extent(init.extent), _casterBias(init.casterBias), _lodView(init.lodView) {}
 
 	bool ProceduralContext::BindItem(std::span<const u8> pushConstants, bool surface) const {
 		RenderState* state = _state;
@@ -9647,6 +9678,16 @@ namespace Shalltear {
 		}
 		_cmd->SetFrontFace(RHI::FrontFace::Clockwise);
 		_cmd->Draw(static_cast<u32>(vertices.size()));
+		++*_drawCalls;
+		return true;
+	}
+
+	bool ProceduralContext::DrawIndexed(std::span<const u8> pushConstants, RHI::BufferHandle indices, u32 indexCount, u32 instanceCount) {
+		if (!indices.IsValid() || indexCount == 0 || instanceCount == 0 || !BindItem(pushConstants, false)) {
+			return false;
+		}
+		_cmd->BindIndexBuffer(indices, true);
+		_cmd->DrawIndexed(indexCount, 0, instanceCount);
 		++*_drawCalls;
 		return true;
 	}

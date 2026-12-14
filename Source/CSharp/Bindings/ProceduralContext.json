@@ -9,6 +9,19 @@
 	],
 	"class": "Shalltear.ProceduralContext",
 	"instance": "ProceduralContext",
+	"structs": [
+		{
+			"name": "ProceduralLODView",
+			"cpp": "::Shalltear::ProceduralLODView",
+			"size": 20,
+			"align": 4,
+			"fields": [
+				{ "name": "origin", "type": "Vec3", "offset": 0 },
+				{ "name": "scale", "type": "f32", "offset": 12 },
+				{ "name": "perspective", "type": "bool", "offset": 16 }
+			]
+		}
+	],
 	"functions": [
 		{
 			"id": "GetItem",
@@ -54,6 +67,18 @@
 			"csharp": { "member": "DrawIndirect", "kind": "method" }
 		},
 		{
+			"id": "DrawIndexed",
+			"cpp": "self->DrawIndexed(pushConstants, indices, indexCount, instanceCount)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pushConstants", "type": "list<u8>" },
+				{ "name": "indices", "type": "RHIBufferHandle" },
+				{ "name": "indexCount", "type": "u32" },
+				{ "name": "instanceCount", "type": "u32" }
+			],
+			"csharp": { "member": "DrawIndexed", "kind": "method" }
+		},
+		{
 			"id": "DrawTriangles",
 			"cpp": "self->DrawTriangles(vertices, receiveShadows)",
 			"returns": "bool",
@@ -92,6 +117,13 @@
 			"returns": "Vec2I",
 			"params": [],
 			"csharp": { "member": "Extent", "kind": "getter" }
+		},
+		{
+			"id": "GetLODView",
+			"cpp": "self->GetLODView()",
+			"returns": "ProceduralLODView",
+			"params": [],
+			"csharp": { "member": "LODView", "kind": "getter" }
 		}
 	]
 }

@@ -1661,11 +1661,13 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetValue;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDraw;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndirect;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndexed;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawTriangles;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetView;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetProjection;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetCameraPosition;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetExtent;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetLODView;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanSetBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddItem;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddViewStep;
@@ -4416,7 +4418,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x3da374e538823901;
+	internal const ulong LAYOUT_HASH = 0x0782db29cc3d4664;
 
 	internal static SltBindings table;
 
@@ -4609,6 +4611,9 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(AttrRangeData) != 8) {
 			return "AttrRangeData size " + sizeof(AttrRangeData) + " (engine 8)";
+		}
+		if (sizeof(ProceduralLODView) != 20) {
+			return "ProceduralLODView size " + sizeof(ProceduralLODView) + " (engine 20)";
 		}
 		if (sizeof(RHIBufferHandle) != 8) {
 			return "RHIBufferHandle size " + sizeof(RHIBufferHandle) + " (engine 8)";

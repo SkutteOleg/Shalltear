@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x3da374e538823901ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xd05a6791af9cf80dull
+#define SLT_BRIDGE_LAYOUT_HASH 0x0782db29cc3d4664ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x8e6696a5f85a3bb3ull
 
 typedef struct SltString SltString;
 
@@ -1713,11 +1713,13 @@ typedef struct SltBindings {
 	int32_t (*proceduralContextGetValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDraw)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawIndirect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextDrawIndexed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawTriangles)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetProjection)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetCameraPosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetExtent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextGetLODView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanSetBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddItem)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddViewStep)(const uint64_t* arguments, uint64_t* results);
