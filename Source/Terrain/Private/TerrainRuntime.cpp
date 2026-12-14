@@ -249,7 +249,7 @@ namespace Shalltear::TerrainImpl {
 		}
 	}
 
-	void TerrainRuntime::Tick(f32 deltaSeconds, bool drawing) {
+	void TerrainRuntime::GatherViewers(bool drawing) {
 		if (!drawing) {
 			_keptCount = 0;
 		} else if (_notedCount > 0) {
@@ -260,8 +260,26 @@ namespace Shalltear::TerrainImpl {
 			_viewers.push_back(StoreViewer{_kept[at], 1.0f});
 		}
 		_notedCount = 0;
+	}
+
+	void TerrainRuntime::Tick(f32 deltaSeconds, bool drawing) {
+		GatherViewers(drawing);
 		_store.Tick(_viewers, deltaSeconds);
 		_viewers.clear();
+	}
+
+	bool TerrainRuntime::Finish(f64 timeoutSeconds, bool drawing) {
+		GatherViewers(drawing);
+		const bool finished = _store.Finish(_viewers, timeoutSeconds);
+		_viewers.clear();
+		return finished;
+	}
+
+	bool TerrainRuntime::LoadRegion(const StoreRegion& region, f64 timeoutSeconds, bool drawing) {
+		GatherViewers(drawing);
+		const bool loaded = _store.LoadRegion(_viewers, region, timeoutSeconds);
+		_viewers.clear();
+		return loaded;
 	}
 
 } // namespace Shalltear::TerrainImpl

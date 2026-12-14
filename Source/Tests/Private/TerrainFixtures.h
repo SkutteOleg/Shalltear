@@ -17,6 +17,7 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <thread>
 #include <vector>
 
 namespace TerrainTest {
@@ -416,6 +417,47 @@ namespace TerrainTest {
 		TerrainTools::PackPageWeights(pointers, ids, holes ? coverage : none, out);
 	}
 
+	inline void FillModelSurface(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, const LayerWeights& layers, u32 layerCount,
+								 TerrainImpl::PageData& out) {
+		using namespace TerrainImpl;
+		const u32 count = std::max(layerCount, 1u);
+		const i32 firstX = key.x * static_cast<i32>(PAGE_CELLS);
+		const i32 firstZ = key.z * static_cast<i32>(PAGE_CELLS);
+		Vector<TerrainTools::Grid<u8>> planes(count, TerrainTools::Grid<u8>{}, GetMemoryResource(MemTag::Scene));
+		for (TerrainTools::Grid<u8>& plane : planes) {
+			plane.Reset(firstX, firstZ, PAGE_SAMPLES, PAGE_SAMPLES, 1);
+		}
+		TerrainTools::Grid<u8> holes;
+		holes.Reset(firstX, firstZ, PAGE_SAMPLES, PAGE_SAMPLES, 1);
+		std::vector<f64> weights(count, 0.0);
+		bool open = false;
+		for (u32 z = 0; z < PAGE_SAMPLES; ++z) {
+			for (u32 x = 0; x < PAGE_SAMPLES; ++x) {
+				const i32 sampleX = firstX + static_cast<i32>(x);
+				const i32 sampleZ = firstZ + static_cast<i32>(z);
+				std::fill(weights.begin(), weights.end(), 0.0);
+				const f64 covered = layers(static_cast<f64>(sampleX) * grid.spacing, static_cast<f64>(sampleZ) * grid.spacing, weights);
+				for (u32 layer = 0; layer < count; ++layer) {
+					*planes[layer].At(sampleX, sampleZ) = static_cast<u8>(std::lround(std::clamp(weights[layer], 0.0, 1.0) * 255.0));
+				}
+				const u8 hole = static_cast<u8>(255 - std::lround(std::clamp(covered, 0.0, 1.0) * 255.0));
+				*holes.At(sampleX, sampleZ) = hole;
+				open = open || hole > 0;
+			}
+		}
+		Vector<const TerrainTools::Grid<u8>*> pointers{GetMemoryResource(MemTag::Scene)};
+		Vector<u8> ids{GetMemoryResource(MemTag::Scene)};
+		for (u32 layer = 0; layer < count; ++layer) {
+			pointers.push_back(&planes[layer]);
+			ids.push_back(static_cast<u8>(layer));
+		}
+		TerrainTools::Grid<u8> surface;
+		surface.Reset(firstX, firstZ, PAGE_CELLS, PAGE_CELLS, 1);
+		const TerrainTools::Grid<u8> none;
+		TerrainTools::DeriveSurfaceMap(pointers, ids, open ? holes : none, surface);
+		out.surface.assign(surface.values.begin(), surface.values.end());
+	}
+
 	class FunctionSource : public TerrainImpl::IPageSource {
 	public:
 		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, Shape shape = Shape::Model, NodeForm form = NodeForm::Bounds)
@@ -438,7 +480,13 @@ namespace TerrainTest {
 					return false;
 				}
 			}
+			while (key.level == 0 && _stalled.load()) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
 			FillModelPage(_grid, key, out, _shape, _form);
+			if (_layers && key.level == 0) {
+				FillModelSurface(_grid, key, _layers, _layerCount, out);
+			}
 			out.weights.clear();
 			out.wide.clear();
 			if (_normals) {
@@ -473,6 +521,12 @@ namespace TerrainTest {
 		}
 
 		void SetWideLevel(i32 level) { _wideLevel = level; }
+
+		void StallLevelZero(bool stalled) { _stalled.store(stalled); }
+
+		void DropTile(i32 x, i32 z) {
+			std::erase_if(_tiles, [x, z](const TerrainImpl::TileCoord& tile) { return tile.x == x && tile.z == z; });
+		}
 
 		const Vector<u8>& FullLayerWeights() {
 			std::lock_guard<std::mutex> lock(_mutex);
@@ -550,6 +604,7 @@ namespace TerrainTest {
 		std::vector<TerrainImpl::PageKey> _log;
 		std::vector<TerrainImpl::TileCoord> _failing;
 		std::atomic<u64> _revision{0};
+		std::atomic<bool> _stalled{false};
 		u32 _scaledFirst = 0;
 		u32 _scaledLast = 0;
 		f32 _errorFactor = 1.0f;

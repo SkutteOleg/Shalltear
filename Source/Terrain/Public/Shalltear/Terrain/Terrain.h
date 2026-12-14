@@ -4,11 +4,14 @@
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/ShadowCasting.h"
 #include "Shalltear/Core/Handle.h"
+#include "Shalltear/Core/Math/Geometry.h"
+#include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Reflection/Reflect.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Shalltear/Terrain/TerrainAPI.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
+#include "Shalltear/Terrain/TerrainLayer.h"
 
 namespace Shalltear {
 
@@ -16,6 +19,24 @@ namespace Shalltear {
 		class TerrainRuntime;
 		struct TerrainAccess;
 	} // namespace TerrainImpl
+
+	inline constexpr u8 NO_TERRAIN_LAYER = 255;
+
+	struct TerrainSample {
+		f32 height = 0.0f;
+		Vec3 normal{0.0f, 1.0f, 0.0f};
+		// place in the terrain asset's layers
+		u8 layer = NO_TERRAIN_LAYER;
+		u8 level = 0;
+		bool hole = false;
+	};
+
+	struct TerrainHit {
+		Vec3 point{};
+		Vec3 normal{0.0f, 1.0f, 0.0f};
+		f32 distance = 0.0f;
+		u8 layer = NO_TERRAIN_LAYER;
+	};
 
 	class SHALLTEAR_TERRAIN_API Terrain : public ProceduralRenderer {
 	public:
@@ -28,6 +49,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_heightTransition, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(_castShadows)
 		SLT_REFLECT_FIELD(_material)
+		SLT_REFLECT_FIELD(_loadOnStart)
 		SLT_END_REFLECT()
 
 		Terrain() = default;
@@ -35,6 +57,44 @@ namespace Shalltear {
 
 		Handle<TerrainAsset> GetAsset() const { return _asset; }
 		void SetAsset(const Handle<TerrainAsset>& asset);
+
+		bool GetDraw() const { return _draw; }
+		void SetDraw(bool draw) { _draw = draw; }
+		f32 GetPixelError() const { return _pixelError; }
+		void SetPixelError(f32 pixels);
+		f32 GetFullResolutionDistance() const { return _fullResolutionDistance; }
+		void SetFullResolutionDistance(f32 meters);
+		f32 GetLayerDistance() const { return _layerDistance; }
+		void SetLayerDistance(f32 meters);
+		f32 GetHeightTransition() const { return _heightTransition; }
+		void SetHeightTransition(f32 transition);
+		ShadowCasting GetCastShadows() const { return _castShadows; }
+		void SetCastShadows(ShadowCasting mode) { _castShadows = mode; }
+		Handle<MaterialAsset> GetMaterial() const { return _material; }
+		void SetMaterial(const Handle<MaterialAsset>& material) { _material = material; }
+		bool GetLoadOnStart() const { return _loadOnStart; }
+		void SetLoadOnStart(bool load) { _loadOnStart = load; }
+
+		// level 0 when resident, else finest resident level
+		bool Sample(const Vec3& worldPosition, TerrainSample& out) const;
+		// false over a hole or with no resident page
+		bool SampleHeight(const Vec3& worldPosition, f32& outHeight) const;
+		// false over a hole or without level 0
+		bool SampleLayer(const Vec3& worldPosition, Handle<TerrainLayer>& outLayer) const;
+		bool Raycast(const Ray& ray, f32 maxDistance, TerrainHit& out) const;
+
+		bool IsRegionLoaded(const Vec3& center, f32 radius) const;
+		// blocks until level 0 is resident, then held 2 s
+		bool LoadRegion(const Vec3& center, f32 radius, f32 timeoutSeconds = 10.0f);
+		// invalid until pages load
+		AABB GetWorldBounds() const;
+		u32 GetResidentPageCount() const;
+		u32 GetWantedPageCount() const;
+
+		static u32 GetEnabledCount();
+		static Terrain* GetEnabled(u32 index);
+		// null when no enabled terrain is over the point
+		static Terrain* FindAt(const Vec3& worldPosition);
 
 		void Declare(ProceduralPlan& plan) override;
 		void Record(ProceduralContext& context) override;
@@ -45,7 +105,9 @@ namespace Shalltear {
 		friend struct TerrainImpl::TerrainAccess;
 
 		void TickStore(f32 deltaSeconds);
-		void DropRuntime();
+		void LoadAroundViewers();
+		void PublishRegionChanges();
+		void DropRuntime(bool publish);
 		MaterialAsset* ResolveMaterial();
 
 		Handle<TerrainAsset> _asset;
@@ -56,11 +118,13 @@ namespace Shalltear {
 		f32 _layerDistance = 384.0f;
 		f32 _heightTransition = 0.0f;
 		ShadowCasting _castShadows = ShadowCasting::On;
+		bool _loadOnStart = true;
 		u8 _debugView = 0;
 
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;
 		const TerrainAsset* _triedAsset = nullptr;
 		u64 _triedRevision = 0;
+		bool _startPending = false;
 	};
 
 } // namespace Shalltear

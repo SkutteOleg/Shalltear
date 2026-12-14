@@ -90,6 +90,7 @@ protected:
 		Handle<Scene> scene = SceneSystem::CreateScene("Ground");
 		AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
 		MakeTerrain(scene, _walkShape, 1);
+		_terrain->SetLoadOnStart(false);
 		_camera = SceneSystem::CreateObject("Camera", scene)->AddComponent<Camera>();
 		SceneSystem::EndFrame();
 		TerrainImpl::TerrainAccess::Tick(*_terrain, 0.0f);

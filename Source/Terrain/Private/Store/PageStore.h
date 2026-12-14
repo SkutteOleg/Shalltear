@@ -9,7 +9,10 @@
 #include "Pages/PageFormat.h"
 #include "Pages/PageSource.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <limits>
 #include <span>
 
 namespace Shalltear::TerrainImpl {
@@ -32,6 +35,21 @@ namespace Shalltear::TerrainImpl {
 		// terrain-local
 		Vec3 position{};
 		f32 radiusScale = 1.0f;
+	};
+
+	struct StoreRegion {
+		// terrain-local
+		f32 x = 0.0f;
+		f32 z = 0.0f;
+		f32 radius = 0.0f;
+		f32 holdSeconds = 0.0f;
+	};
+
+	struct RegionChange {
+		PageKey key;
+		u16 lowest = 0;
+		u16 highest = 0;
+		bool loaded = false;
 	};
 
 	enum class PageState : u8 {
@@ -82,7 +100,13 @@ namespace Shalltear::TerrainImpl {
 		const StoreSettings& GetSettings() const { return _settings; }
 
 		void Tick(std::span<const StoreViewer> viewers, f32 deltaSeconds);
-		void Finish(std::span<const StoreViewer> viewers);
+		// false at timeout
+		bool Finish(std::span<const StoreViewer> viewers, f64 timeoutSeconds = std::numeric_limits<f64>::infinity());
+		// true once region's level 0 is resident, held holdSeconds after
+		bool LoadRegion(std::span<const StoreViewer> viewers, const StoreRegion& region, f64 timeoutSeconds);
+		bool IsRegionResident(f32 x, f32 z, f32 radius) const;
+		std::span<const RegionChange> GetRegionChanges() const { return _changes; }
+		void ClearRegionChanges() { _changes.clear(); }
 		void RequestTextures();
 
 		const TerrainGrid& GetGrid() const { return _grid; }
@@ -139,6 +163,10 @@ namespace Shalltear::TerrainImpl {
 		void ComputeWanted(std::span<const StoreViewer> viewers);
 		void WantTopLevel(std::span<const StoreViewer> viewers);
 		void WantRings(u32 level, std::span<const StoreViewer> viewers);
+		void WantRegions(u32 level);
+		bool Overlaps(const StoreRegion& region, PageKey key) const;
+		bool Settle(std::span<const StoreViewer> viewers, f64 timeoutSeconds, const StoreRegion* region);
+		void SettleArrivals(const StoreRegion* region);
 		void Release(Entry& entry);
 		void StartReads();
 		void StartRead(Entry& entry, u32 staging);
@@ -175,6 +203,8 @@ namespace Shalltear::TerrainImpl {
 		u64 _pageCount = 0;
 		Vector<Staging*> _stagings{GetMemoryResource(MemTag::Scene)};
 		Vector<u64> _loggedTiles{GetMemoryResource(MemTag::Scene)};
+		Vector<StoreRegion> _regions{GetMemoryResource(MemTag::Scene)};
+		Vector<RegionChange> _changes{GetMemoryResource(MemTag::Scene)};
 		StoreCounters _counters;
 		u32 _inFlight = 0;
 		u32 _uploadsThisTick = 0;
@@ -182,5 +212,12 @@ namespace Shalltear::TerrainImpl {
 
 	u64 PackPageKey(PageKey key);
 	PageKey UnpackPageKey(u64 packed);
+
+	// clamped to packed key's range
+	inline i32 PageCoordOf(f32 position, f32 pageSize) {
+		constexpr f32 LIMIT = 67108864.0f;
+		const f32 page = std::floor(position / pageSize);
+		return std::isnan(page) ? 0 : static_cast<i32>(std::clamp(page, -LIMIT, LIMIT));
+	}
 
 } // namespace Shalltear::TerrainImpl

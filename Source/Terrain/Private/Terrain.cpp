@@ -1,6 +1,8 @@
 #include "Shalltear/Terrain/Terrain.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/GraphicsProfile.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
@@ -10,17 +12,21 @@
 #include "Shalltear/Core/Profiler.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
 
+#include "Shalltear/Terrain/TerrainEvents.h"
 #include "Shalltear/Terrain/TerrainViewer.h"
 
 #include "Draw/PatchRecords.h"
 #include "Draw/Pools.h"
 #include "Draw/TerrainGPU.h"
+#include "Queries/Queries.h"
 #include "TerrainRuntime.h"
 #include "TerrainSettings.h"
 #include "TerrainShaders.h"
 #include "TerrainSystem.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Shalltear {
 
@@ -77,6 +83,81 @@ namespace Shalltear {
 			return owner ? owner->GetWorldPosition() : Vec3{};
 		}
 
+		constexpr f32 REGION_HOLD_SECONDS = 2.0f;
+
+		struct PendingRegions {
+			Vector<TerrainImpl::RegionChange> changes{GetMemoryResource(MemTag::Scene)};
+			TerrainImpl::TerrainGrid grid;
+			f32 pageSize = 0.0f;
+		};
+
+		void PublishRegions(Terrain& terrain, const PendingRegions& pending) {
+			if (pending.changes.empty()) {
+				return;
+			}
+			const Vec3 origin = OriginOf(terrain);
+			const Handle<Terrain> handle(&terrain);
+			const TerrainImpl::TerrainGrid& grid = pending.grid;
+			for (const TerrainImpl::RegionChange& change : pending.changes) {
+				const Vec3 low(static_cast<f32>(change.key.x) * pending.pageSize, grid.heightBase + static_cast<f32>(change.lowest) * grid.heightStep,
+							   static_cast<f32>(change.key.z) * pending.pageSize);
+				const Vec3 high(low.x + pending.pageSize, grid.heightBase + static_cast<f32>(change.highest) * grid.heightStep, low.z + pending.pageSize);
+				TerrainRegionEvent payload;
+				payload.terrain = handle;
+				payload.bounds = AABB(low + origin, high + origin);
+				(change.loaded ? TerrainEvents::RegionLoaded : TerrainEvents::RegionUnloaded).Publish(EventBus::GetGlobal(), payload);
+			}
+		}
+
+		void TakeRegionChanges(TerrainImpl::PageStore& store, PendingRegions& out) {
+			out.changes.assign(store.GetRegionChanges().begin(), store.GetRegionChanges().end());
+			out.grid = store.GetGrid();
+			out.pageSize = store.GetPageSize(0);
+			store.ClearRegionChanges();
+		}
+
+		const TerrainImpl::PageStore* StoreOf(const TerrainImpl::TerrainRuntime* runtime) {
+			return runtime && runtime->IsInitialized() ? &runtime->GetStore() : nullptr;
+		}
+
+		bool Finite(const Vec3& value) {
+			return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+		}
+
+		void AddTerrainViewers(TerrainImpl::TerrainRuntime& runtime, const Vec3& origin) {
+			const u32 count = TerrainViewer::GetEnabledCount();
+			for (u32 index = 0; index < count; ++index) {
+				const TerrainViewer* viewer = TerrainViewer::GetEnabled(index);
+				if (!viewer || !viewer->pages) {
+					continue;
+				}
+				if (Handle<SceneObject> object = viewer->GetOwner()) {
+					runtime.AddViewer(TerrainImpl::StoreViewer{object->GetWorldPosition() - origin, viewer->radiusScale});
+				}
+			}
+		}
+
+		void NoteCameras(TerrainImpl::TerrainRuntime& runtime, const Vec3& origin) {
+			for (const Handle<Camera>& handle : RenderSystem::GetCameras()) {
+				const Camera* camera = handle.Get();
+				if (const Handle<SceneObject> object = camera ? camera->GetOwner() : Handle<SceneObject>{}) {
+					runtime.NoteView(object->GetWorldPosition() - origin);
+				}
+			}
+		}
+
+		bool Covers(const Terrain& terrain, const TerrainImpl::TerrainRuntime* runtime, const Vec3& worldPosition) {
+			const Vec3 local = worldPosition - OriginOf(terrain);
+			if (const TerrainImpl::PageStore* store = StoreOf(runtime)) {
+				const f32 size = store->GetPageSize(0);
+				return store->Exists(TerrainImpl::PageKey{TerrainImpl::PageCoordOf(local.x, size), TerrainImpl::PageCoordOf(local.z, size), 0});
+			}
+			const TerrainAsset* asset = terrain.GetAsset().Get();
+			const f32 tileSize = asset ? static_cast<f32>(TerrainImpl::PAGE_CELLS * asset->tilePages) * asset->spacing : 0.0f;
+			Guid tile;
+			return tileSize > 0.0f && asset->FindTile(TerrainImpl::PageCoordOf(local.x, tileSize), TerrainImpl::PageCoordOf(local.z, tileSize), tile);
+		}
+
 		u32 FillPlanes(const ProceduralContext& context, const Vec3& origin, const Vec3& viewpoint, TerrainImpl::SelectionView& view) {
 			const Frustum frustum = Frustum::FromMatrix(context.GetProjection() * context.GetView());
 			view.planeCount = 0;
@@ -102,14 +183,39 @@ namespace Shalltear {
 	} // anonymous namespace
 
 	Terrain::~Terrain() {
-		DropRuntime();
+		DropRuntime(false);
 	}
 
 	void Terrain::SetAsset(const Handle<TerrainAsset>& asset) {
-		if (asset.Get() != _asset.Get()) {
-			DropRuntime();
-		}
+		const bool changed = asset.Get() != _asset.Get();
 		_asset = asset;
+		if (changed) {
+			DropRuntime(true);
+		}
+	}
+
+	void Terrain::SetPixelError(f32 pixels) {
+		if (std::isfinite(pixels)) {
+			_pixelError = Math::Clamp(pixels, 1.0f, 32.0f);
+		}
+	}
+
+	void Terrain::SetFullResolutionDistance(f32 meters) {
+		if (std::isfinite(meters)) {
+			_fullResolutionDistance = Math::Clamp(meters, 16.0f, 16384.0f);
+		}
+	}
+
+	void Terrain::SetLayerDistance(f32 meters) {
+		if (std::isfinite(meters)) {
+			_layerDistance = Math::Clamp(meters, 0.0f, 16384.0f);
+		}
+	}
+
+	void Terrain::SetHeightTransition(f32 transition) {
+		if (std::isfinite(transition)) {
+			_heightTransition = Math::Clamp(transition, 0.0f, 1.0f);
+		}
 	}
 
 	void Terrain::OnEnable() {
@@ -119,17 +225,34 @@ namespace Shalltear {
 
 	void Terrain::OnDisable() {
 		TerrainImpl::RemoveTerrain(this);
-		DropRuntime();
+		DropRuntime(true);
 		ProceduralRenderer::OnDisable();
 	}
 
-	void Terrain::DropRuntime() {
-		if (_runtime) {
-			Delete(_runtime);
-			_runtime = nullptr;
-		}
+	void Terrain::DropRuntime(bool publish) {
+		TerrainImpl::TerrainRuntime* runtime = _runtime;
+		_runtime = nullptr;
 		_triedAsset = nullptr;
 		_triedRevision = 0;
+		_startPending = false;
+		if (!runtime) {
+			return;
+		}
+		PendingRegions pending;
+		if (publish && runtime->IsInitialized()) {
+			TerrainImpl::PageStore& store = runtime->GetStore();
+			TakeRegionChanges(store, pending);
+			Vector<TerrainImpl::PageKey> resident{GetMemoryResource(MemTag::Scene)};
+			store.GetResidentKeys(resident);
+			for (const TerrainImpl::PageKey& key : resident) {
+				const TerrainImpl::PageData* page = key.level == 0 ? store.FindResident(key) : nullptr;
+				if (page) {
+					pending.changes.push_back(TerrainImpl::RegionChange{key, page->nodes[0].lowest, page->nodes[0].highest, false});
+				}
+			}
+		}
+		Delete(runtime);
+		PublishRegions(*this, pending);
 	}
 
 	void Terrain::TickStore(f32 deltaSeconds) {
@@ -137,7 +260,7 @@ namespace Shalltear {
 		const TerrainAsset* asset = _asset.Get();
 		if (!asset) {
 			if (_runtime || _triedAsset) {
-				DropRuntime();
+				DropRuntime(true);
 			}
 			return;
 		}
@@ -155,28 +278,158 @@ namespace Shalltear {
 				return;
 			}
 			_runtime = New<TerrainImpl::TerrainRuntime>(MemTag::Scene, source, settings);
+			_startPending = true;
 		} else if (!SameLiveSettings(_runtime->GetStore().GetSettings(), settings)) {
 			_runtime->GetStore().SetSettings(settings);
 		}
 		if (!_runtime->Initialize(_draw)) {
 			return;
 		}
-
-		Vec3 origin{};
-		if (Handle<SceneObject> owner = GetOwner()) {
-			origin = owner->GetWorldPosition();
-		}
-		const u32 viewers = TerrainViewer::GetEnabledCount();
-		for (u32 index = 0; index < viewers; ++index) {
-			const TerrainViewer* viewer = TerrainViewer::GetEnabled(index);
-			if (!viewer || !viewer->pages) {
-				continue;
-			}
-			if (Handle<SceneObject> object = viewer->GetOwner()) {
-				_runtime->AddViewer(TerrainImpl::StoreViewer{object->GetWorldPosition() - origin, viewer->radiusScale});
+		if (_startPending) {
+			_startPending = false;
+			if (_loadOnStart) {
+				LoadAroundViewers();
 			}
 		}
+		AddTerrainViewers(*_runtime, OriginOf(*this));
 		_runtime->Tick(deltaSeconds, _draw);
+		PublishRegionChanges();
+	}
+
+	void Terrain::LoadAroundViewers() {
+		const Vec3 origin = OriginOf(*this);
+		AddTerrainViewers(*_runtime, origin);
+		if (_draw) {
+			NoteCameras(*_runtime, origin);
+		}
+		_runtime->Finish(std::numeric_limits<f64>::infinity(), _draw);
+	}
+
+	void Terrain::PublishRegionChanges() {
+		TerrainImpl::PageStore& store = _runtime->GetStore();
+		if (store.GetRegionChanges().empty()) {
+			return;
+		}
+		PendingRegions pending;
+		TakeRegionChanges(store, pending);
+		PublishRegions(*this, pending);
+	}
+
+	bool Terrain::Sample(const Vec3& worldPosition, TerrainSample& out) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		if (!store || !Finite(worldPosition)) {
+			return false;
+		}
+		const Vec3 origin = OriginOf(*this);
+		if (!TerrainImpl::SampleAt(*store, worldPosition - origin, out)) {
+			return false;
+		}
+		out.height += origin.y;
+		return true;
+	}
+
+	bool Terrain::SampleHeight(const Vec3& worldPosition, f32& outHeight) const {
+		TerrainSample sample;
+		if (!Sample(worldPosition, sample) || sample.hole) {
+			return false;
+		}
+		outHeight = sample.height;
+		return true;
+	}
+
+	bool Terrain::SampleLayer(const Vec3& worldPosition, Handle<TerrainLayer>& outLayer) const {
+		TerrainSample sample;
+		const TerrainAsset* asset = _asset.Get();
+		if (!asset || !Sample(worldPosition, sample) || sample.hole || sample.level != 0 || sample.layer >= asset->layers.size()) {
+			return false;
+		}
+		outLayer = asset->layers[sample.layer];
+		return true;
+	}
+
+	bool Terrain::Raycast(const Ray& ray, f32 maxDistance, TerrainHit& out) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		const f32 length = ray.direction.Length();
+		if (!store || !Finite(ray.origin) || !Finite(ray.direction) || !(length > 0.0f) || std::isnan(maxDistance)) {
+			return false;
+		}
+		const Vec3 origin = OriginOf(*this);
+		Ray local;
+		local.origin = ray.origin - origin;
+		local.direction = ray.direction / length;
+		if (!TerrainImpl::RaycastPages(*store, local, maxDistance, out)) {
+			return false;
+		}
+		out.point += origin;
+		return true;
+	}
+
+	bool Terrain::IsRegionLoaded(const Vec3& center, f32 radius) const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		if (!store || !Finite(center) || !std::isfinite(radius)) {
+			return false;
+		}
+		const Vec3 local = center - OriginOf(*this);
+		return store->IsRegionResident(local.x, local.z, std::max(radius, 0.0f));
+	}
+
+	bool Terrain::LoadRegion(const Vec3& center, f32 radius, f32 timeoutSeconds) {
+		if (!IsEffectivelyEnabled() || !Finite(center) || !std::isfinite(radius) || std::isnan(timeoutSeconds)) {
+			return false;
+		}
+		if (!StoreOf(_runtime)) {
+			TickStore(0.0f);
+		}
+		if (!StoreOf(_runtime)) {
+			return false;
+		}
+		const Vec3 origin = OriginOf(*this);
+		const Vec3 local = center - origin;
+		AddTerrainViewers(*_runtime, origin);
+		const TerrainImpl::StoreRegion region{local.x, local.z, std::max(radius, 0.0f), REGION_HOLD_SECONDS};
+		const bool loaded = _runtime->LoadRegion(region, std::max(static_cast<f64>(timeoutSeconds), 0.0), _draw);
+		PublishRegionChanges();
+		return loaded;
+	}
+
+	AABB Terrain::GetWorldBounds() const {
+		AABB bounds;
+		if (!StoreOf(_runtime) || !_runtime->GetBounds(bounds)) {
+			return AABB::Empty();
+		}
+		const Vec3 origin = OriginOf(*this);
+		return AABB(bounds.min + origin, bounds.max + origin);
+	}
+
+	u32 Terrain::GetResidentPageCount() const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		return store ? store->GetCounters().resident : 0;
+	}
+
+	u32 Terrain::GetWantedPageCount() const {
+		const TerrainImpl::PageStore* store = StoreOf(_runtime);
+		return store ? store->GetCounters().wanted : 0;
+	}
+
+	u32 Terrain::GetEnabledCount() {
+		return static_cast<u32>(TerrainImpl::GetEnabledTerrains().size());
+	}
+
+	Terrain* Terrain::GetEnabled(u32 index) {
+		const std::span<Terrain* const> terrains = TerrainImpl::GetEnabledTerrains();
+		return index < terrains.size() ? terrains[index] : nullptr;
+	}
+
+	Terrain* Terrain::FindAt(const Vec3& worldPosition) {
+		if (!Finite(worldPosition)) {
+			return nullptr;
+		}
+		for (Terrain* terrain : TerrainImpl::GetEnabledTerrains()) {
+			if (Covers(*terrain, terrain->_runtime, worldPosition)) {
+				return terrain;
+			}
+		}
+		return nullptr;
 	}
 
 	MaterialAsset* Terrain::ResolveMaterial() {

@@ -5,7 +5,9 @@
 #include "Shalltear/Core/Log.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <thread>
 #include <utility>
 
 namespace Shalltear::TerrainImpl {
@@ -370,6 +372,51 @@ namespace Shalltear::TerrainImpl {
 		}
 	}
 
+	bool PageStore::Overlaps(const StoreRegion& region, PageKey key) const {
+		const f32 size = GetPageSize(key.level);
+		const f32 x0 = static_cast<f32>(key.x) * size;
+		const f32 z0 = static_cast<f32>(key.z) * size;
+		const f32 dx = std::max({x0 - region.x, region.x - (x0 + size), 0.0f});
+		const f32 dz = std::max({z0 - region.z, region.z - (z0 + size), 0.0f});
+		return dx * dx + dz * dz <= region.radius * region.radius;
+	}
+
+	void PageStore::WantRegions(u32 level) {
+		const f32 size = GetPageSize(level);
+		for (const StoreRegion& region : _regions) {
+			const i32 firstX = std::max(_levelFirstX[level], PageCoordOf(region.x - region.radius, size));
+			const i32 lastX = std::min(_levelLastX[level], PageCoordOf(region.x + region.radius, size));
+			const i32 firstZ = std::max(_levelFirstZ[level], PageCoordOf(region.z - region.radius, size));
+			const i32 lastZ = std::min(_levelLastZ[level], PageCoordOf(region.z + region.radius, size));
+			for (i32 z = firstZ; z <= lastZ; ++z) {
+				for (i32 x = firstX; x <= lastX; ++x) {
+					const PageKey key{x, z, static_cast<u8>(level)};
+					if (Exists(key) && Overlaps(region, key) && (level == _topLevel || FindResident(ParentOf(key)))) {
+						_wanted.push_back(Want{PackPageKey(key), 0.0f, static_cast<u8>(level)});
+					}
+				}
+			}
+		}
+	}
+
+	bool PageStore::IsRegionResident(f32 x, f32 z, f32 radius) const {
+		const StoreRegion region{x, z, radius, 0.0f};
+		const f32 size = GetPageSize(0);
+		const i32 firstX = std::max(_levelFirstX[0], PageCoordOf(x - radius, size));
+		const i32 lastX = std::min(_levelLastX[0], PageCoordOf(x + radius, size));
+		const i32 firstZ = std::max(_levelFirstZ[0], PageCoordOf(z - radius, size));
+		const i32 lastZ = std::min(_levelLastZ[0], PageCoordOf(z + radius, size));
+		for (i32 pageZ = firstZ; pageZ <= lastZ; ++pageZ) {
+			for (i32 pageX = firstX; pageX <= lastX; ++pageX) {
+				const PageKey key{pageX, pageZ, 0};
+				if (Exists(key) && Overlaps(region, key) && !FindResident(key)) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	void PageStore::ComputeWanted(std::span<const StoreViewer> viewers) {
 		_wanted.clear();
 		for (Entry& entry : _entries) {
@@ -382,6 +429,7 @@ namespace Shalltear::TerrainImpl {
 			} else {
 				WantRings(level, viewers);
 			}
+			WantRegions(level);
 			std::sort(_wanted.begin() + static_cast<std::ptrdiff_t>(first), _wanted.end(), [](const Want& a, const Want& b) {
 				return a.key != b.key ? a.key < b.key : a.distance < b.distance;
 			});
@@ -418,8 +466,13 @@ namespace Shalltear::TerrainImpl {
 
 	void PageStore::Release(Entry& entry) {
 		if (entry.state == PageState::Resident) {
+			const PageKey key = UnpackPageKey(entry.key);
+			if (key.level == 0) {
+				const PageNode& root = _slots[entry.index]->nodes[0];
+				_changes.push_back(RegionChange{key, root.lowest, root.highest, false});
+			}
 			if (_sink) {
-				_sink->OnEvict(entry.index, UnpackPageKey(entry.key));
+				_sink->OnEvict(entry.index, key);
 			}
 			_freeSlots.push_back(FreeSlot{entry.index, _counters.ticks});
 			++_counters.dropped;
@@ -626,6 +679,10 @@ namespace Shalltear::TerrainImpl {
 			entry->state = PageState::Resident;
 			entry->index = slot;
 			entry->arrival = 0.0f;
+			if (const PageKey key = UnpackPageKey(entry->key); key.level == 0) {
+				const PageNode& root = _slots[slot]->nodes[0];
+				_changes.push_back(RegionChange{key, root.lowest, root.highest, true});
+			}
 			++_uploadsThisTick;
 			++_counters.uploads;
 		}
@@ -660,6 +717,10 @@ namespace Shalltear::TerrainImpl {
 		}
 		++_counters.ticks;
 		_uploadsThisTick = 0;
+		for (StoreRegion& region : _regions) {
+			region.holdSeconds -= deltaSeconds;
+		}
+		std::erase_if(_regions, [](const StoreRegion& region) { return region.holdSeconds <= 0.0f; });
 		CollectFinishedReads();
 		CollectFinishedRefreshes();
 		ComputeWanted(viewers);
@@ -683,10 +744,40 @@ namespace Shalltear::TerrainImpl {
 		CountUp();
 	}
 
-	void PageStore::Finish(std::span<const StoreViewer> viewers) {
-		for (u32 round = 0; round < 1000000 && !_stagings.empty(); ++round) {
+	bool PageStore::Finish(std::span<const StoreViewer> viewers, f64 timeoutSeconds) {
+		return Settle(viewers, timeoutSeconds, nullptr);
+	}
+
+	bool PageStore::LoadRegion(std::span<const StoreViewer> viewers, const StoreRegion& region, f64 timeoutSeconds) {
+		auto held = std::find_if(_regions.begin(), _regions.end(), [&region](const StoreRegion& other) {
+			return other.x == region.x && other.z == region.z && other.radius == region.radius;
+		});
+		if (held != _regions.end()) {
+			held->holdSeconds = std::max(held->holdSeconds, region.holdSeconds);
+		} else {
+			_regions.push_back(region);
+		}
+		return Settle(viewers, timeoutSeconds, &region);
+	}
+
+	void PageStore::SettleArrivals(const StoreRegion* region) {
+		for (Entry& entry : _entries) {
+			if (entry.state == PageState::Resident && (!region || Overlaps(*region, UnpackPageKey(entry.key)))) {
+				entry.arrival = 1.0f;
+			}
+		}
+	}
+
+	bool PageStore::Settle(std::span<const StoreViewer> viewers, f64 timeoutSeconds, const StoreRegion* region) {
+		const auto start = std::chrono::steady_clock::now();
+		const bool timed = timeoutSeconds < std::numeric_limits<f64>::infinity() && JobSystem::GetWorkerCount() > 0;
+		for (u32 round = 0; (timed || round < 1000000) && !_stagings.empty(); ++round) {
 			const u64 uploads = _counters.uploads;
 			Tick(viewers, 0.0f);
+			if (region && IsRegionResident(region->x, region->z, region->radius)) {
+				SettleArrivals(region);
+				return true;
+			}
 			bool pending = _inFlight > 0 || _counters.uploads != uploads;
 			for (const Want& want : _wanted) {
 				const Entry* entry = Find(want.key);
@@ -694,17 +785,29 @@ namespace Shalltear::TerrainImpl {
 						  (entry->state == PageState::Resident && entry->needsTextures && !entry->refreshFailed);
 			}
 			if (!pending) {
-				for (Entry& entry : _entries) {
-					entry.arrival = entry.state == PageState::Resident ? 1.0f : entry.arrival;
+				if (region) {
+					return false;
 				}
-				return;
+				SettleArrivals(nullptr);
+				return true;
 			}
+			if (std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count() >= timeoutSeconds) {
+				return false;
+			}
+			bool busy = false;
 			for (Staging* staging : _stagings) {
 				if (staging->job.IsValid() && staging->phase.load(std::memory_order_acquire) == PHASE_BUSY) {
-					JobSystem::WaitFor(staging->job);
+					busy = true;
+					if (!timed) {
+						JobSystem::WaitFor(staging->job);
+					}
 				}
 			}
+			if (busy && timed) {
+				std::this_thread::yield();
+			}
 		}
+		return false;
 	}
 
 } // namespace Shalltear::TerrainImpl

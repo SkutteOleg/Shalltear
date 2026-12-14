@@ -48,7 +48,7 @@ namespace Shalltear::TerrainImpl {
 				return;
 			}
 			const f32 deltaSeconds = Time::GetUnscaledDeltaTime();
-			for (size_t at = 0; at < _list->terrains.size(); ++at) {
+			for (size_t at = 0; _list && at < _list->terrains.size(); ++at) {
 				TerrainAccess::Tick(*_list->terrains[at], deltaSeconds);
 				++_visits;
 			}

@@ -72,6 +72,9 @@ namespace Shalltear::TerrainImpl {
 		void NoteView(const Vec3& origin);
 		// while drawing, last noted views kept for a tick with none noted
 		void Tick(f32 deltaSeconds, bool drawing = true);
+		// false at timeout
+		bool Finish(f64 timeoutSeconds, bool drawing = true);
+		bool LoadRegion(const StoreRegion& region, f64 timeoutSeconds, bool drawing = true);
 
 		// palette indices are places in layers
 		bool BeginFrame(std::span<const Handle<TerrainLayer>> layers = {});
@@ -92,6 +95,7 @@ namespace Shalltear::TerrainImpl {
 		};
 
 		void MakePools();
+		void GatherViewers(bool drawing);
 
 		struct CachedSelection {
 			SelectionView view;
