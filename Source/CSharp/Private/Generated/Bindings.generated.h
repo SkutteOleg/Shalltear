@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xb4a7203b6f08806cull
-#define SLT_BINDINGS_INPUT_DIGEST 0xbcda52164d50f906ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xe3fe13183b3efc44ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x6c69e61c0c81d5f4ull
 
 typedef struct SltString SltString;
 
@@ -854,6 +854,8 @@ typedef struct SltBindings {
 	int32_t (*iWindowOverlayViewOutlineDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iWindowOverlayViewOutlineNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageEncodingEncodePNG)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*imageEncodingEncodePNGFormat)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*imageEncodingDecodePNG)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventGetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventSetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventImageUnloadingEventDelete)(const uint64_t* arguments, uint64_t* results);

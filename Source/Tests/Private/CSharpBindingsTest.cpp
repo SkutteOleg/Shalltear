@@ -66,6 +66,15 @@ TEST_F(CSharpRuntimeFixture, EditorRuntimeChecksThreads) {
 	EXPECT_EQ(message, "thread checks on");
 }
 
+TEST_F(CSharpRuntimeFixture, EditorDecodesPNG) {
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+
+	str message;
+	EXPECT_EQ(Run("ImageProbe.DecodesEncodedPNG", message), CASE_FAILED);
+	EXPECT_EQ(message, "3x2 same");
+}
+
 TEST_F(CSharpRuntimeFixture, LogReachesEngineLog) {
 	ASSERT_TRUE(Attach()) << _error;
 	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();

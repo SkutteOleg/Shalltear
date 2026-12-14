@@ -23,6 +23,8 @@
 
 #include "Edit/HotTiles.h"
 #include "TerrainRuntime.h"
+#include "Tiles/TerrainExchangeDialogs.h"
+#include "Tiles/TerrainTilesPanel.h"
 #include "Tools/TerrainEditing.h"
 #include "Tools/TerrainLayerOps.h"
 
@@ -246,6 +248,33 @@ namespace Shalltear::TerrainEditor {
 				_owner);
 		}
 
+		struct GridShape {
+			f32 spacing = 0.0f;
+			f32 heightBase = 0.0f;
+			f32 heightStep = 0.0f;
+			u32 tilePages = 0;
+			u32 tiles = 0;
+
+			bool operator==(const GridShape&) const = default;
+		};
+
+		GridShape ShapeOf(const TerrainAsset* asset) {
+			return asset ? GridShape{asset->spacing, asset->heightBase, asset->heightStep, asset->tilePages, asset->GetTileCount()} : GridShape{};
+		}
+
+		void GridButton(UI::Context& context, UI::ElementHandle row, std::string_view label, std::string_view tooltip, std::function<void()> onClick) {
+			UI::Widgets::ButtonDesc desc;
+			desc.label = label;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = TextPx();
+			desc.onClick = std::move(onClick);
+			UI::ElementHandle button = UI::Widgets::Button(context, row, desc);
+			UI::Style style = context.GetStyle(button);
+			style.margin = {0.0f, 0.0f, 6.0f, 0.0f};
+			context.SetStyle(button, style);
+			context.SetTooltip(button, tooltip);
+		}
+
 		void DrawGrid(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {
 			const Terrain* terrain = TerrainIn(component);
 			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
@@ -254,6 +283,23 @@ namespace Shalltear::TerrainEditor {
 				return;
 			}
 			GridRows(context, parent, *asset);
+			const u64 id = component.GetInstanceId();
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle buttons = Row(context, parent, "");
+			GridButton(context, buttons, "Change Grid...", "Resample each tile to a new spacing, height range or tile resolution (cannot be undone)",
+					   [contextPtr, id]() { OpenChangeGrid(*contextPtr, id); });
+			GridButton(context, buttons, "Terrain Tiles", "Open the map of this terrain's tiles", [id]() { OpenTerrainTiles(id); });
+			const GridShape shown = ShapeOf(asset);
+			const std::function<void()> rebuild = PropertyDrawers::GetInspectorRebuilder();
+			PropertyDrawers::SetRowRefresh(
+				context, buttons,
+				[id, shown, rebuild](UI::Context&) {
+					const Terrain* live = TerrainById(id);
+					if (ShapeOf(live ? live->GetAsset().Get() : nullptr) != shown && rebuild) {
+						rebuild();
+					}
+				},
+				_owner);
 		}
 
 		void DrawLayers(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {

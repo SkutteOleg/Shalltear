@@ -97,6 +97,7 @@ namespace Shalltear {
 		for (const TerrainTileRef& entry : parsed) {
 			tiles.push_back(std::format("{} {} {}", entry.x, entry.z, entry.tile.ToString()));
 		}
+		++_layoutRevision;
 		return true;
 	}
 
@@ -126,6 +127,7 @@ namespace Shalltear {
 		} else {
 			tiles.insert(tiles.begin() + static_cast<std::ptrdiff_t>(at), std::move(line));
 		}
+		++_layoutRevision;
 		return true;
 	}
 
@@ -136,6 +138,7 @@ namespace Shalltear {
 			return false;
 		}
 		tiles.erase(tiles.begin() + static_cast<std::ptrdiff_t>(at));
+		++_layoutRevision;
 		return true;
 	}
 

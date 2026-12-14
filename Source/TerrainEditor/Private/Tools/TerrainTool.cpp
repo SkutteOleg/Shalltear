@@ -24,12 +24,15 @@
 #include "Shalltear/Terrain/TerrainAsset.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include "Assets/TileAssetAccess.h"
 #include "Brushes/TerrainBrush.h"
 #include "Draw/Pools.h"
 #include "Edit/TerrainCursor.h"
 #include "Edit/TerrainStroke.h"
 #include "TerrainRuntime.h"
 #include "Tools/TerrainEditing.h"
+#include "Tiles/TerrainTileOps.h"
+#include "Tiles/TerrainTilesPanel.h"
 #include "Tools/TerrainLayerOps.h"
 
 #include <algorithm>
@@ -53,6 +56,8 @@ namespace Shalltear::TerrainEditor {
 		constexpr u32 STAMP = 3;
 		constexpr u32 PAINT_HOLES = 4;
 		constexpr u32 PAINT_TEXTURE = 5;
+		constexpr u32 TILES = 8;
+		constexpr u32 OUTLINE_SEGMENTS = 8;
 		constexpr f64 NOTICE_SECONDS = 2.0;
 		constexpr f64 FLASH_SECONDS = 0.6;
 		constexpr u32 FLASH_SEGMENTS = 64;
@@ -131,6 +136,7 @@ namespace Shalltear::TerrainEditor {
 			UI::Widgets::NumberFieldParts stampHeight;
 			UI::Widgets::CheckboxParts subtract;
 			UI::Widgets::SliderParts maxToAdd;
+			UI::Widgets::CheckboxParts fill;
 			UI::ElementHandle layers;
 			Vector<Guid> builtLayers{GetMemoryResource(MemTag::Editor)};
 			Vector<BrushCell> layerCells{GetMemoryResource(MemTag::Editor)};
@@ -160,6 +166,13 @@ namespace Shalltear::TerrainEditor {
 			f64 noticeUntil = 0.0;
 			f64 flashUntil = 0.0;
 			TerrainImpl::PageKey flash;
+			TerrainImpl::TileCoord cell{};
+			bool cellAimed = false;
+			bool cellFilled = false;
+			bool shift = false;
+			Vector<TerrainImpl::TileCoord> tiles{GetMemoryResource(MemTag::Editor)};
+			const TerrainAsset* listedAsset = nullptr;
+			u64 listedLayout = 0;
 			Panel panel;
 		};
 
@@ -447,6 +460,106 @@ namespace Shalltear::TerrainEditor {
 			return EditorViewportOps::GetObjectWorldBounds(picked).Raycast(ray, enter) && enter < _active->distance;
 		}
 
+		bool TileBefore(const TerrainImpl::TileCoord& a, const TerrainImpl::TileCoord& b) {
+			return a.z != b.z ? a.z < b.z : a.x < b.x;
+		}
+
+		const Vector<TerrainImpl::TileCoord>& ListedTiles(const TerrainAsset& asset) {
+			const u64 layout = TerrainImpl::TerrainAssetAccess::GetLayoutRevision(asset);
+			if (_active->listedAsset != &asset || _active->listedLayout != layout) {
+				_active->tiles.clear();
+				for (u32 index = 0; index < asset.GetTileCount(); ++index) {
+					TerrainTileRef tile;
+					if (asset.GetTile(index, tile)) {
+						_active->tiles.push_back(TerrainImpl::TileCoord{tile.x, tile.z});
+					}
+				}
+				std::sort(_active->tiles.begin(), _active->tiles.end(), TileBefore);
+				_active->listedAsset = &asset;
+				_active->listedLayout = layout;
+			}
+			return _active->tiles;
+		}
+
+		bool Listed(std::span<const TerrainImpl::TileCoord> tiles, i32 x, i32 z) {
+			return std::binary_search(tiles.begin(), tiles.end(), TerrainImpl::TileCoord{x, z}, TileBefore);
+		}
+
+		bool NextToTile(std::span<const TerrainImpl::TileCoord> tiles, i32 x, i32 z) {
+			return Listed(tiles, x - 1, z) || Listed(tiles, x + 1, z) || Listed(tiles, x, z - 1) || Listed(tiles, x, z + 1);
+		}
+
+		bool AimCell(const Ray& ray, bool shift) {
+			_active->cellAimed = false;
+			_active->shift = shift;
+			Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			const f32 size = terrain ? TileSizeOf(*terrain) : 0.0f;
+			if (!asset || !(size > 0.0f)) {
+				SceneViewTools::SetStatus({});
+				return false;
+			}
+			const Vec3 origin = OriginOf(*terrain);
+			TerrainHit hit;
+			Vec3 point;
+			if (terrain->Raycast(ray, RAY_REACH, hit)) {
+				point = hit.point;
+			} else if (std::abs(ray.direction.y) > 1.0e-6f && (origin.y - ray.origin.y) / ray.direction.y > 0.0f) {
+				point = ray.GetPoint((origin.y - ray.origin.y) / ray.direction.y);
+			} else {
+				SceneViewTools::SetStatus({});
+				return false;
+			}
+			const TerrainImpl::TileCoord cell{TerrainTools::CursorTile(point.x - origin.x, size), TerrainTools::CursorTile(point.z - origin.z, size)};
+			const Vector<TerrainImpl::TileCoord>& tiles = ListedTiles(*asset);
+			_active->cell = cell;
+			_active->cellFilled = Listed(tiles, cell.x, cell.z);
+			_active->cellAimed = true;
+			if (_active->cellFilled) {
+				SceneViewTools::SetStatus(shift ? std::format("Click to remove the tile {}, {}", cell.x, cell.z)
+												: std::format("Tile {}, {} (Shift+click to remove it)", cell.x, cell.z));
+			} else if (NextToTile(tiles, cell.x, cell.z)) {
+				SceneViewTools::SetStatus(std::format("Click to add the tile {}, {}", cell.x, cell.z));
+			} else {
+				SceneViewTools::SetStatus("Tiles are added next to a tile");
+			}
+			return true;
+		}
+
+		bool PressTiles(const SceneViewTools::PointerEvent& event) {
+			if (!AimCell(event.ray, event.shift)) {
+				return false;
+			}
+			Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (!asset) {
+				return false;
+			}
+			const Vector<TerrainImpl::TileCoord>& tiles = ListedTiles(*asset);
+			const TerrainImpl::TileCoord cell = _active->cell;
+			if (_active->cellFilled) {
+				if (event.shift && _active->panel.context) {
+					if (tiles.size() <= 1) {
+						SceneViewTools::SetStatus("The last tile of a terrain can't be removed");
+						_active->noticeUntil = Time::GetRealtimeSinceStartup() + NOTICE_SECONDS;
+					} else {
+						AskRemoveTiles(*_active->panel.context, terrain->GetInstanceId(), {&cell, 1});
+					}
+				}
+				return true;
+			}
+			if (!NextToTile(tiles, cell.x, cell.z)) {
+				return false;
+			}
+			const std::shared_ptr<TerrainTools::HotTileSet> hot = TerrainTools::FindHotTiles(asset->assetId);
+			if (hot && IsTerrainTaskRunning(*hot)) {
+				SceneViewTools::SetStatus("A terrain task is running (wait for it to end)");
+				return true;
+			}
+			AddTiles(*terrain, {&cell, 1}, GetSettings().tilesFillFromNeighbors);
+			return true;
+		}
+
 		Vec2 LocalPoint() {
 			const Terrain* terrain = TerrainOf(_active->stroking.terrain);
 			const Vec3 local = _active->point - (terrain ? OriginOf(*terrain) : Vec3{});
@@ -611,6 +724,18 @@ namespace Shalltear::TerrainEditor {
 			if (!_active) {
 				return false;
 			}
+			if (_active->mode == TILES) {
+				switch (event.kind) {
+				case PointerKind::Press:
+					return PressTiles(event);
+				case PointerKind::Hover:
+				case PointerKind::Drag:
+					AimCell(event.ray, event.shift);
+					return true;
+				default:
+					break;
+				}
+			}
 			switch (event.kind) {
 			case PointerKind::Hover:
 				Aim(event.ray);
@@ -637,6 +762,7 @@ namespace Shalltear::TerrainEditor {
 				return true;
 			case PointerKind::Leave:
 				_active->cursor = false;
+				_active->cellAimed = false;
 				if (!_active->stroking.stroke) {
 					SceneViewTools::SetStatus({});
 				}
@@ -735,7 +861,54 @@ namespace Shalltear::TerrainEditor {
 				minX + page, minZ + page, FLASH_SEGMENTS, EditorTheme::GetColor32(EditorTheme::ColorToken::StatusWarn));
 		}
 
+		void DrawTiles(GizmoDrawContext& context) {
+			Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			const f32 size = terrain ? TileSizeOf(*terrain) : 0.0f;
+			if (!asset || !(size > 0.0f) || !context.overlayLines) {
+				return;
+			}
+			const Vec3 origin = OriginOf(*terrain);
+			const Vector<TerrainImpl::TileCoord>& tiles = ListedTiles(*asset);
+			const auto height = [terrain, origin](f32 x, f32 z, f32& outHeight) {
+				if (!terrain->SampleHeight(Vec3(x, 0.0f, z), outHeight)) {
+					outHeight = origin.y;
+				}
+				return true;
+			};
+			Vector<TerrainImpl::TileCoord> empty{GetMemoryResource(MemTag::Editor)};
+			constexpr i32 Sides[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+			for (const TerrainImpl::TileCoord& tile : tiles) {
+				for (const auto& side : Sides) {
+					if (!Listed(tiles, tile.x + side[0], tile.z + side[1])) {
+						empty.push_back(TerrainImpl::TileCoord{tile.x + side[0], tile.z + side[1]});
+					}
+				}
+			}
+			std::sort(empty.begin(), empty.end(), TileBefore);
+			empty.erase(std::unique(empty.begin(), empty.end(), [](const TerrainImpl::TileCoord& a, const TerrainImpl::TileCoord& b) { return a.x == b.x && a.z == b.z; }),
+						empty.end());
+			const Color32 dim = EditorTheme::GetColor32(EditorTheme::ColorToken::TextDim);
+			const Color32 accent = EditorTheme::GetColor32(EditorTheme::ColorToken::Accent);
+			for (const TerrainImpl::TileCoord& cell : empty) {
+				const bool hovered = _active->cellAimed && !_active->cellFilled && cell.x == _active->cell.x && cell.z == _active->cell.z;
+				const f32 minX = origin.x + static_cast<f32>(cell.x) * size;
+				const f32 minZ = origin.z + static_cast<f32>(cell.z) * size;
+				TerrainTools::AppendGroundRect(*context.overlayLines, height, minX, minZ, minX + size, minZ + size, OUTLINE_SEGMENTS, hovered ? accent : dim);
+			}
+			if (_active->cellAimed && _active->cellFilled && _active->shift) {
+				const f32 minX = origin.x + static_cast<f32>(_active->cell.x) * size;
+				const f32 minZ = origin.z + static_cast<f32>(_active->cell.z) * size;
+				TerrainTools::AppendGroundRect(*context.overlayLines, height, minX, minZ, minX + size, minZ + size, FLASH_SEGMENTS,
+											   EditorTheme::GetColor32(EditorTheme::ColorToken::StatusWarn));
+			}
+		}
+
 		void OnDraw(GizmoDrawContext& context) {
+			if (_active && _active->mode == TILES) {
+				DrawTiles(context);
+				return;
+			}
 			DrawFlash(context);
 			const Terrain* terrain = _active && _active->cursor ? TerrainOf(_active->terrain) : nullptr;
 			if (!terrain || !context.overlayLines) {
@@ -773,6 +946,7 @@ namespace Shalltear::TerrainEditor {
 			if (_active) {
 				FinishStroke(true);
 				_active->mode = mode;
+				_active->cellAimed = false;
 				ShowBrush();
 			}
 		}
@@ -1096,6 +1270,24 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		void BuildTilesRows(UI::Context& context, UI::ElementHandle body) {
+			UI::ElementHandle line = context.CreateElement();
+			context.AppendChild(body, line);
+			context.SetHoverable(line, false);
+			context.SetText(line, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontSmall),
+							EditorTheme::GetColor(EditorTheme::ColorToken::TextDim), Modes[TILES].tooltip);
+			UI::ElementHandle fillRow = AddRow(context, body, "Fill From Neighbors", "New tile continuing its neighbors' edges (off: a flat tile)");
+			_active->panel.fill = UI::Widgets::Checkbox(context, fillRow, GetSettings().tilesFillFromNeighbors, [](bool value) {
+				SetModeValue(&TerrainEditorSettings::tilesFillFromNeighbors, "tilesFillFromNeighbors", value);
+			});
+			UI::ElementHandle buttons = AddRow(context, body, "", "");
+			AddButton(context, buttons, "Terrain Tiles", "Open the map of this terrain's tiles", []() {
+				if (_active) {
+					OpenTerrainTiles(_active->terrain);
+				}
+			});
+		}
+
 		SceneViewTools::PanelRefreshFn BuildPanel(UI::Context& context, UI::ElementHandle body, u32 mode) {
 			if (!_active) {
 				return {};
@@ -1103,6 +1295,16 @@ namespace Shalltear::TerrainEditor {
 			_active->panel = Panel{};
 			_active->panel.context = &context;
 			_active->panel.mode = mode;
+			if (mode == TILES) {
+				BuildTilesRows(context, body);
+				_active->panel.built = true;
+				return [](UI::Context& refreshed) {
+					if (_active && _active->panel.built) {
+						_active->panel.context = &refreshed;
+						UI::Widgets::SetCheckboxValue(refreshed, _active->panel.fill, GetSettings().tilesFillFromNeighbors);
+					}
+				};
+			}
 			if (!SettingsOf(mode)) {
 				UI::ElementHandle line = context.CreateElement();
 				context.AppendChild(body, line);

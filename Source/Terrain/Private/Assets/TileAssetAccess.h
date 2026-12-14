@@ -24,6 +24,7 @@ namespace Shalltear::TerrainImpl {
 
 	struct TerrainAssetAccess {
 		static std::shared_ptr<const CookedTerrain> GetCooked(const TerrainAsset& asset) { return asset._cooked; }
+		static u64 GetLayoutRevision(const TerrainAsset& asset) { return asset._layoutRevision; }
 	};
 
 	struct LayerAccess {

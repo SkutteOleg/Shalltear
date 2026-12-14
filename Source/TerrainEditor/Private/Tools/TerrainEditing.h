@@ -9,6 +9,7 @@
 #include "Edit/TerrainStroke.h"
 #include "Sources/EditorSource.h"
 
+#include <functional>
 #include <memory>
 #include <string_view>
 
@@ -64,6 +65,7 @@ namespace Shalltear::TerrainEditor {
 		SLT_REFLECT_FIELD(paintTextureOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(paintTextureBrush, SLT_HIDDEN)
 		SLT_REFLECT_FIELD(paintTextureLayer, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(tilesFillFromNeighbors, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
 		u32 unsavedTilesLimit = 64;
@@ -92,6 +94,7 @@ namespace Shalltear::TerrainEditor {
 		f32 paintTextureOpacity = 50.0f;
 		str paintTextureBrush;
 		u32 paintTextureLayer = 0;
+		bool tilesFillFromNeighbors = true;
 	};
 
 	inline constexpr std::string_view SettingsCategory = "Editor/Terrain";
@@ -116,6 +119,15 @@ namespace Shalltear::TerrainEditor {
 		~TerrainCommand() override;
 	};
 
+	struct TileTaskDesc {
+		str text;
+		bool cancellable = true;
+		u32 count = 0;
+		std::function<bool(u32 index, str& outError)> work;
+		std::function<void(bool completed)> finish;
+	};
+
+	bool StartTileTask(std::shared_ptr<TerrainTools::HotTileSet> hot, TileTaskDesc desc);
 	bool IsTerrainTaskRunning(const TerrainTools::HotTileSet& hot);
 	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample);
 	// map[old layer] = new layer, or -1 for a removed one

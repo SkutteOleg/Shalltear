@@ -59,6 +59,7 @@ namespace Shalltear::TerrainTools {
 
 	SHALLTEAR_TERRAINTOOLS_API bool DecodeTileHeader(std::span<const u8> bytes, TileHeader& out);
 	SHALLTEAR_TERRAINTOOLS_API bool DecodeTile(std::span<const u8> bytes, TileData& out, str& outError);
+	SHALLTEAR_TERRAINTOOLS_API u64 GetTileDecodeCount();
 	SHALLTEAR_TERRAINTOOLS_API void EncodeTile(const TileData& tile, Vector<u8>& out);
 
 	SHALLTEAR_TERRAINTOOLS_API bool LoadTileHeader(const Path& physicalPath, TileHeader& out);

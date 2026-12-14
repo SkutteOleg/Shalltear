@@ -13,6 +13,7 @@
 #include "TerrainToolsAPI.h"
 #include "Tiles/TileFile.h"
 
+#include <functional>
 #include <memory>
 
 namespace Shalltear::TerrainTools {
@@ -111,6 +112,9 @@ namespace Shalltear::TerrainTools {
 
 		// each sample of tile set to target, shared edges included
 		bool FillTile(i32 tileX, i32 tileZ, f32 target);
+		bool AssignHeights(const Grid<u16>& values);
+		// channel c of values is layers[c], other layers scaled to fill
+		bool AssignWeights(std::span<const u16> layers, const Grid<u8>& values);
 
 		// valid after End
 		StrokeUndo& GetUndo() { return _undo; }
@@ -149,6 +153,7 @@ namespace Shalltear::TerrainTools {
 		PaintBlock& PaintBlockAt(HotTile& tile, i32 tileX, i32 tileZ, u32 ref, u32 blockX, u32 blockZ);
 		void CheckCrowding(const HotTile& tile, i32 tileX, i32 tileZ, u32 pageX, u32 pageZ);
 		bool WriteHeights(const Rect& rect, const Footprint* print);
+		bool FillRect(const Rect& rect, const std::function<f32(i32, i32)>& value);
 		bool HeatOver(const Rect& rect);
 		WorkBlock& WorkBlockAt(i32 blockX, i32 blockZ);
 		f32 LoadSample(i32 x, i32 z);

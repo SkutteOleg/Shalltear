@@ -155,6 +155,7 @@ namespace Shalltear {
 			}
 		}
 		_cooked = std::move(cooked);
+		++_layoutRevision;
 		return true;
 	}
 

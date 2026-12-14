@@ -22,6 +22,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -77,6 +78,58 @@ TEST(ImageEncodingTest, PNGRoundTripsOddSize) {
 	EXPECT_TRUE(refused.empty());
 	std::error_code ec;
 	fs::remove_all(root, ec);
+}
+
+TEST(ImageEncodingTest, GraySixteenRoundTrips) {
+	constexpr Vec2I Size{5, 3};
+	Vector<u16> samples{GetMemoryResource(MemTag::Graphics)};
+	for (i32 i = 0; i < Size.x * Size.y; ++i) {
+		samples.push_back(static_cast<u16>(i * 4369 + (i == 7 ? 1 : 0)));
+	}
+	const std::span<const u8> bytes(reinterpret_cast<const u8*>(samples.data()), samples.size() * sizeof(u16));
+	Vector<u8> png{GetMemoryResource(MemTag::Graphics)};
+	ASSERT_TRUE(ImageEncoding::EncodePNG(bytes, Size, ImageEncoding::ImagePixels::Gray16, png));
+	ASSERT_GT(png.size(), 26u);
+	EXPECT_EQ(png[24], 16u);
+	EXPECT_EQ(png[25], 0u);
+	Vector<u8> decoded{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size;
+	ASSERT_TRUE(ImageEncoding::DecodePNG(png, ImageEncoding::ImagePixels::Gray16, decoded, size));
+	EXPECT_EQ(size, Size);
+	ASSERT_EQ(decoded.size(), bytes.size());
+	EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), decoded.begin()));
+	Vector<u8> refused{GetMemoryResource(MemTag::Graphics)};
+	EXPECT_FALSE(ImageEncoding::EncodePNG({bytes.data(), bytes.size() - 1}, Size, ImageEncoding::ImagePixels::Gray16, refused));
+	EXPECT_TRUE(refused.empty());
+}
+
+TEST(ImageEncodingTest, DecodesToEachFormat) {
+	constexpr Vec2I Size{2, 2};
+	const u8 gray[] = {0, 128, 255, 7};
+	Vector<u8> png{GetMemoryResource(MemTag::Graphics)};
+	ASSERT_TRUE(ImageEncoding::EncodePNG(gray, Size, ImageEncoding::ImagePixels::Gray8, png));
+	EXPECT_EQ(png[24], 8u);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size;
+	ASSERT_TRUE(ImageEncoding::DecodePNG(png, ImageEncoding::ImagePixels::Gray8, pixels, size));
+	EXPECT_EQ(size, Size);
+	EXPECT_TRUE(std::equal(std::begin(gray), std::end(gray), pixels.begin(), pixels.end()));
+	ASSERT_TRUE(ImageEncoding::DecodePNG(png, ImageEncoding::ImagePixels::Gray16, pixels, size));
+	ASSERT_EQ(pixels.size(), 8u);
+	for (size_t at = 0; at < 4; ++at) {
+		u16 sample = 0;
+		std::memcpy(&sample, pixels.data() + at * 2, sizeof(sample));
+		EXPECT_EQ(sample, gray[at] * 257u) << at;
+	}
+	ASSERT_TRUE(ImageEncoding::DecodePNG(png, ImageEncoding::ImagePixels::RGBA8, pixels, size));
+	ASSERT_EQ(pixels.size(), 16u);
+	for (size_t at = 0; at < 4; ++at) {
+		EXPECT_EQ(pixels[at * 4], gray[at]);
+		EXPECT_EQ(pixels[at * 4 + 1], gray[at]);
+		EXPECT_EQ(pixels[at * 4 + 2], gray[at]);
+		EXPECT_EQ(pixels[at * 4 + 3], 255u);
+	}
+	EXPECT_FALSE(ImageEncoding::DecodePNG({png.data() + 1, png.size() - 1}, ImageEncoding::ImagePixels::Gray8, pixels, size));
 }
 
 TEST(XDGUserDirsTest, PicturesFromUserDirs) {

@@ -67,6 +67,7 @@ namespace Shalltear {
 		friend struct TerrainImpl::TerrainAssetAccess;
 
 		std::shared_ptr<const TerrainImpl::CookedTerrain> _cooked;
+		u64 _layoutRevision = 0;
 	};
 
 } // namespace Shalltear

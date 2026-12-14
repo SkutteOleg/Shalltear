@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Asset/PakFormat.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -208,11 +209,17 @@ namespace Shalltear::TerrainTools {
 
 		constexpr auto ReplaceRetryTime = std::chrono::seconds(2);
 
+		std::atomic<u64> _decodes{0};
+
 		std::filesystem::path NativePath(const str& path) {
 			return std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str()));
 		}
 
 	} // anonymous namespace
+
+	u64 GetTileDecodeCount() {
+		return _decodes.load(std::memory_order_relaxed);
+	}
 
 	void MakeFlatTile(TileData& tile, u32 tilePages, i32 x, i32 z, u16 sample) {
 		tile = TileData{};
@@ -237,6 +244,7 @@ namespace Shalltear::TerrainTools {
 	}
 
 	bool DecodeTile(std::span<const u8> bytes, TileData& out, str& outError) {
+		_decodes.fetch_add(1, std::memory_order_relaxed);
 		TileHeader header;
 		if (!DecodeTileHeader(bytes, header)) {
 			outError = "not a terrain tile file";

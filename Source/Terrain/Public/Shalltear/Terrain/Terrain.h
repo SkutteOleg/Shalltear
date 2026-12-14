@@ -144,6 +144,7 @@ namespace Shalltear {
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;
 		const TerrainAsset* _triedAsset = nullptr;
 		u64 _triedRevision = 0;
+		u64 _layoutRevision = 0;
 		bool _startPending = false;
 	};
 

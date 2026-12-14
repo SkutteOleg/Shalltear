@@ -802,6 +802,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iWindowOverlayViewOutlineDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> iWindowOverlayViewOutlineNew;
 	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingEncodePNG;
+	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingEncodePNGFormat;
+	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingDecodePNG;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventGetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventSetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventImageUnloadingEventDelete;
@@ -4423,7 +4425,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xb4a7203b6f08806c;
+	internal const ulong LAYOUT_HASH = 0xe3fe13183b3efc44;
 
 	internal static SltBindings table;
 

@@ -345,6 +345,13 @@ TEST(CSharpNativeAOTTest, PlayersDrawNoDebugLines) {
 	EXPECT_EQ(run.cases.at("RenderingProbe.CountsDrawnLines").second, "lines 0");
 }
 
+TEST(CSharpNativeAOTTest, PlayersDecodeNoPNG) {
+	const HostRun run = RunHost(AOTDirectory() / "Shalltear.ConformanceAOT" SLT_TEST_DLL_SUFFIX);
+	ASSERT_EQ(run.exitCode, 0) << run.output;
+	ASSERT_TRUE(run.cases.contains("ImageProbe.DecodesEncodedPNG")) << run.output;
+	EXPECT_EQ(run.cases.at("ImageProbe.DecodesEncodedPNG").second, "no decoder");
+}
+
 TEST(CSharpNativeAOTTest, ComponentsRunTheirHooks) {
 	const HostRun run = RunHost(AOTDirectory() / "Shalltear.ConformanceAOT" SLT_TEST_DLL_SUFFIX, TestHelpers::CSHARP_AOT_COMPONENTS_FLAG);
 	ASSERT_EQ(run.exitCode, 0) << run.output;

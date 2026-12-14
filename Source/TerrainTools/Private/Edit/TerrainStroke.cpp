@@ -2,6 +2,8 @@
 
 #include "Shalltear/Core/Log.h"
 
+#include "Tiles/TileOps.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -909,13 +911,29 @@ namespace Shalltear::TerrainTools {
 		rect.firstZ = tileZ * cells;
 		rect.lastX = rect.firstX + cells;
 		rect.lastZ = rect.firstZ + cells;
+		const f32 value = std::clamp(target, 0.0f, MOST_STEPS);
+		return FillRect(rect, [value](i32, i32) { return value; });
+	}
+
+	bool TerrainStroke::AssignHeights(const Grid<u16>& values) {
+		if (_active || values.values.empty() || values.channels != 1) {
+			return false;
+		}
+		Rect rect;
+		rect.firstX = values.x;
+		rect.firstZ = values.z;
+		rect.lastX = values.x + static_cast<i32>(values.width) - 1;
+		rect.lastZ = values.z + static_cast<i32>(values.height) - 1;
+		return FillRect(rect, [&values](i32 x, i32 z) { return static_cast<f32>(*values.At(x, z)); });
+	}
+
+	bool TerrainStroke::FillRect(const Rect& rect, const std::function<f32(i32, i32)>& fill) {
 		_active = true;
 		_undo = StrokeUndo{};
 		if (!HeatOver(rect)) {
 			Cancel();
 			return false;
 		}
-		const f32 value = std::clamp(target, 0.0f, MOST_STEPS);
 		bool changed = false;
 		{
 			std::unique_lock lock(_hot->GetMutex());
@@ -931,7 +949,7 @@ namespace Shalltear::TerrainTools {
 								sample = LoadSample(x, z);
 							}
 							if (!std::isnan(sample)) {
-								sample = value;
+								sample = fill(x, z);
 							}
 						}
 					}
@@ -941,6 +959,94 @@ namespace Shalltear::TerrainTools {
 		}
 		if (changed) {
 			NoteChange(StrokePlane::Heights, rect, false);
+		}
+		End();
+		return true;
+	}
+
+	bool TerrainStroke::AssignWeights(std::span<const u16> layers, const Grid<u8>& values) {
+		if (_active || layers.empty() || values.values.empty() || values.channels != layers.size()) {
+			return false;
+		}
+		Rect rect;
+		rect.firstX = values.x;
+		rect.firstZ = values.z;
+		rect.lastX = values.x + static_cast<i32>(values.width) - 1;
+		rect.lastZ = values.z + static_cast<i32>(values.height) - 1;
+		_active = true;
+		_undo = StrokeUndo{};
+		_params.layer = layers[0];
+		if (!HeatOver(rect)) {
+			Cancel();
+			return false;
+		}
+		const i32 cells = static_cast<i32>(PAGE_CELLS * _hot->GetGrid().tilePages);
+		const size_t side = _hot->GetSide();
+		const i32 block = static_cast<i32>(STROKE_BLOCK);
+		const u32 count = static_cast<u32>(layers.size());
+		bool changed = false;
+		{
+			std::unique_lock lock(_hot->GetMutex());
+			for (i32 tileZ = FloorDivide(rect.firstZ - 1, cells); tileZ <= FloorDivide(rect.lastZ, cells); ++tileZ) {
+				for (i32 tileX = FloorDivide(rect.firstX - 1, cells); tileX <= FloorDivide(rect.lastX, cells); ++tileX) {
+					HotTile* tile = _hot->Find(tileX, tileZ);
+					const i32 fromX = std::max(rect.firstX, tileX * cells);
+					const i32 toX = std::min(rect.lastX, (tileX + 1) * cells);
+					const i32 fromZ = std::max(rect.firstZ, tileZ * cells);
+					const i32 toZ = std::min(rect.lastZ, (tileZ + 1) * cells);
+					if (!tile || fromX > toX || fromZ > toZ) {
+						continue;
+					}
+					for (const u16 layer : layers) {
+						MakeWeights(*tile->data, layer, side * side);
+					}
+					const u32 ref = TileRef(tileX, tileZ);
+					bool wrote = false;
+					for (i32 blockZ = FloorDivide(fromZ, block); blockZ <= FloorDivide(toZ, block); ++blockZ) {
+						for (i32 blockX = FloorDivide(fromX, block); blockX <= FloorDivide(toX, block); ++blockX) {
+							const i32 localBlockX = blockX - tileX * cells / block;
+							const i32 localBlockZ = blockZ - tileZ * cells / block;
+							const u32 width = std::min(STROKE_BLOCK, static_cast<u32>(side) - static_cast<u32>(localBlockX) * STROKE_BLOCK);
+							PaintBlock& paint = PaintBlockAt(*tile, tileX, tileZ, ref, static_cast<u32>(localBlockX), static_cast<u32>(localBlockZ));
+							Vector<u8*> planes{GetMemoryResource(MemTag::Editor)};
+							Vector<u32> places(count, 0u, GetMemoryResource(MemTag::Editor));
+							Vector<u8> before(paint.layers.size(), u8{0}, GetMemoryResource(MemTag::Editor));
+							Vector<u8> after(paint.layers.size(), u8{0}, GetMemoryResource(MemTag::Editor));
+							for (u32 place = 0; place < paint.layers.size(); ++place) {
+								planes.push_back(FindWeights(*tile->data, paint.layers[place])->weights.data());
+								for (u32 channel = 0; channel < count; ++channel) {
+									places[channel] = paint.layers[place] == layers[channel] ? place : places[channel];
+								}
+							}
+							for (i32 z = std::max(fromZ, blockZ * block); z <= std::min(toZ, blockZ * block + block - 1); ++z) {
+								for (i32 x = std::max(fromX, blockX * block); x <= std::min(toX, blockX * block + block - 1); ++x) {
+									const size_t at = static_cast<size_t>(z - tileZ * cells) * side + static_cast<size_t>(x - tileX * cells);
+									const size_t in = static_cast<size_t>(z - blockZ * block) * width + static_cast<size_t>(x - blockX * block);
+									for (u32 place = 0; place < paint.layers.size(); ++place) {
+										before[place] = _undo.blocks[paint.undo[place]].bytes[in];
+									}
+									if (!MixWeights(std::span<const u8>(values.At(x, z), count), places, before, after)) {
+										continue;
+									}
+									for (u32 place = 0; place < paint.layers.size(); ++place) {
+										wrote = planes[place][at] != after[place] || wrote;
+										planes[place][at] = after[place];
+									}
+								}
+							}
+						}
+					}
+					if (wrote) {
+						_hot->MarkDirty(*tile);
+						Grow(_undo.bounds, fromX, fromZ, toX, toZ);
+						changed = true;
+					}
+				}
+			}
+		}
+		if (changed) {
+			_undo.bounds.planes |= EDIT_WEIGHTS;
+			NoteChange(StrokePlane::Weights, rect, false);
 		}
 		End();
 		return true;

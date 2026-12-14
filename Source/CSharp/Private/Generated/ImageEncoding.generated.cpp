@@ -7,6 +7,11 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::ImageEncoding::ImagePixels) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::ImageEncoding::ImagePixels::Gray8) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::ImageEncoding::ImagePixels::Gray16) == 1);
+	static_assert(static_cast<int64_t>(::Shalltear::ImageEncoding::ImagePixels::RGBA8) == 2);
+
 	namespace {
 
 		int32_t ImageEncodingEncodePNG(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -21,10 +26,39 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ImageEncodingEncodePNGFormat(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<const uint8_t> pixels(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
+				const ::Shalltear::Vec2I size = Slots::Read<::Shalltear::Vec2I>(arguments + 2);
+				const ::Shalltear::ImageEncoding::ImagePixels format = static_cast<::Shalltear::ImageEncoding::ImagePixels>(static_cast<uint8_t>(arguments[3]));
+				::Shalltear::Vector<u8> outValue{};
+				results[0] = (::Shalltear::ImageEncoding::EncodePNG(pixels, size, format, outValue)) ? 1 : 0;
+				Slots::KeepList<uint8_t>(results + 1, outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ImageEncodingDecodePNG(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::span<const uint8_t> file(reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
+				const ::Shalltear::ImageEncoding::ImagePixels format = static_cast<::Shalltear::ImageEncoding::ImagePixels>(static_cast<uint8_t>(arguments[2]));
+				::Shalltear::Vector<u8> outPixels{};
+				::Shalltear::Vec2I outSize{};
+				results[0] = (::Shalltear::ImageEncoding::DecodePNG(file, format, outPixels, outSize)) ? 1 : 0;
+				Slots::KeepList<uint8_t>(results + 1, outPixels);
+				Slots::Write(results + 3, ::Shalltear::Vec2I(outSize));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillImageEncodingBindings(SltBindings& table) {
 		table.imageEncodingEncodePNG = &ImageEncodingEncodePNG;
+		table.imageEncodingEncodePNGFormat = &ImageEncodingEncodePNGFormat;
+		table.imageEncodingDecodePNG = &ImageEncodingDecodePNG;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

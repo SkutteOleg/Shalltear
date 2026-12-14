@@ -15,6 +15,7 @@
 #include "Shalltear/Terrain/TerrainEvents.h"
 #include "Shalltear/Terrain/TerrainViewer.h"
 
+#include "Assets/TileAssetAccess.h"
 #include "Draw/PatchRecords.h"
 #include "Draw/Pools.h"
 #include "Draw/TerrainGPU.h"
@@ -292,6 +293,10 @@ namespace Shalltear {
 		}
 		const TerrainImpl::StoreSettings settings =
 			MakeStoreSettings(TerrainImpl::ScaledFullDistance(_fullResolutionDistance, ProfileLODBias(), asset->spacing));
+		const u64 layout = TerrainImpl::TerrainAssetAccess::GetLayoutRevision(*asset);
+		if (_runtime && layout != _layoutRevision) {
+			DropRuntime(true);
+		}
 		if (!_runtime) {
 			const u64 revision = TerrainImpl::GetSourceFactoryRevision();
 			if (_triedAsset == asset && _triedRevision == revision) {
@@ -304,6 +309,7 @@ namespace Shalltear {
 				return;
 			}
 			_runtime = New<TerrainImpl::TerrainRuntime>(MemTag::Scene, source, settings);
+			_layoutRevision = layout;
 			_runtime->SetCollisionDistance(_collisionDistance);
 			_startPending = true;
 		} else if (!SameLiveSettings(_runtime->GetStore().GetSettings(), settings)) {

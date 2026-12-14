@@ -70,6 +70,8 @@ namespace Shalltear::TerrainImpl {
 		// terrain-local, read by next Tick
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
 		void NoteView(const Vec3& origin);
+		// terrain-local
+		std::span<const Vec3> GetDrawnViews() const { return {_kept, _keptCount}; }
 		void SetCollisionDistance(f32 meters) { _collisionDistance = meters; }
 		// packed even when in no resident palette
 		void SetHeldLayer(u8 layer) { _heldLayer = layer; }

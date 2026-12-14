@@ -5,6 +5,18 @@
 		"Shalltear/Core/Graphics/ImageEncoding.h"
 	],
 	"class": "Shalltear.ImageEncoding",
+	"enums": [
+		{
+			"name": "ImagePixels",
+			"cpp": "::Shalltear::ImageEncoding::ImagePixels",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Gray8", "value": 0 },
+				{ "name": "Gray16", "value": 1 },
+				{ "name": "RGBA8", "value": 2 }
+			]
+		}
+	],
 	"functions": [
 		{
 			"id": "EncodePNG",
@@ -16,6 +28,30 @@
 				{ "name": "outValue", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" }
 			],
 			"csharp": { "member": "EncodePNG", "kind": "method" }
+		},
+		{
+			"id": "EncodePNGFormat",
+			"cpp": "::Shalltear::ImageEncoding::EncodePNG(pixels, size, format, outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pixels", "type": "list<u8>" },
+				{ "name": "size", "type": "Vec2I" },
+				{ "name": "format", "type": "ImagePixels" },
+				{ "name": "outValue", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" }
+			],
+			"csharp": { "member": "EncodePNG", "kind": "method" }
+		},
+		{
+			"id": "DecodePNG",
+			"cpp": "::Shalltear::ImageEncoding::DecodePNG(file, format, outPixels, outSize)",
+			"returns": "bool",
+			"params": [
+				{ "name": "file", "type": "list<u8>" },
+				{ "name": "format", "type": "ImagePixels" },
+				{ "name": "outPixels", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" },
+				{ "name": "outSize", "type": "Vec2I", "out": true }
+			],
+			"csharp": { "member": "DecodePNG", "kind": "method" }
 		}
 	]
 }

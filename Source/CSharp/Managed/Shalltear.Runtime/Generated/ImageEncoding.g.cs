@@ -9,6 +9,12 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+public enum ImagePixels : byte {
+	Gray8 = 0,
+	Gray16 = 1,
+	RGBA8 = 2,
+}
+
 public static unsafe partial class ImageEncoding {
 	public static bool EncodePNG(ReadOnlySpan<byte> rgba8, Vec2I size, out byte[] outValue) {
 		if (Bridge.OffMainThread) {
@@ -24,6 +30,44 @@ public static unsafe partial class ImageEncoding {
 				throw Bridge.Failure(status, "ImageEncoding.EncodePNG");
 			}
 			outValue = SlotValues.Array<byte>(slots + 4);
+			return slots[3] != 0;
+		}
+	}
+
+	public static bool EncodePNG(ReadOnlySpan<byte> pixels, Vec2I size, ImagePixels format, out byte[] outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ImageEncoding.EncodePNG");
+		}
+		ulong* slots = stackalloc ulong[7];
+		SlotValues.Put(slots + 2, size);
+		slots[3] = (ulong)(byte)format;
+		fixed (byte* pixelsData = pixels) {
+			slots[0] = (ulong)pixelsData;
+			slots[1] = (ulong)pixels.Length;
+			int status = Bindings.table.imageEncodingEncodePNGFormat(slots, slots + 4);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ImageEncoding.EncodePNG");
+			}
+			outValue = SlotValues.Array<byte>(slots + 5);
+			return slots[4] != 0;
+		}
+	}
+
+	public static bool DecodePNG(ReadOnlySpan<byte> file, ImagePixels format, out byte[] outPixels, out Vec2I outSize) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ImageEncoding.DecodePNG");
+		}
+		ulong* slots = stackalloc ulong[7];
+		slots[2] = (ulong)(byte)format;
+		fixed (byte* fileData = file) {
+			slots[0] = (ulong)fileData;
+			slots[1] = (ulong)file.Length;
+			int status = Bindings.table.imageEncodingDecodePNG(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ImageEncoding.DecodePNG");
+			}
+			outPixels = SlotValues.Array<byte>(slots + 4);
+			outSize = SlotValues.Vec2I(slots + 6);
 			return slots[3] != 0;
 		}
 	}
