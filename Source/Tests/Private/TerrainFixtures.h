@@ -14,7 +14,9 @@
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <mutex>
+#include <span>
 #include <vector>
 
 namespace TerrainTest {
@@ -30,6 +32,7 @@ namespace TerrainTest {
 		Level,
 		Ridge,
 		Slope,
+		Cliff,
 	};
 
 	struct ModelX {
@@ -79,6 +82,8 @@ namespace TerrainTest {
 		}
 		case Shape::Slope:
 			return 0.3 * x.at + 0.15 * z.at;
+		case Shape::Cliff:
+			return 40.0 / (1.0 + std::exp(-(x.at - 100.0) / 0.8));
 		case Shape::Model:
 			break;
 		}
@@ -119,6 +124,35 @@ namespace TerrainTest {
 		}
 	}
 
+	inline void AddModelPlanes(TerrainTools::TileData& tile, i32 tileX, i32 tileZ) {
+		const u32 side = tile.GetSide();
+		const i64 cells = static_cast<i64>(side) - 1;
+		tile.weights.clear();
+		for (u16 layer = 0; layer < 3; ++layer) {
+			tile.weights.push_back(TerrainTools::TileLayerWeights{layer, Vector<u8>(static_cast<size_t>(side) * side, u8{0}, GetMemoryResource(MemTag::Editor))});
+		}
+		tile.holes.assign(static_cast<size_t>(side) * side, u8{0});
+		bool holes = false;
+		for (u32 z = 0; z < side; ++z) {
+			for (u32 x = 0; x < side; ++x) {
+				const f64 sampleX = static_cast<f64>(tileX * cells + x);
+				const f64 sampleZ = static_cast<f64>(tileZ * cells + z);
+				const i32 second = static_cast<i32>(std::lround(127.5 + 110.0 * std::sin(sampleX * 0.05) * std::cos(sampleZ * 0.037)));
+				const i32 third = sampleX > 600.0 && sampleX < 760.0 ? 60 : 0;
+				const size_t at = static_cast<size_t>(z) * side + x;
+				tile.weights[1].weights[at] = static_cast<u8>(second);
+				tile.weights[0].weights[at] = static_cast<u8>(255 - second - std::min(third, 255 - second));
+				tile.weights[2].weights[at] = static_cast<u8>(std::min(third, 255 - second));
+				const bool hole = sampleX >= 1300.0 && sampleX <= 1340.0 && sampleZ >= 1300.0 && sampleZ <= 1340.0;
+				tile.holes[at] = hole ? 255 : 0;
+				holes = holes || hole;
+			}
+		}
+		if (!holes) {
+			tile.holes.clear();
+		}
+	}
+
 	inline str TileFileName(i32 tileX, i32 tileZ) {
 		return std::format("x{}_z{}.slterraintile", tileX, tileZ);
 	}
@@ -133,7 +167,7 @@ namespace TerrainTest {
 	}
 
 	inline Vector<TerrainTools::TileFile> WriteTileFiles(const std::filesystem::path& folder, const TerrainImpl::TerrainGrid& grid, i32 firstX, i32 firstZ,
-														 i32 countX, i32 countZ) {
+														 i32 countX, i32 countZ, bool planes = false) {
 		std::filesystem::create_directories(folder);
 		Vector<TerrainTools::TileFile> files{GetMemoryResource(MemTag::Scene)};
 		TerrainTools::TileData tile;
@@ -141,6 +175,9 @@ namespace TerrainTest {
 		for (i32 z = firstZ; z < firstZ + countZ; ++z) {
 			for (i32 x = firstX; x < firstX + countX; ++x) {
 				FillModelTile(tile, grid, x, z);
+				if (planes) {
+					AddModelPlanes(tile, x, z);
+				}
 				const std::filesystem::path path = folder / TileFileName(x, z);
 				if (!TerrainTools::SaveTile(Path(path.generic_string()), tile, error)) {
 					files.clear();
@@ -334,6 +371,51 @@ namespace TerrainTest {
 		TerrainTools::BuildTextureChain(texels, 2, true, out);
 	}
 
+	using LayerWeights = std::function<f64(f64 x, f64 z, std::span<f64> weights)>;
+
+	inline void FillModelWeights(const TerrainImpl::TerrainGrid& grid, TerrainImpl::PageKey key, const LayerWeights& layers, u32 layerCount,
+								 TerrainImpl::PageData& out) {
+		using namespace TerrainImpl;
+		const u32 count = layers ? std::max(layerCount, 1u) : 1u;
+		Vector<TerrainTools::Grid<u8>> planes(count, TerrainTools::Grid<u8>{}, GetMemoryResource(MemTag::Scene));
+		for (TerrainTools::Grid<u8>& plane : planes) {
+			TerrainTools::ResetPageTexels(key.level, key.x, key.z, 1, plane);
+		}
+		TerrainTools::Grid<u8> coverage;
+		TerrainTools::ResetPageTexels(key.level, key.x, key.z, 1, coverage);
+		const f64 cell = static_cast<f64>(grid.spacing) * std::ldexp(1.0, key.level);
+		std::vector<f64> weights(count, 0.0);
+		bool holes = false;
+		const TerrainTools::Grid<u8>& shape = planes[0];
+		for (u32 z = 0; z < shape.height; ++z) {
+			for (u32 x = 0; x < shape.width; ++x) {
+				const i32 sampleX = shape.x + static_cast<i32>(x);
+				const i32 sampleZ = shape.z + static_cast<i32>(z);
+				std::fill(weights.begin(), weights.end(), 0.0);
+				f64 covered = 1.0;
+				if (layers) {
+					covered = layers(static_cast<f64>(sampleX) * cell, static_cast<f64>(sampleZ) * cell, weights);
+				} else {
+					weights[0] = 1.0;
+				}
+				for (u32 layer = 0; layer < count; ++layer) {
+					*planes[layer].At(sampleX, sampleZ) = static_cast<u8>(std::lround(std::clamp(weights[layer], 0.0, 1.0) * 255.0));
+				}
+				const u8 value = static_cast<u8>(std::lround(std::clamp(covered, 0.0, 1.0) * 255.0));
+				*coverage.At(sampleX, sampleZ) = value;
+				holes = holes || value < 255;
+			}
+		}
+		Vector<const TerrainTools::Grid<u8>*> pointers{GetMemoryResource(MemTag::Scene)};
+		Vector<u16> ids{GetMemoryResource(MemTag::Scene)};
+		for (u32 layer = 0; layer < count; ++layer) {
+			pointers.push_back(&planes[layer]);
+			ids.push_back(static_cast<u16>(layer));
+		}
+		const TerrainTools::Grid<u8> none;
+		TerrainTools::PackPageWeights(pointers, ids, holes ? coverage : none, out);
+	}
+
 	class FunctionSource : public TerrainImpl::IPageSource {
 	public:
 		FunctionSource(const TerrainImpl::TerrainGrid& grid, i32 half, Shape shape = Shape::Model, NodeForm form = NodeForm::Bounds)
@@ -357,13 +439,18 @@ namespace TerrainTest {
 				}
 			}
 			FillModelPage(_grid, key, out, _shape, _form);
+			out.weights.clear();
+			out.wide.clear();
 			if (_normals) {
 				FillModelNormals(_grid, key, _shape, _tilt, out.normals);
+				if (_layers) {
+					FillModelWeights(_grid, key, _layers, _layerCount, out);
+				} else {
+					out.weights = FullLayerWeights();
+				}
 			} else {
 				out.normals.clear();
 			}
-			out.weights.clear();
-			out.wide.clear();
 			if (_wideLevel >= 0 && key.level == static_cast<u32>(_wideLevel)) {
 				out.flags |= TerrainImpl::PAGE_FLAG_WIDE_WEIGHTS;
 				out.wide.assign(TerrainImpl::PAGE_TEXTURE_BYTES, u8{64});
@@ -386,6 +473,23 @@ namespace TerrainTest {
 		}
 
 		void SetWideLevel(i32 level) { _wideLevel = level; }
+
+		const Vector<u8>& FullLayerWeights() {
+			std::lock_guard<std::mutex> lock(_mutex);
+			if (_full.empty()) {
+				Vector<u8> texels(static_cast<size_t>(TerrainImpl::PAGE_TEXELS) * TerrainImpl::PAGE_TEXELS * 4, u8{0}, GetMemoryResource(MemTag::Scene));
+				for (size_t at = 0; at < texels.size(); at += 4) {
+					texels[at] = 255;
+				}
+				TerrainTools::BuildTextureChain(texels, 4, false, _full);
+			}
+			return _full;
+		}
+
+		void SetLayers(const LayerWeights& layers, u32 count) {
+			_layers = layers;
+			_layerCount = count;
+		}
 
 		void ScaleErrors(u32 first, u32 last, f32 factor) {
 			_scaledFirst = first;
@@ -452,6 +556,9 @@ namespace TerrainTest {
 		bool _normals = true;
 		f64 _tilt = 0.0;
 		i32 _wideLevel = -1;
+		LayerWeights _layers;
+		u32 _layerCount = 1;
+		Vector<u8> _full{GetMemoryResource(MemTag::Scene)};
 	};
 
 } // namespace TerrainTest

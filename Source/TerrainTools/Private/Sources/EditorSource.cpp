@@ -74,15 +74,13 @@ namespace Shalltear::TerrainTools {
 		if (key.level >= _tileLevels) {
 			return _far && _far->Read(key, out);
 		}
-		Grid<u8> texels;
+		PageTexels texels;
 		str error;
 		if (!DeriveTilePage(_reader, key, out, texels, error)) {
 			Report(key, error);
 			return false;
 		}
-		BuildTextureChain(texels.values, 2, true, out.normals);
-		out.weights.clear();
-		out.wide.clear();
+		BuildTextureChain(texels.normals.values, 2, true, out.normals);
 		return true;
 	}
 

@@ -15,13 +15,20 @@
 
 namespace Shalltear::TerrainTools {
 
-	inline constexpr u16 FAR_CACHE_VERSION = 1;
+	inline constexpr u16 FAR_CACHE_VERSION = 2;
 
 	struct FarCacheStats {
 		u32 pages = 0;
 		u32 built = 0;
 		u32 tilesHashed = 0;
 		u32 tilesDerived = 0;
+	};
+
+	// mip 0 of a page's textures
+	struct PageTexels {
+		Grid<u8> normals;
+		Grid<u8> weights;
+		Grid<u8> wide;
 	};
 
 	class SHALLTEAR_TERRAINTOOLS_API FarCache {
@@ -36,7 +43,7 @@ namespace Shalltear::TerrainTools {
 		bool Update(std::atomic<f32>* progress = nullptr, const std::atomic<bool>* cancel = nullptr);
 
 		bool Read(TerrainImpl::PageKey key, TerrainImpl::PageData& out) const;
-		bool ReadTexels(TerrainImpl::PageKey key, Grid<u8>& out) const;
+		bool ReadTexels(TerrainImpl::PageKey key, PageTexels& out) const;
 
 		u32 GetTopLevel() const { return _topLevel; }
 		u64 GetGeneration() const { return _generation.load(std::memory_order_acquire); }
@@ -50,6 +57,7 @@ namespace Shalltear::TerrainTools {
 			TerrainImpl::PageKey key;
 			u64 inputKey = 0;
 			u64 offset = 0;
+			u32 size = 0;
 		};
 
 		struct Stamp {
@@ -64,7 +72,7 @@ namespace Shalltear::TerrainTools {
 
 		bool LoadDirectory(Vector<Entry>& entries, Vector<Stamp>& stamps) const;
 		const Entry* FindEntry(TerrainImpl::PageKey key) const;
-		bool ReadRecord(const Path& file, u64 offset, TerrainImpl::PageKey key, Record& out) const;
+		bool ReadRecord(const Path& file, const Entry& entry, Record& out) const;
 
 		TileReader& _reader;
 		Path _file;
@@ -77,7 +85,7 @@ namespace Shalltear::TerrainTools {
 		FarCacheStats _stats;
 	};
 
-	SHALLTEAR_TERRAINTOOLS_API bool DeriveTilePage(TileReader& reader, TerrainImpl::PageKey key, TerrainImpl::PageData& out, Grid<u8>& outTexels,
+	SHALLTEAR_TERRAINTOOLS_API bool DeriveTilePage(TileReader& reader, TerrainImpl::PageKey key, TerrainImpl::PageData& out, PageTexels& outTexels,
 												   str& outError);
 
 } // namespace Shalltear::TerrainTools

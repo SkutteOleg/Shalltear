@@ -23,6 +23,8 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_asset)
 		SLT_REFLECT_FIELD(_material)
 		SLT_REFLECT_FIELD(_fullResolutionDistance, SLT_RANGE(16.0f, 16384.0f))
+		SLT_REFLECT_FIELD(_layerDistance, SLT_RANGE(0.0f, 16384.0f))
+		SLT_REFLECT_FIELD(_heightTransition, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(_castShadows)
 		SLT_END_REFLECT()
 
@@ -47,6 +49,8 @@ namespace Shalltear {
 		Handle<TerrainAsset> _asset;
 		Handle<MaterialAsset> _material;
 		f32 _fullResolutionDistance = 256.0f;
+		f32 _layerDistance = 384.0f;
+		f32 _heightTransition = 0.0f;
 		ShadowCasting _castShadows = ShadowCasting::On;
 
 		TerrainImpl::TerrainRuntime* _runtime = nullptr;

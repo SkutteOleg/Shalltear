@@ -132,6 +132,151 @@ namespace Shalltear::TerrainTools {
 		ExtendAny(grid, written);
 	}
 
+	SampleRect PageWeightSamples(u32 level, i32 pageX, i32 pageZ) {
+		return TexelRect(level, pageX, pageZ, level);
+	}
+
+	void LevelPlane(const Grid<u8>& level0, u32 level, i32 pageX, i32 pageZ, Grid<u8>& out) {
+		if (level == 0) {
+			out = level0;
+			return;
+		}
+		Grid<u8> finer;
+		const Grid<u8>* from = &level0;
+		for (u32 below = level; below-- > 0;) {
+			Grid<u8> coarser;
+			ResetOver(TexelRect(level, pageX, pageZ, below), 1, coarser);
+			DownsamplePlane(*from, coarser);
+			finer = std::move(coarser);
+			from = &finer;
+		}
+		out = std::move(finer);
+	}
+
+	void PackPageWeights(std::span<const Grid<u8>* const> planes, std::span<const u16> layers, const Grid<u8>& coverage, PageData& out,
+						 Grid<u8>* outTexels, Grid<u8>* outWide) {
+		SLT_CORE_ASSERT(planes.size() == layers.size() && !planes.empty());
+		const Grid<u8>& shape = *planes[0];
+		Vector<u64> sums(NO_LAYER, u64{0}, GetMemoryResource(MemTag::Editor));
+		for (size_t at = 0; at < planes.size(); ++at) {
+			if (layers[at] >= NO_LAYER) {
+				continue;
+			}
+			u64 sum = 0;
+			for (const u8 value : planes[at]->values) {
+				sum += value;
+			}
+			sums[layers[at]] += sum;
+		}
+		u8 palette[PALETTE_SIZE];
+		const u32 count = PickPalette(sums, palette);
+		const Grid<u8>* kept[PALETTE_SIZE] = {};
+		for (u32 entry = 0; entry < count; ++entry) {
+			for (size_t at = 0; at < planes.size(); ++at) {
+				kept[entry] = layers[at] == palette[entry] ? planes[at] : kept[entry];
+			}
+		}
+		std::copy(std::begin(palette), std::end(palette), std::begin(out.palette));
+		if (count == 0) {
+			out.palette[0] = 0;
+		}
+		out.flags &= ~(PAGE_FLAG_HOLES | PAGE_FLAG_WIDE_WEIGHTS);
+		for (const u8 value : coverage.values) {
+			if (value < 255) {
+				out.flags |= PAGE_FLAG_HOLES;
+				break;
+			}
+		}
+		Grid<u8> texels;
+		texels.Reset(shape.x, shape.z, shape.width, shape.height, 4);
+		PackWeights(kept, coverage, 0, texels);
+		BuildTextureChain(texels.values, 4, false, out.weights);
+		out.wide.clear();
+		Grid<u8> wide;
+		if (count > 4) {
+			wide.Reset(shape.x, shape.z, shape.width, shape.height, 4);
+			PackWeights(kept, coverage, 4, wide);
+			BuildTextureChain(wide.values, 4, false, out.wide);
+			out.flags |= PAGE_FLAG_WIDE_WEIGHTS;
+		}
+		if (outTexels) {
+			*outTexels = std::move(texels);
+		}
+		if (outWide) {
+			*outWide = std::move(wide);
+		}
+	}
+
+	void DerivePageWeights(std::span<const Grid<u8>* const> planes, std::span<const u16> layers, const Grid<u8>& holes, u32 level, i32 pageX, i32 pageZ,
+						   PageData& out, Grid<u8>* outTexels, Grid<u8>* outWide) {
+		SLT_CORE_ASSERT(planes.size() == layers.size());
+		Vector<Grid<u8>> leveled(planes.size(), Grid<u8>{}, GetMemoryResource(MemTag::Editor));
+		Vector<const Grid<u8>*> pointers{GetMemoryResource(MemTag::Editor)};
+		for (size_t at = 0; at < planes.size(); ++at) {
+			LevelPlane(*planes[at], level, pageX, pageZ, leveled[at]);
+			pointers.push_back(&leveled[at]);
+		}
+		Grid<u8> coverage;
+		if (!holes.values.empty()) {
+			LevelPlane(holes, level, pageX, pageZ, coverage);
+			for (u8& value : coverage.values) {
+				value = static_cast<u8>(255 - value);
+			}
+		}
+		if (pointers.empty()) {
+			Grid<u8> full;
+			ResetOver(TexelRect(level, pageX, pageZ, 0), 1, full);
+			std::fill(full.values.begin(), full.values.end(), u8{255});
+			const Grid<u8>* only[1] = {&full};
+			const u16 first[1] = {0};
+			PackPageWeights(only, first, coverage, out, outTexels, outWide);
+		} else {
+			PackPageWeights(pointers, layers, coverage, out, outTexels, outWide);
+		}
+		out.surface.clear();
+		if (level != 0) {
+			return;
+		}
+		Vector<u8> surfaceLayers{GetMemoryResource(MemTag::Editor)};
+		Vector<const Grid<u8>*> surfacePlanes{GetMemoryResource(MemTag::Editor)};
+		for (size_t at = 0; at < planes.size(); ++at) {
+			if (layers[at] < NO_LAYER) {
+				surfaceLayers.push_back(static_cast<u8>(layers[at]));
+				surfacePlanes.push_back(planes[at]);
+			}
+		}
+		Grid<u8> surface;
+		surface.Reset(pageX * static_cast<i32>(PAGE_CELLS), pageZ * static_cast<i32>(PAGE_CELLS), PAGE_CELLS, PAGE_CELLS, 1);
+		if (surfacePlanes.empty()) {
+			std::fill(surface.values.begin(), surface.values.end(), u8{0});
+		} else {
+			DeriveSurfaceMap(surfacePlanes, surfaceLayers, holes, surface);
+		}
+		out.surface = std::move(surface.values);
+	}
+
+	void UnpackWeights(const u8 palette[PALETTE_SIZE], const Grid<u8>& texels, const Grid<u8>& wide, Vector<u16>& outLayers, Vector<Grid<u8>>& outPlanes) {
+		outLayers.clear();
+		outPlanes.clear();
+		for (u32 entry = 0; entry < PALETTE_SIZE; ++entry) {
+			if (palette[entry] == NO_LAYER) {
+				continue;
+			}
+			const Grid<u8>& source = entry < 4 ? texels : wide;
+			if (source.values.empty()) {
+				continue;
+			}
+			Grid<u8> plane;
+			plane.Reset(source.x, source.z, source.width, source.height, 1);
+			const u32 channel = entry & 3u;
+			for (size_t at = 0; at < plane.values.size(); ++at) {
+				plane.values[at] = source.values[at * 4 + channel];
+			}
+			outLayers.push_back(palette[entry]);
+			outPlanes.push_back(std::move(plane));
+		}
+	}
+
 	void BuildTextureChain(std::span<const u8> texels, u32 channels, bool normals, Vector<u8>& out) {
 		SLT_CORE_ASSERT(texels.size() == static_cast<size_t>(PAGE_TEXELS) * PAGE_TEXELS * channels && (channels == 2 || channels == 4) &&
 						normals == (channels == 2));

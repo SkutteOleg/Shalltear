@@ -29,10 +29,10 @@ namespace {
 		Path cache;
 	};
 
-	Built WriteTerrain(const char* name) {
+	Built WriteTerrain(const char* name, bool planes = false) {
 		Built built;
 		built.folder = MakeTerrainScratch(name);
-		built.files = WriteTileFiles(built.folder, built.grid, 0, 0, SIDE, SIDE);
+		built.files = WriteTileFiles(built.folder, built.grid, 0, 0, SIDE, SIDE, planes);
 		built.cache = Path((built.folder / "terrain.slterrainfar").generic_string());
 		return built;
 	}
@@ -90,9 +90,88 @@ TEST(TerrainFarCacheTest, BuildsFromTiles) {
 	ASSERT_TRUE(reader.ReadHeights(PageNormalHeights(key.level, key.x, key.z), heights, error)) << error;
 	Grid<u8> direct;
 	DerivePageNormals(heights, key.level, key.x, key.z, built.grid.spacing, built.grid.heightStep, direct);
-	Grid<u8> cached;
+	PageTexels cached;
 	ASSERT_TRUE(cache.ReadTexels(key, cached));
-	EXPECT_TRUE(cached.values == direct.values);
+	EXPECT_TRUE(cached.normals.values == direct.values);
+	std::filesystem::remove_all(built.folder);
+}
+
+TEST(TerrainFarCacheTest, FarWeightsMatchTheirTiles) {
+	Built built = WriteTerrain("far_weights", true);
+	ASSERT_EQ(built.files.size(), static_cast<size_t>(SIDE * SIDE));
+	TileReader reader(built.grid, built.files, 16);
+	FarCache cache(reader, built.cache);
+	ASSERT_TRUE(cache.Update());
+
+	const auto direct = [&](TerrainImpl::PageKey key, TerrainImpl::PageData& page, Grid<u8>& texels, Grid<u8>& wide) {
+		const SampleRect rect = PageWeightSamples(key.level, key.x, key.z);
+		Vector<u16> layers{GetMemoryResource(MemTag::Scene)};
+		str error;
+		ASSERT_TRUE(reader.ListPlanes(rect, layers, error)) << error;
+		Vector<Grid<u8>> planes{GetMemoryResource(MemTag::Scene)};
+		Vector<u16> ids{GetMemoryResource(MemTag::Scene)};
+		Grid<u8> holes;
+		for (const u16 layer : layers) {
+			Grid<u8> plane;
+			ASSERT_TRUE(reader.ReadPlane(rect, layer, plane, error)) << error;
+			if (layer == HOLE_PLANE) {
+				holes = std::move(plane);
+				continue;
+			}
+			planes.push_back(std::move(plane));
+			ids.push_back(layer);
+		}
+		Vector<const Grid<u8>*> pointers{GetMemoryResource(MemTag::Scene)};
+		for (const Grid<u8>& plane : planes) {
+			pointers.push_back(&plane);
+		}
+		DerivePageWeights(pointers, ids, holes, key.level, key.x, key.z, page, &texels, &wide);
+	};
+
+	const TerrainImpl::PageKey levelOne{1, 1, 1};
+	TerrainImpl::PageData expected;
+	Grid<u8> expectedTexels;
+	Grid<u8> expectedWide;
+	direct(levelOne, expected, expectedTexels, expectedWide);
+	TerrainImpl::PageData page;
+	ASSERT_TRUE(cache.Read(levelOne, page));
+	EXPECT_TRUE(std::equal(std::begin(page.palette), std::end(page.palette), std::begin(expected.palette)));
+	PageTexels cached;
+	ASSERT_TRUE(cache.ReadTexels(levelOne, cached));
+	ASSERT_EQ(cached.weights.values.size(), expectedTexels.values.size());
+	u32 differing = 0;
+	for (u32 z = 16; z < 256; ++z) {
+		for (u32 x = 16; x < 256; ++x) {
+			const size_t at = (static_cast<size_t>(z) * TerrainImpl::PAGE_TEXELS + x) * 4;
+			for (u32 channel = 0; channel < 4; ++channel) {
+				differing += cached.weights.values[at + channel] != expectedTexels.values[at + channel] ? 1u : 0u;
+			}
+		}
+	}
+	EXPECT_EQ(differing, 0u);
+	EXPECT_EQ(page.flags & TerrainImpl::PAGE_FLAG_HOLES, 0u);
+
+	const TerrainImpl::PageKey holed{2, 2, 1};
+	ASSERT_TRUE(cache.Read(holed, page));
+	EXPECT_NE(page.flags & TerrainImpl::PAGE_FLAG_HOLES, 0u);
+	ASSERT_TRUE(cache.ReadTexels(holed, cached));
+	const i32 inside = (1320 - 1024) / 2 + static_cast<i32>(TerrainImpl::PAGE_BORDER);
+	const u8* texel = cached.weights.values.data() + (static_cast<size_t>(inside) * TerrainImpl::PAGE_TEXELS + inside) * 4;
+	EXPECT_LT(texel[0] + texel[1] + texel[2] + texel[3], 128);
+
+	const TerrainImpl::PageKey levelTwo{0, 0, 2};
+	direct(levelTwo, expected, expectedTexels, expectedWide);
+	ASSERT_TRUE(cache.ReadTexels(levelTwo, cached));
+	i32 largest = 0;
+	for (u32 z = 32; z < 240; ++z) {
+		for (u32 x = 32; x < 240; ++x) {
+			const size_t at = (static_cast<size_t>(z) * TerrainImpl::PAGE_TEXELS + x) * 4;
+			for (u32 channel = 0; channel < 4; ++channel) {
+				largest = std::max(largest, std::abs(static_cast<i32>(cached.weights.values[at + channel]) - static_cast<i32>(expectedTexels.values[at + channel])));
+			}
+		}
+	}
+	EXPECT_LE(largest, 2);
 	std::filesystem::remove_all(built.folder);
 }
 

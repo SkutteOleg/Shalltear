@@ -10,6 +10,8 @@
 #define TERRAIN_GRID_SIDE (TERRAIN_PATCH_CELLS + 3u)
 #define TERRAIN_PAGE_SAMPLES 257u
 #define TERRAIN_FLAG_ORTHOGRAPHIC 1u
+#define TERRAIN_PAGE_WIDE 4u
+#define TERRAIN_PAGE_HOLES 8u
 #define TERRAIN_NO_ERROR 0xFFFFu
 
 struct TerrainPush {
@@ -60,6 +62,19 @@ struct TerrainPage {
 	uint palette;
 	uint widePalette;
 	uint reserved;
+};
+
+struct TerrainLayer {
+	// repeats per meter in x/z, then their phases at camera
+	float4 tiling;
+	// rgb, then normal scale
+	float4 tint;
+	// linear color, then mask smoothness
+	float4 average;
+	// metallic, smoothness, height bias, flags
+	float4 surface;
+	// y phase at camera
+	float4 vertical;
 };
 
 TerrainPatch TerrainLoadPatch(uint instance) {

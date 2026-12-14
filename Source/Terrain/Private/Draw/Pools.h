@@ -7,10 +7,14 @@
 #include "Shalltear/Core/Types.h"
 
 #include "Draw/TerrainGPU.h"
+#include "Layers/LayerPool.h"
 #include "Store/PageStore.h"
+
+#include <span>
 
 namespace Shalltear {
 	class MaterialAsset;
+	class TerrainLayer;
 	class TextureAsset;
 	namespace RHI {
 		class Device;
@@ -22,6 +26,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr const char* NORMALS_SLOT = "pageNormals";
 	inline constexpr const char* WEIGHTS_SLOT = "pageWeights";
 	inline constexpr const char* WIDE_SLOT = "pageWide";
+	inline constexpr const char* LAYER_SLOTS[3] = {"layerColors", "layerNormals", "layerMasks"};
 
 	class TerrainPools : public IPageSink {
 	public:
@@ -48,6 +53,11 @@ namespace Shalltear::TerrainImpl {
 		RHI::TextureHandle GetWide() const { return _wide; }
 		bool HasTextures(u32 slot) const { return slot < _slotCount && _textured[slot] != 0; }
 		const GPUTerrainPage& GetTableRecord(u32 slot) const { return _table[slot]; }
+		// palette indices are places in layers
+		void UpdateLayers(std::span<const Handle<TerrainLayer>> layers);
+		const LayerPool& GetLayers() const { return _layers; }
+		// address valid for current frame only
+		u64 WriteLayerTable(const f64 cameraFromTerrain[3]);
 		// address valid for current frame only
 		u64 WritePageTable();
 		// copy of source with page arrays bound, owned by pools
@@ -59,6 +69,8 @@ namespace Shalltear::TerrainImpl {
 		static void RestoreGrid();
 	private:
 		void WriteRecord(u32 slot, PageKey key, const PageData& page);
+		bool LayersReady(u32 slot) const;
+		u32 MapPalette(u32 palette) const;
 		void UploadTextures(RHI::Device& device, u32 slot, const PageData& page);
 		bool MakeWide(RHI::Device& device);
 		void DestroyTextures();
@@ -80,6 +92,8 @@ namespace Shalltear::TerrainImpl {
 		Vector<u8> _valid{GetMemoryResource(MemTag::Graphics)};
 		Vector<u8> _textured{GetMemoryResource(MemTag::Graphics)};
 		bool _gridAcquired = false;
+		LayerPool _layers;
+		Vector<u8> _wantedLayers{GetMemoryResource(MemTag::Graphics)};
 	};
 
 } // namespace Shalltear::TerrainImpl

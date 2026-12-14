@@ -10,6 +10,7 @@
 #include "Pages/PageFormat.h"
 #include "Pages/PageSource.h"
 #include "TerrainToolsAPI.h"
+#include "Tiles/TileFile.h"
 
 #include <atomic>
 #include <memory>
@@ -25,11 +26,15 @@ namespace Shalltear::TerrainTools {
 		Path path;
 	};
 
+	inline constexpr u16 HOLE_PLANE = 0xFFFF;
+
 	struct DecodedTile {
 		i32 x = 0;
 		i32 z = 0;
 		Vector<u16> heights{GetMemoryResource(MemTag::Editor)};
 		TilePatches patches;
+		Vector<TileLayerWeights> weights{GetMemoryResource(MemTag::Editor)};
+		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
 	};
 
 	class SHALLTEAR_TERRAINTOOLS_API TileReader {
@@ -49,6 +54,10 @@ namespace Shalltear::TerrainTools {
 
 		// absent tiles' samples copied from nearest present sample
 		bool ReadHeights(const SampleRect& rect, Grid<u16>& out, str& outError);
+		// layer or HOLE_PLANE
+		bool ReadPlane(const SampleRect& rect, u16 plane, Grid<u8>& out, str& outError);
+		// sorted, HOLE_PLANE last when a tile has holes
+		bool ListPlanes(const SampleRect& rect, Vector<u16>& out, str& outError);
 
 		u64 GetLoads() const { return _loads.load(std::memory_order_relaxed); }
 		u64 GetLoadsOnOwnerThread() const { return _ownerLoads.load(std::memory_order_relaxed); }
@@ -67,14 +76,16 @@ namespace Shalltear::TerrainTools {
 		struct Loaded {
 			i32 x = 0;
 			i32 z = 0;
-			Vector<u16> heights{GetMemoryResource(MemTag::Editor)};
+			TileData data;
 		};
 
 		void CountLoad();
 		const Edges* KeepEdges(i32 tileX, i32 tileZ, std::span<const u16> heights);
 		const Edges* FindEdges(i32 tileX, i32 tileZ);
 		void TakeSharedSamples(i32 tileX, i32 tileZ, Vector<u16>& heights);
-		bool TakeLoaded(i32 tileX, i32 tileZ, Vector<u16>& out);
+		bool TakeLoaded(i32 tileX, i32 tileZ, TileData& out);
+		template <typename Visit>
+		bool ForEachTile(const SampleRect& rect, bool firstLast, str& outError, Visit&& visit);
 
 		TerrainImpl::TerrainGrid _grid;
 		Vector<TileFile> _files{GetMemoryResource(MemTag::Editor)};

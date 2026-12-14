@@ -17,6 +17,7 @@
 namespace Shalltear {
 	class Terrain;
 	class TerrainAsset;
+	class TerrainLayer;
 } // namespace Shalltear
 
 namespace Shalltear::TerrainImpl {
@@ -61,7 +62,8 @@ namespace Shalltear::TerrainImpl {
 		void NoteView(const Vec3& origin);
 		void Tick(f32 deltaSeconds);
 
-		bool BeginFrame();
+		// palette indices are places in layers
+		bool BeginFrame(std::span<const Handle<TerrainLayer>> layers = {});
 		TerrainPools* GetPools() { return _pools; }
 		u64 GetPageTable() const { return _pageTable; }
 		// terrain-local
@@ -106,6 +108,9 @@ namespace Shalltear::TerrainImpl {
 		static void RestoreDevice(Terrain& terrain);
 		static void SetCastShadows(Terrain& terrain, ShadowCasting casting);
 		static void SetFullResolutionDistance(Terrain& terrain, f32 distance);
+		static void SetLayerDistance(Terrain& terrain, f32 distance);
+		static void SetHeightTransition(Terrain& terrain, f32 transition);
+		static void SetMaterial(Terrain& terrain, const Handle<MaterialAsset>& material);
 	};
 
 } // namespace Shalltear::TerrainImpl

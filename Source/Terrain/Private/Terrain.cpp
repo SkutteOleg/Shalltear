@@ -174,7 +174,8 @@ namespace Shalltear {
 
 	void Terrain::Declare(ProceduralPlan& plan) {
 		TerrainImpl::TerrainRuntime* runtime = _runtime;
-		if (!runtime || !runtime->BeginFrame()) {
+		const TerrainAsset* asset = _asset.Get();
+		if (!runtime || !asset || !runtime->BeginFrame(asset->layers)) {
 			return;
 		}
 		MaterialAsset* material = runtime->GetPools()->GetMaterial(ResolveMaterial());
@@ -248,6 +249,11 @@ namespace Shalltear {
 		push.flags = lod.perspective ? 0u : TerrainImpl::FLAG_ORTHOGRAPHIC;
 		push.value = context.GetValue();
 		push.drawLayers = GetRenderingLayerMask();
+		const f64 cameraFromTerrain[3] = {static_cast<f64>(lod.origin.x) - static_cast<f64>(origin.x), static_cast<f64>(lod.origin.y) - static_cast<f64>(origin.y),
+										  static_cast<f64>(lod.origin.z) - static_cast<f64>(origin.z)};
+		push.layers = runtime->GetPools()->WriteLayerTable(cameraFromTerrain);
+		push.layerDistance = _layerDistance;
+		push.heightTransition = _heightTransition;
 		context.DrawIndexed({reinterpret_cast<const u8*>(&push), sizeof(push)}, grid, TerrainImpl::GRID_INDEX_COUNT,
 							static_cast<u32>(patches.size()));
 	}
@@ -268,6 +274,18 @@ namespace Shalltear {
 
 		void TerrainAccess::SetFullResolutionDistance(Terrain& terrain, f32 distance) {
 			terrain._fullResolutionDistance = distance;
+		}
+
+		void TerrainAccess::SetLayerDistance(Terrain& terrain, f32 distance) {
+			terrain._layerDistance = distance;
+		}
+
+		void TerrainAccess::SetHeightTransition(Terrain& terrain, f32 transition) {
+			terrain._heightTransition = transition;
+		}
+
+		void TerrainAccess::SetMaterial(Terrain& terrain, const Handle<MaterialAsset>& material) {
+			terrain._material = material;
 		}
 
 		void TerrainAccess::RestoreDevice(Terrain& terrain) {

@@ -8,6 +8,7 @@
 #include "Decals.hlsli"
 #include "Terrain/TerrainVertex.hlsli"
 #include "Terrain/TerrainData.hlsli"
+#include "Terrain/TerrainLayers.hlsli"
 #include "Terrain/TerrainDepth.hlsli"
 
 [[vk::binding(0, 1)]] cbuffer ShalltearMaterial {
@@ -22,12 +23,22 @@ TerrainVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceI
 #if !defined(SHALLTEAR_DEPTH_PROGRAM) && !defined(SHALLTEAR_DEPTH_NO_COLOR) && !defined(SHALLTEAR_DEPTH_VALUE)
 
 float4 PSMain(TerrainVaryings input) : SV_Target0 {
+	float3 positionDdx = ddx(input.positionRWS);
+	float3 positionDdy = ddy(input.positionRWS);
+	TerrainPixel pixel = TerrainPixelOf(input);
+	TerrainWeights weights = TerrainPixelWeights(pixel);
+	if (weights.coverage < 0.5) {
+		discard;
+	}
+	float3 normalWS = TerrainPixelNormal(pixel);
 	float3 positionWS = input.positionRWS + sltCameraPosition;
-	float3 normalWS = TerrainPageNormal(input);
 
+	TerrainPlain plain;
+	plain.color = baseColor.rgb;
+	plain.smoothness = smoothness;
 	ShalltearSurface surface = ShalltearDefaultSurface();
-	surface.baseColor = baseColor.rgb;
-	surface.roughness = 1.0 - smoothness;
+	float3 shadedNormalWS = normalWS;
+	TerrainShadeLayers(weights, plain, input.positionRWS, positionDdx, positionDdy, normalWS, surface, shadedNormalWS);
 
 	ShalltearSurfaceInput surfaceInput = (ShalltearSurfaceInput)0;
 	surfaceInput.positionWS = positionWS;
@@ -41,9 +52,6 @@ float4 PSMain(TerrainVaryings input) : SV_Target0 {
 	surfaceInput.objectToWorld = float4x4(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
 	surfaceInput.worldToObject = surfaceInput.objectToWorld;
 
-	float3 positionDdx = ddx(input.positionRWS);
-	float3 positionDdy = ddy(input.positionRWS);
-	float3 shadedNormalWS = normalWS;
 	ShalltearApplyDecals(surfaceInput, input.positionRWS, surface, shadedNormalWS, gTerrain.drawLayers, positionDdx, positionDdy);
 	float4 color = float4(ShalltearShadeSurfaceRWS(surfaceInput, input.positionRWS, surface, shadedNormalWS, 1.0, gTerrain.drawLayers) + surface.emissive, 1.0);
 	return ShalltearExpose(ShalltearApplyFog(color, positionWS, SHALLTEAR_BLEND_OPAQUE), SHALLTEAR_BLEND_OPAQUE);

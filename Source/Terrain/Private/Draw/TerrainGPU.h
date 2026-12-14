@@ -51,6 +51,20 @@ namespace Shalltear::TerrainImpl {
 	};
 	static_assert(sizeof(GPUTerrainPatch) == 40);
 
+	struct GPUTerrainLayer {
+		// repeats per meter in x/z, then their phases at camera
+		Vec4 tiling{};
+		// rgb, then normal scale
+		Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
+		// linear color, then mask smoothness
+		Vec4 average{1.0f, 1.0f, 1.0f, 1.0f};
+		// metallic, smoothness, height bias, flags
+		Vec4 surface{};
+		// y phase at camera
+		Vec4 vertical{};
+	};
+	static_assert(sizeof(GPUTerrainLayer) == 80);
+
 	struct GPUTerrainPage {
 		u64 heights = 0;
 		u32 parent = 0;

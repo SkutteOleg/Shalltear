@@ -9,14 +9,23 @@
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
+#include "Shalltear/Core/Module/ModuleAPI.h"
+#include "Shalltear/Core/Module/ModuleSystem.h"
+#include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Terrain/Terrain.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
+#include "Shalltear/Terrain/TerrainLayer.h"
 
+#include "Draw/Pools.h"
+#include "TerrainPackage.h"
 #include "TerrainRuntime.h"
 
 #include <chrono>
 #include <cmath>
 #include <thread>
+
+SLT_DECLARE_LINKED_PACKAGE(Terrain)
 
 namespace TerrainTest {
 
@@ -105,8 +114,12 @@ namespace TerrainTest {
 	protected:
 		void SetUp() override {
 			MaterialReadbackFixture::SetUp();
+			ModuleSystem::Initialize();
+			SLT_CALL_LINKED_PACKAGE(Terrain, &_token);
 			TerrainImpl::RegisterSourceFactory(&MakeSource, this, this);
 		}
+
+		str ProjectSettingsDocument() const override { return "[Terrain]\nlayerTextureSize = 64\n"; }
 
 		void TearDown() override {
 			_terrain = {};
@@ -117,6 +130,19 @@ namespace TerrainTest {
 				Delete(_asset);
 				_asset = nullptr;
 			}
+			for (TerrainLayer* layer : _layers) {
+				Delete(layer);
+			}
+			_layers.clear();
+			for (TextureAsset* texture : _textures) {
+				texture->texture = {};
+				Delete(texture);
+			}
+			_textures.clear();
+			TerrainImpl::ShutdownPackage();
+			AssetImporterRegistry::UnregisterOwnedBy(&_token);
+			FrameStages::UnregisterOwnedBy(&_token);
+			ModuleSystem::Terminate();
 			MaterialReadbackFixture::TearDown();
 		}
 
@@ -128,7 +154,87 @@ namespace TerrainTest {
 			source->ScaleErrors(self->_scaledFirst, self->_scaledLast, self->_errorFactor);
 			source->SetNormals(self->_normals, self->_tilt);
 			source->SetWideLevel(self->_wideLevel);
+			source->SetLayers(self->_weights, self->_weightCount);
 			return source;
+		}
+
+		TextureAsset* MakeLayerTexture(Vec2I size, bool sRGB, const std::function<Color32(i32 x, i32 y)>& texel) {
+			TextureAsset* texture = New<TextureAsset>(MemTag::Asset);
+			texture->size = size;
+			texture->format = sRGB ? RHI::Format::RGBA8SRGB : RHI::Format::RGBA8Unorm;
+			texture->storedMipLevels = 1;
+			texture->pixels.resize(static_cast<size_t>(size.x) * size.y * 4);
+			for (i32 y = 0; y < size.y; ++y) {
+				for (i32 x = 0; x < size.x; ++x) {
+					const Color32 value = texel(x, y);
+					u8* to = texture->pixels.data() + (static_cast<size_t>(y) * size.x + x) * 4;
+					to[0] = value.r;
+					to[1] = value.g;
+					to[2] = value.b;
+					to[3] = value.a;
+				}
+			}
+			_textures.push_back(texture);
+			return texture;
+		}
+
+		TerrainLayer* AddLayer(const Color32& color, TextureAsset* mask = nullptr) {
+			TerrainLayer* layer = New<TerrainLayer>(MemTag::Asset);
+			layer->color = Handle<TextureAsset>(MakeLayerTexture({4, 4}, true, [color](i32, i32) { return color; }));
+			layer->mask = Handle<TextureAsset>(mask);
+			_layers.push_back(layer);
+			if (!_asset) {
+				_asset = New<TerrainAsset>(MemTag::Asset);
+			}
+			_asset->layers.push_back(Handle<TerrainLayer>(layer));
+			return layer;
+		}
+
+		bool SettleLayers(ViewTargetId target, const ViewDesc& desc) {
+			for (u32 frame = 0; frame < 400; ++frame) {
+				RenderSystem::SubmitView(target, desc);
+				RenderSystem::RenderAll();
+				TerrainImpl::TerrainRuntime* runtime = Runtime();
+				if (frame >= 2 && runtime && runtime->GetPools() && runtime->GetPools()->GetLayers().GetPending() == 0) {
+					RenderSystem::SubmitView(target, desc);
+					RenderSystem::RenderAll();
+					return true;
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			}
+			return false;
+		}
+
+		static Color32 Read(const Vector<u8>& pixels, Vec2I size, i32 x, i32 y) {
+			const size_t index = (static_cast<size_t>(y) * size.x + x) * 4;
+			return Color32(pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]);
+		}
+
+		static Vec2 PixelOf(const ViewDesc& desc, Vec2I size, const Vec3& point) {
+			const Vec4 clip = desc.projection * desc.view * Vec4(point.x, point.y, point.z, 1.0f);
+			const f32 x = clip.x / clip.w;
+			const f32 y = clip.y / clip.w;
+			return Vec2((x * 0.5f + 0.5f) * static_cast<f32>(size.x) - 0.5f, (0.5f - y * 0.5f) * static_cast<f32>(size.y) - 0.5f);
+		}
+
+		static Color32 ReadAt(const Vector<u8>& pixels, Vec2I size, const ViewDesc& desc, const Vec3& point) {
+			const Vec2 pixel = PixelOf(desc, size, point);
+			const i32 x = std::clamp(static_cast<i32>(std::lround(pixel.x)), 0, size.x - 1);
+			const i32 y = std::clamp(static_cast<i32>(std::lround(pixel.y)), 0, size.y - 1);
+			return Read(pixels, size, x, y);
+		}
+
+		static f32 RedBlueCrossing(const Vector<u8>& pixels, Vec2I size, const ViewDesc& desc, f32 fromX, f32 toX, f32 z) {
+			f32 previous = 0.0f;
+			for (f32 x = fromX; x <= toX; x += 1.0f / 32.0f) {
+				const Color32 color = ReadAt(pixels, size, desc, Vec3(x, 0.0f, z));
+				const f32 value = static_cast<f32>(color.r) - static_cast<f32>(color.b);
+				if (x > fromX && (previous > 0.0f) != (value > 0.0f)) {
+					return x;
+				}
+				previous = value;
+			}
+			return toX + 1.0f;
 		}
 
 		Handle<Terrain> MakeTerrain(Handle<Scene> scene, Shape shape, i32 half) {
@@ -210,8 +316,13 @@ namespace TerrainTest {
 		bool _normals = true;
 		f64 _tilt = 0.0;
 		i32 _wideLevel = -1;
+		LayerWeights _weights;
+		u32 _weightCount = 1;
 		TerrainAsset* _asset = nullptr;
 		Handle<Terrain> _terrain;
+		std::vector<TerrainLayer*> _layers;
+		std::vector<TextureAsset*> _textures;
+		char _token = 0;
 	};
 
 } // namespace TerrainTest

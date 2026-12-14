@@ -2,7 +2,11 @@
 
 #ifndef SHALLTEAR_SHARED
 
+#include "Checkout.h"
 #include "TerrainRenderFixture.h"
+
+#include <fstream>
+#include <sstream>
 
 using namespace Shalltear;
 using namespace TerrainTest;
@@ -268,6 +272,76 @@ TEST_F(TerrainDrawTest, DataFadesToTheParent) {
 	EXPECT_GT(change, 12);
 	EXPECT_LE(largest, 4) << "at pixel " << at;
 	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainDrawTest, ProjectShaderIsFlatShaded) {
+	if (!Ready() || !CompilerAvailable()) {
+		GTEST_SKIP() << "no Vulkan device, engine shaders or shader compiler";
+	}
+	const std::filesystem::path fixture = Checkout::Find("Source/Tests/Fixtures/Terrain/FlatTerrain.hlsl");
+	ASSERT_FALSE(fixture.empty());
+	std::ifstream file(fixture, std::ios::binary);
+	std::stringstream text;
+	text << file.rdbuf();
+	WriteProjectFile("FlatTerrain.hlsl", text.str());
+	Asset* shader = AssetDatabase::LoadAsset(Path("project://FlatTerrain.hlsl"));
+	ASSERT_NE(shader, nullptr);
+	MaterialAsset* flat = LoadMaterial("Flat.mat", shader->assetId, "\t\"floats\": { \"roughness\": 0.9 },\n\t\"colors\": { \"baseColor\": [0.5, 0.5, 0.5, 1] }");
+	ASSERT_NE(flat, nullptr);
+
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Cliff, 1);
+	TerrainImpl::TerrainAccess::SetMaterial(*_terrain, Handle<MaterialAsset>(flat));
+	const Vec3 eye(100.0f, 60.0f, 100.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	const ViewDesc desc = LookingDown(eye, 8.0f);
+	Vector<u8> drawn{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	for (u32 frame = 0; frame < 2; ++frame) {
+		RenderSystem::SubmitView(target, desc);
+		RenderSystem::RenderAll();
+	}
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, drawn, size));
+
+	MaterialAsset* gray = LoadMaterial("Gray.mat", Guid::FromString(LIT_SHADER_ID),
+									   "\t\"floats\": { \"roughness\": 0.9, \"metallic\": 0 },\n\t\"colors\": { \"baseColor\": [0.5, 0.5, 0.5, 1] }");
+	ASSERT_NE(gray, nullptr);
+	_terrain->GetOwner()->SetActive(false);
+	Handle<Reference> reference = SceneSystem::CreateObject("Reference", scene)->AddComponent<Reference>();
+	reference->material = Handle<MaterialAsset>(gray);
+	reference->triangles = Triangles(ModelGrid(), Shape::Cliff, 94, 94, 12);
+	for (size_t first = 0; first + 2 < reference->triangles.size(); first += 3) {
+		MeshVertex* corners = reference->triangles.data() + first;
+		Vec3 face = Vec3::Cross(corners[1].position - corners[0].position, corners[2].position - corners[0].position).Normalized();
+		face = face.y < 0.0f ? -face : face;
+		for (u32 corner = 0; corner < 3; ++corner) {
+			corners[corner].normal = face;
+		}
+	}
+	SceneSystem::EndFrame();
+	Vector<u8> expected{GetMemoryResource(MemTag::Graphics)};
+	RenderSystem::SubmitView(target, desc);
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, expected, size));
+	RenderSystem::DestroyViewTarget(target);
+
+	u32 differing = 0;
+	std::ostringstream seen;
+	const Color32 first = ReadAt(drawn, size, desc, Vec3(97.3f, 0.0f, 99.2f));
+	for (i32 cell = 97; cell <= 102; ++cell) {
+		const Vec3 points[2] = {Vec3(static_cast<f32>(cell) + 0.3f, 0.0f, 99.2f), Vec3(static_cast<f32>(cell) + 0.7f, 0.0f, 99.8f)};
+		for (const Vec3& point : points) {
+			const Color32 terrain = ReadAt(drawn, size, desc, point);
+			const Color32 face = ReadAt(expected, size, desc, point);
+			EXPECT_NEAR(static_cast<i32>(terrain.r), static_cast<i32>(face.r), 6) << "at " << point.x << ", " << point.z;
+			seen << point.x << ": " << static_cast<i32>(terrain.r) << " and " << static_cast<i32>(face.r) << ", ";
+			differing += std::abs(static_cast<i32>(terrain.r) - static_cast<i32>(first.r)) > 8 ? 1u : 0u;
+		}
+	}
+	EXPECT_GT(differing, 0u) << seen.str();
 }
 
 #endif

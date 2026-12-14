@@ -24,7 +24,11 @@ namespace Shalltear::TerrainTools {
 		constexpr u32 HEIGHT_BYTES = (PAGE_SAMPLE_COUNT * 2 + 3) / 4 * 4;
 		constexpr u32 NODE_BYTES = 512;
 		constexpr u32 TEXEL_BYTES = PAGE_TEXELS * PAGE_TEXELS * 2;
-		constexpr u64 RECORD_BYTES = u64{HEIGHT_BYTES} + NODE_BYTES + TEXEL_BYTES;
+		constexpr u32 WEIGHT_TEXELS = PAGE_TEXELS * PAGE_TEXELS;
+		constexpr u32 META_BYTES = 16;
+		constexpr u32 FIXED_BYTES = HEIGHT_BYTES + NODE_BYTES + TEXEL_BYTES + META_BYTES;
+		constexpr u32 BLOCK_RAW = 0;
+		constexpr u32 BLOCK_RUNS = 1;
 		constexpr u32 ENTRY_BYTES = 32;
 		constexpr u32 STAMP_BYTES = 32;
 		constexpr u32 RECENT_RECORDS = 128;
@@ -87,18 +91,71 @@ namespace Shalltear::TerrainTools {
 			return at != pages.end() && at->key == key ? &*at : nullptr;
 		}
 
+		// u32 kind, then raw RGBA texels or runs (u32 count, u8 texel[4])
+		void EncodeBlock(const Vector<u8>& texels, Vector<u8>& out) {
+			const size_t start = out.size();
+			Put<u32>(out, BLOCK_RUNS);
+			const u32 count = static_cast<u32>(texels.size() / 4);
+			u32 at = 0;
+			while (at < count) {
+				u32 run = 1;
+				while (at + run < count && std::memcmp(texels.data() + static_cast<size_t>(at + run) * 4, texels.data() + static_cast<size_t>(at) * 4, 4) == 0) {
+					++run;
+				}
+				Put<u32>(out, run);
+				out.insert(out.end(), texels.begin() + static_cast<std::ptrdiff_t>(at) * 4, texels.begin() + static_cast<std::ptrdiff_t>(at + run) * 4);
+				at += run;
+			}
+			if (out.size() - start > texels.size() + 4) {
+				out.resize(start);
+				Put<u32>(out, BLOCK_RAW);
+				out.insert(out.end(), texels.begin(), texels.end());
+			}
+		}
+
+		bool DecodeBlock(const u8* from, size_t size, Vector<u8>& out) {
+			if (size < 4) {
+				return false;
+			}
+			out.resize(static_cast<size_t>(WEIGHT_TEXELS) * 4);
+			const u32 kind = Take<u32>(from);
+			if (kind == BLOCK_RAW) {
+				if (size != out.size() + 4) {
+					return false;
+				}
+				std::memcpy(out.data(), from + 4, out.size());
+				return true;
+			}
+			size_t read = 4;
+			size_t written = 0;
+			while (read + 8 <= size) {
+				const u32 run = Take<u32>(from + read);
+				if (written + static_cast<size_t>(run) * 4 > out.size()) {
+					return false;
+				}
+				for (u32 at = 0; at < run; ++at) {
+					std::memcpy(out.data() + written + static_cast<size_t>(at) * 4, from + read + 4, 4);
+				}
+				written += static_cast<size_t>(run) * 4;
+				read += 8;
+			}
+			return kind == BLOCK_RUNS && read == size && written == out.size();
+		}
+
 	} // anonymous namespace
 
 	struct FarCache::Record {
 		Vector<u16> heights{GetMemoryResource(MemTag::Editor)};
 		PageNode nodes[PAGE_NODE_COUNT];
-		Grid<u8> texels;
+		u8 palette[PALETTE_SIZE] = {};
+		u32 flags = 0;
+		PageTexels texels;
 	};
 
 	namespace {
 
-		void EncodeRecord(const Vector<u16>& heights, const PageNode* nodes, const Grid<u8>& texels, Vector<u8>& out) {
-			out.assign(RECORD_BYTES, u8{0});
+		void EncodeRecord(const Vector<u16>& heights, const PageNode* nodes, const u8* palette, u32 flags, const PageTexels& texels, Vector<u8>& out) {
+			out.assign(FIXED_BYTES, u8{0});
 			std::memcpy(out.data(), heights.data(), static_cast<size_t>(PAGE_SAMPLE_COUNT) * sizeof(u16));
 			u8* nodeBytes = out.data() + HEIGHT_BYTES;
 			for (u32 at = 0; at < PAGE_NODE_COUNT; ++at) {
@@ -106,7 +163,76 @@ namespace Shalltear::TerrainTools {
 				std::memcpy(nodeBytes + at * 6 + 2, &nodes[at].highest, 2);
 				std::memcpy(nodeBytes + at * 6 + 4, &nodes[at].error, 2);
 			}
-			std::memcpy(out.data() + HEIGHT_BYTES + NODE_BYTES, texels.values.data(), TEXEL_BYTES);
+			std::memcpy(out.data() + HEIGHT_BYTES + NODE_BYTES, texels.normals.values.data(), TEXEL_BYTES);
+			u8* meta = out.data() + HEIGHT_BYTES + NODE_BYTES + TEXEL_BYTES;
+			std::memcpy(meta, palette, PALETTE_SIZE);
+			std::memcpy(meta + 8, &flags, 4);
+			EncodeBlock(texels.weights.values, out);
+			const u32 weightBytes = static_cast<u32>(out.size() - FIXED_BYTES);
+			std::memcpy(out.data() + HEIGHT_BYTES + NODE_BYTES + TEXEL_BYTES + 12, &weightBytes, 4);
+			if (flags & PAGE_FLAG_WIDE_WEIGHTS) {
+				const size_t sizeAt = out.size();
+				Put<u32>(out, 0);
+				EncodeBlock(texels.wide.values, out);
+				const u32 wideBytes = static_cast<u32>(out.size() - sizeAt - 4);
+				std::memcpy(out.data() + sizeAt, &wideBytes, 4);
+			}
+		}
+
+		bool DecodeRecord(const Vector<u8>& bytes, PageKey key, PageNode* nodes, Vector<u16>& heights, u8* palette, u32& flags, PageTexels& texels) {
+			if (bytes.size() < FIXED_BYTES) {
+				return false;
+			}
+			heights.resize(PAGE_SAMPLE_COUNT);
+			std::memcpy(heights.data(), bytes.data(), static_cast<size_t>(PAGE_SAMPLE_COUNT) * sizeof(u16));
+			for (u32 at = 0; at < PAGE_NODE_COUNT; ++at) {
+				const u8* from = bytes.data() + HEIGHT_BYTES + at * 6;
+				nodes[at] = PageNode{Take<u16>(from), Take<u16>(from + 2), Take<u16>(from + 4)};
+			}
+			ResetPageTexels(key.level, key.x, key.z, 2, texels.normals);
+			std::memcpy(texels.normals.values.data(), bytes.data() + HEIGHT_BYTES + NODE_BYTES, TEXEL_BYTES);
+			const u8* meta = bytes.data() + HEIGHT_BYTES + NODE_BYTES + TEXEL_BYTES;
+			std::memcpy(palette, meta, PALETTE_SIZE);
+			flags = Take<u32>(meta + 8);
+			const u32 weightBytes = Take<u32>(meta + 12);
+			if (FIXED_BYTES + static_cast<size_t>(weightBytes) > bytes.size()) {
+				return false;
+			}
+			ResetPageTexels(key.level, key.x, key.z, 4, texels.weights);
+			if (!DecodeBlock(bytes.data() + FIXED_BYTES, weightBytes, texels.weights.values)) {
+				return false;
+			}
+			texels.wide = Grid<u8>{};
+			size_t at = FIXED_BYTES + weightBytes;
+			if (flags & PAGE_FLAG_WIDE_WEIGHTS) {
+				if (at + 4 > bytes.size()) {
+					return false;
+				}
+				const u32 wideBytes = Take<u32>(bytes.data() + at);
+				at += 4;
+				ResetPageTexels(key.level, key.x, key.z, 4, texels.wide);
+				if (at + wideBytes > bytes.size() || !DecodeBlock(bytes.data() + at, wideBytes, texels.wide.values)) {
+					return false;
+				}
+				at += wideBytes;
+			}
+			return at == bytes.size();
+		}
+
+		void FillPage(const Vector<u16>& heights, const PageNode* nodes, const u8* palette, u32 flags, const PageTexels& texels, PageKey key, PageData& out) {
+			out.key = key;
+			out.flags = flags;
+			std::copy(palette, palette + PALETTE_SIZE, std::begin(out.palette));
+			std::copy(nodes, nodes + PAGE_NODE_COUNT, std::begin(out.nodes));
+			out.heights.assign(heights.begin(), heights.end());
+			out.surface.clear();
+			BuildTextureChain(texels.normals.values, 2, true, out.normals);
+			BuildTextureChain(texels.weights.values, 4, false, out.weights);
+			if (flags & PAGE_FLAG_WIDE_WEIGHTS) {
+				BuildTextureChain(texels.wide.values, 4, false, out.wide);
+			} else {
+				out.wide.clear();
+			}
 		}
 
 	} // anonymous namespace
@@ -165,9 +291,10 @@ namespace Shalltear::TerrainTools {
 			const u8* from = table.data() + static_cast<size_t>(at) * ENTRY_BYTES;
 			Entry entry;
 			entry.key = PageKey{Take<i32>(from + 4), Take<i32>(from + 8), from[0]};
+			entry.size = Take<u32>(from + 12);
 			entry.inputKey = Take<u64>(from + 16);
 			entry.offset = Take<u64>(from + 24);
-			if (entry.offset + RECORD_BYTES > reader.GetSize()) {
+			if (entry.size < FIXED_BYTES || entry.offset + entry.size > directory) {
 				return false;
 			}
 			entries.push_back(entry);
@@ -180,21 +307,13 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
-	bool FarCache::ReadRecord(const Path& file, u64 offset, PageKey key, Record& out) const {
+	bool FarCache::ReadRecord(const Path& file, const Entry& entry, Record& out) const {
 		FileReader reader;
-		Vector<u8> bytes(static_cast<size_t>(RECORD_BYTES), u8{0}, GetMemoryResource(MemTag::Editor));
-		if (!reader.Open(file, FileSharing::ReadDelete) || !reader.ReadAt(offset, bytes)) {
+		Vector<u8> bytes(static_cast<size_t>(entry.size), u8{0}, GetMemoryResource(MemTag::Editor));
+		if (!reader.Open(file, FileSharing::ReadDelete) || !reader.ReadAt(entry.offset, bytes)) {
 			return false;
 		}
-		out.heights.resize(PAGE_SAMPLE_COUNT);
-		std::memcpy(out.heights.data(), bytes.data(), static_cast<size_t>(PAGE_SAMPLE_COUNT) * sizeof(u16));
-		for (u32 at = 0; at < PAGE_NODE_COUNT; ++at) {
-			const u8* from = bytes.data() + HEIGHT_BYTES + at * 6;
-			out.nodes[at] = PageNode{Take<u16>(from), Take<u16>(from + 2), Take<u16>(from + 4)};
-		}
-		ResetPageTexels(key.level, key.x, key.z, 2, out.texels);
-		std::memcpy(out.texels.values.data(), bytes.data() + HEIGHT_BYTES + NODE_BYTES, TEXEL_BYTES);
-		return true;
+		return DecodeRecord(bytes, entry.key, out.nodes, out.heights, out.palette, out.flags, out.texels);
 	}
 
 	bool FarCache::Read(PageKey key, PageData& out) const {
@@ -202,28 +321,19 @@ namespace Shalltear::TerrainTools {
 		{
 			std::shared_lock lock(_mutex);
 			const Entry* entry = FindEntry(key);
-			if (!entry || !ReadRecord(_file, entry->offset, key, record)) {
+			if (!entry || !ReadRecord(_file, *entry, record)) {
 				return false;
 			}
 		}
-		out.key = key;
-		out.flags = 0;
-		std::fill(std::begin(out.palette), std::end(out.palette), NO_LAYER);
-		out.palette[0] = 0;
-		std::copy(std::begin(record.nodes), std::end(record.nodes), std::begin(out.nodes));
-		out.heights.assign(record.heights.begin(), record.heights.end());
-		out.surface.clear();
-		BuildTextureChain(record.texels.values, 2, true, out.normals);
-		out.weights.clear();
-		out.wide.clear();
+		FillPage(record.heights, record.nodes, record.palette, record.flags, record.texels, key, out);
 		return true;
 	}
 
-	bool FarCache::ReadTexels(PageKey key, Grid<u8>& out) const {
+	bool FarCache::ReadTexels(PageKey key, PageTexels& out) const {
 		Record record;
 		std::shared_lock lock(_mutex);
 		const Entry* entry = FindEntry(key);
-		if (!entry || !ReadRecord(_file, entry->offset, key, record)) {
+		if (!entry || !ReadRecord(_file, *entry, record)) {
 			return false;
 		}
 		out = std::move(record.texels);
@@ -335,22 +445,20 @@ namespace Shalltear::TerrainTools {
 				++_stats.tilesDerived;
 				record->heights = std::move(page.heights);
 				std::copy(std::begin(page.nodes), std::end(page.nodes), std::begin(record->nodes));
+				std::copy(std::begin(page.palette), std::end(page.palette), std::begin(record->palette));
+				record->flags = page.flags;
 			} else {
 				const auto at = std::find_if(fresh.begin(), fresh.end(), [&](const Entry& entry) { return entry.key == key; });
 				if (at == fresh.end()) {
 					return nullptr;
 				}
-				Vector<u8> stored(static_cast<size_t>(RECORD_BYTES), u8{0}, GetMemoryResource(MemTag::Editor));
+				Vector<u8> stored(static_cast<size_t>(at->size), u8{0}, GetMemoryResource(MemTag::Editor));
 				stream.seekg(static_cast<std::streamoff>(at->offset));
-				stream.read(reinterpret_cast<char*>(stored.data()), static_cast<std::streamsize>(RECORD_BYTES));
-				record->heights.resize(PAGE_SAMPLE_COUNT);
-				std::memcpy(record->heights.data(), stored.data(), static_cast<size_t>(PAGE_SAMPLE_COUNT) * sizeof(u16));
-				for (u32 node = 0; node < PAGE_NODE_COUNT; ++node) {
-					const u8* from = stored.data() + HEIGHT_BYTES + node * 6;
-					record->nodes[node] = PageNode{Take<u16>(from), Take<u16>(from + 2), Take<u16>(from + 4)};
+				stream.read(reinterpret_cast<char*>(stored.data()), static_cast<std::streamsize>(at->size));
+				if (!DecodeRecord(stored, key, record->nodes, record->heights, record->palette, record->flags, record->texels)) {
+					failed = true;
+					return nullptr;
 				}
-				ResetPageTexels(key.level, key.x, key.z, 2, record->texels);
-				std::memcpy(record->texels.values.data(), stored.data() + HEIGHT_BYTES + NODE_BYTES, TEXEL_BYTES);
 			}
 			remember(key, record);
 			return record;
@@ -369,7 +477,7 @@ namespace Shalltear::TerrainTools {
 				old = at != oldEntries.end() && at->key == page && at->inputKey == inputKey ? &*at : nullptr;
 			}
 			auto record = std::make_shared<Record>();
-			if (!old || !ReadRecord(_file, old->offset, page, *record)) {
+			if (!old || !ReadRecord(_file, *old, *record)) {
 				const u16* childHeights[4] = {};
 				const PageNode* childNodes[4] = {};
 				std::shared_ptr<Record> holders[4];
@@ -384,40 +492,109 @@ namespace Shalltear::TerrainTools {
 				record->heights.resize(PAGE_SAMPLE_COUNT);
 				ComposeParentHeights(childHeights, record->heights);
 				DeriveParentNodes(record->heights, childHeights, childNodes, record->nodes);
-				ResetPageTexels(page.level, page.x, page.z, 2, record->texels);
+
+				ResetPageTexels(page.level, page.x, page.z, 2, record->texels.normals);
 				Grid<u8> fine;
-				ResetParentInput(record->texels, fine);
+				ResetParentInput(record->texels.normals, fine);
 				Vector<u8> filled(static_cast<size_t>(fine.width) * fine.height, u8{0}, GetMemoryResource(MemTag::Editor));
+				Vector<u16> layers{GetMemoryResource(MemTag::Editor)};
+				Vector<Grid<u8>> layerFine{GetMemoryResource(MemTag::Editor)};
+				bool holes = false;
+				const auto layerPlane = [&](u16 layer) -> Grid<u8>& {
+					for (size_t at = 0; at < layers.size(); ++at) {
+						if (layers[at] == layer) {
+							return layerFine[at];
+						}
+					}
+					layers.push_back(layer);
+					Grid<u8>& made = layerFine.emplace_back();
+					made.Reset(fine.x, fine.z, fine.width, fine.height, 1);
+					return made;
+				};
 				for (i32 dz = -1; dz <= 2; ++dz) {
 					for (i32 dx = -1; dx <= 2; ++dx) {
 						const std::shared_ptr<Record> from = child(PageKey{page.x * 2 + dx, page.z * 2 + dz, static_cast<u8>(page.level - 1)});
 						if (!from) {
 							continue;
 						}
-						const Grid<u8>& texels = from->texels;
+						const Grid<u8>& texels = from->texels.normals;
 						const i32 firstX = std::max(fine.x, texels.x);
 						const i32 lastX = std::min(fine.x + static_cast<i32>(fine.width), texels.x + static_cast<i32>(texels.width)) - 1;
 						const i32 firstZ = std::max(fine.z, texels.z);
 						const i32 lastZ = std::min(fine.z + static_cast<i32>(fine.height), texels.z + static_cast<i32>(texels.height)) - 1;
+						if (firstX > lastX || firstZ > lastZ) {
+							continue;
+						}
 						for (i32 z = firstZ; z <= lastZ; ++z) {
 							std::memcpy(fine.At(firstX, z), texels.At(firstX, z), static_cast<size_t>(lastX - firstX + 1) * 2);
 							std::fill_n(filled.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(z - fine.z) * fine.width + (firstX - fine.x)),
 										lastX - firstX + 1, u8{1});
+						}
+						holes = holes || (from->flags & PAGE_FLAG_HOLES) != 0;
+						Vector<u16> childLayers{GetMemoryResource(MemTag::Editor)};
+						Vector<Grid<u8>> childPlanes{GetMemoryResource(MemTag::Editor)};
+						UnpackWeights(from->palette, from->texels.weights, from->texels.wide, childLayers, childPlanes);
+						for (size_t at = 0; at < childLayers.size(); ++at) {
+							Grid<u8>& plane = layerPlane(childLayers[at]);
+							for (i32 z = firstZ; z <= lastZ; ++z) {
+								std::memcpy(plane.At(firstX, z), childPlanes[at].At(firstX, z), static_cast<size_t>(lastX - firstX + 1));
+							}
 						}
 					}
 				}
 				if (failed) {
 					break;
 				}
-				ExtendWritten(fine, filled);
-				DownsampleNormals(fine, record->texels);
+				Vector<u8> extend{GetMemoryResource(MemTag::Editor)};
+				extend = filled;
+				ExtendWritten(fine, extend);
+				DownsampleNormals(fine, record->texels.normals);
+
+				Vector<Grid<u8>> parentPlanes(layers.size(), Grid<u8>{}, GetMemoryResource(MemTag::Editor));
+				Vector<const Grid<u8>*> pointers{GetMemoryResource(MemTag::Editor)};
+				for (size_t at = 0; at < layers.size(); ++at) {
+					extend = filled;
+					ExtendWritten(layerFine[at], extend);
+					ResetPageTexels(page.level, page.x, page.z, 1, parentPlanes[at]);
+					DownsamplePlane(layerFine[at], parentPlanes[at]);
+					pointers.push_back(&parentPlanes[at]);
+				}
+				Grid<u8> coverage;
+				if (holes) {
+					ResetPageTexels(page.level, page.x, page.z, 1, coverage);
+					for (size_t texel = 0; texel < coverage.values.size(); ++texel) {
+						u32 sum = 0;
+						for (const Grid<u8>& plane : parentPlanes) {
+							sum += plane.values[texel];
+						}
+						coverage.values[texel] = static_cast<u8>(std::min(sum, 255u));
+					}
+				}
+				PageData packed;
+				if (pointers.empty()) {
+					Grid<u8> full;
+					ResetPageTexels(page.level, page.x, page.z, 1, full);
+					std::fill(full.values.begin(), full.values.end(), u8{255});
+					const Grid<u8>* only[1] = {&full};
+					const u16 first[1] = {0};
+					PackPageWeights(only, first, coverage, packed, &record->texels.weights, &record->texels.wide);
+				} else {
+					PackPageWeights(pointers, layers, coverage, packed, &record->texels.weights, &record->texels.wide);
+				}
+				std::copy(std::begin(packed.palette), std::end(packed.palette), std::begin(record->palette));
+				record->flags = packed.flags;
 				++_stats.built;
 			}
-			EncodeRecord(record->heights, record->nodes, record->texels, bytes);
+			EncodeRecord(record->heights, record->nodes, record->palette, record->flags, record->texels, bytes);
 			stream.seekp(static_cast<std::streamoff>(written));
 			stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-			fresh.push_back(Entry{page, inputKey, written});
-			written += RECORD_BYTES;
+			Entry entry;
+			entry.key = page;
+			entry.inputKey = inputKey;
+			entry.offset = written;
+			entry.size = static_cast<u32>(bytes.size());
+			fresh.push_back(entry);
+			written += bytes.size();
 			remember(page, record);
 			if (progress) {
 				progress->store(static_cast<f32>(index + 1) / static_cast<f32>(_pages.size()), std::memory_order_relaxed);
@@ -432,7 +609,7 @@ namespace Shalltear::TerrainTools {
 				Put<u16>(table, 0);
 				Put<i32>(table, entry.key.x);
 				Put<i32>(table, entry.key.z);
-				Put<u32>(table, 0);
+				Put<u32>(table, entry.size);
 				Put<u64>(table, entry.inputKey);
 				Put<u64>(table, entry.offset);
 			}
@@ -481,7 +658,7 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
-	bool DeriveTilePage(TileReader& reader, PageKey key, PageData& out, Grid<u8>& outTexels, str& outError) {
+	bool DeriveTilePage(TileReader& reader, PageKey key, PageData& out, PageTexels& outTexels, str& outError) {
 		const TerrainGrid& grid = reader.GetGrid();
 		const i32 perTile = static_cast<i32>(grid.tilePages >> key.level);
 		const i32 tileX = FloorDivide(key.x, perTile);
@@ -496,17 +673,33 @@ namespace Shalltear::TerrainTools {
 		}
 		out.key = key;
 		out.flags = 0;
-		std::fill(std::begin(out.palette), std::end(out.palette), NO_LAYER);
-		out.palette[0] = 0;
 		out.heights.resize(PAGE_SAMPLE_COUNT);
 		ExtractPageHeights(heights, key.level, key.x, key.z, out.heights);
 		GetPageNodes(tile->patches, key.level, static_cast<u32>(key.x - tileX * perTile), static_cast<u32>(key.z - tileZ * perTile), out.nodes);
-		if (key.level == 0) {
-			out.surface.assign(static_cast<size_t>(PAGE_CELLS) * PAGE_CELLS, u8{0});
-		} else {
-			out.surface.clear();
+		DerivePageNormals(heights, key.level, key.x, key.z, grid.spacing, grid.heightStep, outTexels.normals);
+
+		const SampleRect samples = PageWeightSamples(key.level, key.x, key.z);
+		Vector<u16> planes{GetMemoryResource(MemTag::Editor)};
+		if (!reader.ListPlanes(samples, planes, outError)) {
+			return false;
 		}
-		DerivePageNormals(heights, key.level, key.x, key.z, grid.spacing, grid.heightStep, outTexels);
+		Grid<u8> holes;
+		Vector<u16> layers{GetMemoryResource(MemTag::Editor)};
+		Vector<Grid<u8>> layerPlanes{GetMemoryResource(MemTag::Editor)};
+		for (const u16 plane : planes) {
+			Grid<u8>& into = plane == HOLE_PLANE ? holes : layerPlanes.emplace_back();
+			if (!reader.ReadPlane(samples, plane, into, outError)) {
+				return false;
+			}
+			if (plane != HOLE_PLANE) {
+				layers.push_back(plane);
+			}
+		}
+		Vector<const Grid<u8>*> pointers{GetMemoryResource(MemTag::Editor)};
+		for (const Grid<u8>& plane : layerPlanes) {
+			pointers.push_back(&plane);
+		}
+		DerivePageWeights(pointers, layers, holes, key.level, key.x, key.z, out, &outTexels.weights, &outTexels.wide);
 		return true;
 	}
 

@@ -201,17 +201,17 @@ namespace Shalltear::TerrainImpl {
 										   RectI{{0, 0}, {side, side}}, mip, slot);
 			}
 		};
-		const bool normals = page.normals.size() == PAGE_TEXTURE_BYTES;
-		if (normals) {
+		const bool wide = (page.flags & PAGE_FLAG_WIDE_WEIGHTS) != 0;
+		const bool complete = page.normals.size() == PAGE_TEXTURE_BYTES && page.weights.size() == PAGE_TEXTURE_BYTES &&
+							  (!wide || (page.wide.size() == PAGE_TEXTURE_BYTES && MakeWide(device)));
+		if (complete) {
 			upload(_normals, page.normals);
-		}
-		if (page.weights.size() == PAGE_TEXTURE_BYTES) {
 			upload(_weights, page.weights);
+			if (wide) {
+				upload(_wide, page.wide);
+			}
 		}
-		if ((page.flags & PAGE_FLAG_WIDE_WEIGHTS) && page.wide.size() == PAGE_TEXTURE_BYTES && MakeWide(device)) {
-			upload(_wide, page.wide);
-		}
-		_textured[slot] = normals ? 1 : 0;
+		_textured[slot] = complete ? 1 : 0;
 	}
 
 	void TerrainPools::OnUpload(u32 slot, const PageData& page) {
@@ -244,6 +244,57 @@ namespace Shalltear::TerrainImpl {
 			}
 			_textured[slot] = 0;
 		}
+		_layers.Restore();
+	}
+
+	void TerrainPools::UpdateLayers(std::span<const Handle<TerrainLayer>> layers) {
+		_layers.SetLayers(layers);
+		u8 seen[NO_LAYER + 1] = {};
+		_wantedLayers.clear();
+		for (u32 slot = 0; slot < _slotCount; ++slot) {
+			if (!_valid[slot]) {
+				continue;
+			}
+			const u32 words[2] = {_records[slot].palette, _records[slot].widePalette};
+			for (const u32 word : words) {
+				for (u32 entry = 0; entry < 4; ++entry) {
+					const u8 index = static_cast<u8>((word >> (entry * 8)) & 0xFFu);
+					if (index != NO_LAYER && !seen[index]) {
+						seen[index] = 1;
+						_wantedLayers.push_back(index);
+					}
+				}
+			}
+		}
+		_layers.Update(_wantedLayers);
+	}
+
+	bool TerrainPools::LayersReady(u32 slot) const {
+		const u32 words[2] = {_records[slot].palette, _records[slot].widePalette};
+		for (const u32 word : words) {
+			for (u32 entry = 0; entry < 4; ++entry) {
+				const u8 index = static_cast<u8>((word >> (entry * 8)) & 0xFFu);
+				if (index != NO_LAYER && !_layers.IsReady(index)) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	u32 TerrainPools::MapPalette(u32 palette) const {
+		u32 mapped = 0;
+		for (u32 entry = 0; entry < 4; ++entry) {
+			const u8 index = static_cast<u8>((palette >> (entry * 8)) & 0xFFu);
+			const u8 slot = index == NO_LAYER ? NO_LAYER_SLOT : _layers.GetSlot(index);
+			mapped |= static_cast<u32>(slot) << (entry * 8);
+		}
+		return mapped;
+	}
+
+	u64 TerrainPools::WriteLayerTable(const f64 cameraFromTerrain[3]) {
+		RHI::Device* device = RenderSystem::GetDevice();
+		return device ? _layers.WriteTable(*device, cameraFromTerrain) : 0;
 	}
 
 	void TerrainPools::UploadResident() {
@@ -272,7 +323,7 @@ namespace Shalltear::TerrainImpl {
 			record.heights = base + HEIGHT_RANGE * slot;
 			record.arrival = _valid[slot] ? _store.GetArrival(_keys[slot]) : 1.0f;
 			u32 data = slot;
-			for (u32 step = 0; step < MAX_PAGE_LEVELS && data != NO_PAGE_DATA && !_textured[data]; ++step) {
+			for (u32 step = 0; step < MAX_PAGE_LEVELS && data != NO_PAGE_DATA && (!_textured[data] || !LayersReady(data)); ++step) {
 				const GPUTerrainPage& up = _records[data];
 				if (!_valid[data] || up.parent == data) {
 					data = NO_PAGE_DATA;
@@ -283,7 +334,17 @@ namespace Shalltear::TerrainImpl {
 				record.dataScale *= 0.5f;
 				data = up.parent;
 			}
-			record.dataSlice = data != NO_PAGE_DATA && _textured[data] ? data : NO_PAGE_DATA;
+			record.dataSlice = data != NO_PAGE_DATA && _textured[data] && LayersReady(data) ? data : NO_PAGE_DATA;
+			if (record.dataSlice != NO_PAGE_DATA) {
+				const GPUTerrainPage& source = _records[record.dataSlice];
+				record.palette = MapPalette(source.palette);
+				record.widePalette = MapPalette(source.widePalette);
+				record.flags = (record.flags & ~(PAGE_RECORD_WIDE | PAGE_RECORD_HOLES)) | (source.flags & (PAGE_RECORD_WIDE | PAGE_RECORD_HOLES));
+			} else {
+				record.palette = ~0u;
+				record.widePalette = ~0u;
+				record.flags &= ~(PAGE_RECORD_WIDE | PAGE_RECORD_HOLES);
+			}
 			_table[slot] = record;
 		}
 		std::memcpy(table.cpu, _table.data(), sizeof(GPUTerrainPage) * _slotCount);
@@ -306,6 +367,9 @@ namespace Shalltear::TerrainImpl {
 		Bind(*instance, NORMALS_SLOT, _normalAsset);
 		Bind(*instance, WEIGHTS_SLOT, _weightAsset);
 		Bind(*instance, WIDE_SLOT, _wideAsset);
+		for (u32 kind = 0; kind < 3; ++kind) {
+			Bind(*instance, LAYER_SLOTS[kind], _layers.GetArray(static_cast<LayerKind>(kind)));
+		}
 		return instance;
 	}
 

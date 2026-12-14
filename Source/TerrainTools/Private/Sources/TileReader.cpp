@@ -73,16 +73,16 @@ namespace Shalltear::TerrainTools {
 			Loaded& loaded = _loaded.emplace_back();
 			loaded.x = tileX;
 			loaded.z = tileZ;
-			loaded.heights = std::move(data.heights);
+			loaded.data = std::move(data);
 		}
 		return edges;
 	}
 
-	bool TileReader::TakeLoaded(i32 tileX, i32 tileZ, Vector<u16>& out) {
+	bool TileReader::TakeLoaded(i32 tileX, i32 tileZ, TileData& out) {
 		std::lock_guard<std::mutex> lock(_mutex);
 		for (auto at = _loaded.begin(); at != _loaded.end(); ++at) {
 			if (at->x == tileX && at->z == tileZ) {
-				out = std::move(at->heights);
+				out = std::move(at->data);
 				_loaded.erase(at);
 				return true;
 			}
@@ -179,7 +179,7 @@ namespace Shalltear::TerrainTools {
 		}
 		TileData data;
 		str error;
-		if (!TakeLoaded(tileX, tileZ, data.heights)) {
+		if (!TakeLoaded(tileX, tileZ, data)) {
 			CountLoad();
 			if (!LoadTile(file->path, data, error)) {
 				KeepEdges(tileX, tileZ, {});
@@ -200,6 +200,8 @@ namespace Shalltear::TerrainTools {
 		decoded->z = tileZ;
 		decoded->heights = std::move(data.heights);
 		DeriveTilePatches(decoded->heights, _grid.tilePages, decoded->patches);
+		decoded->weights = std::move(data.weights);
+		decoded->holes = std::move(data.holes);
 
 		std::lock_guard<std::mutex> lock(_mutex);
 		for (Slot& slot : _slots) {
@@ -220,47 +222,115 @@ namespace Shalltear::TerrainTools {
 		return decoded;
 	}
 
-	bool TileReader::ReadHeights(const SampleRect& rect, Grid<u16>& out, str& outError) {
-		const u32 width = static_cast<u32>(rect.lastX - rect.firstX + 1);
-		const u32 height = static_cast<u32>(rect.lastZ - rect.firstZ + 1);
-		out.Reset(rect.firstX, rect.firstZ, width, height, 1);
-		Vector<u8> written(static_cast<size_t>(width) * height, u8{0}, GetMemoryResource(MemTag::Editor));
+	template <typename Visit>
+	bool TileReader::ForEachTile(const SampleRect& rect, bool firstLast, str& outError, Visit&& visit) {
 		const i32 cells = static_cast<i32>(PAGE_CELLS * _grid.tilePages);
-		const i32 side = cells + 1;
+		const i32 fromZ = FloorDivide(rect.firstZ, cells) - 1;
+		const i32 toZ = FloorDivide(rect.lastZ, cells);
+		const i32 fromX = FloorDivide(rect.firstX, cells) - 1;
+		const i32 toX = FloorDivide(rect.lastX, cells);
 		bool any = false;
-		for (i32 tileZ = FloorDivide(rect.firstZ, cells) - 1; tileZ <= FloorDivide(rect.lastZ, cells); ++tileZ) {
-			for (i32 tileX = FloorDivide(rect.firstX, cells) - 1; tileX <= FloorDivide(rect.lastX, cells); ++tileX) {
+		for (i32 stepZ = 0; stepZ <= toZ - fromZ; ++stepZ) {
+			const i32 tileZ = firstLast ? toZ - stepZ : fromZ + stepZ;
+			for (i32 stepX = 0; stepX <= toX - fromX; ++stepX) {
+				const i32 tileX = firstLast ? toX - stepX : fromX + stepX;
 				if (!Find(tileX, tileZ)) {
 					continue;
 				}
-				const i32 originX = tileX * cells;
-				const i32 originZ = tileZ * cells;
-				const i32 firstX = std::max(rect.firstX, originX);
-				const i32 lastX = std::min(rect.lastX, originX + cells);
-				const i32 firstZ = std::max(rect.firstZ, originZ);
-				const i32 lastZ = std::min(rect.lastZ, originZ + cells);
-				if (firstX > lastX || firstZ > lastZ) {
+				const SampleRect part{std::max(rect.firstX, tileX * cells), std::max(rect.firstZ, tileZ * cells), std::min(rect.lastX, (tileX + 1) * cells),
+									  std::min(rect.lastZ, (tileZ + 1) * cells)};
+				if (part.firstX > part.lastX || part.firstZ > part.lastZ) {
 					continue;
 				}
 				const std::shared_ptr<const DecodedTile> tile = Get(tileX, tileZ, outError);
 				if (!tile) {
 					return false;
 				}
-				for (i32 z = firstZ; z <= lastZ; ++z) {
-					const u16* from = tile->heights.data() + static_cast<size_t>(z - originZ) * side + (firstX - originX);
-					std::memcpy(out.At(firstX, z), from, static_cast<size_t>(lastX - firstX + 1) * sizeof(u16));
-					std::fill_n(written.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(z - rect.firstZ) * width + (firstX - rect.firstX)),
-								lastX - firstX + 1, u8{1});
-				}
+				visit(*tile, part, tileX * cells, tileZ * cells);
 				any = true;
 			}
 		}
 		if (!any) {
 			outError = std::format("no tile under samples ({}, {}) to ({}, {})", rect.firstX, rect.firstZ, rect.lastX, rect.lastZ);
+		}
+		return any;
+	}
+
+	bool TileReader::ReadHeights(const SampleRect& rect, Grid<u16>& out, str& outError) {
+		const u32 width = static_cast<u32>(rect.lastX - rect.firstX + 1);
+		const u32 height = static_cast<u32>(rect.lastZ - rect.firstZ + 1);
+		out.Reset(rect.firstX, rect.firstZ, width, height, 1);
+		Vector<u8> written(static_cast<size_t>(width) * height, u8{0}, GetMemoryResource(MemTag::Editor));
+		const size_t side = TileSamples(_grid.tilePages);
+		const bool read = ForEachTile(rect, false, outError, [&](const DecodedTile& tile, const SampleRect& part, i32 originX, i32 originZ) {
+			for (i32 z = part.firstZ; z <= part.lastZ; ++z) {
+				const u16* from = tile.heights.data() + static_cast<size_t>(z - originZ) * side + (part.firstX - originX);
+				std::memcpy(out.At(part.firstX, z), from, static_cast<size_t>(part.lastX - part.firstX + 1) * sizeof(u16));
+				std::fill_n(written.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(z - rect.firstZ) * width + (part.firstX - rect.firstX)),
+							part.lastX - part.firstX + 1, u8{1});
+			}
+		});
+		if (!read) {
 			return false;
 		}
 		ExtendWritten(out, written);
 		return true;
+	}
+
+	bool TileReader::ReadPlane(const SampleRect& rect, u16 plane, Grid<u8>& out, str& outError) {
+		const u32 width = static_cast<u32>(rect.lastX - rect.firstX + 1);
+		const u32 height = static_cast<u32>(rect.lastZ - rect.firstZ + 1);
+		out.Reset(rect.firstX, rect.firstZ, width, height, 1);
+		Vector<u8> written(static_cast<size_t>(width) * height, u8{0}, GetMemoryResource(MemTag::Editor));
+		const size_t side = TileSamples(_grid.tilePages);
+		const bool read = ForEachTile(rect, true, outError, [&](const DecodedTile& tile, const SampleRect& part, i32 originX, i32 originZ) {
+			const u8* values = nullptr;
+			u8 fill = 0;
+			if (plane == HOLE_PLANE) {
+				values = tile.holes.empty() ? nullptr : tile.holes.data();
+			} else {
+				for (const TileLayerWeights& weights : tile.weights) {
+					values = weights.layer == plane ? weights.weights.data() : values;
+				}
+				fill = !values && plane == 0 && tile.weights.empty() ? u8{255} : u8{0};
+			}
+			for (i32 z = part.firstZ; z <= part.lastZ; ++z) {
+				u8* to = out.At(part.firstX, z);
+				const size_t count = static_cast<size_t>(part.lastX - part.firstX + 1);
+				if (values) {
+					std::memcpy(to, values + static_cast<size_t>(z - originZ) * side + (part.firstX - originX), count);
+				} else {
+					std::memset(to, fill, count);
+				}
+				std::fill_n(written.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(z - rect.firstZ) * width + (part.firstX - rect.firstX)), count,
+							u8{1});
+			}
+		});
+		if (!read) {
+			return false;
+		}
+		ExtendWritten(out, written);
+		return true;
+	}
+
+	bool TileReader::ListPlanes(const SampleRect& rect, Vector<u16>& out, str& outError) {
+		out.clear();
+		bool holes = false;
+		const bool read = ForEachTile(rect, false, outError, [&](const DecodedTile& tile, const SampleRect&, i32, i32) {
+			if (tile.weights.empty()) {
+				out.push_back(0);
+			}
+			for (const TileLayerWeights& weights : tile.weights) {
+				out.push_back(weights.layer);
+			}
+			holes = holes || !tile.holes.empty();
+		});
+		std::sort(out.begin(), out.end());
+		out.erase(std::unique(out.begin(), out.end()), out.end());
+		if (holes) {
+			out.push_back(HOLE_PLANE);
+		}
+		return read;
 	}
 
 } // namespace Shalltear::TerrainTools

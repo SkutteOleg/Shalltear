@@ -141,7 +141,7 @@ namespace Shalltear::TerrainImpl {
 		return _initialized;
 	}
 
-	bool TerrainRuntime::BeginFrame() {
+	bool TerrainRuntime::BeginFrame(std::span<const Handle<TerrainLayer>> layers) {
 		_cacheCount = 0;
 		_cacheNext = 0;
 		_pageTable = 0;
@@ -156,6 +156,7 @@ namespace Shalltear::TerrainImpl {
 			_pools->UploadResident();
 			_store.RequestTextures();
 		}
+		_pools->UpdateLayers(layers);
 		_pageTable = _pools->WritePageTable();
 		return _pageTable != 0 && _store.GetCounters().resident > 0;
 	}

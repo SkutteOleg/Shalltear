@@ -1,0 +1,40 @@
+{
+	"_type": "TerrainLayer",
+	"assetId": "0000000000000000-0000000000000000",
+	"virtualPath": "",
+	"color": {
+		"_handle": true,
+		"pointeeType": "TextureAsset",
+		"assetId": "8c2e6a41f0d35b97-3b7d91e4c06a2f58"
+	},
+	"normal": {
+		"_handle": true,
+		"pointeeType": "TextureAsset",
+		"assetId": "e61b04d97a3c58f2-94a0d3c71e6b2f85"
+	},
+	"mask": {
+		"_handle": true,
+		"pointeeType": "TextureAsset",
+		"assetId": "27f9c3a5e8b14d60-c5e2a7f3091d4b86"
+	},
+	"tint": [
+		1,
+		1,
+		1,
+		1
+	],
+	"normalScale": 1,
+	"metallic": 0,
+	"smoothness": 0.3,
+	"size": [
+		4,
+		4
+	],
+	"offset": [
+		0,
+		0
+	],
+	"triplanar": false,
+	"heightBias": 0,
+	"surface": ""
+}

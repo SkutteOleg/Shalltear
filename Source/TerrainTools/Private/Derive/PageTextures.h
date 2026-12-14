@@ -5,6 +5,7 @@
 
 #include "Derive/Derive.h"
 #include "Pages/PageFormat.h"
+#include "Pages/PageSource.h"
 #include "TerrainToolsAPI.h"
 
 #include <span>
@@ -34,5 +35,22 @@ namespace Shalltear::TerrainTools {
 
 	// texels: PAGE_TEXELS a side, 2 channels for normals, else 4
 	SHALLTEAR_TERRAINTOOLS_API void BuildTextureChain(std::span<const u8> texels, u32 channels, bool normals, Vector<u8>& out);
+
+	SHALLTEAR_TERRAINTOOLS_API SampleRect PageWeightSamples(u32 level, i32 pageX, i32 pageZ);
+
+	// level0 over PageWeightSamples, out at page's level
+	SHALLTEAR_TERRAINTOOLS_API void LevelPlane(const Grid<u8>& level0, u32 level, i32 pageX, i32 pageZ, Grid<u8>& out);
+
+	// planes at page's level
+	SHALLTEAR_TERRAINTOOLS_API void PackPageWeights(std::span<const Grid<u8>* const> planes, std::span<const u16> layers, const Grid<u8>& coverage,
+													TerrainImpl::PageData& out, Grid<u8>* outTexels = nullptr, Grid<u8>* outWide = nullptr);
+
+	// planes over PageWeightSamples
+	SHALLTEAR_TERRAINTOOLS_API void DerivePageWeights(std::span<const Grid<u8>* const> planes, std::span<const u16> layers, const Grid<u8>& holes, u32 level,
+													  i32 pageX, i32 pageZ, TerrainImpl::PageData& out, Grid<u8>* outTexels = nullptr,
+													  Grid<u8>* outWide = nullptr);
+
+	SHALLTEAR_TERRAINTOOLS_API void UnpackWeights(const u8 palette[TerrainImpl::PALETTE_SIZE], const Grid<u8>& texels, const Grid<u8>& wide,
+												  Vector<u16>& outLayers, Vector<Grid<u8>>& outPlanes);
 
 } // namespace Shalltear::TerrainTools
