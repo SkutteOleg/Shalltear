@@ -70,11 +70,12 @@ namespace {
 			return runtime ? static_cast<TerrainTools::EditorSource*>(&runtime->GetStore().GetSource()) : nullptr;
 		}
 
-		std::unique_ptr<TerrainTools::TerrainStroke> MakeStroke(f32 radius, StrokeOperation operation = StrokeOperation::Raise) {
+		std::unique_ptr<TerrainTools::TerrainStroke> MakeStroke(f32 radius, StrokeOperation operation = StrokeOperation::Raise,
+																const TerrainTools::StrokeParams& params = {}, f32 opacity = 1.0f) {
 			TerrainTools::StrokeBrush brush;
 			brush.radius = radius;
-			brush.opacity = 1.0f;
-			return std::make_unique<TerrainTools::TerrainStroke>(_hot, Source()->GetReader(), operation, brush);
+			brush.opacity = opacity;
+			return std::make_unique<TerrainTools::TerrainStroke>(_hot, Source()->GetReader(), operation, brush, params);
 		}
 
 		void TickWith(const Vec3& eye, u32 ticks) {
@@ -231,6 +232,108 @@ TEST_F(TerrainEditFrameTest, DabIsInTheNextReadback) {
 	const Color32 outsideBefore = ReadAt(before, size, desc, Vec3(152.0f, 0.0f, 152.0f));
 	const Color32 outsideAfter = ReadAt(after, size, desc, Vec3(152.0f, 0.0f, 152.0f));
 	EXPECT_NEAR(static_cast<i32>(outsideAfter.r), static_cast<i32>(outsideBefore.r), 1);
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainEditFrameTest, PaintIsInTheNextReadback) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	AddLayer(Color32(220, 20, 20, 255));
+	AddLayer(Color32(20, 20, 220, 255));
+	Stage(1, 2);
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Model, 1);
+	const Vec3 eye(128.0f, 100.0f, 128.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	ViewDesc desc = LookingDown(eye, 64.0f);
+	desc.projection = Mat4::OrthographicReverseZ(-32.0f, 32.0f, -32.0f, 32.0f, 50.0f, 150.0f);
+	TerrainImpl::TerrainAccess::SetHeldLayer(*_terrain, 1);
+	ASSERT_TRUE(SettleLayers(target, desc));
+	Vector<u8> before{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> after{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, before, size));
+	const Color32 red = ReadAt(before, size, desc, Vec3(128.0f, 0.0f, 128.0f));
+	ASSERT_GT(red.r, red.b + 40);
+
+	TerrainTools::StrokeParams params;
+	params.layer = 1;
+	auto stroke = MakeStroke(16.0f, StrokeOperation::PaintLayer, params);
+	stroke->Begin(Vec2(128.0f, 128.0f), 0.0);
+	TerrainImpl::TerrainAccess::Tick(*_terrain, STEP);
+	RenderSystem::SubmitView(target, desc);
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, after, size));
+	stroke->End();
+	const Color32 painted = ReadAt(after, size, desc, Vec3(128.0f, 0.0f, 128.0f));
+	EXPECT_GT(painted.b, painted.r + 40) << static_cast<i32>(painted.r) << ", " << static_cast<i32>(painted.b);
+	const Color32 outside = ReadAt(after, size, desc, Vec3(152.0f, 0.0f, 152.0f));
+	EXPECT_GT(outside.r, outside.b + 40);
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainEditFrameTest, PaintedFrameMatchesTheSettledOne) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	AddLayer(Color32(128, 128, 128, 255));
+	AddLayer(Color32(220, 20, 20, 255));
+	AddLayer(Color32(20, 20, 220, 255));
+	Stage(1, 2);
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Model, 1);
+	const Vec3 eye(128.0f, 100.0f, 128.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	ViewDesc desc = LookingDown(eye, 64.0f);
+	desc.projection = Mat4::OrthographicReverseZ(-32.0f, 32.0f, -32.0f, 32.0f, 50.0f, 150.0f);
+	const auto frame = [&](Vector<u8>& pixels) {
+		Vec2I size{};
+		RenderSystem::SubmitView(target, desc);
+		RenderSystem::RenderAll();
+		EXPECT_TRUE(RenderSystem::ReadbackViewTarget(target, pixels, size));
+		return size;
+	};
+	const auto settle = [&]() {
+		EXPECT_TRUE(StoreSettles(eye));
+		EXPECT_TRUE(SettleLayers(target, desc));
+	};
+	const auto paint = [&](u16 layer) {
+		TerrainImpl::TerrainAccess::SetHeldLayer(*_terrain, static_cast<u8>(layer));
+		settle();
+		TerrainTools::StrokeParams params;
+		params.layer = layer;
+		auto stroke = MakeStroke(16.0f, StrokeOperation::PaintLayer, params, 0.5f);
+		stroke->Begin(Vec2(120.0f, 128.0f), 0.0);
+		stroke->MoveTo(Vec2(136.0f, 128.0f), 0.2);
+		TerrainImpl::TerrainAccess::Tick(*_terrain, STEP);
+		Vector<u8> live{GetMemoryResource(MemTag::Graphics)};
+		const Vec2I size = frame(live);
+		stroke->End();
+		return std::pair{std::move(live), size};
+	};
+	settle();
+	paint(1);
+	settle();
+	auto [live, size] = paint(2);
+	settle();
+	Vector<u8> settled{GetMemoryResource(MemTag::Graphics)};
+	frame(settled);
+	for (const Vec3& point : {Vec3(128.0f, 0.0f, 128.0f), Vec3(116.0f, 0.0f, 132.0f), Vec3(140.0f, 0.0f, 124.0f)}) {
+		const Color32 a = ReadAt(live, size, desc, point);
+		const Color32 b = ReadAt(settled, size, desc, point);
+		EXPECT_NEAR(a.r, b.r, 8) << point.x << ", " << point.z;
+		EXPECT_NEAR(a.g, b.g, 8) << point.x << ", " << point.z;
+		EXPECT_NEAR(a.b, b.b, 8) << point.x << ", " << point.z;
+		EXPECT_GT(b.b, b.g + 20) << point.x << ", " << point.z;
+		EXPECT_GT(b.r, b.g + 10) << point.x << ", " << point.z;
+	}
 	RenderSystem::DestroyViewTarget(target);
 }
 

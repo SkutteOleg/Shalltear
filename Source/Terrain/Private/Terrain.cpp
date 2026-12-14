@@ -654,6 +654,12 @@ namespace Shalltear {
 			terrain._debugView = static_cast<u8>(view);
 		}
 
+		void TerrainAccess::SetHeldLayer(Terrain& terrain, u8 layer) {
+			if (terrain._runtime) {
+				terrain._runtime->SetHeldLayer(layer);
+			}
+		}
+
 		TerrainDebugView TerrainAccess::GetDebugView(const Terrain& terrain) {
 			return static_cast<TerrainDebugView>(terrain._debugView);
 		}

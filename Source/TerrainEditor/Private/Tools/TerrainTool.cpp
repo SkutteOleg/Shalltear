@@ -30,6 +30,7 @@
 #include "Edit/TerrainStroke.h"
 #include "TerrainRuntime.h"
 #include "Tools/TerrainEditing.h"
+#include "Tools/TerrainLayerOps.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +52,10 @@ namespace Shalltear::TerrainEditor {
 		constexpr u32 SMOOTH_HEIGHT = 2;
 		constexpr u32 STAMP = 3;
 		constexpr u32 PAINT_HOLES = 4;
+		constexpr u32 PAINT_TEXTURE = 5;
+		constexpr f64 NOTICE_SECONDS = 2.0;
+		constexpr f64 FLASH_SECONDS = 0.6;
+		constexpr u32 FLASH_SEGMENTS = 64;
 		constexpr std::string_view Spaces[] = {"World", "Local"};
 		constexpr u32 BRUSHES_PER_ROW = 6;
 		constexpr f32 BRUSH_CELL_PX = 34.0f;
@@ -98,6 +103,7 @@ namespace Shalltear::TerrainEditor {
 			{&TerrainEditorSettings::smoothHeightSize, &TerrainEditorSettings::smoothHeightOpacity, &TerrainEditorSettings::smoothHeightBrush, "smoothHeightSize", "smoothHeightOpacity", "smoothHeightBrush"},
 			{&TerrainEditorSettings::stampSize, &TerrainEditorSettings::stampOpacity, &TerrainEditorSettings::stampBrush, "stampSize", "stampOpacity", "stampBrush"},
 			{&TerrainEditorSettings::paintHolesSize, &TerrainEditorSettings::paintHolesOpacity, &TerrainEditorSettings::paintHolesBrush, "paintHolesSize", "paintHolesOpacity", "paintHolesBrush"},
+			{&TerrainEditorSettings::paintTextureSize, &TerrainEditorSettings::paintTextureOpacity, &TerrainEditorSettings::paintTextureBrush, "paintTextureSize", "paintTextureOpacity", "paintTextureBrush"},
 		};
 
 		struct Stroking {
@@ -125,6 +131,9 @@ namespace Shalltear::TerrainEditor {
 			UI::Widgets::NumberFieldParts stampHeight;
 			UI::Widgets::CheckboxParts subtract;
 			UI::Widgets::SliderParts maxToAdd;
+			UI::ElementHandle layers;
+			Vector<Guid> builtLayers{GetMemoryResource(MemTag::Editor)};
+			Vector<BrushCell> layerCells{GetMemoryResource(MemTag::Editor)};
 			u32 mode = 0;
 			bool built = false;
 		};
@@ -148,6 +157,9 @@ namespace Shalltear::TerrainEditor {
 			Guid previewBrush;
 			u64 shownOn = 0;
 			bool asked = false;
+			f64 noticeUntil = 0.0;
+			f64 flashUntil = 0.0;
+			TerrainImpl::PageKey flash;
 			Panel panel;
 		};
 
@@ -368,6 +380,25 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		u32 ChosenLayer(const Terrain& terrain) {
+			const TerrainAsset* asset = terrain.GetAsset().Get();
+			const u32 count = asset ? static_cast<u32>(asset->layers.size()) : 0u;
+			return count == 0 ? 0u : std::min(GetSettings().paintTextureLayer, count - 1);
+		}
+
+		void ChooseLayer(u32 index) {
+			SetModeValue(&TerrainEditorSettings::paintTextureLayer, "paintTextureLayer", index);
+		}
+
+		void StepLayer(i32 step) {
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			const i32 count = asset ? static_cast<i32>(asset->layers.size()) : 0;
+			if (count > 0) {
+				ChooseLayer(static_cast<u32>((static_cast<i32>(ChosenLayer(*terrain)) + step % count + count) % count));
+			}
+		}
+
 		bool Aim(const Ray& ray) {
 			_active->cursor = false;
 			for (const Handle<Component>& target : _active->targets) {
@@ -394,7 +425,7 @@ namespace Shalltear::TerrainEditor {
 			}
 			TerrainSample sample;
 			_active->level = terrain->Sample(_active->point, sample) ? sample.level : std::numeric_limits<u8>::max();
-			if (!_active->asked) {
+			if (!_active->asked && Time::GetRealtimeSinceStartup() >= _active->noticeUntil) {
 				SceneViewTools::SetStatus(TerrainTools::CursorStatus(_active->point, OriginOf(*terrain), TileSizeOf(*terrain), LayerName(*terrain, _active->layer)));
 			}
 			ShowBrush();
@@ -442,6 +473,14 @@ namespace Shalltear::TerrainEditor {
 			if (stroking.stroke->HitLimit()) {
 				AskToSave();
 			}
+			const Vector<TerrainImpl::PageKey> crowded = stroking.stroke->TakeCrowdedPages();
+			if (!crowded.empty()) {
+				const f64 now = Time::GetRealtimeSinceStartup();
+				SceneViewTools::SetStatus(std::format("{} layers on this page (weakest dropped)", TerrainImpl::PALETTE_SIZE));
+				_active->noticeUntil = now + NOTICE_SECONDS;
+				_active->flashUntil = now + FLASH_SECONDS;
+				_active->flash = crowded.back();
+			}
 		}
 
 		void FinishStroke(bool cancel) {
@@ -470,6 +509,8 @@ namespace Shalltear::TerrainEditor {
 				return TerrainTools::StrokeOperation::Stamp;
 			case PAINT_HOLES:
 				return shift ? TerrainTools::StrokeOperation::FillHoles : TerrainTools::StrokeOperation::PaintHoles;
+			case PAINT_TEXTURE:
+				return TerrainTools::StrokeOperation::PaintLayer;
 			default:
 				return shift ? TerrainTools::StrokeOperation::Lower : TerrainTools::StrokeOperation::Raise;
 			}
@@ -484,6 +525,7 @@ namespace Shalltear::TerrainEditor {
 			params.stampBase = TerrainTools::StepsOf(grid, 0.0f);
 			params.maxToAdd = settings.stampMaxToAdd;
 			params.subtract = settings.stampSubtract;
+			params.layer = static_cast<u16>(ChosenLayer(terrain));
 			return params;
 		}
 
@@ -505,8 +547,25 @@ namespace Shalltear::TerrainEditor {
 				return false;
 			}
 			if (IsTerrainTaskRunning(*source->GetHotTiles())) {
-				SceneViewTools::SetStatus("Terrain is being flattened (wait for the task to end)");
+				SceneViewTools::SetStatus("A terrain task is running (wait for it to end)");
 				return false;
+			}
+			if (_active->mode == PAINT_TEXTURE) {
+				const TerrainAsset* asset = terrain->GetAsset().Get();
+				if (!asset || asset->layers.empty()) {
+					SceneViewTools::SetStatus("Add a layer to paint (the + under Layers)");
+					_active->noticeUntil = Time::GetRealtimeSinceStartup() + NOTICE_SECONDS;
+					return false;
+				}
+				if (event.shift) {
+					const Vec3 origin = OriginOf(*terrain);
+					u16 layer = 0;
+					if (TerrainTools::LayerAt(source->GetReader(), Vec2(_active->point.x - origin.x, _active->point.z - origin.z), layer) &&
+						layer < asset->layers.size()) {
+						ChooseLayer(layer);
+					}
+					return true;
+				}
 			}
 			if (_active->mode == SET_HEIGHT && event.shift) {
 				return SampleHeight(*terrain, *source);
@@ -601,7 +660,11 @@ namespace Shalltear::TerrainEditor {
 			case Key::Comma:
 			case Key::Period:
 				if (shift) {
-					return false;
+					if (_active->mode != PAINT_TEXTURE) {
+						return false;
+					}
+					StepLayer(key == Key::Comma ? -1 : 1);
+					return true;
 				}
 				StepBrush(key == Key::Comma ? -1 : 1);
 				return true;
@@ -622,9 +685,18 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		void HoldLayer(bool held) {
+			for (const Handle<Component>& target : _active->targets) {
+				if (Terrain* terrain = TerrainOf(target.GetInstanceId())) {
+					TerrainImpl::TerrainAccess::SetHeldLayer(*terrain, held ? static_cast<u8>(std::min(ChosenLayer(*terrain), u32{254})) : TerrainImpl::NO_LAYER);
+				}
+			}
+		}
+
 		void OnTick(f32) {
 			if (_active) {
 				ShowBrush();
+				HoldLayer(_active->mode == PAINT_TEXTURE);
 			}
 			Stroking* stroking = _active ? &_active->stroking : nullptr;
 			if (!stroking || !stroking->stroke) {
@@ -648,7 +720,23 @@ namespace Shalltear::TerrainEditor {
 			return kept + (added - kept) * std::clamp(settings.stampMaxToAdd, 0.0f, 1.0f);
 		}
 
+		void DrawFlash(GizmoDrawContext& context) {
+			const Terrain* terrain = _active ? TerrainOf(_active->terrain) : nullptr;
+			const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr;
+			if (!asset || !context.overlayLines || Time::GetRealtimeSinceStartup() >= _active->flashUntil) {
+				return;
+			}
+			const Vec3 origin = OriginOf(*terrain);
+			const f32 page = static_cast<f32>(TERRAIN_PAGE_CELLS) * asset->spacing;
+			const f32 minX = origin.x + static_cast<f32>(_active->flash.x) * page;
+			const f32 minZ = origin.z + static_cast<f32>(_active->flash.z) * page;
+			TerrainTools::AppendGroundRect(
+				*context.overlayLines, [terrain](f32 x, f32 z, f32& outHeight) { return terrain->SampleHeight(Vec3(x, 0.0f, z), outHeight); }, minX, minZ,
+				minX + page, minZ + page, FLASH_SEGMENTS, EditorTheme::GetColor32(EditorTheme::ColorToken::StatusWarn));
+		}
+
 		void OnDraw(GizmoDrawContext& context) {
+			DrawFlash(context);
 			const Terrain* terrain = _active && _active->cursor ? TerrainOf(_active->terrain) : nullptr;
 			if (!terrain || !context.overlayLines) {
 				return;
@@ -695,6 +783,7 @@ namespace Shalltear::TerrainEditor {
 			}
 			FinishStroke(true);
 			_active->cursor = false;
+			HoldLayer(false);
 			ShowBrush();
 			DropPreview();
 			ReleaseBrushAsset();
@@ -790,6 +879,94 @@ namespace Shalltear::TerrainEditor {
 				events.onClick = [guid]() { ChooseBrush(guid); };
 				events.onDoubleClick = [guid]() { EditorSelection::SelectAsset(guid); };
 				_active->panel.brushes.push_back(cell);
+			}
+		}
+
+		void BuildLayerCells(UI::Context& context) {
+			Panel& panel = _active->panel;
+			context.ClearChildren(panel.layers);
+			panel.layerCells.clear();
+			panel.builtLayers.clear();
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			if (const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr) {
+				ListLayers(*asset, panel.builtLayers);
+			}
+			const u64 terrainId = _active->terrain;
+			UI::Context* contextPtr = &context;
+			UI::ElementHandle row;
+			for (size_t at = 0; at <= panel.builtLayers.size(); ++at) {
+				if (at % BRUSHES_PER_ROW == 0) {
+					row = context.CreateElement();
+					context.AppendChild(panel.layers, row);
+					UI::Style rowStyle;
+					rowStyle.flexDirection = UI::FlexDirection::Row;
+					rowStyle.margin = {0.0f, 2.0f, 0.0f, 0.0f};
+					context.SetStyle(row, rowStyle);
+				}
+				BrushCell cell;
+				cell.element = context.CreateElement();
+				context.AppendChild(row, cell.element);
+				UI::Style style;
+				style.width = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.height = UI::Length::Pixel(BRUSH_CELL_PX);
+				style.margin = {0.0f, 0.0f, 3.0f, 0.0f};
+				style.borderWidth = {1.0f, 1.0f, 1.0f, 1.0f};
+				style.borderRadius = UI::Radii(EditorTheme::GetMetric(EditorTheme::MetricToken::RadiusSm));
+				style.borderColor = EditorTheme::GetColor(EditorTheme::ColorToken::EdgeBright);
+				style.alignItems = UI::Align::Center;
+				style.justifyContent = UI::Align::Center;
+				context.SetStyle(cell.element, style);
+				context.SetFocusable(cell.element, true);
+				UI::ElementEvents& events = context.Events(cell.element);
+				if (at == panel.builtLayers.size()) {
+					UI::ElementHandle plus = context.CreateElement();
+					context.AppendChild(cell.element, plus);
+					context.SetHoverable(plus, false);
+					context.SetText(plus, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontHeading),
+									EditorTheme::GetColor(EditorTheme::ColorToken::Text), "+");
+					context.SetTooltip(cell.element, "Create a layer (or add a layer asset)");
+					events.onClick = [contextPtr, terrainId]() { OpenAddLayerMenu(*contextPtr, contextPtr->GetPointerPosition(), terrainId); };
+					continue;
+				}
+				cell.guid = panel.builtLayers[at];
+				context.SetTooltip(cell.element, TerrainEditor::LayerName(cell.guid));
+				const u32 index = static_cast<u32>(at);
+				const Guid guid = cell.guid;
+				events.onClick = [index]() { ChooseLayer(index); };
+				events.onDoubleClick = [guid]() { EditorSelection::SelectAsset(guid); };
+				panel.layerCells.push_back(cell);
+			}
+		}
+
+		void BuildLayers(UI::Context& context, UI::ElementHandle body) {
+			UI::ElementHandle title = context.CreateElement();
+			context.AppendChild(body, title);
+			context.SetText(title, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody),
+							EditorTheme::GetColor(EditorTheme::ColorToken::TextDim), "Layers");
+			context.SetTooltip(title, "Layer to paint (Shift+, and Shift+., or Shift+click on the ground)");
+			_active->panel.layers = context.CreateElement();
+			context.AppendChild(body, _active->panel.layers);
+			BuildLayerCells(context);
+		}
+
+		void RefreshLayers(UI::Context& context) {
+			Panel& panel = _active->panel;
+			if (!context.IsAlive(panel.layers)) {
+				return;
+			}
+			const Terrain* terrain = TerrainOf(_active->terrain);
+			Vector<Guid> listed{GetMemoryResource(MemTag::Editor)};
+			if (const TerrainAsset* asset = terrain ? terrain->GetAsset().Get() : nullptr) {
+				ListLayers(*asset, listed);
+			}
+			if (listed != panel.builtLayers) {
+				BuildLayerCells(context);
+			}
+			const u32 chosen = terrain ? ChosenLayer(*terrain) : 0u;
+			for (u32 at = 0; at < panel.layerCells.size(); ++at) {
+				if (context.IsAlive(panel.layerCells[at].element)) {
+					PaintBrushCell(context, panel.layerCells[at], at == chosen);
+				}
 			}
 		}
 
@@ -936,6 +1113,9 @@ namespace Shalltear::TerrainEditor {
 				return {};
 			}
 			BuildBrushes(context, body);
+			if (mode == PAINT_TEXTURE) {
+				BuildLayers(context, body);
+			}
 			UI::ElementHandle sizeRow = AddRow(context, body, "Brush Size", "Brush's diameter in meters ([ and ])");
 			_active->panel.size = AddSlider(context, sizeRow, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize(), 1, [](f32 value) { SetBrushSize(value); });
 			UI::ElementHandle opacityRow = AddRow(context, body, "Opacity", "Strength of the brush (- and =)");
@@ -950,6 +1130,7 @@ namespace Shalltear::TerrainEditor {
 				UI::Widgets::SetSliderValue(refreshed, _active->panel.size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize());
 				UI::Widgets::SetSliderValue(refreshed, _active->panel.opacity, 0.0f, 100.0f, Opacity());
 				RefreshModeRows(refreshed);
+				RefreshLayers(refreshed);
 				const Guid chosen = ChosenBrush();
 				for (BrushCell& cell : _active->panel.brushes) {
 					if (refreshed.IsAlive(cell.element)) {

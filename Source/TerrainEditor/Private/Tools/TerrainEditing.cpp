@@ -38,16 +38,10 @@ namespace Shalltear::TerrainEditor {
 			return live;
 		}
 
-		class TerrainStrokeCommand final : public IEditorCommand {
+		class TerrainStrokeCommand final : public TerrainCommand {
 		public:
 			TerrainStrokeCommand(std::shared_ptr<TerrainTools::HotTileSet> hot, TerrainTools::StrokeUndo undo, std::string_view label)
-				: _hot(std::move(hot)), _undo(std::move(undo)), _label(label), _bytes(_undo.GetBytes()) {
-				LiveStrokes().push_back(LiveStroke{this, _hot.get()});
-			}
-
-			~TerrainStrokeCommand() override {
-				std::erase_if(LiveStrokes(), [this](const LiveStroke& live) { return live.command == this; });
-			}
+				: TerrainCommand(hot.get()), _hot(std::move(hot)), _undo(std::move(undo)), _label(label), _bytes(_undo.GetBytes()) {}
 
 			void Apply() override {
 				if (!_applied) {
@@ -89,10 +83,11 @@ namespace Shalltear::TerrainEditor {
 
 		const void* _owner = nullptr;
 
-		struct FlattenTask {
+		struct TileTask {
 			std::shared_ptr<TerrainTools::HotTileSet> hot;
 			Vector<Path> files{GetMemoryResource(MemTag::Editor)};
-			u16 sample = 0;
+			std::function<bool(const Path&, str&)> work;
+			str text;
 			u64 task = 0;
 			JobHandle job;
 			std::atomic<u32> done{0};
@@ -102,15 +97,15 @@ namespace Shalltear::TerrainEditor {
 			str error;
 		};
 
-		FlattenTask* _flatten = nullptr;
+		TileTask* _tileTask = nullptr;
 
-		void RunFlatten(FlattenTask* task) {
+		void RunTileTask(TileTask* task) {
 			for (const Path& file : task->files) {
 				if (task->cancel.load(std::memory_order_relaxed)) {
 					break;
 				}
 				str error;
-				if (!TerrainTools::FlattenTileFile(file, task->sample, error)) {
+				if (!task->work(file, error)) {
 					task->error = error;
 					break;
 				}
@@ -119,25 +114,57 @@ namespace Shalltear::TerrainEditor {
 			task->finished.store(true, std::memory_order_release);
 		}
 
-		void PollFlatten() {
-			FlattenTask* task = _flatten;
+		void PollTileTask() {
+			TileTask* task = _tileTask;
 			if (!task) {
 				return;
 			}
 			const u32 done = task->done.load(std::memory_order_relaxed);
 			const u32 count = static_cast<u32>(task->files.size());
-			EditorTasks::Report(task->task, std::format("Flatten All: {} of {} tile(s)", done, count), count > 0 ? static_cast<f32>(done) / static_cast<f32>(count) : 1.0f);
+			EditorTasks::Report(task->task, std::format("{}: {} of {} tile(s)", task->text, done, count), count > 0 ? static_cast<f32>(done) / static_cast<f32>(count) : 1.0f);
 			if (!task->finished.load(std::memory_order_acquire)) {
 				return;
 			}
 			JobSystem::WaitFor(task->job);
 			task->hot->NoteFilesChanged();
 			if (!task->error.empty()) {
-				SLT_LOG_ERROR("Terrain", "Flatten All stopped: {}", task->error);
+				SLT_LOG_ERROR("Terrain", "{} stopped: {}", task->text, task->error);
 			}
 			EditorTasks::End(task->task);
-			_flatten = nullptr;
+			_tileTask = nullptr;
 			Delete(task);
+		}
+
+		bool StartTileTask(TerrainTools::EditorSource& source, str text, bool cancellable, std::function<bool(const Path&, str&)> work) {
+			std::shared_ptr<TerrainTools::HotTileSet> hot = source.GetHotTiles();
+			if (_tileTask || !hot) {
+				return false;
+			}
+			SaveHotTiles(*hot);
+			hot->DiscardAll();
+			ForgetStrokes(*hot);
+			TileTask* task = New<TileTask>(MemTag::Editor);
+			task->hot = hot;
+			task->work = std::move(work);
+			task->text = std::move(text);
+			for (const TerrainImpl::TileCoord& coord : source.GetReader().GetCoords()) {
+				if (const TerrainTools::TileFile* file = source.GetReader().Find(coord.x, coord.z)) {
+					task->files.push_back(file->path);
+				}
+			}
+			EditorTasks::TaskDesc desc;
+			desc.text = task->text;
+			if (cancellable) {
+				desc.onCancel = [task]() { task->cancel.store(true, std::memory_order_relaxed); };
+			}
+			task->task = EditorTasks::Begin(std::move(desc), _owner);
+			_tileTask = task;
+			if (JobSystem::GetWorkerCount() == 0) {
+				RunTileTask(task);
+			} else {
+				task->job = JobSystem::Submit([task]() { RunTileTask(task); }, JobType::LongRunning);
+			}
+			return true;
 		}
 
 		bool ExportTile(const TerrainTileAsset& tile, const Path& physicalPath) {
@@ -164,7 +191,7 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		void Poll(const FrameStageArgs&, void*) {
-			PollFlatten();
+			PollTileTask();
 			u32 limit = GetSettings().unsavedTilesLimit;
 			TerrainTools::ForEachHotTileSet(
 				[](TerrainTools::HotTileSet& hot, void* user) {
@@ -271,6 +298,14 @@ namespace Shalltear::TerrainEditor {
 		UndoSystem::Push(MakeUnique<TerrainStrokeCommand>(std::move(hot), std::move(undo), label));
 	}
 
+	TerrainCommand::TerrainCommand(const TerrainTools::HotTileSet* hot) {
+		LiveStrokes().push_back(LiveStroke{this, hot});
+	}
+
+	TerrainCommand::~TerrainCommand() {
+		std::erase_if(LiveStrokes(), [this](const LiveStroke& live) { return live.command == this; });
+	}
+
 	u32 ForgetStrokes(const TerrainTools::HotTileSet& hot) {
 		return UndoSystem::Forget([&hot](const IEditorCommand& command) {
 			return std::any_of(LiveStrokes().begin(), LiveStrokes().end(), [&](const LiveStroke& live) { return live.command == &command && live.hot == &hot; });
@@ -278,36 +313,18 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool IsTerrainTaskRunning(const TerrainTools::HotTileSet& hot) {
-		return _flatten && _flatten->hot.get() == &hot;
+		return _tileTask && _tileTask->hot.get() == &hot;
 	}
 
 	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample) {
-		std::shared_ptr<TerrainTools::HotTileSet> hot = source.GetHotTiles();
-		if (_flatten || !hot) {
-			return false;
-		}
-		SaveHotTiles(*hot);
-		hot->DiscardAll();
-		ForgetStrokes(*hot);
-		FlattenTask* task = New<FlattenTask>(MemTag::Editor);
-		task->hot = hot;
-		task->sample = sample;
-		for (const TerrainImpl::TileCoord& coord : source.GetReader().GetCoords()) {
-			if (const TerrainTools::TileFile* file = source.GetReader().Find(coord.x, coord.z)) {
-				task->files.push_back(file->path);
-			}
-		}
-		EditorTasks::TaskDesc desc;
-		desc.text = "Flatten All";
-		desc.onCancel = [task]() { task->cancel.store(true, std::memory_order_relaxed); };
-		task->task = EditorTasks::Begin(std::move(desc), _owner);
-		_flatten = task;
-		if (JobSystem::GetWorkerCount() == 0) {
-			RunFlatten(task);
-		} else {
-			task->job = JobSystem::Submit([task]() { RunFlatten(task); }, JobType::LongRunning);
-		}
-		return true;
+		return StartTileTask(source, "Flatten All", true,
+							 [sample](const Path& file, str& error) { return TerrainTools::FlattenTileFile(file, sample, error); });
+	}
+
+	bool StartLayerRemap(TerrainTools::EditorSource& source, Vector<i32> map, str text) {
+		return StartTileTask(source, std::move(text), false, [map = std::move(map)](const Path& file, str& error) {
+			return TerrainTools::RemapTileFileLayers(file, map, error);
+		});
 	}
 
 	void RegisterEditing(const void* owner) {
@@ -334,14 +351,14 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	void ShutdownEditing() {
-		if (_flatten) {
-			_flatten->cancel.store(true, std::memory_order_relaxed);
-			if (_flatten->job.IsValid()) {
-				JobSystem::WaitFor(_flatten->job);
+		if (_tileTask) {
+			_tileTask->cancel.store(true, std::memory_order_relaxed);
+			if (_tileTask->job.IsValid()) {
+				JobSystem::WaitFor(_tileTask->job);
 			}
-			EditorTasks::End(_flatten->task);
-			Delete(_flatten);
-			_flatten = nullptr;
+			EditorTasks::End(_tileTask->task);
+			Delete(_tileTask);
+			_tileTask = nullptr;
 		}
 		TerrainImpl::ClearTileExportHookOwnedBy(_owner);
 		_owner = nullptr;

@@ -21,6 +21,9 @@ namespace Shalltear::TerrainTools {
 	// center's height used where a point has none
 	SHALLTEAR_TERRAINTOOLS_API void AppendCursorRing(Vector<DebugLine>& out, const GroundHeightFn& height, const Vec3& center, f32 radius,
 													 Color32 color);
+	// edges sampled at segments points each
+	SHALLTEAR_TERRAINTOOLS_API void AppendGroundRect(Vector<DebugLine>& out, const GroundHeightFn& height, f32 minX, f32 minZ, f32 maxX, f32 maxZ,
+													 u32 segments, Color32 color);
 	// dimmed above level 0
 	SHALLTEAR_TERRAINTOOLS_API Color32 CursorRingColor(Color32 accent, u8 level);
 	SHALLTEAR_TERRAINTOOLS_API AABB CursorFrameBounds(const Vec3& point, f32 radius);

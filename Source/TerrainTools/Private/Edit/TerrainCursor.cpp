@@ -29,6 +29,27 @@ namespace Shalltear::TerrainTools {
 		}
 	}
 
+	void AppendGroundRect(Vector<DebugLine>& out, const GroundHeightFn& height, f32 minX, f32 minZ, f32 maxX, f32 maxZ, u32 segments, Color32 color) {
+		const Vec2 corners[5] = {{minX, minZ}, {maxX, minZ}, {maxX, maxZ}, {minX, maxZ}, {minX, minZ}};
+		const u32 steps = std::max(segments, 1u);
+		for (u32 edge = 0; edge < 4; ++edge) {
+			Vec3 previous;
+			for (u32 step = 0; step <= steps; ++step) {
+				const f32 t = static_cast<f32>(step) / static_cast<f32>(steps);
+				const Vec2 at = corners[edge] + (corners[edge + 1] - corners[edge]) * t;
+				f32 y = 0.0f;
+				if (!height(at.x, at.y, y)) {
+					y = previous.y;
+				}
+				const Vec3 point(at.x, y, at.y);
+				if (step > 0) {
+					out.push_back(DebugLine{previous, point, color});
+				}
+				previous = point;
+			}
+		}
+	}
+
 	Color32 CursorRingColor(Color32 accent, u8 level) {
 		if (level == 0) {
 			return accent;

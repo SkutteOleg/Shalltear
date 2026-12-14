@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Types.h"
+#include "Shalltear/Editor/UndoSystem.h"
 
 #include "Edit/HotTiles.h"
 #include "Edit/TerrainStroke.h"
@@ -59,6 +60,10 @@ namespace Shalltear::TerrainEditor {
 		SLT_REFLECT_FIELD(paintHolesSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
 		SLT_REFLECT_FIELD(paintHolesOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(paintHolesBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintTextureSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(paintTextureOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(paintTextureBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(paintTextureLayer, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
 		u32 unsavedTilesLimit = 64;
@@ -83,6 +88,10 @@ namespace Shalltear::TerrainEditor {
 		f32 paintHolesSize = 10.0f;
 		f32 paintHolesOpacity = 100.0f;
 		str paintHolesBrush;
+		f32 paintTextureSize = 25.0f;
+		f32 paintTextureOpacity = 50.0f;
+		str paintTextureBrush;
+		u32 paintTextureLayer = 0;
 	};
 
 	inline constexpr std::string_view SettingsCategory = "Editor/Terrain";
@@ -100,8 +109,17 @@ namespace Shalltear::TerrainEditor {
 	void PushStroke(std::shared_ptr<TerrainTools::HotTileSet> hot, TerrainTools::StrokeUndo undo, std::string_view label);
 	u32 ForgetStrokes(const TerrainTools::HotTileSet& hot);
 
+	// dropped from history with hot's strokes
+	class TerrainCommand : public IEditorCommand {
+	public:
+		explicit TerrainCommand(const TerrainTools::HotTileSet* hot);
+		~TerrainCommand() override;
+	};
+
 	bool IsTerrainTaskRunning(const TerrainTools::HotTileSet& hot);
 	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample);
+	// map[old layer] = new layer, or -1 for a removed one
+	bool StartLayerRemap(TerrainTools::EditorSource& source, Vector<i32> map, str text);
 
 	void RegisterEditing(const void* owner);
 	void ShutdownEditing();

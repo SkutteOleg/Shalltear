@@ -71,6 +71,8 @@ namespace Shalltear::TerrainImpl {
 		void AddViewer(const StoreViewer& viewer) { _viewers.push_back(viewer); }
 		void NoteView(const Vec3& origin);
 		void SetCollisionDistance(f32 meters) { _collisionDistance = meters; }
+		// packed even when in no resident palette
+		void SetHeldLayer(u8 layer) { _heldLayer = layer; }
 		bool ReadPage(PageKey key, PageData& out);
 		// while drawing, last noted views kept for a tick with none noted
 		void Tick(f32 deltaSeconds, bool drawing = true);
@@ -113,6 +115,7 @@ namespace Shalltear::TerrainImpl {
 		Vec3 _kept[MAX_NOTED_VIEWS];
 		u32 _keptCount = 0;
 		f32 _collisionDistance = 0.0f;
+		u8 _heldLayer = NO_LAYER;
 		TerrainPools* _pools = nullptr;
 		bool _initialized = false;
 		u64 _pageTable = 0;
@@ -135,6 +138,7 @@ namespace Shalltear::TerrainImpl {
 		static void SetDraw(Terrain& terrain, bool draw);
 		static void SetPixelError(Terrain& terrain, f32 pixels);
 		static void SetDebugView(Terrain& terrain, TerrainDebugView view);
+		static void SetHeldLayer(Terrain& terrain, u8 layer);
 		static TerrainDebugView GetDebugView(const Terrain& terrain);
 	};
 

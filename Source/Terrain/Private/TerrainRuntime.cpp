@@ -166,7 +166,7 @@ namespace Shalltear::TerrainImpl {
 			_source.source->WantTextures(true);
 			_store.RequestTextures();
 		}
-		_pools->UpdateLayers(layers);
+		_pools->UpdateLayers(layers, _heldLayer);
 		_pageTable = _pools->WritePageTable();
 		return _pageTable != 0 && _store.GetCounters().resident > 0;
 	}

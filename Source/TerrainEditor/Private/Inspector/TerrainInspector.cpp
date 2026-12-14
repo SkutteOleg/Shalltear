@@ -8,7 +8,13 @@
 #include "Shalltear/Core/UI/Context.h"
 #include "Shalltear/Core/UI/UISystem.h"
 #include "Shalltear/Core/UI/Widgets.h"
+#include "Shalltear/Core/UI/DragDrop.h"
+#include "Shalltear/Editor/AssetBrowserOps.h"
+#include "Shalltear/Editor/EditorDragData.h"
+#include "Shalltear/Editor/EditorIcons.h"
+#include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/PropertyDrawers.h"
 
 #include "Shalltear/Terrain/Terrain.h"
@@ -18,10 +24,13 @@
 #include "Edit/HotTiles.h"
 #include "TerrainRuntime.h"
 #include "Tools/TerrainEditing.h"
+#include "Tools/TerrainLayerOps.h"
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <iterator>
+#include <span>
 
 namespace Shalltear::TerrainEditor {
 
@@ -106,24 +115,135 @@ namespace Shalltear::TerrainEditor {
 			ValueRow(context, parent, "Size", std::format("{:g} by {:g} m", width, depth));
 		}
 
-		str LayerLabel(const Handle<TerrainLayer>& layer) {
-			const TerrainLayer* live = layer.Get();
-			if (!live) {
-				return "Missing";
-			}
-			str file = Path(live->virtualPath).GetFilename();
-			const size_t dot = file.find_last_of('.');
-			return dot == str::npos ? file : file.substr(0, dot);
+		constexpr f32 THUMB_PX = 22.0f;
+
+		bool TakesLayer(const UI::DragPayload& payload) {
+			return payload.type == "Asset"_hash && payload.data.Is<AssetDragData>() &&
+				   StringHash{payload.data.As<AssetDragData>().assetTypeHash} == TerrainLayer::GetReflectType()->name;
 		}
 
-		void LayerRows(UI::Context& context, UI::ElementHandle parent, const TerrainAsset& asset) {
-			if (asset.layers.empty()) {
+		void PaintThumb(UI::Context& context, UI::ElementHandle thumb, const Guid& layer) {
+			AssetPreviewEntry preview;
+			if (context.IsAlive(thumb) && EditorPreviewStore::Request(layer, preview) && preview.texture.IsValid()) {
+				UI::Style style = context.GetStyle(thumb);
+				style.background = UI::Brush::ImageBrush(preview.texture, preview.sampler);
+				context.SetStyle(thumb, style);
+			}
+		}
+
+		Terrain* TerrainById(u64 id) {
+			Object* object = id != 0 ? ObjectRegistry::Resolve(id) : nullptr;
+			return object && TypeRegistry::IsDerivedFrom(object->GetType(), Terrain::GetReflectType()) ? static_cast<Terrain*>(object) : nullptr;
+		}
+
+		void OpenLayerChoices(UI::Context& context, std::span<const Guid> listed, std::function<void(const Guid&)> onPick) {
+			Vector<AssetBrowserOps::AssignableAsset> layers{GetMemoryResource(MemTag::Editor)};
+			AssetBrowserOps::CollectAssignableAssets(TerrainLayer::GetReflectType()->name, layers);
+			Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+			for (const AssetBrowserOps::AssignableAsset& layer : layers) {
+				if (std::find(listed.begin(), listed.end(), layer.guid) != listed.end()) {
+					continue;
+				}
+				UI::Widgets::MenuItem item;
+				item.label = layer.display;
+				item.onSelect = [onPick, guid = layer.guid]() { onPick(guid); };
+				items.push_back(std::move(item));
+			}
+			UI::Widgets::OpenMenu(context, context.GetPointerPosition(), {items.data(), items.size()}, UISystem::GetDefaultFont(), TextPx());
+		}
+
+		void OpenLayerOptions(UI::Context& context, u64 terrain, u32 index, u32 count) {
+			UI::Widgets::MenuItem items[3];
+			items[0].label = "Move Up";
+			items[0].enabled = index > 0;
+			items[0].onSelect = [terrain, index]() {
+				if (Terrain* live = TerrainById(terrain)) {
+					MoveLayer(*live, index, -1);
+				}
+			};
+			items[1].label = "Move Down";
+			items[1].enabled = index + 1 < count;
+			items[1].onSelect = [terrain, index]() {
+				if (Terrain* live = TerrainById(terrain)) {
+					MoveLayer(*live, index, 1);
+				}
+			};
+			items[2].label = "Remove Layer...";
+			items[2].separatorBefore = true;
+			UI::Context* contextPtr = &context;
+			items[2].onSelect = [contextPtr, terrain, index]() { AskRemoveLayer(*contextPtr, terrain, index); };
+			UI::Widgets::OpenMenu(context, context.GetPointerPosition(), items, UISystem::GetDefaultFont(), TextPx());
+		}
+
+		void LayerRows(UI::Context& context, UI::ElementHandle parent, u64 terrain, const TerrainAsset& asset) {
+			Vector<Guid> layers{GetMemoryResource(MemTag::Editor)};
+			ListLayers(asset, layers);
+			UI::Context* contextPtr = &context;
+			if (layers.empty()) {
 				ValueRow(context, parent, "Layers", "None");
-				return;
 			}
-			for (size_t index = 0; index < asset.layers.size(); ++index) {
-				ValueRow(context, parent, std::format("Layer {}", index + 1), LayerLabel(asset.layers[index]));
+			const u32 count = static_cast<u32>(layers.size());
+			for (u32 index = 0; index < count; ++index) {
+				const Guid guid = layers[index];
+				UI::ElementHandle row = Row(context, parent, std::format("Layer {}", index + 1));
+				UI::ElementHandle thumb = context.CreateElement();
+				context.AppendChild(row, thumb);
+				UI::Style thumbStyle;
+				thumbStyle.width = UI::Length::Pixel(THUMB_PX);
+				thumbStyle.height = UI::Length::Pixel(THUMB_PX);
+				thumbStyle.flexShrink = 0.0f;
+				thumbStyle.margin = {0.0f, 0.0f, 4.0f, 0.0f};
+				thumbStyle.borderRadius = UI::Radii(EditorTheme::GetMetric(MetricToken::RadiusSm));
+				context.SetStyle(thumb, thumbStyle);
+				context.SetHoverable(thumb, false);
+				PaintThumb(context, thumb, guid);
+				PropertyDrawers::SetRowRefresh(context, thumb, [thumb, guid](UI::Context& live) { PaintThumb(live, thumb, guid); }, _owner);
+				const auto replace = [terrain, index](const Guid& picked) {
+					if (Terrain* live = TerrainById(terrain)) {
+						ReplaceLayer(*live, index, picked);
+					}
+				};
+				const str caption = LayerName(guid);
+				ObjectField::Desc field;
+				field.caption = caption;
+				field.accepts = [](const UI::DragPayload& payload) { return TakesLayer(payload); };
+				field.onDrop = [replace](const UI::DragPayload& payload, Vec2) {
+					if (TakesLayer(payload)) {
+						replace(payload.data.As<AssetDragData>().guid);
+					}
+				};
+				field.pickTooltip = "Replace Layer";
+				field.onPick = [contextPtr, replace, layers]() { OpenLayerChoices(*contextPtr, layers, replace); };
+				field.resolveTarget = [guid]() -> EditorPingTarget { return {.asset = guid}; };
+				const ObjectField::Parts parts = ObjectField::Build(context, row, field);
+				UI::Style grow = context.GetStyle(parts.root);
+				grow.flexGrow = 1.0f;
+				context.SetStyle(parts.root, grow);
+				const auto options = [contextPtr, terrain, index, count]() { OpenLayerOptions(*contextPtr, terrain, index, count); };
+				EditorIcons::IconButton(context, row, EditorIcons::Glyph::More, "...", "Options for this layer", options);
+				context.Events(row).onRightClick = options;
 			}
+			UI::ElementHandle addRow = Row(context, parent, "");
+			UI::Widgets::ButtonDesc add;
+			add.label = "Add Layer";
+			add.font = UISystem::GetDefaultFont();
+			add.fontSizePx = TextPx();
+			add.onClick = [contextPtr, terrain]() { OpenAddLayerMenu(*contextPtr, contextPtr->GetPointerPosition(), terrain); };
+			context.SetTooltip(UI::Widgets::Button(context, addRow, add), "Create a layer (or add a layer asset)");
+			const std::function<void()> rebuild = PropertyDrawers::GetInspectorRebuilder();
+			PropertyDrawers::SetRowRefresh(
+				context, addRow,
+				[terrain, layers, rebuild](UI::Context&) {
+					Vector<Guid> listed{GetMemoryResource(MemTag::Editor)};
+					const Terrain* live = TerrainById(terrain);
+					if (const TerrainAsset* now = live ? live->GetAsset().Get() : nullptr) {
+						ListLayers(*now, listed);
+					}
+					if (listed != layers) {
+						rebuild();
+					}
+				},
+				_owner);
 		}
 
 		void DrawGrid(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {
@@ -143,7 +263,7 @@ namespace Shalltear::TerrainEditor {
 				ValueRow(context, parent, "Asset", "None");
 				return;
 			}
-			LayerRows(context, parent, *asset);
+			LayerRows(context, parent, component.GetInstanceId(), *asset);
 		}
 
 		str PagesText(Handle<Component> component) {
@@ -210,6 +330,17 @@ namespace Shalltear::TerrainEditor {
 			GridRows(context, parent, static_cast<const TerrainAsset&>(asset));
 		}
 
+		void DrawAssetLayers(UI::Context& context, UI::ElementHandle parent, const Guid&, Asset& asset) {
+			Vector<Guid> layers{GetMemoryResource(MemTag::Editor)};
+			ListLayers(static_cast<const TerrainAsset&>(asset), layers);
+			if (layers.empty()) {
+				ValueRow(context, parent, "Layers", "None");
+			}
+			for (u32 index = 0; index < layers.size(); ++index) {
+				ValueRow(context, parent, std::format("Layer {}", index + 1), LayerName(layers[index]));
+			}
+		}
+
 	} // anonymous namespace
 
 	void RegisterInspector(const void* owner) {
@@ -222,6 +353,7 @@ namespace Shalltear::TerrainEditor {
 
 		const StringHash asset = TerrainAsset::GetReflectType()->name;
 		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Grid", 10, {}, &DrawAssetGrid}, owner);
+		PropertyDrawers::RegisterAssetInspectorSection(asset, {"Layers", 20, {}, &DrawAssetLayers}, owner);
 	}
 
 } // namespace Shalltear::TerrainEditor

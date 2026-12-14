@@ -425,7 +425,7 @@ namespace Shalltear::TerrainImpl {
 		_layers.Restore();
 	}
 
-	void TerrainPools::UpdateLayers(std::span<const Handle<TerrainLayer>> layers) {
+	void TerrainPools::UpdateLayers(std::span<const Handle<TerrainLayer>> layers, u8 held) {
 		_layers.SetLayers(layers);
 		u8 seen[NO_LAYER + 1] = {};
 		_wantedLayers.clear();
@@ -443,6 +443,9 @@ namespace Shalltear::TerrainImpl {
 					}
 				}
 			}
+		}
+		if (held != NO_LAYER && held < layers.size() && !seen[held]) {
+			_wantedLayers.push_back(held);
 		}
 		_layers.Update(_wantedLayers);
 	}

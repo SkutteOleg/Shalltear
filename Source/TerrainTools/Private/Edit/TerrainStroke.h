@@ -27,11 +27,13 @@ namespace Shalltear::TerrainTools {
 		Stamp,
 		PaintHoles,
 		FillHoles,
+		PaintLayer,
 	};
 
 	enum class StrokePlane : u8 {
 		Heights,
 		Holes,
+		Weights,
 	};
 
 	struct StrokeBrush {
@@ -54,6 +56,7 @@ namespace Shalltear::TerrainTools {
 		f32 stampBase = 0.0f;
 		f32 maxToAdd = 1.0f;
 		bool subtract = false;
+		u16 layer = 0;
 	};
 
 	struct StrokeTileRef {
@@ -67,6 +70,7 @@ namespace Shalltear::TerrainTools {
 		// place in StrokeUndo::tiles
 		u32 tile = 0;
 		StrokePlane plane = StrokePlane::Heights;
+		u16 layer = 0;
 		u16 blockX = 0;
 		u16 blockZ = 0;
 		u16 width = 0;
@@ -115,9 +119,17 @@ namespace Shalltear::TerrainTools {
 		const str& GetError() const { return _error; }
 		const TerrainImpl::PageEdit& GetBounds() const { return _undo.bounds; }
 		u32 GetFootprintBuilds() const { return _footprints.GetBuilds(); }
+		// level 0 pages given a 9th layer since last call
+		Vector<TerrainImpl::PageKey> TakeCrowdedPages();
 	private:
 		struct WorkBlock {
 			f32 values[STROKE_BLOCK * STROKE_BLOCK];
+		};
+
+		struct PaintBlock {
+			Vector<u16> layers{GetMemoryResource(MemTag::Editor)};
+			Vector<u32> undo{GetMemoryResource(MemTag::Editor)};
+			u32 chosen = 0;
 		};
 
 		struct Rect {
@@ -133,13 +145,16 @@ namespace Shalltear::TerrainTools {
 		void ApplyHeights(const Footprint& print, const Rect& rect, f32 strength);
 		bool SmoothNeighborhood(const Rect& rect, i32 reach);
 		void ApplyHoles(const Footprint& print, const Rect& rect);
+		void ApplyPaint(const Footprint& print, const Rect& rect);
+		PaintBlock& PaintBlockAt(HotTile& tile, i32 tileX, i32 tileZ, u32 ref, u32 blockX, u32 blockZ);
+		void CheckCrowding(const HotTile& tile, i32 tileX, i32 tileZ, u32 pageX, u32 pageZ);
 		bool WriteHeights(const Rect& rect, const Footprint* print);
 		bool HeatOver(const Rect& rect);
 		WorkBlock& WorkBlockAt(i32 blockX, i32 blockZ);
 		f32 LoadSample(i32 x, i32 z);
 		WorkBlock& CoverageAt(i32 blockX, i32 blockZ);
 		u32 TileRef(i32 tileX, i32 tileZ);
-		void SaveBlock(HotTile& tile, u32 ref, StrokePlane plane, i32 localX, i32 localZ);
+		u32 SaveBlock(HotTile& tile, u32 ref, StrokePlane plane, u16 layer, i32 localX, i32 localZ);
 		void NoteChange(StrokePlane plane, const Rect& rect, bool final);
 		void Release();
 		void Clear();
@@ -155,6 +170,11 @@ namespace Shalltear::TerrainTools {
 		HashMap<u64, u32> _coverageIndex{GetMemoryResource(MemTag::Editor)};
 		Vector<std::unique_ptr<WorkBlock>> _coverage{GetMemoryResource(MemTag::Editor)};
 		HashMap<u64, u32> _savedIndex{GetMemoryResource(MemTag::Editor)};
+		HashMap<u64, u32> _paintIndex{GetMemoryResource(MemTag::Editor)};
+		Vector<std::unique_ptr<PaintBlock>> _paint{GetMemoryResource(MemTag::Editor)};
+		Vector<u8*> _paintPlanes{GetMemoryResource(MemTag::Editor)};
+		Vector<u64> _checkedPages{GetMemoryResource(MemTag::Editor)};
+		Vector<TerrainImpl::PageKey> _crowded{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::TileCoord> _held{GetMemoryResource(MemTag::Editor)};
 		Grid<u16> _around;
 		Vector<f32> _mean{GetMemoryResource(MemTag::Editor)};

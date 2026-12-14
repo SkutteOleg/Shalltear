@@ -133,4 +133,38 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
+	bool LayerAt(TileReader& reader, Vec2 local, u16& outLayer) {
+		const TerrainImpl::TerrainGrid& grid = reader.GetGrid();
+		const i32 x = static_cast<i32>(std::floor(local.x / grid.spacing));
+		const i32 z = static_cast<i32>(std::floor(local.y / grid.spacing));
+		const i32 cells = static_cast<i32>(TerrainImpl::PAGE_CELLS * grid.tilePages);
+		if (!reader.Find(FloorDivide(x, cells), FloorDivide(z, cells))) {
+			return false;
+		}
+		const SampleRect cell{x, z, x + 1, z + 1};
+		Vector<u16> planes{GetMemoryResource(MemTag::Editor)};
+		str error;
+		if (!reader.ListPlanes(cell, planes, error)) {
+			return false;
+		}
+		bool found = false;
+		u32 most = 0;
+		for (const u16 plane : planes) {
+			Grid<u8> weight;
+			if (plane == HOLE_PLANE || !reader.ReadPlane(cell, plane, weight, error)) {
+				continue;
+			}
+			u32 sum = 0;
+			for (const u8 value : weight.values) {
+				sum += value;
+			}
+			if (!found || sum > most) {
+				found = true;
+				most = sum;
+				outLayer = plane;
+			}
+		}
+		return found;
+	}
+
 } // namespace Shalltear::TerrainTools

@@ -66,7 +66,7 @@ namespace Shalltear::TerrainImpl {
 		bool HasTextures(u32 slot) const { return slot < _slotCount && _textured[slot] != 0; }
 		const GPUTerrainPage& GetTableRecord(u32 slot) const { return _table[slot]; }
 		// palette indices are places in layers
-		void UpdateLayers(std::span<const Handle<TerrainLayer>> layers);
+		void UpdateLayers(std::span<const Handle<TerrainLayer>> layers, u8 held = NO_LAYER);
 		const LayerPool& GetLayers() const { return _layers; }
 		// address valid for current frame only
 		u64 WriteLayerTable(const f64 cameraFromTerrain[3]);

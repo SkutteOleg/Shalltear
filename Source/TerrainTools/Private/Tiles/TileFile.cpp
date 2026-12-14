@@ -408,6 +408,85 @@ namespace Shalltear::TerrainTools {
 		return SaveTile(physicalPath, tile, outError);
 	}
 
+	void NormalizeTileLayers(Vector<TileLayerWeights>& weights) {
+		std::erase_if(weights, [](const TileLayerWeights& plane) {
+			return std::all_of(plane.weights.begin(), plane.weights.end(), [](u8 value) { return value == 0; });
+		});
+		if (weights.size() == 1 && weights[0].layer == 0 &&
+			std::all_of(weights[0].weights.begin(), weights[0].weights.end(), [](u8 value) { return value == 255; })) {
+			weights.clear();
+		}
+	}
+
+	void RemapTileLayers(Vector<TileLayerWeights>& weights, std::span<const i32> map, size_t samples) {
+		const auto mapped = [&map](u16 layer) { return layer < map.size() ? map[layer] : -1; };
+		if (weights.empty()) {
+			const i32 first = mapped(0);
+			if (first > 0) {
+				TileLayerWeights& plane = weights.emplace_back();
+				plane.layer = static_cast<u16>(first);
+				plane.weights.assign(samples, u8{255});
+			}
+			return;
+		}
+		Vector<u32> kept{GetMemoryResource(MemTag::Editor)};
+		Vector<u32> removed{GetMemoryResource(MemTag::Editor)};
+		for (u32 at = 0; at < weights.size(); ++at) {
+			(mapped(weights[at].layer) < 0 ? removed : kept).push_back(at);
+		}
+		if (!removed.empty()) {
+			for (size_t sample = 0; sample < samples; ++sample) {
+				u32 lost = 0;
+				for (const u32 at : removed) {
+					lost += weights[at].weights[sample];
+				}
+				if (lost == 0 || kept.empty()) {
+					continue;
+				}
+				u32 sum = 0;
+				u32 largest = kept[0];
+				for (const u32 at : kept) {
+					sum += weights[at].weights[sample];
+					largest = weights[at].weights[sample] > weights[largest].weights[sample] ? at : largest;
+				}
+				const u32 total = std::min(255u, sum + lost);
+				if (sum == 0) {
+					u32 lowest = kept[0];
+					for (const u32 at : kept) {
+						lowest = mapped(weights[at].layer) < mapped(weights[lowest].layer) ? at : lowest;
+					}
+					weights[lowest].weights[sample] = static_cast<u8>(total);
+					continue;
+				}
+				u32 given = 0;
+				for (const u32 at : kept) {
+					const u32 value = weights[at].weights[sample] * total / sum;
+					weights[at].weights[sample] = static_cast<u8>(value);
+					given += value;
+				}
+				weights[largest].weights[sample] = static_cast<u8>(weights[largest].weights[sample] + (total - given));
+			}
+		}
+		Vector<TileLayerWeights> remapped{GetMemoryResource(MemTag::Editor)};
+		for (const u32 at : kept) {
+			TileLayerWeights& plane = remapped.emplace_back();
+			plane.layer = static_cast<u16>(mapped(weights[at].layer));
+			plane.weights = std::move(weights[at].weights);
+		}
+		std::sort(remapped.begin(), remapped.end(), [](const TileLayerWeights& a, const TileLayerWeights& b) { return a.layer < b.layer; });
+		weights = std::move(remapped);
+		NormalizeTileLayers(weights);
+	}
+
+	bool RemapTileFileLayers(const Path& physicalPath, std::span<const i32> map, str& outError) {
+		TileData tile;
+		if (!LoadTile(physicalPath, tile, outError)) {
+			return false;
+		}
+		RemapTileLayers(tile.weights, map, tile.heights.size());
+		return SaveTile(physicalPath, tile, outError);
+	}
+
 	bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX) {
 		const u32 side = lower.GetSide();
 		if (upper.GetSide() != side || lower.heights.size() != upper.heights.size()) {

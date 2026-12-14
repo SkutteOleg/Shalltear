@@ -91,5 +91,7 @@ namespace Shalltear::TerrainTools {
 
 	// bilinear, in steps, through hot tiles
 	SHALLTEAR_TERRAINTOOLS_API bool HeightAt(TileReader& reader, Vec2 local, f32& outSteps);
+	// should match DeriveSurfaceMap's pick
+	SHALLTEAR_TERRAINTOOLS_API bool LayerAt(TileReader& reader, Vec2 local, u16& outLayer);
 
 } // namespace Shalltear::TerrainTools

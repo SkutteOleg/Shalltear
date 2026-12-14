@@ -67,6 +67,12 @@ namespace Shalltear::TerrainTools {
 	// heights set to sample, other chunks kept
 	SHALLTEAR_TERRAINTOOLS_API bool FlattenTileFile(const Path& physicalPath, u16 sample, str& outError);
 
+	// zero planes dropped, a lone full 1st layer left implicit
+	SHALLTEAR_TERRAINTOOLS_API void NormalizeTileLayers(Vector<TileLayerWeights>& weights);
+	// map[old layer] = new or -1, removed weight given to kept layers
+	SHALLTEAR_TERRAINTOOLS_API void RemapTileLayers(Vector<TileLayerWeights>& weights, std::span<const i32> map, size_t samples);
+	SHALLTEAR_TERRAINTOOLS_API bool RemapTileFileLayers(const Path& physicalPath, std::span<const i32> map, str& outError);
+
 	// upper = tile at x + 1 (alongX) or z + 1
 	SHALLTEAR_TERRAINTOOLS_API bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX);
 

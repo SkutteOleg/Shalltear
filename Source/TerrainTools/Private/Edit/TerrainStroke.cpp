@@ -26,8 +26,12 @@ namespace Shalltear::TerrainTools {
 			return (static_cast<u64>(static_cast<u32>(z)) << 32) | static_cast<u32>(x);
 		}
 
-		u64 PackBlock(u32 tile, StrokePlane plane, u32 blockX, u32 blockZ) {
-			return (static_cast<u64>(tile) << 42) | (static_cast<u64>(plane) << 40) | (static_cast<u64>(blockZ) << 20) | blockX;
+		u32 PlaneKey(StrokePlane plane, u16 layer) {
+			return plane == StrokePlane::Weights ? 2u + layer : static_cast<u32>(plane);
+		}
+
+		u64 PackBlock(u32 tile, u32 plane, u32 blockX, u32 blockZ) {
+			return (static_cast<u64>(tile) << 50) | (static_cast<u64>(plane) << 40) | (static_cast<u64>(blockZ) << 20) | blockX;
 		}
 
 		f32 NextRandom(u64& state) {
@@ -59,16 +63,53 @@ namespace Shalltear::TerrainTools {
 			return plane == StrokePlane::Heights ? EDIT_HEIGHTS : EDIT_WEIGHTS;
 		}
 
-		const u8* FindPlane(const DecodedTile& data, StrokePlane plane) {
+		u8 ImplicitWeight(const DecodedTile& data, StrokePlane plane, u16 layer) {
+			return plane == StrokePlane::Weights && layer == 0 && data.weights.empty() ? u8{255} : u8{0};
+		}
+
+		TileLayerWeights* FindWeights(DecodedTile& data, u16 layer) {
+			for (TileLayerWeights& weights : data.weights) {
+				if (weights.layer == layer) {
+					return &weights;
+				}
+			}
+			return nullptr;
+		}
+
+		const u8* FindPlane(DecodedTile& data, StrokePlane plane, u16 layer) {
 			if (plane == StrokePlane::Heights) {
 				return reinterpret_cast<const u8*>(data.heights.data());
+			}
+			if (plane == StrokePlane::Weights) {
+				const TileLayerWeights* weights = FindWeights(data, layer);
+				return weights ? weights->weights.data() : nullptr;
 			}
 			return data.holes.empty() ? nullptr : data.holes.data();
 		}
 
-		u8* MakePlane(DecodedTile& data, StrokePlane plane, size_t samples) {
+		u8* MakeWeights(DecodedTile& data, u16 layer, size_t samples) {
+			if (data.weights.empty() && layer != 0) {
+				TileLayerWeights& first = data.weights.emplace_back();
+				first.layer = 0;
+				first.weights.assign(samples, u8{255});
+			}
+			if (TileLayerWeights* found = FindWeights(data, layer)) {
+				return found->weights.data();
+			}
+			const u8 fill = ImplicitWeight(data, StrokePlane::Weights, layer);
+			auto at = std::find_if(data.weights.begin(), data.weights.end(), [layer](const TileLayerWeights& weights) { return weights.layer > layer; });
+			at = data.weights.insert(at, TileLayerWeights{});
+			at->layer = layer;
+			at->weights.assign(samples, fill);
+			return at->weights.data();
+		}
+
+		u8* MakePlane(DecodedTile& data, StrokePlane plane, u16 layer, size_t samples) {
 			if (plane == StrokePlane::Heights) {
 				return reinterpret_cast<u8*>(data.heights.data());
+			}
+			if (plane == StrokePlane::Weights) {
+				return MakeWeights(data, layer, samples);
 			}
 			if (data.holes.empty()) {
 				data.holes.assign(samples, u8{0});
@@ -76,10 +117,15 @@ namespace Shalltear::TerrainTools {
 			return data.holes.data();
 		}
 
-		void DropEmptyPlanes(DecodedTile& data) {
+		void DropEmptyHoles(DecodedTile& data) {
 			if (!data.holes.empty() && std::all_of(data.holes.begin(), data.holes.end(), [](u8 value) { return value == 0; })) {
 				data.holes.clear();
 			}
+		}
+
+		void DropEmptyPlanes(DecodedTile& data) {
+			DropEmptyHoles(data);
+			NormalizeTileLayers(data.weights);
 		}
 
 		bool IsHoleOperation(StrokeOperation operation) {
@@ -110,7 +156,7 @@ namespace Shalltear::TerrainTools {
 				const StrokeTileRef& ref = undo.tiles[block.tile];
 				HotTile* tile = hot.Find(ref.x, ref.z);
 				const size_t bytes = SampleBytes(block.plane);
-				u8* plane = MakePlane(*tile->data, block.plane, side * side);
+				u8* plane = MakePlane(*tile->data, block.plane, block.layer, side * side);
 				const u32 x0 = static_cast<u32>(block.blockX) * STROKE_BLOCK;
 				const u32 z0 = static_cast<u32>(block.blockZ) * STROKE_BLOCK;
 				for (u32 z = 0; z < block.height; ++z) {
@@ -163,6 +209,15 @@ namespace Shalltear::TerrainTools {
 		_coverage.clear();
 		_coverageIndex.clear();
 		_savedIndex.clear();
+		_paint.clear();
+		_paintIndex.clear();
+		_checkedPages.clear();
+	}
+
+	Vector<PageKey> TerrainStroke::TakeCrowdedPages() {
+		Vector<PageKey> taken = std::move(_crowded);
+		_crowded.clear();
+		return taken;
 	}
 
 	u32 TerrainStroke::TileRef(i32 tileX, i32 tileZ) {
@@ -271,30 +326,34 @@ namespace Shalltear::TerrainTools {
 		return *_coverage[at->second];
 	}
 
-	void TerrainStroke::SaveBlock(HotTile& tile, u32 ref, StrokePlane plane, i32 localX, i32 localZ) {
+	u32 TerrainStroke::SaveBlock(HotTile& tile, u32 ref, StrokePlane plane, u16 layer, i32 localX, i32 localZ) {
 		const u32 blockX = static_cast<u32>(localX) / STROKE_BLOCK;
 		const u32 blockZ = static_cast<u32>(localZ) / STROKE_BLOCK;
-		if (!_savedIndex.try_emplace(PackBlock(ref, plane, blockX, blockZ), static_cast<u32>(_undo.blocks.size())).second) {
-			return;
+		const auto [saved, made] = _savedIndex.try_emplace(PackBlock(ref, PlaneKey(plane, layer), blockX, blockZ), static_cast<u32>(_undo.blocks.size()));
+		const u32 index = saved->second;
+		if (!made) {
+			return index;
 		}
 		const u32 side = _hot->GetSide();
 		const size_t bytes = SampleBytes(plane);
 		StrokeBlock& block = _undo.blocks.emplace_back();
 		block.tile = ref;
 		block.plane = plane;
+		block.layer = layer;
 		block.blockX = static_cast<u16>(blockX);
 		block.blockZ = static_cast<u16>(blockZ);
 		block.width = static_cast<u16>(std::min(STROKE_BLOCK, side - blockX * STROKE_BLOCK));
 		block.height = static_cast<u16>(std::min(STROKE_BLOCK, side - blockZ * STROKE_BLOCK));
-		block.bytes.assign(static_cast<size_t>(block.width) * block.height * bytes, u8{0});
-		const u8* values = FindPlane(*tile.data, plane);
+		block.bytes.assign(static_cast<size_t>(block.width) * block.height * bytes, ImplicitWeight(*tile.data, plane, layer));
+		const u8* values = FindPlane(*tile.data, plane, layer);
 		if (!values) {
-			return;
+			return index;
 		}
 		for (u32 z = 0; z < block.height; ++z) {
 			std::memcpy(block.bytes.data() + static_cast<size_t>(z) * block.width * bytes,
 						values + (static_cast<size_t>(blockZ * STROKE_BLOCK + z) * side + blockX * STROKE_BLOCK) * bytes, block.width * bytes);
 		}
+		return index;
 	}
 
 	void TerrainStroke::NoteChange(StrokePlane plane, const Rect& rect, bool final) {
@@ -388,7 +447,7 @@ namespace Shalltear::TerrainTools {
 									if (ref == ~0u) {
 										ref = TileRef(tileX, tileZ);
 									}
-									SaveBlock(*tile, ref, StrokePlane::Heights, x - tileX * cells, z - tileZ * cells);
+									SaveBlock(*tile, ref, StrokePlane::Heights, 0, x - tileX * cells, z - tileZ * cells);
 									saved = true;
 								}
 								sample = rounded;
@@ -429,6 +488,8 @@ namespace Shalltear::TerrainTools {
 		case StrokeOperation::PaintHoles:
 		case StrokeOperation::FillHoles:
 			return opacity > HOLE_COVERAGE ? opacity : 0.0f;
+		case StrokeOperation::PaintLayer:
+			return opacity;
 		}
 		return 0.0f;
 	}
@@ -544,7 +605,7 @@ namespace Shalltear::TerrainTools {
 										continue;
 									}
 									const size_t at = static_cast<size_t>(z - tileZ * cells) * side + static_cast<size_t>(x - tileX * cells);
-									const u8* holes = FindPlane(*tile->data, StrokePlane::Holes);
+									const u8* holes = FindPlane(*tile->data, StrokePlane::Holes, 0);
 									if ((holes ? holes[at] : u8{0}) == wanted) {
 										continue;
 									}
@@ -552,10 +613,10 @@ namespace Shalltear::TerrainTools {
 										if (ref == ~0u) {
 											ref = TileRef(tileX, tileZ);
 										}
-										SaveBlock(*tile, ref, StrokePlane::Holes, x - tileX * cells, z - tileZ * cells);
+										SaveBlock(*tile, ref, StrokePlane::Holes, 0, x - tileX * cells, z - tileZ * cells);
 										saved = true;
 									}
-									MakePlane(*tile->data, StrokePlane::Holes, side * side)[at] = wanted;
+									MakePlane(*tile->data, StrokePlane::Holes, 0, side * side)[at] = wanted;
 									lowX = std::min(lowX, x);
 									lowZ = std::min(lowZ, z);
 									highX = std::max(highX, x);
@@ -565,7 +626,7 @@ namespace Shalltear::TerrainTools {
 						}
 					}
 					if (lowX <= highX && lowZ <= highZ) {
-						DropEmptyPlanes(*tile->data);
+						DropEmptyHoles(*tile->data);
 						_hot->MarkDirty(*tile);
 						Grow(_undo.bounds, lowX, lowZ, highX, highZ);
 						changed = true;
@@ -576,6 +637,166 @@ namespace Shalltear::TerrainTools {
 		if (changed) {
 			_undo.bounds.planes |= EDIT_WEIGHTS;
 			NoteChange(StrokePlane::Holes, rect, false);
+		}
+	}
+
+	TerrainStroke::PaintBlock& TerrainStroke::PaintBlockAt(HotTile& tile, i32 tileX, i32 tileZ, u32 ref, u32 blockX, u32 blockZ) {
+		const auto [found, made] = _paintIndex.try_emplace(PackBlock(ref, 0, blockX, blockZ), static_cast<u32>(_paint.size()));
+		if (!made) {
+			return *_paint[found->second];
+		}
+		const size_t side = _hot->GetSide();
+		const u32 tilePages = _hot->GetGrid().tilePages;
+		const u32 pageX = std::min(blockX * STROKE_BLOCK / PAGE_CELLS, tilePages - 1);
+		const u32 pageZ = std::min(blockZ * STROKE_BLOCK / PAGE_CELLS, tilePages - 1);
+		CheckCrowding(tile, tileX, tileZ, pageX, pageZ);
+		MakePlane(*tile.data, StrokePlane::Weights, _params.layer, side * side);
+		PaintBlock& paint = *_paint.emplace_back(std::make_unique<PaintBlock>());
+		for (const TileLayerWeights& weights : tile.data->weights) {
+			paint.chosen = weights.layer == _params.layer ? static_cast<u32>(paint.layers.size()) : paint.chosen;
+			paint.layers.push_back(weights.layer);
+		}
+		for (const u16 layer : paint.layers) {
+			paint.undo.push_back(SaveBlock(tile, ref, StrokePlane::Weights, layer, static_cast<i32>(blockX * STROKE_BLOCK), static_cast<i32>(blockZ * STROKE_BLOCK)));
+		}
+		return paint;
+	}
+
+	void TerrainStroke::CheckCrowding(const HotTile& tile, i32 tileX, i32 tileZ, u32 pageX, u32 pageZ) {
+		const u32 tilePages = _hot->GetGrid().tilePages;
+		const PageKey key{tileX * static_cast<i32>(tilePages) + static_cast<i32>(pageX), tileZ * static_cast<i32>(tilePages) + static_cast<i32>(pageZ), 0};
+		const u64 place = PackPlace(key.x, key.z);
+		if (std::find(_checkedPages.begin(), _checkedPages.end(), place) != _checkedPages.end()) {
+			return;
+		}
+		_checkedPages.push_back(place);
+		const size_t side = _hot->GetSide();
+		u32 others = tile.data->weights.empty() && _params.layer != 0 ? 1u : 0u;
+		bool chosen = tile.data->weights.empty() && _params.layer == 0;
+		for (const TileLayerWeights& weights : tile.data->weights) {
+			bool present = false;
+			for (u32 z = pageZ * PAGE_CELLS; z <= (pageZ + 1) * PAGE_CELLS && !present; ++z) {
+				const u8* row = weights.weights.data() + static_cast<size_t>(z) * side + pageX * PAGE_CELLS;
+				present = std::any_of(row, row + PAGE_CELLS + 1, [](u8 value) { return value != 0; });
+			}
+			if (weights.layer == _params.layer) {
+				chosen = chosen || present;
+			} else if (present) {
+				++others;
+			}
+		}
+		if (!chosen && others >= PALETTE_SIZE) {
+			_crowded.push_back(key);
+		}
+	}
+
+	void TerrainStroke::ApplyPaint(const Footprint& print, const Rect& rect) {
+		const i32 cells = static_cast<i32>(PAGE_CELLS * _hot->GetGrid().tilePages);
+		const size_t side = _hot->GetSide();
+		const i32 block = static_cast<i32>(STROKE_BLOCK);
+		bool changed = false;
+		{
+			std::unique_lock lock(_hot->GetMutex());
+			for (i32 tileZ = FloorDivide(rect.firstZ - 1, cells); tileZ <= FloorDivide(rect.lastZ, cells); ++tileZ) {
+				for (i32 tileX = FloorDivide(rect.firstX - 1, cells); tileX <= FloorDivide(rect.lastX, cells); ++tileX) {
+					HotTile* tile = _hot->Find(tileX, tileZ);
+					if (!tile) {
+						continue;
+					}
+					const i32 fromX = std::max(rect.firstX, tileX * cells);
+					const i32 toX = std::min(rect.lastX, (tileX + 1) * cells);
+					const i32 fromZ = std::max(rect.firstZ, tileZ * cells);
+					const i32 toZ = std::min(rect.lastZ, (tileZ + 1) * cells);
+					if (fromX > toX || fromZ > toZ) {
+						continue;
+					}
+					u32 ref = ~0u;
+					i32 lowX = toX;
+					i32 lowZ = toZ;
+					i32 highX = fromX;
+					i32 highZ = fromZ;
+					for (i32 blockZ = FloorDivide(fromZ, block); blockZ <= FloorDivide(toZ, block); ++blockZ) {
+						for (i32 blockX = FloorDivide(fromX, block); blockX <= FloorDivide(toX, block); ++blockX) {
+							WorkBlock& cover = CoverageAt(blockX, blockZ);
+							const i32 localBlockX = blockX - tileX * cells / block;
+							const i32 localBlockZ = blockZ - tileZ * cells / block;
+							const u32 width = std::min(STROKE_BLOCK, static_cast<u32>(side) - static_cast<u32>(localBlockX) * STROKE_BLOCK);
+							PaintBlock* paint = nullptr;
+							for (i32 z = std::max(fromZ, blockZ * block); z <= std::min(toZ, blockZ * block + block - 1); ++z) {
+								const f32* weights = print.values.data() + static_cast<size_t>(z - rect.firstZ) * print.width;
+								f32* covered = cover.values + static_cast<size_t>(z - blockZ * block) * STROKE_BLOCK;
+								for (i32 x = std::max(fromX, blockX * block); x <= std::min(toX, blockX * block + block - 1); ++x) {
+									const f32 weight = weights[x - rect.firstX];
+									if (weight <= 0.0f) {
+										continue;
+									}
+									f32& coverage = covered[x - blockX * block];
+									coverage = std::max(coverage, weight * _brush.opacity);
+									if (!paint) {
+										if (ref == ~0u) {
+											ref = TileRef(tileX, tileZ);
+										}
+										paint = &PaintBlockAt(*tile, tileX, tileZ, ref, static_cast<u32>(localBlockX), static_cast<u32>(localBlockZ));
+										_paintPlanes.clear();
+										for (const u16 layer : paint->layers) {
+											_paintPlanes.push_back(FindWeights(*tile->data, layer)->weights.data());
+										}
+									}
+									const size_t at = static_cast<size_t>(z - tileZ * cells) * side + static_cast<size_t>(x - tileX * cells);
+									const size_t in = static_cast<size_t>(z - blockZ * block) * width + static_cast<size_t>(x - blockX * block);
+									u32 others = 0;
+									u32 largest = paint->chosen;
+									for (u32 place = 0; place < paint->layers.size(); ++place) {
+										const u8 before = _undo.blocks[paint->undo[place]].bytes[in];
+										if (place != paint->chosen) {
+											others += before;
+											largest = largest == paint->chosen || before > _undo.blocks[paint->undo[largest]].bytes[in] ? place : largest;
+										}
+									}
+									const u32 chosenBefore = _undo.blocks[paint->undo[paint->chosen]].bytes[in];
+									const u32 target = others == 0 ? 255u : std::min(255u, chosenBefore + static_cast<u32>(std::lround(static_cast<f32>(255u - chosenBefore) * coverage)));
+									const u32 rest = 255u - target;
+									u32 given = 0;
+									bool wrote = false;
+									for (u32 place = 0; place < paint->layers.size(); ++place) {
+										u32 value = target;
+										if (place != paint->chosen) {
+											value = others == 0 ? 0u : _undo.blocks[paint->undo[place]].bytes[in] * rest / others;
+											given += value;
+										}
+										if (place == largest && place != paint->chosen) {
+											continue;
+										}
+										wrote = _paintPlanes[place][at] != value || wrote;
+										_paintPlanes[place][at] = static_cast<u8>(value);
+									}
+									if (largest != paint->chosen) {
+										const u32 value = (others == 0 ? 0u : _undo.blocks[paint->undo[largest]].bytes[in] * rest / others) + (rest - given);
+										wrote = _paintPlanes[largest][at] != value || wrote;
+										_paintPlanes[largest][at] = static_cast<u8>(value);
+									}
+									if (!wrote) {
+										continue;
+									}
+									lowX = std::min(lowX, x);
+									lowZ = std::min(lowZ, z);
+									highX = std::max(highX, x);
+									highZ = std::max(highZ, z);
+								}
+							}
+						}
+					}
+					if (lowX <= highX && lowZ <= highZ) {
+						_hot->MarkDirty(*tile);
+						Grow(_undo.bounds, lowX, lowZ, highX, highZ);
+						changed = true;
+					}
+				}
+			}
+		}
+		if (changed) {
+			_undo.bounds.planes |= EDIT_WEIGHTS;
+			NoteChange(StrokePlane::Weights, rect, false);
 		}
 	}
 
@@ -606,6 +827,8 @@ namespace Shalltear::TerrainTools {
 		}
 		if (IsHoleOperation(_operation)) {
 			ApplyHoles(print, rect);
+		} else if (_operation == StrokeOperation::PaintLayer) {
+			ApplyPaint(print, rect);
 		} else {
 			ApplyHeights(print, rect, strength);
 		}
@@ -732,6 +955,16 @@ namespace Shalltear::TerrainTools {
 		{
 			std::unique_lock lock(_hot->GetMutex());
 			_hot->RefinePatches();
+			if (_operation == StrokeOperation::PaintLayer || (_undo.bounds.planes & EDIT_WEIGHTS) != 0) {
+				for (const StrokeTileRef& ref : _undo.tiles) {
+					if (HotTile* tile = _hot->Find(ref.x, ref.z)) {
+						DropEmptyPlanes(*tile->data);
+					}
+				}
+			}
+		}
+		if (_operation == StrokeOperation::PaintLayer && _undo.bounds.firstX > _undo.bounds.lastX) {
+			_undo = StrokeUndo{};
 		}
 		if (!_undo.IsEmpty()) {
 			PageEdit edit = _undo.bounds;
