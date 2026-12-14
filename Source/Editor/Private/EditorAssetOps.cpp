@@ -122,7 +122,9 @@ namespace Shalltear {
 			// before the release (may take the last reference)
 			const Path path(live->virtualPath);
 			_state->written[asset.GetInstanceId()] = HashFile(path);
-			ReleaseAndForget(asset.GetInstanceId());
+			if (_state->dirty.contains(asset.GetInstanceId())) {
+				ReleaseAndForget(asset.GetInstanceId());
+			}
 		}
 	}
 
