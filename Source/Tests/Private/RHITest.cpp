@@ -616,6 +616,32 @@ TEST_F(RHIFixture, BufferUploadReachesGPUMemory) {
 	_device->DestroyResource(readback);
 }
 
+TEST_F(RHIFixture, AMidBufferUploadRefusesPartialWords) {
+	RHI::BufferDesc desc;
+	desc.size = 62;
+	desc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferDst | RHI::BufferUsage::TransferSrc;
+	const RHI::BufferHandle buffer = _device->CreateBufferResource(desc);
+	ASSERT_TRUE(buffer.IsValid());
+	std::array<u8, 62> expected{};
+	expected.fill(0xAA);
+	_device->UploadBuffer(buffer, expected);
+
+	const std::array<u8, 6> partial{5, 5, 5, 5, 5, 5};
+	_device->UploadBuffer(buffer, partial, 8);
+	_device->UploadBuffer(buffer, std::span<const u8>(partial).first(4), 2);
+	const std::array<u8, 8> whole{1, 2, 3, 4, 5, 6, 7, 8};
+	_device->UploadBuffer(buffer, whole, 16);
+	std::copy(whole.begin(), whole.end(), expected.begin() + 16);
+	_device->UploadBuffer(buffer, partial, 56);
+	std::copy(partial.begin(), partial.end(), expected.begin() + 56);
+	_device->WaitIdle();
+
+	std::array<u8, 62> read{};
+	_device->ReadbackBuffer(buffer, read);
+	EXPECT_EQ(read, expected);
+	_device->DestroyResource(buffer);
+}
+
 TEST_F(RHIFixture, QueuedUploadsLandFirst) {
 	constexpr u64 SIZE = 64;
 	constexpr int COUNT = 3;

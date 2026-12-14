@@ -536,7 +536,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "UploadBuffer: invalid handle or empty data");
 			return;
 		}
-		if (!CheckUploadBuffer(resource->size, data, offset)) {
+		if (!CheckUploadBuffer(resource->size, resource->access, data, offset)) {
 			return;
 		}
 		if (impl->lost) {

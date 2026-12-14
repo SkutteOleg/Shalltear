@@ -39,7 +39,7 @@ namespace Shalltear::RHI {
 	bool CheckComputePipelineDesc(const ComputePipelineDesc& desc);
 
 	u64 TextureLevelBytes(const TextureFacts& texture, u32 mipLevel);
-	bool CheckUploadBuffer(u64 bufferSize, std::span<const u8> data, u64 offset);
+	bool CheckUploadBuffer(u64 bufferSize, MemoryAccess access, std::span<const u8> data, u64 offset);
 	bool CheckUploadTexture(const TextureFacts& texture, std::span<const u8> data, u32 mipLevel, u32 layer);
 	bool CheckUploadTextureRegion(const TextureFacts& texture, std::span<const u8> data, RectI region, u32 mipLevel);
 	bool CheckReadbackTexture(const TextureFacts& texture, std::span<u8> out, u32 mipLevel, u32 layer);

@@ -607,7 +607,7 @@ struct Varyings {
 			SLT_LOG_WARN("Graphics", "UploadBuffer: invalid handle or empty data");
 			return;
 		}
-		if (!CheckUploadBuffer(resource->size, data, offset) || impl->lost) {
+		if (!CheckUploadBuffer(resource->size, resource->access, data, offset) || impl->lost) {
 			return;
 		}
 		if (resource->cpu) {
@@ -616,10 +616,6 @@ struct Varyings {
 			return;
 		}
 		const bool tail = data.size() % 4 != 0;
-		if (offset % 4 != 0 || (tail && offset + data.size() != resource->size)) {
-			SLT_LOG_ERROR("Graphics", "UploadBuffer: {} bytes at {} aren't whole 4-byte words (WebGPU writes words)", data.size(), offset);
-			return;
-		}
 		u64 base = 0;
 		WGPUBuffer buffer = impl->GPUBufferOf(*resource, base);
 		if (!buffer) {
