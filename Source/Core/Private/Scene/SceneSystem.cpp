@@ -100,6 +100,12 @@ namespace Shalltear {
 		UnloadAllScenes();
 		state.frameEnd.Drain();
 		SceneInternal::ReleaseUnresolvedReportHold(true);
+		for (const DetachedAsset& held : state.detachedAssets) {
+			if (Asset* asset = held.asset.Get()) {
+				AssetDatabase::UnloadAsset(asset);
+			}
+		}
+		state.detachedAssets = Vector<DetachedAsset>{GetMemoryResource(MemTag::Scene)};
 
 		UnregisterSceneImporters();
 		FrameStages::UnregisterOwnedBy(&_FRAME_STAGE_OWNER);

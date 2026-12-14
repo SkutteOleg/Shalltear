@@ -1430,6 +1430,24 @@ namespace Shalltear {
 		return Handle<SceneObject>(root);
 	}
 
+	namespace {
+
+		void ReleaseDetachedAssets(u64 rootId) {
+			Vector<DetachedAsset>& held = GetState().detachedAssets;
+			for (size_t at = held.size(); at-- > 0;) {
+				if (held[at].root != rootId) {
+					continue;
+				}
+				if (Asset* asset = held[at].asset.Get()) {
+					AssetDatabase::UnloadAsset(asset);
+				}
+				held[at] = held.back();
+				held.pop_back();
+			}
+		}
+
+	} // anonymous namespace
+
 	Handle<SceneObject> SceneSystem::InstantiateDetached(const Guid& prefabId) {
 		SLT_SCENE_ASSERT_MAIN_THREAD();
 		SLT_CORE_ASSERT_MSG(IsStructuralMutationLegal(), "InstantiateDetached is illegal inside lifecycle hooks");
@@ -1446,6 +1464,10 @@ namespace Shalltear {
 			return Handle<SceneObject>();
 		}
 		DeriveAndDispatch(ctx, *root, true);
+		for (const Handle<Asset>& asset : ctx.assets.unowned) {
+			state.detachedAssets.push_back({root->GetInstanceId(), asset});
+		}
+		ctx.assets.unowned.clear();
 		return Handle<SceneObject>(root);
 	}
 
@@ -1459,7 +1481,9 @@ namespace Shalltear {
 			SLT_LOG_WARN("Scene", "DestroyDetached on an object that belongs to a scene. Use Destroy");
 			return;
 		}
+		const u64 rootId = root->GetInstanceId();
 		FinalizeSubtree(*root, false);
+		ReleaseDetachedAssets(rootId);
 	}
 
 	Handle<SceneObject> SceneSystem::Instantiate(Handle<SceneObject> sourceHandle, Handle<SceneObject> parentHandle) {

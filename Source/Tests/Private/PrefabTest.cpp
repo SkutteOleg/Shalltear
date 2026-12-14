@@ -659,6 +659,33 @@ TEST_F(PrefabFixture, InstantiatedPrefabAssetHandleResolvesAfterRestart) {
 	EXPECT_EQ(restored->asset->assetId, assetId);
 }
 
+TEST_F(PrefabFixture, DetachedInstanceLoadsItsAssets) {
+	FileSystem::WriteTextFile(FileSystem::Resolve(Path("project://loot.txt")), "gold");
+	TextAsset* text = static_cast<TextAsset*>(AssetDatabase::LoadAsset(Path("project://loot.txt")));
+	ASSERT_NE(text, nullptr);
+	const Guid assetId = text->assetId;
+	Handle<SceneObject> unit = SceneSystem::CreateObject("Unit", _scene);
+	unit->AddComponent<PfAssetComponent>()->asset = Handle<TextAsset>(text);
+	const Guid prefabGuid = SceneSystem::SavePrefab(unit, Path("project://ref.prefab"));
+	ASSERT_TRUE(prefabGuid.IsValid());
+	SceneSystem::Destroy(unit);
+	SceneSystem::EndFrame();
+	AssetDatabase::UnloadAsset(text);
+	AssetDatabase::CollectGarbage();
+	ASSERT_EQ(AssetDatabase::FindLoadedByGuid(assetId), nullptr);
+
+	Handle<SceneObject> detached = SceneSystem::InstantiateDetached(prefabGuid);
+	ASSERT_TRUE(detached.IsValid());
+	Handle<PfAssetComponent> restored = detached->GetComponent<PfAssetComponent>();
+	ASSERT_TRUE(restored.IsValid());
+	AssetDatabase::CollectGarbage();
+	ASSERT_TRUE(restored->asset.IsValid());
+	EXPECT_EQ(restored->asset->assetId, assetId);
+	SceneSystem::DestroyDetached(detached);
+	AssetDatabase::CollectGarbage();
+	EXPECT_EQ(AssetDatabase::FindLoadedByGuid(assetId), nullptr);
+}
+
 namespace {
 
 	const StringHash PfVanished{"PfVanishedComponent"};

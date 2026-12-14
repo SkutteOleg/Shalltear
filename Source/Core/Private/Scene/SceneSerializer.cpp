@@ -280,17 +280,24 @@ namespace Shalltear {
 		}
 
 		bool SceneAssetBinder::Resolve(Scene* owner, const Guid& guid, u64* outId) {
-			if (!owner) {
-				return false;
-			}
 			Asset* retain = nullptr;
 			if (!binder.Bind(guid, outId, &retain)) {
 				return false;
 			}
-			if (retain) {
+			if (retain && owner) {
 				SceneInternalAccess::RetainedAssetsOf(*owner).push_back(Handle<Asset>(retain));
+			} else if (retain) {
+				unowned.push_back(Handle<Asset>(retain));
 			}
 			return true;
+		}
+
+		SceneAssetBinder::~SceneAssetBinder() {
+			for (const Handle<Asset>& reference : unowned) {
+				if (Asset* asset = reference.Get()) {
+					AssetDatabase::UnloadAsset(asset);
+				}
+			}
 		}
 
 		namespace {

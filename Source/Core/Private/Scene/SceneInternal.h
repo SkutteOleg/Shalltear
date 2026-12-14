@@ -118,8 +118,20 @@ namespace Shalltear {
 
 		struct SceneAssetBinder {
 			AssetInternal::AssetBinder binder;
+			// bound with no scene, released at binder's end unless adopted
+			Vector<Handle<Asset>> unowned{GetMemoryResource(MemTag::Scene)};
+
+			SceneAssetBinder() = default;
+			SceneAssetBinder(const SceneAssetBinder&) = delete;
+			SceneAssetBinder& operator=(const SceneAssetBinder&) = delete;
+			~SceneAssetBinder();
 
 			bool Resolve(Scene* owner, const Guid& guid, u64* outId);
+		};
+
+		struct DetachedAsset {
+			u64 root = 0;
+			Handle<Asset> asset;
 		};
 
 		struct SystemState {
@@ -136,6 +148,7 @@ namespace Shalltear {
 			FrameEndQueue frameEnd;
 
 			HashMap<u64, Scene*> ownerById{GetMemoryResource(MemTag::Scene)};
+			Vector<DetachedAsset> detachedAssets{GetMemoryResource(MemTag::Scene)};
 
 			Vector<Handle<SceneLoadOperation>> activeLoads{GetMemoryResource(MemTag::Scene)};
 			Vector<Handle<SceneLoadOperation>> completedLoads{GetMemoryResource(MemTag::Scene)};
