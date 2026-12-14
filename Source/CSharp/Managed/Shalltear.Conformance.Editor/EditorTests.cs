@@ -34,6 +34,14 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void CookSourceTakesItsReferenceRule() {
+		CookOpsPakAssetSource source = new();
+		Check.Equal(false, source.ReferencesNotedOnly);
+		source.ReferencesNotedOnly = true;
+		Check.Equal(true, source.ReferencesNotedOnly);
+	}
+
+	[ConformanceTest]
 	internal static void BuildTargetAsksForTextureFamilies() {
 		using BuildTargetProxy target = new();
 		using ResolvedProfile profile = new();

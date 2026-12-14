@@ -68,6 +68,34 @@
 			"csharp": { "member": "Residency", "kind": "getter" }
 		},
 		{
+			"id": "SetTextureFamily",
+			"cpp": "self->SetTextureFamily(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "TextureFamily" }],
+			"csharp": { "member": "TextureFamily", "kind": "setter" }
+		},
+		{
+			"id": "GetTextureFamily",
+			"cpp": "self->GetTextureFamily()",
+			"returns": "TextureFamily",
+			"params": [],
+			"csharp": { "member": "TextureFamily", "kind": "getter" }
+		},
+		{
+			"id": "SetReferencesNotedOnly",
+			"cpp": "self->SetReferencesNotedOnly(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "ReferencesNotedOnly", "kind": "setter" }
+		},
+		{
+			"id": "GetReferencesNotedOnly",
+			"cpp": "self->GetReferencesNotedOnly()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "ReferencesNotedOnly", "kind": "getter" }
+		},
+		{
 			"id": "Size",
 			"cpp": "self->Size()",
 			"returns": "u64",

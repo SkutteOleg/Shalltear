@@ -303,6 +303,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetReferences;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetResidency;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetResidency;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetReferencesNotedOnly;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetReferencesNotedOnly;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSize;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> cubeFaceCubeFaceView;
@@ -4419,7 +4423,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xfcf9a72c058607ae;
+	internal const ulong LAYOUT_HASH = 0xb4a7203b6f08806c;
 
 	internal static SltBindings table;
 

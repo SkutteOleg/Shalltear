@@ -769,6 +769,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetPayloadAlignment;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetResidency;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetResidency;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetReferencesNotedOnly;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetReferencesNotedOnly;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetFlags;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetFlags;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetDependencies;
@@ -3446,7 +3448,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xdda1d27fb92b9d3d;
+	internal const ulong LAYOUT_HASH = 0xa3194d01571f2055;
 
 	internal static SltEditorBindings table;
 

@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xdda1d27fb92b9d3dull
+#define SLT_EDITOR_LAYOUT_HASH 0xa3194d01571f2055ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -765,6 +765,8 @@ typedef struct SltEditorBindings {
 	int32_t (*cookOpsPakAssetSourceSetPayloadAlignment)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakAssetSourceGetResidency)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakAssetSourceSetResidency)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakAssetSourceGetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookOpsPakAssetSourceSetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakAssetSourceGetFlags)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakAssetSourceSetFlags)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookOpsPakAssetSourceGetDependencies)(const uint64_t* arguments, uint64_t* results);

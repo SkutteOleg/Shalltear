@@ -150,6 +150,20 @@
 			"csharp": { "member": "Residency", "kind": "setter" }
 		},
 		{
+			"id": "GetReferencesNotedOnly",
+			"cpp": "self->referencesNotedOnly",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "ReferencesNotedOnly", "kind": "getter" }
+		},
+		{
+			"id": "SetReferencesNotedOnly",
+			"cpp": "self->referencesNotedOnly = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "ReferencesNotedOnly", "kind": "setter" }
+		},
+		{
 			"id": "GetFlags",
 			"cpp": "self->flags",
 			"returns": "u16",

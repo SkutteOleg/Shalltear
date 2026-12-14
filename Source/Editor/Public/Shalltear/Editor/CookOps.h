@@ -28,6 +28,7 @@ namespace Shalltear {
 			PakResidency residency = PakResidency::Hot;
 			u16 flags = 0;
 			Vector<Guid> dependencies{GetMemoryResource(MemTag::Editor)};
+			bool referencesNotedOnly = false;
 		};
 
 		enum class CookCompression : u8 {
@@ -106,7 +107,7 @@ namespace Shalltear {
 											   Vector<u8>& out, str& outError, CookReport* outReport = nullptr);
 
 		SHALLTEAR_EDITOR_API bool CookAsset(const Asset& asset, PakStringPool& strings, PakAssetSource& out,
-											str& outError);
+											str& outError, TextureFamily family = TextureFamily::Desktop);
 
 		struct CookClosure {
 			Vector<Guid> assets{GetMemoryResource(MemTag::Editor)};
@@ -123,7 +124,8 @@ namespace Shalltear {
 			static SHALLTEAR_EDITOR_API CookClosure Of(const Vector<Guid>& assets);
 		};
 
-		SHALLTEAR_EDITOR_API bool ComputeClosure(const Vector<Guid>& sceneRoots, CookClosure& out, str& outError);
+		SHALLTEAR_EDITOR_API bool ComputeClosure(const Vector<Guid>& sceneRoots, CookClosure& out, str& outError,
+												 TextureFamily family = TextureFamily::Desktop);
 
 		// assets of IsAlwaysCooked importers, appended unless listed or failing import
 		SHALLTEAR_EDITOR_API u32 CollectAlwaysCookedRoots(Vector<Guid>& out, Vector<str>* failedImports = nullptr);

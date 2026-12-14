@@ -554,9 +554,16 @@ namespace Shalltear {
 
 			AssetDatabase::CollectGarbage();
 
+			Vector<TextureFamily> families{GetMemoryResource(MemTag::Editor)};
+			CookFamilies::Collect(context.target, context.profile, families);
+			if (families.empty()) {
+				context.AddIssue(BuildIssueSeverity::Error, "", "the target asks for no texture family (nothing to cook)");
+				return BuildStepStatus::Failed;
+			}
+
 			CookOps::CookClosure closure;
 			str error;
-			if (!CookOps::ComputeClosure(roots, closure, error)) {
+			if (!CookOps::ComputeClosure(roots, closure, error, families.front())) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
@@ -579,12 +586,6 @@ namespace Shalltear {
 			}
 			if (!context.windowIconDocument.empty()) {
 				desc.documents.push_back({PakDocumentKind::Icon, context.windowIconDocument});
-			}
-			Vector<TextureFamily> families{GetMemoryResource(MemTag::Editor)};
-			CookFamilies::Collect(context.target, context.profile, families);
-			if (families.empty()) {
-				context.AddIssue(BuildIssueSeverity::Error, "", "the target asks for no texture family (nothing to cook)");
-				return BuildStepStatus::Failed;
 			}
 			const str destination = context.stagingDir + "/Data";
 			ClearStagedSubtree(destination);

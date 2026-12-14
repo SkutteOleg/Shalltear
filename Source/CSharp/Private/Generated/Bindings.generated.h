@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xfcf9a72c058607aeull
-#define SLT_BINDINGS_INPUT_DIGEST 0x6f94b71424aba3e2ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xb4a7203b6f08806cull
+#define SLT_BINDINGS_INPUT_DIGEST 0xd13c9c2bb308af74ull
 
 typedef struct SltString SltString;
 
@@ -355,6 +355,10 @@ typedef struct SltBindings {
 	int32_t (*cookWriterGetReferences)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterSetResidency)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterGetResidency)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterSetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterSetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterGetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cubeFaceCubeFaceView)(const uint64_t* arguments, uint64_t* results);

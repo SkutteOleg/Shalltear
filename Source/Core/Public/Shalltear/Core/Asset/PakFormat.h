@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/CoreAPI.h"
+#include "Shalltear/Core/Graphics/TextureFamily.h"
 #include "Shalltear/Core/Types.h"
 
 #include <array>
@@ -488,12 +489,21 @@ namespace Shalltear {
 		void SetResidency(PakResidency residency) { _residency = residency; }
 		PakResidency GetResidency() const { return _residency; }
 
+		void SetTextureFamily(TextureFamily family) { _family = family; }
+		TextureFamily GetTextureFamily() const { return _family; }
+
+		// closure built from noted references only (not assets pulled in by loads)
+		void SetReferencesNotedOnly(bool notedOnly) { _notedOnly = notedOnly; }
+		bool GetReferencesNotedOnly() const { return _notedOnly; }
+
 		size_t Size() const { return _out->size(); }
 	private:
 		Vector<u8>* _out;
 		PakStringPool* _strings;
 		Vector<Guid> _references{GetMemoryResource(MemTag::Asset)};
 		PakResidency _residency = PakResidency::Hot;
+		TextureFamily _family = TextureFamily::Desktop;
+		bool _notedOnly = false;
 	};
 
 	namespace PakReadDetail {

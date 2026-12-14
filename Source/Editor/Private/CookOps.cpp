@@ -531,7 +531,7 @@ namespace Shalltear {
 			return true;
 		}
 
-		bool CookAsset(const Asset& asset, PakStringPool& strings, PakAssetSource& out, str& outError) {
+		bool CookAsset(const Asset& asset, PakStringPool& strings, PakAssetSource& out, str& outError, TextureFamily family) {
 			if (!asset.assetId.IsValid()) {
 				outError = std::format("'{}' has no Guid and can't be keyed in a package", asset.virtualPath);
 				return false;
@@ -551,11 +551,14 @@ namespace Shalltear {
 
 			CookWriter descriptor(out.descriptor, strings);
 			CookWriter payload(out.payload, strings);
+			descriptor.SetTextureFamily(family);
+			payload.SetTextureFamily(family);
 			if (!asset.Cook(descriptor, payload)) {
 				outError = std::format("'{}' failed to cook", asset.virtualPath);
 				return false;
 			}
 			out.residency = payload.GetResidency();
+			out.referencesNotedOnly = descriptor.GetReferencesNotedOnly() || payload.GetReferencesNotedOnly();
 
 			for (const CookWriter* cursor : {&descriptor, &payload}) {
 				for (const Guid& reference : cursor->GetReferences()) {
@@ -622,7 +625,7 @@ namespace Shalltear {
 			return appended;
 		}
 
-		bool ComputeClosure(const Vector<Guid>& sceneRoots, CookClosure& out, str& outError) {
+		bool ComputeClosure(const Vector<Guid>& sceneRoots, CookClosure& out, str& outError, TextureFamily family) {
 			out.assets.clear();
 			out.dependencies.clear();
 
@@ -662,7 +665,10 @@ namespace Shalltear {
 						PakStringPool scratchStrings;
 						PakAssetSource scratch;
 						str ignored;
-						if (CookAsset(*loaded, scratchStrings, scratch, ignored)) {
+						if (CookAsset(*loaded, scratchStrings, scratch, ignored, family)) {
+							if (scratch.referencesNotedOnly) {
+								observed.clear();
+							}
 							for (const Guid& declared : scratch.dependencies) {
 								observed.push_back(declared);
 							}
@@ -808,7 +814,7 @@ namespace Shalltear {
 					}
 				}
 				PakAssetSource source;
-				bool cooked = CookAsset(variant ? *variant : *loaded, strings, source, outError);
+				bool cooked = CookAsset(variant ? *variant : *loaded, strings, source, outError, desc.textureFamily);
 				if (variant) {
 					Delete(variant);
 				}
