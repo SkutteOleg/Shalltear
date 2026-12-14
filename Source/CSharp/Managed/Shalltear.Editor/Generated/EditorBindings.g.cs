@@ -3544,6 +3544,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetUndoLabel;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetRedoLabel;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemClear;
+	public delegate* unmanaged<ulong*, ulong*, int> undoSystemForget;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetUndoDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetRedoDepth;
 }
@@ -3551,7 +3552,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x32f3a14d1cb1be4d;
+	internal const ulong LAYOUT_HASH = 0xfbf9ce584c20add7;
 
 	internal static SltEditorBindings table;
 

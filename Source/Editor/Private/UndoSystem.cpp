@@ -12,6 +12,8 @@
 
 #include "EditorConfig.h"
 
+#include <algorithm>
+
 namespace Shalltear {
 
 	namespace {
@@ -316,6 +318,19 @@ namespace Shalltear {
 		_state->redoStack.clear();
 		_state->openGroup = {};
 		_state->groupDepth = 0;
+	}
+
+	u32 UndoSystem::Forget(const std::function<bool(const IEditorCommand&)>& matches) {
+		if (!_state || !matches) {
+			return 0;
+		}
+		const auto stale = [&matches](const CommandEntry& entry) {
+			return std::any_of(entry.commands.begin(), entry.commands.end(), [&matches](const UniquePtr<IEditorCommand>& command) { return command && matches(*command); });
+		};
+		const size_t before = _state->undoStack.size() + _state->redoStack.size();
+		std::erase_if(_state->undoStack, stale);
+		std::erase_if(_state->redoStack, stale);
+		return static_cast<u32>(before - _state->undoStack.size() - _state->redoStack.size());
 	}
 
 	u32 UndoSystem::GetUndoDepth() {

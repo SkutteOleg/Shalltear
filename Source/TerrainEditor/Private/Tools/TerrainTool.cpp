@@ -47,6 +47,11 @@ namespace Shalltear::TerrainEditor {
 
 		constexpr f32 RAY_REACH = 1.0e6f;
 		constexpr u32 RAISE_OR_LOWER = 0;
+		constexpr u32 SET_HEIGHT = 1;
+		constexpr u32 SMOOTH_HEIGHT = 2;
+		constexpr u32 STAMP = 3;
+		constexpr u32 PAINT_HOLES = 4;
+		constexpr std::string_view Spaces[] = {"World", "Local"};
 		constexpr u32 BRUSHES_PER_ROW = 6;
 		constexpr f32 BRUSH_CELL_PX = 34.0f;
 		constexpr f32 LABEL_PX = 84.0f;
@@ -78,8 +83,26 @@ namespace Shalltear::TerrainEditor {
 			{"Tiles", "Click an outlined cell to add a tile (Shift+click to remove one)", EditorIcons::Glyph::TerrainTiles, true},
 		};
 
+		struct ModeSettings {
+			f32 TerrainEditorSettings::* size;
+			f32 TerrainEditorSettings::* opacity;
+			str TerrainEditorSettings::* brush;
+			std::string_view sizeName;
+			std::string_view opacityName;
+			std::string_view brushName;
+		};
+
+		constexpr ModeSettings BrushModes[] = {
+			{&TerrainEditorSettings::raiseLowerSize, &TerrainEditorSettings::raiseLowerOpacity, &TerrainEditorSettings::raiseLowerBrush, "raiseLowerSize", "raiseLowerOpacity", "raiseLowerBrush"},
+			{&TerrainEditorSettings::setHeightSize, &TerrainEditorSettings::setHeightOpacity, &TerrainEditorSettings::setHeightBrush, "setHeightSize", "setHeightOpacity", "setHeightBrush"},
+			{&TerrainEditorSettings::smoothHeightSize, &TerrainEditorSettings::smoothHeightOpacity, &TerrainEditorSettings::smoothHeightBrush, "smoothHeightSize", "smoothHeightOpacity", "smoothHeightBrush"},
+			{&TerrainEditorSettings::stampSize, &TerrainEditorSettings::stampOpacity, &TerrainEditorSettings::stampBrush, "stampSize", "stampOpacity", "stampBrush"},
+			{&TerrainEditorSettings::paintHolesSize, &TerrainEditorSettings::paintHolesOpacity, &TerrainEditorSettings::paintHolesBrush, "paintHolesSize", "paintHolesOpacity", "paintHolesBrush"},
+		};
+
 		struct Stroking {
 			std::unique_ptr<TerrainTools::TerrainStroke> stroke;
+			std::string_view label;
 			std::shared_ptr<TerrainTools::HotTileSet> hot;
 			TerrainTools::EditorSource* source = nullptr;
 			u64 terrain = 0;
@@ -96,6 +119,13 @@ namespace Shalltear::TerrainEditor {
 			Vector<BrushCell> brushes{GetMemoryResource(MemTag::Editor)};
 			UI::Widgets::SliderParts size;
 			UI::Widgets::SliderParts opacity;
+			UI::Widgets::NumberFieldParts height;
+			UI::Widgets::DropdownParts space;
+			UI::Widgets::SliderParts blur;
+			UI::Widgets::NumberFieldParts stampHeight;
+			UI::Widgets::CheckboxParts subtract;
+			UI::Widgets::SliderParts maxToAdd;
+			u32 mode = 0;
 			bool built = false;
 		};
 
@@ -106,6 +136,7 @@ namespace Shalltear::TerrainEditor {
 			f32 distance = 0.0f;
 			u8 layer = NO_TERRAIN_LAYER;
 			bool cursor = false;
+			bool aimed = false;
 			u8 level = 0;
 			u32 mode = 0;
 			Stroking stroking;
@@ -128,8 +159,17 @@ namespace Shalltear::TerrainEditor {
 			return object && TypeRegistry::IsDerivedFrom(object->GetType(), Terrain::GetReflectType()) ? static_cast<Terrain*>(object) : nullptr;
 		}
 
+		const ModeSettings* SettingsOf(u32 mode) {
+			return mode < std::size(BrushModes) ? &BrushModes[mode] : nullptr;
+		}
+
+		const ModeSettings& ActiveSettings() {
+			const ModeSettings* mode = SettingsOf(_active ? _active->mode : RAISE_OR_LOWER);
+			return mode ? *mode : BrushModes[RAISE_OR_LOWER];
+		}
+
 		f32 BrushSize() {
-			return std::clamp(GetSettings().raiseLowerSize, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE);
+			return std::clamp(GetSettings().*ActiveSettings().size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE);
 		}
 
 		f32 BrushRadius() {
@@ -137,7 +177,11 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		f32 Opacity() {
-			return std::clamp(GetSettings().raiseLowerOpacity, 0.0f, 100.0f);
+			return std::clamp(GetSettings().*ActiveSettings().opacity, 0.0f, 100.0f);
+		}
+
+		bool IsLocal() {
+			return GetSettings().setHeightSpace == TerrainHeightSpace::Local;
 		}
 
 		Vec3 OriginOf(const Terrain& terrain) {
@@ -183,7 +227,7 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		Guid ChosenBrush() {
-			const Guid chosen = Guid::FromString(GetSettings().raiseLowerBrush);
+			const Guid chosen = Guid::FromString(GetSettings().*ActiveSettings().brush);
 			Vector<Guid> brushes{GetMemoryResource(MemTag::Editor)};
 			ListBrushes(brushes);
 			if (std::find(brushes.begin(), brushes.end(), chosen) != brushes.end()) {
@@ -269,7 +313,7 @@ namespace Shalltear::TerrainEditor {
 
 		void ShowBrush() {
 			Terrain* shown = _active->shownOn != 0 ? TerrainOf(_active->shownOn) : nullptr;
-			Terrain* terrain = _active->cursor && _active->mode == RAISE_OR_LOWER ? TerrainOf(_active->terrain) : nullptr;
+			Terrain* terrain = _active->cursor && SettingsOf(_active->mode) ? TerrainOf(_active->terrain) : nullptr;
 			if (shown && shown != terrain) {
 				SetPreview(*shown, false);
 			}
@@ -282,8 +326,8 @@ namespace Shalltear::TerrainEditor {
 
 		void ChooseBrush(const Guid& guid) {
 			if (TerrainEditorSettings* live = GetLiveSettings()) {
-				live->raiseLowerBrush = guid.ToString();
-				NoteSettingChanged("raiseLowerBrush");
+				live->*ActiveSettings().brush = guid.ToString();
+				NoteSettingChanged(ActiveSettings().brushName);
 			}
 			if (_active) {
 				_active->brushLoaded = false;
@@ -304,15 +348,23 @@ namespace Shalltear::TerrainEditor {
 
 		void SetBrushSize(f32 size) {
 			if (TerrainEditorSettings* live = GetLiveSettings()) {
-				live->raiseLowerSize = std::clamp(size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE);
-				NoteSettingChanged("raiseLowerSize");
+				live->*ActiveSettings().size = std::clamp(size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE);
+				NoteSettingChanged(ActiveSettings().sizeName);
 			}
 		}
 
 		void SetOpacity(f32 opacity) {
 			if (TerrainEditorSettings* live = GetLiveSettings()) {
-				live->raiseLowerOpacity = std::clamp(opacity, 0.0f, 100.0f);
-				NoteSettingChanged("raiseLowerOpacity");
+				live->*ActiveSettings().opacity = std::clamp(opacity, 0.0f, 100.0f);
+				NoteSettingChanged(ActiveSettings().opacityName);
+			}
+		}
+
+		template <typename V>
+		void SetModeValue(V TerrainEditorSettings::* field, std::string_view name, V value) {
+			if (TerrainEditorSettings* live = GetLiveSettings()) {
+				live->*field = value;
+				NoteSettingChanged(name);
 			}
 		}
 
@@ -325,6 +377,7 @@ namespace Shalltear::TerrainEditor {
 					continue;
 				}
 				_active->cursor = true;
+				_active->aimed = true;
 				_active->terrain = terrain->GetInstanceId();
 				_active->point = hit.point;
 				_active->distance = hit.distance;
@@ -400,11 +453,49 @@ namespace Shalltear::TerrainEditor {
 				stroking.stroke->Cancel();
 			} else {
 				stroking.stroke->End();
-				PushStroke(stroking.hot, std::move(stroking.stroke->GetUndo()), Modes[RAISE_OR_LOWER].name);
+				PushStroke(stroking.hot, std::move(stroking.stroke->GetUndo()), stroking.label);
 			}
 			MarkHeatedDirty(*stroking.hot);
 			stroking = Stroking{};
 			_active->asked = false;
+		}
+
+		TerrainTools::StrokeOperation OperationOf(u32 mode, bool shift) {
+			switch (mode) {
+			case SET_HEIGHT:
+				return TerrainTools::StrokeOperation::SetHeight;
+			case SMOOTH_HEIGHT:
+				return TerrainTools::StrokeOperation::Smooth;
+			case STAMP:
+				return TerrainTools::StrokeOperation::Stamp;
+			case PAINT_HOLES:
+				return shift ? TerrainTools::StrokeOperation::FillHoles : TerrainTools::StrokeOperation::PaintHoles;
+			default:
+				return shift ? TerrainTools::StrokeOperation::Lower : TerrainTools::StrokeOperation::Raise;
+			}
+		}
+
+		TerrainTools::StrokeParams ParamsOf(const TerrainImpl::TerrainGrid& grid, const Terrain& terrain) {
+			const TerrainEditorSettings& settings = GetSettings();
+			TerrainTools::StrokeParams params;
+			params.target = TerrainTools::TargetSteps(grid, settings.setHeightHeight, OriginOf(terrain).y, IsLocal());
+			params.blurDirection = settings.smoothBlurDirection;
+			params.stampHeight = settings.stampHeight / grid.heightStep;
+			params.stampBase = TerrainTools::StepsOf(grid, 0.0f);
+			params.maxToAdd = settings.stampMaxToAdd;
+			params.subtract = settings.stampSubtract;
+			return params;
+		}
+
+		bool SampleHeight(Terrain& terrain, TerrainTools::EditorSource& source) {
+			const Vec3 origin = OriginOf(terrain);
+			f32 steps = 0.0f;
+			if (!TerrainTools::HeightAt(source.GetReader(), Vec2(_active->point.x - origin.x, _active->point.z - origin.z), steps)) {
+				return false;
+			}
+			const f32 local = TerrainTools::MetersOf(source.GetReader().GetGrid(), steps);
+			SetModeValue(&TerrainEditorSettings::setHeightHeight, "setHeightHeight", IsLocal() ? local : local + origin.y);
+			return true;
 		}
 
 		bool BeginStroke(const SceneViewTools::PointerEvent& event) {
@@ -412,6 +503,13 @@ namespace Shalltear::TerrainEditor {
 			TerrainTools::EditorSource* source = terrain ? FindEditorSource(*terrain) : nullptr;
 			if (!source || !source->GetHotTiles()) {
 				return false;
+			}
+			if (IsTerrainTaskRunning(*source->GetHotTiles())) {
+				SceneViewTools::SetStatus("Terrain is being flattened (wait for the task to end)");
+				return false;
+			}
+			if (_active->mode == SET_HEIGHT && event.shift) {
+				return SampleHeight(*terrain, *source);
 			}
 			EnsureBrush();
 			TerrainTools::StrokeBrush brush = _active->brush.stroke;
@@ -421,8 +519,9 @@ namespace Shalltear::TerrainEditor {
 			stroking.source = source;
 			stroking.hot = source->GetHotTiles();
 			stroking.terrain = terrain->GetInstanceId();
-			stroking.stroke = std::make_unique<TerrainTools::TerrainStroke>(
-				stroking.hot, source->GetReader(), event.shift ? TerrainTools::StrokeOperation::Lower : TerrainTools::StrokeOperation::Raise, brush, ++_seed);
+			stroking.label = Modes[_active->mode].name;
+			stroking.stroke = std::make_unique<TerrainTools::TerrainStroke>(stroking.hot, source->GetReader(), OperationOf(_active->mode, event.shift), brush,
+																			ParamsOf(source->GetReader().GetGrid(), *terrain), ++_seed);
 			stroking.stroke->Begin(LocalPoint(), event.time);
 			AfterDabs();
 			return true;
@@ -437,7 +536,9 @@ namespace Shalltear::TerrainEditor {
 				FinishStroke(false);
 				return true;
 			}
-			stroking.stroke->SetOperation(event.shift ? TerrainTools::StrokeOperation::Lower : TerrainTools::StrokeOperation::Raise);
+			if (_active->mode == RAISE_OR_LOWER || _active->mode == PAINT_HOLES) {
+				stroking.stroke->SetOperation(OperationOf(_active->mode, event.shift));
+			}
 			if (Aim(event.ray) && _active->terrain == stroking.terrain) {
 				stroking.stroke->MoveTo(LocalPoint(), event.time);
 			} else {
@@ -464,7 +565,7 @@ namespace Shalltear::TerrainEditor {
 				if (!Aim(event.ray) || OtherObjectInFront(event.ray)) {
 					return false;
 				}
-				if (_active->mode == RAISE_OR_LOWER) {
+				if (SettingsOf(_active->mode)) {
 					BeginStroke(event);
 				}
 				return true;
@@ -537,6 +638,16 @@ namespace Shalltear::TerrainEditor {
 			AfterDabs();
 		}
 
+		f32 StampTop(const Terrain& terrain) {
+			const TerrainEditorSettings& settings = GetSettings();
+			const f32 shape = settings.stampHeight * Opacity() / 100.0f;
+			const f32 ground = _active->point.y;
+			const f32 base = OriginOf(terrain).y;
+			const f32 added = settings.stampSubtract ? ground - shape : ground + shape;
+			const f32 kept = settings.stampSubtract ? std::min(ground, base - shape) : std::max(ground, base + shape);
+			return kept + (added - kept) * std::clamp(settings.stampMaxToAdd, 0.0f, 1.0f);
+		}
+
 		void OnDraw(GizmoDrawContext& context) {
 			const Terrain* terrain = _active && _active->cursor ? TerrainOf(_active->terrain) : nullptr;
 			if (!terrain || !context.overlayLines) {
@@ -546,6 +657,16 @@ namespace Shalltear::TerrainEditor {
 			TerrainTools::AppendCursorRing(
 				*context.overlayLines, [terrain](f32 x, f32 z, f32& outHeight) { return terrain->SampleHeight(Vec3(x, 0.0f, z), outHeight); },
 				_active->point, BrushRadius(), color);
+			if (_active->mode == STAMP && !_active->stroking.stroke) {
+				const f32 top = StampTop(*terrain);
+				TerrainTools::AppendCursorRing(
+					*context.overlayLines,
+					[top](f32, f32, f32& outHeight) {
+						outHeight = top;
+						return true;
+					},
+					_active->point, BrushRadius(), color);
+			}
 		}
 
 		void OnActivate(std::span<const Handle<Component>> targets, u32 mode) {
@@ -555,6 +676,9 @@ namespace Shalltear::TerrainEditor {
 			_active->targets.assign(targets.begin(), targets.end());
 			_active->cursor = false;
 			_active->mode = mode;
+			if (!TerrainOf(_active->terrain) && !targets.empty()) {
+				_active->terrain = targets.front().GetInstanceId();
+			}
 		}
 
 		void OnSetMode(u32 mode) {
@@ -669,13 +793,140 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
+		void FlattenTile() {
+			Terrain* terrain = _active ? TerrainOf(_active->terrain) : nullptr;
+			TerrainTools::EditorSource* source = terrain ? FindEditorSource(*terrain) : nullptr;
+			const f32 size = terrain ? TileSizeOf(*terrain) : 0.0f;
+			if (!source || !source->GetHotTiles() || !(size > 0.0f) || IsTerrainTaskRunning(*source->GetHotTiles())) {
+				return;
+			}
+			if (!_active->aimed) {
+				SceneViewTools::SetStatus("Point at a tile -> Flatten Tile");
+				return;
+			}
+			const Vec3 local = _active->point - OriginOf(*terrain);
+			const i32 tileX = static_cast<i32>(std::floor(local.x / size));
+			const i32 tileZ = static_cast<i32>(std::floor(local.z / size));
+			const TerrainImpl::TerrainGrid& grid = source->GetReader().GetGrid();
+			TerrainTools::TerrainStroke stroke(source->GetHotTiles(), source->GetReader(), TerrainTools::StrokeOperation::SetHeight, TerrainTools::StrokeBrush{});
+			if (stroke.FillTile(tileX, tileZ, TerrainTools::TargetSteps(grid, GetSettings().setHeightHeight, OriginOf(*terrain).y, IsLocal()))) {
+				PushStroke(source->GetHotTiles(), std::move(stroke.GetUndo()), "Flatten Tile");
+				MarkHeatedDirty(*source->GetHotTiles());
+			} else if (stroke.HitLimit()) {
+				AskToSave();
+			}
+		}
+
+		void AskFlattenAll(UI::Context& context) {
+			Terrain* terrain = _active ? TerrainOf(_active->terrain) : nullptr;
+			if (!terrain) {
+				return;
+			}
+			const u64 id = terrain->GetInstanceId();
+			const f32 height = GetSettings().setHeightHeight;
+			EditorDialogs::OpenConfirm(context, std::format("Flatten each tile of this terrain to {:.2f} m ({})?", height, Spaces[IsLocal() ? 1 : 0]),
+									   "Flatten All (cannot be undone)", [id, height]() {
+										   Terrain* found = TerrainOf(id);
+										   TerrainTools::EditorSource* source = found ? FindEditorSource(*found) : nullptr;
+										   if (!source) {
+											   return;
+										   }
+										   const f32 steps = TerrainTools::TargetSteps(source->GetReader().GetGrid(), height, OriginOf(*found).y, IsLocal());
+										   StartFlattenAll(*source, static_cast<u16>(std::lround(std::clamp(steps, 0.0f, 65535.0f))));
+									   });
+		}
+
+		UI::Widgets::NumberFieldParts AddNumber(UI::Context& context, UI::ElementHandle row, f64 value, std::function<void(f64)> onChange) {
+			UI::Widgets::NumberFieldDesc desc;
+			desc.value = value;
+			desc.decimals = 2;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody);
+			desc.onChange = std::move(onChange);
+			UI::Widgets::NumberFieldParts parts = UI::Widgets::NumberField(context, row, desc);
+			UI::Style grow = context.GetStyle(parts.root);
+			grow.flexGrow = 1.0f;
+			context.SetStyle(parts.root, grow);
+			return parts;
+		}
+
+		void AddButton(UI::Context& context, UI::ElementHandle row, std::string_view label, std::string_view tooltip, std::function<void()> onClick) {
+			UI::Widgets::ButtonDesc desc;
+			desc.label = label;
+			desc.font = UISystem::GetDefaultFont();
+			desc.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody);
+			desc.onClick = std::move(onClick);
+			UI::ElementHandle button = UI::Widgets::Button(context, row, desc);
+			context.SetTooltip(button, tooltip);
+		}
+
+		void BuildModeRows(UI::Context& context, UI::ElementHandle body, u32 mode) {
+			const TerrainEditorSettings& settings = GetSettings();
+			Panel& panel = _active->panel;
+			if (mode == SET_HEIGHT) {
+				UI::ElementHandle heightRow = AddRow(context, body, "Height", "Height to move the ground toward (Shift+click to sample it)");
+				panel.height = AddNumber(context, heightRow, settings.setHeightHeight,
+										 [](f64 value) { SetModeValue(&TerrainEditorSettings::setHeightHeight, "setHeightHeight", static_cast<f32>(value)); });
+				UI::ElementHandle spaceRow = AddRow(context, body, "Space", "World height, or Local (over the terrain object's height)");
+				UI::Widgets::DropdownDesc space;
+				space.items = Spaces;
+				space.selected = IsLocal() ? 1u : 0u;
+				space.font = UISystem::GetDefaultFont();
+				space.fontSizePx = EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody);
+				space.onSelect = [](u32 index) {
+					SetModeValue(&TerrainEditorSettings::setHeightSpace, "setHeightSpace", index == 1 ? TerrainHeightSpace::Local : TerrainHeightSpace::World);
+				};
+				panel.space = UI::Widgets::Dropdown(context, spaceRow, space);
+				UI::ElementHandle buttons = AddRow(context, body, "", "");
+				AddButton(context, buttons, "Flatten Tile", "Set the tile under the cursor to Height", []() { FlattenTile(); });
+				UI::Context* contextPtr = &context;
+				AddButton(context, buttons, "Flatten All", "Set each tile of the terrain to Height (cannot be undone)", [contextPtr]() { AskFlattenAll(*contextPtr); });
+			} else if (mode == SMOOTH_HEIGHT) {
+				UI::ElementHandle blurRow = AddRow(context, body, "Blur Direction", "-1 to lower peaks only, 1 to fill pits only, 0 for both");
+				panel.blur = AddSlider(context, blurRow, -1.0f, 1.0f, settings.smoothBlurDirection, 2,
+									   [](f32 value) { SetModeValue(&TerrainEditorSettings::smoothBlurDirection, "smoothBlurDirection", value); });
+			} else if (mode == STAMP) {
+				UI::ElementHandle heightRow = AddRow(context, body, "Stamp Height", "Height of the stamp in meters at Opacity 100");
+				panel.stampHeight = AddNumber(context, heightRow, settings.stampHeight,
+											  [](f64 value) { SetModeValue(&TerrainEditorSettings::stampHeight, "stampHeight", static_cast<f32>(value)); });
+				UI::ElementHandle subtractRow = AddRow(context, body, "Subtract", "Lower the ground (not raise it)");
+				panel.subtract = UI::Widgets::Checkbox(context, subtractRow, settings.stampSubtract,
+													   [](bool value) { SetModeValue(&TerrainEditorSettings::stampSubtract, "stampSubtract", value); });
+				UI::ElementHandle mixRow = AddRow(context, body, "Max to Add", "0 to keep the higher of ground and stamp, 1 to add them");
+				panel.maxToAdd = AddSlider(context, mixRow, 0.0f, 1.0f, settings.stampMaxToAdd, 2,
+										   [](f32 value) { SetModeValue(&TerrainEditorSettings::stampMaxToAdd, "stampMaxToAdd", value); });
+			}
+		}
+
+		void RefreshModeRows(UI::Context& context) {
+			const TerrainEditorSettings& settings = GetSettings();
+			const Panel& panel = _active->panel;
+			if (panel.mode == SET_HEIGHT) {
+				if (context.IsAlive(panel.height.field) && context.GetFocused() != panel.height.field) {
+					UI::Widgets::SetNumberFieldValue(context, panel.height, settings.setHeightHeight, 2);
+				}
+				if (context.IsAlive(panel.space.root)) {
+					UI::Widgets::SetDropdownSelection(context, panel.space, Spaces, IsLocal() ? 1u : 0u);
+				}
+			} else if (panel.mode == SMOOTH_HEIGHT) {
+				UI::Widgets::SetSliderValue(context, panel.blur, -1.0f, 1.0f, settings.smoothBlurDirection);
+			} else if (panel.mode == STAMP) {
+				if (context.IsAlive(panel.stampHeight.field) && context.GetFocused() != panel.stampHeight.field) {
+					UI::Widgets::SetNumberFieldValue(context, panel.stampHeight, settings.stampHeight, 2);
+				}
+				UI::Widgets::SetCheckboxValue(context, panel.subtract, settings.stampSubtract);
+				UI::Widgets::SetSliderValue(context, panel.maxToAdd, 0.0f, 1.0f, settings.stampMaxToAdd);
+			}
+		}
+
 		SceneViewTools::PanelRefreshFn BuildPanel(UI::Context& context, UI::ElementHandle body, u32 mode) {
 			if (!_active) {
 				return {};
 			}
 			_active->panel = Panel{};
 			_active->panel.context = &context;
-			if (mode != RAISE_OR_LOWER) {
+			_active->panel.mode = mode;
+			if (!SettingsOf(mode)) {
 				UI::ElementHandle line = context.CreateElement();
 				context.AppendChild(body, line);
 				context.SetHoverable(line, false);
@@ -689,6 +940,7 @@ namespace Shalltear::TerrainEditor {
 			_active->panel.size = AddSlider(context, sizeRow, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize(), 1, [](f32 value) { SetBrushSize(value); });
 			UI::ElementHandle opacityRow = AddRow(context, body, "Opacity", "Strength of the brush (- and =)");
 			_active->panel.opacity = AddSlider(context, opacityRow, 0.0f, 100.0f, Opacity(), 0, [](f32 value) { SetOpacity(value); });
+			BuildModeRows(context, body, mode);
 			_active->panel.built = true;
 			return [](UI::Context& refreshed) {
 				if (!_active || !_active->panel.built) {
@@ -697,6 +949,7 @@ namespace Shalltear::TerrainEditor {
 				_active->panel.context = &refreshed;
 				UI::Widgets::SetSliderValue(refreshed, _active->panel.size, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, BrushSize());
 				UI::Widgets::SetSliderValue(refreshed, _active->panel.opacity, 0.0f, 100.0f, Opacity());
+				RefreshModeRows(refreshed);
 				const Guid chosen = ChosenBrush();
 				for (BrushCell& cell : _active->panel.brushes) {
 					if (refreshed.IsAlive(cell.element)) {

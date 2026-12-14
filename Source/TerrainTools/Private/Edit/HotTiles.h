@@ -57,6 +57,8 @@ namespace Shalltear::TerrainTools {
 		void MarkHeights(HotTile& tile, i32 firstX, i32 firstZ, i32 lastX, i32 lastZ);
 		// exact patches in place of MarkHeights' rough ones, under exclusive lock
 		void RefinePatches();
+		// a plane other than heights changed, under exclusive lock
+		void MarkDirty(HotTile& tile);
 
 		void NoteEdit(const TerrainImpl::PageEdit& edit);
 		u64 GetEditSerial() const { return _editSerial.load(std::memory_order_acquire); }
@@ -66,6 +68,9 @@ namespace Shalltear::TerrainTools {
 		bool Save(HotTile& tile, str& outError);
 		void Cool();
 		void Discard(i32 x, i32 z);
+		void DiscardAll();
+		// tile files rewritten outside hot tiles
+		void NoteFilesChanged();
 		u64 GetCoolSerial() const { return _coolSerial.load(std::memory_order_acquire); }
 
 		u32 GetHotCount() const;

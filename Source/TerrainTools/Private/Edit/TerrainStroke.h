@@ -22,6 +22,16 @@ namespace Shalltear::TerrainTools {
 	enum class StrokeOperation : u8 {
 		Raise,
 		Lower,
+		SetHeight,
+		Smooth,
+		Stamp,
+		PaintHoles,
+		FillHoles,
+	};
+
+	enum class StrokePlane : u8 {
+		Heights,
+		Holes,
 	};
 
 	struct StrokeBrush {
@@ -36,6 +46,16 @@ namespace Shalltear::TerrainTools {
 		bool followPath = false;
 	};
 
+	// heights in steps over grid's heightBase
+	struct StrokeParams {
+		f32 target = 0.0f;
+		f32 blurDirection = 0.0f;
+		f32 stampHeight = 0.0f;
+		f32 stampBase = 0.0f;
+		f32 maxToAdd = 1.0f;
+		bool subtract = false;
+	};
+
 	struct StrokeTileRef {
 		i32 x = 0;
 		i32 z = 0;
@@ -46,11 +66,13 @@ namespace Shalltear::TerrainTools {
 	struct StrokeBlock {
 		// place in StrokeUndo::tiles
 		u32 tile = 0;
+		StrokePlane plane = StrokePlane::Heights;
 		u16 blockX = 0;
 		u16 blockZ = 0;
 		u16 width = 0;
 		u16 height = 0;
-		Vector<u16> values{GetMemoryResource(MemTag::Editor)};
+		// samples of plane's type, rows 1st
+		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 	};
 
 	// changed tile blocks, values from before stroke until swapped
@@ -67,7 +89,8 @@ namespace Shalltear::TerrainTools {
 
 	class SHALLTEAR_TERRAINTOOLS_API TerrainStroke {
 	public:
-		TerrainStroke(std::shared_ptr<HotTileSet> hot, TileReader& reader, StrokeOperation operation, const StrokeBrush& brush, u64 seed = 1);
+		TerrainStroke(std::shared_ptr<HotTileSet> hot, TileReader& reader, StrokeOperation operation, const StrokeBrush& brush, const StrokeParams& params = {},
+					  u64 seed = 1);
 		~TerrainStroke();
 
 		TerrainStroke(const TerrainStroke&) = delete;
@@ -82,6 +105,9 @@ namespace Shalltear::TerrainTools {
 		void Cancel();
 		bool IsActive() const { return _active; }
 
+		// each sample of tile set to target, shared edges included
+		bool FillTile(i32 tileX, i32 tileZ, f32 target);
+
 		// valid after End
 		StrokeUndo& GetUndo() { return _undo; }
 		u32 GetDabCount() const { return _dabs; }
@@ -94,24 +120,45 @@ namespace Shalltear::TerrainTools {
 			f32 values[STROKE_BLOCK * STROKE_BLOCK];
 		};
 
+		struct Rect {
+			i32 firstX = 0;
+			i32 firstZ = 0;
+			i32 lastX = -1;
+			i32 lastZ = -1;
+		};
+
 		void Dab(Vec2 position, f64 time);
 		void Advance(Vec2 position, f64 time);
-		bool HeatOver(i32 firstX, i32 firstZ, i32 lastX, i32 lastZ);
+		f32 Strength(f64 elapsed) const;
+		void ApplyHeights(const Footprint& print, const Rect& rect, f32 strength);
+		bool SmoothNeighborhood(const Rect& rect, i32 reach);
+		void ApplyHoles(const Footprint& print, const Rect& rect);
+		bool WriteHeights(const Rect& rect, const Footprint* print);
+		bool HeatOver(const Rect& rect);
 		WorkBlock& WorkBlockAt(i32 blockX, i32 blockZ);
 		f32 LoadSample(i32 x, i32 z);
+		WorkBlock& CoverageAt(i32 blockX, i32 blockZ);
 		u32 TileRef(i32 tileX, i32 tileZ);
-		void SaveBlock(HotTile& tile, u32 ref, i32 localX, i32 localZ);
+		void SaveBlock(HotTile& tile, u32 ref, StrokePlane plane, i32 localX, i32 localZ);
+		void NoteChange(StrokePlane plane, const Rect& rect, bool final);
 		void Release();
+		void Clear();
 
 		std::shared_ptr<HotTileSet> _hot;
 		TileReader& _reader;
 		StrokeOperation _operation;
 		StrokeBrush _brush;
+		StrokeParams _params;
 		FootprintCache _footprints;
 		HashMap<u64, u32> _blockIndex{GetMemoryResource(MemTag::Editor)};
 		Vector<std::unique_ptr<WorkBlock>> _blocks{GetMemoryResource(MemTag::Editor)};
+		HashMap<u64, u32> _coverageIndex{GetMemoryResource(MemTag::Editor)};
+		Vector<std::unique_ptr<WorkBlock>> _coverage{GetMemoryResource(MemTag::Editor)};
 		HashMap<u64, u32> _savedIndex{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::TileCoord> _held{GetMemoryResource(MemTag::Editor)};
+		Grid<u16> _around;
+		Vector<f32> _mean{GetMemoryResource(MemTag::Editor)};
+		Vector<f64> _sums{GetMemoryResource(MemTag::Editor)};
 		StrokeUndo _undo;
 		Vec2 _at{};
 		f64 _atTime = 0.0;

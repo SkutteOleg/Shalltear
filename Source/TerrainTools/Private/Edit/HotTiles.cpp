@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <limits>
 #include <mutex>
 #include <vector>
 
@@ -140,6 +141,10 @@ namespace Shalltear::TerrainTools {
 		} else {
 			rough = SampleRect{std::min(rough.firstX, firstX), std::min(rough.firstZ, firstZ), std::max(rough.lastX, lastX), std::max(rough.lastZ, lastZ)};
 		}
+		MarkDirty(tile);
+	}
+
+	void HotTileSet::MarkDirty(HotTile& tile) {
 		if (!tile.dirty && tile.asset.IsValid()) {
 			_heated.push_back(tile.asset);
 		}
@@ -238,6 +243,27 @@ namespace Shalltear::TerrainTools {
 		edit.firstZ = z * cells;
 		edit.lastX = (x + 1) * cells;
 		edit.lastZ = (z + 1) * cells;
+		edit.planes = EDIT_HEIGHTS | EDIT_WEIGHTS;
+		edit.final = true;
+		NoteEdit(edit);
+	}
+
+	void HotTileSet::DiscardAll() {
+		{
+			std::unique_lock lock(_mutex);
+			if (_tiles.empty()) {
+				return;
+			}
+			_tiles.clear();
+		}
+		NoteFilesChanged();
+	}
+
+	void HotTileSet::NoteFilesChanged() {
+		_coolSerial.fetch_add(1, std::memory_order_acq_rel);
+		PageEdit edit;
+		edit.firstX = edit.firstZ = std::numeric_limits<i32>::min() / 2;
+		edit.lastX = edit.lastZ = std::numeric_limits<i32>::max() / 2;
 		edit.planes = EDIT_HEIGHTS | EDIT_WEIGHTS;
 		edit.final = true;
 		NoteEdit(edit);

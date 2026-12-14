@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Math/AnimationCurve.h"
+#include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
@@ -9,11 +10,21 @@
 
 #include <span>
 
+namespace Shalltear::TerrainImpl {
+	struct TerrainGrid;
+} // namespace Shalltear::TerrainImpl
+
 namespace Shalltear::TerrainTools {
+
+	class TileReader;
 
 	inline constexpr f32 RAISE_RATE = 0.25f;
 	inline constexpr f32 DAB_SECONDS = 1.0f / 60.0f;
 	inline constexpr u32 FALLOFF_TABLE = 256;
+	inline constexpr f32 SET_HEIGHT_HALF_SECONDS = 0.1f;
+	inline constexpr f32 SMOOTH_HALF_SECONDS = 0.25f;
+	// brush-sized bump should halve in SMOOTH_HALF_SECONDS
+	inline constexpr f32 SMOOTH_MIX_HALF_SECONDS = SMOOTH_HALF_SECONDS / 4.0f;
 
 	struct BrushShape {
 		// red channel of a square mask
@@ -65,5 +76,20 @@ namespace Shalltear::TerrainTools {
 
 	// height steps at dab center, full opacity
 	SHALLTEAR_TERRAINTOOLS_API f32 RaiseStepsPerDab(f32 radiusMeters, f32 heightStep);
+
+	// fraction of a gap closed in elapsed, 1/2 in halfSeconds
+	SHALLTEAR_TERRAINTOOLS_API f32 HalfLifeFraction(f64 elapsed, f32 halfSeconds);
+
+	// half-width in samples of Smooth Height's box
+	SHALLTEAR_TERRAINTOOLS_API i32 SmoothReach(f32 radiusSamples);
+
+	// terrain-local meters <-> steps over heightBase
+	SHALLTEAR_TERRAINTOOLS_API f32 StepsOf(const TerrainImpl::TerrainGrid& grid, f32 meters);
+	SHALLTEAR_TERRAINTOOLS_API f32 MetersOf(const TerrainImpl::TerrainGrid& grid, f32 steps);
+	// local: height over terrain's object, else world height
+	SHALLTEAR_TERRAINTOOLS_API f32 TargetSteps(const TerrainImpl::TerrainGrid& grid, f32 height, f32 originY, bool local);
+
+	// bilinear, in steps, through hot tiles
+	SHALLTEAR_TERRAINTOOLS_API bool HeightAt(TileReader& reader, Vec2 local, f32& outSteps);
 
 } // namespace Shalltear::TerrainTools

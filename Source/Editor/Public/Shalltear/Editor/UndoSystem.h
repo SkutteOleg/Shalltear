@@ -73,6 +73,8 @@ namespace Shalltear {
 		static str GetRedoLabel();
 
 		static void Clear();
+		// entries with a matching command dropped from undo/redo
+		static u32 Forget(const std::function<bool(const IEditorCommand&)>& matches);
 		static u32 GetUndoDepth();
 		static u32 GetRedoDepth();
 	};

@@ -1,5 +1,8 @@
 #include "Edit/TerrainEditOps.h"
 
+#include "Pages/PageFormat.h"
+#include "Sources/TileReader.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -81,6 +84,53 @@ namespace Shalltear::TerrainTools {
 
 	f32 RaiseStepsPerDab(f32 radiusMeters, f32 heightStep) {
 		return heightStep > 0.0f ? RAISE_RATE * radiusMeters * DAB_SECONDS / heightStep : 0.0f;
+	}
+
+	f32 HalfLifeFraction(f64 elapsed, f32 halfSeconds) {
+		if (elapsed <= 0.0 || halfSeconds <= 0.0f) {
+			return elapsed > 0.0 ? 1.0f : 0.0f;
+		}
+		return static_cast<f32>(1.0 - std::exp2(-elapsed / static_cast<f64>(halfSeconds)));
+	}
+
+	i32 SmoothReach(f32 radiusSamples) {
+		return std::max(1, static_cast<i32>(std::lround(radiusSamples * 0.5f)));
+	}
+
+	f32 StepsOf(const TerrainImpl::TerrainGrid& grid, f32 meters) {
+		return (meters - grid.heightBase) / grid.heightStep;
+	}
+
+	f32 MetersOf(const TerrainImpl::TerrainGrid& grid, f32 steps) {
+		return grid.heightBase + steps * grid.heightStep;
+	}
+
+	f32 TargetSteps(const TerrainImpl::TerrainGrid& grid, f32 height, f32 originY, bool local) {
+		return StepsOf(grid, local ? height : height - originY);
+	}
+
+	bool HeightAt(TileReader& reader, Vec2 local, f32& outSteps) {
+		const TerrainImpl::TerrainGrid& grid = reader.GetGrid();
+		const f32 fx = local.x / grid.spacing;
+		const f32 fz = local.y / grid.spacing;
+		const i32 x0 = static_cast<i32>(std::floor(fx));
+		const i32 z0 = static_cast<i32>(std::floor(fz));
+		const i32 cells = static_cast<i32>(TerrainImpl::PAGE_CELLS * grid.tilePages);
+		if (!reader.Find(FloorDivide(x0, cells), FloorDivide(z0, cells))) {
+			return false;
+		}
+		Grid<u16> heights;
+		str error;
+		if (!reader.ReadHeights(SampleRect{x0, z0, x0 + 1, z0 + 1}, heights, error)) {
+			return false;
+		}
+		const f32 tx = fx - static_cast<f32>(x0);
+		const f32 tz = fz - static_cast<f32>(z0);
+		const auto at = [&heights](i32 x, i32 z) { return static_cast<f32>(*heights.At(x, z)); };
+		const f32 low = at(x0, z0) + (at(x0 + 1, z0) - at(x0, z0)) * tx;
+		const f32 high = at(x0, z0 + 1) + (at(x0 + 1, z0 + 1) - at(x0, z0 + 1)) * tx;
+		outSteps = low + (high - low) * tz;
+		return true;
 	}
 
 } // namespace Shalltear::TerrainTools

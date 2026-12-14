@@ -7,6 +7,7 @@
 
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Time.h"
+#include "Shalltear/Physics3D/Physics.h"
 #include "Shalltear/Terrain/TerrainViewer.h"
 #include "Shalltear/TerrainPhysics3D/TerrainCollider.h"
 
@@ -69,11 +70,11 @@ namespace {
 			return runtime ? static_cast<TerrainTools::EditorSource*>(&runtime->GetStore().GetSource()) : nullptr;
 		}
 
-		std::unique_ptr<TerrainTools::TerrainStroke> MakeStroke(f32 radius) {
+		std::unique_ptr<TerrainTools::TerrainStroke> MakeStroke(f32 radius, StrokeOperation operation = StrokeOperation::Raise) {
 			TerrainTools::StrokeBrush brush;
 			brush.radius = radius;
 			brush.opacity = 1.0f;
-			return std::make_unique<TerrainTools::TerrainStroke>(_hot, Source()->GetReader(), StrokeOperation::Raise, brush);
+			return std::make_unique<TerrainTools::TerrainStroke>(_hot, Source()->GetReader(), operation, brush);
 		}
 
 		void TickWith(const Vec3& eye, u32 ticks) {
@@ -325,6 +326,41 @@ TEST_F(TerrainEditFrameTest, FieldFollowsAtStrokeEnd) {
 	stroke->End();
 	ASSERT_TRUE(FramesUntil([&]() { return FieldHeight(collider, 128.0f, 128.0f) > before + 3.0f; }));
 	EXPECT_NEAR(FieldHeight(collider, 128.0f, 128.0f), sampled, 1.0e-3f);
+}
+
+namespace {
+
+	class TerrainHoleEditTest : public TerrainEditFrameTest {};
+
+} // anonymous namespace
+
+TEST_F(TerrainHoleEditTest, HoleOpensTheFieldAtStrokeEnd) {
+	SLT_CALL_LINKED_PACKAGE(Physics3D, &_token);
+	SLT_CALL_LINKED_PACKAGE(TerrainPhysics3D, &_token);
+	Stage(1, 2);
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	MakeTerrain(scene, Shape::Model, 1);
+	Handle<TerrainCollider> collider = _terrain->GetOwner()->AddComponent<TerrainCollider>();
+	Handle<SceneObject> viewer = SceneSystem::CreateObject("Viewer", scene);
+	viewer->SetWorldPosition(Vec3(128.0f, 0.0f, 128.0f));
+	viewer->AddComponent<TerrainViewer>();
+	ASSERT_TRUE(FramesUntil([&]() { return FieldHeight(collider, 128.0f, 128.0f) > -1.0e8f; }));
+	const Ray down{Vec3(128.0f, 500.0f, 128.0f), Vec3(0.0f, -1.0f, 0.0f)};
+	const auto solid = [&]() {
+		RaycastHit hit;
+		return Physics::Raycast(down, hit, 1000.0f) && hit.collider.Get() == static_cast<Collider*>(collider.Get());
+	};
+	ASSERT_TRUE(solid());
+
+	auto stroke = MakeStroke(8.0f, StrokeOperation::PaintHoles);
+	stroke->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stroke->Hold(0.1);
+	Frames(4);
+	EXPECT_TRUE(solid());
+	stroke->End();
+	ASSERT_TRUE(FramesUntil([&]() { return !solid(); }));
+	Frames(4);
+	EXPECT_FALSE(solid());
 }
 
 namespace {

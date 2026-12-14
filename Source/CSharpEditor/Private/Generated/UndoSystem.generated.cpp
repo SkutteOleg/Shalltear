@@ -100,6 +100,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UndoSystemForget(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				std::function<bool (const Shalltear::IEditorCommand &)> matches;
+				if (const auto matchesHold = Slots::HoldCallback(arguments[0])) {
+					matches = [matchesHold](const auto& a0) -> Slots::ResultOf<std::function<bool (const Shalltear::IEditorCommand &)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::IEditorCommand>(a0);
+						if (Slots::InvokeCallback(*matchesHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool (const Shalltear::IEditorCommand &)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool (const Shalltear::IEditorCommand &)>>>(callResults[0] != 0);
+					};
+				}
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::UndoSystem::Forget(matches))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UndoSystemGetUndoDepth([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::UndoSystem::GetUndoDepth())));
@@ -130,6 +150,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.undoSystemGetUndoLabel = &UndoSystemGetUndoLabel;
 		table.undoSystemGetRedoLabel = &UndoSystemGetRedoLabel;
 		table.undoSystemClear = &UndoSystemClear;
+		table.undoSystemForget = &UndoSystemForget;
 		table.undoSystemGetUndoDepth = &UndoSystemGetUndoDepth;
 		table.undoSystemGetRedoDepth = &UndoSystemGetRedoDepth;
 	}

@@ -2,10 +2,12 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Frame/FrameStages.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Editor/EditorAssetOps.h"
+#include "Shalltear/Editor/EditorTasks.h"
 #include "Shalltear/Editor/SettingsPresentation.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
@@ -15,17 +17,37 @@
 #include "Assets/TileExport.h"
 #include "Brushes/TerrainBrush.h"
 #include "TerrainRuntime.h"
+#include "Tiles/TileFile.h"
 
 #include <algorithm>
+#include <atomic>
+#include <format>
+#include <vector>
 
 namespace Shalltear::TerrainEditor {
 
 	namespace {
 
+		struct LiveStroke {
+			const IEditorCommand* command = nullptr;
+			const TerrainTools::HotTileSet* hot = nullptr;
+		};
+
+		std::vector<LiveStroke>& LiveStrokes() {
+			static std::vector<LiveStroke> live;
+			return live;
+		}
+
 		class TerrainStrokeCommand final : public IEditorCommand {
 		public:
 			TerrainStrokeCommand(std::shared_ptr<TerrainTools::HotTileSet> hot, TerrainTools::StrokeUndo undo, std::string_view label)
-				: _hot(std::move(hot)), _undo(std::move(undo)), _label(label), _bytes(_undo.GetBytes()) {}
+				: _hot(std::move(hot)), _undo(std::move(undo)), _label(label), _bytes(_undo.GetBytes()) {
+				LiveStrokes().push_back(LiveStroke{this, _hot.get()});
+			}
+
+			~TerrainStrokeCommand() override {
+				std::erase_if(LiveStrokes(), [this](const LiveStroke& live) { return live.command == this; });
+			}
 
 			void Apply() override {
 				if (!_applied) {
@@ -67,6 +89,57 @@ namespace Shalltear::TerrainEditor {
 
 		const void* _owner = nullptr;
 
+		struct FlattenTask {
+			std::shared_ptr<TerrainTools::HotTileSet> hot;
+			Vector<Path> files{GetMemoryResource(MemTag::Editor)};
+			u16 sample = 0;
+			u64 task = 0;
+			JobHandle job;
+			std::atomic<u32> done{0};
+			std::atomic<bool> cancel{false};
+			std::atomic<bool> finished{false};
+			// written by job before finished
+			str error;
+		};
+
+		FlattenTask* _flatten = nullptr;
+
+		void RunFlatten(FlattenTask* task) {
+			for (const Path& file : task->files) {
+				if (task->cancel.load(std::memory_order_relaxed)) {
+					break;
+				}
+				str error;
+				if (!TerrainTools::FlattenTileFile(file, task->sample, error)) {
+					task->error = error;
+					break;
+				}
+				task->done.fetch_add(1, std::memory_order_relaxed);
+			}
+			task->finished.store(true, std::memory_order_release);
+		}
+
+		void PollFlatten() {
+			FlattenTask* task = _flatten;
+			if (!task) {
+				return;
+			}
+			const u32 done = task->done.load(std::memory_order_relaxed);
+			const u32 count = static_cast<u32>(task->files.size());
+			EditorTasks::Report(task->task, std::format("Flatten All: {} of {} tile(s)", done, count), count > 0 ? static_cast<f32>(done) / static_cast<f32>(count) : 1.0f);
+			if (!task->finished.load(std::memory_order_acquire)) {
+				return;
+			}
+			JobSystem::WaitFor(task->job);
+			task->hot->NoteFilesChanged();
+			if (!task->error.empty()) {
+				SLT_LOG_ERROR("Terrain", "Flatten All stopped: {}", task->error);
+			}
+			EditorTasks::End(task->task);
+			_flatten = nullptr;
+			Delete(task);
+		}
+
 		bool ExportTile(const TerrainTileAsset& tile, const Path& physicalPath) {
 			i32 x = 0;
 			i32 z = 0;
@@ -91,6 +164,7 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		void Poll(const FrameStageArgs&, void*) {
+			PollFlatten();
 			u32 limit = GetSettings().unsavedTilesLimit;
 			TerrainTools::ForEachHotTileSet(
 				[](TerrainTools::HotTileSet& hot, void* user) {
@@ -197,6 +271,45 @@ namespace Shalltear::TerrainEditor {
 		UndoSystem::Push(MakeUnique<TerrainStrokeCommand>(std::move(hot), std::move(undo), label));
 	}
 
+	u32 ForgetStrokes(const TerrainTools::HotTileSet& hot) {
+		return UndoSystem::Forget([&hot](const IEditorCommand& command) {
+			return std::any_of(LiveStrokes().begin(), LiveStrokes().end(), [&](const LiveStroke& live) { return live.command == &command && live.hot == &hot; });
+		});
+	}
+
+	bool IsTerrainTaskRunning(const TerrainTools::HotTileSet& hot) {
+		return _flatten && _flatten->hot.get() == &hot;
+	}
+
+	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample) {
+		std::shared_ptr<TerrainTools::HotTileSet> hot = source.GetHotTiles();
+		if (_flatten || !hot) {
+			return false;
+		}
+		SaveHotTiles(*hot);
+		hot->DiscardAll();
+		ForgetStrokes(*hot);
+		FlattenTask* task = New<FlattenTask>(MemTag::Editor);
+		task->hot = hot;
+		task->sample = sample;
+		for (const TerrainImpl::TileCoord& coord : source.GetReader().GetCoords()) {
+			if (const TerrainTools::TileFile* file = source.GetReader().Find(coord.x, coord.z)) {
+				task->files.push_back(file->path);
+			}
+		}
+		EditorTasks::TaskDesc desc;
+		desc.text = "Flatten All";
+		desc.onCancel = [task]() { task->cancel.store(true, std::memory_order_relaxed); };
+		task->task = EditorTasks::Begin(std::move(desc), _owner);
+		_flatten = task;
+		if (JobSystem::GetWorkerCount() == 0) {
+			RunFlatten(task);
+		} else {
+			task->job = JobSystem::Submit([task]() { RunFlatten(task); }, JobType::LongRunning);
+		}
+		return true;
+	}
+
 	void RegisterEditing(const void* owner) {
 		_owner = owner;
 		// declared importers need the type registered
@@ -221,6 +334,15 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	void ShutdownEditing() {
+		if (_flatten) {
+			_flatten->cancel.store(true, std::memory_order_relaxed);
+			if (_flatten->job.IsValid()) {
+				JobSystem::WaitFor(_flatten->job);
+			}
+			EditorTasks::End(_flatten->task);
+			Delete(_flatten);
+			_flatten = nullptr;
+		}
 		TerrainImpl::ClearTileExportHookOwnedBy(_owner);
 		_owner = nullptr;
 	}

@@ -81,11 +81,11 @@ namespace TerrainTest {
 			return grid.values[0];
 		}
 
-		std::unique_ptr<TerrainTools::TerrainStroke> Stroke(TerrainTools::StrokeOperation operation, f32 radius, f32 opacity) {
+		std::unique_ptr<TerrainTools::TerrainStroke> Stroke(TerrainTools::StrokeOperation operation, f32 radius, f32 opacity, const TerrainTools::StrokeParams& params = {}) {
 			TerrainTools::StrokeBrush brush;
 			brush.radius = radius;
 			brush.opacity = opacity;
-			return std::make_unique<TerrainTools::TerrainStroke>(_hot, *_reader, operation, brush);
+			return std::make_unique<TerrainTools::TerrainStroke>(_hot, *_reader, operation, brush, params);
 		}
 	private:
 		TerrainImpl::TerrainGrid _grid;

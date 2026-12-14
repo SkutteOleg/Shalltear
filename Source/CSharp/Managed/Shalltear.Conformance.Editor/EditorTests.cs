@@ -44,6 +44,21 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void ForgetDropsMatchingCommands() {
+		using EditorCommandProxy stale = new();
+		stale.SetGetLabel(static () => "Stale");
+		using EditorCommandProxy kept = new();
+		kept.SetGetLabel(static () => "Kept");
+		UndoSystem.Push(stale.Base);
+		UndoSystem.Push(kept.Base);
+		Check.Equal(2U, UndoSystem.UndoDepth);
+		Check.Equal(1U, UndoSystem.Forget(static command => command.Label == "Stale"));
+		Check.Equal(1U, UndoSystem.UndoDepth);
+		Check.Equal("Kept", UndoSystem.UndoLabel);
+		UndoSystem.Clear();
+	}
+
+	[ConformanceTest]
 	internal static void BuildContextTakesToolchainCompiler() {
 		BuildContext context = new();
 		Check.Equal(true, context.UseEditorCompiler);

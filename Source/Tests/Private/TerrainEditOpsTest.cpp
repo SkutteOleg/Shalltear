@@ -147,3 +147,222 @@ TEST(TerrainEditOpsTest, DabOverATileEdgeEditsBoth) {
 	EXPECT_GT(tiles.Sample(edge + 4, 128), FLAT_SAMPLE);
 	EXPECT_EQ(tiles.Sample(edge - 4, 128), tiles.Sample(edge + 4, 128));
 }
+
+TEST(TerrainEditOpsTest, SetHeightReachesTheTarget) {
+	FlatTiles tiles("edit_set", 1, 1);
+	TerrainTools::StrokeParams params;
+	params.target = FLAT_SAMPLE + 1000.0f;
+	auto stroke = tiles.Stroke(StrokeOperation::SetHeight, RADIUS, 1.0f, params);
+	stroke->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stroke->Hold(TerrainTools::SET_HEIGHT_HALF_SECONDS - TerrainTools::DAB_SECONDS + 1e-4);
+	EXPECT_NEAR(static_cast<f64>(tiles.Sample(128, 128)) - FLAT_SAMPLE, 500.0, 1.0);
+	stroke->Hold(2.0);
+	stroke->End();
+	EXPECT_NEAR(static_cast<f64>(tiles.Sample(128, 128)), FLAT_SAMPLE + 1000.0, 1.0);
+	EXPECT_GT(tiles.Sample(132, 128), FLAT_SAMPLE);
+	EXPECT_EQ(tiles.Sample(137, 128), FLAT_SAMPLE);
+}
+
+TEST(TerrainEditOpsTest, SetHeightLocalAddsTheBase) {
+	FlatTiles tiles("edit_set_local", 1, 1);
+	const TerrainImpl::TerrainGrid& grid = tiles.Grid();
+	EXPECT_FLOAT_EQ(TerrainTools::TargetSteps(grid, 10.0f, 0.0f, true), TerrainTools::StepsOf(grid, 10.0f));
+	EXPECT_FLOAT_EQ(TerrainTools::TargetSteps(grid, 15.0f, 5.0f, false), TerrainTools::StepsOf(grid, 10.0f));
+	EXPECT_FLOAT_EQ(TerrainTools::TargetSteps(grid, 15.0f, 5.0f, true), TerrainTools::StepsOf(grid, 15.0f));
+	EXPECT_FLOAT_EQ(TerrainTools::StepsOf(grid, 0.0f), static_cast<f32>(FLAT_SAMPLE));
+	TerrainTools::StrokeParams params;
+	params.target = TerrainTools::TargetSteps(grid, 10.0f, 0.0f, true);
+	auto stroke = tiles.Stroke(StrokeOperation::SetHeight, RADIUS, 1.0f, params);
+	stroke->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stroke->Hold(2.0);
+	stroke->End();
+	EXPECT_NEAR(TerrainTools::MetersOf(grid, tiles.Sample(128, 128)), 10.0f, grid.heightStep);
+}
+
+TEST(TerrainEditOpsTest, ShiftClickSamplesTheHeight) {
+	FlatTiles tiles("edit_sample", 1, 1, 1.0f / 128.0f, true);
+	f32 steps = 0.0f;
+	ASSERT_TRUE(TerrainTools::HeightAt(tiles.Reader(), Vec2(100.0f, 60.0f), steps));
+	EXPECT_FLOAT_EQ(steps, static_cast<f32>(PatternSample(100, 60)));
+	ASSERT_TRUE(TerrainTools::HeightAt(tiles.Reader(), Vec2(100.5f, 60.0f), steps));
+	EXPECT_FLOAT_EQ(steps, 0.5f * (static_cast<f32>(PatternSample(100, 60)) + static_cast<f32>(PatternSample(101, 60))));
+	EXPECT_FALSE(TerrainTools::HeightAt(tiles.Reader(), Vec2(-40.0f, 60.0f), steps));
+	ASSERT_TRUE(TerrainTools::HeightAt(tiles.Reader(), Vec2(100.0f, 60.0f), steps));
+	TerrainTools::StrokeParams params;
+	params.target = steps;
+	auto stroke = tiles.Stroke(StrokeOperation::SetHeight, 0.5f, 1.0f, params);
+	stroke->Begin(Vec2(100.0f, 60.0f), 0.0);
+	stroke->Hold(1.0);
+	stroke->End();
+	EXPECT_EQ(tiles.Sample(100, 60), PatternSample(100, 60));
+}
+
+TEST(TerrainEditOpsTest, FlattenTileIsOneStep) {
+	FlatTiles tiles("edit_flatten", 2, 1, 1.0f / 128.0f, true);
+	const i32 cells = tiles.Cells();
+	auto stroke = tiles.Stroke(StrokeOperation::SetHeight, RADIUS, 1.0f);
+	ASSERT_TRUE(stroke->FillTile(0, 0, 20000.0f));
+	EXPECT_FALSE(stroke->IsActive());
+	EXPECT_EQ(tiles.Sample(0, 0), 20000);
+	EXPECT_EQ(tiles.Sample(cells / 2, cells / 3), 20000);
+	EXPECT_EQ(tiles.Sample(cells, 17), 20000);
+	EXPECT_EQ(tiles.Sample(cells + 1, 17), PatternSample(cells + 1, 17));
+	const TerrainTools::HotTile* right = tiles.Hot()->Find(1, 0);
+	ASSERT_NE(right, nullptr);
+	EXPECT_EQ(right->data->heights[17 * TerrainImpl::TileSamples(tiles.Grid().tilePages)], 20000);
+	TerrainTools::StrokeUndo& undo = stroke->GetUndo();
+	ASSERT_FALSE(undo.IsEmpty());
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), undo, error)) << error;
+	for (i32 z = 0; z <= cells; z += 7) {
+		for (i32 x = 0; x <= cells + 1; x += 5) {
+			EXPECT_EQ(tiles.Sample(x, z), PatternSample(x, z)) << x << ", " << z;
+		}
+	}
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), undo, error)) << error;
+	EXPECT_EQ(tiles.Sample(cells / 2, cells / 3), 20000);
+}
+
+namespace {
+
+	void RaiseBump(FlatTiles& tiles, Vec2 at, f32 radius, f64 seconds) {
+		auto bump = tiles.Stroke(StrokeOperation::Raise, radius, 1.0f);
+		bump->Begin(at, 0.0);
+		bump->Hold(seconds);
+		bump->End();
+	}
+
+} // anonymous namespace
+
+TEST(TerrainEditOpsTest, SmoothLowersAPeak) {
+	FlatTiles tiles("edit_smooth", 1, 1);
+	RaiseBump(tiles, Vec2(128.0f, 128.0f), RADIUS, 1.0);
+	const f64 peak = static_cast<f64>(tiles.Sample(128, 128)) - FLAT_SAMPLE;
+	ASSERT_GT(peak, 200.0);
+	auto smooth = tiles.Stroke(StrokeOperation::Smooth, RADIUS, 1.0f);
+	smooth->Begin(Vec2(128.0f, 128.0f), 0.0);
+	smooth->Hold(TerrainTools::SMOOTH_HALF_SECONDS);
+	smooth->End();
+	const f64 after = static_cast<f64>(tiles.Sample(128, 128)) - FLAT_SAMPLE;
+	EXPECT_LT(after, peak * 0.6);
+	EXPECT_GT(after, peak * 0.4);
+	EXPECT_EQ(tiles.Sample(128 + 2 * static_cast<i32>(RADIUS), 128), FLAT_SAMPLE);
+}
+
+TEST(TerrainEditOpsTest, BlurDirectionFillsPitsOnly) {
+	FlatTiles tiles("edit_blur", 1, 1);
+	RaiseBump(tiles, Vec2(124.0f, 128.0f), 3.0f, 1.0);
+	auto pit = tiles.Stroke(StrokeOperation::Lower, 3.0f, 1.0f);
+	pit->Begin(Vec2(134.0f, 128.0f), 0.0);
+	pit->Hold(1.0);
+	pit->End();
+	const u16 peak = tiles.Sample(124, 128);
+	const u16 bottom = tiles.Sample(134, 128);
+	ASSERT_GT(peak, FLAT_SAMPLE + 50);
+	ASSERT_LT(bottom, FLAT_SAMPLE - 50);
+
+	TerrainTools::StrokeParams fill;
+	fill.blurDirection = 1.0f;
+	auto filling = tiles.Stroke(StrokeOperation::Smooth, 12.0f, 1.0f, fill);
+	filling->Begin(Vec2(129.0f, 128.0f), 0.0);
+	filling->Hold(0.5);
+	filling->End();
+	EXPECT_EQ(tiles.Sample(124, 128), peak);
+	EXPECT_GT(tiles.Sample(134, 128), bottom);
+
+	TerrainTools::StrokeParams lower;
+	lower.blurDirection = -1.0f;
+	const u16 filled = tiles.Sample(134, 128);
+	auto lowering = tiles.Stroke(StrokeOperation::Smooth, 12.0f, 1.0f, lower);
+	lowering->Begin(Vec2(129.0f, 128.0f), 0.0);
+	lowering->Hold(0.5);
+	lowering->End();
+	EXPECT_LT(tiles.Sample(124, 128), peak);
+	EXPECT_EQ(tiles.Sample(134, 128), filled);
+}
+
+TEST(TerrainEditOpsTest, StampAddsItsShapeOnce) {
+	FlatTiles tiles("edit_stamp", 1, 1);
+	TerrainTools::StrokeParams params;
+	params.stampHeight = 1000.0f;
+	params.stampBase = FLAT_SAMPLE;
+	params.maxToAdd = 1.0f;
+	auto stamp = tiles.Stroke(StrokeOperation::Stamp, RADIUS, 1.0f, params);
+	stamp->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stamp->MoveTo(Vec2(140.0f, 128.0f), 0.5);
+	stamp->Hold(1.0);
+	stamp->End();
+	EXPECT_EQ(stamp->GetDabCount(), 1u);
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE + 1000);
+	EXPECT_NEAR(static_cast<f64>(tiles.Sample(132, 128)) - FLAT_SAMPLE, 500.0, 10.0);
+	EXPECT_EQ(tiles.Sample(140, 128), FLAT_SAMPLE);
+}
+
+TEST(TerrainEditOpsTest, StampSubtract) {
+	FlatTiles tiles("edit_stamp_down", 1, 1);
+	TerrainTools::StrokeParams params;
+	params.stampHeight = 1000.0f;
+	params.stampBase = FLAT_SAMPLE;
+	params.subtract = true;
+	auto stamp = tiles.Stroke(StrokeOperation::Stamp, RADIUS, 0.5f, params);
+	stamp->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stamp->End();
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE - 500);
+}
+
+TEST(TerrainEditOpsTest, StampMaxKeepsHigherGround) {
+	FlatTiles tiles("edit_stamp_max", 1, 1);
+	RaiseBump(tiles, Vec2(126.0f, 128.0f), 2.0f, 2.0);
+	const u16 hill = tiles.Sample(126, 128);
+	ASSERT_GT(hill, FLAT_SAMPLE + 100);
+	TerrainTools::StrokeParams params;
+	params.stampHeight = 100.0f;
+	params.stampBase = FLAT_SAMPLE;
+	params.maxToAdd = 0.0f;
+	auto stamp = tiles.Stroke(StrokeOperation::Stamp, RADIUS, 1.0f, params);
+	stamp->Begin(Vec2(128.0f, 128.0f), 0.0);
+	stamp->End();
+	EXPECT_EQ(tiles.Sample(126, 128), hill);
+	EXPECT_EQ(tiles.Sample(128, 132), FLAT_SAMPLE + 50);
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE + 100);
+}
+
+TEST(TerrainEditOpsTest, HoleUnderTheBrush) {
+	FlatTiles tiles("edit_hole", 1, 1);
+	auto paint = tiles.Stroke(StrokeOperation::PaintHoles, RADIUS, 1.0f);
+	paint->Begin(Vec2(128.0f, 128.0f), 0.0);
+	paint->Hold(1.0);
+	paint->End();
+	const TerrainTools::HotTile* tile = tiles.Hot()->Find(0, 0);
+	ASSERT_NE(tile, nullptr);
+	ASSERT_FALSE(tile->data->holes.empty());
+	const size_t side = TerrainImpl::TileSamples(tiles.Grid().tilePages);
+	const auto hole = [&](i32 x, i32 z) { return tile->data->holes[static_cast<size_t>(z) * side + static_cast<size_t>(x)]; };
+	EXPECT_EQ(hole(128, 128), 255);
+	EXPECT_EQ(hole(131, 128), 255);
+	EXPECT_EQ(hole(133, 128), 0);
+	EXPECT_EQ(hole(128, 140), 0);
+	EXPECT_EQ(tiles.Sample(128, 128), FLAT_SAMPLE);
+	EXPECT_NE(paint->GetBounds().planes & TerrainImpl::EDIT_WEIGHTS, 0);
+
+	auto weak = tiles.Stroke(StrokeOperation::PaintHoles, RADIUS, 0.4f);
+	weak->Begin(Vec2(100.0f, 100.0f), 0.0);
+	weak->Hold(2.0);
+	weak->End();
+	EXPECT_EQ(hole(100, 100), 0);
+}
+
+TEST(TerrainEditOpsTest, ShiftFillsAHole) {
+	FlatTiles tiles("edit_fill", 1, 1);
+	auto paint = tiles.Stroke(StrokeOperation::PaintHoles, RADIUS, 1.0f);
+	paint->Begin(Vec2(128.0f, 128.0f), 0.0);
+	paint->End();
+	ASSERT_FALSE(tiles.Hot()->Find(0, 0)->data->holes.empty());
+	auto fill = tiles.Stroke(StrokeOperation::FillHoles, RADIUS * 2.0f, 1.0f);
+	fill->Begin(Vec2(128.0f, 128.0f), 0.0);
+	fill->End();
+	EXPECT_TRUE(tiles.Hot()->Find(0, 0)->data->holes.empty());
+	str error;
+	ASSERT_TRUE(TerrainTools::SwapStrokeBlocks(*tiles.Hot(), fill->GetUndo(), error)) << error;
+	EXPECT_FALSE(tiles.Hot()->Find(0, 0)->data->holes.empty());
+}

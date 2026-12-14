@@ -399,6 +399,15 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
+	bool FlattenTileFile(const Path& physicalPath, u16 sample, str& outError) {
+		TileData tile;
+		if (!LoadTile(physicalPath, tile, outError)) {
+			return false;
+		}
+		std::fill(tile.heights.begin(), tile.heights.end(), sample);
+		return SaveTile(physicalPath, tile, outError);
+	}
+
 	bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX) {
 		const u32 side = lower.GetSide();
 		if (upper.GetSide() != side || lower.heights.size() != upper.heights.size()) {

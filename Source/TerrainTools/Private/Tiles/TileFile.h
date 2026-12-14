@@ -64,6 +64,8 @@ namespace Shalltear::TerrainTools {
 	SHALLTEAR_TERRAINTOOLS_API bool LoadTileHeader(const Path& physicalPath, TileHeader& out);
 	SHALLTEAR_TERRAINTOOLS_API bool LoadTile(const Path& physicalPath, TileData& out, str& outError);
 	SHALLTEAR_TERRAINTOOLS_API bool SaveTile(const Path& physicalPath, const TileData& tile, str& outError);
+	// heights set to sample, other chunks kept
+	SHALLTEAR_TERRAINTOOLS_API bool FlattenTileFile(const Path& physicalPath, u16 sample, str& outError);
 
 	// upper = tile at x + 1 (alongX) or z + 1
 	SHALLTEAR_TERRAINTOOLS_API bool ReconcileSharedEdge(const TileData& lower, TileData& upper, bool alongX);

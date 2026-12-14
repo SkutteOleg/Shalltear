@@ -238,6 +238,37 @@ TEST_F(UndoSystemTest, MemoryLimitDropsOldestEntries) {
 	EXPECT_EQ(UndoSystem::GetUndoDepth(), 3u);
 }
 
+TEST_F(UndoSystemTest, ForgetDropsMatchingEntries) {
+	class Labeled final : public IEditorCommand {
+	public:
+		explicit Labeled(str label) : _label(std::move(label)) {}
+		void Apply() override {}
+		void Revert() override {}
+		str GetLabel() const override { return _label; }
+	private:
+		str _label;
+	};
+	UndoTarget target;
+	UndoSystem::Push(MakeUnique<Labeled>("Stale"));
+	UndoSystem::Push(SetNumber(Handle<Object>(&target), 0, 1));
+	UndoSystem::BeginGroup("Mixed");
+	UndoSystem::Push(SetNumber(Handle<Object>(&target), 1, 2));
+	UndoSystem::Push(MakeUnique<Labeled>("Stale"));
+	UndoSystem::EndGroup();
+	UndoSystem::Push(MakeUnique<Labeled>("Stale"));
+	ASSERT_TRUE(UndoSystem::Undo());
+	ASSERT_EQ(UndoSystem::GetUndoDepth(), 3u);
+	ASSERT_EQ(UndoSystem::GetRedoDepth(), 1u);
+
+	const auto stale = [](const IEditorCommand& command) { return command.GetLabel() == "Stale"; };
+	EXPECT_EQ(UndoSystem::Forget(stale), 3u);
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), 1u);
+	EXPECT_EQ(UndoSystem::GetRedoDepth(), 0u);
+	EXPECT_EQ(UndoSystem::Forget(stale), 0u);
+	ASSERT_TRUE(UndoSystem::Undo());
+	EXPECT_EQ(target.number, 0);
+}
+
 TEST_F(UndoSystemTest, DeadTargetIsToleratedNotFatal) {
 	{
 		UndoTarget dying;

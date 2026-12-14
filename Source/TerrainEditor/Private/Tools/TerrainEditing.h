@@ -20,6 +20,20 @@ namespace Shalltear {
 
 namespace Shalltear::TerrainEditor {
 
+	enum class TerrainHeightSpace : u8 {
+		World,
+		Local,
+	};
+
+} // namespace Shalltear::TerrainEditor
+
+SLT_REFLECT_ENUM(::Shalltear::TerrainEditor::TerrainHeightSpace)
+SLT_ENUM_VALUE(World)
+SLT_ENUM_VALUE(Local)
+SLT_END_ENUM()
+
+namespace Shalltear::TerrainEditor {
+
 	struct TerrainEditorSettings {
 		SLT_REFLECT_VALUE(TerrainEditorSettings)
 		SLT_REFLECT_CONSTRUCTIBLE()
@@ -27,12 +41,48 @@ namespace Shalltear::TerrainEditor {
 		SLT_REFLECT_FIELD(raiseLowerSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
 		SLT_REFLECT_FIELD(raiseLowerOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
 		SLT_REFLECT_FIELD(raiseLowerBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(setHeightSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(setHeightOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(setHeightBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(setHeightHeight, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(setHeightSpace, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(smoothHeightSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(smoothHeightOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(smoothHeightBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(smoothBlurDirection, SLT_HIDDEN, SLT_RANGE(-1.0f, 1.0f))
+		SLT_REFLECT_FIELD(stampSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(stampOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(stampBrush, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(stampHeight, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(stampSubtract, SLT_HIDDEN)
+		SLT_REFLECT_FIELD(stampMaxToAdd, SLT_HIDDEN, SLT_RANGE(0.0f, 1.0f))
+		SLT_REFLECT_FIELD(paintHolesSize, SLT_HIDDEN, SLT_RANGE(0.5f, 1024.0f))
+		SLT_REFLECT_FIELD(paintHolesOpacity, SLT_HIDDEN, SLT_RANGE(0.0f, 100.0f))
+		SLT_REFLECT_FIELD(paintHolesBrush, SLT_HIDDEN)
 		SLT_END_REFLECT()
 
 		u32 unsavedTilesLimit = 64;
 		f32 raiseLowerSize = 25.0f;
 		f32 raiseLowerOpacity = 50.0f;
 		str raiseLowerBrush;
+		f32 setHeightSize = 25.0f;
+		f32 setHeightOpacity = 50.0f;
+		str setHeightBrush;
+		f32 setHeightHeight = 0.0f;
+		TerrainHeightSpace setHeightSpace = TerrainHeightSpace::World;
+		f32 smoothHeightSize = 25.0f;
+		f32 smoothHeightOpacity = 50.0f;
+		str smoothHeightBrush;
+		f32 smoothBlurDirection = 0.0f;
+		f32 stampSize = 25.0f;
+		f32 stampOpacity = 100.0f;
+		str stampBrush;
+		f32 stampHeight = 10.0f;
+		bool stampSubtract = false;
+		f32 stampMaxToAdd = 1.0f;
+		f32 paintHolesSize = 10.0f;
+		f32 paintHolesOpacity = 100.0f;
+		str paintHolesBrush;
 	};
 
 	inline constexpr std::string_view SettingsCategory = "Editor/Terrain";
@@ -48,6 +98,10 @@ namespace Shalltear::TerrainEditor {
 	u32 SaveHotTiles(TerrainTools::HotTileSet& hot);
 
 	void PushStroke(std::shared_ptr<TerrainTools::HotTileSet> hot, TerrainTools::StrokeUndo undo, std::string_view label);
+	u32 ForgetStrokes(const TerrainTools::HotTileSet& hot);
+
+	bool IsTerrainTaskRunning(const TerrainTools::HotTileSet& hot);
+	bool StartFlattenAll(TerrainTools::EditorSource& source, u16 sample);
 
 	void RegisterEditing(const void* owner);
 	void ShutdownEditing();

@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0x32f3a14d1cb1be4dull
+#define SLT_EDITOR_LAYOUT_HASH 0xfbf9ce584c20add7ull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -3540,6 +3540,7 @@ typedef struct SltEditorBindings {
 	int32_t (*undoSystemGetUndoLabel)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*undoSystemGetRedoLabel)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*undoSystemClear)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*undoSystemForget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*undoSystemGetUndoDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*undoSystemGetRedoDepth)(const uint64_t* arguments, uint64_t* results);
 } SltEditorBindings;

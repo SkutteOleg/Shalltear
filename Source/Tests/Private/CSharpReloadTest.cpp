@@ -1155,6 +1155,20 @@ TEST_F(CSharpReloadTest, CommandMemoryCrosses) {
 	EXPECT_EQ(Run("EditorProbe.CommandReportsMemory", message), SLT_OK) << message;
 }
 
+TEST_F(CSharpReloadTest, UndoForgetCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	UndoSystem::Initialize();
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.ForgetDropsMatchingCommands", message), SLT_OK) << message;
+	UndoSystem::Terminate();
+}
+
 TEST_F(CSharpReloadTest, CookSourceReferenceRuleCrosses) {
 	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
 	ASSERT_TRUE(fs::is_regular_file(conformance));
