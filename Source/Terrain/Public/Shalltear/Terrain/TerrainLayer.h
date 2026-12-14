@@ -11,7 +11,14 @@
 
 #include "Shalltear/Terrain/TerrainAPI.h"
 
+#include <memory>
+
 namespace Shalltear {
+
+	namespace TerrainImpl {
+		struct LayerAccess;
+		struct LayerPack;
+	} // namespace TerrainImpl
 
 	class SHALLTEAR_TERRAIN_API TerrainLayer : public DataAsset {
 	public:
@@ -53,6 +60,14 @@ namespace Shalltear {
 		f32 heightBias = 0.0f;
 
 		str surface;
+
+		bool Cook(CookWriter& descriptor, CookWriter& payload) const override;
+		bool LoadCooked(CookReader& descriptor, CookReader& payload) override;
+		bool CookImportState(CookWriter& importState) const override;
+	private:
+		friend struct TerrainImpl::LayerAccess;
+
+		std::shared_ptr<const TerrainImpl::LayerPack> _cooked;
 	};
 
 } // namespace Shalltear

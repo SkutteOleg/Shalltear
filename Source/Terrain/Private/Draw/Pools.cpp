@@ -12,6 +12,7 @@
 #include "Shalltear/Editor/EditorVariantCompiles.h"
 #endif
 
+#include "Pages/CookedPages.h"
 #include "TerrainShaders.h"
 
 #include <algorithm>
@@ -135,10 +136,10 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 
-		RHI::TextureHandle MakeArray(RHI::Device& device, u32 slots, const char* name) {
+		RHI::TextureHandle MakeArray(RHI::Device& device, u32 slots, const char* name, RHI::Format format) {
 			RHI::TextureDesc desc;
 			desc.size = {static_cast<i32>(PAGE_TEXELS), static_cast<i32>(PAGE_TEXELS)};
-			desc.format = RHI::Format::RGBA8Unorm;
+			desc.format = format;
 			desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
 			desc.mipLevels = PAGE_MIPS;
 			desc.arrayLayers = slots;
@@ -147,7 +148,7 @@ namespace Shalltear::TerrainImpl {
 			return device.CreateTextureResource(desc);
 		}
 
-		TextureAsset* MakeArrayAsset(RHI::TextureHandle texture, u32 slots) {
+		TextureAsset* MakeArrayAsset(RHI::TextureHandle texture, u32 slots, RHI::Format format) {
 			TextureAsset* asset = New<TextureAsset>(MemTag::Graphics);
 			asset->settings.sRGB = false;
 			asset->settings.generateMips = false;
@@ -157,7 +158,7 @@ namespace Shalltear::TerrainImpl {
 			asset->settings.shape = TextureShape::Texture2DArray;
 			asset->size = Vec2I(static_cast<i32>(PAGE_TEXELS), static_cast<i32>(PAGE_TEXELS));
 			asset->slices = slots;
-			asset->format = RHI::Format::RGBA8Unorm;
+			asset->format = format;
 			asset->storedMipLevels = PAGE_MIPS;
 			asset->texture = texture;
 			return asset;
@@ -222,8 +223,16 @@ namespace Shalltear::TerrainImpl {
 		desc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::DeviceAddress | RHI::BufferUsage::TransferDst;
 		desc.debugName = "TerrainHeights";
 		_heights = device->CreateBufferResource(desc);
-		_normals = MakeArray(*device, slots, "TerrainNormals");
-		_weights = MakeArray(*device, slots, "TerrainWeights");
+		_formats = _store.GetSource().GetTextureFormats();
+		_formatsUsable = device->SupportsFormat(_formats.normals, RHI::TextureUsage::Sampled) &&
+						 device->SupportsFormat(_formats.weights, RHI::TextureUsage::Sampled);
+		if (!_formatsUsable) {
+			SLT_LOG_ERROR("Terrain", "this GPU can't sample the terrain's page formats {}/{} (pages drawn in the material's color)",
+						  static_cast<u32>(_formats.normals), static_cast<u32>(_formats.weights));
+			_formats = PageFormats{};
+		}
+		_normals = MakeArray(*device, slots, "TerrainNormals", _formats.normals);
+		_weights = MakeArray(*device, slots, "TerrainWeights", _formats.weights);
 		if (!_heights.IsValid() || !_normals.IsValid() || !_weights.IsValid()) {
 			SLT_LOG_ERROR("Terrain", "couldn't make the page pools ({} pages, {} B of heights)", slots, desc.size);
 			DestroyTextures();
@@ -233,8 +242,8 @@ namespace Shalltear::TerrainImpl {
 			}
 			return false;
 		}
-		_normalAsset = MakeArrayAsset(_normals, slots);
-		_weightAsset = MakeArrayAsset(_weights, slots);
+		_normalAsset = MakeArrayAsset(_normals, slots, _formats.normals);
+		_weightAsset = MakeArrayAsset(_weights, slots, _formats.weights);
 		_slotCount = slots;
 		_records.assign(slots, GPUTerrainPage{});
 		_table.assign(slots, GPUTerrainPage{});
@@ -249,12 +258,12 @@ namespace Shalltear::TerrainImpl {
 		if (_wide.IsValid()) {
 			return true;
 		}
-		_wide = MakeArray(device, _slotCount, "TerrainWideWeights");
+		_wide = MakeArray(device, _slotCount, "TerrainWideWeights", _formats.weights);
 		if (!_wide.IsValid()) {
 			SLT_LOG_ERROR("Terrain", "couldn't make the 2nd weights array ({} pages)", _slotCount);
 			return false;
 		}
-		_wideAsset = MakeArrayAsset(_wide, _slotCount);
+		_wideAsset = MakeArrayAsset(_wide, _slotCount, _formats.weights);
 		return true;
 	}
 
@@ -276,21 +285,21 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void TerrainPools::UploadTextures(RHI::Device& device, u32 slot, const PageData& page) {
-		const auto upload = [&](RHI::TextureHandle target, const Vector<u8>& chain) {
+		const auto upload = [&](RHI::TextureHandle target, RHI::Format format, const Vector<u8>& chain) {
 			for (u32 mip = 0; mip < PAGE_MIPS; ++mip) {
-				const i32 side = static_cast<i32>(PageMipSide(mip));
-				device.UploadTextureRegion(target, {chain.data() + PageMipOffset(mip), static_cast<size_t>(side) * static_cast<size_t>(side) * 4},
-										   RectI{{0, 0}, {side, side}}, mip, slot);
+				device.UploadTexture(target, {chain.data() + PageMipOffsetAt(format, mip), static_cast<size_t>(PageMipBytesAt(format, mip))}, mip,
+									 slot);
 			}
 		};
 		const bool wide = (page.flags & PAGE_FLAG_WIDE_WEIGHTS) != 0;
-		const bool complete = page.normals.size() == PAGE_TEXTURE_BYTES && page.weights.size() == PAGE_TEXTURE_BYTES &&
-							  (!wide || (page.wide.size() == PAGE_TEXTURE_BYTES && MakeWide(device)));
+		const u64 weightBytes = PageTextureBytes(_formats.weights);
+		const bool complete = _formatsUsable && page.normals.size() == PageTextureBytes(_formats.normals) && page.weights.size() == weightBytes &&
+							  (!wide || (page.wide.size() == weightBytes && MakeWide(device)));
 		if (complete) {
-			upload(_normals, page.normals);
-			upload(_weights, page.weights);
+			upload(_normals, _formats.normals, page.normals);
+			upload(_weights, _formats.weights, page.weights);
 			if (wide) {
-				upload(_wide, page.wide);
+				upload(_wide, _formats.weights, page.wide);
 			}
 		}
 		_textured[slot] = complete ? 1 : 0;

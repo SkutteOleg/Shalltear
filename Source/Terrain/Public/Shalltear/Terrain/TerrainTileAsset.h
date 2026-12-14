@@ -6,10 +6,13 @@
 
 #include "Shalltear/Terrain/TerrainAPI.h"
 
+#include <memory>
+
 namespace Shalltear {
 
 	namespace TerrainImpl {
 		struct TileAssetAccess;
+		struct CookedTile;
 	} // namespace TerrainImpl
 
 	class SHALLTEAR_TERRAIN_API TerrainTileAsset : public Asset {
@@ -24,6 +27,10 @@ namespace Shalltear {
 
 		StringHash GetAssetTypeId() const override;
 
+		bool Cook(CookWriter& descriptor, CookWriter& payload) const override;
+		bool LoadCooked(CookReader& descriptor, CookReader& payload) override;
+		bool CookImportState(CookWriter& importState) const override;
+
 		i32 GetTileX() const { return _x; }
 		i32 GetTileZ() const { return _z; }
 		u32 GetTilePages() const { return _tilePages; }
@@ -33,6 +40,7 @@ namespace Shalltear {
 		i32 _x = 0;
 		i32 _z = 0;
 		u32 _tilePages = 0;
+		std::shared_ptr<const TerrainImpl::CookedTile> _cooked;
 	};
 
 } // namespace Shalltear

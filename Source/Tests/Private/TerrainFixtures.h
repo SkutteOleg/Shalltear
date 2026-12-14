@@ -473,6 +473,7 @@ namespace TerrainTest {
 		std::span<const TerrainImpl::TileCoord> GetTiles() const override { return _tiles; }
 
 		bool Read(TerrainImpl::PageKey key, TerrainImpl::PageData& out) override {
+			const bool textures = _textures.load();
 			{
 				std::lock_guard<std::mutex> lock(_mutex);
 				_log.push_back(key);
@@ -503,6 +504,11 @@ namespace TerrainTest {
 				out.flags |= TerrainImpl::PAGE_FLAG_WIDE_WEIGHTS;
 				out.wide.assign(TerrainImpl::PAGE_TEXTURE_BYTES, u8{64});
 			}
+			if (!textures) {
+				out.normals.clear();
+				out.weights.clear();
+				out.wide.clear();
+			}
 			for (u32 depth = 0; depth < TerrainImpl::NODE_DEPTHS && _errorFactor != 1.0f; ++depth) {
 				const u32 level = key.level + TerrainImpl::NODE_DEPTHS - 1 - depth;
 				if (level < _scaledFirst || level > _scaledLast) {
@@ -521,6 +527,8 @@ namespace TerrainTest {
 		}
 
 		void SetWideLevel(i32 level) { _wideLevel = level; }
+
+		void WantTextures(bool wanted) override { _textures.store(wanted); }
 
 		void StallLevelZero(bool stalled) { _stalled.store(stalled); }
 
@@ -605,6 +613,7 @@ namespace TerrainTest {
 		std::vector<TerrainImpl::TileCoord> _failing;
 		std::atomic<u64> _revision{0};
 		std::atomic<bool> _stalled{false};
+		std::atomic<bool> _textures{true};
 		u32 _scaledFirst = 0;
 		u32 _scaledLast = 0;
 		f32 _errorFactor = 1.0f;

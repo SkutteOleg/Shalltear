@@ -66,7 +66,7 @@ namespace Shalltear::TerrainImpl {
 			u32 versions[3] = {};
 			std::unique_ptr<Build> build;
 			JobHandle job;
-			LayerPack pack;
+			std::shared_ptr<const LayerPack> pack;
 			bool packed = false;
 			bool failed = false;
 			bool wanted = false;
@@ -74,6 +74,7 @@ namespace Shalltear::TerrainImpl {
 		};
 
 		void StartBuild(u8 index, Entry& entry);
+		bool TakeCooked(Entry& entry, const TerrainLayer& layer);
 		u32 FirstSlotCount() const;
 		bool TexturesMoved(const Entry& entry) const;
 		bool MakeArrays(u32 slots);

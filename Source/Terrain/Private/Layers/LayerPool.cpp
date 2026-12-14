@@ -7,8 +7,8 @@
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include "Assets/TileAssetAccess.h"
 #include "Draw/TerrainGPU.h"
-#include "TerrainSettings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,22 +18,6 @@ namespace Shalltear::TerrainImpl {
 	namespace {
 
 		constexpr const char* ARRAY_NAMES[3] = {"TerrainLayerColors", "TerrainLayerNormals", "TerrainLayerMasks"};
-
-		u32 FloorPowerOfTwo(u32 value) {
-			u32 power = 1;
-			while (power * 2 <= value) {
-				power *= 2;
-			}
-			return power;
-		}
-
-		u32 MipCount(u32 side) {
-			u32 mips = 1;
-			while ((side >> mips) > 0) {
-				++mips;
-			}
-			return mips;
-		}
 
 		bool Usable(RHI::Device& device, const LayerFormats& formats) {
 			for (const RHI::Format format : formats.kinds) {
@@ -134,6 +118,9 @@ namespace Shalltear::TerrainImpl {
 			entry.textures[kind] = textures[kind];
 			entry.versions[kind] = textures[kind] ? textures[kind]->version : 0;
 		}
+		if (TakeCooked(entry, *layer)) {
+			return;
+		}
 		auto build = std::make_unique<Build>();
 		GatherLayerInputs(*layer, build->inputs);
 		if (!_formatsChosen) {
@@ -146,10 +133,8 @@ namespace Shalltear::TerrainImpl {
 			if (!(_formats == PlainLayerFormats()) && (!device || !Usable(*device, _formats))) {
 				_formats = PlainLayerFormats();
 			}
-			const TerrainSettings& settings = GetSettings();
-			const bool mobile = _formats == MobileLayerFormats();
-			_side = FloorPowerOfTwo(std::clamp(mobile ? settings.mobileLayerTextureSize : settings.layerTextureSize, 64u, 4096u));
-			_mips = MipCount(_side);
+			_side = LayerSideFor(_formats == MobileLayerFormats());
+			_mips = LayerMipCount(_side);
 			_formatsChosen = true;
 		}
 		Build* raw = build.get();
@@ -165,6 +150,41 @@ namespace Shalltear::TerrainImpl {
 		} else {
 			entry.job = JobSystem::Submit(work, JobType::LongRunning);
 		}
+	}
+
+	bool LayerPool::TakeCooked(Entry& entry, const TerrainLayer& layer) {
+		std::shared_ptr<const LayerPack> cooked = LayerAccess::GetCooked(layer);
+		if (!cooked) {
+			return false;
+		}
+		if (!_formatsChosen) {
+			_formats = cooked->formats;
+			_side = cooked->side;
+			_mips = cooked->mips;
+			_formatsChosen = true;
+		}
+		if (!(cooked->formats == _formats) || cooked->side != _side || cooked->mips != _mips) {
+			entry.failed = true;
+			SLT_LOG_WARN("Terrain", "layer '{}' was cooked at {} texels, the 1st layer at {} (its pages drawn from parents)", layer.virtualPath,
+						 cooked->side, _side);
+			return true;
+		}
+		RHI::Device* device = RenderSystem::GetDevice();
+		bool usable = device != nullptr;
+		for (const RHI::Format format : cooked->formats.kinds) {
+			usable = usable && device->SupportsFormat(format, RHI::TextureUsage::Sampled);
+		}
+		if (!usable) {
+			entry.failed = true;
+			SLT_LOG_WARN("Terrain", "this GPU can't sample layer '{}' (its pages drawn from parents)", layer.virtualPath);
+			return true;
+		}
+		entry.pack = std::move(cooked);
+		entry.packed = true;
+		if (entry.slot != NO_LAYER_SLOT) {
+			Upload(entry);
+		}
+		return true;
 	}
 
 	bool LayerPool::MakeArrays(u32 slots) {
@@ -232,9 +252,12 @@ namespace Shalltear::TerrainImpl {
 		if (!device || entry.slot >= _slotCount) {
 			return;
 		}
+		if (!entry.pack) {
+			return;
+		}
 		for (u32 kind = 0; kind < 3; ++kind) {
 			const RHI::Format format = _formats.kinds[kind];
-			const Vector<u8>& bytes = entry.pack.kinds[kind];
+			const Vector<u8>& bytes = entry.pack->kinds[kind];
 			for (u32 mip = 0; mip < _mips; ++mip) {
 				const u64 offset = LayerMipOffset(format, _side, mip);
 				const i32 side = std::max(1, static_cast<i32>(_side >> mip));
@@ -267,7 +290,7 @@ namespace Shalltear::TerrainImpl {
 			if (entry.build && entry.build->done.load(std::memory_order_acquire)) {
 				entry.job = {};
 				if (entry.build->ok) {
-					entry.pack = std::move(entry.build->pack);
+					entry.pack = std::make_shared<const LayerPack>(std::move(entry.build->pack));
 					entry.packed = true;
 					if (entry.slot != NO_LAYER_SLOT) {
 						Upload(entry);
@@ -370,7 +393,7 @@ namespace Shalltear::TerrainImpl {
 			record.tiling = Vec4(static_cast<f32>(1.0 / sizeX), static_cast<f32>(1.0 / sizeZ), Phase((cameraFromTerrain[0] + layer->offset.x) / sizeX),
 								 Phase((cameraFromTerrain[2] + layer->offset.y) / sizeZ));
 			record.tint = Vec4(layer->tint.r, layer->tint.g, layer->tint.b, layer->normalScale);
-			record.average = entry.pack.average;
+			record.average = entry.pack ? entry.pack->average : Vec4(1.0f, 1.0f, 1.0f, 1.0f);
 			record.surface = Vec4(layer->metallic, layer->smoothness, layer->heightBias, layer->triplanar ? static_cast<f32>(LAYER_TRIPLANAR) : 0.0f);
 			record.vertical = Vec4(Phase(cameraFromTerrain[1] / sizeZ), 0.0f, 0.0f, 0.0f);
 		}

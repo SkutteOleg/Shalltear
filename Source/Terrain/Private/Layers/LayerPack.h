@@ -62,6 +62,11 @@ namespace Shalltear::TerrainImpl {
 	};
 
 	void GatherLayerInputs(const TerrainLayer& layer, LayerInputs& out);
+	void GatherTextureInputs(const TextureAsset* const textures[3], f32 metallic, f32 smoothness, LayerInputs& out);
+
+	u32 LayerMipCount(u32 side);
+	// project's Layer Texture Size, as a power of 2
+	u32 LayerSideFor(bool mobile);
 
 	bool BuildLayerPack(const LayerInputs& inputs, u32 side, const LayerFormats& formats, LayerPack& out, str& outError);
 

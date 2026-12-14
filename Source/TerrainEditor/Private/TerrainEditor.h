@@ -6,6 +6,10 @@ namespace Shalltear::TerrainEditor {
 
 	void RegisterSources(const void* owner);
 
+	void RegisterCook(const void* owner);
+
+	void ShutdownCook();
+
 	void RegisterPresentation(const void* owner);
 
 	void RegisterEditorExtensions(const void* owner);

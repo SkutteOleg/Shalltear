@@ -118,6 +118,28 @@ namespace {
 		bool allFull = true;
 	};
 
+	class TextureSink : public IPageSink {
+	public:
+		void OnUpload(u32 slot, const PageData& page) override {
+			if (slot >= _bare.size()) {
+				_bare.resize(slot + 1, 0);
+			}
+			_bare[slot] = page.normals.empty() ? 1 : 0;
+			bareUploads += page.normals.empty() ? 1u : 0u;
+		}
+		void OnEvict(u32 slot, PageKey key) override {
+			(void)key;
+			if (slot < _bare.size()) {
+				_bare[slot] = 0;
+			}
+		}
+		u32 Bare() const { return static_cast<u32>(std::count(_bare.begin(), _bare.end(), u8{1})); }
+
+		u32 bareUploads = 0;
+	private:
+		std::vector<u8> _bare;
+	};
+
 	class ScopedJobs {
 	public:
 		ScopedJobs() : _owns(JobSystem::GetWorkerCount() == 0) {
@@ -475,6 +497,38 @@ TEST(TerrainStoreTest, RunsWithNoDevice) {
 	ASSERT_NE(top, nullptr);
 	EXPECT_EQ(top->heights.size(), PAGE_SAMPLE_COUNT);
 	EXPECT_TRUE(top->surface.empty());
+}
+
+TEST(TerrainStoreTest, BarePageAsksForItsTextures) {
+	ScopedJobs jobs;
+	FunctionSource source(ModelGrid(), HALF_TILES);
+	source.WantTextures(false);
+	PageStore store(source, Defaults());
+	ASSERT_TRUE(store.Initialize());
+	TextureSink sink;
+	store.SetSink(&sink);
+	source.StallLevelZero(true);
+	const StoreViewer eye = Eye(EYE_X, EYE_Z);
+	const auto readingLevelZero = [&source]() {
+		for (const PageKey& key : source.GetLog()) {
+			if (key.level == 0) {
+				return true;
+			}
+		}
+		return false;
+	};
+	for (u32 tick = 0; tick < 2000 && !readingLevelZero(); ++tick) {
+		store.Tick({&eye, 1}, FRAME);
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	ASSERT_TRUE(readingLevelZero());
+	source.WantTextures(true);
+	store.RequestTextures();
+	source.StallLevelZero(false);
+	store.Finish({&eye, 1});
+	EXPECT_GT(sink.bareUploads, 0u);
+	EXPECT_GT(store.GetCounters().refreshes, 0u);
+	EXPECT_EQ(sink.Bare(), 0u);
 }
 
 #endif

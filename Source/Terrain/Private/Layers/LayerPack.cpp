@@ -4,6 +4,8 @@
 #include "Shalltear/Core/Graphics/TextureCodecs.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include "TerrainSettings.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -16,14 +18,6 @@ namespace Shalltear::TerrainImpl {
 
 		Vec2I LevelSize(Vec2I size, u32 level) {
 			return Vec2I(std::max(1, size.x >> level), std::max(1, size.y >> level));
-		}
-
-		u32 MipCount(u32 side) {
-			u32 mips = 1;
-			while ((side >> mips) > 0) {
-				++mips;
-			}
-			return mips;
 		}
 
 		bool IsPlain(RHI::Format format) {
@@ -266,11 +260,33 @@ namespace Shalltear::TerrainImpl {
 		return offset;
 	}
 
+	u32 LayerMipCount(u32 side) {
+		u32 mips = 1;
+		while ((side >> mips) > 0) {
+			++mips;
+		}
+		return mips;
+	}
+
+	u32 LayerSideFor(bool mobile) {
+		const TerrainSettings& settings = GetSettings();
+		const u32 wanted = std::clamp(mobile ? settings.mobileLayerTextureSize : settings.layerTextureSize, 64u, 4096u);
+		u32 side = 1;
+		while (side * 2 <= wanted) {
+			side *= 2;
+		}
+		return side;
+	}
+
 	void GatherLayerInputs(const TerrainLayer& layer, LayerInputs& out) {
-		const Handle<TextureAsset>* textures[3] = {&layer.color, &layer.normal, &layer.mask};
+		const TextureAsset* textures[3] = {layer.color.Get(), layer.normal.Get(), layer.mask.Get()};
+		GatherTextureInputs(textures, layer.metallic, layer.smoothness, out);
+	}
+
+	void GatherTextureInputs(const TextureAsset* const textures[3], f32 metallic, f32 smoothness, LayerInputs& out) {
 		for (u32 kind = 0; kind < 3; ++kind) {
 			LayerSource& source = out.kinds[kind];
-			const TextureAsset* texture = textures[kind]->Get();
+			const TextureAsset* texture = textures[kind];
 			source.present = texture && texture->slices == 1 && !texture->isCube && !texture->pixels.empty();
 			if (!source.present) {
 				source.pixels.clear();
@@ -281,13 +297,13 @@ namespace Shalltear::TerrainImpl {
 			source.mips = texture->storedMipLevels;
 			source.pixels.assign(texture->pixels.begin(), texture->pixels.end());
 		}
-		out.metallic = layer.metallic;
-		out.smoothness = layer.smoothness;
+		out.metallic = metallic;
+		out.smoothness = smoothness;
 	}
 
 	bool BuildLayerPack(const LayerInputs& inputs, u32 side, const LayerFormats& formats, LayerPack& out, str& outError) {
 		out.side = side;
-		out.mips = MipCount(side);
+		out.mips = LayerMipCount(side);
 		out.formats = formats;
 		out.average = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
 		Vector<u8> decoded{GetMemoryResource(MemTag::Graphics)};

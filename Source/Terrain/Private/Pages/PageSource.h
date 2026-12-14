@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
@@ -18,6 +19,13 @@ namespace Shalltear::TerrainImpl {
 	struct TileCoord {
 		i32 x = 0;
 		i32 z = 0;
+	};
+
+	struct PageFormats {
+		RHI::Format normals = RHI::Format::RGBA8Unorm;
+		RHI::Format weights = RHI::Format::RGBA8Unorm;
+
+		bool operator==(const PageFormats&) const = default;
 	};
 
 	struct PageData {
@@ -54,6 +62,14 @@ namespace Shalltear::TerrainImpl {
 
 		// no read started before this is true
 		virtual bool IsReady() const { return true; }
+
+		// called on main thread, ahead of key's read on a job
+		virtual void Prepare(PageKey key) { (void)key; }
+
+		// after false, a read may leave out's textures empty
+		virtual void WantTextures(bool wanted) { (void)wanted; }
+
+		virtual PageFormats GetTextureFormats() const { return PageFormats{}; }
 	};
 
 	inline u32 TopLevelOf(std::span<const TileCoord> tiles, u32 tilePages) {

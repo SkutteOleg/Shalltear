@@ -5,7 +5,9 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Profiler.h"
 
+#include "Assets/TileAssetAccess.h"
 #include "Draw/Pools.h"
+#include "Sources/CookedSource.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +76,9 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	IPageSource* CreateSource(const TerrainAsset& asset) {
+		if (std::shared_ptr<const CookedTerrain> cooked = TerrainAssetAccess::GetCooked(asset)) {
+			return New<CookedSource>(MemTag::Scene, asset, std::move(cooked));
+		}
 		if (!_factories) {
 			return nullptr;
 		}
@@ -140,6 +145,7 @@ namespace Shalltear::TerrainImpl {
 		if (drawing) {
 			MakePools();
 		}
+		_source.source->WantTextures(_pools != nullptr);
 		_initialized = _store.Initialize();
 		return _initialized;
 	}
@@ -157,6 +163,7 @@ namespace Shalltear::TerrainImpl {
 				return false;
 			}
 			_pools->UploadResident();
+			_source.source->WantTextures(true);
 			_store.RequestTextures();
 		}
 		_pools->UpdateLayers(layers);
@@ -277,7 +284,11 @@ namespace Shalltear::TerrainImpl {
 
 	bool TerrainRuntime::ReadPage(PageKey key, PageData& out) {
 		IPageSource* source = _source.source;
-		return _initialized && source && source->IsReady() && _store.Exists(key) && source->Read(key, out);
+		if (!_initialized || !source || !source->IsReady() || !_store.Exists(key)) {
+			return false;
+		}
+		source->Prepare(key);
+		return source->Read(key, out);
 	}
 
 	bool TerrainRuntime::LoadRegion(const StoreRegion& region, f64 timeoutSeconds, bool drawing) {

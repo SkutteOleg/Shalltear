@@ -114,6 +114,7 @@ namespace Shalltear::TerrainImpl {
 		void RequestTextures();
 
 		const TerrainGrid& GetGrid() const { return _grid; }
+		IPageSource& GetSource() const { return _source; }
 		u32 GetTopLevel() const { return _topLevel; }
 		u32 GetTileLevels() const { return _tileLevels; }
 		bool Exists(PageKey key) const;
@@ -150,6 +151,8 @@ namespace Shalltear::TerrainImpl {
 			JobHandle job;
 			std::atomic<u8> phase{0};
 			bool ok = false;
+			// textures epoch when read started
+			u64 epoch = 0;
 		};
 
 		struct Want {
@@ -216,6 +219,7 @@ namespace Shalltear::TerrainImpl {
 		StoreCounters _counters;
 		u32 _inFlight = 0;
 		u32 _uploadsThisTick = 0;
+		u64 _texturesEpoch = 0;
 	};
 
 	u64 PackPageKey(PageKey key);

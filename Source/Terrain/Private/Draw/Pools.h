@@ -51,6 +51,7 @@ namespace Shalltear::TerrainImpl {
 		RHI::TextureHandle GetNormals() const { return _normals; }
 		RHI::TextureHandle GetWeights() const { return _weights; }
 		RHI::TextureHandle GetWide() const { return _wide; }
+		const PageFormats& GetFormats() const { return _formats; }
 		bool HasTextures(u32 slot) const { return slot < _slotCount && _textured[slot] != 0; }
 		const GPUTerrainPage& GetTableRecord(u32 slot) const { return _table[slot]; }
 		// palette indices are places in layers
@@ -78,6 +79,8 @@ namespace Shalltear::TerrainImpl {
 		MaterialAsset* SolidInstance(MaterialAsset& source);
 
 		const PageStore& _store;
+		PageFormats _formats;
+		bool _formatsUsable = true;
 		RHI::BufferHandle _heights;
 		RHI::TextureHandle _normals;
 		RHI::TextureHandle _weights;

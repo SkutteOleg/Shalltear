@@ -9,6 +9,7 @@
 #include "Shalltear/Terrain/TerrainTileAsset.h"
 #include "Shalltear/Terrain/TerrainViewer.h"
 
+#include "Assets/CookHooks.h"
 #include "TerrainRuntime.h"
 #include "TerrainPackage.h"
 #include "TerrainSettings.h"
@@ -55,6 +56,7 @@ namespace Shalltear::TerrainImpl {
 #if defined(SLT_WITH_EDITOR)
 		TerrainEditor::RegisterImporters(owner);
 		TerrainEditor::RegisterSources(owner);
+		TerrainEditor::RegisterCook(owner);
 #endif
 		SLT_LOG_INFO("Terrain", "{} up: terrains, tiles and layers", PACKAGE_DISPLAY_NAME);
 	}
@@ -62,6 +64,10 @@ namespace Shalltear::TerrainImpl {
 	void ShutdownPackage() {
 		ReleaseTerrainList();
 		ReleaseSourceFactories();
+		ReleaseCookHooks();
+#if defined(SLT_WITH_EDITOR)
+		TerrainEditor::ShutdownCook();
+#endif
 		ReleaseViewerList();
 		_settings = nullptr;
 	}

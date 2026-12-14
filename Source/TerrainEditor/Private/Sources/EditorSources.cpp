@@ -8,6 +8,7 @@
 
 #include "Shalltear/Terrain/TerrainAsset.h"
 
+#include "Encode/Encode.h"
 #include "Sources/EditorSource.h"
 #include "TerrainRuntime.h"
 
@@ -36,6 +37,8 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		const void* _owner = nullptr;
+
+		constexpr f64 COOK_READER_IDLE_SECONDS = 5.0;
 
 		TerrainImpl::IPageSource* MakeSource(const TerrainAsset& asset, void*) {
 			TerrainImpl::TerrainGrid grid;
@@ -68,6 +71,7 @@ namespace Shalltear::TerrainEditor {
 		}
 
 		void Poll(const FrameStageArgs&, void*) {
+			TerrainTools::ReleaseCookReaders(COOK_READER_IDLE_SECONDS);
 			Polled polled;
 			polled.tasks = &Tasks();
 			polled.owner = _owner;

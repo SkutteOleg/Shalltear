@@ -9,7 +9,14 @@
 #include "Shalltear/Terrain/TerrainAPI.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include <memory>
+
 namespace Shalltear {
+
+	namespace TerrainImpl {
+		struct TerrainAssetAccess;
+		struct CookedTerrain;
+	} // namespace TerrainImpl
 
 	struct TerrainTileRef {
 		i32 x = 0;
@@ -47,12 +54,19 @@ namespace Shalltear {
 		Vector<str> tiles{GetMemoryResource(MemTag::Asset)};
 
 		bool Import(const Path& sourcePath) override;
+		bool Cook(CookWriter& descriptor, CookWriter& payload) const override;
+		bool LoadCooked(CookReader& descriptor, CookReader& payload) override;
+		bool CookImportState(CookWriter& importState) const override;
 
 		u32 GetTileCount() const { return static_cast<u32>(tiles.size()); }
 		bool GetTile(u32 index, TerrainTileRef& out) const;
 		bool FindTile(i32 x, i32 z, Guid& outTile) const;
 		bool SetTile(i32 x, i32 z, const Guid& tile);
 		bool RemoveTile(i32 x, i32 z);
+	private:
+		friend struct TerrainImpl::TerrainAssetAccess;
+
+		std::shared_ptr<const TerrainImpl::CookedTerrain> _cooked;
 	};
 
 } // namespace Shalltear

@@ -151,10 +151,12 @@ namespace Shalltear::TerrainImpl {
 				}
 				Staging& staging = *_stagings[started++];
 				staging.data.key = key;
+				staging.epoch = _texturesEpoch;
 				staging.ok = false;
 				++_counters.readsStarted;
 				IPageSource* source = &_source;
 				Staging* target = &staging;
+				source->Prepare(key);
 				if (JobSystem::GetWorkerCount() == 0) {
 					target->ok = source->Read(key, target->data);
 					continue;
@@ -184,11 +186,13 @@ namespace Shalltear::TerrainImpl {
 			if (_sink) {
 				_sink->OnUpload(slot, staging.data);
 			}
+			const bool stale = staging.data.normals.empty() && staging.epoch != _texturesEpoch;
 			PageData& resident = *_slots[slot];
 			std::swap(resident, staging.data);
 			KeepTexturesStaged(resident, staging.data);
 			Entry& entry = Insert(PackPageKey(key));
 			entry.state = PageState::Resident;
+			entry.needsTextures = stale && _sink != nullptr;
 			entry.index = slot;
 			entry.arrival = 1.0f;
 			++_counters.uploads;
@@ -569,12 +573,14 @@ namespace Shalltear::TerrainImpl {
 		entry.state = PageState::Requested;
 		entry.index = staging;
 		slot.data.key = key;
+		slot.epoch = _texturesEpoch;
 		slot.ok = false;
 		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
 		++_inFlight;
 		++_counters.readsStarted;
 		IPageSource* source = &_source;
 		Staging* target = &slot;
+		source->Prepare(key);
 		if (JobSystem::GetWorkerCount() == 0) {
 			target->ok = source->Read(key, target->data);
 			target->phase.store(PHASE_DONE, std::memory_order_release);
@@ -598,6 +604,7 @@ namespace Shalltear::TerrainImpl {
 	}
 
 	void PageStore::RequestTextures() {
+		++_texturesEpoch;
 		for (Entry& entry : _entries) {
 			if (entry.state == PageState::Resident) {
 				entry.needsTextures = true;
@@ -611,12 +618,14 @@ namespace Shalltear::TerrainImpl {
 		const PageKey key = UnpackPageKey(entry.key);
 		entry.refresh = staging;
 		slot.data.key = key;
+		slot.epoch = _texturesEpoch;
 		slot.ok = false;
 		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
 		++_inFlight;
 		++_counters.readsStarted;
 		IPageSource* source = &_source;
 		Staging* target = &slot;
+		source->Prepare(key);
 		if (JobSystem::GetWorkerCount() == 0) {
 			target->ok = source->Read(key, target->data);
 			target->phase.store(PHASE_DONE, std::memory_order_release);
@@ -646,10 +655,11 @@ namespace Shalltear::TerrainImpl {
 			--_inFlight;
 			staging.job = JobHandle{};
 			if (upload) {
+				const bool stale = staging.data.normals.empty() && staging.epoch != _texturesEpoch;
 				if (_sink) {
 					_sink->OnUpload(entry.index, staging.data);
 				}
-				entry.needsTextures = false;
+				entry.needsTextures = stale;
 				++_uploadsThisTick;
 				++_counters.refreshes;
 			} else if (staging.ok) {
@@ -717,10 +727,12 @@ namespace Shalltear::TerrainImpl {
 			if (_sink) {
 				_sink->OnUpload(slot, staging.data);
 			}
+			const bool stale = staging.data.normals.empty() && staging.epoch != _texturesEpoch;
 			std::swap(*_slots[slot], staging.data);
 			KeepTexturesStaged(*_slots[slot], staging.data);
 			staging.phase.store(PHASE_IDLE, std::memory_order_relaxed);
 			entry->state = PageState::Resident;
+			entry->needsTextures = stale && _sink != nullptr;
 			entry->index = slot;
 			entry->arrival = 0.0f;
 			if (const PageKey key = UnpackPageKey(entry->key); key.level == 0) {
