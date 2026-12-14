@@ -9,7 +9,7 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
-/// <summary>Level 0 pages of terrains loading + dropping.</summary>
+/// <summary>Level 0 pages of terrains loading/dropping/changing.</summary>
 public static unsafe partial class TerrainEvents {
 	/// <summary>Call handler after a level 0 page loads.</summary>
 	public static ulong SubscribeRegionLoaded(Action<TerrainRegionEvent> handler) {
@@ -78,6 +78,41 @@ public static unsafe partial class TerrainEvents {
 		int status = TerrainBindings.table.terrainEventsPublishRegionUnloaded(slots, slots + 1);
 		if (status != Bridge.OK) {
 			throw Bridge.Failure(status, "TerrainEvents.PublishRegionUnloaded");
+		}
+	}
+
+	/// <summary>Call handler after an edit of a loaded level 0 page.</summary>
+	public static ulong SubscribeRegionChanged(Action<TerrainRegionEvent> handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEvents.SubscribeRegionChanged");
+		}
+		ArgumentNullException.ThrowIfNull(handler);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(SubscribeRegionChangedHandlerCallback(handler));
+		int status = TerrainBindings.table.terrainEventsSubscribeRegionChanged(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "TerrainEvents.SubscribeRegionChanged");
+		}
+		return (ulong)slots[1];
+	}
+
+	static SlotCallback SubscribeRegionChangedHandlerCallback(Action<TerrainRegionEvent> handler) {
+		return (slots, results) => {
+			handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new TerrainRegionEvent(pointer, owned), null)!);
+		};
+	}
+
+	public static void PublishRegionChanged(TerrainRegionEvent payload) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("TerrainEvents.PublishRegionChanged");
+		}
+		ArgumentNullException.ThrowIfNull(payload);
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = payload.Pointer;
+		int status = TerrainBindings.table.terrainEventsPublishRegionChanged(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "TerrainEvents.PublishRegionChanged");
 		}
 	}
 }

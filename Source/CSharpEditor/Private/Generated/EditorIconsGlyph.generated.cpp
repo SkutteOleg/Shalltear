@@ -434,6 +434,14 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorIconsGlyphGetAssetTerrainBrush([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::AssetTerrainBrush);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorIconsGlyphGetSceneObject([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::SceneObject);
@@ -986,6 +994,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorIconsGlyphGetAssetTerrain = &EditorIconsGlyphGetAssetTerrain;
 		table.editorIconsGlyphGetAssetTerrainTile = &EditorIconsGlyphGetAssetTerrainTile;
 		table.editorIconsGlyphGetAssetTerrainLayer = &EditorIconsGlyphGetAssetTerrainLayer;
+		table.editorIconsGlyphGetAssetTerrainBrush = &EditorIconsGlyphGetAssetTerrainBrush;
 		table.editorIconsGlyphGetSceneObject = &EditorIconsGlyphGetSceneObject;
 		table.editorIconsGlyphGetUIElement = &EditorIconsGlyphGetUIElement;
 		table.editorIconsGlyphGetToolMove = &EditorIconsGlyphGetToolMove;

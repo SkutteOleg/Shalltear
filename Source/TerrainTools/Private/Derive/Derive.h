@@ -65,6 +65,11 @@ namespace Shalltear::TerrainTools {
 
 	SHALLTEAR_TERRAINTOOLS_API void DeriveTilePatches(std::span<const u16> heights, u32 tilePages, TilePatches& out);
 
+	// tile-local samples. Patches outside rect must already match heights
+	// rough: node errors at least the exact ones, exact bounds
+	SHALLTEAR_TERRAINTOOLS_API void UpdateTilePatches(std::span<const u16> heights, i32 firstX, i32 firstZ, i32 lastX, i32 lastZ, TilePatches& patches,
+													  bool rough = false);
+
 	// pageX/pageZ inside the tile at the page's level, out = 85 nodes
 	SHALLTEAR_TERRAINTOOLS_API void GetPageNodes(const TilePatches& patches, u32 level, u32 pageX, u32 pageZ, std::span<PageNode> out);
 
@@ -95,5 +100,9 @@ namespace Shalltear::TerrainTools {
 
 	// 2 by 2 box, side halved rounding down
 	SHALLTEAR_TERRAINTOOLS_API void BoxMip(std::span<const u8> source, u32 sourceSide, u32 channels, bool normals, Vector<u8>& out);
+
+	// RGBA texels, coarse rectangle's last row and column included
+	SHALLTEAR_TERRAINTOOLS_API void BoxMipRect(const u8* fine, u32 fineSide, u8* coarse, u32 coarseSide, i32 firstX, i32 firstZ, i32 lastX, i32 lastZ,
+											   bool normals);
 
 } // namespace Shalltear::TerrainTools

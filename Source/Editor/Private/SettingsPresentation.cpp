@@ -267,7 +267,7 @@ namespace Shalltear {
 			category.label = "General";
 			category.tooltip = "How the editor behaves on this computer.";
 			category.audience = SettingsAudience::EditorOnly;
-			category.keywords = "throttle throttling frame rate fps vsync gpu cpu power fan battery";
+			category.keywords = "throttle throttling frame rate fps vsync gpu cpu power fan battery undo history memory";
 			category.order = 5;
 			RegisterCategory("Editor/General", std::move(category));
 
@@ -277,6 +277,12 @@ namespace Shalltear {
 						   "\"No Throttling\" draws as fast as possible.";
 			mode.keywords = "throttle frame rate fps gpu power default vsync refresh uncapped";
 			RegisterField("Editor/General", "interactionMode", std::move(mode));
+
+			SettingsFieldPresentation undo;
+			undo.label = "Undo Memory (MB)";
+			undo.tooltip = "Memory the undo history may use (oldest steps dropped past it).";
+			undo.keywords = "undo redo history memory megabytes terrain";
+			RegisterField("Editor/General", "undoMemoryMegabytes", std::move(undo));
 		}
 
 		{

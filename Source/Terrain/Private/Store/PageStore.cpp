@@ -42,6 +42,10 @@ namespace Shalltear::TerrainImpl {
 			std::swap(resident.normals, staged.normals);
 			std::swap(resident.weights, staged.weights);
 			std::swap(resident.wide, staged.wide);
+			// reused slot must not show a patched page's damn texels
+			resident.normals.clear();
+			resident.weights.clear();
+			resident.wide.clear();
 		}
 
 	} // anonymous namespace
@@ -81,6 +85,8 @@ namespace Shalltear::TerrainImpl {
 		}
 		std::sort(_tiles.begin(), _tiles.end());
 		_tiles.erase(std::unique(_tiles.begin(), _tiles.end()), _tiles.end());
+		_editable = source.IsEditable();
+		_editSerial = source.GetEditSerial();
 		if (_tiles.empty()) {
 			return;
 		}
@@ -152,6 +158,7 @@ namespace Shalltear::TerrainImpl {
 				Staging& staging = *_stagings[started++];
 				staging.data.key = key;
 				staging.epoch = _texturesEpoch;
+				staging.revision = _source.GetRevision(key);
 				staging.ok = false;
 				++_counters.readsStarted;
 				IPageSource* source = &_source;
@@ -195,6 +202,8 @@ namespace Shalltear::TerrainImpl {
 			entry.needsTextures = stale && _sink != nullptr;
 			entry.index = slot;
 			entry.arrival = 1.0f;
+			entry.revision = staging.revision;
+			QueueMissedEdits(entry);
 			++_counters.uploads;
 		}
 		CountUp();
@@ -574,6 +583,7 @@ namespace Shalltear::TerrainImpl {
 		entry.index = staging;
 		slot.data.key = key;
 		slot.epoch = _texturesEpoch;
+		slot.revision = _source.GetRevision(key);
 		slot.ok = false;
 		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
 		++_inFlight;
@@ -619,6 +629,7 @@ namespace Shalltear::TerrainImpl {
 		entry.refresh = staging;
 		slot.data.key = key;
 		slot.epoch = _texturesEpoch;
+		slot.revision = _source.GetRevision(key);
 		slot.ok = false;
 		slot.phase.store(PHASE_BUSY, std::memory_order_relaxed);
 		++_inFlight;
@@ -658,6 +669,14 @@ namespace Shalltear::TerrainImpl {
 				const bool stale = staging.data.normals.empty() && staging.epoch != _texturesEpoch;
 				if (_sink) {
 					_sink->OnUpload(entry.index, staging.data);
+				}
+				if (entry.refreshData) {
+					PageData& resident = *_slots[entry.index];
+					std::swap(resident, staging.data);
+					KeepTexturesStaged(resident, staging.data);
+					entry.revision = staging.revision;
+					entry.refreshData = false;
+					QueueMissedEdits(entry);
 				}
 				entry.needsTextures = stale;
 				++_uploadsThisTick;
@@ -735,6 +754,8 @@ namespace Shalltear::TerrainImpl {
 			entry->needsTextures = stale && _sink != nullptr;
 			entry->index = slot;
 			entry->arrival = 0.0f;
+			entry->revision = staging.revision;
+			QueueMissedEdits(*entry);
 			if (const PageKey key = UnpackPageKey(entry->key); key.level == 0) {
 				const PageNode& root = _slots[slot]->nodes[0];
 				_changes.push_back(RegionChange{key, root.lowest, root.highest, true});
@@ -767,10 +788,152 @@ namespace Shalltear::TerrainImpl {
 		_counters.reading = _inFlight;
 	}
 
+	void PageStore::CheckRevisions() {
+		for (Entry& entry : _entries) {
+			if (entry.state != PageState::Resident || entry.refresh != NO_SLOT || entry.refreshData) {
+				continue;
+			}
+			const PageKey key = UnpackPageKey(entry.key);
+			if (key.level >= _tileLevels && _source.GetRevision(key) != entry.revision) {
+				entry.refreshData = true;
+				entry.needsTextures = true;
+				entry.refreshFailed = false;
+			}
+		}
+	}
+
+	bool PageStore::Covers(PageKey key, const PageEdit& edit, i32 margin) const {
+		const i32 step = 1 << key.level;
+		const i32 cells = static_cast<i32>(PAGE_CELLS);
+		const i32 firstX = (key.x * cells - margin) * step;
+		const i32 firstZ = (key.z * cells - margin) * step;
+		const i32 lastX = ((key.x + 1) * cells + margin) * step;
+		const i32 lastZ = ((key.z + 1) * cells + margin) * step;
+		return edit.firstX <= lastX && edit.lastX >= firstX && edit.firstZ <= lastZ && edit.lastZ >= firstZ;
+	}
+
+	void PageStore::QueuePatch(u64 key, const PageEdit& edit) {
+		for (PendingPatch& pending : _patches) {
+			if (pending.key == key) {
+				pending.edit.firstX = std::min(pending.edit.firstX, edit.firstX);
+				pending.edit.firstZ = std::min(pending.edit.firstZ, edit.firstZ);
+				pending.edit.lastX = std::max(pending.edit.lastX, edit.lastX);
+				pending.edit.lastZ = std::max(pending.edit.lastZ, edit.lastZ);
+				pending.edit.planes |= edit.planes;
+				pending.edit.final = pending.edit.final || edit.final;
+				return;
+			}
+		}
+		_patches.push_back(PendingPatch{key, edit});
+	}
+
+	void PageStore::QueueMissedEdits(const Entry& entry) {
+		const PageKey key = UnpackPageKey(entry.key);
+		const PageData& page = *_slots[entry.index];
+		if (!_editable || key.level >= _tileLevels || page.editSerial == _source.GetEditSerial()) {
+			return;
+		}
+		Vector<PageEdit> missed{GetMemoryResource(MemTag::Scene)};
+		if (!_source.ListEdits(page.editSerial, missed)) {
+			PageEdit whole;
+			whole.firstX = whole.firstZ = std::numeric_limits<i32>::min() / 2;
+			whole.lastX = whole.lastZ = std::numeric_limits<i32>::max() / 2;
+			whole.planes = EDIT_HEIGHTS | EDIT_WEIGHTS;
+			missed.assign(1, whole);
+		}
+		for (const PageEdit& edit : missed) {
+			if (Covers(key, edit, static_cast<i32>(PAGE_BORDER) + 1)) {
+				QueuePatch(entry.key, edit);
+			}
+		}
+	}
+
+	void PageStore::NoteChanged(const PageEdit& edit) {
+		for (const Entry& entry : _entries) {
+			const PageKey key = UnpackPageKey(entry.key);
+			if (entry.state == PageState::Resident && key.level == 0 && Covers(key, edit, 0)) {
+				const PageNode& root = _slots[entry.index]->nodes[0];
+				_changes.push_back(RegionChange{key, root.lowest, root.highest, true, true});
+			}
+		}
+	}
+
+	void PageStore::ApplyEdits() {
+		const u64 serial = _source.GetEditSerial();
+		_finals.clear();
+		if (serial != _editSerial) {
+			const bool kept = _source.ListEdits(_editSerial, _editScratch);
+			if (!kept) {
+				PageEdit whole;
+				whole.firstX = whole.firstZ = std::numeric_limits<i32>::min() / 2;
+				whole.lastX = whole.lastZ = std::numeric_limits<i32>::max() / 2;
+				whole.planes = EDIT_HEIGHTS | EDIT_WEIGHTS;
+				whole.final = true;
+				_editScratch.assign(1, whole);
+			}
+			for (const PageEdit& edit : _editScratch) {
+				for (const Entry& entry : _entries) {
+					const PageKey key = UnpackPageKey(entry.key);
+					if (entry.state == PageState::Resident && key.level < _tileLevels && Covers(key, edit, static_cast<i32>(PAGE_BORDER) + 1)) {
+						QueuePatch(entry.key, edit);
+					}
+				}
+				if (edit.final) {
+					_finals.push_back(edit);
+				}
+				if (kept) {
+					_focusX = (static_cast<f32>(edit.firstX) + static_cast<f32>(edit.lastX)) * 0.5f;
+					_focusZ = (static_cast<f32>(edit.firstZ) + static_cast<f32>(edit.lastZ)) * 0.5f;
+				}
+			}
+			_editSerial = serial;
+		}
+		if (!_patches.empty()) {
+			const auto distance = [this](const PendingPatch& pending) {
+				const PageKey key = UnpackPageKey(pending.key);
+				const f32 size = static_cast<f32>(PAGE_CELLS << key.level);
+				const f32 dx = (static_cast<f32>(key.x) + 0.5f) * size - _focusX;
+				const f32 dz = (static_cast<f32>(key.z) + 0.5f) * size - _focusZ;
+				return dx * dx + dz * dz;
+			};
+			std::stable_sort(_patches.begin(), _patches.end(), [&](const PendingPatch& a, const PendingPatch& b) {
+				const u8 levelA = UnpackPageKey(a.key).level;
+				const u8 levelB = UnpackPageKey(b.key).level;
+				return levelA != levelB ? levelA < levelB : distance(a) < distance(b);
+			});
+			const auto start = std::chrono::steady_clock::now();
+			size_t done = 0;
+			for (; done < _patches.size(); ++done) {
+				const PendingPatch& pending = _patches[done];
+				const PageKey key = UnpackPageKey(pending.key);
+				if (key.level > 0 && std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count() > PATCH_BUDGET_SECONDS) {
+					break;
+				}
+				Entry* entry = Find(pending.key);
+				if (!entry || entry->state != PageState::Resident) {
+					continue;
+				}
+				PageData& page = *_slots[entry->index];
+				PagePatch patch;
+				if (_source.Patch(key, pending.edit, page, patch)) {
+					if (_sink) {
+						_sink->OnPatch(entry->index, page, patch);
+					}
+					++_counters.patches;
+				}
+			}
+			_patches.erase(_patches.begin(), _patches.begin() + static_cast<std::ptrdiff_t>(done));
+		}
+		for (const PageEdit& edit : _finals) {
+			NoteChanged(edit);
+		}
+	}
+
 	void PageStore::Tick(std::span<const StoreViewer> viewers, f32 deltaSeconds) {
 		if (_tiles.empty()) {
 			return;
 		}
+		_source.Update();
 		++_counters.ticks;
 		_uploadsThisTick = 0;
 		for (StoreRegion& region : _regions) {
@@ -792,11 +955,15 @@ namespace Shalltear::TerrainImpl {
 		}
 		_entries.resize(write);
 
+		CheckRevisions();
 		StartReads();
 		CollectFinishedReads();
 		CollectFinishedRefreshes();
 		Advance(deltaSeconds);
 		Upload();
+		if (_editable) {
+			ApplyEdits();
+		}
 		CountUp();
 	}
 

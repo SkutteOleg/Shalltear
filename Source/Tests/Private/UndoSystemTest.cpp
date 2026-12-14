@@ -2,9 +2,12 @@
 
 #include "Shalltear/Core/Math.h"
 #include "Shalltear/Core/Scene.h"
+#include "Shalltear/Core/Settings.h"
 
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/UndoSystem.h"
+
+#include "EditorConfig.h"
 
 using namespace Shalltear;
 
@@ -202,6 +205,37 @@ TEST_F(UndoSystemTest, StackCapDropsOldestEntries) {
 	}
 	EXPECT_EQ(UndoSystem::GetUndoDepth(), 256u);
 	EXPECT_EQ(target.number, 300);
+}
+
+TEST_F(UndoSystemTest, MemoryLimitDropsOldestEntries) {
+	class Sized final : public IEditorCommand {
+	public:
+		void Apply() override {}
+		void Revert() override {}
+		str GetLabel() const override { return str("Sized"); }
+		u64 GetMemoryBytes() const override { return 40ull << 20; }
+	};
+	auto* general = Settings::DeclareCategory<EditorConfig::GeneralPreferences>("Editor/General", SettingScope::User);
+	ASSERT_NE(general, nullptr);
+	struct Restore {
+		EditorConfig::GeneralPreferences* live;
+		u32 megabytes;
+		~Restore() { live->undoMemoryMegabytes = megabytes; }
+	} restore{general, general->undoMemoryMegabytes};
+	general->undoMemoryMegabytes = 100;
+	UndoTarget target;
+	UndoSystem::Push(SetNumber(Handle<Object>(&target), 0, 1));
+	UndoSystem::Push(MakeUnique<Sized>());
+	UndoSystem::Push(MakeUnique<Sized>());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), 3u);
+	UndoSystem::Push(MakeUnique<Sized>());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), 2u);
+	EXPECT_EQ(UndoSystem::GetUndoLabel(), "Sized");
+	UndoSystem::Push(MakeUnique<Sized>());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), 2u);
+	general->undoMemoryMegabytes = 1000;
+	UndoSystem::Push(MakeUnique<Sized>());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), 3u);
 }
 
 TEST_F(UndoSystemTest, DeadTargetIsToleratedNotFatal) {

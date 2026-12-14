@@ -22,6 +22,12 @@ namespace Shalltear::TerrainTools {
 
 	SHALLTEAR_TERRAINTOOLS_API SampleRect PageNormalHeights(u32 level, i32 pageX, i32 pageZ);
 
+	// rect in level's texels, global
+	SHALLTEAR_TERRAINTOOLS_API SampleRect NormalsRectHeights(u32 level, const SampleRect& rect);
+	// heights must cover NormalsRectHeights, out: 2 channels over rect
+	SHALLTEAR_TERRAINTOOLS_API void DeriveNormalsRect(const Grid<u16>& heights, u32 level, const SampleRect& rect, f32 spacing, f32 heightStep,
+													  Grid<u8>& out);
+
 	// out: PAGE_TEXELS a side at page's level, 2 channels
 	SHALLTEAR_TERRAINTOOLS_API void DerivePageNormals(const Grid<u16>& heights, u32 level, i32 pageX, i32 pageZ, f32 spacing, f32 heightStep,
 													  Grid<u8>& out);
@@ -35,6 +41,10 @@ namespace Shalltear::TerrainTools {
 
 	// texels: PAGE_TEXELS a side, 2 channels for normals, else 4
 	SHALLTEAR_TERRAINTOOLS_API void BuildTextureChain(std::span<const u8> texels, u32 channels, bool normals, Vector<u8>& out);
+
+	// chain from BuildTextureChain, texels over rect's mip 0 texels in rows
+	SHALLTEAR_TERRAINTOOLS_API void UpdateTextureChain(Vector<u8>& chain, std::span<const u8> texels, u32 channels, bool normals,
+													   const TerrainImpl::PageRect& rect);
 
 	SHALLTEAR_TERRAINTOOLS_API SampleRect PageWeightSamples(u32 level, i32 pageX, i32 pageZ);
 

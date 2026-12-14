@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xd5bab2fa5a50fb9dull
+#define SLT_EDITOR_LAYOUT_HASH 0x32f3a14d1cb1be4dull
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -916,6 +916,7 @@ typedef struct SltEditorBindings {
 	int32_t (*editorCommandProxySetAsPropertySet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorCommandProxySetAsFieldState)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorCommandProxySetGetAffectedScene)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorCommandProxySetGetMemoryBytes)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorCommandProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorCommandProxyEditorCommandProxyDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorCommandProxyEditorCommandProxyNew)(const uint64_t* arguments, uint64_t* results);
@@ -1290,6 +1291,7 @@ typedef struct SltEditorBindings {
 	int32_t (*editorIconsGlyphGetAssetTerrain)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorIconsGlyphGetAssetTerrainTile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorIconsGlyphGetAssetTerrainLayer)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorIconsGlyphGetAssetTerrainBrush)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorIconsGlyphGetSceneObject)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorIconsGlyphGetUIElement)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorIconsGlyphGetToolMove)(const uint64_t* arguments, uint64_t* results);
@@ -2396,6 +2398,7 @@ typedef struct SltEditorBindings {
 	int32_t (*iEditorCommandAsPropertySet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandAsFieldState)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandGetAffectedScene)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*iEditorCommandGetMemoryBytes)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iEditorCommandPropertySetCommandDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*instantiatePrefabCommandGetCreated)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*instantiatePrefabCommandGetAsIEditorCommand)(const uint64_t* arguments, uint64_t* results);

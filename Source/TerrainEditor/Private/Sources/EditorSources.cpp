@@ -58,7 +58,7 @@ namespace Shalltear::TerrainEditor {
 					++unknown;
 					continue;
 				}
-				files.push_back(TerrainTools::TileFile{ref.x, ref.z, FileSystem::Resolve(place)});
+				files.push_back(TerrainTools::TileFile{ref.x, ref.z, FileSystem::Resolve(place), ref.tile});
 			}
 			if (unknown > 0) {
 				SLT_LOG_WARN("Terrain", "'{}' lists {} tile(s) missing from the project (drawn as holes)", asset.virtualPath, unknown);
@@ -67,7 +67,7 @@ namespace Shalltear::TerrainEditor {
 				return nullptr;
 			}
 			const Path cache = FileSystem::Resolve(Path(std::format("project://Library/Terrain/{}.slterrainfar", asset.assetId.ToString())));
-			return New<TerrainTools::EditorSource>(MemTag::Scene, grid, files, cache);
+			return New<TerrainTools::EditorSource>(MemTag::Scene, grid, files, cache, TerrainTools::HotTilesFor(asset.assetId, grid));
 		}
 
 		void Poll(const FrameStageArgs&, void*) {

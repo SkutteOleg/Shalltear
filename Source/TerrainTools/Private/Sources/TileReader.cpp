@@ -2,11 +2,13 @@
 
 #include "Shalltear/Core/Log.h"
 
+#include "Edit/HotTiles.h"
 #include "Tiles/TileFile.h"
 
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <shared_mutex>
 
 namespace Shalltear::TerrainTools {
 
@@ -33,7 +35,23 @@ namespace Shalltear::TerrainTools {
 		}
 	}
 
-	const TileReader::Edges* TileReader::KeepEdges(i32 tileX, i32 tileZ, std::span<const u16> heights) {
+	u64 TileReader::CoolSerial() const {
+		return _hot ? _hot->GetCoolSerial() : 0;
+	}
+
+	void TileReader::DropCachesAfterCooling() {
+		const u64 cooled = CoolSerial();
+		if (cooled == _seenCool.load(std::memory_order_acquire)) {
+			return;
+		}
+		std::lock_guard<std::mutex> lock(_mutex);
+		_seenCool.store(cooled, std::memory_order_release);
+		_slots.clear();
+		_edges.clear();
+		_loaded.clear();
+	}
+
+	bool TileReader::KeepEdges(i32 tileX, i32 tileZ, std::span<const u16> heights, u64 cool, Edges& out) {
 		const u32 side = TileSamples(_grid.tilePages);
 		Edges edges;
 		if (heights.size() == static_cast<size_t>(side) * side) {
@@ -44,36 +62,44 @@ namespace Shalltear::TerrainTools {
 			}
 		}
 		std::lock_guard<std::mutex> lock(_mutex);
-		const Edges& kept = _edges.try_emplace(PackTile(tileX, tileZ), std::move(edges)).first->second;
-		return kept.lastRow.empty() ? nullptr : &kept;
+		if (CoolSerial() != cool) {
+			out = std::move(edges);
+		} else {
+			out = _edges.try_emplace(PackTile(tileX, tileZ), std::move(edges)).first->second;
+		}
+		return !out.lastRow.empty();
 	}
 
-	const TileReader::Edges* TileReader::FindEdges(i32 tileX, i32 tileZ) {
+	bool TileReader::FindEdges(i32 tileX, i32 tileZ, Edges& out) {
+		const u64 cool = CoolSerial();
 		{
 			std::lock_guard<std::mutex> lock(_mutex);
 			const auto at = _edges.find(PackTile(tileX, tileZ));
 			if (at != _edges.end()) {
-				return at->second.lastRow.empty() ? nullptr : &at->second;
+				out = at->second;
+				return !out.lastRow.empty();
 			}
 		}
 		const TileFile* file = Find(tileX, tileZ);
 		if (!file) {
-			return nullptr;
+			return false;
 		}
 		CountLoad();
 		TileData data;
 		str error;
 		const bool read = LoadTile(file->path, data, error) && data.tilePages == _grid.tilePages && data.x == tileX && data.z == tileZ;
-		const Edges* edges = KeepEdges(tileX, tileZ, read ? std::span<const u16>(data.heights) : std::span<const u16>());
+		const bool edges = KeepEdges(tileX, tileZ, read ? std::span<const u16>(data.heights) : std::span<const u16>(), cool, out);
 		if (read) {
 			std::lock_guard<std::mutex> lock(_mutex);
-			if (_loaded.size() >= LOADED_TILES) {
-				_loaded.erase(_loaded.begin());
+			if (CoolSerial() == cool) {
+				if (_loaded.size() >= LOADED_TILES) {
+					_loaded.erase(_loaded.begin());
+				}
+				Loaded& loaded = _loaded.emplace_back();
+				loaded.x = tileX;
+				loaded.z = tileZ;
+				loaded.data = std::move(data);
 			}
-			Loaded& loaded = _loaded.emplace_back();
-			loaded.x = tileX;
-			loaded.z = tileZ;
-			loaded.data = std::move(data);
 		}
 		return edges;
 	}
@@ -104,28 +130,31 @@ namespace Shalltear::TerrainTools {
 				owners.push_back(owner);
 			}
 		};
-		const Edges* left = FindEdges(tileX - 1, tileZ);
-		const Edges* below = FindEdges(tileX, tileZ - 1);
-		if (left) {
+		Edges left;
+		Edges below;
+		Edges other;
+		const bool hasLeft = FindEdges(tileX - 1, tileZ, left);
+		const bool hasBelow = FindEdges(tileX, tileZ - 1, below);
+		if (hasLeft) {
 			for (u32 row = 1; row < last; ++row) {
-				take(static_cast<size_t>(row) * side, left->lastColumn[row], tileX - 1, tileZ);
+				take(static_cast<size_t>(row) * side, left.lastColumn[row], tileX - 1, tileZ);
 			}
-			take(static_cast<size_t>(last) * side, left->lastColumn[last], tileX - 1, tileZ);
+			take(static_cast<size_t>(last) * side, left.lastColumn[last], tileX - 1, tileZ);
 		}
-		if (below) {
+		if (hasBelow) {
 			for (u32 column = 1; column < last; ++column) {
-				take(column, below->lastRow[column], tileX, tileZ - 1);
+				take(column, below.lastRow[column], tileX, tileZ - 1);
 			}
-			take(last, below->lastRow[last], tileX, tileZ - 1);
-		} else if (const Edges* belowRight = FindEdges(tileX + 1, tileZ - 1)) {
-			take(last, belowRight->lastRow[0], tileX + 1, tileZ - 1);
+			take(last, below.lastRow[last], tileX, tileZ - 1);
+		} else if (FindEdges(tileX + 1, tileZ - 1, other)) {
+			take(last, other.lastRow[0], tileX + 1, tileZ - 1);
 		}
-		if (const Edges* corner = FindEdges(tileX - 1, tileZ - 1)) {
-			take(0, corner->lastRow[last], tileX - 1, tileZ - 1);
-		} else if (below) {
-			take(0, below->lastRow[0], tileX, tileZ - 1);
-		} else if (left) {
-			take(0, left->lastColumn[0], tileX - 1, tileZ);
+		if (FindEdges(tileX - 1, tileZ - 1, other)) {
+			take(0, other.lastRow[last], tileX - 1, tileZ - 1);
+		} else if (hasBelow) {
+			take(0, below.lastRow[0], tileX, tileZ - 1);
+		} else if (hasLeft) {
+			take(0, left.lastColumn[0], tileX - 1, tileZ);
 		}
 		if (owners.empty()) {
 			return;
@@ -143,8 +172,9 @@ namespace Shalltear::TerrainTools {
 		}
 	}
 
-	TileReader::TileReader(const TerrainGrid& grid, std::span<const TileFile> tiles, u32 capacity)
-		: _grid(grid), _owner(std::this_thread::get_id()), _capacity(std::max(capacity, 1u)) {
+	TileReader::TileReader(const TerrainGrid& grid, std::span<const TileFile> tiles, u32 capacity, std::shared_ptr<HotTileSet> hot)
+		: _grid(grid), _hot(std::move(hot)), _owner(std::this_thread::get_id()), _capacity(std::max(capacity, 1u)) {
+		_seenCool.store(CoolSerial(), std::memory_order_relaxed);
 		_files.assign(tiles.begin(), tiles.end());
 		std::stable_sort(_files.begin(), _files.end(), Before);
 		_files.erase(std::unique(_files.begin(), _files.end(), [](const TileFile& a, const TileFile& b) { return a.x == b.x && a.z == b.z; }),
@@ -162,7 +192,41 @@ namespace Shalltear::TerrainTools {
 		return at != _files.end() && at->x == tileX && at->z == tileZ ? &*at : nullptr;
 	}
 
+	std::shared_ptr<const DecodedTile> TileReader::FindCached(i32 tileX, i32 tileZ) {
+		DropCachesAfterCooling();
+		std::lock_guard<std::mutex> lock(_mutex);
+		for (const Slot& slot : _slots) {
+			if (slot.tile->x == tileX && slot.tile->z == tileZ) {
+				return slot.tile;
+			}
+		}
+		return nullptr;
+	}
+
+	bool TileReader::ReadPageNodes(PageKey key, std::span<PageNode> out, str& outError) {
+		const i32 perTile = static_cast<i32>(_grid.tilePages >> key.level);
+		const i32 tileX = FloorDivide(key.x, perTile);
+		const i32 tileZ = FloorDivide(key.z, perTile);
+		const u32 pageX = static_cast<u32>(key.x - tileX * perTile);
+		const u32 pageZ = static_cast<u32>(key.z - tileZ * perTile);
+		if (_hot) {
+			std::shared_lock<std::shared_mutex> hotLock(_hot->GetMutex());
+			if (const DecodedTile* hot = _hot->FindDataLocked(tileX, tileZ)) {
+				GetPageNodes(hot->patches, key.level, pageX, pageZ, out);
+				return true;
+			}
+		}
+		const std::shared_ptr<const DecodedTile> tile = Get(tileX, tileZ, outError);
+		if (!tile) {
+			return false;
+		}
+		GetPageNodes(tile->patches, key.level, pageX, pageZ, out);
+		return true;
+	}
+
 	std::shared_ptr<const DecodedTile> TileReader::Get(i32 tileX, i32 tileZ, str& outError) {
+		DropCachesAfterCooling();
+		const u64 cool = CoolSerial();
 		{
 			std::lock_guard<std::mutex> lock(_mutex);
 			for (Slot& slot : _slots) {
@@ -179,20 +243,21 @@ namespace Shalltear::TerrainTools {
 		}
 		TileData data;
 		str error;
+		Edges kept;
 		if (!TakeLoaded(tileX, tileZ, data)) {
 			CountLoad();
 			if (!LoadTile(file->path, data, error)) {
-				KeepEdges(tileX, tileZ, {});
+				KeepEdges(tileX, tileZ, {}, cool, kept);
 				outError = std::format("tile ({}, {}): {}", tileX, tileZ, error);
 				return nullptr;
 			}
 			if (data.tilePages != _grid.tilePages || data.x != tileX || data.z != tileZ) {
-				KeepEdges(tileX, tileZ, {});
+				KeepEdges(tileX, tileZ, {}, cool, kept);
 				outError = std::format("tile ({}, {}) has place ({}, {}) and {} pages a side (the terrain has {})", tileX, tileZ, data.x, data.z,
 									   data.tilePages, _grid.tilePages);
 				return nullptr;
 			}
-			KeepEdges(tileX, tileZ, data.heights);
+			KeepEdges(tileX, tileZ, data.heights, cool, kept);
 		}
 		TakeSharedSamples(tileX, tileZ, data.heights);
 		auto decoded = std::make_shared<DecodedTile>();
@@ -202,8 +267,13 @@ namespace Shalltear::TerrainTools {
 		DeriveTilePatches(decoded->heights, _grid.tilePages, decoded->patches);
 		decoded->weights = std::move(data.weights);
 		decoded->holes = std::move(data.holes);
+		decoded->flags = data.flags;
+		decoded->unknown = std::move(data.unknown);
 
 		std::lock_guard<std::mutex> lock(_mutex);
+		if (CoolSerial() != cool) {
+			return decoded;
+		}
 		for (Slot& slot : _slots) {
 			if (slot.tile->x == tileX && slot.tile->z == tileZ) {
 				slot.used = ++_clock;
@@ -241,6 +311,14 @@ namespace Shalltear::TerrainTools {
 									  std::min(rect.lastZ, (tileZ + 1) * cells)};
 				if (part.firstX > part.lastX || part.firstZ > part.lastZ) {
 					continue;
+				}
+				if (_hot) {
+					std::shared_lock<std::shared_mutex> hotLock(_hot->GetMutex());
+					if (const DecodedTile* hot = _hot->FindDataLocked(tileX, tileZ)) {
+						visit(*hot, part, tileX * cells, tileZ * cells);
+						any = true;
+						continue;
+					}
 				}
 				const std::shared_ptr<const DecodedTile> tile = Get(tileX, tileZ, outError);
 				if (!tile) {

@@ -92,6 +92,22 @@ namespace Shalltear {
 			}
 		}
 
+		void RefreshChangedPage(const TerrainRegionEvent& event) {
+			const Terrain* changed = event.terrain.Get();
+			for (size_t at = 0; changed && _list && at < _list->colliders.size(); ++at) {
+				TerrainCollider& collider = *_list->colliders[at];
+				Terrain* terrain = ColliderAccess::FindTerrain(collider);
+				const SceneObject* owner = terrain ? terrain->GetOwner().Get() : nullptr;
+				const f32 size = terrain ? terrain->GetPageSize() : 0.0f;
+				if (terrain != changed || !owner || !(size > 0.0f)) {
+					continue;
+				}
+				const Vec3 local = event.bounds.Center() - owner->GetWorldPosition();
+				const TerrainPageCoord page{static_cast<i32>(std::floor(local.x / size)), static_cast<i32>(std::floor(local.z / size))};
+				collider.RefreshPages({&page, 1});
+			}
+		}
+
 		void ReleaseColliders() {
 			Delete(_list);
 			_list = nullptr;

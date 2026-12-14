@@ -16,6 +16,12 @@ namespace Shalltear::TerrainEditor {
 
 	void ShutdownTool();
 
+	void RegisterEditing(const void* owner);
+
+	void ShutdownEditing();
+
+	void RegisterBrushes(const void* owner);
+
 	void RegisterCreation(const void* owner);
 
 	void RegisterInspector(const void* owner);

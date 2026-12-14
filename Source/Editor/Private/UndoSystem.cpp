@@ -10,6 +10,8 @@
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 
+#include "EditorConfig.h"
+
 namespace Shalltear {
 
 	namespace {
@@ -49,8 +51,33 @@ namespace Shalltear {
 
 		UndoState* _state = nullptr;
 
+		u64 EntryBytes(const CommandEntry& entry) {
+			u64 bytes = 0;
+			for (const UniquePtr<IEditorCommand>& command : entry.commands) {
+				bytes += command->GetMemoryBytes();
+			}
+			return bytes;
+		}
+
+		u64 StackBytes(const Vector<CommandEntry>& stack) {
+			u64 bytes = 0;
+			for (const CommandEntry& entry : stack) {
+				bytes += EntryBytes(entry);
+			}
+			return bytes;
+		}
+
 		void TrimToCap(Vector<CommandEntry>& stack) {
 			while (stack.size() > STACK_CAP) {
+				stack.erase(stack.begin());
+			}
+			const u64 limit = static_cast<u64>(EditorConfig::ReadGeneralPreferences().undoMemoryMegabytes) << 20;
+			if (limit == 0 || !_state) {
+				return;
+			}
+			u64 used = StackBytes(_state->undoStack) + StackBytes(_state->redoStack) + EntryBytes(_state->openGroup);
+			while (used > limit && !stack.empty()) {
+				used -= EntryBytes(stack.front());
 				stack.erase(stack.begin());
 			}
 		}

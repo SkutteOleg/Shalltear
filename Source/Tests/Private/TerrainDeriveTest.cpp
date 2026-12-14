@@ -196,6 +196,47 @@ TEST(TerrainDeriveTest, NodeErrorOfARidge) {
 	EXPECT_EQ(NodeIndex(3, 7, 7), PAGE_NODE_COUNT - 1);
 }
 
+TEST(TerrainDeriveTest, RoughUpdateNeverUnderstates) {
+	TerrainTools::TileData model;
+	TerrainTest::FillModelTile(model, TerrainTest::ModelGrid(1), 1, 2);
+	Vector<u16> heights = model.heights;
+	TilePatches patches;
+	DeriveTilePatches(heights, 1, patches);
+	const auto expectCovers = [&](const TilePatches& rough, const char* when) {
+		TilePatches exact;
+		DeriveTilePatches(heights, 1, exact);
+		u32 above = 0;
+		for (u32 level = 0; level < exact.levelCount; ++level) {
+			for (size_t at = 0; at < exact.levels[level].size(); ++at) {
+				const PageNode& got = rough.levels[level][at];
+				const PageNode& want = exact.levels[level][at];
+				EXPECT_EQ(got.lowest, want.lowest) << when << " level " << level << " node " << at;
+				EXPECT_EQ(got.highest, want.highest) << when << " level " << level << " node " << at;
+				EXPECT_GE(got.error, want.error) << when << " level " << level << " node " << at;
+				above += got.error > want.error ? 1u : 0u;
+			}
+		}
+		return above;
+	};
+
+	for (u32 z = 100; z <= 140; ++z) {
+		for (u32 x = 60; x <= 90; ++x) {
+			heights[static_cast<size_t>(z) * SIDE + x] = static_cast<u16>(heights[static_cast<size_t>(z) * SIDE + x] + 400 + (x * 37 + z * 11) % 90);
+		}
+	}
+	UpdateTilePatches(heights, 60, 100, 90, 140, patches, true);
+	expectCovers(patches, "raised");
+	for (u32 z = 100; z <= 140; ++z) {
+		for (u32 x = 60; x <= 90; ++x) {
+			heights[static_cast<size_t>(z) * SIDE + x] = model.heights[static_cast<size_t>(z) * SIDE + x];
+		}
+	}
+	UpdateTilePatches(heights, 60, 100, 90, 140, patches, true);
+	EXPECT_GT(expectCovers(patches, "put back"), 0u);
+	UpdateTilePatches(heights, 60, 100, 90, 140, patches);
+	EXPECT_EQ(expectCovers(patches, "exact"), 0u);
+}
+
 TEST(TerrainDeriveTest, ParentErrorCoversWorseChild) {
 	Vector<u16> heights = FlatTile(1000);
 	const u16 pattern[4] = {1000, 990, 1010, 990};

@@ -6,6 +6,7 @@
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
+#include "Edit/HotTiles.h"
 #include "FarCache/FarCache.h"
 #include "Pages/PageSource.h"
 #include "Sources/TileReader.h"
@@ -23,7 +24,7 @@ namespace Shalltear::TerrainTools {
 	class SHALLTEAR_TERRAINTOOLS_API EditorSource final : public TerrainImpl::IPageSource {
 	public:
 		// farCache empty -> no page past tiles' top level
-		EditorSource(const TerrainImpl::TerrainGrid& grid, std::span<const TileFile> tiles, const Path& farCache);
+		EditorSource(const TerrainImpl::TerrainGrid& grid, std::span<const TileFile> tiles, const Path& farCache, std::shared_ptr<HotTileSet> hot = {});
 		~EditorSource() override;
 
 		EditorSource(const EditorSource&) = delete;
@@ -34,18 +35,27 @@ namespace Shalltear::TerrainTools {
 		bool Read(TerrainImpl::PageKey key, TerrainImpl::PageData& out) override;
 		u64 GetRevision(TerrainImpl::PageKey key) const override;
 		bool IsReady() const override;
+		void Update() override;
+		bool IsEditable() const override { return _hot != nullptr; }
+		u64 GetEditSerial() const override { return _hot ? _hot->GetEditSerial() : 0; }
+		bool ListEdits(u64 since, Vector<TerrainImpl::PageEdit>& out) const override;
+		bool Patch(TerrainImpl::PageKey key, const TerrainImpl::PageEdit& edit, TerrainImpl::PageData& page, TerrainImpl::PagePatch& out) override;
 
 		TileReader& GetReader() { return _reader; }
+		const std::shared_ptr<HotTileSet>& GetHotTiles() const { return _hot; }
 		FarCache* GetFarCache() { return _far.get(); }
 		f32 GetFarProgress() const { return _farProgress.load(std::memory_order_relaxed); }
 		bool IsFarCacheBuilding() const { return _farBuilding.load(std::memory_order_acquire); }
+		bool IsFarCacheUpdating() const;
 		u32 GetTileLevels() const { return _tileLevels; }
+		void RefreshFarPages();
 
 		static void ForEachLive(void (*visit)(EditorSource& source, void* user), void* user);
 	private:
-		void BuildFarCache();
+		void RunFarCache();
 		void Report(TerrainImpl::PageKey key, const str& error);
 
+		std::shared_ptr<HotTileSet> _hot;
 		TileReader _reader;
 		std::unique_ptr<FarCache> _far;
 		u32 _tileLevels = 1;
@@ -53,6 +63,10 @@ namespace Shalltear::TerrainTools {
 		std::atomic<f32> _farProgress{0.0f};
 		std::atomic<bool> _farBuilding{false};
 		std::atomic<bool> _cancel{false};
+		mutable std::mutex _farMutex;
+		bool _farRunning = false;
+		bool _farAgain = false;
+		u64 _seenFinal = 0;
 		std::mutex _reportMutex;
 		Vector<u64> _reported{GetMemoryResource(MemTag::Editor)};
 	};

@@ -20,10 +20,13 @@
 
 namespace Shalltear::TerrainTools {
 
+	class HotTileSet;
+
 	struct TileFile {
 		i32 x = 0;
 		i32 z = 0;
 		Path path;
+		Guid asset;
 	};
 
 	inline constexpr u16 HOLE_PLANE = 0xFFFF;
@@ -35,11 +38,13 @@ namespace Shalltear::TerrainTools {
 		TilePatches patches;
 		Vector<TileLayerWeights> weights{GetMemoryResource(MemTag::Editor)};
 		Vector<u8> holes{GetMemoryResource(MemTag::Editor)};
+		u32 flags = 0;
+		Vector<TileChunk> unknown{GetMemoryResource(MemTag::Editor)};
 	};
 
 	class SHALLTEAR_TERRAINTOOLS_API TileReader {
 	public:
-		TileReader(const TerrainImpl::TerrainGrid& grid, std::span<const TileFile> tiles, u32 capacity);
+		TileReader(const TerrainImpl::TerrainGrid& grid, std::span<const TileFile> tiles, u32 capacity, std::shared_ptr<HotTileSet> hot = {});
 
 		TileReader(const TileReader&) = delete;
 		TileReader& operator=(const TileReader&) = delete;
@@ -47,6 +52,9 @@ namespace Shalltear::TerrainTools {
 		const TerrainImpl::TerrainGrid& GetGrid() const { return _grid; }
 		std::span<const TerrainImpl::TileCoord> GetCoords() const { return _coords; }
 		const TileFile* Find(i32 tileX, i32 tileZ) const;
+		HotTileSet* GetHot() const { return _hot.get(); }
+		std::shared_ptr<const DecodedTile> FindCached(i32 tileX, i32 tileZ);
+		bool ReadPageNodes(TerrainImpl::PageKey key, std::span<PageNode> out, str& outError);
 
 		// null when tile can't be read (reason in outError)
 		// shared samples taken from the 1st tile by z, then x
@@ -80,14 +88,19 @@ namespace Shalltear::TerrainTools {
 		};
 
 		void CountLoad();
-		const Edges* KeepEdges(i32 tileX, i32 tileZ, std::span<const u16> heights);
-		const Edges* FindEdges(i32 tileX, i32 tileZ);
+		u64 CoolSerial() const;
+		void DropCachesAfterCooling();
+		// cool: CoolSerial read before heights decoded
+		bool KeepEdges(i32 tileX, i32 tileZ, std::span<const u16> heights, u64 cool, Edges& out);
+		bool FindEdges(i32 tileX, i32 tileZ, Edges& out);
 		void TakeSharedSamples(i32 tileX, i32 tileZ, Vector<u16>& heights);
 		bool TakeLoaded(i32 tileX, i32 tileZ, TileData& out);
 		template <typename Visit>
 		bool ForEachTile(const SampleRect& rect, bool firstLast, str& outError, Visit&& visit);
 
 		TerrainImpl::TerrainGrid _grid;
+		std::shared_ptr<HotTileSet> _hot;
+		std::atomic<u64> _seenCool{0};
 		Vector<TileFile> _files{GetMemoryResource(MemTag::Editor)};
 		Vector<TerrainImpl::TileCoord> _coords{GetMemoryResource(MemTag::Editor)};
 		std::thread::id _owner;

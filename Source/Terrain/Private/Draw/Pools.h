@@ -3,6 +3,8 @@
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/Handle.h"
+#include "Shalltear/Core/Math/Color.h"
+#include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
@@ -28,6 +30,14 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr const char* WIDE_SLOT = "pageWide";
 	inline constexpr const char* LAYER_SLOTS[3] = {"layerColors", "layerNormals", "layerMasks"};
 
+	// center in world x/z, mask read through red channel
+	struct BrushPreview {
+		Vec2 center{};
+		f32 radius = 1.0f;
+		Handle<TextureAsset> mask;
+		Color tint;
+	};
+
 	class TerrainPools : public IPageSink {
 	public:
 		explicit TerrainPools(const PageStore& store);
@@ -42,6 +52,7 @@ namespace Shalltear::TerrainImpl {
 
 		void OnUpload(u32 slot, const PageData& page) override;
 		void OnEvict(u32 slot, PageKey key) override;
+		void OnPatch(u32 slot, const PageData& page, const PagePatch& patch) override;
 
 		// textures missing until read again by store
 		void Restore();
@@ -64,6 +75,8 @@ namespace Shalltear::TerrainImpl {
 		// copy of source with page arrays bound, owned by pools
 		MaterialAsset* GetMaterial(MaterialAsset* source);
 		bool DrawsWithoutHoles() const { return _drawsSolid; }
+		bool DrawsBrush() const { return _drawsBrush; }
+		void SetBrush(const BrushPreview& brush) { _brush = brush; }
 
 		static RHI::BufferHandle AcquireGrid();
 		static RHI::BufferHandle GetGrid();
@@ -76,7 +89,7 @@ namespace Shalltear::TerrainImpl {
 		void UploadTextures(RHI::Device& device, u32 slot, const PageData& page);
 		bool MakeWide(RHI::Device& device);
 		void DestroyTextures();
-		MaterialAsset* SolidInstance(MaterialAsset& source);
+		MaterialAsset* VariantInstance(MaterialAsset& source, u32 variant);
 
 		const PageStore& _store;
 		PageFormats _formats;
@@ -90,9 +103,10 @@ namespace Shalltear::TerrainImpl {
 		TextureAsset* _wideAsset = nullptr;
 		Handle<MaterialAsset> _instance;
 		Handle<MaterialAsset> _instanceSource;
-		Handle<MaterialAsset> _solid;
-		bool _solidTried = false;
+		Handle<MaterialAsset> _variants[4];
+		BrushPreview _brush;
 		bool _drawsSolid = false;
+		bool _drawsBrush = false;
 		bool _anyHoles = false;
 		u32 _slotCount = 0;
 		Vector<GPUTerrainPage> _records{GetMemoryResource(MemTag::Graphics)};

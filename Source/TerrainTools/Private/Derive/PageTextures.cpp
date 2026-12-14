@@ -103,6 +103,33 @@ namespace Shalltear::TerrainTools {
 		return rect;
 	}
 
+	SampleRect NormalsRectHeights(u32 level, const SampleRect& rect) {
+		SampleRect needed = rect;
+		for (u32 at = 0; at < level; ++at) {
+			needed = SampleRect{needed.firstX * 2 - 1, needed.firstZ * 2 - 1, needed.lastX * 2 + 1, needed.lastZ * 2 + 1};
+		}
+		return SampleRect{needed.firstX - 1, needed.firstZ - 1, needed.lastX + 1, needed.lastZ + 1};
+	}
+
+	void DeriveNormalsRect(const Grid<u16>& heights, u32 level, const SampleRect& rect, f32 spacing, f32 heightStep, Grid<u8>& out) {
+		SampleRect rects[MAX_PAGE_LEVELS];
+		rects[level] = rect;
+		for (u32 below = level; below-- > 0;) {
+			const SampleRect& coarse = rects[below + 1];
+			rects[below] = SampleRect{coarse.firstX * 2 - 1, coarse.firstZ * 2 - 1, coarse.lastX * 2 + 1, coarse.lastZ * 2 + 1};
+		}
+		Grid<u8> finer;
+		ResetOver(rects[0], 2, finer);
+		DeriveNormals(heights, spacing, heightStep, finer);
+		for (u32 at = 1; at <= level; ++at) {
+			Grid<u8> coarser;
+			ResetOver(rects[at], 2, coarser);
+			DownsampleNormals(finer, coarser);
+			finer = std::move(coarser);
+		}
+		out = std::move(finer);
+	}
+
 	void DerivePageNormals(const Grid<u16>& heights, u32 level, i32 pageX, i32 pageZ, f32 spacing, f32 heightStep, Grid<u8>& out) {
 		Grid<u8> finer;
 		ResetOver(TexelRect(level, pageX, pageZ, level), 2, finer);
@@ -292,6 +319,31 @@ namespace Shalltear::TerrainTools {
 				std::swap(level, next);
 				side = std::max(side / 2, 1u);
 			}
+		}
+	}
+
+	void UpdateTextureChain(Vector<u8>& chain, std::span<const u8> texels, u32 channels, bool normals, const PageRect& rect) {
+		const u32 width = static_cast<u32>(rect.lastX - rect.firstX + 1);
+		const u32 height = static_cast<u32>(rect.lastZ - rect.firstZ + 1);
+		SLT_CORE_ASSERT(chain.size() == PAGE_TEXTURE_BYTES && !rect.IsEmpty() && rect.firstX >= 0 && rect.firstZ >= 0 &&
+						rect.lastX < static_cast<i32>(PAGE_TEXELS) && rect.lastZ < static_cast<i32>(PAGE_TEXELS) &&
+						texels.size() == static_cast<size_t>(width) * height * channels);
+		for (u32 z = 0; z < height; ++z) {
+			const size_t to = (static_cast<size_t>(rect.firstZ + static_cast<i32>(z)) * PAGE_TEXELS + static_cast<size_t>(rect.firstX)) * 4;
+			ExpandToRGBA(texels.subspan(static_cast<size_t>(z) * width * channels, static_cast<size_t>(width) * channels), channels, normals, chain.data() + to);
+		}
+		i32 firstX = rect.firstX;
+		i32 firstZ = rect.firstZ;
+		i32 lastX = rect.lastX;
+		i32 lastZ = rect.lastZ;
+		for (u32 mip = 1; mip < PAGE_MIPS; ++mip) {
+			const i32 side = static_cast<i32>(PageMipSide(mip));
+			firstX = std::min(firstX >> 1, side - 1);
+			firstZ = std::min(firstZ >> 1, side - 1);
+			lastX = std::min(lastX >> 1, side - 1);
+			lastZ = std::min(lastZ >> 1, side - 1);
+			BoxMipRect(chain.data() + PageMipOffset(mip - 1), PageMipSide(mip - 1), chain.data() + PageMipOffset(mip), static_cast<u32>(side), firstX, firstZ,
+					   lastX, lastZ, normals);
 		}
 	}
 

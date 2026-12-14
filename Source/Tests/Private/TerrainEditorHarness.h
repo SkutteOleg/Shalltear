@@ -10,10 +10,12 @@
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Module.h"
 #include "Shalltear/Core/Reflection/TypeRegistry.h"
+#include "Shalltear/Core/Reflection/Walk.h"
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/Time.h"
 
+#include "Shalltear/Editor/EditorAssetOps.h"
 #include "Shalltear/Editor/EditorExtensions.h"
 #include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
@@ -25,10 +27,14 @@
 #include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
+#include "Edit/HotTiles.h"
+
 #include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <limits>
+#include <string>
 
 namespace TerrainEditorTest {
 
@@ -69,6 +75,7 @@ namespace TerrainEditorTest {
 			TypeRegistry::InitializePrimitives();
 			Settings::Initialize(_paths);
 			AssetDatabase::Initialize();
+			EditorAssetOps::Initialize();
 			RegisterBuiltInPanels();
 			SceneSystem::Initialize();
 			EditorSceneOps::Initialize();
@@ -98,6 +105,7 @@ namespace TerrainEditorTest {
 			}
 			SceneViewTools::Terminate();
 			SceneSystem::Terminate();
+			EditorAssetOps::Terminate();
 			AssetDatabase::CollectGarbage();
 			AssetDatabase::Terminate();
 			if (_jobs) {
@@ -114,6 +122,7 @@ namespace TerrainEditorTest {
 			Settings::Terminate();
 			FileSystem::Unmount("engine");
 			FileSystem::Unmount("project");
+			TerrainTools::ForgetAllHotTiles();
 			std::error_code ec;
 			std::filesystem::remove_all(_root, ec);
 		}
@@ -162,6 +171,93 @@ namespace TerrainEditorTest {
 				Frames(1);
 			}
 			return done();
+		}
+
+		Handle<SceneObject> MakeEditableGround() {
+			const Handle<SceneObject> made = CreateFromMenu();
+			const TypeInfo* viewer = TypeRegistry::FindType(StringHash("TerrainViewer"));
+			if (!made.IsValid() || !viewer) {
+				return {};
+			}
+			const Handle<SceneObject> eye = SceneSystem::CreateObject("Eye", _scene);
+			eye->SetLocalPosition(Vec3(512.0f, 20.0f, 512.0f));
+			eye->AddComponent(viewer);
+			SceneViewTools::Deactivate();
+			if (!SceneViewTools::Activate("Terrain")) {
+				return {};
+			}
+			const bool aimed = FramesUntil([]() {
+				SceneViewTools::RoutePointer(PointerAt(SceneViewTools::PointerKind::Hover, 512.0f, 512.0f));
+				return !SceneViewTools::GetStatus().empty();
+			});
+			return aimed ? made : Handle<SceneObject>{};
+		}
+
+		static SceneViewTools::PointerEvent PointerAt(SceneViewTools::PointerKind kind, f32 x, f32 z, bool shift = false) {
+			SceneViewTools::PointerEvent event;
+			event.kind = kind;
+			event.ray = Ray(Vec3(x, 300.0f, z), Vec3(0.0f, -1.0f, 0.0f));
+			event.time = Time::GetRealtimeSinceStartup();
+			event.shift = shift;
+			return event;
+		}
+
+		static void EditorFrames(u32 count) {
+			for (u32 frame = 0; frame < count; ++frame) {
+				SceneViewTools::Tick(1.0f / 60.0f);
+				Frames(1);
+			}
+		}
+
+		static bool StrokeAt(f32 x, f32 z, f64 seconds, bool lower = false) {
+			if (!SceneViewTools::RoutePointer(PointerAt(SceneViewTools::PointerKind::Press, x, z, lower))) {
+				return false;
+			}
+			const f64 end = Time::GetRealtimeSinceStartup() + seconds;
+			do {
+				EditorFrames(1);
+			} while (Time::GetRealtimeSinceStartup() < end);
+			const bool released = SceneViewTools::RoutePointer(PointerAt(SceneViewTools::PointerKind::Release, x, z, lower));
+			EditorFrames(1);
+			return released;
+		}
+
+		template <typename T>
+		static bool SetTerrainSetting(std::string_view name, T value) {
+			Vector<SettingsCategoryInfo> categories{GetMemoryResource(MemTag::Editor)};
+			Settings::GetCategories(categories);
+			for (const SettingsCategoryInfo& category : categories) {
+				const FieldInfo* field = category.path == "Editor/Terrain" && category.type ? FindField(category.type, StringHash(name)) : nullptr;
+				if (field && field->addrFn) {
+					*static_cast<T*>(field->addrFn(category.live)) = value;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		template <typename T>
+		static T TerrainSetting(std::string_view name) {
+			Vector<SettingsCategoryInfo> categories{GetMemoryResource(MemTag::Editor)};
+			Settings::GetCategories(categories);
+			for (const SettingsCategoryInfo& category : categories) {
+				const FieldInfo* field = category.path == "Editor/Terrain" && category.type ? FindField(category.type, StringHash(name)) : nullptr;
+				if (field && field->addrFn) {
+					return *static_cast<const T*>(field->addrFn(category.live));
+				}
+			}
+			return T{};
+		}
+
+		static f32 HoverHeight(f32 x, f32 z) {
+			SceneViewTools::RoutePointer(PointerAt(SceneViewTools::PointerKind::Hover, x, z));
+			const str status(SceneViewTools::GetStatus());
+			const size_t at = status.find("height ");
+			return at == str::npos ? std::numeric_limits<f32>::quiet_NaN() : std::stof(status.substr(at + 7));
+		}
+
+		static std::shared_ptr<TerrainTools::HotTileSet> HotTilesOf(std::string_view terrainPath) {
+			return TerrainTools::FindHotTiles(AssetDatabase::LookupGuid(Path(str(terrainPath))));
 		}
 
 		std::filesystem::path _root;

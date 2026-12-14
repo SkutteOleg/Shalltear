@@ -920,6 +920,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetAsPropertySet;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetAsFieldState;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetGetAffectedScene;
+	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetGetMemoryBytes;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyEditorCommandProxyDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyEditorCommandProxyNew;
@@ -1294,6 +1295,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrain;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainTile;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainLayer;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainBrush;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetSceneObject;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetUIElement;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetToolMove;
@@ -2400,6 +2402,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandAsPropertySet;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandAsFieldState;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandGetAffectedScene;
+	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandGetMemoryBytes;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandPropertySetCommandDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> instantiatePrefabCommandGetCreated;
 	public delegate* unmanaged<ulong*, ulong*, int> instantiatePrefabCommandGetAsIEditorCommand;
@@ -3548,7 +3551,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xd5bab2fa5a50fb9d;
+	internal const ulong LAYOUT_HASH = 0x32f3a14d1cb1be4d;
 
 	internal static SltEditorBindings table;
 

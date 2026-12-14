@@ -1,5 +1,7 @@
 #include "FarCache/FarCache.h"
 
+#include "Edit/HotTiles.h"
+
 #include "Shalltear/Core/Assert.h"
 #include "Shalltear/Core/Log.h"
 
@@ -350,7 +352,13 @@ namespace Shalltear::TerrainTools {
 		const bool hadFile = LoadDirectory(oldEntries, oldStamps);
 
 		Vector<Stamp> stamps{GetMemoryResource(MemTag::Editor)};
+		const HotTileSet* hot = _reader.GetHot();
 		for (const TileCoord& coord : coords) {
+			u64 hotKey = 0;
+			if (hot && hot->HashTile(coord.x, coord.z, hotKey)) {
+				stamps.push_back(Stamp{coord.x, coord.z, 0, 0, hotKey});
+				continue;
+			}
 			const TileFile* file = _reader.Find(coord.x, coord.z);
 			Stamp stamp{coord.x, coord.z, FileSystem::GetFileSize(file->path), FileSystem::GetLastWriteTime(file->path), 0};
 			const auto old = std::find_if(oldStamps.begin(), oldStamps.end(), [&](const Stamp& s) { return s.x == coord.x && s.z == coord.z; });
@@ -660,11 +668,7 @@ namespace Shalltear::TerrainTools {
 
 	bool DeriveTilePage(TileReader& reader, PageKey key, PageData& out, PageTexels& outTexels, str& outError) {
 		const TerrainGrid& grid = reader.GetGrid();
-		const i32 perTile = static_cast<i32>(grid.tilePages >> key.level);
-		const i32 tileX = FloorDivide(key.x, perTile);
-		const i32 tileZ = FloorDivide(key.z, perTile);
-		const std::shared_ptr<const DecodedTile> tile = reader.Get(tileX, tileZ, outError);
-		if (!tile) {
+		if (!reader.ReadPageNodes(key, out.nodes, outError)) {
 			return false;
 		}
 		Grid<u16> heights;
@@ -675,7 +679,6 @@ namespace Shalltear::TerrainTools {
 		out.flags = 0;
 		out.heights.resize(PAGE_SAMPLE_COUNT);
 		ExtractPageHeights(heights, key.level, key.x, key.z, out.heights);
-		GetPageNodes(tile->patches, key.level, static_cast<u32>(key.x - tileX * perTile), static_cast<u32>(key.z - tileZ * perTile), out.nodes);
 		DerivePageNormals(heights, key.level, key.x, key.z, grid.spacing, grid.heightStep, outTexels.normals);
 
 		const SampleRect samples = PageWeightSamples(key.level, key.x, key.z);

@@ -31,6 +31,8 @@ namespace Shalltear::TerrainImpl {
 		GridState _grid;
 
 		constexpr u8 PAGE_ANISOTROPY = 8;
+		constexpr u32 VARIANT_SOLID = 1;
+		constexpr u32 VARIANT_BRUSH = 2;
 
 		void RequestVariant(ShaderAsset& shader, std::span<const str> keywords) {
 #if defined(SLT_WITH_EDITOR)
@@ -57,24 +59,33 @@ namespace Shalltear::TerrainImpl {
 			return true;
 		}
 
-		bool SameKeywords(std::span<const str> mine, std::span<const str> source, std::string_view extra) {
-			size_t at = 0;
-			bool extraSeen = extra.empty();
-			for (const str& keyword : mine) {
-				if (!extraSeen && keyword == extra) {
-					extraSeen = true;
-					at += at < source.size() && source[at] == keyword ? 1 : 0;
-					continue;
-				}
-				if (at >= source.size() || source[at] != keyword) {
-					return false;
-				}
-				++at;
+		bool SameKeywords(std::span<const str> mine, std::span<const str> source, std::span<const std::string_view> extras) {
+			const auto isMine = [mine](std::string_view keyword) {
+				return keyword.empty() || std::find(mine.begin(), mine.end(), keyword) != mine.end();
+			};
+			if (!std::all_of(source.begin(), source.end(), isMine) || !std::all_of(extras.begin(), extras.end(), isMine)) {
+				return false;
 			}
-			return extraSeen && at == source.size();
+			return std::all_of(mine.begin(), mine.end(), [&](const str& keyword) {
+				return std::find(source.begin(), source.end(), keyword) != source.end() ||
+					   std::find(extras.begin(), extras.end(), std::string_view(keyword)) != extras.end();
+			});
 		}
 
-		bool Follow(MaterialAsset& instance, const MaterialAsset& source, std::string_view extraKeyword) {
+		bool HasKeyword(const ShaderAsset* shader, std::string_view keyword) {
+			return shader && std::find(shader->keywords.begin(), shader->keywords.end(), keyword) != shader->keywords.end();
+		}
+
+		MaterialAsset::Param Vec4Param(f32 x, f32 y, f32 z, f32 w) {
+			MaterialAsset::Param param = MaterialAsset::MakeParam(UniformMemberType::Vec4);
+			param.numbers[0] = x;
+			param.numbers[1] = y;
+			param.numbers[2] = z;
+			param.numbers[3] = w;
+			return param;
+		}
+
+		bool Follow(MaterialAsset& instance, const MaterialAsset& source, std::span<const std::string_view> extras) {
 			if (!SameParams(instance, source)) {
 				instance.params.assign(source.params.begin(), source.params.end());
 			}
@@ -94,12 +105,12 @@ namespace Shalltear::TerrainImpl {
 			if (instance.alphaClipThreshold != source.alphaClipThreshold) {
 				instance.SetAlphaClipThreshold(source.alphaClipThreshold);
 			}
-			if (SameKeywords(instance.keywords, source.keywords, extraKeyword)) {
+			if (SameKeywords(instance.keywords, source.keywords, extras)) {
 				return false;
 			}
 			Vector<str> keywords{source.keywords.begin(), source.keywords.end(), GetMemoryResource(MemTag::Graphics)};
-			if (!extraKeyword.empty()) {
-				keywords.push_back(str(extraKeyword));
+			for (std::string_view extra : extras) {
+				keywords.push_back(str(extra));
 			}
 			instance.SetKeywords({keywords.data(), keywords.size()});
 			return true;
@@ -133,6 +144,37 @@ namespace Shalltear::TerrainImpl {
 			if (body < samples.size()) {
 				const u16 last[2] = {samples[body], 0};
 				device.UploadBuffer(heights, {reinterpret_cast<const u8*>(last), sizeof(last)}, offset + body * sizeof(u16));
+			}
+		}
+
+		void UploadHeightRange(RHI::Device& device, RHI::BufferHandle heights, u32 slot, std::span<const u16> samples, const PageRect& rect) {
+			const size_t first = (static_cast<size_t>(rect.firstZ) * PAGE_SAMPLES + static_cast<size_t>(rect.firstX)) & ~size_t{1};
+			const size_t end = std::min(static_cast<size_t>(rect.lastZ) * PAGE_SAMPLES + static_cast<size_t>(rect.lastX) + 1, samples.size());
+			if (first >= end) {
+				return;
+			}
+			const size_t count = (end - first + 1) & ~size_t{1};
+			Vector<u16> words(count, u16{0}, GetMemoryResource(MemTag::Graphics));
+			std::copy_n(samples.begin() + static_cast<std::ptrdiff_t>(first), std::min(count, samples.size() - first), words.begin());
+			device.UploadBuffer(heights, {reinterpret_cast<const u8*>(words.data()), count * sizeof(u16)}, HEIGHT_RANGE * slot + first * sizeof(u16));
+		}
+
+		void UploadChainRegion(RHI::Device& device, RHI::TextureHandle target, const Vector<u8>& chain, u32 slot, const PageRect& rect) {
+			Vector<u8> rows{GetMemoryResource(MemTag::Graphics)};
+			for (u32 mip = 0; mip < PAGE_MIPS; ++mip) {
+				const i32 side = static_cast<i32>(PageMipSide(mip));
+				const i32 firstX = std::min(rect.firstX >> mip, side - 1);
+				const i32 firstZ = std::min(rect.firstZ >> mip, side - 1);
+				const i32 width = std::min(rect.lastX >> mip, side - 1) - firstX + 1;
+				const i32 height = std::min(rect.lastZ >> mip, side - 1) - firstZ + 1;
+				const size_t row = static_cast<size_t>(width) * 4;
+				rows.resize(row * static_cast<size_t>(height));
+				const u8* level = chain.data() + PageMipOffset(mip);
+				for (i32 z = 0; z < height; ++z) {
+					std::memcpy(rows.data() + row * static_cast<size_t>(z), level + (static_cast<size_t>(firstZ + z) * static_cast<size_t>(side) + static_cast<size_t>(firstX)) * 4,
+								row);
+				}
+				device.UploadTextureRegion(target, rows, RectI(firstX, firstZ, width, height), mip, slot);
 			}
 		}
 
@@ -184,13 +226,37 @@ namespace Shalltear::TerrainImpl {
 			material.textures.push_back({str(slot), hash, Guid{}, resolved});
 		}
 
+		bool IsPoolSlot(StringHash hash) {
+			for (const char* slot : {NORMALS_SLOT, WEIGHTS_SLOT, WIDE_SLOT, LAYER_SLOTS[0], LAYER_SLOTS[1], LAYER_SLOTS[2], BRUSH_MASK_SLOT}) {
+				if (hash == StringHash{std::string_view{slot}}) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		void DestroyPoolInstance(Handle<MaterialAsset>& instance) {
+			if (MaterialAsset* material = instance.Get()) {
+				// unload would release pool-owned textures
+				for (MaterialAsset::TextureParam& param : material->textures) {
+					if (IsPoolSlot(param.hash)) {
+						param.resolved = {};
+					}
+				}
+			}
+			MaterialAsset::DestroyInstance(instance);
+			instance = {};
+		}
+
 	} // anonymous namespace
 
 	TerrainPools::TerrainPools(const PageStore& store) : _store(store) {}
 
 	TerrainPools::~TerrainPools() {
-		MaterialAsset::DestroyInstance(_instance);
-		MaterialAsset::DestroyInstance(_solid);
+		DestroyPoolInstance(_instance);
+		for (Handle<MaterialAsset>& variant : _variants) {
+			DestroyPoolInstance(variant);
+		}
 		DestroyTextures();
 		if (RHI::Device* device = RenderSystem::GetDevice(); device && _heights.IsValid()) {
 			device->DestroyResource(_heights);
@@ -312,6 +378,27 @@ namespace Shalltear::TerrainImpl {
 		}
 		UploadHeights(*device, _heights, slot, page.heights);
 		UploadTextures(*device, slot, page);
+		WriteRecord(slot, page.key, page);
+	}
+
+	void TerrainPools::OnPatch(u32 slot, const PageData& page, const PagePatch& patch) {
+		RHI::Device* device = RenderSystem::GetDevice();
+		if (!device || slot >= _slotCount || page.heights.size() != PAGE_SAMPLE_COUNT) {
+			return;
+		}
+		const bool rgba = _formats.normals == RHI::Format::RGBA8Unorm && _formats.weights == RHI::Format::RGBA8Unorm;
+		if (patch.whole || !rgba) {
+			OnUpload(slot, page);
+			return;
+		}
+		if (!patch.heights.IsEmpty()) {
+			UploadHeightRange(*device, _heights, slot, page.heights, patch.heights);
+		}
+		if (!patch.weights.IsEmpty()) {
+			UploadTextures(*device, slot, page);
+		} else if (_textured[slot] && !patch.normals.IsEmpty() && page.normals.size() == PAGE_TEXTURE_BYTES) {
+			UploadChainRegion(*device, _normals, page.normals, slot, patch.normals);
+		}
 		WriteRecord(slot, page.key, page);
 	}
 
@@ -446,15 +533,16 @@ namespace Shalltear::TerrainImpl {
 
 	MaterialAsset* TerrainPools::GetMaterial(MaterialAsset* source) {
 		_drawsSolid = false;
+		_drawsBrush = false;
 		if (!source) {
 			return nullptr;
 		}
 		if (_instanceSource.Get() != source || !_instance.IsValid() || _instance->shaderGuid != source->shaderGuid) {
-			MaterialAsset::DestroyInstance(_instance);
-			MaterialAsset::DestroyInstance(_solid);
+			DestroyPoolInstance(_instance);
+			for (Handle<MaterialAsset>& variant : _variants) {
+				DestroyPoolInstance(variant);
+			}
 			_instance = MaterialAsset::CreateInstance(Handle<MaterialAsset>(source));
-			_solid = {};
-			_solidTried = false;
 			_instanceSource = Handle<MaterialAsset>(source);
 		}
 		MaterialAsset* instance = _instance.Get();
@@ -462,9 +550,22 @@ namespace Shalltear::TerrainImpl {
 			return nullptr;
 		}
 		Follow(*instance, *source, {});
-		if (MaterialAsset* solid = _anyHoles ? nullptr : SolidInstance(*source)) {
-			instance = solid;
-			_drawsSolid = true;
+		const ShaderAsset* shader = source->shader.Get();
+		const u32 solid = !_anyHoles && HasKeyword(shader, NO_HOLES_KEYWORD) ? VARIANT_SOLID : 0u;
+		const u32 brush = _brush.mask.IsValid() && HasKeyword(shader, BRUSH_KEYWORD) ? VARIANT_BRUSH : 0u;
+		for (const u32 variant : {solid | brush, solid}) {
+			MaterialAsset* made = variant != 0 ? VariantInstance(*source, variant) : nullptr;
+			if (made) {
+				instance = made;
+				_drawsSolid = (variant & VARIANT_SOLID) != 0;
+				_drawsBrush = (variant & VARIANT_BRUSH) != 0;
+				break;
+			}
+		}
+		if (_drawsBrush) {
+			Bind(*instance, BRUSH_MASK_SLOT, _brush.mask.Get());
+			instance->SetParam("brushPlace", Vec4Param(_brush.center.x, _brush.center.y, 1.0f / std::max(_brush.radius, 1.0e-3f), 0.0f));
+			instance->SetParam("brushTint", Vec4Param(_brush.tint.r, _brush.tint.g, _brush.tint.b, _brush.tint.a));
 		}
 		Bind(*instance, NORMALS_SLOT, _normalAsset);
 		Bind(*instance, WEIGHTS_SLOT, _weightAsset);
@@ -475,28 +576,33 @@ namespace Shalltear::TerrainImpl {
 		return instance;
 	}
 
-	MaterialAsset* TerrainPools::SolidInstance(MaterialAsset& source) {
+	MaterialAsset* TerrainPools::VariantInstance(MaterialAsset& source, u32 variant) {
 		ShaderAsset* shader = source.shader.Get();
 		if (!shader) {
 			return nullptr;
 		}
-		if (!_solidTried) {
-			_solidTried = true;
-			if (std::find(shader->keywords.begin(), shader->keywords.end(), NO_HOLES_KEYWORD) == shader->keywords.end()) {
-				return nullptr;
-			}
-			_solid = MaterialAsset::CreateInstance(Handle<MaterialAsset>(&source));
+		Handle<MaterialAsset>& slot = _variants[variant];
+		if (!slot.IsValid()) {
+			slot = MaterialAsset::CreateInstance(Handle<MaterialAsset>(&source));
 		}
-		MaterialAsset* solid = _solid.Get();
-		if (!solid) {
+		MaterialAsset* made = slot.Get();
+		if (!made) {
 			return nullptr;
 		}
-		if (Follow(*solid, source, NO_HOLES_KEYWORD) && shader->FindVariant(solid->keywordHash) == SHADER_BASE_VARIANT) {
+		std::string_view extras[2];
+		size_t count = 0;
+		if ((variant & VARIANT_SOLID) != 0) {
+			extras[count++] = NO_HOLES_KEYWORD;
+		}
+		if ((variant & VARIANT_BRUSH) != 0) {
+			extras[count++] = BRUSH_KEYWORD;
+		}
+		if (Follow(*made, source, {extras, count}) && shader->FindVariant(made->keywordHash) == SHADER_BASE_VARIANT) {
 			Vector<str> effective{GetMemoryResource(MemTag::Graphics)};
-			solid->GetEffectiveKeywords(effective);
+			made->GetEffectiveKeywords(effective);
 			RequestVariant(*shader, {effective.data(), effective.size()});
 		}
-		return shader->FindVariant(solid->keywordHash) != SHADER_BASE_VARIANT ? solid : nullptr;
+		return shader->FindVariant(made->keywordHash) != SHADER_BASE_VARIANT ? made : nullptr;
 	}
 
 	RHI::BufferHandle TerrainPools::AcquireGrid() {

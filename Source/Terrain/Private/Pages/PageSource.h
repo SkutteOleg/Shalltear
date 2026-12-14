@@ -15,6 +15,8 @@ namespace Shalltear::TerrainImpl {
 
 	inline constexpr u32 PAGE_FLAG_HOLES = 1u << 0;
 	inline constexpr u32 PAGE_FLAG_WIDE_WEIGHTS = 1u << 1;
+	inline constexpr u8 EDIT_HEIGHTS = 1u << 0;
+	inline constexpr u8 EDIT_WEIGHTS = 1u << 1;
 
 	struct TileCoord {
 		i32 x = 0;
@@ -31,6 +33,7 @@ namespace Shalltear::TerrainImpl {
 	struct PageData {
 		PageKey key;
 		u32 flags = 0;
+		u64 editSerial = 0;
 		u8 palette[PALETTE_SIZE] = {NO_LAYER, NO_LAYER, NO_LAYER, NO_LAYER, NO_LAYER, NO_LAYER, NO_LAYER, NO_LAYER};
 		PageNode nodes[PAGE_NODE_COUNT];
 		Vector<u16> heights{GetMemoryResource(MemTag::Scene)};
@@ -40,6 +43,35 @@ namespace Shalltear::TerrainImpl {
 		Vector<u8> normals{GetMemoryResource(MemTag::Scene)};
 		Vector<u8> weights{GetMemoryResource(MemTag::Scene)};
 		Vector<u8> wide{GetMemoryResource(MemTag::Scene)};
+	};
+
+	// level 0 samples, last row and column included
+	struct PageEdit {
+		i32 firstX = 0;
+		i32 firstZ = 0;
+		i32 lastX = -1;
+		i32 lastZ = -1;
+		u8 planes = 0;
+		bool final = false;
+	};
+
+	// page-local, last row and column included
+	struct PageRect {
+		i32 firstX = 0;
+		i32 firstZ = 0;
+		i32 lastX = -1;
+		i32 lastZ = -1;
+
+		bool IsEmpty() const { return firstX > lastX || firstZ > lastZ; }
+	};
+
+	struct PagePatch {
+		// in samples, PAGE_SAMPLES a side
+		PageRect heights;
+		// mip 0 texels
+		PageRect normals;
+		PageRect weights;
+		bool whole = false;
 	};
 
 	class IPageSource {
@@ -70,6 +102,26 @@ namespace Shalltear::TerrainImpl {
 		virtual void WantTextures(bool wanted) { (void)wanted; }
 
 		virtual PageFormats GetTextureFormats() const { return PageFormats{}; }
+
+		virtual void Update() {}
+
+		virtual bool IsEditable() const { return false; }
+
+		virtual u64 GetEditSerial() const { return 0; }
+
+		virtual bool ListEdits(u64 since, Vector<PageEdit>& out) const {
+			(void)since;
+			out.clear();
+			return true;
+		}
+
+		virtual bool Patch(PageKey key, const PageEdit& edit, PageData& page, PagePatch& out) {
+			(void)key;
+			(void)edit;
+			(void)page;
+			(void)out;
+			return false;
+		}
 	};
 
 	inline u32 TopLevelOf(std::span<const TileCoord> tiles, u32 tilePages) {

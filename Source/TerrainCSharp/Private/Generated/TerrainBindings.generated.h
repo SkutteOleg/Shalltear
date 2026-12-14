@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_TERRAIN_LAYOUT_HASH 0x7730485dc224c74dull
+#define SLT_TERRAIN_LAYOUT_HASH 0xc70736cf4446be58ull
 
 typedef struct SltTerrainBindings {
 	int32_t (*terrainGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
@@ -65,6 +65,8 @@ typedef struct SltTerrainBindings {
 	int32_t (*terrainEventsPublishRegionLoaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsSubscribeRegionUnloaded)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainEventsPublishRegionUnloaded)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEventsSubscribeRegionChanged)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*terrainEventsPublishRegionChanged)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerGetColorTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerSetColorTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*terrainLayerGetNormalTexture)(const uint64_t* arguments, uint64_t* results);

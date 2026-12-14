@@ -317,7 +317,8 @@ namespace Shalltear {
 	bool BuildPipeline::IsEditorOnlyEngineAsset(std::string_view engineRelativePath) {
 		static constexpr std::string_view Prefixes[] = {
 			"Templates/",
-			"Schemas/"};
+			"Schemas/",
+			"Terrain/Brushes/"};
 		static constexpr std::string_view Files[] = {
 			"Shaders/EditorGrid.hlsl",
 			"Shaders/EditorGrid.hlsl.meta"};

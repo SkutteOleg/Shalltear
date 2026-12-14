@@ -752,6 +752,20 @@ public static unsafe partial class EditorIconsGlyph {
 		}
 	}
 
+	public static EditorIconsIcon AssetTerrainBrush {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.AssetTerrainBrush");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetAssetTerrainBrush(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.AssetTerrainBrush");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
 	public static EditorIconsIcon SceneObject {
 		get {
 			if (Bridge.OffMainThread) {

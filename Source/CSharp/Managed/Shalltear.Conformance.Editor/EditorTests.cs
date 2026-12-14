@@ -36,6 +36,14 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void CommandReportsMemory() {
+		using EditorCommandProxy command = new();
+		Check.Equal(0UL, command.Base.MemoryBytes);
+		command.SetGetMemoryBytes(static () => 1000);
+		Check.Equal(1000UL, command.Base.MemoryBytes);
+	}
+
+	[ConformanceTest]
 	internal static void BuildContextTakesToolchainCompiler() {
 		BuildContext context = new();
 		Check.Equal(true, context.UseEditorCompiler);

@@ -4,6 +4,11 @@
 #pragma shalltear_depth_program clip value
 #pragma shalltear_keyword TERRAIN_NO_HOLES
 #pragma shalltear_hint TERRAIN_NO_HOLES hidden
+#pragma shalltear_keyword TERRAIN_BRUSH
+#pragma shalltear_hint TERRAIN_BRUSH hidden
+#pragma shalltear_hint brushPlace hidden
+#pragma shalltear_hint brushTint hidden
+#pragma shalltear_hint brushMask hidden
 
 #include "Shading.hlsli"
 #include "Fog.hlsli"
@@ -16,7 +21,12 @@
 [[vk::binding(0, 1)]] cbuffer ShalltearMaterial {
 	float4 baseColor;
 	float smoothness;
+	float4 brushPlace;
+	float4 brushTint;
 };
+
+[[vk::binding(13, 1)]] Texture2D<float4> brushMask;
+[[vk::binding(14, 1)]] SamplerState brushMaskSampler;
 
 TerrainVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceID) {
 	return TerrainVertex(vertexId, instance);
@@ -58,7 +68,14 @@ float4 PSMain(TerrainVaryings input) : SV_Target0 {
 
 	ShalltearApplyDecals(surfaceInput, input.positionRWS, surface, shadedNormalWS, gTerrain.drawLayers, positionDdx, positionDdy);
 	float4 color = float4(ShalltearShadeSurfaceRWS(surfaceInput, input.positionRWS, surface, shadedNormalWS, 1.0, gTerrain.drawLayers) + surface.emissive, 1.0);
-	return ShalltearExpose(ShalltearApplyFog(color, positionWS, SHALLTEAR_BLEND_OPAQUE), SHALLTEAR_BLEND_OPAQUE);
+	float4 shaded = ShalltearExpose(ShalltearApplyFog(color, positionWS, SHALLTEAR_BLEND_OPAQUE), SHALLTEAR_BLEND_OPAQUE);
+#if defined(TERRAIN_BRUSH)
+	float2 brushUV = (positionWS.xz - brushPlace.xy) * brushPlace.z * 0.5 + 0.5;
+	if (all(brushUV >= 0.0) && all(brushUV <= 1.0)) {
+		shaded.rgb = lerp(shaded.rgb, brushTint.rgb, brushMask.SampleLevel(brushMaskSampler, brushUV, 0.0).r * brushTint.a);
+	}
+#endif
+	return shaded;
 }
 
 #endif

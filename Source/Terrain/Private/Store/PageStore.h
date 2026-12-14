@@ -23,6 +23,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 NO_SLOT = ~0u;
 	// frames a GPU may still read an evicted slot
 	inline constexpr u64 SLOT_REUSE_TICKS = 3;
+	inline constexpr f64 PATCH_BUDGET_SECONDS = 0.004;
 
 	struct StoreSettings {
 		f32 fullDistance = 256.0f;
@@ -52,6 +53,7 @@ namespace Shalltear::TerrainImpl {
 		u16 lowest = 0;
 		u16 highest = 0;
 		bool loaded = false;
+		bool changed = false;
 	};
 
 	enum class PageState : u8 {
@@ -69,6 +71,7 @@ namespace Shalltear::TerrainImpl {
 		u64 readsFailed = 0;
 		u64 uploads = 0;
 		u64 refreshes = 0;
+		u64 patches = 0;
 		u64 dropped = 0;
 		u64 ticks = 0;
 		u32 missingTextures = 0;
@@ -79,6 +82,11 @@ namespace Shalltear::TerrainImpl {
 		virtual ~IPageSink() = default;
 		virtual void OnUpload(u32 slot, const PageData& page) = 0;
 		virtual void OnEvict(u32 slot, PageKey key) = 0;
+
+		virtual void OnPatch(u32 slot, const PageData& page, const PagePatch& patch) {
+			(void)patch;
+			OnUpload(slot, page);
+		}
 	};
 
 	struct ResidentPage {
@@ -134,6 +142,7 @@ namespace Shalltear::TerrainImpl {
 		u32 GetResidentKeys(Vector<PageKey>& out) const;
 		u32 GetWantedKeys(Vector<PageKey>& out) const;
 		const StoreCounters& GetCounters() const { return _counters; }
+		u32 GetPendingPatchCount() const { return static_cast<u32>(_patches.size()); }
 	private:
 		struct Entry {
 			u64 key = 0;
@@ -145,6 +154,7 @@ namespace Shalltear::TerrainImpl {
 			u32 refresh = NO_SLOT;
 			bool needsTextures = false;
 			bool refreshFailed = false;
+			bool refreshData = false;
 		};
 
 		struct Staging {
@@ -154,6 +164,12 @@ namespace Shalltear::TerrainImpl {
 			bool ok = false;
 			// textures epoch when read started
 			u64 epoch = 0;
+			u64 revision = 0;
+		};
+
+		struct PendingPatch {
+			u64 key = 0;
+			PageEdit edit;
 		};
 
 		struct Want {
@@ -189,6 +205,12 @@ namespace Shalltear::TerrainImpl {
 		f32 BoxDistance(const StoreViewer& viewer, PageKey key) const;
 		u32 AcquireSlot();
 		void CountUp();
+		void CheckRevisions();
+		bool Covers(PageKey key, const PageEdit& edit, i32 margin) const;
+		void QueuePatch(u64 key, const PageEdit& edit);
+		void QueueMissedEdits(const Entry& entry);
+		void ApplyEdits();
+		void NoteChanged(const PageEdit& edit);
 
 		IPageSource& _source;
 		IPageSink* _sink = nullptr;
@@ -221,6 +243,13 @@ namespace Shalltear::TerrainImpl {
 		u32 _inFlight = 0;
 		u32 _uploadsThisTick = 0;
 		u64 _texturesEpoch = 0;
+		bool _editable = false;
+		u64 _editSerial = 0;
+		Vector<PendingPatch> _patches{GetMemoryResource(MemTag::Scene)};
+		Vector<PageEdit> _editScratch{GetMemoryResource(MemTag::Scene)};
+		Vector<PageEdit> _finals{GetMemoryResource(MemTag::Scene)};
+		f32 _focusX = 0.0f;
+		f32 _focusZ = 0.0f;
 	};
 
 	u64 PackPageKey(PageKey key);

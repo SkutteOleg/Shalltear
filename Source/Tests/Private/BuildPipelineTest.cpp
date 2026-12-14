@@ -845,6 +845,7 @@ TEST_F(BuildPipelineFixture, StagingComputedWithoutBuild) {
 	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("Templates/Component.h.template"));
 	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("Schemas/Layout.xsd"));
 	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("Schemas/slss.tmLanguage.json"));
+	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("Terrain/Brushes/Noise.png"));
 	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("Shaders/EditorGrid.hlsl"));
 	EXPECT_TRUE(BuildPipeline::IsEditorOnlyEngineAsset("shaders/editorgrid.hlsl.meta"));
 	EXPECT_FALSE(BuildPipeline::IsEditorOnlyEngineAsset("Shaders/Lit.hlsl"));

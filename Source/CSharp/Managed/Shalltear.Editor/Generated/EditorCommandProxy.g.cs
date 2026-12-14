@@ -173,6 +173,26 @@ public unsafe partial class EditorCommandProxy {
 		};
 	}
 
+	public void SetGetMemoryBytes(Func<ulong>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorCommandProxy.SetGetMemoryBytes");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetGetMemoryBytesHandlerCallback(handler));
+		int status = EditorBindings.table.editorCommandProxySetGetMemoryBytes(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "EditorCommandProxy.SetGetMemoryBytes");
+		}
+	}
+
+	static SlotCallback SetGetMemoryBytesHandlerCallback(Func<ulong> handler) {
+		return (slots, results) => {
+			results[0] = (ulong)handler();
+		};
+	}
+
 	public IEditorCommand Base {
 		get {
 			if (Bridge.OffMainThread) {

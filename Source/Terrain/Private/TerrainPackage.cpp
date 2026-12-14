@@ -57,6 +57,7 @@ namespace Shalltear::TerrainImpl {
 		TerrainEditor::RegisterImporters(owner);
 		TerrainEditor::RegisterSources(owner);
 		TerrainEditor::RegisterCook(owner);
+		TerrainEditor::RegisterEditing(owner);
 #endif
 		SLT_LOG_INFO("Terrain", "{} up: terrains, tiles and layers", PACKAGE_DISPLAY_NAME);
 	}
@@ -68,6 +69,7 @@ namespace Shalltear::TerrainImpl {
 #if defined(SLT_WITH_EDITOR)
 		TerrainEditor::ShutdownCook();
 		TerrainEditor::ShutdownTool();
+		TerrainEditor::ShutdownEditing();
 #endif
 		ReleaseViewerList();
 		_settings = nullptr;

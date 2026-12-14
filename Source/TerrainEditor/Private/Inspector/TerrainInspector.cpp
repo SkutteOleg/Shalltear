@@ -15,7 +15,9 @@
 #include "Shalltear/Terrain/TerrainAsset.h"
 #include "Shalltear/Terrain/TerrainLayer.h"
 
+#include "Edit/HotTiles.h"
 #include "TerrainRuntime.h"
+#include "Tools/TerrainEditing.h"
 
 #include <algorithm>
 #include <format>
@@ -149,6 +151,10 @@ namespace Shalltear::TerrainEditor {
 			return terrain ? std::format("{} resident, {} wanted", terrain->GetResidentPageCount(), terrain->GetWantedPageCount()) : str();
 		}
 
+		str UnsavedText() {
+			return std::format("{} of {}", TerrainTools::CountDirtyHotTiles(), GetSettings().unsavedTilesLimit);
+		}
+
 		void DrawStreaming(UI::Context& context, UI::ElementHandle parent, Handle<Component> component) {
 			UI::ElementHandle pages = ValueRow(context, parent, "Pages", PagesText(component));
 			PropertyDrawers::SetRowRefresh(
@@ -157,6 +163,16 @@ namespace Shalltear::TerrainEditor {
 					const str text = PagesText(component);
 					if (live.GetTextString(pages) != text) {
 						live.SetTextString(pages, text);
+					}
+				},
+				_owner);
+			UI::ElementHandle unsaved = ValueRow(context, parent, "Unsaved Tiles", UnsavedText());
+			PropertyDrawers::SetRowRefresh(
+				context, unsaved,
+				[unsaved](UI::Context& live) {
+					const str text = UnsavedText();
+					if (live.GetTextString(unsaved) != text) {
+						live.SetTextString(unsaved, text);
 					}
 				},
 				_owner);

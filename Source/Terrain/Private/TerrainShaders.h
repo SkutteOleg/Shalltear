@@ -9,5 +9,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr Guid DebugMaterial{0x0e7c5b2d94a1f836, 0xd9b3e60a1c72f45e};
 	inline constexpr Guid WireMaterial{0x6f81d3b0a5c2e947, 0x28a4f7c1e90b5d36};
 	inline constexpr const char* NO_HOLES_KEYWORD = "TERRAIN_NO_HOLES";
+	inline constexpr const char* BRUSH_KEYWORD = "TERRAIN_BRUSH";
+	inline constexpr const char* BRUSH_MASK_SLOT = "brushMask";
 
 } // namespace Shalltear::TerrainImpl

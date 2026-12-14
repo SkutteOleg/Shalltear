@@ -40,6 +40,7 @@ namespace Shalltear::TerrainEditor {
 
 	void RegisterEditorExtensions(const void* owner) {
 		RegisterPresentation(owner);
+		RegisterBrushes(owner);
 		RegisterTool(owner);
 		RegisterCreation(owner);
 		RegisterInspector(owner);

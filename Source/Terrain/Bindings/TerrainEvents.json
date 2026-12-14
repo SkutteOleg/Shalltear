@@ -5,7 +5,7 @@
 		"Shalltear/Terrain/TerrainEvents.h"
 	],
 	"class": "Shalltear.TerrainEvents",
-	"doc": "Level 0 pages of terrains loading + dropping.",
+	"doc": "Level 0 pages of terrains loading/dropping/changing.",
 	"functions": [
 		{
 			"id": "SubscribeRegionLoaded",
@@ -40,6 +40,23 @@
 			"returns": "void",
 			"params": [{ "name": "payload", "type": "TerrainRegionEvent" }],
 			"csharp": { "member": "PublishRegionUnloaded", "kind": "method" }
+		},
+		{
+			"id": "SubscribeRegionChanged",
+			"cpp": "EventBridge::Subscribe(::Shalltear::TerrainEvents::RegionChanged, handler)",
+			"returns": "u64",
+			"params": [
+				{ "name": "handler", "type": "fn<void;TerrainRegionEvent>", "cpp": "std::function<void(const ::Shalltear::TerrainRegionEvent&)>" }
+			],
+			"csharp": { "member": "SubscribeRegionChanged", "kind": "method" },
+			"doc": "Call handler after an edit of a loaded level 0 page."
+		},
+		{
+			"id": "PublishRegionChanged",
+			"cpp": "::Shalltear::TerrainEvents::RegionChanged.Publish(::Shalltear::EventBus::GetGlobal(), *payload)",
+			"returns": "void",
+			"params": [{ "name": "payload", "type": "TerrainRegionEvent" }],
+			"csharp": { "member": "PublishRegionChanged", "kind": "method" }
 		}
 	]
 }

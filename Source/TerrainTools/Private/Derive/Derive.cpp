@@ -121,6 +121,71 @@ namespace Shalltear::TerrainTools {
 		}
 	}
 
+	namespace {
+
+		PageNode LeafNode(std::span<const u16> heights, u32 side, u32 px, u32 pz) {
+			u16 lowest = 0xFFFF;
+			u16 highest = 0;
+			for (u32 z = 0; z < PATCH_SAMPLES; ++z) {
+				const u16* row = heights.data() + static_cast<size_t>(pz * PATCH_CELLS + z) * side + px * PATCH_CELLS;
+				for (u32 x = 0; x < PATCH_SAMPLES; ++x) {
+					lowest = std::min(lowest, row[x]);
+					highest = std::max(highest, row[x]);
+				}
+			}
+			return PageNode{lowest, highest, 0};
+		}
+
+		PageNode LevelNode(std::span<const u16> heights, u32 side, const Vector<PageNode>& finer, u32 count, u32 level, u32 px, u32 pz) {
+			const u32 step = 1u << level;
+			PageNode node;
+			u16 under = 0;
+			for (u32 child = 0; child < 4; ++child) {
+				const PageNode& from = finer[static_cast<size_t>(pz * 2 + (child >> 1)) * (count * 2) + px * 2 + (child & 1)];
+				node.lowest = std::min(node.lowest, from.lowest);
+				node.highest = std::max(node.highest, from.highest);
+				under = std::max(under, from.error);
+			}
+			u32 worst = 0;
+			for (u32 cz = 0; cz < PATCH_CELLS; ++cz) {
+				const u16* row = heights.data() + static_cast<size_t>((pz * PATCH_CELLS + cz) * step) * side + px * PATCH_CELLS * step;
+				for (u32 cx = 0; cx < PATCH_CELLS; ++cx) {
+					worst = std::max(worst, ScaledCellError(row + static_cast<size_t>(cx) * step, side, step));
+				}
+			}
+			node.error = std::max(StepsRoundedUp(worst, step), under);
+			return node;
+		}
+
+		PageNode RoughLevelNode(std::span<const u16> heights, u32 side, const Vector<PageNode>& finer, u32 count, u32 level, u32 px, u32 pz, u16 previous,
+								i32 lowX, i32 lowZ, i32 highX, i32 highZ) {
+			const u32 step = 1u << level;
+			const i32 size = static_cast<i32>(step);
+			PageNode node;
+			u16 under = previous;
+			for (u32 child = 0; child < 4; ++child) {
+				const PageNode& from = finer[static_cast<size_t>(pz * 2 + (child >> 1)) * (count * 2) + px * 2 + (child & 1)];
+				node.lowest = std::min(node.lowest, from.lowest);
+				node.highest = std::max(node.highest, from.highest);
+				under = std::max(under, from.error);
+			}
+			const u32 fromX = std::max(px * PATCH_CELLS, static_cast<u32>(std::max((lowX - 1) / size, 0)));
+			const u32 fromZ = std::max(pz * PATCH_CELLS, static_cast<u32>(std::max((lowZ - 1) / size, 0)));
+			const u32 toX = std::min(px * PATCH_CELLS + PATCH_CELLS - 1, static_cast<u32>(highX / size));
+			const u32 toZ = std::min(pz * PATCH_CELLS + PATCH_CELLS - 1, static_cast<u32>(highZ / size));
+			u32 worst = 0;
+			for (u32 cellZ = fromZ; cellZ <= toZ; ++cellZ) {
+				const u16* row = heights.data() + static_cast<size_t>(cellZ * step) * side;
+				for (u32 cellX = fromX; cellX <= toX; ++cellX) {
+					worst = std::max(worst, ScaledCellError(row + static_cast<size_t>(cellX) * step, side, step));
+				}
+			}
+			node.error = std::max(StepsRoundedUp(worst, step), under);
+			return node;
+		}
+
+	} // anonymous namespace
+
 	void DeriveTilePatches(std::span<const u16> heights, u32 tilePages, TilePatches& out) {
 		const u32 cells = PAGE_CELLS * tilePages;
 		const u32 side = cells + 1;
@@ -133,49 +198,57 @@ namespace Shalltear::TerrainTools {
 		leaves.assign(static_cast<size_t>(finest) * finest, PageNode{});
 		for (u32 pz = 0; pz < finest; ++pz) {
 			for (u32 px = 0; px < finest; ++px) {
-				u16 lowest = 0xFFFF;
-				u16 highest = 0;
-				for (u32 z = 0; z < PATCH_SAMPLES; ++z) {
-					const u16* row = heights.data() + static_cast<size_t>(pz * PATCH_CELLS + z) * side + px * PATCH_CELLS;
-					for (u32 x = 0; x < PATCH_SAMPLES; ++x) {
-						lowest = std::min(lowest, row[x]);
-						highest = std::max(highest, row[x]);
-					}
-				}
-				leaves[static_cast<size_t>(pz) * finest + px] = PageNode{lowest, highest, 0};
+				leaves[static_cast<size_t>(pz) * finest + px] = LeafNode(heights, side, px, pz);
 			}
 		}
 
 		for (u32 level = 1; level < out.levelCount; ++level) {
 			const u32 count = finest >> level;
-			const u32 step = 1u << level;
-			const Vector<PageNode>& finer = out.levels[level - 1];
 			Vector<PageNode>& nodes = out.levels[level];
 			nodes.assign(static_cast<size_t>(count) * count, PageNode{});
 			for (u32 pz = 0; pz < count; ++pz) {
 				for (u32 px = 0; px < count; ++px) {
-					PageNode node;
-					u16 under = 0;
-					for (u32 child = 0; child < 4; ++child) {
-						const PageNode& from = finer[static_cast<size_t>(pz * 2 + (child >> 1)) * (count * 2) + px * 2 + (child & 1)];
-						node.lowest = std::min(node.lowest, from.lowest);
-						node.highest = std::max(node.highest, from.highest);
-						under = std::max(under, from.error);
-					}
-					u32 worst = 0;
-					for (u32 cz = 0; cz < PATCH_CELLS; ++cz) {
-						const u16* row = heights.data() + static_cast<size_t>((pz * PATCH_CELLS + cz) * step) * side + px * PATCH_CELLS * step;
-						for (u32 cx = 0; cx < PATCH_CELLS; ++cx) {
-							worst = std::max(worst, ScaledCellError(row + static_cast<size_t>(cx) * step, side, step));
-						}
-					}
-					node.error = std::max(StepsRoundedUp(worst, step), under);
-					nodes[static_cast<size_t>(pz) * count + px] = node;
+					nodes[static_cast<size_t>(pz) * count + px] = LevelNode(heights, side, out.levels[level - 1], count, level, px, pz);
 				}
 			}
 		}
 		for (u32 level = out.levelCount; level < MAX_TILE_PATCH_LEVELS; ++level) {
 			out.levels[level].clear();
+		}
+	}
+
+	void UpdateTilePatches(std::span<const u16> heights, i32 firstX, i32 firstZ, i32 lastX, i32 lastZ, TilePatches& patches, bool rough) {
+		const u32 cells = PAGE_CELLS * patches.tilePages;
+		const u32 side = cells + 1;
+		SLT_CORE_ASSERT(heights.size() == static_cast<size_t>(side) * side && patches.levelCount > 0);
+		const u32 finest = cells / PATCH_CELLS;
+		const i32 lowX = std::max(firstX, 0);
+		const i32 lowZ = std::max(firstZ, 0);
+		const i32 highX = std::min(lastX, static_cast<i32>(cells));
+		const i32 highZ = std::min(lastZ, static_cast<i32>(cells));
+		if (lowX > highX || lowZ > highZ) {
+			return;
+		}
+		for (u32 level = 0; level < patches.levelCount; ++level) {
+			const u32 count = finest >> level;
+			const i32 size = static_cast<i32>(PATCH_CELLS << level);
+			const u32 fromX = static_cast<u32>(std::max((lowX - 1) / size, 0));
+			const u32 fromZ = static_cast<u32>(std::max((lowZ - 1) / size, 0));
+			const u32 toX = std::min(static_cast<u32>(highX / size), count - 1);
+			const u32 toZ = std::min(static_cast<u32>(highZ / size), count - 1);
+			Vector<PageNode>& nodes = patches.levels[level];
+			for (u32 pz = fromZ; pz <= toZ; ++pz) {
+				for (u32 px = fromX; px <= toX; ++px) {
+					PageNode& node = nodes[static_cast<size_t>(pz) * count + px];
+					if (level == 0) {
+						node = LeafNode(heights, side, px, pz);
+					} else if (rough) {
+						node = RoughLevelNode(heights, side, patches.levels[level - 1], count, level, px, pz, node.error, lowX, lowZ, highX, highZ);
+					} else {
+						node = LevelNode(heights, side, patches.levels[level - 1], count, level, px, pz);
+					}
+				}
+			}
 		}
 	}
 
@@ -496,6 +569,34 @@ namespace Shalltear::TerrainTools {
 				}
 				for (u32 channel = 0; channel < channels; ++channel) {
 					to[static_cast<size_t>(x) * channels + channel] = static_cast<u8>((a[channel] + a[channels + channel] + b[channel] + b[channels + channel] + 2) / 4);
+				}
+			}
+		}
+	}
+
+	void BoxMipRect(const u8* fine, u32 fineSide, u8* coarse, u32 coarseSide, i32 firstX, i32 firstZ, i32 lastX, i32 lastZ, bool normals) {
+		for (i32 z = firstZ; z <= lastZ; ++z) {
+			for (i32 x = firstX; x <= lastX; ++x) {
+				u8* to = coarse + (static_cast<size_t>(z) * coarseSide + static_cast<size_t>(x)) * 4;
+				if (fineSide == 1) {
+					std::memcpy(to, fine, 4);
+					continue;
+				}
+				const u8* a = fine + (static_cast<size_t>(z) * 2 * fineSide + static_cast<size_t>(x) * 2) * 4;
+				const u8* b = a + static_cast<size_t>(fineSide) * 4;
+				if (normals) {
+					Normal sum;
+					sum.Add(a, 1.0f);
+					sum.Add(a + 4, 1.0f);
+					sum.Add(b, 1.0f);
+					sum.Add(b + 4, 1.0f);
+					sum.Write(to);
+					to[2] = 0;
+					to[3] = 255;
+					continue;
+				}
+				for (u32 channel = 0; channel < 4; ++channel) {
+					to[channel] = static_cast<u8>((a[channel] + a[4 + channel] + b[channel] + b[4 + channel] + 2) / 4);
 				}
 			}
 		}

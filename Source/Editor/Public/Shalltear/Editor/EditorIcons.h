@@ -91,6 +91,7 @@ namespace Shalltear::EditorIcons {
 		inline constexpr Icon AssetTerrain{"\ue52f"};
 		inline constexpr Icon AssetTerrainTile{"\uf84c"};
 		inline constexpr Icon AssetTerrainLayer{"\uf5c3"};
+		inline constexpr Icon AssetTerrainBrush{"\uf5bd"};
 
 		inline constexpr Icon SceneObject{"\uf1b2", Face::Regular};
 

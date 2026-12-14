@@ -484,6 +484,15 @@
 			"nullable": false
 		},
 		{
+			"id": "GetAssetTerrainBrush",
+			"cpp": "::Shalltear::EditorIcons::Glyph::AssetTerrainBrush",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "AssetTerrainBrush", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
 			"id": "GetSceneObject",
 			"cpp": "::Shalltear::EditorIcons::Glyph::SceneObject",
 			"returns": "EditorIconsIcon",

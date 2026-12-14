@@ -30,6 +30,7 @@ namespace Shalltear {
 		bool Cook(CookWriter& descriptor, CookWriter& payload) const override;
 		bool LoadCooked(CookReader& descriptor, CookReader& payload) override;
 		bool CookImportState(CookWriter& importState) const override;
+		bool Export(const Path& destPath) const override;
 
 		i32 GetTileX() const { return _x; }
 		i32 GetTileZ() const { return _z; }

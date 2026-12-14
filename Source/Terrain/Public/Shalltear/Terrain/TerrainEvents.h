@@ -18,6 +18,7 @@ namespace Shalltear {
 	namespace TerrainEvents {
 		inline constexpr Event<TerrainRegionEvent> RegionLoaded{"Terrain.RegionLoaded"_hash};
 		inline constexpr Event<TerrainRegionEvent> RegionUnloaded{"Terrain.RegionUnloaded"_hash};
+		inline constexpr Event<TerrainRegionEvent> RegionChanged{"Terrain.RegionChanged"_hash};
 	} // namespace TerrainEvents
 
 } // namespace Shalltear

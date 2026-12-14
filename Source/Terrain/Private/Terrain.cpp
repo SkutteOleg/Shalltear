@@ -105,7 +105,13 @@ namespace Shalltear {
 				TerrainRegionEvent payload;
 				payload.terrain = handle;
 				payload.bounds = AABB(low + origin, high + origin);
-				(change.loaded ? TerrainEvents::RegionLoaded : TerrainEvents::RegionUnloaded).Publish(EventBus::GetGlobal(), payload);
+				const Event<TerrainRegionEvent>* event = &TerrainEvents::RegionUnloaded;
+				if (change.changed) {
+					event = &TerrainEvents::RegionChanged;
+				} else if (change.loaded) {
+					event = &TerrainEvents::RegionLoaded;
+				}
+				event->Publish(EventBus::GetGlobal(), payload);
 			}
 		}
 

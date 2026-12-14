@@ -31,6 +31,7 @@ namespace Shalltear {
 		virtual const PropertySetCommand* AsPropertySet() const { return nullptr; }
 		virtual const SetFieldStateCommand* AsFieldState() const { return nullptr; }
 		virtual Handle<Scene> GetAffectedScene() const { return {}; }
+		virtual u64 GetMemoryBytes() const { return 0; }
 	};
 
 	class SHALLTEAR_EDITOR_API PropertySetCommand final : public IEditorCommand {

@@ -43,6 +43,10 @@
 		"\tShalltear::Handle<Shalltear::Scene> GetAffectedScene() const override {",
 		"\t\treturn getAffectedScene ? getAffectedScene() : ::Shalltear::IEditorCommand::GetAffectedScene();",
 		"\t}",
+		"\tstd::function<Shalltear::u64()> getMemoryBytes;",
+		"\tShalltear::u64 GetMemoryBytes() const override {",
+		"\t\treturn getMemoryBytes ? getMemoryBytes() : ::Shalltear::IEditorCommand::GetMemoryBytes();",
+		"\t}",
 		"};"
 	],
 	"natives": [{ "name": "EditorCommandProxy", "cpp": "EditorCommandProxy", "owned": true, "create": true }],
@@ -105,6 +109,15 @@
 				{ "name": "handler", "type": "fn<Scene>", "optional": true, "cpp": "std::function<Shalltear::Handle<Shalltear::Scene>()>" }
 			],
 			"csharp": { "member": "SetGetAffectedScene", "kind": "method" }
+		},
+		{
+			"id": "SetGetMemoryBytes",
+			"cpp": "self->getMemoryBytes = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<u64>", "optional": true, "cpp": "std::function<Shalltear::u64()>" }
+			],
+			"csharp": { "member": "SetGetMemoryBytes", "kind": "method" }
 		},
 		{
 			"id": "GetBase",

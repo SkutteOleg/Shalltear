@@ -86,9 +86,24 @@ TEST_F(TerrainInspectorTest, ShowsItsGroups) {
 	InspectorRig rig;
 	rig.Tick();
 	for (std::string_view text : {"Grid", "Layers", "Streaming", "Spacing", "1 m", "Height Range", "Lowest Height", "-128 m", "Tile Resolution", "1024 cells",
-								  "1024 by 1024 m", "Layer 1", "Default", "Pages", "Debug View"}) {
+								  "1024 by 1024 m", "Layer 1", "Default", "Pages", "Unsaved Tiles", "Debug View"}) {
 		EXPECT_EQ(CountText(rig.context, rig.root, text), 1u) << text;
 	}
+}
+
+TEST_F(TerrainInspectorTest, StreamingCountsUnsavedTiles) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	InspectorRig rig;
+	rig.Tick();
+	EXPECT_EQ(CountText(rig.context, rig.root, "Unsaved Tiles"), 1u);
+	EXPECT_EQ(CountText(rig.context, rig.root, "0 of 64"), 1u);
+	ASSERT_TRUE(StrokeAt(512.0f, 512.0f, 0.1));
+	rig.Tick();
+	EXPECT_EQ(CountText(rig.context, rig.root, "1 of 64"), 1u);
+	EditorAssetOps::SaveAllDirty();
+	rig.Tick();
+	EXPECT_EQ(CountText(rig.context, rig.root, "0 of 64"), 1u);
 }
 
 TEST_F(TerrainInspectorTest, RotatedObjectShowsTheNote) {
