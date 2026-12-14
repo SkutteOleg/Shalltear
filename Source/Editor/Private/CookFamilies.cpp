@@ -2,12 +2,12 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
-#include "Shalltear/Core/Memory.h"
 
 #include "Shalltear/Editor/BuildProfile.h"
 #include "Shalltear/Editor/BuildTarget.h"
 
-#include <cstring>
+#include "PackageStream.h"
+
 #include <filesystem>
 #include <format>
 #include <system_error>
@@ -43,25 +43,16 @@ namespace Shalltear::CookFamilies {
 			Package package;
 			package.family = family;
 			package.path = folder + "/" + PackageName(family, families.size());
-			Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 			str error;
-			if (!CookOps::CookPackage(closure, familyDesc, bytes, error, &package.report)) {
+			if (!CookOps::CookPackageToFile(closure, familyDesc, package.path, error, &package.report)) {
 				outError = families.size() > 1 ? std::format("the {} cook failed: {}", NameOf(family), error) : "the cook failed: " + error;
-				return false;
-			}
-			Buffer buffer(bytes.size(), MemTag::Editor);
-			if (!bytes.empty()) {
-				std::memcpy(buffer.data, bytes.data(), bytes.size());
-			}
-			if (!FileSystem::WriteFile(Path(package.path), buffer)) {
-				outError = "couldn't write '" + package.path + "'";
 				return false;
 			}
 			if (!AssetDatabase::ValidatePackage(Path(package.path), {closure.assets.data(), closure.assets.size()}, error)) {
 				outError = "the cook produced a package this build cannot read: " + error;
 				return false;
 			}
-			package.bytes = bytes.size();
+			package.bytes = package.report.fileBytes;
 			out.push_back(std::move(package));
 		}
 		return true;
