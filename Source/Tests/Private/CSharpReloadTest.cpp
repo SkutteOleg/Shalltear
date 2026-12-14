@@ -152,6 +152,8 @@ namespace {
 		fs::path _live;
 		Handle<Scene> _world;
 
+		bool LoadPackages() override { return CSharpConformance::StandUpEditorPackages(); }
+
 		static void TearDownTestSuite() {
 			std::error_code ec;
 			fs::remove_all(_suiteRoot, ec);

@@ -7,6 +7,7 @@
 #include "Sources/TileReader.h"
 
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 
 #include <algorithm>
 #include <cstring>
@@ -236,6 +237,47 @@ TEST(TerrainFarCacheTest, ChangedTileIsFoundByItsStamp) {
 		EXPECT_EQ(cache.GetStats().tilesHashed, 1u);
 		EXPECT_GT(cache.GetStats().built, 0u);
 	}
+	std::filesystem::remove_all(built.folder);
+}
+
+TEST(TerrainFarCacheTest, LanesBuildWhatOneBuilds) {
+	Built built = WriteTerrain("far_lanes", true);
+	Vector<u8> alone{GetMemoryResource(MemTag::Scene)};
+	{
+		TileReader reader(built.grid, built.files, 16);
+		FarCache cache(reader, built.cache);
+		ASSERT_TRUE(cache.Update());
+		EXPECT_EQ(cache.GetStats().lanes, 1u);
+		EXPECT_EQ(cache.GetStats().tilesDerived, static_cast<u32>(SIDE * SIDE));
+		const Buffer bytes = FileSystem::ReadFile(built.cache, MemTag::Scene);
+		ASSERT_TRUE(bytes);
+		alone.assign(bytes.data, bytes.data + bytes.size);
+	}
+	std::filesystem::remove(std::filesystem::path(built.cache.ToString()));
+	const bool jobs = JobSystem::GetWorkerCount() == 0;
+	if (jobs) {
+		JobSystem::Initialize();
+	}
+	if (JobSystem::GetWorkerCount() < 3) {
+		if (jobs) {
+			JobSystem::Terminate();
+		}
+		GTEST_SKIP() << "fewer than 3 job workers";
+	}
+	{
+		TileReader reader(built.grid, built.files, 16);
+		FarCache cache(reader, built.cache);
+		ASSERT_TRUE(cache.Update());
+		EXPECT_GT(cache.GetStats().lanes, 1u);
+		EXPECT_EQ(cache.GetStats().tilesDerived, static_cast<u32>(SIDE * SIDE));
+	}
+	if (jobs) {
+		JobSystem::Terminate();
+	}
+	const Buffer lanes = FileSystem::ReadFile(built.cache, MemTag::Scene);
+	ASSERT_TRUE(lanes);
+	ASSERT_EQ(lanes.size, alone.size());
+	EXPECT_EQ(std::memcmp(lanes.data, alone.data(), alone.size()), 0);
 	std::filesystem::remove_all(built.folder);
 }
 

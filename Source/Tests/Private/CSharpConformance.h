@@ -59,6 +59,9 @@ namespace Shalltear::CSharpConformance {
 	}
 
 	bool StandUpPackages(const void* owner);
+#ifdef SHALLTEAR_SHARED
+	bool StandUpEditorPackages();
+#endif
 	bool UnloadBridge(std::string_view name);
 
 	class StagedAssets {

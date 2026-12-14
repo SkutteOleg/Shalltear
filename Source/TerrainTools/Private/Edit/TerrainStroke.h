@@ -115,6 +115,7 @@ namespace Shalltear::TerrainTools {
 		bool AssignHeights(const Grid<u16>& values);
 		// channel c of values is layers[c], other layers scaled to fill
 		bool AssignWeights(std::span<const u16> layers, const Grid<u8>& values);
+		bool AssignHoles(const Grid<u8>& values);
 
 		// valid after End
 		StrokeUndo& GetUndo() { return _undo; }

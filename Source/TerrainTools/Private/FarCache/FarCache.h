@@ -22,6 +22,7 @@ namespace Shalltear::TerrainTools {
 		u32 built = 0;
 		u32 tilesHashed = 0;
 		u32 tilesDerived = 0;
+		u32 lanes = 0;
 	};
 
 	// mip 0 of a page's textures

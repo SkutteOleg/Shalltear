@@ -53,6 +53,7 @@ namespace Shalltear::TerrainTools {
 		std::span<const TerrainImpl::TileCoord> GetCoords() const { return _coords; }
 		const TileFile* Find(i32 tileX, i32 tileZ) const;
 		HotTileSet* GetHot() const { return _hot.get(); }
+		std::unique_ptr<TileReader> MakeSibling(u32 capacity) const;
 		std::shared_ptr<const DecodedTile> FindCached(i32 tileX, i32 tileZ);
 		bool ReadPageNodes(TerrainImpl::PageKey key, std::span<PageNode> out, str& outError);
 

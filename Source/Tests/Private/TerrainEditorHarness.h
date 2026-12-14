@@ -90,7 +90,7 @@ namespace TerrainEditorTest {
 				JobSystem::Initialize();
 			}
 			ModuleSystem::Initialize();
-			_module = ModuleSystem::Load(Path("Terrain" SLT_TEST_DLL_SUFFIX));
+			_module = ModuleSystem::Load(Path("Terrain" SLT_TEST_DLL_SUFFIX), _policy);
 			if (ModuleSystem::IsLoaded(_module)) {
 				_base = ModuleSystem::GetNativeHandle(_module);
 				EditorExtensions::Load(_base);
@@ -265,6 +265,7 @@ namespace TerrainEditorTest {
 		ModuleHandle _module;
 		const void* _base = nullptr;
 		bool _jobs = false;
+		ModuleLoadPolicy _policy = ModuleLoadPolicy::CacheCopy;
 		Handle<Scene> _scene;
 	};
 

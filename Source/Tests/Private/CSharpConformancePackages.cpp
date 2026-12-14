@@ -25,6 +25,7 @@ namespace Shalltear::CSharpConformance {
 		constexpr std::array<const char*, 8> Packages{"Physics3D", "Physics3DCSharp", "Animation", "AnimationCSharp", "Terrain", "TerrainCSharp", "TerrainPhysics3D", "TerrainPhysics3DCSharp"};
 
 		std::array<ModuleHandle, Packages.size()> _loaded;
+		ModuleHandle _editorBridge;
 	} // anonymous namespace
 #endif
 
@@ -51,6 +52,16 @@ namespace Shalltear::CSharpConformance {
 		return true;
 #endif
 	}
+
+#ifdef SHALLTEAR_SHARED
+	bool StandUpEditorPackages() {
+		if (!StandUpPackages(nullptr)) {
+			return false;
+		}
+		_editorBridge = ModuleSystem::Load(Path(str("TerrainEditorCSharp") + SLT_TEST_DLL_SUFFIX), ModuleLoadPolicy::InPlace);
+		return ModuleSystem::IsLoaded(_editorBridge);
+	}
+#endif
 
 	bool UnloadBridge(std::string_view name) {
 #ifdef SHALLTEAR_SHARED

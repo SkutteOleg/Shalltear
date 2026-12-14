@@ -18,7 +18,6 @@ using namespace TerrainEditorTest;
 namespace {
 
 	constexpr u32 SIDE = 1025;
-	constexpr u32 PAINT_TEXTURE = 5;
 
 	class TerrainImportTest : public TerrainTilesFixture {
 	protected:
@@ -97,21 +96,6 @@ namespace {
 			tiles.Inject(InputEventType::MouseUp, tiles.CellCenter(toX, toZ));
 			tiles.context.Update();
 			tiles.Tick();
-		}
-
-		static bool AddRockLayer() {
-			const Guid rock = AssetDatabase::CreateAsset(Path("project://Assets/Rock.slterrainlayer"), StringHash("TerrainLayer"));
-			Asset* loaded = rock.IsValid() ? AssetDatabase::LoadAssetByGuid(rock) : nullptr;
-			if (!loaded) {
-				return false;
-			}
-			AssetDatabase::SaveAsset(loaded);
-			AssetDatabase::UnloadAsset(loaded);
-			if (!SceneViewTools::Activate("Terrain", PAINT_TEXTURE)) {
-				return false;
-			}
-			ToolRig rig;
-			return rig.Build() && rig.Click("+") && rig.Click("Add Layer") && rig.Click("Assets/Rock.slterrainlayer");
 		}
 
 		static u16 FileValue(i32 x, i32 z) {
@@ -287,6 +271,31 @@ TEST_F(TerrainImportTest, LargeFolderRunsAsATask) {
 	EXPECT_EQ(plain.heights[1024 * SIDE + 512], FileValue(2, 2));
 	EXPECT_EQ(plain.heights[0], FileValue(1, 1));
 	EXPECT_EQ(plain.heights[1024 * SIDE + 1024], FileValue(3, 2));
+}
+
+TEST_F(TerrainImportTest, LargeExportRunsAsATask) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(ManyTiles());
+	std::filesystem::create_directories(Physical("Out"));
+	TilesRig tiles;
+	DragSelect(tiles, 0, 0, 5, 3);
+	ASSERT_TRUE(Dialog(tiles, 1, 1, "Export Heights..."));
+	ASSERT_TRUE(SetText(tiles, "File", Physical("Out/World.raw").generic_string()));
+	const UI::ElementHandle eachTile = tiles.FieldAfter("One File per Tile");
+	ASSERT_TRUE(tiles.context.IsAlive(eachTile));
+	UITest::ClickElement(tiles.context, eachTile);
+	tiles.context.Update();
+	ASSERT_TRUE(tiles.Click("Export"));
+	EXPECT_TRUE(Says(tiles, "23 file(s) to write (in an editor task)"));
+	ASSERT_TRUE(TasksEnd());
+	u32 written = 0;
+	for (const auto& entry : std::filesystem::directory_iterator(Physical("Out"))) {
+		EXPECT_EQ(entry.file_size(), static_cast<uintmax_t>(SIDE) * SIDE * 2) << entry.path().filename().string();
+		++written;
+	}
+	EXPECT_EQ(written, 23u);
+	EXPECT_TRUE(std::filesystem::exists(Physical("Out/x5_z1.raw")));
 }
 
 TEST_F(TerrainImportTest, LargeWeightsRunAsATask) {

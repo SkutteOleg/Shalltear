@@ -1,0 +1,12 @@
+{
+	"name": "dev.shalltear.terrain.editor.csharp",
+	"version": "1.0.0",
+	"displayName": "Terrain Editing for C#",
+	"description": "The C# API of Terrain's editing functions.",
+	"kind": "tool",
+	"bridge": true,
+	"dependencies": {
+		"dev.shalltear.csharp": "1.0.0",
+		"dev.shalltear.terrain": "1.0.0"
+	}
+}

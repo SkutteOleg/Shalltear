@@ -186,6 +186,10 @@ namespace Shalltear::TerrainTools {
 		_slots.reserve(_capacity);
 	}
 
+	std::unique_ptr<TileReader> TileReader::MakeSibling(u32 capacity) const {
+		return std::make_unique<TileReader>(_grid, std::span<const TileFile>(_files), capacity, _hot);
+	}
+
 	const TileFile* TileReader::Find(i32 tileX, i32 tileZ) const {
 		const TileFile wanted{tileX, tileZ, Path()};
 		const auto at = std::lower_bound(_files.begin(), _files.end(), wanted, Before);

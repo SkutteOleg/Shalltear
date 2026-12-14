@@ -17,6 +17,7 @@ namespace TerrainEditorTest {
 
 	inline constexpr std::string_view TerrainPath = "project://Assets/New Terrain.slterrain";
 	inline constexpr u32 TILES_MODE = 8;
+	inline constexpr u32 PAINT_TEXTURE_MODE = 5;
 
 	class TerrainTilesFixture : public TerrainEditorFixture {
 	protected:
@@ -193,6 +194,21 @@ namespace TerrainEditorTest {
 				AssetDatabase::UnloadAsset(terrain);
 			}
 			return value;
+		}
+
+		static bool AddRockLayer() {
+			const Guid rock = AssetDatabase::CreateAsset(Path("project://Assets/Rock.slterrainlayer"), StringHash("TerrainLayer"));
+			Asset* loaded = rock.IsValid() ? AssetDatabase::LoadAssetByGuid(rock) : nullptr;
+			if (!loaded) {
+				return false;
+			}
+			AssetDatabase::SaveAsset(loaded);
+			AssetDatabase::UnloadAsset(loaded);
+			if (!SceneViewTools::Activate("Terrain", PAINT_TEXTURE_MODE)) {
+				return false;
+			}
+			ToolRig rig;
+			return rig.Build() && rig.Click("+") && rig.Click("Add Layer") && rig.Click("Assets/Rock.slterrainlayer");
 		}
 
 		static bool PressAt(f32 x, f32 z, bool shift = false) {

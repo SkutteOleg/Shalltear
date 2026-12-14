@@ -10,6 +10,7 @@
 	<Project Path="Shalltear.Editor/Shalltear.Editor.csproj" />
 	<Project Path="Shalltear.Terrain/Shalltear.Terrain.csproj" />
 	<Project Path="Shalltear.TerrainPhysics3D/Shalltear.TerrainPhysics3D.csproj" />
+	<Project Path="Shalltear.TerrainEditor/Shalltear.TerrainEditor.csproj" />
 	<Project Path="Shalltear.Generators/Shalltear.Generators.csproj" />
 	<Project Path="Shalltear.Conformance/Shalltear.Conformance.csproj" />
 	<Project Path="Shalltear.Conformance.Audio/Shalltear.Conformance.Audio.csproj" />

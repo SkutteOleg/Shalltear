@@ -1,0 +1,125 @@
+{
+	"area": "TerrainEditing",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainEditing.h",
+		"Shalltear/Terrain/TerrainAsset.h"
+	],
+	"class": "Shalltear.TerrainEditing",
+	"functions": [
+		{
+			"id": "GetHeights",
+			"cpp": "::Shalltear::TerrainEditing::GetHeights(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), samples, outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "outValue", "type": "list<f32>", "out": true, "cpp": "::Shalltear::Vector<f32>" }
+			],
+			"csharp": { "member": "GetHeights", "kind": "method" },
+			"doc": "Heights in m of level 0 samples (X = x, Y = z), unsaved edits included."
+		},
+		{
+			"id": "SetHeights",
+			"cpp": "::Shalltear::TerrainEditing::SetHeights(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), samples, meters)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "meters", "type": "span<f32>" }
+			],
+			"csharp": { "member": "SetHeights", "kind": "method" },
+			"doc": "Write heights in m over level 0 samples as 1 undo step (false outside the tiles)."
+		},
+		{
+			"id": "GetWeights",
+			"cpp": "::Shalltear::TerrainEditing::GetWeights(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), layer, samples, outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "layer", "type": "u32" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "outValue", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" }
+			],
+			"csharp": { "member": "GetWeights", "kind": "method" },
+			"doc": "Weights (0-255) of the layer at this place in TerrainAsset.Layers."
+		},
+		{
+			"id": "SetWeights",
+			"cpp": "::Shalltear::TerrainEditing::SetWeights(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), layer, samples, weights)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "layer", "type": "u32" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "weights", "type": "span<u8>" }
+			],
+			"csharp": { "member": "SetWeights", "kind": "method" },
+			"doc": "Write a layer's weights as 1 undo step, other layers scaled to fill 255."
+		},
+		{
+			"id": "GetHoles",
+			"cpp": "::Shalltear::TerrainEditing::GetHoles(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), samples, outValue)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "outValue", "type": "list<u8>", "out": true, "cpp": "::Shalltear::Vector<u8>" }
+			],
+			"csharp": { "member": "GetHoles", "kind": "method" },
+			"doc": "Holes (255) + ground (0) of level 0 samples."
+		},
+		{
+			"id": "SetHoles",
+			"cpp": "::Shalltear::TerrainEditing::SetHoles(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), samples, holes)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "samples", "type": "RectI" },
+				{ "name": "holes", "type": "span<u8>" }
+			],
+			"csharp": { "member": "SetHoles", "kind": "method" },
+			"doc": "Open a hole at each non-zero value + fill each 0, as 1 undo step."
+		},
+		{
+			"id": "AddTile",
+			"cpp": "::Shalltear::TerrainEditing::AddTile(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), x, z)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "x", "type": "i32" },
+				{ "name": "z", "type": "i32" }
+			],
+			"csharp": { "member": "AddTile", "kind": "method" },
+			"doc": "Add the tile at x, z as a new file, edges from its neighbors (false without a neighbor)."
+		},
+		{
+			"id": "RemoveTile",
+			"cpp": "::Shalltear::TerrainEditing::RemoveTile(::Shalltear::Handle<::Shalltear::TerrainAsset>(terrain), x, z)",
+			"returns": "bool",
+			"params": [
+				{ "name": "terrain", "type": "TerrainAsset" },
+				{ "name": "x", "type": "i32" },
+				{ "name": "z", "type": "i32" }
+			],
+			"csharp": { "member": "RemoveTile", "kind": "method" },
+			"doc": "Remove a tile + its file as 1 undo step (false for the last tile)."
+		},
+		{
+			"id": "BeginEdit",
+			"cpp": "::Shalltear::TerrainEditing::BeginEdit(label)",
+			"returns": "void",
+			"params": [{ "name": "label", "type": "string" }],
+			"csharp": { "member": "BeginEdit", "kind": "method" },
+			"doc": "Open 1 undo step with this label for calls until EndEdit."
+		},
+		{
+			"id": "EndEdit",
+			"cpp": "::Shalltear::TerrainEditing::EndEdit()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "EndEdit", "kind": "method" },
+			"doc": "Close the undo step of BeginEdit."
+		}
+	]
+}

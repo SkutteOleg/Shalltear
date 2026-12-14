@@ -17,4 +17,10 @@ if(SHALLTEAR_BUILD_SHARED)
 	target_include_directories(Terrain PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/../TerrainEditor/Private
 		${CMAKE_SOURCE_DIR}/Source/TerrainTools/Private)
+	set(terrainEditorPublic "${CMAKE_CURRENT_SOURCE_DIR}/../TerrainEditor/Public")
+	target_include_directories(Terrain PUBLIC
+		$<BUILD_INTERFACE:${terrainEditorPublic}>
+		$<INSTALL_INTERFACE:${SHALLTEAR_INSTALL_INCLUDE}>)
+	install(DIRECTORY "${terrainEditorPublic}/" DESTINATION ${SHALLTEAR_INSTALL_INCLUDE} FILES_MATCHING PATTERN "*.h")
+	set_property(GLOBAL APPEND PROPERTY SHALLTEAR_PACKAGE_PUBLIC_DIRS "${terrainEditorPublic}")
 endif()

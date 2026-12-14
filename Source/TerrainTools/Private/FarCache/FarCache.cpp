@@ -3,16 +3,19 @@
 #include "Edit/HotTiles.h"
 
 #include "Shalltear/Core/Assert.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Log.h"
 
 #include "Derive/Derive.h"
 #include "Derive/PageTextures.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <mutex>
 
 namespace Shalltear::TerrainTools {
@@ -34,6 +37,8 @@ namespace Shalltear::TerrainTools {
 		constexpr u32 ENTRY_BYTES = 32;
 		constexpr u32 STAMP_BYTES = 32;
 		constexpr u32 RECENT_RECORDS = 128;
+		constexpr u32 FAR_LANES = 4;
+		constexpr u32 LANE_TILES = 12;
 		static_assert(PAGE_NODE_COUNT * 6 <= NODE_BYTES);
 
 		std::filesystem::path NativePath(const Path& path) {
@@ -404,6 +409,42 @@ namespace Shalltear::TerrainTools {
 						 entry);
 		}
 
+		const u32 firstFar = _tileLevels;
+		Vector<const Entry*> kept(_pages.size(), nullptr, GetMemoryResource(MemTag::Editor));
+		Vector<TileCoord> needed{GetMemoryResource(MemTag::Editor)};
+		for (size_t index = 0; index < _pages.size(); ++index) {
+			const PageKey page = _pages[index];
+			if (hadFile) {
+				const u64 inputKey = FindKeyed(keyed, page)->inputKey;
+				const auto at = std::lower_bound(oldEntries.begin(), oldEntries.end(), page, [](const Entry& entry, const PageKey& wanted) { return Before(entry.key, wanted); });
+				kept[index] = at != oldEntries.end() && at->key == page && at->inputKey == inputKey ? &*at : nullptr;
+			}
+			if (page.level != firstFar || kept[index]) {
+				continue;
+			}
+			for (i32 dz = -1; dz <= 2; ++dz) {
+				for (i32 dx = -1; dx <= 2; ++dx) {
+					if (_reader.Find(page.x * 2 + dx, page.z * 2 + dz)) {
+						needed.push_back(TileCoord{page.x * 2 + dx, page.z * 2 + dz});
+					}
+				}
+			}
+		}
+		std::sort(needed.begin(), needed.end(), [](const TileCoord& a, const TileCoord& b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+		needed.erase(std::unique(needed.begin(), needed.end(), [](const TileCoord& a, const TileCoord& b) { return a.x == b.x && a.z == b.z; }), needed.end());
+		const auto sameStamp = [](const Stamp& a, const Stamp& b) {
+			return a.x == b.x && a.z == b.z && a.size == b.size && a.writeTime == b.writeTime && a.fileKey == b.fileKey;
+		};
+		if (hadFile && stamps.size() == oldStamps.size() && std::equal(stamps.begin(), stamps.end(), oldStamps.begin(), sameStamp) &&
+			std::find(kept.begin(), kept.end(), nullptr) == kept.end()) {
+			{
+				std::unique_lock lock(_mutex);
+				_entries = std::move(oldEntries);
+			}
+			_generation.fetch_add(1, std::memory_order_acq_rel);
+			return true;
+		}
+
 		const Path temporary(_file.ToString() + ".tmp");
 		std::error_code ec;
 		std::filesystem::create_directories(NativePath(_file).parent_path(), ec);
@@ -426,6 +467,72 @@ namespace Shalltear::TerrainTools {
 		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
 		bool failed = false;
 
+		struct TopRecord {
+			TileCoord tile;
+			std::shared_ptr<Record> record;
+		};
+		Vector<TopRecord> tops{GetMemoryResource(MemTag::Editor)};
+		Vector<std::unique_ptr<TileReader>> laneReaders{GetMemoryResource(MemTag::Editor)};
+		const u32 laneLimit = std::clamp((JobSystem::GetWorkerCount() + 1) / 2, 1u, FAR_LANES);
+		std::atomic<u32> derivedTiles{0};
+		size_t nextNeeded = 0;
+		const auto deriveThrough = [&](i32 lastRow) {
+			size_t end = nextNeeded;
+			while (end < needed.size() && needed[end].z <= lastRow) {
+				++end;
+			}
+			Vector<TileCoord> batch(needed.begin() + static_cast<std::ptrdiff_t>(nextNeeded), needed.begin() + static_cast<std::ptrdiff_t>(end),
+									GetMemoryResource(MemTag::Editor));
+			nextNeeded = end;
+			if (batch.empty()) {
+				return true;
+			}
+			std::sort(batch.begin(), batch.end(), [](const TileCoord& a, const TileCoord& b) { return a.x != b.x ? a.x < b.x : a.z < b.z; });
+			const u32 count = static_cast<u32>(batch.size());
+			const u32 lanes = std::min(JobSystem::LaneCount(count, 2), laneLimit);
+			_stats.lanes = std::max(_stats.lanes, lanes);
+			while (laneReaders.size() < lanes) {
+				laneReaders.push_back(_reader.MakeSibling(LANE_TILES));
+			}
+			Vector<std::shared_ptr<Record>> made(count, nullptr, GetMemoryResource(MemTag::Editor));
+			std::atomic<bool> broken{false};
+			std::mutex errorMutex;
+			str firstError;
+			JobSystem::ParallelFor(lanes, count, [&](u32 lane, u32 first, u32 last) {
+				for (u32 at = first; at < last && !broken.load(std::memory_order_relaxed); ++at) {
+					if (cancel && cancel->load(std::memory_order_relaxed)) {
+						broken.store(true, std::memory_order_relaxed);
+						return;
+					}
+					auto record = std::make_shared<Record>();
+					PageData derived;
+					str error;
+					if (!DeriveTilePage(*laneReaders[lane], PageKey{batch[at].x, batch[at].z, static_cast<u8>(tileTop)}, derived, record->texels, error)) {
+						std::lock_guard<std::mutex> lock(errorMutex);
+						firstError = error;
+						broken.store(true, std::memory_order_relaxed);
+						return;
+					}
+					record->heights = std::move(derived.heights);
+					std::copy(std::begin(derived.nodes), std::end(derived.nodes), std::begin(record->nodes));
+					std::copy(std::begin(derived.palette), std::end(derived.palette), std::begin(record->palette));
+					record->flags = derived.flags;
+					made[at] = std::move(record);
+					derivedTiles.fetch_add(1, std::memory_order_relaxed);
+				}
+			});
+			if (broken.load(std::memory_order_relaxed)) {
+				if (!firstError.empty()) {
+					SLT_LOG_WARN("Terrain", "far cache: {}", firstError);
+				}
+				return false;
+			}
+			for (u32 at = 0; at < count; ++at) {
+				tops.push_back(TopRecord{batch[at], std::move(made[at])});
+			}
+			return true;
+		};
+
 		const auto remember = [&](PageKey key, std::shared_ptr<Record> record) {
 			if (recent.size() >= RECENT_RECORDS) {
 				recent.erase(recent.begin());
@@ -436,6 +543,13 @@ namespace Shalltear::TerrainTools {
 			for (const Recent& entry : recent) {
 				if (entry.key == key) {
 					return entry.record;
+				}
+			}
+			if (key.level == tileTop) {
+				for (const TopRecord& top : tops) {
+					if (top.tile.x == key.x && top.tile.z == key.z) {
+						return top.record;
+					}
 				}
 			}
 			auto record = std::make_shared<Record>();
@@ -479,10 +593,15 @@ namespace Shalltear::TerrainTools {
 			}
 			const PageKey page = _pages[index];
 			const u64 inputKey = FindKeyed(keyed, page)->inputKey;
-			const Entry* old = nullptr;
-			if (hadFile) {
-				const auto at = std::lower_bound(oldEntries.begin(), oldEntries.end(), page, [](const Entry& entry, const PageKey& wanted) { return Before(entry.key, wanted); });
-				old = at != oldEntries.end() && at->key == page && at->inputKey == inputKey ? &*at : nullptr;
+			const Entry* old = kept[index];
+			if (page.level == firstFar) {
+				std::erase_if(tops, [&page](const TopRecord& top) { return top.tile.z < page.z * 2 - 1; });
+				if (!deriveThrough(page.z * 2 + 2)) {
+					failed = true;
+					break;
+				}
+			} else if (!tops.empty()) {
+				tops.clear();
 			}
 			auto record = std::make_shared<Record>();
 			if (!old || !ReadRecord(_file, *old, *record)) {
@@ -608,6 +727,7 @@ namespace Shalltear::TerrainTools {
 				progress->store(static_cast<f32>(index + 1) / static_cast<f32>(_pages.size()), std::memory_order_relaxed);
 			}
 		}
+		_stats.tilesDerived += derivedTiles.load(std::memory_order_relaxed);
 
 		if (!failed) {
 			Vector<u8> table{GetMemoryResource(MemTag::Editor)};

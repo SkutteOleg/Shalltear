@@ -2,12 +2,16 @@
 
 #include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Types.h"
 
 #include "Derive/PageTextures.h"
+#include "Edit/HotTiles.h"
 #include "Exchange/HeightMaps.h"
 #include "Pages/PageFormat.h"
+#include "Sources/TileReader.h"
 
+#include <memory>
 #include <span>
 #include <string_view>
 
@@ -30,7 +34,18 @@ namespace Shalltear::TerrainEditor {
 	bool TileRect(std::span<const TerrainImpl::TileCoord> tiles, u32 tilePages, TerrainTools::SampleRect& out);
 	u32 CountTilesUnder(std::span<const TerrainImpl::TileCoord> tiles, u32 tilePages, const TerrainTools::SampleRect& rect);
 
+	struct PreparedTiles {
+		TerrainAsset* asset = nullptr;
+		Vector<TerrainTools::TileFile> files{GetMemoryResource(MemTag::Editor)};
+		std::shared_ptr<TerrainTools::HotTileSet> hot;
+		std::unique_ptr<TerrainTools::TileReader> reader;
+	};
+
+	bool PrepareTiles(TerrainAsset& asset, PreparedTiles& out);
+
+	u32 AddTiles(TerrainAsset& asset, std::span<const TerrainImpl::TileCoord> cells, bool fill);
 	u32 AddTiles(Terrain& terrain, std::span<const TerrainImpl::TileCoord> cells, bool fill);
+	u32 RemoveTiles(TerrainAsset& asset, std::span<const TerrainImpl::TileCoord> tiles);
 	u32 RemoveTiles(Terrain& terrain, std::span<const TerrainImpl::TileCoord> tiles);
 	void AskRemoveTiles(UI::Context& context, u64 terrain, std::span<const TerrainImpl::TileCoord> tiles);
 	bool FillFromNeighbors(Terrain& terrain, std::span<const TerrainImpl::TileCoord> tiles);

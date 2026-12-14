@@ -1052,6 +1052,80 @@ namespace Shalltear::TerrainTools {
 		return true;
 	}
 
+	bool TerrainStroke::AssignHoles(const Grid<u8>& values) {
+		if (_active || values.values.empty() || values.channels != 1) {
+			return false;
+		}
+		Rect rect;
+		rect.firstX = values.x;
+		rect.firstZ = values.z;
+		rect.lastX = values.x + static_cast<i32>(values.width) - 1;
+		rect.lastZ = values.z + static_cast<i32>(values.height) - 1;
+		_active = true;
+		_undo = StrokeUndo{};
+		if (!HeatOver(rect)) {
+			Cancel();
+			return false;
+		}
+		const i32 cells = static_cast<i32>(PAGE_CELLS * _hot->GetGrid().tilePages);
+		const size_t side = _hot->GetSide();
+		const i32 block = static_cast<i32>(STROKE_BLOCK);
+		bool changed = false;
+		{
+			std::unique_lock lock(_hot->GetMutex());
+			for (i32 tileZ = FloorDivide(rect.firstZ - 1, cells); tileZ <= FloorDivide(rect.lastZ, cells); ++tileZ) {
+				for (i32 tileX = FloorDivide(rect.firstX - 1, cells); tileX <= FloorDivide(rect.lastX, cells); ++tileX) {
+					HotTile* tile = _hot->Find(tileX, tileZ);
+					const i32 fromX = std::max(rect.firstX, tileX * cells);
+					const i32 toX = std::min(rect.lastX, (tileX + 1) * cells);
+					const i32 fromZ = std::max(rect.firstZ, tileZ * cells);
+					const i32 toZ = std::min(rect.lastZ, (tileZ + 1) * cells);
+					if (!tile || fromX > toX || fromZ > toZ) {
+						continue;
+					}
+					u32 ref = ~0u;
+					bool wrote = false;
+					for (i32 blockZ = FloorDivide(fromZ, block); blockZ <= FloorDivide(toZ, block); ++blockZ) {
+						for (i32 blockX = FloorDivide(fromX, block); blockX <= FloorDivide(toX, block); ++blockX) {
+							bool saved = false;
+							for (i32 z = std::max(fromZ, blockZ * block); z <= std::min(toZ, blockZ * block + block - 1); ++z) {
+								for (i32 x = std::max(fromX, blockX * block); x <= std::min(toX, blockX * block + block - 1); ++x) {
+									const u8 wanted = *values.At(x, z) != 0 ? HOLE : u8{0};
+									const size_t at = static_cast<size_t>(z - tileZ * cells) * side + static_cast<size_t>(x - tileX * cells);
+									const u8* holes = FindPlane(*tile->data, StrokePlane::Holes, 0);
+									if ((holes ? holes[at] : u8{0}) == wanted) {
+										continue;
+									}
+									if (!saved) {
+										if (ref == ~0u) {
+											ref = TileRef(tileX, tileZ);
+										}
+										SaveBlock(*tile, ref, StrokePlane::Holes, 0, x - tileX * cells, z - tileZ * cells);
+										saved = true;
+									}
+									MakePlane(*tile->data, StrokePlane::Holes, 0, side * side)[at] = wanted;
+									wrote = true;
+								}
+							}
+						}
+					}
+					if (wrote) {
+						DropEmptyHoles(*tile->data);
+						_hot->MarkDirty(*tile);
+						Grow(_undo.bounds, fromX, fromZ, toX, toZ);
+						changed = true;
+					}
+				}
+			}
+		}
+		if (changed) {
+			_undo.bounds.planes |= EDIT_WEIGHTS;
+			NoteChange(StrokePlane::Holes, rect, false);
+		}
+		End();
+		return true;
+	}
+
 	void TerrainStroke::End() {
 		if (!_active) {
 			return;

@@ -20,6 +20,7 @@
 #include "Tools/TerrainEditing.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -208,13 +209,6 @@ namespace Shalltear::TerrainEditor {
 			return raw->Done();
 		}
 
-		struct Prepared {
-			TerrainAsset* asset = nullptr;
-			Vector<TerrainTools::TileFile> files{GetMemoryResource(MemTag::Editor)};
-			std::shared_ptr<TerrainTools::HotTileSet> hot;
-			std::unique_ptr<TerrainTools::TileReader> reader;
-		};
-
 		void ListTileFiles(const TerrainAsset& asset, Vector<TerrainTools::TileFile>& out) {
 			out.clear();
 			for (u32 index = 0; index < asset.GetTileCount(); ++index) {
@@ -226,15 +220,9 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
-		bool Prepare(Terrain& terrain, Prepared& out) {
-			out.asset = terrain.GetAsset().Get();
-			out.hot = out.asset ? TerrainTools::HotTilesFor(out.asset->assetId, GridOf(*out.asset)) : nullptr;
-			if (!out.hot || IsTerrainTaskRunning(*out.hot)) {
-				return false;
-			}
-			ListTileFiles(*out.asset, out.files);
-			out.reader = std::make_unique<TerrainTools::TileReader>(GridOf(*out.asset), out.files, TerrainTools::DECODED_TILES, out.hot);
-			return !out.files.empty();
+		bool Prepare(Terrain& terrain, PreparedTiles& out) {
+			TerrainAsset* asset = terrain.GetAsset().Get();
+			return asset && PrepareTiles(*asset, out);
 		}
 
 		bool ReadFile(const str& physical, Vector<u8>& out) {
@@ -319,7 +307,7 @@ namespace Shalltear::TerrainEditor {
 			}
 		}
 
-		bool WriteHeightsThroughTiles(const Prepared& prepared, const SampleRect& rect, const TerrainTools::HeightImage& image, std::span<const TileCoord> tiles,
+		bool WriteHeightsThroughTiles(const PreparedTiles& prepared, const SampleRect& rect, const TerrainTools::HeightImage& image, std::span<const TileCoord> tiles,
 									  std::string_view label) {
 			if (tiles.size() <= HOT_IMPORT_TILES) {
 				TerrainTools::Grid<u16> values;
@@ -349,6 +337,41 @@ namespace Shalltear::TerrainEditor {
 				return TerrainTools::SaveTile(files[index], tile, error);
 			};
 			return StartTileTask(prepared.hot, std::move(task));
+		}
+
+		struct ExportTask {
+			std::unique_ptr<TerrainTools::TileReader> reader;
+			TerrainImpl::TerrainGrid grid;
+			HeightExport out;
+			Vector<std::pair<SampleRect, str>> parts{GetMemoryResource(MemTag::Editor)};
+			std::atomic<u64> clamped{0};
+		};
+
+		bool WriteExportPart(TerrainTools::TileReader& reader, const TerrainImpl::TerrainGrid& grid, const HeightExport& out,
+							 const std::pair<SampleRect, str>& part, u64& outClamped, str& outError) {
+			TerrainTools::Grid<u16> heights;
+			if (!reader.ReadHeights(part.first, heights, outError)) {
+				return false;
+			}
+			TerrainTools::HeightImage terrainSamples;
+			terrainSamples.width = heights.width;
+			terrainSamples.height = heights.height;
+			terrainSamples.samples.assign(heights.values.begin(), heights.values.end());
+			TerrainTools::HeightImage file;
+			u64 clamped = 0;
+			TerrainTools::MapFromTerrain(terrainSamples, grid, out.range, file, clamped);
+			outClamped += clamped;
+			Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
+			if (out.format == HeightFormat::PNG) {
+				TerrainTools::EncodePNGHeights(file, out.flip, bytes);
+			} else {
+				TerrainTools::EncodeRawHeights(file, out.order, out.flip, bytes);
+			}
+			if (!WriteFile(part.second, bytes)) {
+				outError = std::format("couldn't write '{}'", part.second);
+				return false;
+			}
+			return true;
 		}
 
 		bool Before(const TileCoord& a, const TileCoord& b) {
@@ -493,7 +516,7 @@ namespace Shalltear::TerrainEditor {
 			return !changed || TerrainTools::SaveTile(tile.path, data, outError);
 		}
 
-		bool StartTiledImport(const Prepared& prepared, std::shared_ptr<TiledImport> shared, u32 skipped, str& outSummary) {
+		bool StartTiledImport(const PreparedTiles& prepared, std::shared_ptr<TiledImport> shared, u32 skipped, str& outSummary) {
 			const u32 side = static_cast<u32>(shared->cells) + 1;
 			shared->edges.assign(shared->files.size() * 4 * side, u16{0});
 			shared->read.assign(shared->files.size(), u8{0});
@@ -530,6 +553,17 @@ namespace Shalltear::TerrainEditor {
 		}
 
 	} // anonymous namespace
+
+	bool PrepareTiles(TerrainAsset& asset, PreparedTiles& out) {
+		out.asset = &asset;
+		out.hot = TerrainTools::HotTilesFor(asset.assetId, GridOf(asset));
+		if (!out.hot || IsTerrainTaskRunning(*out.hot)) {
+			return false;
+		}
+		ListTileFiles(asset, out.files);
+		out.reader = std::make_unique<TerrainTools::TileReader>(GridOf(asset), out.files, TerrainTools::DECODED_TILES, out.hot);
+		return !out.files.empty();
+	}
 
 	str GroupedCount(u64 value) {
 		str digits = std::to_string(value);
@@ -585,8 +619,13 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	u32 AddTiles(Terrain& terrain, std::span<const TileCoord> cells, bool fill) {
-		Prepared prepared;
-		if (!Prepare(terrain, prepared)) {
+		TerrainAsset* asset = terrain.GetAsset().Get();
+		return asset ? AddTiles(*asset, cells, fill) : 0;
+	}
+
+	u32 AddTiles(TerrainAsset& asset, std::span<const TileCoord> cells, bool fill) {
+		PreparedTiles prepared;
+		if (!PrepareTiles(asset, prepared)) {
 			return 0;
 		}
 		const TerrainTools::TileReader& current = *prepared.reader;
@@ -631,8 +670,13 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	u32 RemoveTiles(Terrain& terrain, std::span<const TileCoord> tiles) {
-		Prepared prepared;
-		if (!Prepare(terrain, prepared)) {
+		TerrainAsset* asset = terrain.GetAsset().Get();
+		return asset ? RemoveTiles(*asset, tiles) : 0;
+	}
+
+	u32 RemoveTiles(TerrainAsset& asset, std::span<const TileCoord> tiles) {
+		PreparedTiles prepared;
+		if (!PrepareTiles(asset, prepared)) {
 			return 0;
 		}
 		Vector<std::pair<TileCoord, Path>> doomed{GetMemoryResource(MemTag::Editor)};
@@ -674,7 +718,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool FillFromNeighbors(Terrain& terrain, std::span<const TileCoord> tiles) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared) || tiles.empty()) {
 			return false;
 		}
@@ -703,7 +747,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool FlattenTiles(Terrain& terrain, std::span<const TileCoord> tiles, f32 steps) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared) || tiles.empty()) {
 			return false;
 		}
@@ -722,7 +766,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool StartChangeGrid(Terrain& terrain, const TerrainImpl::TerrainGrid& grid) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			return false;
 		}
@@ -834,7 +878,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool ImportHeights(Terrain& terrain, std::span<const TileCoord> selection, const HeightImport& import, str& outSummary) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			outSummary = "The terrain isn't ready (a task is running, or it has no tiles)";
 			return false;
@@ -911,7 +955,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool ImportTiledHeights(Terrain& terrain, const str& folder, std::string_view pattern, const HeightImport& import, str& outSummary) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			outSummary = "The terrain isn't ready (a task is running, or it has no tiles)";
 			return false;
@@ -967,7 +1011,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool ExportHeights(Terrain& terrain, std::span<const TileCoord> selection, const HeightExport& out, str& outSummary) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			outSummary = "The terrain isn't ready (a task is running, or it has no tiles)";
 			return false;
@@ -994,30 +1038,37 @@ namespace Shalltear::TerrainEditor {
 			TileRect(tiles, grid.tilePages, rect);
 			parts.emplace_back(rect, out.file);
 		}
-		u64 clamped = 0;
-		for (const auto& [rect, path] : parts) {
-			TerrainTools::Grid<u16> heights;
-			str error;
-			if (!reader.ReadHeights(rect, heights, error)) {
-				outSummary = error;
+		if (tiles.size() > HOT_IMPORT_TILES) {
+			auto task = std::make_shared<ExportTask>();
+			task->reader = std::move(prepared.reader);
+			task->grid = grid;
+			task->out = out;
+			task->parts = std::move(parts);
+			TileTaskDesc desc;
+			desc.text = "Export Heights";
+			desc.count = static_cast<u32>(task->parts.size());
+			desc.work = [task](u32 index, str& error) {
+				u64 clamped = 0;
+				const bool written = WriteExportPart(*task->reader, task->grid, task->out, task->parts[index], clamped, error);
+				task->clamped.fetch_add(clamped, std::memory_order_relaxed);
+				return written;
+			};
+			desc.finish = [task](bool completed) {
+				if (completed) {
+					SLT_LOG_INFO("Terrain", "Export Heights: {} file(s) written, {} clamped", task->parts.size(), GroupedCount(task->clamped.load(std::memory_order_relaxed)));
+				}
+			};
+			const size_t files = task->parts.size();
+			if (!StartTileTask(prepared.hot, std::move(desc))) {
+				outSummary = "A terrain task is running (wait for it to end)";
 				return false;
 			}
-			TerrainTools::HeightImage terrainSamples;
-			terrainSamples.width = heights.width;
-			terrainSamples.height = heights.height;
-			terrainSamples.samples.assign(heights.values.begin(), heights.values.end());
-			TerrainTools::HeightImage file;
-			u64 part = 0;
-			TerrainTools::MapFromTerrain(terrainSamples, grid, out.range, file, part);
-			clamped += part;
-			Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
-			if (out.format == HeightFormat::PNG) {
-				TerrainTools::EncodePNGHeights(file, out.flip, bytes);
-			} else {
-				TerrainTools::EncodeRawHeights(file, out.order, out.flip, bytes);
-			}
-			if (!WriteFile(path, bytes)) {
-				outSummary = std::format("couldn't write '{}'", path);
+			outSummary = std::format("{} file(s) to write (in an editor task)", files);
+			return true;
+		}
+		u64 clamped = 0;
+		for (const auto& part : parts) {
+			if (!WriteExportPart(reader, grid, out, part, clamped, outSummary)) {
 				return false;
 			}
 		}
@@ -1026,7 +1077,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool ImportWeights(Terrain& terrain, std::span<const TileCoord> selection, const WeightExchange& import, str& outSummary) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			outSummary = "The terrain isn't ready (a task is running, or it has no tiles)";
 			return false;
@@ -1113,7 +1164,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	bool ExportWeights(Terrain& terrain, std::span<const TileCoord> selection, const WeightExchange& out, str& outSummary) {
-		Prepared prepared;
+		PreparedTiles prepared;
 		if (!Prepare(terrain, prepared)) {
 			outSummary = "The terrain isn't ready (a task is running, or it has no tiles)";
 			return false;
