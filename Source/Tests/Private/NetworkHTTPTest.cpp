@@ -515,6 +515,40 @@ TEST_F(NetworkHTTPFixture, ClosedIdleConnectionIsReplaced) {
 	EXPECT_EQ(server.served, 3u);
 }
 
+TEST_F(NetworkHTTPFixture, ConnectionDroppedOnReuseIsRetried) {
+	KeptHTTPServer server(1, KeptHTTPServer::Drop::OnReuse);
+	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);
+	for (HTTP::Method method : {HTTP::Method::Get, HTTP::Method::Post}) {
+		HTTP::Request request = Get(server.URL("/echo"));
+		request.method = method;
+		const str payload = std::format("retried {}", HTTP::GetMethodName(method));
+		if (method == HTTP::Method::Post) {
+			request.body.assign(payload.begin(), payload.end());
+		}
+		const HTTP::Response response = Fetch(std::move(request));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << HTTP::GetMethodName(method) << ": " << response.error;
+		EXPECT_EQ(response.FindHeader("X-Method"), HTTP::GetMethodName(method));
+		EXPECT_EQ(Text(response.body), method == HTTP::Method::Post ? payload : str());
+	}
+	EXPECT_EQ(server.dropped, 2u);
+	EXPECT_EQ(server.accepted, 3u);
+	EXPECT_EQ(server.served, 3u);
+}
+
+TEST_F(NetworkHTTPFixture, DropOnFreshConnectionFails) {
+	KeptHTTPServer server(1, KeptHTTPServer::Drop::Always);
+	HTTP::Request request = Get(server.URL("/echo"));
+	request.method = HTTP::Method::Post;
+	const str payload = "sent once";
+	request.body.assign(payload.begin(), payload.end());
+	const HTTP::Response response = Fetch(std::move(request));
+	EXPECT_EQ(response.result, HTTP::Result::Failed);
+	EXPECT_EQ(response.status, 0u);
+	EXPECT_EQ(server.accepted, 1u);
+	EXPECT_EQ(server.dropped, 1u);
+	EXPECT_EQ(server.served, 0u);
+}
+
 TEST_F(NetworkHTTPFixture, AbortedTransfersCloseTheirConnections) {
 	KeptHTTPServer server;
 	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);

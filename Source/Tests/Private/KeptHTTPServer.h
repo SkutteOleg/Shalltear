@@ -21,7 +21,13 @@ namespace Shalltear {
 
 	class KeptHTTPServer {
 	public:
-		explicit KeptHTTPServer(u32 batch = 1) : _batch(batch) {
+		enum class Drop : u8 {
+			Never,
+			OnReuse,
+			Always,
+		};
+
+		explicit KeptHTTPServer(u32 batch = 1, Drop drop = Drop::Never) : _batch(batch), _drop(drop) {
 			str error;
 			_listener = Net::TCPListener::Listen(Net::Address::Loopback(0), &error);
 			EXPECT_NE(_listener, nullptr) << error;
@@ -97,6 +103,13 @@ namespace Shalltear {
 				request.path = peer.input.substr(pathStart, peer.input.find(' ', pathStart) - pathStart);
 				request.body = peer.input.substr(headerEnd + 4, bodySize);
 				peer.input.erase(0, headerEnd + 4 + bodySize);
+				if (_drop == Drop::Always || (_drop == Drop::OnReuse && peer.answered > 0)) {
+					peer.socket->Close();
+					peer.closed = true;
+					peer.input.clear();
+					++dropped;
+					return;
+				}
 				pending.push_back(std::move(request));
 			}
 		}
@@ -190,6 +203,7 @@ namespace Shalltear {
 		}
 
 		const u32 _batch;
+		const Drop _drop;
 		std::unique_ptr<Net::TCPListener> _listener;
 		std::thread _thread;
 		std::atomic<bool> _stop{false};

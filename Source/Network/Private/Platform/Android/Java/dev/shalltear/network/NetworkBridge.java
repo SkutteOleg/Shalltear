@@ -74,8 +74,8 @@ public final class NetworkBridge {
 				connection.setRequestProperty(headers[at], headers[at + 1]);
 			}
 			if (payload != null && !verb.equals("GET") && !verb.equals("HEAD")) {
+				// dropped kept connection retried only with a buffered body
 				connection.setDoOutput(true);
-				connection.setFixedLengthStreamingMode(payload.length);
 				try (OutputStream out = connection.getOutputStream()) {
 					out.write(payload);
 				}
