@@ -89,13 +89,32 @@ public final class NetworkBridge {
 			if (redirects >= maxRedirects) {
 				throw new IOException("more than " + maxRedirects + " redirect(s)");
 			}
-			connection.disconnect();
+			if (!drain(connection)) {
+				connection.disconnect();
+			}
 			url = new URL(url, location);
 			if (status == 303 || ((status == 301 || status == 302) && verb.equals("POST"))) {
 				verb = "GET";
 				payload = null;
 			}
 		}
+	}
+
+	// connection pooled only after body is read
+	static boolean drain(HttpURLConnection connection) {
+		try (InputStream body = connection.getInputStream()) {
+			byte[] skipped = new byte[8192];
+			for (int left = 64 * 1024; left > 0;) {
+				int read = body.read(skipped);
+				if (read < 0) {
+					return true;
+				}
+				left -= read;
+			}
+		} catch (IOException ignored) {
+			return false;
+		}
+		return false;
 	}
 
 	public static int status(Transfer transfer) throws IOException {

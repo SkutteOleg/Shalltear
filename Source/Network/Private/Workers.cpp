@@ -1,3 +1,4 @@
+#include "HTTPBackend.h"
 #include "NetworkInternal.h"
 
 #include <condition_variable>
@@ -97,6 +98,7 @@ namespace Shalltear::Net::Workers {
 		HTTPInternal::StopWatchdog();
 		PoolOf(Pool::HTTP).Stop();
 		PoolOf(Pool::Resolve).Stop();
+		HTTPBackend::Shutdown();
 	}
 
 } // namespace Shalltear::Net::Workers

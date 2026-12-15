@@ -30,6 +30,8 @@ namespace Shalltear::Net::HTTPBackend {
 		return AndroidJava::GetMethods(env.Get()) != nullptr;
 	}
 
+	void Shutdown() {}
+
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control) {
 		AndroidJava::ScopedEnv scoped;
 		JNIEnv* env = scoped.Get();

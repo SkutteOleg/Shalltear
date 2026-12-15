@@ -37,8 +37,33 @@ namespace Shalltear::Net::HTTPBackend {
 			return std::format("{} ({})", text.empty() ? "HTTP error" : text, code);
 		}
 
+		struct SessionState {
+			std::mutex lock;
+			HINTERNET handle = nullptr;
+		};
+
+		SessionState& Session() {
+			[[clang::no_destroy]] static SessionState session;
+			return session;
+		}
+
+		HINTERNET AcquireSession() {
+			SessionState& session = Session();
+			std::lock_guard<std::mutex> guard(session.lock);
+			if (!session.handle) {
+				session.handle = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+				if (!session.handle) {
+					session.handle = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+				}
+				if (session.handle) {
+					DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
+					WinHttpSetOption(session.handle, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
+				}
+			}
+			return session.handle;
+		}
+
 		struct Handles {
-			HINTERNET session = nullptr;
 			HINTERNET connection = nullptr;
 			HINTERNET request = nullptr;
 
@@ -48,9 +73,6 @@ namespace Shalltear::Net::HTTPBackend {
 				}
 				if (connection) {
 					WinHttpCloseHandle(connection);
-				}
-				if (session) {
-					WinHttpCloseHandle(session);
 				}
 			}
 		};
@@ -104,6 +126,15 @@ namespace Shalltear::Net::HTTPBackend {
 		return true;
 	}
 
+	void Shutdown() {
+		SessionState& session = Session();
+		std::lock_guard<std::mutex> guard(session.lock);
+		if (session.handle) {
+			WinHttpCloseHandle(session.handle);
+			session.handle = nullptr;
+		}
+	}
+
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control) {
 		const std::wstring url = StringUtil::UTF8ToWide(request.url);
 		URL_COMPONENTS parts{};
@@ -123,25 +154,18 @@ namespace Shalltear::Net::HTTPBackend {
 			path = L"/";
 		}
 
-		Handles handles;
-		handles.session = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-		if (!handles.session) {
-			handles.session = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-		}
-		if (!handles.session) {
+		const HINTERNET session = AcquireSession();
+		if (!session) {
 			Fail(response, control, GetLastError());
 			return;
 		}
-		const int timeout = request.timeoutSeconds > 0.0f ? static_cast<int>(request.timeoutSeconds * 1000.0f) : 0;
-		WinHttpSetTimeouts(handles.session, timeout, timeout, timeout, timeout);
-		DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
-		WinHttpSetOption(handles.session, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
-
-		handles.connection = WinHttpConnect(handles.session, host.c_str(), parts.nPort, 0);
+		Handles handles;
+		handles.connection = WinHttpConnect(session, host.c_str(), parts.nPort, 0);
 		if (!handles.connection) {
 			Fail(response, control, GetLastError());
 			return;
 		}
+		const int timeout = request.timeoutSeconds > 0.0f ? static_cast<int>(request.timeoutSeconds * 1000.0f) : 0;
 		const std::wstring verb = StringUtil::UTF8ToWide(HTTP::GetMethodName(request.method));
 		const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
 		handles.request = WinHttpOpenRequest(handles.connection, verb.c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER,
