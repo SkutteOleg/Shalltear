@@ -132,6 +132,24 @@ namespace Shalltear::GraphicsInternal {
 		}
 	}
 
+	void SortObjectShadows(std::span<ObjectShadowCandidate> candidates, std::span<const u64> keptLastFrame) {
+		for (ObjectShadowCandidate& candidate : candidates) {
+			candidate.kept = std::binary_search(keptLastFrame.begin(), keptLastFrame.end(), candidate.id);
+			if (candidate.kept) {
+				candidate.distanceSquared /= SHADOW_KEEP_MARGIN;
+			}
+		}
+		std::sort(candidates.begin(), candidates.end(), [](const ObjectShadowCandidate& a, const ObjectShadowCandidate& b) {
+			if (a.priority != b.priority) {
+				return a.priority > b.priority;
+			}
+			if (a.distanceSquared != b.distanceSquared) {
+				return a.distanceSquared < b.distanceSquared;
+			}
+			return a.id < b.id;
+		});
+	}
+
 	u32 FitShadowRequests(std::span<ShadowRequest> requests, u32 atlasSize, u32 freeMaps, u64 reservedArea) {
 		SortShadowRequests(requests);
 		const u32 atlas = FloorPowerOfTwo(atlasSize);

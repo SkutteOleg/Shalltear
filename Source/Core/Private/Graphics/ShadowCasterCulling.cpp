@@ -53,14 +53,12 @@ namespace Shalltear::GraphicsInternal {
 		return texelSize * ShadowReceiverMarginTexels(pcfTaps, normalBias) + std::abs(normalOffset);
 	}
 
-	CullVolume BuildCasterVolume(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
-								 Vec2 receiverDepths, const Vec4& light, f32 margin) {
-		const CullVolume map(Frustum::FromMatrix(mapViewProjection));
+	CullVolume BuildCasterVolume(const Mat4& view, const Mat4& projection, Vec2 receiverDepths, const Vec4& light, f32 margin) {
 		const Vec2 clip = ClipDepthRange(projection);
 		const f32 nearDepth = std::max(receiverDepths.x, clip.x);
 		const f32 farDepth = std::min(receiverDepths.y, clip.y);
 		if (!std::isfinite(nearDepth) || !std::isfinite(farDepth) || !std::isfinite(margin)) {
-			return map;
+			return CullVolume{};
 		}
 		CullVolume volume;
 		if (nearDepth >= farDepth) {
@@ -79,7 +77,7 @@ namespace Shalltear::GraphicsInternal {
 		Vec3 corners[8];
 		for (u32 corner = 0; corner < 8; ++corner) {
 			if (!IntersectPlanes(faces[corner & 1u], faces[2 + ((corner >> 1) & 1u)], faces[4 + (corner >> 2)], corners[corner])) {
-				return map;
+				return CullVolume{};
 			}
 		}
 
@@ -124,7 +122,13 @@ namespace Shalltear::GraphicsInternal {
 				add(plane);
 			}
 		}
+		return volume;
+	}
 
+	CullVolume BuildCasterVolume(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
+								 Vec2 receiverDepths, const Vec4& light, f32 margin) {
+		const CullVolume map(Frustum::FromMatrix(mapViewProjection));
+		CullVolume volume = BuildCasterVolume(view, projection, receiverDepths, light, margin);
 		for (u32 i = 0; i < map.planeCount; ++i) {
 			volume.planes[volume.planeCount++] = map.planes[i];
 		}

@@ -172,12 +172,17 @@ namespace Shalltear::GraphicsInternal {
 		return previous >= step && previous < step * 1.3f ? previous : step;
 	}
 
+	f32 ObjectShadowHalfSize(f32 radius, f32 marginTexels, u32 tileResolution) {
+		const f32 resolution = static_cast<f32>(std::max(tileResolution, 1u));
+		const f32 margin = std::clamp(2.0f * marginTexels / resolution, 0.0f, 0.5f);
+		return std::max(radius, 1e-3f) / (1.0f - margin);
+	}
+
 	CascadeView BuildObjectShadowView(const Vec3& lightDirection, const Vec3& center, f32 radius,
 									  f32 marginTexels, f32 reach, u32 tileResolution) {
 		CascadeView out;
 		const f32 resolution = static_cast<f32>(std::max(tileResolution, 1u));
-		const f32 margin = std::clamp(2.0f * marginTexels / resolution, 0.0f, 0.5f);
-		const f32 half = std::max(radius, 1e-3f) / (1.0f - margin);
+		const f32 half = ObjectShadowHalfSize(radius, marginTexels, tileResolution);
 		const Vec3 direction = lightDirection.Normalized();
 		const f32 backOff = 2.0f * half;
 		const Vec3 eye = center - direction * backOff;

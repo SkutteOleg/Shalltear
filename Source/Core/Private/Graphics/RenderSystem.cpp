@@ -84,6 +84,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <mutex>
 #include <optional>
 
@@ -1136,18 +1137,21 @@ namespace Shalltear {
 			struct ObjectShadowRecord {
 				Handle<ObjectShadow> shadow;
 				f32 radius = 0.0f;
+				Vec3 localCenter;
+				f32 measuredReach = 0.0f;
+				u64 measuredFrame = 0;
 			};
 			Vector<ObjectShadowRecord> objectShadows{GetMemoryResource(MemTag::Graphics)};
 			struct ObjectShadowPick {
 				u32 record = 0;
-				i32 priority = 0;
-				f32 distanceSquared = 0.0f;
 				f32 normalOffset = 0.0f;
+				f32 radius = 0.0f;
 				u64 id = 0;
 				AABB bounds = AABB::Empty();
 				u32 firstMember = 0;
 				u32 memberCount = 0;
 			};
+			Vector<GraphicsInternal::ObjectShadowCandidate> objectShadowCandidates{GetMemoryResource(MemTag::Graphics)};
 			Vector<ObjectShadowPick> objectShadowPicks{GetMemoryResource(MemTag::Graphics)};
 			Vector<u64> objectShadowMemberIds{GetMemoryResource(MemTag::Graphics)};
 			HashMap<u64, u32> objectShadowMembers{GetMemoryResource(MemTag::Graphics)};
@@ -1162,6 +1166,7 @@ namespace Shalltear {
 				u64 owner = 0;
 				u64 frame = 0;
 				Vector<u64> lights{GetMemoryResource(MemTag::Graphics)};
+				Vector<u64> objects{GetMemoryResource(MemTag::Graphics)};
 			};
 			Vector<ShadowKeep> shadowKeeps{GetMemoryResource(MemTag::Graphics)};
 
@@ -4741,14 +4746,20 @@ namespace Shalltear {
 			}
 		}
 
-		u32 PickObjectShadows(RenderState& state, const Vec3& cameraPosition, std::span<const u64> onlyScenes, f32 reach, u32 layerMask) {
+		constexpr u64 OBJECT_SHADOW_REMEASURE_FRAMES = 30;
+
+		u32 PickObjectShadows(RenderState& state, const Mat4& view, const Mat4& projection, const Vec3& cameraPosition,
+							  std::span<const u64> onlyScenes, f32 reach, u32 layerMask, const GraphicsInternal::LightCandidate* sun,
+							  u32 tile, std::span<const u64> keptLastFrame) {
 			Vector<RenderState::ObjectShadowPick>& picks = state.objectShadowPicks;
 			picks.clear();
 			state.objectShadowMemberIds.clear();
 			state.objectShadowMembers.clear();
-			if (state.objectShadowBudget == 0 || !(reach > 0.0f) || layerMask == 0) {
+			if (state.objectShadowBudget == 0 || !(reach > 0.0f) || layerMask == 0 || !sun || tile == 0) {
 				return 0;
 			}
+			Vector<GraphicsInternal::ObjectShadowCandidate>& candidates = state.objectShadowCandidates;
+			candidates.clear();
 			for (u32 i = 0; i < static_cast<u32>(state.objectShadows.size()); ++i) {
 				const ObjectShadow* shadow = state.objectShadows[i].shadow.Get();
 				const SceneObject* owner = shadow ? shadow->GetOwner().Get() : nullptr;
@@ -4763,38 +4774,58 @@ namespace Shalltear {
 				if (distanceSquared > reach * reach) {
 					continue;
 				}
+				GraphicsInternal::ObjectShadowCandidate& candidate = candidates.emplace_back();
+				candidate.id = shadow->GetInstanceId();
+				candidate.priority = shadow->GetPriority();
+				candidate.distanceSquared = distanceSquared;
+				candidate.index = i;
+			}
+			if (candidates.empty()) {
+				return 0;
+			}
+			GraphicsInternal::SortObjectShadows({candidates.data(), candidates.size()}, keptLastFrame);
+
+			const GraphicsInternal::CullVolume seen = GraphicsInternal::BuildCasterVolume(
+				view, projection, Vec2(-std::numeric_limits<f32>::infinity(), reach), Vec4(-sun->direction, 0.0f), 0.0f);
+			const f32 marginTexels = GraphicsInternal::ShadowReceiverMarginTexels(state.shadowPcfTaps, sun->shadowNormalBias);
+			for (const GraphicsInternal::ObjectShadowCandidate& candidate : candidates) {
+				if (picks.size() >= state.objectShadowBudget) {
+					break;
+				}
+				RenderState::ObjectShadowRecord& record = state.objectShadows[candidate.index];
+				SceneObject& owner = *record.shadow->GetOwner().Get();
+				if (!candidate.kept && record.measuredReach > 0.0f && state.renderedFrames < record.measuredFrame + OBJECT_SHADOW_REMEASURE_FRAMES) {
+					const Vec3 center = owner.GetWorldMatrix().TransformPoint(record.localCenter);
+					if (!seen.Intersects(AABB::FromCenterExtents(center, Vec3(2.0f * record.measuredReach)))) {
+						continue;
+					}
+				}
 				RenderState::ObjectShadowPick& pick = picks.emplace_back();
-				pick.record = i;
-				pick.priority = shadow->GetPriority();
-				pick.distanceSquared = distanceSquared;
-				pick.normalOffset = Math::Max(shadow->GetNormalOffset(), 0.0f);
-				pick.id = shadow->GetInstanceId();
-			}
-			std::sort(picks.begin(), picks.end(), [](const RenderState::ObjectShadowPick& a, const RenderState::ObjectShadowPick& b) {
-				if (a.priority != b.priority) {
-					return a.priority > b.priority;
-				}
-				if (a.distanceSquared != b.distanceSquared) {
-					return a.distanceSquared < b.distanceSquared;
-				}
-				return a.id < b.id;
-			});
-			u32 kept = 0;
-			for (u32 p = 0; p < static_cast<u32>(picks.size()) && kept < state.objectShadowBudget; ++p) {
-				RenderState::ObjectShadowPick pick = picks[p];
-				SceneObject* owner = state.objectShadows[pick.record].shadow->GetOwner().Get();
+				pick.record = candidate.index;
+				pick.id = candidate.id;
+				pick.normalOffset = Math::Max(record.shadow->GetNormalOffset(), 0.0f);
 				pick.firstMember = static_cast<u32>(state.objectShadowMemberIds.size());
-				pick.bounds = AABB::Empty();
-				GatherObjectShadowMembers(state, *owner, layerMask, pick.bounds);
+				GatherObjectShadowMembers(state, owner, layerMask, pick.bounds);
 				pick.memberCount = static_cast<u32>(state.objectShadowMemberIds.size()) - pick.firstMember;
-				if (pick.memberCount == 0 || !pick.bounds.IsValid()) {
-					state.objectShadowMemberIds.resize(pick.firstMember);
-					continue;
+				bool shown = pick.memberCount > 0 && pick.bounds.IsValid();
+				if (shown) {
+					pick.radius = GraphicsInternal::ObjectShadowRadius(pick.bounds.Extents().Length(), record.radius);
+					const f32 texel = 2.0f * GraphicsInternal::ObjectShadowHalfSize(pick.radius, marginTexels, tile) / static_cast<f32>(tile);
+					const f32 margin = GraphicsInternal::ShadowReceiverMargin(state.shadowPcfTaps, texel, sun->shadowNormalBias,
+																			  sun->shadowNormalOffset + pick.normalOffset);
+					record.localCenter = owner.InverseTransformPoint(pick.bounds.Center());
+					record.measuredReach = pick.bounds.Extents().Length() + margin;
+					record.measuredFrame = state.renderedFrames;
+					AABB reached = pick.bounds;
+					reached.Expand(candidate.kept ? margin + pick.radius : margin);
+					shown = seen.Intersects(reached);
 				}
-				picks[kept++] = pick;
+				if (!shown) {
+					state.objectShadowMemberIds.resize(pick.firstMember);
+					picks.pop_back();
+				}
 			}
-			picks.resize(kept);
-			return kept;
+			return static_cast<u32>(picks.size());
 		}
 
 		u32 RecordShadowPass(RHI::CommandList& cmd, LinearAllocator& arena,
@@ -4884,8 +4915,14 @@ namespace Shalltear {
 			}
 
 			const f32 objectReach = cascadeCount > 0 && kind == SceneKind::World ? splits.depths[splits.count] : 0.0f;
-			const u32 objectPicks = PickObjectShadows(state, cameraPosition, onlyScenes, objectReach,
-													  cascadeCount > 0 ? candidates[casterIndex].shadowLayerMask & renderingLayerMask : 0u);
+			const u32 punctualAtlasSize = state.PunctualAtlasSize();
+			const u32 objectTile = GraphicsInternal::ObjectShadowTileSize(punctualAtlasSize, state.objectShadowBudget,
+																		  state.objectShadowResolution);
+			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
+			const u32 objectPicks = PickObjectShadows(
+				state, view, projection, cameraPosition, onlyScenes, objectReach,
+				cascadeCount > 0 ? candidates[casterIndex].shadowLayerMask & renderingLayerMask : 0u,
+				cascadeCount > 0 ? &candidates[casterIndex] : nullptr, objectTile, {keep.objects.data(), keep.objects.size()});
 
 			Vector<GraphicsInternal::ShadowRequest>& requests = state.shadowRequests;
 			requests.clear();
@@ -4913,12 +4950,7 @@ namespace Shalltear {
 				request.importance = GraphicsInternal::ShadowImportance(coverage, candidate.color);
 				request.tileSize = GraphicsInternal::PunctualTileSize(coverage, state.PunctualAtlasSize(), request.MapCount());
 			}
-			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
 			GraphicsInternal::FavorKeptShadows({requests.data(), requests.size()}, {keep.lights.data(), keep.lights.size()});
-			const u32 punctualAtlasSize = state.PunctualAtlasSize();
-			const u32 objectTile = objectPicks > 0 ? GraphicsInternal::ObjectShadowTileSize(punctualAtlasSize, state.objectShadowBudget,
-																							state.objectShadowResolution)
-												   : 0u;
 			GraphicsInternal::FitShadowRequests({requests.data(), requests.size()}, punctualAtlasSize,
 												GraphicsInternal::MAX_SHADOW_MAPS - mapCount - objectPicks,
 												static_cast<u64>(objectPicks) * objectTile * objectTile);
@@ -4948,10 +4980,9 @@ namespace Shalltear {
 						break;
 					}
 					const RenderState::ObjectShadowPick& pick = state.objectShadowPicks[p];
-					f32& radius = state.objectShadows[pick.record].radius;
-					radius = GraphicsInternal::ObjectShadowRadius(pick.bounds.Extents().Length(), radius);
+					state.objectShadows[pick.record].radius = pick.radius;
 					const GraphicsInternal::CascadeView fitted = GraphicsInternal::BuildObjectShadowView(
-						sun.direction, pick.bounds.Center(), radius, marginTexels, 2.0f * objectReach, static_cast<u32>(tile.size.x));
+						sun.direction, pick.bounds.Center(), pick.radius, marginTexels, 2.0f * objectReach, static_cast<u32>(tile.size.x));
 					punctualTiles[mapCount] = tile;
 					punctualBias[mapCount] = Vec3(sun.shadowBias, sun.shadowNormalBias, sun.shadowNormalOffset + pick.normalOffset);
 					casterBias[mapCount] = sun.shadowCasterBias;
@@ -5026,6 +5057,11 @@ namespace Shalltear {
 				state.shadowAllocations.front().objectFirst = objectFirst;
 				state.shadowAllocations.front().objectCount = objectCount;
 			}
+			keep.objects.clear();
+			for (u32 p = 0; p < objectCount; ++p) {
+				keep.objects.push_back(state.objectShadowPicks[p].id);
+			}
+			std::sort(keep.objects.begin(), keep.objects.end());
 			std::sort(keep.lights.begin(), keep.lights.end());
 
 			if (mapCount == 0) {

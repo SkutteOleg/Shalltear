@@ -105,6 +105,27 @@ TEST(ShadowCasterCullingTest, MapPlanesStillApply) {
 	EXPECT_FALSE(Holds(volume, Vec3(0.0f, 0.0f, 5.0f)));
 }
 
+TEST(ShadowCasterCullingTest, VolumeWithoutMapMatchesOpenMap) {
+	const CullVolume open = BuildCasterVolume(CameraView(), CameraProjection(), Vec2(1.0f, 10.0f), Vec4(0.0f, 1.0f, 0.0f, 0.0f), 0.1f);
+	const CullVolume clipped = SunFromAbove(0.1f);
+	const Vec3 points[] = {Vec3(0.0f, 0.0f, 5.0f), Vec3(0.0f, 50.0f, 5.0f), Vec3(2.0f, 300.0f, 8.0f), Vec3(0.0f, -50.0f, 5.0f),
+						   Vec3(20.0f, 0.0f, 5.0f), Vec3(0.0f, 0.0f, 30.0f), Vec3(0.0f, 50.0f, 30.0f), Vec3(0.0f, 0.0f, 0.5f)};
+	for (const Vec3& point : points) {
+		EXPECT_EQ(Holds(open, point), Holds(clipped, point)) << point.x << ' ' << point.y << ' ' << point.z;
+	}
+	EXPECT_TRUE(Holds(open, Vec3(0.0f, 5000.0f, 5.0f)));
+	EXPECT_FALSE(Holds(clipped, Vec3(0.0f, 5000.0f, 5.0f)));
+}
+
+TEST(ShadowCasterCullingTest, DegenerateVolumeWithoutMapKeepsAll) {
+	const CullVolume volume = BuildCasterVolume(CameraView(), CameraProjection(), Vec2(1.0f, 10.0f), Vec4(0.0f, 1.0f, 0.0f, 0.0f),
+												std::numeric_limits<f32>::infinity());
+	EXPECT_EQ(volume.planeCount, 0u);
+	EXPECT_TRUE(Holds(volume, Vec3(0.0f, -500.0f, -500.0f)));
+	const CullVolume none = BuildCasterVolume(CameraView(), CameraProjection(), Vec2(200.0f, 300.0f), Vec4(0.0f, 1.0f, 0.0f, 0.0f), 0.1f);
+	EXPECT_FALSE(none.Intersects(AABB(Vec3(-500.0f), Vec3(500.0f))));
+}
+
 TEST(ShadowCasterCullingTest, NoReceiversRejectsAll) {
 	const CullVolume volume = BuildCasterVolume(OpenMap(), CameraView(), CameraProjection(), Vec2(200.0f, 300.0f),
 												Vec4(0.0f, 1.0f, 0.0f, 0.0f), 0.1f);

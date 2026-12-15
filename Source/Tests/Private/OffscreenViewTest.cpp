@@ -8,6 +8,7 @@
 
 #include "Graphics/GraphicsSettings.h"
 #include "Graphics/ShadowCascades.h"
+#include "Graphics/ShadowCasterCulling.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
@@ -26,6 +27,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -5212,6 +5214,43 @@ namespace {
 		profile.shadowAtlasSize = 2048;
 	}
 
+	void BuildSunGround(Handle<Scene> scene, Handle<MeshAsset> cube, const Vec3& lightDirection) {
+		Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", scene);
+		ground->SetLocalPosition(Vec3(0.0f, -0.2f, 0.0f));
+		ground->SetLocalScale(Vec3(40.0f, 0.4f, 40.0f));
+		ground->AddComponent<MeshRenderer>()->SetMesh(cube);
+		Handle<SceneObject> sunObject = SceneSystem::CreateObject("Sun", scene);
+		sunObject->SetLocalRotation(Quat::LookRotation(lightDirection.Normalized()));
+		sunObject->AddComponent<Light>()->SetIntensity(2.0f);
+	}
+
+	ViewDesc LookingAt(const Vec3& eye, const Vec3& at) {
+		ViewDesc desc;
+		desc.view = Mat4::LookAt(eye, at);
+		desc.projection = Mat4::PerspectiveReverseZ(60.0f, 16.0f / 9.0f, 0.1f, 500.0f);
+		desc.cameraPosition = eye;
+		desc.clearColor = Color::Black();
+		return desc;
+	}
+
+	void RenderLooking(ViewTargetId target, const Vec3& eye, const Vec3& at, Vector<u8>& pixels, Vec2I& size) {
+		RenderSystem::SubmitView(target, LookingAt(eye, at));
+		RenderSystem::RenderAll();
+		ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, pixels, size));
+	}
+
+	bool ShadowReachesView(const ViewDesc& desc, const Vec3& lightDirection, const AABB& bounds, f32 grow) {
+		const GraphicsInternal::CullVolume volume = GraphicsInternal::BuildCasterVolume(
+			desc.view, desc.projection, Vec2(-std::numeric_limits<f32>::infinity(), 135.0f), Vec4(-lightDirection.Normalized(), 0.0f), 0.0f);
+		AABB grown = bounds;
+		grown.Expand(grow);
+		return volume.Intersects(grown);
+	}
+
+	AABB HeroBounds(const Vec3& position) {
+		return AABB(position + Vec3(-0.25f, 0.0f, -0.25f), position + Vec3(0.525f, 1.8f, 0.25f));
+	}
+
 } // anonymous namespace
 
 TEST_F(ShadowViewFixture, ObjectShadowSharpensGroupOutOfCascades) {
@@ -5299,10 +5338,12 @@ TEST_F(ShadowViewFixture, ObjectShadowBudgetPicksPriorityThenNearest) {
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
 	nearShadow->SetEnabled(false);
-	RenderThirdPerson(target, neither, size);
 	farShadow->SetEnabled(true);
 	RenderThirdPerson(target, onlyFar, size);
+	farShadow->SetEnabled(false);
+	RenderThirdPerson(target, neither, size);
 	nearShadow->SetEnabled(true);
+	farShadow->SetEnabled(true);
 	EXPECT_GT(Differing(onlyNear, onlyFar, size), 50u);
 
 	RenderThirdPerson(target, pixels, size);
@@ -5320,6 +5361,356 @@ TEST_F(ShadowViewFixture, ObjectShadowBudgetPicksPriorityThenNearest) {
 	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
 	EXPECT_EQ(pixels, neither);
 
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowPickSurvivesSmallMoves) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowKeep");
+	BuildHeroGround(scene, cube);
+	const Handle<ObjectShadow> left = BuildHero(scene, cube, Vec3(-1.5f, 0.0f, 0.0f))->GetComponent<ObjectShadow>();
+	const Handle<ObjectShadow> right = BuildHero(scene, cube, Vec3(1.5f, 0.0f, 0.0f))->GetComponent<ObjectShadow>();
+	SceneSystem::EndFrame();
+
+	const ViewTargetId reference = RenderSystem::CreateViewTarget({320, 180});
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(reference, INVALID_VIEW_TARGET);
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> onlyLeft{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> onlyRight{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> onlyRightFar{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	const Vec3 leftOfMiddle(-0.05f, 4.0f, 0.01f);
+	const Vec3 rightOfMiddle(0.05f, 4.0f, 0.01f);
+	const Vec3 overRight(1.0f, 4.0f, 0.01f);
+	auto below = [](const Vec3& eye) { return Vec3(eye.x, 0.0f, 0.0f); };
+
+	right->SetEnabled(false);
+	RenderLooking(reference, rightOfMiddle, below(rightOfMiddle), onlyLeft, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(reference);
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	right->SetEnabled(true);
+	left->SetEnabled(false);
+	RenderLooking(reference, rightOfMiddle, below(rightOfMiddle), onlyRight, size);
+	RenderLooking(reference, overRight, below(overRight), onlyRightFar, size);
+	left->SetEnabled(true);
+	EXPECT_GT(Differing(onlyLeft, onlyRight, size), 50u);
+
+	RenderLooking(target, leftOfMiddle, below(leftOfMiddle), pixels, size);
+	RenderLooking(target, rightOfMiddle, below(rightOfMiddle), pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(pixels, onlyLeft);
+	RenderLooking(target, overRight, below(overRight), pixels, size);
+	EXPECT_EQ(pixels, onlyRightFar);
+	RenderLooking(reference, rightOfMiddle, below(rightOfMiddle), pixels, size);
+	EXPECT_EQ(pixels, onlyRight);
+
+	RenderSystem::DestroyViewTarget(reference);
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowSkipsGroupOutOfView) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowOutOfView");
+	const Vec3 sun(0.0f, -1.0f, -0.8f);
+	BuildSunGround(scene, cube, sun);
+	const Vec3 behindAt(0.0f, 0.0f, -2.0f);
+	const Handle<ObjectShadow> visible = BuildHero(scene, cube, Vec3(1.0f, 0.0f, 4.0f))->GetComponent<ObjectShadow>();
+	const Handle<ObjectShadow> behind = BuildHero(scene, cube, behindAt)->GetComponent<ObjectShadow>();
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(0.0f, 1.7f, 0.0f);
+	const Vec3 at(0.0f, 0.0f, 4.0f);
+	ASSERT_FALSE(ShadowReachesView(LookingAt(eye, at), sun, HeroBounds(behindAt), 0.5f));
+	const ViewTargetId reference = RenderSystem::CreateViewTarget({320, 180});
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(reference, INVALID_VIEW_TARGET);
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> onlyVisible{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> neither{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	behind->SetEnabled(false);
+	RenderLooking(reference, eye, at, onlyVisible, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(reference);
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	visible->SetEnabled(false);
+	RenderLooking(reference, eye, at, neither, size);
+	visible->SetEnabled(true);
+	behind->SetEnabled(true);
+	EXPECT_GT(Differing(onlyVisible, neither, size), 50u);
+
+	RenderLooking(target, eye, at, pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(pixels, onlyVisible);
+
+	RenderSystem::DestroyViewTarget(reference);
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowKeepsGroupCastingIntoView) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowCastingIn");
+	BuildSunGround(scene, cube, Vec3(0.0f, -0.45f, 0.9f));
+	const Handle<ObjectShadow> shadow = BuildHero(scene, cube, Vec3(0.0f, 0.0f, -0.6f))->GetComponent<ObjectShadow>();
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(0.0f, 1.7f, 0.0f);
+	const Vec3 at(0.0f, 0.0f, 4.0f);
+	const ViewDesc desc = LookingAt(eye, at);
+	const Frustum frustum = Frustum::FromMatrix(desc.projection * desc.view);
+	ASSERT_FALSE(GraphicsInternal::CullVolume(frustum).Intersects(HeroBounds(Vec3(0.0f, 0.0f, -0.6f))));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> cascaded{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	shadow->SetEnabled(false);
+	RenderLooking(target, eye, at, cascaded, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	shadow->SetEnabled(true);
+	RenderLooking(target, eye, at, pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_GT(Differing(pixels, cascaded, size), 500u);
+
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowFollowsTurnsAndMoves) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowTurn");
+	const Vec3 sun(0.0f, -1.0f, 0.8f);
+	BuildSunGround(scene, cube, sun);
+	const Vec3 heroAt(0.0f, 0.0f, 4.0f);
+	const Handle<SceneObject> hero = BuildHero(scene, cube, heroAt);
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(0.0f, 1.7f, 0.0f);
+	const Vec3 away(0.0f, 0.0f, -4.0f);
+	ASSERT_FALSE(ShadowReachesView(LookingAt(eye, away), sun, HeroBounds(heroAt), 0.5f));
+	ASSERT_TRUE(ShadowReachesView(LookingAt(eye, away), sun, HeroBounds(away), 0.0f));
+	const ViewTargetId reference = RenderSystem::CreateViewTarget({320, 180});
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(reference, INVALID_VIEW_TARGET);
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> toward{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	RenderLooking(reference, eye, heroAt, toward, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(reference);
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	for (u32 frame = 0; frame < 3; ++frame) {
+		RenderLooking(target, eye, away, pixels, size);
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+	}
+	RenderLooking(target, eye, heroAt, pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(pixels, toward);
+
+	for (u32 frame = 0; frame < 2; ++frame) {
+		RenderLooking(target, eye, away, pixels, size);
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+	}
+	hero->SetLocalPosition(away);
+	RenderLooking(target, eye, away, pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+
+	RenderSystem::DestroyViewTarget(reference);
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowRemeasuresGroupOutOfView) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowRemeasure");
+	BuildSunGround(scene, cube, Vec3(0.0f, -1.0f, -0.8f));
+	const Handle<SceneObject> hero = BuildHero(scene, cube, Vec3(0.0f, 0.0f, -6.0f));
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(0.0f, 1.7f, 0.0f);
+	const Vec3 at(0.0f, 0.0f, 4.0f);
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	RenderLooking(target, eye, at, pixels, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	RenderLooking(target, eye, at, pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+
+	ASSERT_EQ(hero->GetChildCount(), 2u);
+	hero->GetChild(1)->SetLocalPosition(Vec3(0.0f, 1.0f, 10.0f));
+	u32 frames = 0;
+	while (frames < 64 && RenderSystem::GetStats().shadowMapsRendered != 4u) {
+		RenderLooking(target, eye, at, pixels, size);
+		++frames;
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u) << frames;
+
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, KeptObjectShadowLastsPastViewEdge) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		UseTicketCascades(profile);
+		profile.objectShadows = 1;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowEdge");
+	const Vec3 sun(0.2f, -1.0f, -0.3f);
+	BuildSunGround(scene, cube, sun);
+	const Vec3 heroAt(3.0f, 0.0f, 5.0f);
+	BuildHero(scene, cube, heroAt);
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(0.0f, 1.7f, 0.0f);
+	auto atYaw = [&eye](f32 degrees) {
+		const f32 yaw = degrees * Math::DEG_TO_RAD;
+		return eye + Vec3(std::sin(yaw), -0.3f, std::cos(yaw)) * 5.0f;
+	};
+	auto reaches = [&](f32 degrees, f32 grow) { return ShadowReachesView(LookingAt(eye, atYaw(degrees)), sun, HeroBounds(heroAt), grow); };
+	ASSERT_TRUE(reaches(0.0f, 0.0f));
+	ASSERT_FALSE(reaches(-80.0f, 2.5f));
+	f32 inside = 0.0f;
+	f32 outside = -80.0f;
+	for (u32 step = 0; step < 40; ++step) {
+		const f32 middle = 0.5f * (inside + outside);
+		if (reaches(middle, 0.7f)) {
+			inside = middle;
+		} else {
+			outside = middle;
+		}
+	}
+	const f32 edge = outside;
+	ASSERT_FALSE(reaches(edge, 0.4f));
+	ASSERT_TRUE(reaches(edge, 1.0f));
+
+	const ViewTargetId fresh = RenderSystem::CreateViewTarget({320, 180});
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(fresh, INVALID_VIEW_TARGET);
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	RenderLooking(target, eye, atYaw(0.0f), pixels, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(fresh);
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	for (u32 frame = 0; frame < 6; ++frame) {
+		RenderLooking(target, eye, atYaw(frame % 2 == 0 ? edge : 0.0f), pixels, size);
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u) << frame;
+	}
+	RenderLooking(target, eye, atYaw(-80.0f), pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	RenderLooking(fresh, eye, atYaw(edge), pixels, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+
+	RenderSystem::DestroyViewTarget(fresh);
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
 	AssetDatabase::UnloadAsset(meshAsset);

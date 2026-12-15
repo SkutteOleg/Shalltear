@@ -73,6 +73,17 @@ namespace Shalltear::GraphicsInternal {
 	// keptLastFrame sorted ascending
 	SHALLTEAR_CORE_API void FavorKeptShadows(std::span<ShadowRequest> requests, std::span<const u64> keptLastFrame);
 
+	struct ObjectShadowCandidate {
+		u64 id = 0;
+		i32 priority = 0;
+		f32 distanceSquared = 0.0f;
+		u32 index = 0;
+		bool kept = false;
+	};
+
+	// keptLastFrame sorted ascending
+	SHALLTEAR_CORE_API void SortObjectShadows(std::span<ObjectShadowCandidate> candidates, std::span<const u64> keptLastFrame);
+
 	// allocate in output order (largest tile first or packing can fail)
 	SHALLTEAR_CORE_API u32 FitShadowRequests(std::span<ShadowRequest> requests, u32 atlasSize, u32 freeMaps,
 											 u64 reservedArea = 0);

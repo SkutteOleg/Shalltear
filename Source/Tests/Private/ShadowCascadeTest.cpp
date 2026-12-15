@@ -137,6 +137,24 @@ TEST(ShadowCascadeTest, ObjectViewHoldsAndFollowsSphere) {
 	EXPECT_NEAR(before.y, after.y, 1e-4f);
 }
 
+TEST(ShadowCascadeTest, ObjectHalfSizeGivesMapTexel) {
+	const Vec3 direction = Vec3(0.3f, -0.8f, 0.5f).Normalized();
+	const f32 radii[] = {0.0f, 0.4f, 1.0f, 7.5f};
+	const f32 margins[] = {0.0f, 4.0f, 300.0f};
+	const u32 resolutions[] = {64, 512, 1024};
+	for (const f32 radius : radii) {
+		for (const f32 margin : margins) {
+			for (const u32 resolution : resolutions) {
+				const CascadeView view =
+					GraphicsInternal::BuildObjectShadowView(direction, Vec3(1.0f, 2.0f, 3.0f), radius, margin, 50.0f, resolution);
+				const f32 half = GraphicsInternal::ObjectShadowHalfSize(radius, margin, resolution);
+				EXPECT_EQ(2.0f * half / static_cast<f32>(resolution), view.worldTexelSize) << radius << ' ' << margin << ' ' << resolution;
+				EXPECT_GE(half, radius);
+			}
+		}
+	}
+}
+
 TEST(ShadowCascadeTest, SplitsSpanRangeAndAscend) {
 	for (u32 count = 1; count <= MAX_SHADOW_CASCADES; ++count) {
 		const CascadeSplits splits = DefaultSplits(0.05f, DefaultShadowDistance(), count);
