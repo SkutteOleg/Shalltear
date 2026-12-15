@@ -14,9 +14,17 @@
 
 #include "ZoneProbe.h"
 
+#ifndef SHALLTEAR_SHARED
+#include "Graphics/SpirvFloatChecks.h"
+#endif
+
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstring>
+#include <format>
+#include <span>
 
 using namespace Shalltear;
 
@@ -199,6 +207,80 @@ namespace {
 		out.assign(count, 0xFFFFFFFFu);
 		device.ReadbackBuffer(buffer, {reinterpret_cast<u8*>(out.data()), out.size() * 4}, static_cast<u64>(first) * 4);
 		return out;
+	}
+
+	constexpr u32 SPECIAL_FLOATS[] = {0x7FC00000u, 0x7F800001u, 0xFFFFFFFFu, 0x7F800000u, 0xFF800000u, 0x00000000u, 0x80000000u, 0x3F800000u,
+									  0xC0200000u, 0x7F7FFFFFu, 0xFF7FFFFFu, 0x00800000u, 0x00000001u, 0x807FFFFFu, 0xFFC00001u, 0x7FBFFFFFu};
+
+	Vector<u32> FloatCheckInputs() {
+		Vector<u32> inputs{GetMemoryResource(MemTag::Graphics)};
+		inputs.assign(std::begin(SPECIAL_FLOATS), std::end(SPECIAL_FLOATS));
+		u32 state = 12345u;
+		while (inputs.size() < 1000) {
+			state = state * 1664525u + 1013904223u;
+			inputs.push_back(state);
+		}
+		return inputs;
+	}
+
+	u32 FloatCheckFlags(std::span<const u32> inputs, u32 i) {
+		const u32 count = static_cast<u32>(inputs.size());
+		const auto value = [&](u32 offset) { return std::bit_cast<f32>(inputs[(i + offset) % count]); };
+		const auto lanes = [](std::span<const f32> values, auto check) {
+			u32 bits = 0;
+			for (size_t lane = 0; lane < values.size(); ++lane) {
+				bits |= check(values[lane]) ? 1u << lane : 0u;
+			}
+			return bits;
+		};
+		const auto nan = [](f32 v) { return std::isnan(v); };
+		const auto infinite = [](f32 v) { return std::isinf(v); };
+		const auto finite = [](f32 v) { return std::isfinite(v); };
+		const f32 x[] = {value(0)};
+		const f32 near[] = {value(0), value(1), value(2)};
+		const f32 far[] = {value(3), value(0), value(5), value(7)};
+		u32 flags = lanes(x, nan) | lanes(x, infinite) << 1 | lanes(x, finite) << 2;
+		flags |= lanes(near, nan) << 3 | lanes(near, infinite) << 6 | lanes(near, finite) << 9;
+		flags |= lanes(far, nan) << 12 | lanes(far, infinite) << 16 | lanes(far, finite) << 20;
+		flags |= (lanes(near, finite) == 7u ? 1u : 0u) << 24 | (lanes(far, nan) != 0 ? 1u : 0u) << 25;
+		return flags;
+	}
+
+	void ExpectFloatChecks(RHI::Device& device, const ShaderAsset& kernel, std::span<const u8> code) {
+		RHI::ComputePipelineDesc desc;
+		desc.code = code;
+		desc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
+		desc.pushConstantSize = kernel.pushConstantSize;
+		desc.debugName = "FloatCheckFixture";
+		RHI::PipelineHandle pipeline = device.CreateComputePipeline(desc);
+		ASSERT_TRUE(pipeline.IsValid());
+
+		const Vector<u32> inputs = FloatCheckInputs();
+		const u32 count = static_cast<u32>(inputs.size());
+		RHI::BufferHandle values = MakeKernelBuffer(device, count * 2);
+		device.UploadBuffer(values, {reinterpret_cast<const u8*>(inputs.data()), inputs.size() * 4});
+		RHI::CommandList* cmd = device.BeginFrame();
+		cmd->TransitionBuffer(values, RHI::ResourceState::UnorderedAccess);
+		cmd->SetPipeline(pipeline);
+		cmd->BindTransientSet(0, device.CreateTransientSet(pipeline, 0).WriteStorageBuffer(0, values, 0, static_cast<u64>(count) * 8).Commit());
+		cmd->PushConstants({reinterpret_cast<const u8*>(&count), sizeof(count)});
+		cmd->Dispatch((count + 63) / 64);
+		device.EndFrame();
+		device.WaitIdle();
+
+		const Vector<u32> flags = ReadValues(device, values, count, count);
+		u32 wrong = 0;
+		u32 first = count;
+		for (u32 i = 0; i < count; ++i) {
+			const bool right = flags[i] == FloatCheckFlags({inputs.data(), inputs.size()}, i);
+			wrong += right ? 0u : 1u;
+			first = right || first < count ? first : i;
+		}
+		EXPECT_EQ(wrong, 0u) << std::format("input {} = 0x{:08x}: flags 0x{:07x}, expected 0x{:07x}", first, first < count ? inputs[first] : 0u,
+											first < count ? flags[first] : 0u, first < count ? FloatCheckFlags({inputs.data(), inputs.size()}, first) : 0u);
+		device.DestroyResource(pipeline);
+		device.DestroyResource(values);
+		FlushDeferredDeletes(device);
 	}
 
 } // anonymous namespace
@@ -1671,6 +1753,30 @@ TEST_F(RHIFixture, KernelDispatchWritesWhatBufferReadsBack) {
 	_device->DestroyResource(values);
 	FlushDeferredDeletes(*_device);
 }
+
+TEST_F(RHIFixture, KernelChecksNaNAndInfinity) {
+	ShaderAsset kernel;
+	if (!ImportFixtureShader(kernel, "FloatCheckFixture.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	const Vector<u8>& code = kernel.variants[SHADER_BASE_VARIANT].computeCode;
+	ExpectFloatChecks(*_device, kernel, {code.data(), code.size()});
+}
+
+#ifndef SHALLTEAR_SHARED
+TEST_F(RHIFixture, ChecksByBitsMatchNativeChecks) {
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "kernels aren't SPIR-V on this platform";
+	}
+	ShaderAsset kernel;
+	if (!ImportFixtureShader(kernel, "FloatCheckFixture.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	Vector<u8> code = kernel.variants[SHADER_BASE_VARIANT].computeCode;
+	EXPECT_GE(CheckFloatsByBits(code), 6u);
+	ExpectFloatChecks(*_device, kernel, {code.data(), code.size()});
+}
+#endif
 
 TEST_F(RHIFixture, IndirectDispatchRunsGroupCountKernelWrote) {
 	ShaderAsset kernel;

@@ -1,5 +1,6 @@
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/DxcMinimal.h"
+#include "Graphics/SpirvFloatChecks.h"
 #include "Graphics/SpirvSplitAccess.h"
 #include "Platform/Library.h"
 
@@ -31,6 +32,8 @@ namespace Shalltear {
 
 		// bump when SplitDeviceAddressAccesses output changes
 		constexpr u64 SPLIT_ACCESS_VERSION = 1;
+		// bump when CheckFloatsByBits output changes
+		constexpr u64 FLOAT_CHECK_VERSION = 1;
 
 		const str& LibraryName() {
 			static const str name = Platform::GetSystemLibraryFileName("dxcompiler");
@@ -103,6 +106,7 @@ namespace Shalltear {
 					s.stamp = (s.stamp ^ 0x1F) * 1099511628211ull;
 				}
 				s.stamp = (s.stamp ^ SPLIT_ACCESS_VERSION) * 1099511628211ull;
+				s.stamp = (s.stamp ^ FLOAT_CHECK_VERSION) * 1099511628211ull;
 
 				s.loaded = true;
 			});
@@ -404,6 +408,10 @@ namespace Shalltear {
 		// damn AMD compiler (pre-RDNA3) crashes on struct/matrix access through device addresses
 		if (target == ShaderTarget::Spirv) {
 			SplitDeviceAddressAccesses(result.spirv);
+		}
+		// OpIsNan/OpIsInf refused by Tint (no isnan/isinf in WGSL)
+		if (target == ShaderTarget::WGSL) {
+			CheckFloatsByBits(result.spirv);
 		}
 
 		result.success = true;
