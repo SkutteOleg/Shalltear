@@ -14,7 +14,8 @@ namespace Shalltear::Net::Workers {
 			void Run(std::function<void()> job) {
 				std::lock_guard<std::mutex> guard(lock);
 				queue.push_back(std::move(job));
-				if (idle == 0 && threads.size() < maxThreads) {
+				// notified threads still counted in idle until awake
+				if (queue.size() > idle && threads.size() < maxThreads) {
 					threads.emplace_back([this] { Loop(); });
 				} else {
 					wake.notify_one();

@@ -19,6 +19,10 @@
 #include <iterator>
 #include <thread>
 
+#if !defined(SHALLTEAR_SHARED)
+#include "NetworkInternal.h"
+#endif
+
 using namespace Shalltear;
 using namespace Shalltear::Net;
 
@@ -417,6 +421,34 @@ TEST_F(NetworkHTTPFixture, UnreachableAndUntrustedServersFail) {
 	EXPECT_EQ(untrusted.status, 0u);
 	EXPECT_FALSE(untrusted.error.empty());
 }
+
+#if !defined(SHALLTEAR_SHARED)
+
+TEST(NetworkWorkersTest, BurstStartsOneThreadPerJob) {
+	Net::Workers::Shutdown();
+	std::atomic<bool> warmed{false};
+	Net::Workers::Run(Net::Workers::Pool::HTTP, [&warmed] { warmed = true; });
+	ASSERT_TRUE(WaitFor([&] { return warmed.load(); }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	constexpr u32 JOB_COUNT = 6;
+	std::atomic<u32> arrived{0};
+	std::atomic<u32> together{0};
+	for (u32 i = 0; i < JOB_COUNT; ++i) {
+		Net::Workers::Run(Net::Workers::Pool::HTTP, [&arrived, &together] {
+			++arrived;
+			const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+			while (arrived < JOB_COUNT && std::chrono::steady_clock::now() < until) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			together += arrived == JOB_COUNT ? 1u : 0u;
+		});
+	}
+	EXPECT_TRUE(WaitFor([&] { return together == JOB_COUNT; }, 10.0));
+	Net::Workers::Shutdown();
+	EXPECT_EQ(together, JOB_COUNT);
+}
+
+#endif
 
 TEST_F(NetworkHTTPFixture, PublicHTTPSWhenOnlineTestsAreAsked) {
 	if (!std::getenv("SHALLTEAR_TEST_ONLINE")) {
