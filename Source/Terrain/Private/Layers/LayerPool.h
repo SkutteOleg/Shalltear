@@ -26,7 +26,9 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u8 NO_LAYER_SLOT = 255;
 	inline constexpr u32 MIN_LAYER_SLOTS = 4;
 	inline constexpr u32 MAX_LAYER_SLOTS = 64;
+	// must match TerrainLayers.hlsli
 	inline constexpr u32 LAYER_TRIPLANAR = 1;
+	inline constexpr u32 LAYER_MISSING_SHIFT = 1;
 
 	class LayerPool {
 	public:

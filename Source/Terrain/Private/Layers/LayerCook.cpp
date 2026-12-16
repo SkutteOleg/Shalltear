@@ -20,7 +20,8 @@ namespace Shalltear {
 
 	namespace {
 
-		constexpr u16 LAYER_RECORD_VERSION = 1;
+		constexpr u16 LAYER_RECORD_VERSION = 2;
+		constexpr u8 ALL_KINDS = (1u << static_cast<u32>(LayerKind::Count)) - 1u;
 		constexpr char PACK_MAGIC[4] = {'S', 'L', 'T', 'L'};
 		constexpr u32 PACK_HEADER_BYTES = 72;
 
@@ -94,7 +95,7 @@ namespace Shalltear {
 			u32 side = 0;
 			u32 mips = 0;
 			u8 formats[3] = {};
-			u8 unused2 = 0;
+			u8 missing = 0;
 			f32 average[4] = {};
 			u32 unused3 = 0;
 			u64 sizes[3] = {};
@@ -106,13 +107,14 @@ namespace Shalltear {
 			PackHeader header;
 			if (file.ToString().empty() || !reader.Open(file, FileSharing::ReadDelete) || reader.GetSize() < PACK_HEADER_BYTES ||
 				!reader.ReadAt(0, std::span<u8>(reinterpret_cast<u8*>(&header), sizeof(header))) || std::memcmp(header.magic, PACK_MAGIC, 4) != 0 ||
-				header.version != LAYER_RECORD_VERSION || header.key != key ||
+				header.version != LAYER_RECORD_VERSION || header.key != key || (header.missing & ~ALL_KINDS) != 0 ||
 				reader.GetSize() != PACK_HEADER_BYTES + header.sizes[0] + header.sizes[1] + header.sizes[2]) {
 				return false;
 			}
 			out.side = header.side;
 			out.mips = header.mips;
 			out.average = Vec4(header.average[0], header.average[1], header.average[2], header.average[3]);
+			out.missing = header.missing;
 			u64 at = PACK_HEADER_BYTES;
 			for (u32 kind = 0; kind < 3; ++kind) {
 				out.formats.kinds[kind] = static_cast<RHI::Format>(header.formats[kind]);
@@ -139,6 +141,7 @@ namespace Shalltear {
 			header.average[1] = pack.average.y;
 			header.average[2] = pack.average.z;
 			header.average[3] = pack.average.w;
+			header.missing = pack.missing;
 			for (u32 kind = 0; kind < 3; ++kind) {
 				header.formats[kind] = static_cast<u8>(pack.formats.kinds[kind]);
 				header.sizes[kind] = pack.kinds[kind].size();
@@ -257,6 +260,7 @@ namespace Shalltear {
 		descriptor.Write(pack.average.y);
 		descriptor.Write(pack.average.z);
 		descriptor.Write(pack.average.w);
+		descriptor.Write(pack.missing);
 		for (const Vector<u8>& bytes : pack.kinds) {
 			descriptor.Write(static_cast<u64>(bytes.size()));
 			payload.WriteBytes(bytes.data(), bytes.size());
@@ -295,12 +299,13 @@ namespace Shalltear {
 		descriptor.Read(pack->average.y);
 		descriptor.Read(pack->average.z);
 		descriptor.Read(pack->average.w);
+		descriptor.Read(pack->missing);
 		for (u32 kind = 0; kind < 3; ++kind) {
 			pack->formats.kinds[kind] = static_cast<RHI::Format>(formats[kind]);
 		}
 		const bool known = pack->formats == DesktopLayerFormats() || pack->formats == MobileLayerFormats() || pack->formats == PlainLayerFormats();
 		if (descriptor.Failed() || version != LAYER_RECORD_VERSION || !known || pack->side == 0 || pack->side > 4096 ||
-			pack->mips != LayerMipCount(pack->side)) {
+			pack->mips != LayerMipCount(pack->side) || (pack->missing & ~ALL_KINDS) != 0) {
 			return false;
 		}
 		for (u32 kind = 0; kind < 3; ++kind) {

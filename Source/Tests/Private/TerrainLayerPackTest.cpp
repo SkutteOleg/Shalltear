@@ -156,4 +156,22 @@ TEST(TerrainLayerPackTest, MissingMaskUsesTheScalars) {
 	EXPECT_EQ(normal[1], 128u);
 }
 
+TEST(TerrainLayerPackTest, MissingKindsAreMarked) {
+	const auto bit = [](LayerKind kind) { return static_cast<u8>(1u << static_cast<u32>(kind)); };
+	LayerInputs inputs;
+	LayerPack pack;
+	str error;
+	ASSERT_TRUE(BuildLayerPack(inputs, 8, PlainLayerFormats(), pack, error)) << error;
+	EXPECT_EQ(pack.missing, bit(LayerKind::Color) | bit(LayerKind::Normal) | bit(LayerKind::Mask));
+
+	inputs.kinds[1] = MakeSource({8, 8}, RHI::Format::RGBA8Unorm, [](i32, i32) { return Color32(128, 128, 255, 255); });
+	ASSERT_TRUE(BuildLayerPack(inputs, 8, PlainLayerFormats(), pack, error)) << error;
+	EXPECT_EQ(pack.missing, bit(LayerKind::Color) | bit(LayerKind::Mask));
+
+	inputs.kinds[0] = MakeSource({8, 8}, RHI::Format::RGBA8SRGB, [](i32, i32) { return Color32(90, 80, 70, 255); });
+	inputs.kinds[2] = MakeSource({8, 8}, RHI::Format::RGBA8Unorm, [](i32, i32) { return Color32(255, 255, 128, 255); });
+	ASSERT_TRUE(BuildLayerPack(inputs, 8, PlainLayerFormats(), pack, error)) << error;
+	EXPECT_EQ(pack.missing, 0u);
+}
+
 #endif

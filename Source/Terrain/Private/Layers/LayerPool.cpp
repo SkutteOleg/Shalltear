@@ -394,7 +394,8 @@ namespace Shalltear::TerrainImpl {
 								 Phase((cameraFromTerrain[2] + layer->offset.y) / sizeZ));
 			record.tint = Vec4(layer->tint.r, layer->tint.g, layer->tint.b, layer->normalScale);
 			record.average = entry.pack ? entry.pack->average : Vec4(1.0f, 1.0f, 1.0f, 1.0f);
-			record.surface = Vec4(layer->metallic, layer->smoothness, layer->heightBias, layer->triplanar ? static_cast<f32>(LAYER_TRIPLANAR) : 0.0f);
+			const u32 flags = (layer->triplanar ? LAYER_TRIPLANAR : 0u) | (entry.pack ? static_cast<u32>(entry.pack->missing) << LAYER_MISSING_SHIFT : 0u);
+			record.surface = Vec4(layer->metallic, layer->smoothness, layer->heightBias, static_cast<f32>(flags));
 			record.vertical = Vec4(Phase(cameraFromTerrain[1] / sizeZ), 0.0f, 0.0f, 0.0f);
 		}
 		return device.GetBufferDeviceAddress(table.buffer) + table.offset;

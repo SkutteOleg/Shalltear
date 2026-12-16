@@ -523,6 +523,7 @@ TEST_F(TerrainCookTest, ClosureHasTilesAndLayers) {
 	EXPECT_EQ(pack->side, 64u);
 	EXPECT_EQ(pack->mips, 7u);
 	EXPECT_EQ(pack->kinds[0].size(), LayerMipOffset(RHI::Format::BC7SRGB, 64, 7));
+	EXPECT_EQ(pack->missing, 0b111u);
 	AssetDatabase::UnloadAsset(layer);
 }
 
@@ -554,6 +555,7 @@ TEST_F(TerrainCookTest, MobileFamilyHasASTCPages) {
 	ASSERT_NE(pack, nullptr);
 	EXPECT_EQ(pack->formats, MobileLayerFormats());
 	EXPECT_EQ(pack->side, 128u);
+	EXPECT_EQ(pack->missing, 0b110u);
 	AssetDatabase::UnloadAsset(layer);
 	AssetDatabase::UnloadAsset(terrain);
 }

@@ -59,6 +59,8 @@ namespace Shalltear::TerrainImpl {
 																Vector<u8>{GetMemoryResource(MemTag::Graphics)}};
 		// linear color, then smoothness from the mask
 		Vec4 average{1.0f, 1.0f, 1.0f, 1.0f};
+		// bit 1 << LayerKind per kind without a texture
+		u8 missing = 0;
 	};
 
 	void GatherLayerInputs(const TerrainLayer& layer, LayerInputs& out);

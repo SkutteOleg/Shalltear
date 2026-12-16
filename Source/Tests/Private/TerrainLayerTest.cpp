@@ -35,6 +35,30 @@ protected:
 		const f32 top = std::max({static_cast<f32>(color.r), static_cast<f32>(color.g), static_cast<f32>(color.b), 1.0f});
 		return Vec3(static_cast<f32>(color.r) / top, static_cast<f32>(color.g) / top, static_cast<f32>(color.b) / top);
 	}
+
+	static i32 Difference(const Color32& a, const Color32& b) {
+		return std::max({std::abs(static_cast<i32>(a.r) - static_cast<i32>(b.r)), std::abs(static_cast<i32>(a.g) - static_cast<i32>(b.g)),
+						 std::abs(static_cast<i32>(a.b) - static_cast<i32>(b.b))});
+	}
+
+	bool FillSlice(TerrainImpl::LayerKind kind, u8 slot, const Color32& texel) {
+		const TerrainImpl::LayerPool& layers = Runtime()->GetPools()->GetLayers();
+		const TextureAsset* array = layers.GetArray(kind);
+		const RHI::Format format = layers.GetFormats().Of(kind);
+		if (!array || (format != RHI::Format::RGBA8Unorm && format != RHI::Format::RGBA8SRGB)) {
+			return false;
+		}
+		const u32 side = layers.GetSide();
+		for (u32 mip = 0; mip < TerrainImpl::LayerMipCount(side); ++mip) {
+			const u32 mipSide = std::max(side >> mip, 1u);
+			Vector<u8> bytes{GetMemoryResource(MemTag::Graphics)};
+			for (u32 at = 0; at < mipSide * mipSide; ++at) {
+				bytes.insert(bytes.end(), {texel.r, texel.g, texel.b, texel.a});
+			}
+			RenderSystem::GetDevice()->UploadTexture(array->texture, bytes, mip, slot);
+		}
+		return true;
+	}
 };
 
 TEST_F(TerrainLayerTest, TwoLayersMeetAtAKnownEdge) {
@@ -169,7 +193,7 @@ TEST_F(TerrainLayerTest, FarColorIsTheNearAverage) {
 
 	const Color32 near = ReadAt(pixels, size, desc, Vec3(80.0f, 0.0f, 0.0f));
 	EXPECT_GT(near.r, 20u);
-	const f32 places[] = {5.0f, 15.0f, 145.0f, 155.0f};
+	const f32 places[] = {5.0f, 15.0f, 35.0f, 125.0f, 145.0f, 155.0f};
 	for (const f32 x : places) {
 		const Color32 far = ReadAt(pixels, size, desc, Vec3(x, 0.0f, 0.0f));
 		EXPECT_NEAR(static_cast<i32>(far.r), static_cast<i32>(near.r), 4) << "at x " << x;
@@ -325,6 +349,88 @@ TEST_F(TerrainLayerTest, PageWaitsForItsLayer) {
 
 	EXPECT_LT(waiting.r, waiting.g + 30);
 	EXPECT_GT(ready.r, ready.g + 60);
+}
+
+TEST_F(TerrainLayerTest, MissingMapsDrawAsTheirSlices) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	const Color32 stone(150, 140, 130, 255);
+	TerrainLayer* flat = AddLayer(stone);
+	flat->normal = Handle<TextureAsset>(MakeLayerTexture({4, 4}, false, [](i32, i32) { return Color32(128, 128, 255, 255); }));
+	flat->mask = Handle<TextureAsset>(MakeLayerTexture({4, 4}, false, [](i32, i32) { return Color32(255, 255, 128, 255); }));
+	AddLayer(stone);
+	TerrainLayer* tilted = AddLayer(stone);
+	tilted->normal = Handle<TextureAsset>(MakeLayerTexture({4, 4}, false, [](i32, i32) { return Color32(230, 128, 190, 255); }));
+	TerrainLayer* matte = AddLayer(stone);
+	matte->mask = Handle<TextureAsset>(MakeLayerTexture({4, 4}, false, [](i32, i32) { return Color32(0, 255, 128, 255); }));
+	for (TerrainLayer* layer : _layers) {
+		layer->metallic = 0.5f;
+		layer->smoothness = 0.5f;
+	}
+	_weightCount = 4;
+	_weights = [](f64 x, f64, std::span<f64> weights) {
+		weights[static_cast<size_t>(std::clamp(std::floor(x / 8.0), 0.0, 3.0))] = 1.0;
+		return 1.0;
+	};
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Level, 1);
+	const Vec3 eye(16.0f, 30.0f, 16.0f);
+	const ViewDesc desc = LookingDown(eye, 32.0f);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(eye, desc, {64, 64}, pixels, size));
+
+	Color32 stripes[4];
+	for (u32 stripe = 0; stripe < 4; ++stripe) {
+		stripes[stripe] = ReadAt(pixels, size, desc, Vec3(4.0f + 8.0f * static_cast<f32>(stripe), 0.0f, 16.0f));
+	}
+	EXPECT_LE(Difference(stripes[0], stripes[1]), 1);
+	EXPECT_GT(Difference(stripes[2], stripes[1]), 4);
+	EXPECT_GT(Difference(stripes[3], stripes[1]), 4);
+}
+
+TEST_F(TerrainLayerTest, MissingMapsAreNotSampled) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	TerrainLayer* layer = AddLayer(Color32(255, 255, 255, 255));
+	layer->color = {};
+	layer->tint = Color(0.8f, 0.5f, 0.25f, 1.0f);
+	layer->metallic = 0.5f;
+	layer->smoothness = 0.5f;
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(50.0f, 30.0f, 0.0f), false);
+	MakeTerrain(scene, Shape::Level, 1);
+	const Vec3 eye(100.0f, 30.0f, 100.0f);
+	const ViewDesc desc = LookingDown(eye, 16.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({32, 32});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	ASSERT_TRUE(SettleLayers(target, desc));
+	Vector<u8> before{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderAgain(target, desc, before, size));
+
+	const u8 slot = Runtime()->GetPools()->GetLayers().GetSlot(0);
+	ASSERT_NE(slot, TerrainImpl::NO_LAYER_SLOT);
+	ASSERT_TRUE(FillSlice(TerrainImpl::LayerKind::Color, slot, Color32(0, 0, 0, 255)));
+	ASSERT_TRUE(FillSlice(TerrainImpl::LayerKind::Normal, slot, Color32(255, 128, 128, 255)));
+	ASSERT_TRUE(FillSlice(TerrainImpl::LayerKind::Mask, slot, Color32(0, 0, 0, 0)));
+	Vector<u8> after{GetMemoryResource(MemTag::Graphics)};
+	ASSERT_TRUE(RenderAgain(target, desc, after, size));
+	RenderSystem::DestroyViewTarget(target);
+
+	const Color32 middle = Read(before, size, 16, 16);
+	EXPECT_GT(middle.r, middle.b + 20);
+	i32 largest = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			largest = std::max(largest, Difference(Read(before, size, x, y), Read(after, size, x, y)));
+		}
+	}
+	EXPECT_LE(largest, 1);
 }
 
 #endif

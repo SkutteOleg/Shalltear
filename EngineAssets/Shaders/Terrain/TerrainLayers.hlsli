@@ -4,8 +4,17 @@
 #include "Surface.hlsli"
 #include "Terrain/TerrainData.hlsli"
 
-#define TERRAIN_LAYER_TRIPLANAR 1u
 #define TERRAIN_MIN_WEIGHT 0.02
+
+// must match LayerPool.h + LayerKind order
+#define TERRAIN_LAYER_TRIPLANAR 1u
+#define TERRAIN_LAYER_NO_COLOR_MAP 2u
+#define TERRAIN_LAYER_NO_NORMAL_MAP 4u
+#define TERRAIN_LAYER_NO_MASK_MAP 8u
+
+// missing map's slice, must match Constant in LayerPack.cpp
+#define TERRAIN_FLAT_NORMAL float4(128.0 / 255.0, 128.0 / 255.0, 1.0, 1.0)
+#define TERRAIN_DEFAULT_MASK float4(1.0, 1.0, 128.0 / 255.0, 1.0)
 
 // material's look, used where an entry has no layer texture
 struct TerrainPlain {
@@ -75,6 +84,14 @@ float4 TerrainSampleLayerTexture(Texture2DArray<float4> layers, SamplerState lay
 	return layers.SampleGrad(layerSampler, float3(plane.uv, float(slot)), plane.dx, plane.dy);
 }
 
+float4 TerrainSampleLayerMask(TerrainLayer layer, uint slot, TerrainPlaneUV plane) {
+	float4 mask = TERRAIN_DEFAULT_MASK;
+	[branch] if ((uint(layer.surface.w) & TERRAIN_LAYER_NO_MASK_MAP) == 0u) {
+		mask = TerrainSampleLayerTexture(layerMasks, layerMasksSampler, slot, plane);
+	}
+	return mask;
+}
+
 float3 TerrainPlaneNormal(float4 texel, float scale, float3 tangent, float3 bitangent, float3 face, float3 normalWS) {
 	float3 tangentNormal = ShalltearUnpackNormalMap(texel, scale);
 	float3 surface = float3(dot(normalWS, tangent), dot(normalWS, bitangent), dot(normalWS, face));
@@ -83,15 +100,23 @@ float3 TerrainPlaneNormal(float4 texel, float scale, float3 tangent, float3 bita
 }
 
 void TerrainSamplePlane(TerrainLayer layer, uint slot, TerrainLayerPlace place, float3 normalWS, uint axis, float weight, inout TerrainLayerSample result) {
+	uint flags = uint(layer.surface.w);
 	float side = normalWS[axis] < 0.0 ? -1.0 : 1.0;
 	TerrainPlaneUV plane = TerrainPlane(place, axis, side);
 	float3 tangent = axis == 1u ? float3(1.0, 0.0, 0.0) : (axis == 0u ? float3(0.0, 0.0, -side) : float3(side, 0.0, 0.0));
 	float3 bitangent = axis == 1u ? float3(0.0, 0.0, -1.0) : float3(0.0, 1.0, 0.0);
 	float3 face = axis == 1u ? float3(0.0, 1.0, 0.0) : (axis == 0u ? float3(side, 0.0, 0.0) : float3(0.0, 0.0, side));
-	result.color += TerrainSampleLayerTexture(layerColors, layerColorsSampler, slot, plane).rgb * weight;
-	float4 texel = TerrainSampleLayerTexture(layerNormals, layerNormalsSampler, slot, plane);
+	float3 color = float3(1.0, 1.0, 1.0);
+	[branch] if ((flags & TERRAIN_LAYER_NO_COLOR_MAP) == 0u) {
+		color = TerrainSampleLayerTexture(layerColors, layerColorsSampler, slot, plane).rgb;
+	}
+	result.color += color * weight;
+	float4 texel = TERRAIN_FLAT_NORMAL;
+	[branch] if ((flags & TERRAIN_LAYER_NO_NORMAL_MAP) == 0u) {
+		texel = TerrainSampleLayerTexture(layerNormals, layerNormalsSampler, slot, plane);
+	}
 	result.normal += TerrainPlaneNormal(texel, layer.tint.a, tangent, bitangent, face, normalWS) * weight;
-	result.mask += TerrainSampleLayerTexture(layerMasks, layerMasksSampler, slot, plane) * weight;
+	result.mask += TerrainSampleLayerMask(layer, slot, plane) * weight;
 }
 
 TerrainLayerSample TerrainSampleLayer(TerrainLayer layer, uint slot, TerrainLayerPlace place, float3 normalWS) {
@@ -113,10 +138,10 @@ TerrainLayerSample TerrainSampleLayer(TerrainLayer layer, uint slot, TerrainLaye
 }
 
 float TerrainSampleLayerHeight(TerrainLayer layer, uint slot, TerrainLayerPlace place, float3 normalWS) {
-	float height = TerrainSampleLayerTexture(layerMasks, layerMasksSampler, slot, TerrainPlane(place, 1u, 1.0)).b * place.blend.y;
+	float height = TerrainSampleLayerMask(layer, slot, TerrainPlane(place, 1u, 1.0)).b * place.blend.y;
 	if (place.blend.y < 1.0) {
-		height += TerrainSampleLayerTexture(layerMasks, layerMasksSampler, slot, TerrainPlane(place, 0u, normalWS.x < 0.0 ? -1.0 : 1.0)).b * place.blend.x;
-		height += TerrainSampleLayerTexture(layerMasks, layerMasksSampler, slot, TerrainPlane(place, 2u, normalWS.z < 0.0 ? -1.0 : 1.0)).b * place.blend.z;
+		height += TerrainSampleLayerMask(layer, slot, TerrainPlane(place, 0u, normalWS.x < 0.0 ? -1.0 : 1.0)).b * place.blend.x;
+		height += TerrainSampleLayerMask(layer, slot, TerrainPlane(place, 2u, normalWS.z < 0.0 ? -1.0 : 1.0)).b * place.blend.z;
 	}
 	return height;
 }
@@ -129,33 +154,63 @@ void TerrainShadeLayers(TerrainWeights weights, TerrainPlain plain, float3 posit
 	float near = gTerrain.layerDistance > 0.0 ? saturate((1.0 - distance / gTerrain.layerDistance) * 5.0) : 0.0;
 	bool transition = near > 0.0 && gTerrain.heightTransition > 0.0;
 
+	float lifted[TERRAIN_ENTRIES];
+	float highest = 0.0;
+	if (transition) {
+		[unroll] for (uint entry = 0u; entry < TERRAIN_ENTRIES; ++entry) {
+			float weight = weights.weight[entry] * scale;
+			lifted[entry] = weight;
+			if (weight < TERRAIN_MIN_WEIGHT) {
+				continue;
+			}
+			uint slot = weights.slot[entry];
+			if (slot == TERRAIN_NO_LAYER) {
+				lifted[entry] += 0.5;
+			} else {
+				TerrainLayer layer = TerrainLoadLayer(slot);
+				TerrainLayerPlace place = TerrainPlaceLayer(layer, positionRWS, positionDdx, positionDdy, normalWS);
+				lifted[entry] += TerrainSampleLayerHeight(layer, slot, place, normalWS) + layer.surface.z;
+			}
+			highest = max(highest, lifted[entry]);
+		}
+	}
+
 	float3 farColor = float3(0.0, 0.0, 0.0);
 	float farSmoothness = 0.0;
 	float farTotal = 0.0;
-	float lifted[TERRAIN_ENTRIES];
-	float highest = 0.0;
-	[unroll] for (uint entry = 0u; entry < TERRAIN_ENTRIES; ++entry) {
-		float weight = weights.weight[entry] * scale;
-		lifted[entry] = weight;
+	float3 color = float3(0.0, 0.0, 0.0);
+	float3 normal = float3(0.0, 0.0, 0.0);
+	float4 mask = float4(0.0, 0.0, 0.0, 0.0);
+	float total = 0.0;
+	[unroll] for (uint shown = 0u; shown < TERRAIN_ENTRIES; ++shown) {
+		float weight = weights.weight[shown] * scale;
 		if (weight < TERRAIN_MIN_WEIGHT) {
 			continue;
 		}
-		uint slot = weights.slot[entry];
+		float share = transition ? max(lifted[shown] - (highest - gTerrain.heightTransition), 0.0) : weight;
+		bool sampled = near > 0.0 && share > 0.0;
+		uint slot = weights.slot[shown];
 		if (slot == TERRAIN_NO_LAYER) {
 			farColor += plain.color * weight;
 			farSmoothness += plain.smoothness * weight;
-			lifted[entry] += transition ? 0.5 : 0.0;
+			if (sampled) {
+				color += plain.color * share;
+				normal += normalWS * share;
+				mask += float4(0.0, 1.0, 0.5, plain.smoothness) * share;
+			}
 		} else {
 			TerrainLayer layer = TerrainLoadLayer(slot);
 			farColor += layer.average.rgb * layer.tint.rgb * weight;
 			farSmoothness += layer.average.a * layer.surface.y * weight;
-			if (transition) {
-				TerrainLayerPlace place = TerrainPlaceLayer(layer, positionRWS, positionDdx, positionDdy, normalWS);
-				lifted[entry] += TerrainSampleLayerHeight(layer, slot, place, normalWS) + layer.surface.z;
+			if (sampled) {
+				TerrainLayerSample sample = TerrainSampleLayer(layer, slot, TerrainPlaceLayer(layer, positionRWS, positionDdx, positionDdy, normalWS), normalWS);
+				color += sample.color * share;
+				normal += sample.normal * share;
+				mask += float4(sample.mask.r * layer.surface.x, sample.mask.g, sample.mask.b, sample.mask.a * layer.surface.y) * share;
 			}
 		}
 		farTotal += weight;
-		highest = max(highest, lifted[entry]);
+		total += sampled ? share : 0.0;
 	}
 
 	float farScale = 1.0 / max(farTotal, 1e-4);
@@ -164,36 +219,6 @@ void TerrainShadeLayers(TerrainWeights weights, TerrainPlain plain, float3 posit
 	surface.metallic = 0.0;
 	surface.occlusion = 1.0;
 	shadedNormalWS = normalWS;
-	if (near <= 0.0) {
-		return;
-	}
-
-	float3 color = float3(0.0, 0.0, 0.0);
-	float3 normal = float3(0.0, 0.0, 0.0);
-	float4 mask = float4(0.0, 0.0, 0.0, 0.0);
-	float total = 0.0;
-	[unroll] for (uint shown = 0u; shown < TERRAIN_ENTRIES; ++shown) {
-		if (weights.weight[shown] * scale < TERRAIN_MIN_WEIGHT) {
-			continue;
-		}
-		float share = transition ? max(lifted[shown] - (highest - gTerrain.heightTransition), 0.0) : lifted[shown];
-		if (share <= 0.0) {
-			continue;
-		}
-		uint slot = weights.slot[shown];
-		if (slot == TERRAIN_NO_LAYER) {
-			color += plain.color * share;
-			normal += normalWS * share;
-			mask += float4(0.0, 1.0, 0.5, plain.smoothness) * share;
-		} else {
-			TerrainLayer layer = TerrainLoadLayer(slot);
-			TerrainLayerSample sample = TerrainSampleLayer(layer, slot, TerrainPlaceLayer(layer, positionRWS, positionDdx, positionDdy, normalWS), normalWS);
-			color += sample.color * share;
-			normal += sample.normal * share;
-			mask += float4(sample.mask.r * layer.surface.x, sample.mask.g, sample.mask.b, sample.mask.a * layer.surface.y) * share;
-		}
-		total += share;
-	}
 	if (total > 0.0) {
 		float inverse = 1.0 / total;
 		surface.baseColor = lerp(surface.baseColor, color * inverse, near);

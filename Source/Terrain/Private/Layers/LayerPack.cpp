@@ -162,6 +162,7 @@ namespace Shalltear::TerrainImpl {
 			}
 		}
 
+		// must match TerrainLayers.hlsli
 		void Constant(LayerKind kind, u32 side, Vector<u8>& out) {
 			u8 texel[4] = {255, 255, 255, 255};
 			if (kind == LayerKind::Normal) {
@@ -306,6 +307,7 @@ namespace Shalltear::TerrainImpl {
 		out.mips = LayerMipCount(side);
 		out.formats = formats;
 		out.average = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+		out.missing = 0;
 		Vector<u8> decoded{GetMemoryResource(MemTag::Graphics)};
 		Vector<u8> top{GetMemoryResource(MemTag::Graphics)};
 		for (u32 index = 0; index < static_cast<u32>(LayerKind::Count); ++index) {
@@ -338,6 +340,7 @@ namespace Shalltear::TerrainImpl {
 				Resample(decoded, size, side, top);
 			} else {
 				Constant(kind, side, top);
+				out.missing |= static_cast<u8>(1u << index);
 			}
 			if (averaged) {
 				const Vec4 average = AverageOf(top, kind == LayerKind::Color);
