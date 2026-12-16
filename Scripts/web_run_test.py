@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -60,6 +61,7 @@ def flush():
 
 
 say("headers " + json.dumps(headers, sort_keys=True))
+say("cache " + str(page.headers.get("Cache-Control")))
 say("visits " + str(len(open(os.path.join(profile, "visits.txt")).read().split())))
 if spec.get("page") == "exits":
 	sys.stderr.write("starting\nFATAL: No usable sandbox!\n")
@@ -260,6 +262,44 @@ class PageTest(unittest.TestCase):
 		self.assertEqual(first["url"].split("/")[2], second["url"].split("/")[2])
 		self.assertIn(b"visits 2", stand_in.log.read_bytes())
 
+	def test_pages_open_in_turn_on_one_profile(self):
+		stand_in = StandIn(page=0, script=None)
+		(stand_in.folder / "other.html").write_text(PAGE, encoding="utf-8")
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--page", "game.html", "--then", "other.html", "--reload", "--timeout", "30",
+								 "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		visits = stand_in.visits()
+		self.assertEqual([urllib.parse.urlsplit(visit["url"]).path for visit in visits], ["/game.html", "/other.html", "/game.html"])
+		self.assertEqual(len({visit["profile"] for visit in visits}), 1)
+		self.assertEqual(len({urllib.parse.urlsplit(visit["url"]).netloc for visit in visits}), 1)
+		self.assertEqual(["reload=1" in visit["url"] for visit in visits], [False, True, True])
+		logged = stand_in.log.read_bytes()
+		self.assertEqual(logged.count(b"[web_run] open "), 3)
+		self.assertLess(logged.index(b"[web_run] open other.html"), logged.index(b"visits 2"))
+		self.assertFalse(Path(visits[0]["profile"]).exists())
+
+	def test_a_page_folder_comes_with_no_cache_unless_asked(self):
+		for extra, expected in (([], b"cache no-cache"), (["--no-store"], b"cache no-store")):
+			stand_in = StandIn(page=0, script=None)
+			with stand_in.as_browser():
+				code = web_run.main([str(stand_in.tree), "--page", "game.html", "--timeout", "30", "--log", str(stand_in.log)] + extra)
+			self.assertEqual(code, 0)
+			self.assertIn(expected, stand_in.log.read_bytes())
+		stand_in = StandIn([["A", [["Passes", "ok"]]]])
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		self.assertIn(b"cache no-store", stand_in.log.read_bytes())
+
+	def test_a_missing_next_page_opens_nothing(self):
+		stand_in = StandIn(page=0, script=None)
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--page", "game.html", "--then", "missing.html", "--timeout", "30",
+								 "--log", str(stand_in.log)])
+		self.assertEqual(code, 1)
+		self.assertEqual(stand_in.visits(), [])
+
 	def test_a_page_folder_gets_no_file_from_a_run(self):
 		stand_in = StandIn(page=0, script=None)
 		game = stand_in.root / "Game"
@@ -396,6 +436,12 @@ class ServerTest(unittest.TestCase):
 						 [("lines", "[web_run] GET Content.slpak 503"), ("lines", "[web_run] GET Content.slpak 200"),
 						  ("lines", "[web_run] GET Missing.slpak 404")])
 		self.assertTrue(sink.events.empty())
+
+	def test_the_cache_header_comes_from_the_options(self):
+		for options, expected in ((web_run.ServerOptions(), "no-store"), (web_run.ServerOptions(cache_control="no-cache"), "no-cache")):
+			origin = self.origin(options)
+			for name in ("index.html", "Content.slpak"):
+				self.assertEqual(urllib.request.urlopen(origin + name).headers.get("Cache-Control"), expected, name)
 
 	def test_requests_are_not_logged_unless_asked(self):
 		sink = web_run.Sink()

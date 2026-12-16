@@ -160,12 +160,12 @@ for (const file of process.argv.slice(2)) {
 		}
 		str downloads;
 		for (const BuildFile& file : values.downloads) {
-			downloads += std::format("{}{}:{}", downloads.empty() ? "" : " ", EncodePath(file.name), file.size);
+			downloads += std::format("{}{}:{}:{:016x}", downloads.empty() ? "" : " ", EncodePath(file.name), file.size, file.hash);
 		}
 		const str boot = std::format("<script src=\"{}/{}\" data-module=\"{}\" data-families=\"{}\" data-isolation=\"{}\" data-floor=\"{}\" "
-									 "data-files=\"{}\"></script>",
+									 "data-caching=\"{}\" data-files=\"{}\"></script>",
 									 values.buildFolder, LoaderScript, EncodePath(values.moduleName), EscapeText(values.families),
-									 values.isolationWorker ? "1" : "0", EscapeText(values.floor), downloads);
+									 values.isolationWorker ? "1" : "0", EscapeText(values.floor), values.dataCaching ? "1" : "0", downloads);
 		for (const auto& [mark, value] : {std::pair{TitleMark, EscapeText(values.title)}, std::pair{HeadMark, head}, std::pair{BootMark, boot}}) {
 			if (!Replace(out, mark, value)) {
 				outError = std::format("the page template has no {} mark", mark);

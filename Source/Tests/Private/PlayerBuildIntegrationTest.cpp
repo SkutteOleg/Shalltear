@@ -704,10 +704,10 @@ void PotionDrinker::OnEnable() {
 			}
 		};
 
-		const WebPlayerBuild& BuildWebPlayer(bool symbols = false) const {
-			static WebPlayerBuild builds[2];
+		const WebPlayerBuild& BuildWebPlayer(bool symbols = false, bool caching = true) const {
+			static WebPlayerBuild builds[3];
 			const bool second = symbols && _config != "Debug";
-			WebPlayerBuild& build = builds[second ? 1 : 0];
+			WebPlayerBuild& build = builds[!caching ? 2 : (second ? 1 : 0)];
 			if (build.attempted) {
 				return build;
 			}
@@ -741,10 +741,13 @@ void PotionDrinker::OnEnable() {
 			if (second) {
 				profile.SetString("copyDebugSymbols", "true");
 			}
+			if (!caching) {
+				profile.SetString("dataCaching", "false");
+			}
 			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Page"), profile));
 			const str command = "\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Page";
 			build.log = RunCommand(command, build.exitCode);
-			if (build.exitCode == 0 && !second) {
+			if (build.exitCode == 0 && !second && caching) {
 				build.rebuildLog = RunCommand(command, build.rebuildExitCode);
 			}
 			build.folder = build.project / "Builds" / "Page";
@@ -806,6 +809,17 @@ void PotionDrinker::OnEnable() {
 			return to;
 		}
 
+		static bool WritePage(const std::filesystem::path& folder, std::string_view name, std::string_view from, std::string_view to) {
+			str page = ReadAllBytes(folder / "index.html");
+			const size_t at = page.find(from);
+			if (at == str::npos) {
+				return false;
+			}
+			page.replace(at, from.size(), to);
+			std::ofstream(folder / str(name), std::ios::binary) << page;
+			return true;
+		}
+
 		static Vector<u32> ContentRequests(const str& output) {
 			Vector<u32> counts{GetMemoryResource(MemTag::Editor)};
 			std::istringstream lines(output);
@@ -820,6 +834,14 @@ void PotionDrinker::OnEnable() {
 				}
 			}
 			return counts;
+		}
+
+		static u32 Count(const str& output, std::string_view needle) {
+			u32 count = 0;
+			for (size_t at = output.find(needle); at != str::npos; at = output.find(needle, at + needle.size())) {
+				++count;
+			}
+			return count;
 		}
 
 		static Vector<str> SessionLines(const str& output, std::string_view prefix) {
@@ -2559,12 +2581,13 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	EXPECT_NE(page.find("<script src=\"Build/" + id + "/ShalltearLoader.js\" data-module=\"PagedProbe\" data-families=\"Desktop Mobile\" data-isolation=\"1\""),
 			  str::npos)
 		<< page;
+	EXPECT_NE(page.find("data-caching=\"1\""), str::npos) << page;
 	const size_t listed = page.find("data-files=\"");
 	ASSERT_NE(listed, str::npos) << page;
 	const str downloads = page.substr(listed + 12, page.find('"', listed + 12) - listed - 12);
 	EXPECT_EQ(std::count(downloads.begin(), downloads.end(), ' '), 2) << downloads;
 	for (const char* name : {"PagedProbe.wasm", "Content.Desktop.slpak", "Content.Mobile.slpak"}) {
-		const str entry = std::format("{}:{}", name, std::filesystem::file_size(folder / name));
+		const str entry = std::format("{}:{}:", name, std::filesystem::file_size(folder / name));
 		EXPECT_NE(downloads.find(entry), str::npos) << entry << " in " << downloads;
 	}
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
@@ -2723,6 +2746,120 @@ TEST_F(WebLoaderTest, MissingAdapterShowsTheFloorMessage) {
 	const str output = RunPage(build.folder, "--browser-arg=--disable-gpu", exitCode);
 	EXPECT_NE(exitCode, 0) << output;
 	EXPECT_NE(output.find("This browser can't run the game (a WebGPU adapter is missing). Use Chrome or Edge "), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, ReturningVisitReadsStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 0u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+}
+
+TEST_F(WebLoaderTest, CachingOffDownloadsEachVisit) {
+	const auto& build = BuildWebPlayer(false, false);
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "caching-off");
+	ASSERT_TRUE(WritePage(folder, "on.html", "data-caching=\"0\"", "data-caching=\"1\""));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--page on.html --then index.html --then on.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 3u) << output;
+}
+
+TEST_F(WebLoaderTest, NewContentReplacesStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "new-content");
+	str page = ReadAllBytes(folder / "index.html");
+	u32 changed = 0;
+	for (size_t at = page.find(".slpak:"); at != str::npos; at = page.find(".slpak:", at + 1)) {
+		const size_t hash = page.find(':', at + 7);
+		ASSERT_NE(hash, str::npos) << page;
+		page.replace(hash + 1, 16, "0123456789abcdef");
+		++changed;
+	}
+	EXPECT_EQ(changed, 2u) << page;
+	std::ofstream(folder / "changed.html", std::ios::binary) << page;
+	int exitCode = -1;
+	const str output = RunPage(folder, "--then changed.html --then index.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 3u) << output;
+}
+
+TEST_F(WebLoaderTest, ModuleUpdateReusesStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "module-update");
+	const str page = ReadAllBytes(folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str id = page.substr(at + 19, 16);
+	const str next = id == "fedcba9876543210" ? str("0123456789abcdef") : str("fedcba9876543210");
+	std::error_code ec;
+	std::filesystem::copy(folder / "Build" / id, folder / "Build" / next, std::filesystem::copy_options::recursive, ec);
+	ASSERT_FALSE(ec) << ec.message();
+	ASSERT_TRUE(WritePage(folder, "update.html", "Build/" + id + "/", "Build/" + next + "/"));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--then update.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 0u})) << output;
+	EXPECT_NE(output.find("[web_run] GET Build/" + next + "/PagedProbe.wasm 200"), str::npos) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+}
+
+TEST_F(WebLoaderTest, UnreadableStorageStillLoads) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "unreadable-storage");
+	ASSERT_TRUE(WritePage(folder, "blocked.html", "<script src=\"Build/",
+						  "<script>addEventListener(\"unhandledrejection\", (event) => fetch(\"/log\", { method: \"POST\", body: `[page] unhandled "
+						  "${event.reason}` }));\nObject.defineProperty(self, \"caches\", { get() { throw new DOMException(\"The operation is "
+						  "insecure.\", \"SecurityError\"); } });</script>\n<script src=\"Build/"));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--page blocked.html --reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+	EXPECT_EQ(output.find("[page] unhandled"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, NoStoreAnswerStoresNothing) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--no-store --reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
 }
 
 TEST_F(WebLoaderTest, StallShowsRetryUntilBytesResume) {

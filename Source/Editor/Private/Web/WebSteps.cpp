@@ -228,6 +228,7 @@ namespace Shalltear::WebSteps {
 			values.families = families;
 			values.floor = WebToolchain::FloorText();
 			values.isolationWorker = Setting(context, "isolationServiceWorker", "true") == "true";
+			values.dataCaching = Setting(context, "dataCaching", "true") == "true";
 			for (const WebPage::BuildFile& file : placed) {
 				if (std::find(downloads.begin(), downloads.end(), file.name) != downloads.end()) {
 					values.downloads.push_back(file);

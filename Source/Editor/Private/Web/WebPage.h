@@ -29,6 +29,7 @@ namespace Shalltear::WebPage {
 		str families;
 		str floor;
 		bool isolationWorker = true;
+		bool dataCaching = true;
 		bool icons = false;
 		Vec2I fixedAspect;
 		Vector<BuildFile> downloads{GetMemoryResource(MemTag::Editor)};

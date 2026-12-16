@@ -82,17 +82,19 @@ TEST_F(WebPageTest, MarksAreFilled) {
 	EXPECT_NE(page.find("<title>Coins &amp; &lt;Gems&gt;</title>"), str::npos) << page;
 	EXPECT_NE(page.find("<link rel=\"manifest\" href=\"manifest.webmanifest\">"), str::npos) << page;
 	EXPECT_NE(page.find("<script src=\"Build/0123456789abcdef/ShalltearLoader.js\" data-module=\"Coin%20Game\" data-families=\"Desktop Mobile\" "
-						"data-isolation=\"1\" data-floor=\"Chrome or Edge 137, Firefox 153 or Safari 27\" "
-						"data-files=\"Coin%20Game.wasm:9 Content.Desktop.slpak:7\"></script>"),
+						"data-isolation=\"1\" data-floor=\"Chrome or Edge 137, Firefox 153 or Safari 27\" data-caching=\"1\" "
+						"data-files=\"Coin%20Game.wasm:9:0123456789abcdef Content.Desktop.slpak:7:000000000000000f\"></script>"),
 			  str::npos)
 		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 
 	values.isolationWorker = false;
+	values.dataCaching = false;
 	values.icons = false;
 	values.fixedAspect = {16, 9};
 	ASSERT_TRUE(WebPage::Fill(Template, values, page, error)) << error;
 	EXPECT_NE(page.find("data-isolation=\"0\""), str::npos) << page;
+	EXPECT_NE(page.find("data-caching=\"0\""), str::npos) << page;
 	EXPECT_NE(page.find("aspect-ratio: 16 / 9"), str::npos) << page;
 	EXPECT_EQ(page.find("manifest.webmanifest"), str::npos) << page;
 

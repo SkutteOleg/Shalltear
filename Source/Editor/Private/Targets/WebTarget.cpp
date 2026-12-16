@@ -81,6 +81,7 @@ namespace Shalltear {
 		out.push_back(Desc("maximumMemory", BuildSettingType::Int, "Maximum Memory", "MiB the game's memory may grow to (256-4096)", "2048"));
 		out.push_back(Desc("isolationServiceWorker", BuildSettingType::Bool, "Isolation Service Worker",
 						   "run from a server without the 2 isolation headers (1 reload)", "true"));
+		out.push_back(Desc("dataCaching", BuildSettingType::Bool, "Data Caching", "keep content packages in the browser between visits", "true"));
 		out.push_back(Desc("compressedCopies", BuildSettingType::Bool, "Compressed Copies", "write .br/.gz copies for a server serving them",
 						   "false"));
 		out.push_back(Desc("browser", BuildSettingType::Path, "Browser For Build And Run", "program Build And Run opens (empty = system default)"));
