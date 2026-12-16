@@ -633,6 +633,7 @@ TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	}
 	EXPECT_TRUE(seen.contains(SHADER_LOD_FADE_CONSTANT_ID));
 	EXPECT_TRUE(seen.contains(SHADER_SHADOW_MOMENTS_CONSTANT_ID));
+	EXPECT_TRUE(seen.contains(SHADER_SHADOW_PCF_TAPS_CONSTANT_ID));
 	Delete(wgsl);
 }
 

@@ -10,6 +10,10 @@
 #define SHALLTEAR_SHADOW_MOMENTS_CONSTANT 101
 [[vk::constant_id(SHALLTEAR_SHADOW_MOMENTS_CONSTANT)]] const bool gShalltearShadowMoments = false;
 
+// must match ShaderReflection.h's SHADER_SHADOW_PCF_TAPS_CONSTANT_ID
+#define SHALLTEAR_SHADOW_PCF_TAPS_CONSTANT 103
+[[vk::constant_id(SHALLTEAR_SHADOW_PCF_TAPS_CONSTANT)]] const uint gShalltearShadowPcfTaps = 5;
+
 // only declared by a shader that shadows
 // moments under gShalltearShadowMoments, depth otherwise
 [[vk::binding(1, 0)]] Texture2D<float4> sltShadowAtlas;
@@ -96,7 +100,7 @@ float ShalltearShadowCompare(Texture2D<float4> atlas, float2 tap, float2 uv, flo
 
 // widths 1-7 cost 1-16 bilinear fetches
 float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, float2 slope, float2 reach, float4 uvBounds) {
-	uint width = (uint)max(sltShadowPcfTaps, 1.0);
+	uint width = max(gShalltearShadowPcfTaps, 1u);
 	if (width <= 1) {
 		return ShalltearShadowCompare(atlas, clamp(uv, uvBounds.xy, uvBounds.zw), uv, reference, slope);
 	}
@@ -106,9 +110,9 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 	uint pairs = (width + 1) / 2;
 	float halfWidth = 0.5 * float(width);
 	float sum = 0.0;
-	for (uint y = 0; y < pairs; ++y) {
+	[unroll] for (uint y = 0; y < pairs; ++y) {
 		float2 row = ShalltearShadowTentFetch(y, pairs, offset.y, halfWidth);
-		for (uint x = 0; x < pairs; ++x) {
+		[unroll] for (uint x = 0; x < pairs; ++x) {
 			float2 column = ShalltearShadowTentFetch(x, pairs, offset.x, halfWidth);
 			float2 tap = clamp(uv + ((corner + float2(column.x, row.x)) * sltShadowAtlasTexel - uv) * reach, uvBounds.xy, uvBounds.zw);
 			sum += column.y * row.y * ShalltearShadowCompare(atlas, tap, uv, reference, slope);

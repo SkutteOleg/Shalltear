@@ -1532,11 +1532,12 @@ namespace Shalltear {
 
 		u64 PipelineKey(u64 shaderId, u32 shaderVersion, u32 variant, ShaderProgramKind kind,
 						RHI::Format colorFormat, RHI::Format depthFormat, u64 stateKey, u32 samples, bool lodFade, bool moments,
-						bool gamma) {
+						bool gamma, u32 pcfTaps) {
 			u64 key = shaderId * 1099511628211ull;
 			key ^= lodFade ? 0x9E3779B97F4A7C15ull : 0ull;
 			key ^= moments ? 0xC2B2AE3D27D4EB4Full : 0ull;
 			key ^= gamma ? 0x165667B19E3779F9ull : 0ull;
+			key ^= static_cast<u64>(pcfTaps) * 0xD6E8FEB86659FD93ull;
 			key ^= static_cast<u64>(shaderVersion) << 32;
 			key ^= static_cast<u64>(kind) << 62;
 			key ^= static_cast<u64>(variant) << 40;
@@ -1627,8 +1628,11 @@ namespace Shalltear {
 			lodFade = lodFade && kind != ShaderProgramKind::Compute;
 			const bool moments = kind == ShaderProgramKind::Forward && state.MomentsActive() && ShaderDeclaresBinding(*shader, 0, SHADOW_ATLAS_BINDING);
 			const bool gamma = kind != ShaderProgramKind::Compute && state.colorSpace == ColorSpace::Gamma;
+			const bool samplesShadows = kind == ShaderProgramKind::Forward && (ShaderDeclaresBinding(*shader, 0, SHADOW_ATLAS_BINDING) ||
+																			   ShaderDeclaresBinding(*shader, 0, PUNCTUAL_ATLAS_BINDING));
+			const u32 pcfTaps = samplesShadows ? state.shadowPcfTaps : 0u;
 			u64 key = PipelineKey(shaderId, shader->version, variant, kind, colorFormat, depthFormat, RenderStateKey(pipelineState), samples,
-								  lodFade, moments, gamma);
+								  lodFade, moments, gamma, pcfTaps);
 			auto it = state.pipelineCache.find(key);
 			if (it != state.pipelineCache.end()) {
 				if (outInstanced) {
@@ -1673,7 +1677,7 @@ namespace Shalltear {
 										  : valuePass ? blob(code->depthValuePixelCode)
 													  : blob(code->depthPixelCode))
 									   : blob(code->pixelCode);
-			RHI::SpecializationConstant constants[3];
+			RHI::SpecializationConstant constants[4];
 			u32 constantCount = 0;
 			if (lodFade) {
 				constants[constantCount++] = LODFadeConstant;
@@ -1683,6 +1687,9 @@ namespace Shalltear {
 			}
 			if (gamma) {
 				constants[constantCount++] = GammaColorSpaceConstant;
+			}
+			if (pcfTaps != 0) {
+				constants[constantCount++] = RHI::SpecializationConstant{SHADER_SHADOW_PCF_TAPS_CONSTANT_ID, pcfTaps};
 			}
 			desc.pixelConstants = {constants, constantCount};
 			desc.bindings = {shader->bindings.data(), shader->bindings.size()};

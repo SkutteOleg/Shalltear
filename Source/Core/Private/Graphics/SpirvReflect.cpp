@@ -285,7 +285,7 @@ namespace Shalltear {
 		}
 		auto engineConstant = [](u32 constantId) {
 			return constantId == SHADER_LOD_FADE_CONSTANT_ID || constantId == SHADER_SHADOW_MOMENTS_CONSTANT_ID ||
-				   constantId == SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID;
+				   constantId == SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID || constantId == SHADER_SHADOW_PCF_TAPS_CONSTANT_ID;
 		};
 		for (u32 id : specConstants) {
 			const auto found = specIds.find(id);

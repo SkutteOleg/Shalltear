@@ -62,7 +62,8 @@
 	"constants": [
 		{ "name": "SHADER_LOD_FADE_CONSTANT_ID", "cpp": "::Shalltear::SHADER_LOD_FADE_CONSTANT_ID", "type": "u32", "value": 100 },
 		{ "name": "SHADER_SHADOW_MOMENTS_CONSTANT_ID", "cpp": "::Shalltear::SHADER_SHADOW_MOMENTS_CONSTANT_ID", "type": "u32", "value": 101 },
-		{ "name": "SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID", "cpp": "::Shalltear::SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID", "type": "u32", "value": 102 }
+		{ "name": "SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID", "cpp": "::Shalltear::SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID", "type": "u32", "value": 102 },
+		{ "name": "SHADER_SHADOW_PCF_TAPS_CONSTANT_ID", "cpp": "::Shalltear::SHADER_SHADOW_PCF_TAPS_CONSTANT_ID", "type": "u32", "value": 103 }
 	],
 	"functions": [
 		{
