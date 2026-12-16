@@ -806,6 +806,22 @@ void PotionDrinker::OnEnable() {
 			return to;
 		}
 
+		static Vector<u32> ContentRequests(const str& output) {
+			Vector<u32> counts{GetMemoryResource(MemTag::Editor)};
+			std::istringstream lines(output);
+			for (str line; std::getline(lines, line);) {
+				if (line.starts_with("[web_run] open ")) {
+					counts.push_back(0);
+				} else if (line.starts_with("[web_run] GET ") && line.find(".slpak 200") != str::npos) {
+					if (counts.empty()) {
+						counts.push_back(0);
+					}
+					++counts.back();
+				}
+			}
+			return counts;
+		}
+
 		static Vector<str> SessionLines(const str& output, std::string_view prefix) {
 			Vector<str> found{GetMemoryResource(MemTag::Editor)};
 			std::istringstream lines(output);
@@ -2543,6 +2559,14 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	EXPECT_NE(page.find("<script src=\"Build/" + id + "/ShalltearLoader.js\" data-module=\"PagedProbe\" data-families=\"Desktop Mobile\" data-isolation=\"1\""),
 			  str::npos)
 		<< page;
+	const size_t listed = page.find("data-files=\"");
+	ASSERT_NE(listed, str::npos) << page;
+	const str downloads = page.substr(listed + 12, page.find('"', listed + 12) - listed - 12);
+	EXPECT_EQ(std::count(downloads.begin(), downloads.end(), ' '), 2) << downloads;
+	for (const char* name : {"PagedProbe.wasm", "Content.Desktop.slpak", "Content.Mobile.slpak"}) {
+		const str entry = std::format("{}:{}", name, std::filesystem::file_size(folder / name));
+		EXPECT_NE(downloads.find(entry), str::npos) << entry << " in " << downloads;
+	}
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 	EXPECT_NE(build.rebuildLog.find("older build(s) kept in Build"), str::npos) << build.rebuildLog;
 	const str report = ReadAllBytes(BuildPipeline::GetCookReportPath(build.project.generic_string(), "Page"));
@@ -2718,5 +2742,51 @@ TEST_F(WebLoaderTest, StallShowsRetryUntilBytesResume) {
 	ASSERT_NE(shown, states.end()) << output;
 	EXPECT_NE(std::find(states.begin(), shown, "shown"), shown) << output;
 	EXPECT_EQ(states.back(), "hidden") << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, EncodedModuleProgressEndsAtLastByte) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "watch.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"watch\": [\"shalltear-progress\"] }]\n";
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--encode .wasm --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	Vector<u32> shown{GetMemoryResource(MemTag::Editor)};
+	for (const str& state : SessionLines(output, "[session] shalltear-progress text ")) {
+		if (!state.empty()) {
+			shown.push_back(static_cast<u32>(std::stoul(state)));
+		}
+	}
+	ASSERT_GE(shown.size(), 3u) << output;
+	EXPECT_TRUE(std::is_sorted(shown.begin(), shown.end())) << output;
+	EXPECT_EQ(shown.back(), 100u) << output;
+	EXPECT_EQ(std::count(shown.begin(), shown.end(), 100u), 1) << output;
+}
+
+TEST_F(WebLoaderTest, ShortContentOffersRetry) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "retry.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"after\": 3000, \"press\": \"#shalltear-error [data-shalltear-retry]\" }]\n";
+	int exitCode = -1;
+	const str output =
+		RunPage(build.folder, "--cut .slpak:65536 --log-requests --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	const str page = ReadAllBytes(build.folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str size = std::to_string(std::filesystem::file_size(build.folder / "Build" / page.substr(at + 19, 16) / "Content.Desktop.slpak"));
+	EXPECT_NE(output.find("The download failed (65536 of " + size + " B)."), str::npos) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{2u})) << output;
 	EXPECT_NE(output.find("player exited after"), str::npos) << output;
 }

@@ -87,6 +87,12 @@
 		packageName = `Content.${readable[0]}.slpak`;
 	}
 
+	const files = new Map((config.files ?? "").split(" ").filter((entry) => entry).map((entry) => {
+		const [name, size] = entry.split(":");
+		return [name, { size: Number(size) }];
+	}));
+	const packageFile = files.get(packageName);
+
 	let failed = false;
 	let expected = 0;
 	let received = 0;
@@ -107,6 +113,7 @@
 
 	function download(name) {
 		open += 1;
+		expected += files.get(name).size;
 		return fetch(new URL(name, folder)).then((response) => {
 			watch();
 			return response;
@@ -139,7 +146,6 @@
 			fail(`The download failed (${response ? response.status : "no answer"}).`);
 			return;
 		}
-		expected += Number(response.headers.get("Content-Length") ?? 0);
 	}
 	const type = moduleResponse.headers.get("Content-Type") ?? "";
 	if (!type.startsWith("application/wasm")) {
@@ -154,6 +160,10 @@
 		]);
 	} catch (error) {
 		fail(`The download failed (${error}).`);
+		return;
+	}
+	if (blob.size !== packageFile.size) {
+		fail(`The download failed (${blob.size} of ${packageFile.size} B).`);
 		return;
 	}
 

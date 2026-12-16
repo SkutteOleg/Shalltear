@@ -1,4 +1,5 @@
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -351,12 +352,12 @@ class LaunchTest(unittest.TestCase):
 
 class ServerTest(unittest.TestCase):
 
-	def origin(self, options):
+	def origin(self, options, sink=None):
 		root = Path(tempfile.mkdtemp())
 		(root / "index.html").write_text(PAGE, encoding="utf-8")
 		(root / "Game.wasm").write_bytes(b"\0asm\1\0\0\0")
 		(root / "Content.slpak").write_bytes(b"pak")
-		server = web_run.serve(root, web_run.Sink(), options=options)
+		server = web_run.serve(root, sink or web_run.Sink(), options=options)
 		self.addCleanup(server.server_close)
 		self.addCleanup(server.shutdown)
 		return f"http://127.0.0.1:{server.server_address[1]}/"
@@ -370,10 +371,47 @@ class ServerTest(unittest.TestCase):
 		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
 		self.assertLess(time.monotonic() - started, 0.5)
 
+	def test_a_cut_path_ends_early_once_with_no_length(self):
+		origin = self.origin(web_run.ServerOptions(cut=(".slpak", 2)))
+		response = urllib.request.urlopen(origin + "Content.slpak")
+		self.assertIsNone(response.headers.get("Content-Length"))
+		self.assertEqual(response.read(), b"pa")
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+
+	def test_an_encoded_path_comes_gzipped_with_no_length(self):
+		origin = self.origin(web_run.ServerOptions(encode=".wasm"))
+		response = urllib.request.urlopen(origin + "Game.wasm")
+		self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
+		self.assertIsNone(response.headers.get("Content-Length"))
+		self.assertEqual(gzip.decompress(response.read()), b"\0asm\1\0\0\0")
+		self.assertIsNone(urllib.request.urlopen(origin + "Content.slpak").headers.get("Content-Encoding"))
+
+	def test_each_request_is_logged_with_its_status(self):
+		sink = web_run.Sink()
+		origin = self.origin(web_run.ServerOptions(fail_once=".slpak", log_requests=True), sink)
+		for name in ("Content.slpak", "Content.slpak", "Missing.slpak"):
+			with contextlib.suppress(urllib.error.HTTPError):
+				urllib.request.urlopen(origin + name).read()
+		self.assertEqual([sink.events.get(timeout=5) for _ in range(3)],
+						 [("lines", "[web_run] GET Content.slpak 503"), ("lines", "[web_run] GET Content.slpak 200"),
+						  ("lines", "[web_run] GET Missing.slpak 404")])
+		self.assertTrue(sink.events.empty())
+
+	def test_requests_are_not_logged_unless_asked(self):
+		sink = web_run.Sink()
+		origin = self.origin(web_run.ServerOptions(), sink)
+		urllib.request.urlopen(origin + "Content.slpak").read()
+		self.assertTrue(sink.events.empty())
+
 	def test_a_stall_value_parses(self):
 		self.assertEqual(web_run.stall_option(".slpak:65536:25"), (".slpak", 65536, 25.0))
 		with self.assertRaises(ValueError):
 			web_run.stall_option(".slpak:65536")
+
+	def test_a_cut_value_parses(self):
+		self.assertEqual(web_run.cut_option(".slpak:65536"), (".slpak", 65536))
+		with self.assertRaises(ValueError):
+			web_run.cut_option(".slpak")
 
 	def test_a_plain_server_sends_no_isolation_header(self):
 		origin = self.origin(web_run.ServerOptions(isolation=False))

@@ -18,6 +18,7 @@
 #include "Web/WebPage.h"
 #include "Web/WebToolchain.h"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -166,6 +167,8 @@ namespace Shalltear::WebSteps {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
+			Vector<str> downloads{GetMemoryResource(MemTag::Editor)};
+			downloads.push_back(context.executableName + ".wasm");
 			for (TextureFamily family : {TextureFamily::Desktop, TextureFamily::Mobile}) {
 				for (size_t count : {size_t(1), size_t(2)}) {
 					const str name = CookFamilies::PackageName(family, count);
@@ -176,6 +179,7 @@ namespace Shalltear::WebSteps {
 						context.AddIssue(BuildIssueSeverity::Error, "", error);
 						return BuildStepStatus::Failed;
 					}
+					downloads.push_back(name);
 					if (count == 2) {
 						families += (families.empty() ? "" : " ") + str(CookFamilies::NameOf(family));
 					}
@@ -195,8 +199,9 @@ namespace Shalltear::WebSteps {
 			}
 
 			str id;
+			Vector<WebPage::BuildFile> placed{GetMemoryResource(MemTag::Editor)};
 			u32 older = 0;
-			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, older, error)) {
+			if (!WebPage::PlaceBuild(builds.generic_string(), staging.generic_string(), id, placed, older, error)) {
 				context.AddIssue(BuildIssueSeverity::Error, "", error);
 				return BuildStepStatus::Failed;
 			}
@@ -223,6 +228,11 @@ namespace Shalltear::WebSteps {
 			values.families = families;
 			values.floor = WebToolchain::FloorText();
 			values.isolationWorker = Setting(context, "isolationServiceWorker", "true") == "true";
+			for (const WebPage::BuildFile& file : placed) {
+				if (std::find(downloads.begin(), downloads.end(), file.name) != downloads.end()) {
+					values.downloads.push_back(file);
+				}
+			}
 			values.icons = WriteIcons(context, output);
 			values.fixedAspect = FixedAspect(context);
 			str filled;

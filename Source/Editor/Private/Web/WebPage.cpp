@@ -158,9 +158,14 @@ for (const file of process.argv.slice(2)) {
 								"height: min(100vh, calc(100vw * {1} / {0})); }}</style>\n",
 								values.fixedAspect.x, values.fixedAspect.y);
 		}
-		const str boot = std::format("<script src=\"{}/{}\" data-module=\"{}\" data-families=\"{}\" data-isolation=\"{}\" data-floor=\"{}\"></script>",
+		str downloads;
+		for (const BuildFile& file : values.downloads) {
+			downloads += std::format("{}{}:{}", downloads.empty() ? "" : " ", EncodePath(file.name), file.size);
+		}
+		const str boot = std::format("<script src=\"{}/{}\" data-module=\"{}\" data-families=\"{}\" data-isolation=\"{}\" data-floor=\"{}\" "
+									 "data-files=\"{}\"></script>",
 									 values.buildFolder, LoaderScript, EncodePath(values.moduleName), EscapeText(values.families),
-									 values.isolationWorker ? "1" : "0", EscapeText(values.floor));
+									 values.isolationWorker ? "1" : "0", EscapeText(values.floor), downloads);
 		for (const auto& [mark, value] : {std::pair{TitleMark, EscapeText(values.title)}, std::pair{HeadMark, head}, std::pair{BootMark, boot}}) {
 			if (!Replace(out, mark, value)) {
 				outError = std::format("the page template has no {} mark", mark);
@@ -197,9 +202,9 @@ for (const file of process.argv.slice(2)) {
 		return JSONSerialize(manifest, true) + "\n";
 	}
 
-	bool HashFolder(const str& folder, str& outId, str& outError) {
+	bool HashFolder(const str& folder, str& outId, Vector<BuildFile>& outFiles, str& outError) {
 		std::error_code ec;
-		Vector<std::pair<str, u64>> files{GetMemoryResource(MemTag::Editor)};
+		outFiles.clear();
 		for (fs::recursive_directory_iterator it(fs::path(folder), ec), end; !ec && it != end; it.increment(ec)) {
 			if (!it->is_regular_file(ec)) {
 				continue;
@@ -210,23 +215,23 @@ for (const file of process.argv.slice(2)) {
 				outError = "couldn't read '" + it->path().generic_string() + "'";
 				return false;
 			}
-			files.emplace_back(fs::relative(it->path(), fs::path(folder), ec).generic_string(), Fnv(bytes));
+			outFiles.push_back({fs::relative(it->path(), fs::path(folder), ec).generic_string(), bytes.size(), Fnv(bytes)});
 		}
 		if (ec) {
 			outError = "couldn't list '" + folder + "': " + ec.message();
 			return false;
 		}
-		std::sort(files.begin(), files.end());
+		std::sort(outFiles.begin(), outFiles.end(), [](const BuildFile& a, const BuildFile& b) { return a.name < b.name; });
 		u64 hash = FNV_OFFSET;
-		for (const auto& [name, fileHash] : files) {
-			hash = Fnv(std::format("{}\n{:016x}\n", name, fileHash), hash);
+		for (const BuildFile& file : outFiles) {
+			hash = Fnv(std::format("{}\n{:016x}\n", file.name, file.hash), hash);
 		}
 		outId = std::format("{:016x}", hash);
 		return true;
 	}
 
-	bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError) {
-		if (!HashFolder(staging, outId, outError)) {
+	bool PlaceBuild(const str& builds, const str& staging, str& outId, Vector<BuildFile>& outFiles, u32& outOlder, str& outError) {
+		if (!HashFolder(staging, outId, outFiles, outError)) {
 			return false;
 		}
 		std::error_code ec;

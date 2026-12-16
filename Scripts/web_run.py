@@ -7,6 +7,7 @@ import base64
 import collections
 import contextlib
 import fnmatch
+import gzip
 import hashlib
 import http.server
 import itertools
@@ -344,7 +345,8 @@ def output_excerpt(path, edge=20):
 SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
-ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once stall", defaults=(True, None, None, None))
+ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once stall cut encode log_requests",
+									   defaults=(True, None, None, None, None, None, False))
 LOG_LEVELS = ("trace", "debug", "info", "warn", "error", "fatal")
 SESSION_TAG = b'<script src="/test/session.js"></script>'
 
@@ -365,6 +367,7 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 	root = Path(root).resolve()
 	failed = set()
 	stalled = set()
+	cut = set()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
 		protocol_version = "HTTP/1.1"
@@ -372,8 +375,13 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 		def log_message(self, *_):
 			pass
 
+		def note(self, name, status):
+			if options.log_requests:
+				sink.events.put(("lines", f"[web_run] GET {name} {status}"))
+
 		def send_common(self, length, kind):
-			self.send_header("Content-Length", str(length))
+			if length is not None:
+				self.send_header("Content-Length", str(length))
 			self.send_header("Content-Type", kind)
 			self.send_header("Cache-Control", "no-store")
 			if options.isolation:
@@ -489,12 +497,14 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 			name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or SUITE_PAGE
 			path = (root / name).resolve()
 			if (root != path and root not in path.parents) or not path.is_file():
+				self.note(name, 404)
 				self.send_response(404)
 				self.send_common(0, "text/plain")
 				self.end_headers()
 				return
 			if options.fail_once and name.endswith(options.fail_once) and name not in failed:
 				failed.add(name)
+				self.note(name, 503)
 				self.send_response(503)
 				self.send_common(0, "text/plain")
 				self.end_headers()
@@ -503,7 +513,30 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 			if session and path.suffix.lower() == ".html":
 				data = data.replace(b"</body>", SESSION_TAG + b"</body>", 1)
 			kind = options.wasm_type if options.wasm_type and path.suffix.lower() == ".wasm" else TYPES.get(path.suffix.lower(), "application/octet-stream")
+			self.note(name, 200)
 			self.send_response(200)
+			if options.cut and name.endswith(options.cut[0]) and name not in cut:
+				cut.add(name)
+				# no length -> body ends at close
+				self.send_common(None, kind)
+				self.send_header("Connection", "close")
+				self.end_headers()
+				self.close_connection = True
+				with contextlib.suppress(ConnectionError):
+					self.wfile.write(data[:options.cut[1]])
+				return
+			if options.encode and name.endswith(options.encode):
+				self.send_common(None, kind)
+				self.send_header("Content-Encoding", "gzip")
+				self.send_header("Transfer-Encoding", "chunked")
+				self.end_headers()
+				encoded = gzip.compress(data)
+				with contextlib.suppress(ConnectionError):
+					for at in range(0, len(encoded), 65536):
+						piece = encoded[at:at + 65536]
+						self.wfile.write(f"{len(piece):X}\r\n".encode() + piece + b"\r\n")
+					self.wfile.write(b"0\r\n\r\n")
+				return
 			self.send_common(len(data), kind)
 			self.end_headers()
 			with contextlib.suppress(ConnectionError):
@@ -718,6 +751,11 @@ def stall_option(text):
 	return suffix, int(size), float(seconds)
 
 
+def cut_option(text):
+	suffix, size = text.rsplit(":", 1)
+	return suffix, int(size)
+
+
 def main(argv=None):
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("target", type=Path, help="a web tree (its bin/ is served) or a folder with the page")
@@ -734,6 +772,10 @@ def main(argv=None):
 	parser.add_argument("--fail-once", help="answer 503 to the 1st request for a path ending with this")
 	parser.add_argument("--stall", type=stall_option, metavar="SUFFIX:BYTES:SECONDS",
 						help="pause the 1st answer for a path ending with SUFFIX after BYTES, for SECONDS")
+	parser.add_argument("--cut", type=cut_option, metavar="SUFFIX:BYTES",
+						help="end the 1st answer for a path ending with SUFFIX after BYTES, with no length")
+	parser.add_argument("--encode", metavar="SUFFIX", help="send paths ending with this gzip encoded, with no length")
+	parser.add_argument("--log-requests", action="store_true", help="print each GET with its status")
 	parser.add_argument("--browser-arg", action="append", default=[], help="extra switch for the browser (repeat for more)")
 	parser.add_argument("--software-adapter", action="store_true",
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
@@ -759,7 +801,7 @@ def main(argv=None):
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
-	options = ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once, args.stall)
+	options = ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once, args.stall, args.cut, args.encode, args.log_requests)
 	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
 						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None,
 						options=options, browser_args=args.browser_arg)
