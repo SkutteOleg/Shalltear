@@ -344,7 +344,7 @@ def output_excerpt(path, edge=20):
 SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
-ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once", defaults=(True, None, None))
+ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once stall", defaults=(True, None, None, None))
 LOG_LEVELS = ("trace", "debug", "info", "warn", "error", "fatal")
 SESSION_TAG = b'<script src="/test/session.js"></script>'
 
@@ -364,6 +364,7 @@ def without_level(line):
 def serve(root, sink, port=0, files=None, session=None, options=ServerOptions()):
 	root = Path(root).resolve()
 	failed = set()
+	stalled = set()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
 		protocol_version = "HTTP/1.1"
@@ -506,6 +507,12 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 			self.send_common(len(data), kind)
 			self.end_headers()
 			with contextlib.suppress(ConnectionError):
+				if options.stall and name.endswith(options.stall[0]) and name not in stalled:
+					stalled.add(name)
+					self.wfile.write(data[:options.stall[1]])
+					self.wfile.flush()
+					time.sleep(options.stall[2])
+					data = data[options.stall[1]:]
 				self.wfile.write(data)
 
 		def do_POST(self):
@@ -706,6 +713,11 @@ def suite_folder(target):
 	return target / "bin" if (target / "bin").is_dir() else target
 
 
+def stall_option(text):
+	suffix, size, seconds = text.rsplit(":", 2)
+	return suffix, int(size), float(seconds)
+
+
 def main(argv=None):
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("target", type=Path, help="a web tree (its bin/ is served) or a folder with the page")
@@ -720,6 +732,8 @@ def main(argv=None):
 	parser.add_argument("--no-isolation", action="store_true", help="serve without the 2 isolation headers (the loader's worker adds them)")
 	parser.add_argument("--wasm-type", help="content type for .wasm files (application/wasm when not given)")
 	parser.add_argument("--fail-once", help="answer 503 to the 1st request for a path ending with this")
+	parser.add_argument("--stall", type=stall_option, metavar="SUFFIX:BYTES:SECONDS",
+						help="pause the 1st answer for a path ending with SUFFIX after BYTES, for SECONDS")
 	parser.add_argument("--browser-arg", action="append", default=[], help="extra switch for the browser (repeat for more)")
 	parser.add_argument("--software-adapter", action="store_true",
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
@@ -745,9 +759,10 @@ def main(argv=None):
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
+	options = ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once, args.stall)
 	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
 						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None,
-						options=ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once), browser_args=args.browser_arg)
+						options=options, browser_args=args.browser_arg)
 	started = time.monotonic()
 
 	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):

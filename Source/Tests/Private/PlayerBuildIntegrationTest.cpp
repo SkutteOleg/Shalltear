@@ -54,6 +54,7 @@
 #include <fstream>
 #include <cwchar>
 #include <iterator>
+#include <sstream>
 #include <thread>
 
 using namespace Shalltear;
@@ -803,6 +804,20 @@ void PotionDrinker::OnEnable() {
 			std::filesystem::copy(from, to, std::filesystem::copy_options::recursive, ec);
 			EXPECT_FALSE(ec) << ec.message();
 			return to;
+		}
+
+		static Vector<str> SessionLines(const str& output, std::string_view prefix) {
+			Vector<str> found{GetMemoryResource(MemTag::Editor)};
+			std::istringstream lines(output);
+			for (str line; std::getline(lines, line);) {
+				if (!line.empty() && line.back() == '\r') {
+					line.pop_back();
+				}
+				if (line.starts_with(prefix)) {
+					found.push_back(line.substr(prefix.size()));
+				}
+			}
+			return found;
 		}
 	};
 
@@ -2684,4 +2699,24 @@ TEST_F(WebLoaderTest, MissingAdapterShowsTheFloorMessage) {
 	const str output = RunPage(build.folder, "--browser-arg=--disable-gpu", exitCode);
 	EXPECT_NE(exitCode, 0) << output;
 	EXPECT_NE(output.find("This browser can't run the game (a WebGPU adapter is missing). Use Chrome or Edge "), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, StallShowsRetryUntilBytesResume) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "watch.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"watch\": [\"shalltear-error\"] }]\n";
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--stall .slpak:65536:25 --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	const Vector<str> states = SessionLines(output, "[session] shalltear-error ");
+	const auto shown = std::find(states.begin(), states.end(), "text The download stalled.");
+	ASSERT_NE(shown, states.end()) << output;
+	EXPECT_NE(std::find(states.begin(), shown, "shown"), shown) << output;
+	EXPECT_EQ(states.back(), "hidden") << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
 }

@@ -361,6 +361,20 @@ class ServerTest(unittest.TestCase):
 		self.addCleanup(server.shutdown)
 		return f"http://127.0.0.1:{server.server_address[1]}/"
 
+	def test_a_path_stalls_once_after_its_first_bytes(self):
+		origin = self.origin(web_run.ServerOptions(stall=(".slpak", 1, 0.5)))
+		started = time.monotonic()
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+		self.assertGreaterEqual(time.monotonic() - started, 0.5)
+		started = time.monotonic()
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+		self.assertLess(time.monotonic() - started, 0.5)
+
+	def test_a_stall_value_parses(self):
+		self.assertEqual(web_run.stall_option(".slpak:65536:25"), (".slpak", 65536, 25.0))
+		with self.assertRaises(ValueError):
+			web_run.stall_option(".slpak:65536")
+
 	def test_a_plain_server_sends_no_isolation_header(self):
 		origin = self.origin(web_run.ServerOptions(isolation=False))
 		for name in ("index.html", "Game.wasm"):

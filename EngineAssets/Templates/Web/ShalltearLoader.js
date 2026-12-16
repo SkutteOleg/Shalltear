@@ -5,6 +5,7 @@
 	const folder = new URL(".", loader.src);
 	const ELEMENTS = ["shalltear-progress", "shalltear-error", "shalltear-not-supported", "shalltear-ended"];
 	const RELOADED = "shalltear-isolation-reload";
+	const STALL_MILLISECONDS = 20000;
 
 	function show(id, text) {
 		for (const name of ELEMENTS) {
@@ -86,24 +87,56 @@
 		packageName = `Content.${readable[0]}.slpak`;
 	}
 
+	let failed = false;
 	let expected = 0;
 	let received = 0;
+	let open = 0;
+	let stall = 0;
+	function watch() {
+		clearTimeout(stall);
+		if (!failed && open > 0) {
+			stall = setTimeout(() => retry("The download stalled."), STALL_MILLISECONDS);
+		}
+	}
+
+	function fail(message) {
+		failed = true;
+		clearTimeout(stall);
+		retry(message);
+	}
+
+	function download(name) {
+		open += 1;
+		return fetch(new URL(name, folder)).then((response) => {
+			watch();
+			return response;
+		}, () => null);
+	}
+
 	function counted(response) {
 		const progress = new TransformStream({
 			transform(chunk, controller) {
 				received += chunk.byteLength;
-				show("shalltear-progress", expected > 0 ? `${Math.min(100, Math.floor((100 * received) / expected))}%` : "");
+				if (!failed) {
+					show("shalltear-progress", expected > 0 ? `${Math.min(100, Math.floor((100 * received) / expected))}%` : "");
+				}
+				watch();
 				controller.enqueue(chunk);
+			},
+			flush() {
+				open -= 1;
+				watch();
 			},
 		});
 		return response.body.pipeThrough(progress);
 	}
 
-	const [moduleResponse, contentResponse] = await Promise.all([fetch(new URL(`${config.module}.wasm`, folder)),
-		fetch(new URL(packageName, folder))].map((request) => request.catch(() => null)));
+	const moduleDownload = download(`${config.module}.wasm`);
+	watch();
+	const [moduleResponse, contentResponse] = await Promise.all([moduleDownload, download(packageName)]);
 	for (const response of [moduleResponse, contentResponse]) {
 		if (!response?.ok) {
-			retry(`The download failed (${response ? response.status : "no answer"}).`);
+			fail(`The download failed (${response ? response.status : "no answer"}).`);
 			return;
 		}
 		expected += Number(response.headers.get("Content-Length") ?? 0);
@@ -120,7 +153,7 @@
 			new Response(counted(contentResponse)).blob(),
 		]);
 	} catch (error) {
-		retry(`The download failed (${error}).`);
+		fail(`The download failed (${error}).`);
 		return;
 	}
 
