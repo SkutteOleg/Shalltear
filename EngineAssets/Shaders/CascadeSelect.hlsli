@@ -3,8 +3,9 @@
 
 #include "ShalltearCommon.hlsli"
 
-#define SHALLTEAR_SHADOW_MAP_STRIDE 112
+#define SHALLTEAR_SHADOW_MAP_STRIDE 128
 #define SHALLTEAR_SHADOW_MAP_FAR_OFFSET 80
+#define SHALLTEAR_SHADOW_MAP_COLUMN_OFFSET 112
 
 float ShalltearCascadeFar(uint index) {
 	return SHALLTEAR_LOAD(float,

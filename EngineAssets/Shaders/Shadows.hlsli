@@ -190,6 +190,14 @@ float ShalltearSampleCascade(uint index, float3 positionRWS, float3 positionDdx,
 
 float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 							float3 normalWS, float3 lightDirection) {
+	float4 column = SHALLTEAR_LOAD(float4,
+		ShalltearAddressAdd(ShalltearAddressAdd(sltShadowMapAddress, ShalltearAddressOffset(index) * SHALLTEAR_SHADOW_MAP_STRIDE),
+							SHALLTEAR_SHADOW_MAP_COLUMN_OFFSET),
+		16);
+	float3 across = cross(positionRWS - column.xyz, lightDirection);
+	if (dot(across, across) > column.w) {
+		return 1.0;
+	}
 	float texel = ShalltearLoadShadowMap(index).worldTexelSize;
 	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, index, texel, positionRWS, positionDdx, positionDdy, normalWS,
 									lightDirection, true);

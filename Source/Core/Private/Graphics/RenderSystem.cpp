@@ -371,9 +371,11 @@ namespace Shalltear {
 			f32 normalOffsetPad0 = 0.0f;
 			f32 normalOffsetPad1 = 0.0f;
 			f32 normalOffsetPad2 = 0.0f;
+			Vec4 receiverColumn;
 		};
-		static_assert(sizeof(GPUShadowMap) == 112, "must match SHALLTEAR_SHADOW_MAP_STRIDE");
+		static_assert(sizeof(GPUShadowMap) == 128, "must match SHALLTEAR_SHADOW_MAP_STRIDE");
 		static_assert(offsetof(GPUShadowMap, farDepth) == 80, "must match SHALLTEAR_SHADOW_MAP_FAR_OFFSET");
+		static_assert(offsetof(GPUShadowMap, receiverColumn) == 112, "must match SHALLTEAR_SHADOW_MAP_COLUMN_OFFSET");
 
 		constexpr u32 MAX_MATERIAL_BLOCK_BYTES = 1024;
 
@@ -4968,6 +4970,7 @@ namespace Shalltear {
 			state.punctualViews.clear();
 			RectI punctualTiles[GraphicsInternal::MAX_SHADOW_MAPS];
 			Vec3 punctualBias[GraphicsInternal::MAX_SHADOW_MAPS];
+			Vec4 receiverColumns[GraphicsInternal::MAX_SHADOW_MAPS];
 			Vec2 casterBias[GraphicsInternal::MAX_SHADOW_MAPS];
 			for (u32 i = 0; i < mapCount; ++i) {
 				casterBias[i] = candidates[casterIndex].shadowCasterBias;
@@ -4992,6 +4995,10 @@ namespace Shalltear {
 						sun.direction, pick.bounds.Center(), pick.radius, marginTexels, 2.0f * objectReach, static_cast<u32>(tile.size.x));
 					punctualTiles[mapCount] = tile;
 					punctualBias[mapCount] = Vec3(sun.shadowBias, sun.shadowNormalBias, sun.shadowNormalOffset + pick.normalOffset);
+					const f32 reach = std::sqrt(2.0f) * GraphicsInternal::ObjectShadowHalfSize(pick.radius, marginTexels, static_cast<u32>(tile.size.x)) +
+									  GraphicsInternal::ShadowReceiverMargin(state.shadowPcfTaps, fitted.worldTexelSize, sun.shadowNormalBias,
+																			 punctualBias[mapCount].z);
+					receiverColumns[mapCount] = Vec4(pick.bounds.Center() - cameraPosition, reach * reach);
 					casterBias[mapCount] = sun.shadowCasterBias;
 					// absolute texel size (not per unit distance)
 					state.punctualViews.push_back({fitted.viewProjection, fitted.view, fitted.projection, fitted.worldTexelSize});
@@ -5122,6 +5129,9 @@ namespace Shalltear {
 				const u32 slot = firstPunctualMap + i;
 				writeRecord(records[slot], state.punctualViews[i].view, state.punctualViews[i].projection, punctualTiles[slot],
 							punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f, punctualBias[slot]);
+				if (slot >= objectFirst && slot < objectFirst + objectCount) {
+					records[slot].receiverColumn = receiverColumns[slot];
+				}
 			}
 
 			u32 drawCalls = 0;

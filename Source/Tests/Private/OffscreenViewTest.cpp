@@ -5251,6 +5251,20 @@ namespace {
 		return AABB(position + Vec3(-0.25f, 0.0f, -0.25f), position + Vec3(0.525f, 1.8f, 0.25f));
 	}
 
+	u32 RowsWithShadowCore(const Vector<u8>& shadowed, const Vector<u8>& lit, Vec2I size) {
+		u32 rows = 0;
+		for (i32 y = 0; y < size.y; ++y) {
+			u32 core = 0;
+			for (i32 x = 0; x < size.x; ++x) {
+				const u32 bright = Luma(TexelAt(lit, size, x, y));
+				const u32 dark = Luma(TexelAt(shadowed, size, x, y));
+				core += bright >= 60 && static_cast<f32>(dark) < 0.7f * static_cast<f32>(bright) ? 1u : 0u;
+			}
+			rows += core >= 4 ? 1u : 0u;
+		}
+		return rows;
+	}
+
 } // anonymous namespace
 
 TEST_F(ShadowViewFixture, ObjectShadowSharpensGroupOutOfCascades) {
@@ -5527,6 +5541,59 @@ TEST_F(ShadowViewFixture, ObjectShadowKeepsGroupCastingIntoView) {
 	RenderLooking(target, eye, at, pixels, size);
 	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
 	EXPECT_GT(Differing(pixels, cascaded, size), 500u);
+
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+TEST_F(ShadowViewFixture, ObjectShadowCoversWholeBarShadow) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	Handle<Scene> scene = SceneSystem::CreateScene("ObjectShadowBar");
+	BuildSunGround(scene, cube, Vec3(-1.0f, -0.58f, 0.0f));
+	Handle<SceneObject> bar = SceneSystem::CreateObject("Bar", scene);
+	bar->SetLocalPosition(Vec3(0.0f, 2.5f, 0.0f));
+	bar->SetLocalScale(Vec3(0.4f, 0.4f, 4.0f));
+	const Handle<MeshRenderer> renderer = bar->AddComponent<MeshRenderer>();
+	renderer->SetMesh(cube);
+	const Handle<ObjectShadow> shadow = bar->AddComponent<ObjectShadow>();
+	SceneSystem::EndFrame();
+
+	const Vec3 eye(-4.3f, 5.0f, 0.01f);
+	const Vec3 at(-4.3f, 0.0f, 0.0f);
+	const ViewTargetId target = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	Vector<u8> sharp{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> cascaded{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+
+	RenderLooking(target, eye, at, sharp, size);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(target);
+		SceneSystem::UnloadScene(scene);
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	shadow->SetEnabled(false);
+	RenderLooking(target, eye, at, cascaded, size);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	renderer->SetEnabled(false);
+	RenderLooking(target, eye, at, lit, size);
+
+	const u32 objectRows = RowsWithShadowCore(sharp, lit, size);
+	const u32 cascadeRows = RowsWithShadowCore(cascaded, lit, size);
+	EXPECT_GT(cascadeRows, 100u);
+	EXPECT_NEAR(static_cast<f32>(objectRows), static_cast<f32>(cascadeRows), 4.0f) << objectRows << " -> " << cascadeRows;
+	EXPECT_EQ(CompareFrames(sharp, lit, size).brighter, 0u);
 
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
