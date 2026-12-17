@@ -442,7 +442,7 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 			}
 			suite.buildLog = Build("Game", suite.buildExit);
 			if (suite.buildExit == 0) {
-				suite.playerLog = TestPlatform::RunCommand("\"" + Player("Game").generic_string() + "\" --frames 300", suite.playerExit);
+				suite.playerLog = TestPlatform::RunCommand("\"" + Player("Game").generic_string() + "\" --frames 300 --screen-fullscreen 0 --screen-width 160 --screen-height 120", suite.playerExit);
 			}
 		}
 
