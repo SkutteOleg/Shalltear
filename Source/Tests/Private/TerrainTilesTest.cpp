@@ -5,9 +5,11 @@
 #include "TerrainTilesHarness.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace Shalltear;
 using namespace TerrainEditorTest;
@@ -118,6 +120,32 @@ TEST_F(TerrainTilesTest, RemoveAsksAndUndoes) {
 	EXPECT_EQ(TileList().size(), 1u);
 	AssetDatabase::CollectGarbage();
 	EXPECT_TRUE(GroundHasItsAsset(ground));
+}
+
+TEST_F(TerrainTilesTest, RemoveWaitsForAReader) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(SceneViewTools::Activate("Terrain", TILES_MODE));
+	ToolRig rig;
+	ASSERT_TRUE(rig.Build());
+	ASSERT_TRUE(PressAt(1536.0f, 512.0f));
+	ASSERT_TRUE(PressAt(1536.0f, 512.0f, true));
+	std::ifstream held(TilePath(1, 0), std::ios::binary);
+	ASSERT_TRUE(held.is_open());
+	std::thread release([&held]() {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		held.close();
+	});
+	const bool removed = rig.Click("Remove");
+	release.join();
+	ASSERT_TRUE(removed);
+	EditorFrames(1);
+	EXPECT_FALSE(std::filesystem::exists(TilePath(1, 0)));
+	EXPECT_EQ(TileList().size(), 1u);
+	UndoSystem::Undo();
+	EditorFrames(1);
+	EXPECT_TRUE(std::filesystem::exists(TilePath(1, 0)));
+	EXPECT_EQ(TileList().size(), 2u);
 }
 
 TEST_F(TerrainTilesTest, TerrainAssetListFollows) {

@@ -80,7 +80,7 @@ namespace Shalltear::TerrainEditor {
 			const auto giveUp = std::chrono::steady_clock::now() + ReplaceRetryTime;
 			std::error_code ec;
 			fs::rename(from, to, ec);
-			// Windows can't rename over a target open in a reader
+			// Windows can't rename from/over a file open in a reader
 			while (ec && std::chrono::steady_clock::now() < giveUp) {
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 				fs::rename(from, to, ec);
@@ -91,8 +91,7 @@ namespace Shalltear::TerrainEditor {
 		bool MoveTileFiles(const fs::path& from, const fs::path& to) {
 			std::error_code ec;
 			fs::create_directories(to.parent_path(), ec);
-			fs::rename(from, to, ec);
-			if (ec) {
+			if (!ReplaceFile(from, to)) {
 				return false;
 			}
 			fs::path fromMeta = from;
