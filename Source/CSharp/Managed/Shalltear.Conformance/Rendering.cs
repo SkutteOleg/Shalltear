@@ -199,6 +199,19 @@ static class RenderingTests {
 	}
 
 	[ConformanceTest]
+	internal static void ViewNamesShadowCamera() {
+		SceneObject eye = SceneSystem.CreateObject("ShadowEye");
+		Camera camera = eye.AddComponent<Camera>();
+		using ViewDesc view = new();
+		Check.True(Gone(view.ShadowCamera), "no shadow camera");
+		view.ShadowCamera = camera;
+		Check.Same(camera, view.ShadowCamera);
+		view.ShadowCamera = null;
+		Check.True(Gone(view.ShadowCamera), "shadow camera cleared");
+		Retire(eye);
+	}
+
+	[ConformanceTest]
 	internal static void LightPropertiesRoundTrip() {
 		SceneObject lamp = SceneSystem.CreateObject("Lamp");
 		Light light = lamp.AddComponent<Light>();

@@ -41,9 +41,9 @@ namespace Shalltear::CSharpConformance {
 															   "ContentTests.PackageMountTakesTheReader"};
 
 #ifdef SHALLTEAR_PHYSICS_BACKEND_STUB
-	inline constexpr int32_t PASS_SET_SIZE = 162 - (ON_ANDROID ? 3 : 0);
+	inline constexpr int32_t PASS_SET_SIZE = 163 - (ON_ANDROID ? 3 : 0);
 #else
-	inline constexpr int32_t PASS_SET_SIZE = 179 - (ON_ANDROID ? 3 : 0);
+	inline constexpr int32_t PASS_SET_SIZE = 180 - (ON_ANDROID ? 3 : 0);
 #endif
 
 	inline bool IsInPassSet(std::string_view caseName) {

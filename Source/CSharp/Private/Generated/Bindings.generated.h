@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x9d5a1d47ae414425ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xd5771fb12753b84aull
+#define SLT_BRIDGE_LAYOUT_HASH 0xd0208097e98a3f76ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x7c7ae132803d5fe0ull
 
 typedef struct SltString SltString;
 
@@ -4306,6 +4306,8 @@ typedef struct SltBindings {
 	int32_t (*viewDescSetShadowFitView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetShadowFitProjection)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetShadowFitProjection)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescGetShadowCamera)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescSetShadowCamera)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetDebugOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetDebugOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetTime)(const uint64_t* arguments, uint64_t* results);

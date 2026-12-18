@@ -115,6 +115,8 @@ namespace Shalltear {
 		bool retainCascadeFit = false;
 		const Mat4* shadowFitView = nullptr;
 		const Mat4* shadowFitProjection = nullptr;
+		// directional shadow maps reused while camera is drawn this frame
+		Handle<Camera> shadowCamera;
 		DebugOverlay debugOverlay = DebugOverlay::None;
 		const f64* time = nullptr;
 		bool tonemap = true;

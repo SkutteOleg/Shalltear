@@ -5928,6 +5928,641 @@ namespace {
 
 } // anonymous namespace
 
+namespace {
+
+	class OrderRow : public RenderPass {
+	public:
+		std::string* log = nullptr;
+		char label = '?';
+
+		void Record(PassContext& context) override {
+			(void)context;
+			log->push_back(label);
+		}
+	};
+
+	struct ShadowCameraStage {
+		Handle<Scene> scene;
+		Handle<Light> sun;
+		Handle<Camera> camera;
+		ViewTargetId cameraTarget = INVALID_VIEW_TARGET;
+		ViewTargetId viewTarget = INVALID_VIEW_TARGET;
+
+		bool Build(Handle<MeshAsset> cube, const char* name) {
+			scene = SceneSystem::CreateScene(name);
+			Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", scene);
+			ground->SetLocalPosition(Vec3(0.0f, -0.2f, 0.0f));
+			ground->SetLocalScale(Vec3(40.0f, 0.4f, 40.0f));
+			ground->AddComponent<MeshRenderer>()->SetMesh(cube);
+			Handle<SceneObject> slab = SceneSystem::CreateObject("Slab", scene);
+			slab->SetLocalPosition(Vec3(0.0f, 2.0f, 0.0f));
+			slab->SetLocalScale(Vec3(2.0f, 0.4f, 2.0f));
+			slab->AddComponent<MeshRenderer>()->SetMesh(cube);
+			Handle<SceneObject> sunObject = SceneSystem::CreateObject("Sun", scene);
+			sunObject->SetLocalRotation(Quat::LookRotation(Vec3(0.3f, -1.0f, 0.2f).Normalized()));
+			sun = sunObject->AddComponent<Light>();
+			sun->SetIntensity(2.0f);
+			const Vec3 eye(0.0f, 7.0f, -10.0f);
+			Handle<SceneObject> eyeObject = SceneSystem::CreateObject("Eye", scene);
+			eyeObject->SetLocalPosition(eye);
+			eyeObject->SetLocalRotation(Quat::LookRotation((Vec3::Zero() - eye).Normalized()));
+			camera = eyeObject->AddComponent<Camera>();
+			SceneSystem::EndFrame();
+			RenderSystem::SetSceneCamerasRenderToWindows(false);
+			cameraTarget = RenderSystem::CreateViewTarget({320, 180});
+			viewTarget = RenderSystem::CreateViewTarget({320, 180});
+			return cameraTarget != INVALID_VIEW_TARGET && viewTarget != INVALID_VIEW_TARGET;
+		}
+
+		static ViewDesc View() { return LookingAt(Vec3(8.0f, 6.0f, 6.0f), Vec3::Zero()); }
+
+		void SubmitCamera() const {
+			const Handle<Camera> cameras[] = {camera};
+			RenderSystem::SubmitCameras(cameraTarget, cameras);
+		}
+
+		void Render(const ViewDesc& desc) const {
+			SubmitCamera();
+			RenderSystem::SubmitView(viewTarget, desc);
+			RenderSystem::RenderAll();
+		}
+
+		Mat4 CameraView() const { return camera->GetOwner()->GetWorldMatrix().Inverse(); }
+
+		Mat4 CameraProjection() const { return camera->BuildProjection(320.0f / 180.0f); }
+
+		void Release() {
+			if (cameraTarget != INVALID_VIEW_TARGET) {
+				RenderSystem::DestroyViewTarget(cameraTarget);
+			}
+			if (viewTarget != INVALID_VIEW_TARGET) {
+				RenderSystem::DestroyViewTarget(viewTarget);
+			}
+			SceneSystem::UnloadScene(scene);
+			RenderSystem::SetSceneCamerasRenderToWindows(true);
+		}
+	};
+
+	Handle<Light> AddLamp(Handle<Scene> scene, Handle<MeshAsset> cube, const Vec3& at) {
+		const Vec3 position = at + Vec3(0.0f, 5.0f, -2.0f);
+		Handle<SceneObject> lampObject = SceneSystem::CreateObject("Lamp", scene);
+		lampObject->SetLocalPosition(position);
+		lampObject->SetLocalRotation(Quat::LookRotation((at - position).Normalized()));
+		Handle<Light> lamp = lampObject->AddComponent<Light>();
+		lamp->SetLightType(LightType::Spot);
+		lamp->SetRange(20.0f);
+		lamp->SetIntensity(400.0f);
+		lamp->SetSpotAngleDeg(60.0f);
+		Handle<SceneObject> blocker = SceneSystem::CreateObject("LampBlocker", scene);
+		blocker->SetLocalPosition(at + Vec3(0.0f, 1.5f, -0.4f));
+		blocker->SetLocalScale(Vec3(0.8f, 0.8f, 0.8f));
+		blocker->AddComponent<MeshRenderer>()->SetMesh(cube);
+		return lamp;
+	}
+
+	void SetHeroCasts(Handle<SceneObject> hero, ShadowCasting casting) {
+		for (u32 child = 0; child < hero->GetChildCount(); ++child) {
+			const Handle<SceneObject> part = hero->GetChild(child);
+			if (const Handle<MeshRenderer> mesh = part->GetComponent<MeshRenderer>()) {
+				mesh->SetCastShadows(casting);
+			}
+			if (const Handle<SkinnedMeshRenderer> skinned = part->GetComponent<SkinnedMeshRenderer>()) {
+				skinned->SetCastShadows(casting);
+			}
+		}
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, ShadowCameraDrawsCascadesOnce) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraOnce"));
+
+	ViewDesc desc = ShadowCameraStage::View();
+	stage.Render(desc);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 6u);
+	EXPECT_EQ(RenderSystem::GetStats().shadowLights, 2u);
+	desc.shadowCamera = stage.camera;
+	for (u32 frame = 0; frame < 2; ++frame) {
+		stage.Render(desc);
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+		EXPECT_EQ(RenderSystem::GetStats().shadowLights, 1u) << frame;
+	}
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraViewMatchesFittedView) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraFitted"));
+
+	Vector<u8> shared{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> fitted{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> own{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.shadowCamera = stage.camera;
+	stage.Render(desc);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, shared, size));
+
+	const Mat4 cameraView = stage.CameraView();
+	const Mat4 cameraProjection = stage.CameraProjection();
+	ViewDesc fit = ShadowCameraStage::View();
+	fit.shadowFitView = &cameraView;
+	fit.shadowFitProjection = &cameraProjection;
+	stage.Render(fit);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 6u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, fitted, size));
+	stage.Render(ShadowCameraStage::View());
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, own, size));
+	stage.sun->SetCastShadows(false);
+	stage.Render(fit);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, lit, size));
+
+	const ShadowDelta cast = CompareFrames(shared, lit, size);
+	EXPECT_GT(cast.darker, 200u);
+	EXPECT_EQ(cast.brighter, 0u);
+	EXPECT_EQ(shared, fitted);
+	EXPECT_NE(own, fitted);
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, NestedViewChangesNoCameraPixel) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(cube, "ShadowCameraFrame"));
+	BuildHero(stage.scene, cube, Vec3(-2.0f, 0.0f, 1.5f));
+	const Handle<Light> lamp = AddLamp(stage.scene, cube, Vec3(3.0f, 0.0f, 2.0f));
+	SceneSystem::EndFrame();
+
+	Vector<u8> alone{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> again{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> nested{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	stage.SubmitCamera();
+	RenderSystem::RenderAll();
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 5u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, alone, size));
+	stage.SubmitCamera();
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, again, size));
+	ASSERT_EQ(again, alone);
+
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.shadowCamera = stage.camera;
+	stage.Render(desc);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 7u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, nested, size));
+	EXPECT_EQ(nested, alone);
+
+	stage.sun->SetCastShadows(false);
+	lamp->SetCastShadows(false);
+	stage.SubmitCamera();
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, lit, size));
+	const ShadowDelta cast = CompareFrames(alone, lit, size);
+	EXPECT_GT(cast.darker, 200u);
+	EXPECT_EQ(cast.brighter, 0u);
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraViewDrawsLampShadow) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(cube, "ShadowCameraLamp"));
+	const Handle<Light> lamp = AddLamp(stage.scene, cube, Vec3(3.0f, 0.0f, 2.0f));
+	SceneSystem::EndFrame();
+
+	Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.shadowCamera = stage.camera;
+	stage.Render(desc);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, shadowed, size));
+	lamp->SetCastShadows(false);
+	stage.Render(desc);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, lit, size));
+
+	const ShadowDelta cast = CompareFrames(shadowed, lit, size);
+	EXPECT_GT(cast.darker, 100u);
+	EXPECT_EQ(cast.brighter, 0u);
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraViewDrawsCameraPicks) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(cube, "ShadowCameraPicks"));
+	const Handle<SceneObject> hero = BuildHero(stage.scene, cube, Vec3(-2.0f, 0.0f, 1.5f));
+	SceneSystem::EndFrame();
+
+	Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ViewDesc desc = LookingAt(Vec3(1.0f, 3.5f, 5.0f), Vec3(-1.6f, 0.4f, 1.9f));
+	desc.shadowCamera = stage.camera;
+	stage.Render(desc);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 5u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, shadowed, size));
+	SetHeroCasts(hero, ShadowCasting::Off);
+	stage.Render(desc);
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, lit, size));
+
+	const ShadowDelta cast = CompareFrames(shadowed, lit, size);
+	EXPECT_GT(cast.darker, 100u);
+	EXPECT_EQ(cast.brighter, 0u);
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraNestsViewInCameraFrame) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraOrder"));
+
+	std::string log;
+	OrderRow before;
+	before.log = &log;
+	before.label = 'b';
+	before.point = PassPoint::BeforeShadows;
+	OrderRow after;
+	after.log = &log;
+	after.label = 'a';
+	after.point = PassPoint::AfterShadows;
+	OrderRow opaque;
+	opaque.log = &log;
+	opaque.label = 'o';
+	opaque.point = PassPoint::AfterOpaque;
+	OrderRow viewed;
+	viewed.log = &log;
+	viewed.label = 'v';
+	viewed.point = PassPoint::AfterOpaque;
+	stage.camera->SetPass(0, Handle<RenderPass>(&before));
+	stage.camera->SetPass(1, Handle<RenderPass>(&after));
+	stage.camera->SetPass(2, Handle<RenderPass>(&opaque));
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&viewed)};
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.passes = rows;
+
+	stage.Render(desc);
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(log, "vbao");
+	log.clear();
+	desc.shadowCamera = stage.camera;
+	stage.Render(desc);
+	EXPECT_EQ(log, "bvao");
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraFallsBackWithoutCamera) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraIdle"));
+
+	Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> orphaned{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.shadowCamera = stage.camera;
+	RenderSystem::SubmitView(stage.viewTarget, desc);
+	RenderSystem::RenderAll();
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, shadowed, size));
+
+	SceneSystem::Destroy(stage.camera->GetOwner());
+	SceneSystem::EndFrame();
+	ASSERT_FALSE(stage.camera.IsValid());
+	RenderSystem::SubmitView(stage.viewTarget, desc);
+	RenderSystem::RenderAll();
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, orphaned, size));
+	EXPECT_EQ(orphaned, shadowed);
+
+	stage.sun->SetCastShadows(false);
+	RenderSystem::SubmitView(stage.viewTarget, desc);
+	RenderSystem::RenderAll();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.viewTarget, lit, size));
+	const ShadowDelta cast = CompareFrames(shadowed, lit, size);
+	EXPECT_GT(cast.darker, 200u);
+	EXPECT_EQ(cast.brighter, 0u);
+
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraSharedByTwoViews) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraTwo"));
+	const ViewTargetId second = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(second, INVALID_VIEW_TARGET);
+
+	Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+	Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ViewDesc first = ShadowCameraStage::View();
+	first.shadowCamera = stage.camera;
+	ViewDesc other = LookingAt(Vec3(-8.0f, 6.0f, 6.0f), Vec3::Zero());
+	other.shadowCamera = stage.camera;
+	auto render = [&] {
+		stage.SubmitCamera();
+		RenderSystem::SubmitView(stage.viewTarget, first);
+		RenderSystem::SubmitView(second, other);
+		RenderSystem::RenderAll();
+	};
+	render();
+	if (RenderSystem::GetStats().shadowLights == 0) {
+		RenderSystem::DestroyViewTarget(second);
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(second, shadowed, size));
+	stage.sun->SetCastShadows(false);
+	render();
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(second, lit, size));
+	const ShadowDelta cast = CompareFrames(shadowed, lit, size);
+	EXPECT_GT(cast.darker, 200u);
+	EXPECT_EQ(cast.brighter, 0u);
+
+	RenderSystem::DestroyViewTarget(second);
+	stage.Release();
+}
+
+TEST_F(ShadowViewFixture, ShadowCameraRetainsCameraFit) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile(UseTicketCascades);
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	ShadowCameraStage stage;
+	ASSERT_TRUE(stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), "ShadowCameraFit"));
+	const ViewTargetId reference = RenderSystem::CreateViewTarget({320, 180});
+	ASSERT_NE(reference, INVALID_VIEW_TARGET);
+
+	const Mat4 cameraView = stage.CameraView();
+	const Mat4 cameraProjection = stage.CameraProjection();
+	ViewDesc desc = ShadowCameraStage::View();
+	desc.shadowCamera = stage.camera;
+	desc.retainCascadeFit = true;
+	ViewDesc fit = ShadowCameraStage::View();
+	fit.retainCascadeFit = true;
+	fit.shadowFitView = &cameraView;
+	fit.shadowFitProjection = &cameraProjection;
+	stage.SubmitCamera();
+	RenderSystem::SubmitView(stage.viewTarget, desc);
+	RenderSystem::SubmitView(reference, fit);
+	RenderSystem::RenderAll();
+
+	CascadeFit shared[MAX_SHADOW_CASCADES];
+	CascadeFit fitted[MAX_SHADOW_CASCADES];
+	const u32 sharedCount = RenderSystem::GetCascadeFit(stage.viewTarget, {shared, std::size(shared)});
+	const u32 fittedCount = RenderSystem::GetCascadeFit(reference, {fitted, std::size(fitted)});
+	if (fittedCount == 0) {
+		RenderSystem::DestroyViewTarget(reference);
+		stage.Release();
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+	ASSERT_EQ(fittedCount, 3u);
+	ASSERT_EQ(sharedCount, fittedCount);
+	for (u32 cascade = 0; cascade < sharedCount; ++cascade) {
+		EXPECT_EQ(shared[cascade].viewProjection, fitted[cascade].viewProjection) << cascade;
+		EXPECT_EQ(shared[cascade].farDepth, fitted[cascade].farDepth) << cascade;
+		EXPECT_EQ(shared[cascade].worldTexelSize, fitted[cascade].worldTexelSize) << cascade;
+	}
+
+	RenderSystem::DestroyViewTarget(reference);
+	stage.Release();
+}
+
+namespace {
+
+	class WarningSink : public ILogSink {
+	public:
+		static constexpr std::string_view Sentinel = "shadow-camera-warning-sentinel";
+
+		void ReceiveLog(const LogEvent& event) override {
+			std::lock_guard lock(_mutex);
+			if (event.message.find(Sentinel) != str::npos) {
+				_armed = true;
+				return;
+			}
+			if (_armed && event.level >= LogLevel::Warn) {
+				_messages += event.message;
+				_messages += '\n';
+			}
+		}
+		void Flush() override {}
+
+		bool Armed() const {
+			std::lock_guard lock(_mutex);
+			return _armed;
+		}
+		str Messages() const {
+			std::lock_guard lock(_mutex);
+			return _messages;
+		}
+	private:
+		mutable std::mutex _mutex;
+		str _messages;
+		bool _armed = false;
+	};
+
+	struct IsolatedRun {
+		bool read = false;
+		u32 shadowLights = 0;
+		ShadowDelta named{};
+		ShadowDelta cast{};
+	};
+
+	IsolatedRun RenderIsolatedPreview(Handle<MeshAsset> cube) {
+		IsolatedRun run;
+		ShadowCameraStage stage;
+		if (!stage.Build(cube, "ShadowCameraWorld")) {
+			stage.Release();
+			return run;
+		}
+		Handle<Scene> preview = SceneSystem::CreateIsolatedScene("Preview");
+		Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", preview);
+		ground->SetLocalPosition(Vec3(0.0f, -0.2f, 0.0f));
+		ground->SetLocalScale(Vec3(40.0f, 0.4f, 40.0f));
+		ground->AddComponent<MeshRenderer>()->SetMesh(cube);
+		Handle<SceneObject> slab = SceneSystem::CreateObject("Slab", preview);
+		slab->SetLocalPosition(Vec3(-2.0f, 2.0f, 2.0f));
+		slab->SetLocalScale(Vec3(2.0f, 0.4f, 2.0f));
+		slab->AddComponent<MeshRenderer>()->SetMesh(cube);
+		Handle<SceneObject> sunObject = SceneSystem::CreateObject("Sun", preview);
+		sunObject->SetLocalRotation(Quat::LookRotation(Vec3(-0.2f, -1.0f, 0.3f).Normalized()));
+		Handle<Light> sun = sunObject->AddComponent<Light>();
+		sun->SetIntensity(2.0f);
+		SceneSystem::EndFrame();
+
+		Vector<u8> plain{GetMemoryResource(MemTag::Graphics)};
+		Vector<u8> shared{GetMemoryResource(MemTag::Graphics)};
+		Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		const Handle<Scene> only[] = {preview};
+		ViewDesc desc = ShadowCameraStage::View();
+		desc.scenes = {only, 1};
+		stage.Render(desc);
+		run.read = RenderSystem::ReadbackViewTarget(stage.viewTarget, plain, size);
+		desc.shadowCamera = stage.camera;
+		stage.Render(desc);
+		run.shadowLights = RenderSystem::GetStats().shadowLights;
+		run.read = RenderSystem::ReadbackViewTarget(stage.viewTarget, shared, size) && run.read;
+		sun->SetCastShadows(false);
+		stage.Render(desc);
+		run.read = RenderSystem::ReadbackViewTarget(stage.viewTarget, lit, size) && run.read;
+		if (run.read) {
+			run.named = CompareFrames(shared, plain, size);
+			run.cast = CompareFrames(shared, lit, size);
+		}
+		SceneSystem::UnloadScene(preview);
+		stage.Release();
+		return run;
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, ShadowCameraIgnoredForIsolatedScenes) {
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Trace);
+	auto sink = std::make_shared<WarningSink>();
+	LogManager::AddSink(sink);
+	for (int attempt = 0; attempt < 200 && !sink->Armed(); ++attempt) {
+		SLT_LOG_INFO("Graphics", "{}", WarningSink::Sentinel);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	const bool armed = sink->Armed();
+
+	InitializeWith();
+	const bool available = RenderSystem::IsRenderingAvailable() && _mounted;
+	IsolatedRun run;
+	if (available) {
+		UseProfile(UseTicketCascades);
+		if (Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"))) {
+			run = RenderIsolatedPreview(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)));
+		}
+	}
+
+	LogManager::Terminate();
+	const str captured = sink->Messages();
+	sink.reset();
+	JobSystem::Terminate();
+
+	if (!available) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(armed);
+	ASSERT_TRUE(run.read);
+	EXPECT_NE(captured.find("shadowCamera set on a view of isolated scenes"), str::npos) << captured;
+	EXPECT_EQ(run.shadowLights, 2u);
+	EXPECT_EQ(run.named.darker, 0u);
+	EXPECT_EQ(run.named.brighter, 0u);
+	EXPECT_GT(run.cast.darker, 200u);
+	EXPECT_EQ(run.cast.brighter, 0u);
+}
+
 TEST_F(ShadowViewFixture, ObjectShadowNormalOffsetLightsGrazingFacets) {
 	InitializeWith();
 	if (!RenderSystem::IsRenderingAvailable()) {

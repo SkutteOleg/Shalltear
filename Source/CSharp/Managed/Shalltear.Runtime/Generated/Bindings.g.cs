@@ -4254,6 +4254,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowFitView;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetShadowFitProjection;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowFitProjection;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetShadowCamera;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowCamera;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetDebugOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetDebugOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetTime;
@@ -4480,7 +4482,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x9d5a1d47ae414425;
+	internal const ulong LAYOUT_HASH = 0xd0208097e98a3f76;
 
 	internal static SltBindings table;
 

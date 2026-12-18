@@ -1203,6 +1203,60 @@ TEST_F(ProceduralRendererFixture, ViewStepsShareBuffer) {
 	device.DestroyResource(arguments);
 }
 
+TEST_F(ProceduralRendererFixture, ViewStepsRerunAfterNestedView) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	ShaderAsset* kernel = LoadComputeFixture();
+	ASSERT_NE(kernel, nullptr);
+	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* item = LoadShaderMaterial("Sprite.mat", "Sprite.hlsl", SPRITE_SHADER, "");
+	ASSERT_NE(hidden, nullptr);
+	ASSERT_NE(item, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(hidden, stage));
+	stage.quad->SetActive(false);
+
+	RHI::Device& device = *RenderSystem::GetDevice();
+	const RHI::BufferHandle arguments = CreateArguments(device);
+	Handle<TestSprite> sprite = AddSprite(stage.scene, item, Vec3(0.0f, 0.0f, 0.5f), Color::Green());
+	sprite->arguments = arguments;
+	sprite->viewKernel = Handle<ShaderAsset>(kernel);
+	sprite->nearEye = 2.75f;
+	Handle<SceneObject> eye = SceneSystem::CreateObject("Eye", stage.scene);
+	eye->SetLocalPosition(Eye);
+	eye->SetLocalRotation(Quat::LookRotation((Vec3::Zero() - Eye).Normalized()));
+	const Handle<Camera> camera = eye->AddComponent<Camera>();
+	SceneSystem::EndFrame();
+	RenderSystem::SetSceneCamerasRenderToWindows(false);
+
+	const ViewTargetId nearTarget = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(nearTarget, INVALID_VIEW_TARGET);
+	ViewDesc nearView = QuadView();
+	nearView.cameraPosition = Vec3(0.0f, 0.0f, 2.5f);
+	nearView.view = Mat4::LookAt(nearView.cameraPosition, Vec3(0.0f, 0.0f, 0.0f));
+	nearView.shadowCamera = camera;
+
+	const u32 before = sprite->viewRecorded;
+	const Handle<Camera> cameras[] = {camera};
+	RenderSystem::SubmitCameras(stage.target, cameras);
+	RenderSystem::SubmitView(nearTarget, nearView);
+	RenderSystem::RenderAll();
+	EXPECT_EQ(sprite->viewRecorded - before, 3u);
+	EXPECT_TRUE(sprite->viewDispatched);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.target, pixels, size));
+	EXPECT_GT(CenterTexel(pixels, size).y, 150.0f);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(nearTarget, pixels, size));
+	EXPECT_LT(CenterTexel(pixels, size).y, 20.0f);
+
+	RenderSystem::DestroyViewTarget(nearTarget);
+	RenderSystem::SetSceneCamerasRenderToWindows(true);
+	TearDownStage(stage);
+	device.DestroyResource(arguments);
+}
+
 TEST_F(ProceduralRendererFixture, ViewStepRunsWhereDrawn) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no Vulkan device or no shader compiler";

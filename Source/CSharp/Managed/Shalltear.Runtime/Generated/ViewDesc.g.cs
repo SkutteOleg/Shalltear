@@ -355,6 +355,33 @@ public unsafe partial class ViewDesc {
 		}
 	}
 
+	public Camera? ShadowCamera {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ViewDesc.ShadowCamera");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.viewDescGetShadowCamera(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ViewDesc.ShadowCamera");
+			}
+			return ObjectCache.Find<Camera>(slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ViewDesc.ShadowCamera");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value is null ? 0UL : value._id;
+			int status = Bindings.table.viewDescSetShadowCamera(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ViewDesc.ShadowCamera");
+			}
+		}
+	}
+
 	public DebugOverlay DebugOverlay {
 		get {
 			ulong* slots = stackalloc ulong[2];
