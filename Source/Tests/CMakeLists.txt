@@ -55,6 +55,8 @@ target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Edi
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/ImportPipeline/Private)
 
+target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/ImportPipelineEditor/Private)
+
 target_include_directories(ShalltearTests PRIVATE
     ${CMAKE_SOURCE_DIR}/Source/Graphs/Private
     ${CMAKE_SOURCE_DIR}/Source/NodeShader/Private)

@@ -28,6 +28,22 @@ int main(int argc, char** argv) {
 	}
 	fputs("END\n", file);
 	fclose(file);
+	const char* copy = getenv("SLT_TEST_STAND_IN_COPY");
+	if (copy && argc > 1) {
+		FILE* from = fopen(copy, "rb");
+		FILE* to = from ? fopen(argv[argc - 1], "wb") : NULL;
+		char chunk[4096];
+		size_t count = 0;
+		while (to && (count = fread(chunk, 1, sizeof(chunk), from)) > 0) {
+			fwrite(chunk, 1, count, to);
+		}
+		if (to) {
+			fclose(to);
+		}
+		if (from) {
+			fclose(from);
+		}
+	}
 	const char* say = getenv("SLT_TEST_STAND_IN_SAY");
 	const char* code = getenv("SLT_TEST_STAND_IN_EXIT");
 	for (int index = argc - 1; index > 0; --index) {

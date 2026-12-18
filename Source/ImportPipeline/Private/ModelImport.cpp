@@ -24,6 +24,10 @@
 #include <filesystem>
 #include <format>
 
+#if defined(SLT_WITH_EDITOR)
+#include "BlendImport.h"
+#endif
+
 namespace Shalltear {
 
 	namespace {
@@ -37,6 +41,9 @@ namespace Shalltear {
 			{".gltf", &ParseGLTF},
 			{".glb", &ParseGLTF},
 			{".fbx", &ParseFBX},
+#if defined(SLT_WITH_EDITOR)
+			{".blend", &ParseBlend},
+#endif
 		};
 
 		constexpr const char* DEFAULT_MATERIAL_PATH = "engine://Materials/Default.mat";

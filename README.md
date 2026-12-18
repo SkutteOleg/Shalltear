@@ -18,7 +18,7 @@ It's in active development. No releases yet, things may (!) change and break.
 - Vulkan 1.3 renderer with HLSL shaders, post-processing + node-based shader editor
 - GPU particle effects (also built from nodes)
 - 3D physics, skeletal animation, audio
-- glTF/FBX import
+- glTF/FBX/.blend import
 - UI toolkit with layout, styling/docking + visual UI builder
 - Building pipeline (building a standalone game from your project)
 
