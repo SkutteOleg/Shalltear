@@ -48,11 +48,20 @@ namespace {
 		event.mods = mods;
 		return event;
 	}
-	InputEvent TextChar(char32_t codepoint) {
+	InputEvent TextChar(char32_t codepoint, KeyMod mods = KeyMod::None) {
 		InputEvent event{};
 		event.type = InputEventType::Text;
 		event.codepoint = codepoint;
+		event.mods = mods;
 		return event;
+	}
+
+	void TypeWithAltGr(UI::Context& ctx, Key key, char32_t typed) {
+		ctx.InjectInput(KeyPress(Key::LeftCtrl));
+		ctx.InjectInput(KeyPress(Key::RightAlt, KeyMod::Ctrl));
+		ctx.InjectInput(KeyPress(key, KeyMod::Ctrl | KeyMod::Alt));
+		ctx.InjectInput(TextChar(typed, KeyMod::Ctrl | KeyMod::Alt));
+		ctx.Update();
 	}
 
 	void Click(UI::Context& ctx, i32 x, i32 y) {
@@ -423,6 +432,54 @@ TEST(UIInputTest, PasswordFieldCopiesNothing) {
 		ctx.InjectInput(KeyPress(Key::V, KeyMod::Ctrl));
 		ctx.Update();
 		EXPECT_EQ(ctx.GetTextString(input), "before");
+	}
+	WindowSystem::SetClipboardText(kept);
+	WindowSystem::Terminate();
+}
+
+TEST(UIInputTest, AltGrLetterTypesIntoField) {
+	MockFontSystem fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::ElementHandle input = MakeFocusedInput(ctx, "abc");
+	ASSERT_EQ(ctx.GetFocused(), input);
+
+	ctx.InjectInput(KeyPress(Key::End));
+	TypeWithAltGr(ctx, Key::A, U'ą');
+	EXPECT_EQ(ctx.GetTextString(input), "abc\xC4\x85");
+
+	ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+	ctx.InjectInput(TextChar(U'x'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "x");
+}
+
+TEST(UIInputTest, AltGrSymbolsCutCopyPasteNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	if (!WindowSystem::IsInitialized()) {
+		WindowSystem::Initialize();
+	}
+	const str kept = WindowSystem::GetClipboardText();
+	{
+		MockFontSystem fonts;
+		UI::Context ctx(Desc(), &fonts);
+		UI::ElementHandle input = MakeFocusedInput(ctx, "me");
+		ASSERT_EQ(ctx.GetFocused(), input);
+		WindowSystem::SetClipboardText("clip");
+
+		ctx.InjectInput(KeyPress(Key::End));
+		TypeWithAltGr(ctx, Key::V, U'@');
+		EXPECT_EQ(ctx.GetTextString(input), "me@");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+		TypeWithAltGr(ctx, Key::C, U'&');
+		EXPECT_EQ(ctx.GetTextString(input), "&");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+		TypeWithAltGr(ctx, Key::X, U'#');
+		EXPECT_EQ(ctx.GetTextString(input), "#");
+		EXPECT_EQ(WindowSystem::GetClipboardText(), "clip");
 	}
 	WindowSystem::SetClipboardText(kept);
 	WindowSystem::Terminate();

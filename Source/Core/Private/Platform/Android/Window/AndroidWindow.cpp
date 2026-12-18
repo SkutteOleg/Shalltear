@@ -256,7 +256,7 @@ namespace Shalltear {
 
 			const bool typed = input.down && (static_cast<u32>(input.character) & COMBINING_ACCENT) == 0 && input.character >= 0x20 &&
 							   input.character != 0x7F;
-			if (!typed || (HasFlag(event.mods, KeyMod::Ctrl) && !HasFlag(event.mods, KeyMod::Alt))) {
+			if (!typed || InputInternal::IsCtrlChord(event.mods)) {
 				return;
 			}
 			InputEvent text;

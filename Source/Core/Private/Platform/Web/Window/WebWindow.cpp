@@ -272,7 +272,7 @@ namespace Shalltear {
 			}
 			// AltGr reports Ctrl+Alt and types
 			const KeyMod mods = InputInternal::CurrentMods();
-			const bool command = HasFlag(mods, KeyMod::Super) || (HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt));
+			const bool command = HasFlag(mods, KeyMod::Super) || InputInternal::IsCtrlChord(mods);
 			if (!down || produced < 0x20 || produced == 0x7F || command) {
 				return;
 			}

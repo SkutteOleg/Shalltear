@@ -1,5 +1,6 @@
 #include "UI/UIInternal.h"
 
+#include "Input/InputInternal.h"
 #include "Input/TextInputInternal.h"
 
 #include "Shalltear/Core/Input/TextInput.h"
@@ -1097,7 +1098,7 @@ namespace Shalltear::UI {
 				}
 
 				bool shift = HasFlag(event.mods, KeyMod::Shift);
-				bool ctrl = HasFlag(event.mods, KeyMod::Ctrl);
+				bool ctrl = InputInternal::IsCtrlChord(event.mods);
 				bool changed = false;
 				// shared field edited by input method, keys only move caret
 				const bool shared = focused == sharedText;

@@ -340,8 +340,7 @@ namespace Shalltear::Linux {
 		} else {
 			length = x.XLookupString(&event, text, sizeof(text), nullptr, nullptr);
 		}
-		const KeyMod mods = InputInternal::CurrentMods();
-		if (HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt)) {
+		if (InputInternal::IsCtrlChord(InputInternal::CurrentMods())) {
 			return;
 		}
 		for (size_t at = 0; at < static_cast<size_t>(length);) {
