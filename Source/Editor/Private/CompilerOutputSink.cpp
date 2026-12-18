@@ -83,13 +83,17 @@ namespace Shalltear {
 		_parsed = 0;
 	}
 
+	void CompilerOutputSink::SetConsoleRun(u64 run) {
+		_run = run;
+	}
+
 	void CompilerOutputSink::PublishTail() {
 		if (_parsed != 0 || _tail.empty()) {
 			return;
 		}
-		SLT_LOG_INFO(_category, "its output ended with:");
+		Report(LogLevel::Info, "its output ended with:", {});
 		for (const str& line : _tail) {
-			SLT_LOG_INFO(_category, "  {}", line);
+			Report(LogLevel::Info, "  " + line, {});
 		}
 		_tail.clear();
 	}
@@ -116,7 +120,7 @@ namespace Shalltear {
 
 	void CompilerOutputSink::Report(LogLevel level, const str& message, const ConsoleOrigin& origin) {
 		if (EditorConsole::IsInitialized()) {
-			EditorConsole::Push(level, _category, message, origin);
+			EditorConsole::Push(level, _category, message, origin, _run);
 			return;
 		}
 		// no console in a batch build (its log is the output)

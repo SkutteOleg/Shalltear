@@ -649,6 +649,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetSequence;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntryGetClickable;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetClickable;
+	public delegate* unmanaged<ulong*, ulong*, int> consoleEntryGetFromEngine;
+	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetFromEngine;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginGetFile;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginSetFile;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginGetLine;
@@ -952,10 +954,13 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandsSetComponentIndexCommandDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleIsInitialized;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsolePush;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleBeginRun;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleEndRunsOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleReadSince;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleMarkSeenThrough;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetSummary;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleClear;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetClearCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetBufferedCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetDroppedCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleConsoleSummaryDelete;
@@ -3552,7 +3557,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xfbf9ce584c20add7;
+	internal const ulong LAYOUT_HASH = 0x85c847abb570612f;
 
 	internal static SltEditorBindings table;
 

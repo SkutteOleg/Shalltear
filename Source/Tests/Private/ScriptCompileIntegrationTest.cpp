@@ -3,13 +3,18 @@
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Config.h"
+#include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Module.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/StringUtil.h"
 
+#include "Shalltear/Editor/ChildProcess.h"
 #include "Shalltear/Editor/CompileService.h"
 #include "Shalltear/Editor/CppToolchain.h"
+#include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/PackageOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
@@ -1076,6 +1081,92 @@ TEST_F(ScriptCompileIntegrationTest, StarterComponentTurnsTarget) {
 	const Quat ownerAgain = owner.Get()->GetLocalRotation();
 	tick();
 	EXPECT_GT(Quat::Angle(ownerAgain, owner.Get()->GetLocalRotation()), 1.0f);
+}
+
+TEST_F(ScriptCompileIntegrationTest, ClearKeepsLatestCompileErrors) {
+	WriteFile("CMakeLists.txt",
+			  "cmake_minimum_required(VERSION 3.20)\n"
+			  "project(Probe NONE)\n"
+			  "message(WARNING \"probe warning\")\n"
+			  "message(FATAL_ERROR \"first probe error\")\n");
+	EditorConsole::Initialize();
+	EditorConsole::Clear();
+	auto shows = [](std::string_view text) {
+		Vector<ConsoleEntry> rows{GetMemoryResource(MemTag::Editor)};
+		EditorConsole::ReadSince(0, rows);
+		return std::any_of(rows.begin(), rows.end(), [text](const ConsoleEntry& row) { return row.message.find(text) != str::npos; });
+	};
+	{
+		CompileService service;
+		EXPECT_FALSE(RunCompile(service));
+		ASSERT_EQ(service.GetState(), CompileState::Failed);
+		ASSERT_TRUE(shows("first probe error"));
+		ASSERT_TRUE(shows("probe warning"));
+		EditorConsole::Clear();
+		EXPECT_TRUE(shows("first probe error"));
+		EXPECT_FALSE(shows("probe warning"));
+
+		WriteFile("CMakeLists.txt",
+				  "cmake_minimum_required(VERSION 3.20)\n"
+				  "project(Probe NONE)\n"
+				  "message(FATAL_ERROR \"second probe error\")\n");
+		EXPECT_FALSE(RunCompile(service));
+		EditorConsole::Clear();
+		EXPECT_FALSE(shows("first probe error"));
+		EXPECT_TRUE(shows("second probe error"));
+	}
+	EditorConsole::Clear();
+	EXPECT_FALSE(shows("second probe error"));
+	EditorConsole::Terminate();
+}
+
+TEST_F(ScriptCompileIntegrationTest, FailedCommandTailPrecedesItsError) {
+	const std::filesystem::path tool = std::filesystem::path(FileSystem::GetExecutablePath().ToString()).parent_path() /
+									   ("ShalltearToolStandIn" SLT_TEST_EXE_SUFFIX);
+	WriteFile("Project.ini", "[Project]\nname = Probe\n[Script]\ncompileCommand = " + QuoteCommandArgument(tool.generic_string()) + " probe\n");
+	const char* names[] = {"SLT_TEST_STAND_IN_RECEIPT", "SLT_TEST_STAND_IN_SAY", "SLT_TEST_STAND_IN_EXIT"};
+	const str values[] = {(_root / "receipt.txt").generic_string(), "probe: input.dat is missing", "3"};
+	str previous[3];
+	for (u32 index = 0; index < 3; ++index) {
+		previous[index] = TestPlatform::GetEnvironment(names[index]);
+		TestPlatform::SetEnvironment(names[index], values[index]);
+	}
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Trace);
+	EditorConsole::Initialize();
+	EditorConsole::Clear();
+	{
+		CompileService service;
+		EXPECT_FALSE(RunCompile(service));
+		EXPECT_EQ(service.GetState(), CompileState::Failed);
+	}
+	SLT_LOG_INFO("ScriptCompileIntegrationTest", "barrier");
+	Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+	auto at = [&entries](std::string_view text) {
+		const auto found = std::find_if(entries.begin(), entries.end(), [text](const ConsoleEntry& entry) { return entry.message.starts_with(text); });
+		return static_cast<size_t>(found - entries.begin());
+	};
+	for (int spin = 0; spin < 2000 && at("barrier") == entries.size(); ++spin) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		entries.clear();
+		EditorConsole::ReadSince(0, entries);
+	}
+	EditorConsole::Terminate();
+	LogManager::Terminate();
+	JobSystem::Terminate();
+	for (u32 index = 0; index < 3; ++index) {
+		TestPlatform::SetEnvironment(names[index], previous[index]);
+	}
+
+	const size_t header = at("its output ended with:");
+	const size_t said = at("  probe: input.dat is missing");
+	const size_t failed = at("compile failed with exit code 3 without parsed diagnostics");
+	ASSERT_LT(failed, entries.size());
+	ASSERT_LT(header, said);
+	ASSERT_LT(said, failed);
+	EXPECT_FALSE(entries[header].fromEngine);
+	EXPECT_FALSE(entries[said].fromEngine);
 }
 
 TEST_F(ScriptCompileIntegrationTest, CMakeMessageArrivesWhole) {

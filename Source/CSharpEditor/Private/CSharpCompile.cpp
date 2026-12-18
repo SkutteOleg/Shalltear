@@ -60,6 +60,7 @@ namespace Shalltear::CSharpEditor {
 
 	CSharpCompile::~CSharpCompile() {
 		Cancel();
+		EditorConsole::EndRunsOwnedBy(this);
 	}
 
 	void CSharpCompile::Configure(CompileOptions options) {
@@ -119,6 +120,7 @@ namespace Shalltear::CSharpEditor {
 			return false;
 		}
 		++_requestCount;
+		_consoleRun = EditorConsole::BeginRun(this);
 		_fromScratch = fromScratch;
 		_previousWarnings.clear();
 		if (_state == CompileState::Succeeded) {
@@ -230,7 +232,7 @@ namespace Shalltear::CSharpEditor {
 			origin.file = diagnostic.file;
 			origin.line = diagnostic.line;
 			origin.column = diagnostic.column;
-			EditorConsole::Push(ToLogLevel(diagnostic.severity), "C#", CSharpDiagnostics::Describe(diagnostic), origin);
+			EditorConsole::Push(ToLogLevel(diagnostic.severity), "C#", CSharpDiagnostics::Describe(diagnostic), origin, _consoleRun);
 		}
 	}
 
@@ -262,7 +264,7 @@ namespace Shalltear::CSharpEditor {
 			for (const str& line : _unparsed) {
 				said += "\n" + line;
 			}
-			EditorConsole::Push(LogLevel::Error, "C#", said, {});
+			EditorConsole::Push(LogLevel::Error, "C#", said, {}, _consoleRun);
 			++_errorCount;
 		}
 		SLT_LOG_ERROR("C#", "{} FAILED after {:.2f} s ({} error(s), {} warning(s)) -> loaded scripts unchanged", what, _lastDurationSeconds, _errorCount,
@@ -273,7 +275,7 @@ namespace Shalltear::CSharpEditor {
 	void CSharpCompile::Fail(std::string_view what) {
 		_lastDurationSeconds = 0.0;
 		++_errorCount;
-		EditorConsole::Push(LogLevel::Error, "C#", std::format("couldn't start '{}' for {}. Reopen the project", _options.muxer, what), {});
+		EditorConsole::Push(LogLevel::Error, "C#", std::format("couldn't start '{}' for {}. Reopen the project", _options.muxer, what), {}, _consoleRun);
 		PublishState(CompileState::Failed);
 	}
 

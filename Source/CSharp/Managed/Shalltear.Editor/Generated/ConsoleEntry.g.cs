@@ -206,4 +206,25 @@ public unsafe partial class ConsoleEntry {
 			}
 		}
 	}
+
+	public bool FromEngine {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.consoleEntryGetFromEngine(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ConsoleEntry.FromEngine");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.consoleEntrySetFromEngine(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ConsoleEntry.FromEngine");
+			}
+		}
+	}
 }

@@ -1092,6 +1092,35 @@ TEST_F(CSharpReloadTest, EditorRegistrationsEndAtUnload) {
 	EditorMenus::Terminate();
 }
 
+TEST_F(CSharpReloadTest, ScriptConsoleRunEndsAtUnload) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
+	str message;
+	ASSERT_EQ(Run("EditorProbe.PushesUnderARun", message), SLT_OK) << message;
+
+	auto shows = [](std::string_view text) {
+		Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+		EditorConsole::ReadSince(0, entries);
+		return std::any_of(entries.begin(), entries.end(), [text](const ConsoleEntry& entry) { return entry.message == text; });
+	};
+	EditorConsole::Clear();
+	EXPECT_TRUE(shows("probe error"));
+
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
+	EXPECT_TRUE(shows("probe error"));
+	EditorConsole::Clear();
+	EXPECT_FALSE(shows("probe error"));
+}
+
 TEST_F(CSharpReloadTest, SceneViewToolsEndAtUnload) {
 	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
 	ASSERT_TRUE(fs::is_regular_file(conformance));

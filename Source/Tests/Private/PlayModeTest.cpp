@@ -6,8 +6,10 @@
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Math.h"
 #include "Shalltear/Core/Scene.h"
+#include "Shalltear/Core/Settings.h"
 #include "Shalltear/Core/Time.h"
 
+#include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorFrameClock.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
@@ -17,6 +19,9 @@
 #include "Shalltear/Editor/SceneAnnotations.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
+#include "EditorConfig.h"
+
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -1124,4 +1129,46 @@ TEST_F(PlayModeFixture, PrefabSelectionFoundByRow) {
 	EXPECT_EQ(selectedObject->GetParent(), restoredUnits[1]);
 
 	EditorSelection::Terminate();
+}
+
+TEST_F(PlayModeFixture, ClearOnPlayKeepsCompileErrors) {
+	SettingsPaths paths;
+	paths.project = Path((_root / "ProjectSettings.ini").generic_string());
+	paths.user = Path((_root / "UserSettings.ini").generic_string());
+	paths.userProject = Path((_root / "UserProjectSettings.ini").generic_string());
+	Settings::Initialize(paths);
+	auto* preferences = Settings::DeclareCategory<EditorConfig::GeneralPreferences>("Editor/General", SettingScope::User);
+	ASSERT_NE(preferences, nullptr);
+	ASSERT_FALSE(preferences->clearConsoleOnPlay);
+	EditorConsole::Initialize();
+	char compiler = 0;
+	EditorConsole::Push(LogLevel::Error, "Compile", "Player.cpp:3:5: error: broken", ConsoleOrigin{}, EditorConsole::BeginRun(&compiler));
+	EditorConsole::Push(LogLevel::Info, "Game", "before play", ConsoleOrigin{});
+	auto shows = [](std::string_view message) {
+		Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+		EditorConsole::ReadSince(0, entries);
+		return std::any_of(entries.begin(), entries.end(), [message](const ConsoleEntry& entry) { return entry.message == message; });
+	};
+
+	PlayModeController controller;
+	SceneSystem::CreateScene("Play");
+	controller.RequestToggle();
+	RunFrame(controller);
+	ASSERT_TRUE(controller.IsPlaying());
+	EXPECT_TRUE(shows("before play"));
+	controller.RequestToggle();
+	RunFrame(controller);
+	ASSERT_FALSE(controller.IsPlaying());
+
+	preferences->clearConsoleOnPlay = true;
+	controller.RequestToggle();
+	RunFrame(controller);
+	ASSERT_TRUE(controller.IsPlaying());
+	EXPECT_FALSE(shows("before play"));
+	EXPECT_TRUE(shows("Player.cpp:3:5: error: broken"));
+	controller.RequestToggle();
+	RunFrame(controller);
+
+	EditorConsole::Terminate();
+	Settings::Terminate();
 }

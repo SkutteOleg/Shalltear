@@ -342,6 +342,7 @@ namespace Shalltear {
 		if (_activeCompileService == this) {
 			_activeCompileService = nullptr;
 		}
+		EditorConsole::EndRunsOwnedBy(this);
 		_impl->process.Detach();
 		delete _impl;
 	}
@@ -360,6 +361,7 @@ namespace Shalltear {
 			_rerunQueued = true;
 			return true;
 		}
+		_impl->sink.SetConsoleRun(EditorConsole::BeginRun(this));
 
 		str custom = ScriptProjectOps::ReadScriptSettings(request.projectPath).compileCommand;
 		if (!custom.empty()) {

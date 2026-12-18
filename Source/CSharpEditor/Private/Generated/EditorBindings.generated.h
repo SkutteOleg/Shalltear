@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xfbf9ce584c20add7ull
+#define SLT_EDITOR_LAYOUT_HASH 0x85c847abb570612full
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -645,6 +645,8 @@ typedef struct SltEditorBindings {
 	int32_t (*consoleEntrySetSequence)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*consoleEntryGetClickable)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*consoleEntrySetClickable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*consoleEntryGetFromEngine)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*consoleEntrySetFromEngine)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*consoleOriginGetFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*consoleOriginSetFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*consoleOriginGetLine)(const uint64_t* arguments, uint64_t* results);
@@ -948,10 +950,13 @@ typedef struct SltEditorBindings {
 	int32_t (*editorCommandsSetComponentIndexCommandDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleIsInitialized)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsolePush)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorConsoleBeginRun)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorConsoleEndRunsOwnedBy)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleReadSince)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleMarkSeenThrough)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleGetSummary)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleClear)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*editorConsoleGetClearCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleGetBufferedCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleGetDroppedCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*editorConsoleConsoleSummaryDelete)(const uint64_t* arguments, uint64_t* results);

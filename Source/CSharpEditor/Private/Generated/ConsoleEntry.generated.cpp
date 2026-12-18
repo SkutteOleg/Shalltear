@@ -146,6 +146,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ConsoleEntryGetFromEngine(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ConsoleEntry* const self = reinterpret_cast<::Shalltear::ConsoleEntry*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->fromEngine) ? 1 : 0;
+			});
+		}
+
+		int32_t ConsoleEntrySetFromEngine(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ConsoleEntry* const self = reinterpret_cast<::Shalltear::ConsoleEntry*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->fromEngine = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillConsoleEntryBindings(SltEditorBindings& table) {
@@ -167,6 +182,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.consoleEntrySetSequence = &ConsoleEntrySetSequence;
 		table.consoleEntryGetClickable = &ConsoleEntryGetClickable;
 		table.consoleEntrySetClickable = &ConsoleEntrySetClickable;
+		table.consoleEntryGetFromEngine = &ConsoleEntryGetFromEngine;
+		table.consoleEntrySetFromEngine = &ConsoleEntrySetFromEngine;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

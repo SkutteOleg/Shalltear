@@ -14,6 +14,7 @@
 #include "Shalltear/Editor/CompileStatus.h"
 #include "Shalltear/Editor/ComponentDrops.h"
 #include "Shalltear/Editor/ComponentMenu.h"
+#include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/EditorDocuments.h"
 #include "Shalltear/Editor/EditorGizmos.h"
 #include "Shalltear/Editor/EditorIcons.h"
@@ -81,6 +82,7 @@ namespace Shalltear::EditorExtensions {
 		removed += CompileStatus::UnregisterOwnedBy(moduleBase);
 		removed += EditorMenus::UnregisterOwnedBy(moduleBase);
 		removed += ScriptProjectOps::UnregisterDebugConfigurationsOwnedBy(moduleBase);
+		removed += EditorConsole::EndRunsOwnedBy(moduleBase);
 
 		EditorPreviewStore::InvalidateAll();
 

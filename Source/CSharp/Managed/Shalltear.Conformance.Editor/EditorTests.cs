@@ -59,6 +59,28 @@ static class EditorProbe {
 	}
 
 	[ConformanceTest]
+	internal static void PushesUnderARun() {
+		ulong clears = EditorConsole.ClearCount;
+		ulong run = EditorConsole.BeginRun();
+		Check.True(run != 0, "no run begun");
+		using ConsoleOrigin origin = new() { File = "Probe.cs", Line = 3 };
+		EditorConsole.Push(LogLevel.Error, "Probe", "probe error", origin, run);
+		EditorConsole.Push(LogLevel.Info, "Probe", "probe note", origin, run);
+		EditorConsole.Clear();
+		Check.Equal(clears + 1, EditorConsole.ClearCount);
+		EditorConsole.ReadSince(0, out ConsoleEntry[] entries);
+		bool error = false;
+		foreach (ConsoleEntry entry in entries) {
+			Check.True(entry.Message != "probe note", "note cleared");
+			if (entry.Message == "probe error") {
+				error = true;
+				Check.Equal(false, entry.FromEngine);
+			}
+		}
+		Check.True(error, "run error cleared");
+	}
+
+	[ConformanceTest]
 	internal static void BuildContextTakesToolchainCompiler() {
 		BuildContext context = new();
 		Check.Equal(true, context.UseEditorCompiler);

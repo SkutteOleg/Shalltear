@@ -25,7 +25,24 @@ namespace Shalltear::CSharpImpl::Generated {
 				const std::string_view category = Slots::View(arguments + 1);
 				const std::string_view message = Slots::View(arguments + 3);
 				::Shalltear::ConsoleOrigin* const origin = reinterpret_cast<::Shalltear::ConsoleOrigin*>(static_cast<uintptr_t>(arguments[5]));
-				::Shalltear::EditorConsole::Push(level, category, message, *origin);
+				const uint64_t run = static_cast<uint64_t>(arguments[6]);
+				::Shalltear::EditorConsole::Push(level, category, message, *origin, run);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorConsoleBeginRun([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(::Shalltear::EditorConsole::BeginRun(ScriptRuntime::GetScriptsOwner()))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorConsoleEndRunsOwnedBy([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::EditorConsole::EndRunsOwnedBy(ScriptRuntime::GetScriptsOwner()))));
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -63,6 +80,14 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t EditorConsoleClear([[maybe_unused]] const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::EditorConsole::Clear();
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorConsoleGetClearCount([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(::Shalltear::EditorConsole::GetClearCount())));
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -140,10 +165,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillEditorConsoleBindings(SltEditorBindings& table) {
 		table.editorConsoleIsInitialized = &EditorConsoleIsInitialized;
 		table.editorConsolePush = &EditorConsolePush;
+		table.editorConsoleBeginRun = &EditorConsoleBeginRun;
+		table.editorConsoleEndRunsOwnedBy = &EditorConsoleEndRunsOwnedBy;
 		table.editorConsoleReadSince = &EditorConsoleReadSince;
 		table.editorConsoleMarkSeenThrough = &EditorConsoleMarkSeenThrough;
 		table.editorConsoleGetSummary = &EditorConsoleGetSummary;
 		table.editorConsoleClear = &EditorConsoleClear;
+		table.editorConsoleGetClearCount = &EditorConsoleGetClearCount;
 		table.editorConsoleGetBufferedCount = &EditorConsoleGetBufferedCount;
 		table.editorConsoleGetDroppedCount = &EditorConsoleGetDroppedCount;
 		table.editorConsoleConsoleSummaryDelete = &EditorConsoleConsoleSummaryDelete;

@@ -260,6 +260,56 @@ TEST_F(CSharpCompileTest, ErrorReachesConsoleWithOrigin) {
 	EXPECT_TRUE(fs::is_regular_file(Output()));
 }
 
+TEST_F(CSharpCompileTest, ClearKeepsFailedCompileErrors) {
+	if (!Prepare()) {
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	Put("Assets/Scripts/Spinner.cs", GOOD_SCRIPT);
+	Put("Assets/Scripts/Broken.cs", BROKEN_SCRIPT);
+	ASSERT_EQ(Compile(), CompileState::Failed);
+	auto rowsOf = [](LogLevel level) {
+		u32 count = 0;
+		for (const ConsoleEntry& row : Rows()) {
+			count += row.category == "C#" && row.file.ends_with("Broken.cs") && row.level == level ? 1u : 0u;
+		}
+		return count;
+	};
+	ASSERT_EQ(rowsOf(LogLevel::Error), 1u);
+	ASSERT_EQ(rowsOf(LogLevel::Warn), 1u);
+	EditorConsole::Clear();
+	EXPECT_EQ(rowsOf(LogLevel::Error), 1u);
+	EXPECT_EQ(rowsOf(LogLevel::Warn), 0u);
+
+	fs::remove(_project / "Assets" / "Scripts" / "Broken.cs");
+	ASSERT_EQ(Compile(), CompileState::Succeeded) << _log.Delivered().Joined();
+	EditorConsole::Clear();
+	EXPECT_EQ(rowsOf(LogLevel::Error), 0u);
+}
+
+TEST_F(CSharpCompileTest, PackageUnloadEndsCompileRun) {
+	if (!Prepare()) {
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	Put("Assets/Scripts/Broken.cs", BROKEN_SCRIPT);
+	ASSERT_EQ(Compile(), CompileState::Failed);
+	auto errors = []() {
+		u32 count = 0;
+		for (const ConsoleEntry& row : Rows()) {
+			count += row.category == "C#" && row.level == LogLevel::Error ? 1u : 0u;
+		}
+		return count;
+	};
+	EditorConsole::Clear();
+	ASSERT_GT(errors(), 0u);
+
+	_editor = nullptr;
+	_hooks->detach();
+	_hooks = nullptr;
+	ModuleSystem::Terminate();
+	EditorConsole::Clear();
+	EXPECT_EQ(errors(), 0u);
+}
+
 TEST_F(CSharpCompileTest, LinkerAnalyzersStayOutOfEditorCompile) {
 	if (!Prepare()) {
 		GTEST_SKIP() << "pinned .NET SDK not found";

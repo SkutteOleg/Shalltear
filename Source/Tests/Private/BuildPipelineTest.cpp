@@ -351,6 +351,7 @@ TEST_F(BuildPipelineFixture, FailedCommandLogsItsLastLines) {
 	if (!TestPlatform::RunsEditor()) {
 		GTEST_SKIP() << "no child processes on this platform";
 	}
+	EditorConsole::Terminate();
 	FakeTarget target("Fake");
 	target.sdkRoot = _sdk.generic_string();
 	BuildTargetRegistry::Register(&target);
