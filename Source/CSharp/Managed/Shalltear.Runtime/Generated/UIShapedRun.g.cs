@@ -188,6 +188,30 @@ public unsafe partial class UIShapedRun {
 		}
 	}
 
+	public UIShapedImage[] Images {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiShapedRunGetImages(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIShapedRun.Images");
+			}
+			return SlotValues.Array<UIShapedImage>(slots + 1);
+		}
+		set {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			fixed (UIShapedImage* valueData = value) {
+				slots[1] = (ulong)valueData;
+				slots[2] = (ulong)value.Length;
+				int status = Bindings.table.uiShapedRunSetImages(slots, slots + 3);
+				if (status != Bridge.OK) {
+					throw Bridge.Failure(status, "UIShapedRun.Images");
+				}
+			}
+		}
+	}
+
 	public Vec2 Extent {
 		get {
 			ulong* slots = stackalloc ulong[2];

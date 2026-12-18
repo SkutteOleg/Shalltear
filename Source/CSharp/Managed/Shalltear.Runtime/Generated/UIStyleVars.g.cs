@@ -188,4 +188,39 @@ public unsafe partial class UIStyleVars {
 		outValue = ObjectCache.Find<FontAsset>(slots[4]);
 		return slots[3] != 0;
 	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public void SetSprites(string name, Texture? sheet = null) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIStyleVars.SetSprites");
+		}
+		using UTF8Scratch nameText = new(name, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		slots[1] = (ulong)nameText.Text.ptr;
+		slots[2] = (ulong)nameText.Text.length;
+		slots[3] = sheet is null ? 0UL : sheet._id;
+		int status = Bindings.table.uiStyleVarsSetSprites(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIStyleVars.SetSprites");
+		}
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public bool FindSprites(string name, out Texture? outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIStyleVars.FindSprites");
+		}
+		using UTF8Scratch nameText = new(name, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[5];
+		slots[0] = Pointer;
+		slots[1] = (ulong)nameText.Text.ptr;
+		slots[2] = (ulong)nameText.Text.length;
+		int status = Bindings.table.uiStyleVarsFindSprites(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIStyleVars.FindSprites");
+		}
+		outValue = ObjectCache.Find<Texture>(slots[4]);
+		return slots[3] != 0;
+	}
 }

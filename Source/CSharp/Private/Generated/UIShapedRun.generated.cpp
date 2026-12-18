@@ -125,6 +125,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t UIShapedRunGetImages(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<::Shalltear::UI::ShapedImage>(results, self->images);
+			});
+		}
+
+		int32_t UIShapedRunSetImages(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const ::Shalltear::UI::ShapedImage> value(reinterpret_cast<const ::Shalltear::UI::ShapedImage*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->images = Slots::ToVector<::Shalltear::UI::ShapedImage>(value);
+			});
+		}
+
 		int32_t UIShapedRunGetExtent(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
@@ -232,6 +247,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiShapedRunSetSpans = &UIShapedRunSetSpans;
 		table.uiShapedRunGetDecorations = &UIShapedRunGetDecorations;
 		table.uiShapedRunSetDecorations = &UIShapedRunSetDecorations;
+		table.uiShapedRunGetImages = &UIShapedRunGetImages;
+		table.uiShapedRunSetImages = &UIShapedRunSetImages;
 		table.uiShapedRunGetExtent = &UIShapedRunGetExtent;
 		table.uiShapedRunSetExtent = &UIShapedRunSetExtent;
 		table.uiShapedRunGetLineHeight = &UIShapedRunGetLineHeight;

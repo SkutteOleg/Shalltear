@@ -5,6 +5,7 @@
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/UI/FontAsset.h"
 #include "Shalltear/Core/UI/Style.h"
 
@@ -29,35 +30,48 @@ namespace Shalltear {
 			return str("<stylesheet>: ") + str(what);
 		}
 
-		void CollectFontPaths(std::string_view source, Vector<str>& out) {
+		struct AssetPath {
+			str path;
+			std::string_view type;
+		};
+
+		std::string_view AssetTypeOf(StringHash property) {
+			if (property == StringHash("font-family")) {
+				return "FontAsset";
+			}
+			return property == StringHash("text-sprites") ? "TextureAsset" : std::string_view{};
+		}
+
+		void CollectAssetPaths(std::string_view source, Vector<AssetPath>& out) {
 			out.clear();
 			UI::StyleSheet sheet;
 			sheet.Parse(source);
 			for (const UI::StyleRule& rule : sheet.GetRules()) {
 				for (const UI::StyleProperty& property : rule.properties) {
-					if (property.name != StringHash("font-family")) {
+					const std::string_view type = AssetTypeOf(property.name);
+					const std::string_view name = UI::AssetNameOf(property.value);
+					if (type.empty() || name.find("://") == std::string_view::npos) {
 						continue;
 					}
-					const std::string_view name = UI::FontNameOf(property.value);
-					if (name.find("://") != std::string_view::npos && std::find(out.begin(), out.end(), name) == out.end()) {
-						out.emplace_back(name);
+					if (std::none_of(out.begin(), out.end(), [name](const AssetPath& listed) { return listed.path == name; })) {
+						out.push_back({str(name), type});
 					}
 				}
 			}
 		}
 
-		void ReleaseFonts(Vector<StyleSheetFont>& fonts) {
-			for (StyleSheetFont& entry : fonts) {
-				if (FontAsset* font = entry.font.Get()) {
-					AssetDatabase::UnloadAsset(font);
+		void ReleaseAssets(Vector<StyleSheetAssetRef>& assets) {
+			for (StyleSheetAssetRef& entry : assets) {
+				if (Asset* asset = entry.asset.Get()) {
+					AssetDatabase::UnloadAsset(asset);
 				}
 			}
-			fonts.clear();
+			assets.clear();
 		}
 
-		FontAsset* AsFont(Asset* loaded) {
-			if (loaded && loaded->GetAssetTypeId() == FontAsset::GetReflectType()->name) {
-				return static_cast<FontAsset*>(loaded);
+		Asset* AsType(Asset* loaded, std::string_view type) {
+			if (loaded && loaded->GetAssetTypeId() == StringHash(type)) {
+				return loaded;
 			}
 			if (loaded) {
 				AssetDatabase::UnloadAsset(loaded);
@@ -97,14 +111,14 @@ namespace Shalltear {
 
 	bool StyleSheetAsset::Cook(CookWriter& descriptor, CookWriter& payload) const {
 		(void)payload;
-		descriptor.Write(static_cast<u32>(fonts.size()));
-		for (const StyleSheetFont& entry : fonts) {
-			const FontAsset* font = entry.font.Get();
-			if (!font || !font->assetId.IsValid()) {
-				SLT_LOG_ERROR("UI", "StyleSheetAsset: '{}' can't cook font '{}' (never resolved)", virtualPath, entry.src);
+		descriptor.Write(static_cast<u32>(assets.size()));
+		for (const StyleSheetAssetRef& entry : assets) {
+			const Asset* asset = entry.asset.Get();
+			if (!asset || !asset->assetId.IsValid()) {
+				SLT_LOG_ERROR("UI", "StyleSheetAsset: '{}' can't cook '{}' (never resolved)", virtualPath, entry.src);
 				return false;
 			}
-			descriptor.WriteAssetRef(font->assetId);
+			descriptor.WriteAssetRef(asset->assetId);
 		}
 		descriptor.WriteBytes(source.data(), source.size());
 		return true;
@@ -129,28 +143,27 @@ namespace Shalltear {
 			return false;
 		}
 		source.assign(bytes ? reinterpret_cast<const char*>(bytes) : "", size);
-		Vector<str> paths{GetMemoryResource(MemTag::Asset)};
-		CollectFontPaths(source, paths);
+		Vector<AssetPath> paths{GetMemoryResource(MemTag::Asset)};
+		CollectAssetPaths(source, paths);
 		if (count != paths.size()) {
-			SLT_LOG_ERROR("UI", "StyleSheetAsset: cooked '{}' has {} font(s), its source has {}", virtualPath, count, paths.size());
+			SLT_LOG_ERROR("UI", "StyleSheetAsset: cooked '{}' has {} asset(s), its source has {}", virtualPath, count, paths.size());
 			return false;
 		}
-		ReleaseFonts(fonts);
+		ReleaseAssets(assets);
 		for (size_t i = 0; i < paths.size(); ++i) {
-			const str& path = paths[i];
-			FontAsset* font = AsFont(AssetDatabase::LoadAssetByGuid(guids[i]));
-			if (!font) {
-				SLT_LOG_ERROR("UI", "StyleSheetAsset: cooked '{}' uses font '{}' (not in the package)", virtualPath, path);
-				ReleaseFonts(fonts);
+			Asset* asset = AsType(AssetDatabase::LoadAssetByGuid(guids[i]), paths[i].type);
+			if (!asset) {
+				SLT_LOG_ERROR("UI", "StyleSheetAsset: cooked '{}' uses '{}' (not in the package)", virtualPath, paths[i].path);
+				ReleaseAssets(assets);
 				return false;
 			}
-			fonts.push_back(StyleSheetFont{path, Handle<FontAsset>(font)});
+			assets.push_back(StyleSheetAssetRef{paths[i].path, Handle<Asset>(asset)});
 		}
 		return true;
 	}
 
 	void StyleSheetAsset::OnUnload() {
-		ReleaseFonts(fonts);
+		ReleaseAssets(assets);
 	}
 
 	bool StyleSheetAsset::Import(const Path& sourcePath) {
@@ -164,15 +177,15 @@ namespace Shalltear {
 			SLT_LOG_ERROR("UI", "StyleSheetAsset: '{}' rejected -> {}", sourcePath.ToString(), error);
 			return false;
 		}
-		Vector<str> paths{GetMemoryResource(MemTag::Asset)};
-		CollectFontPaths(source, paths);
-		for (const str& path : paths) {
-			FontAsset* font = AsFont(AssetDatabase::LoadAsset(Path(path)));
-			if (!font) {
-				SLT_LOG_WARN("UI", "StyleSheetAsset: '{}' uses font '{}' (not a loadable font, skipped)", sourcePath.ToString(), path);
+		Vector<AssetPath> paths{GetMemoryResource(MemTag::Asset)};
+		CollectAssetPaths(source, paths);
+		for (const AssetPath& path : paths) {
+			Asset* asset = AsType(AssetDatabase::LoadAsset(Path(path.path)), path.type);
+			if (!asset) {
+				SLT_LOG_WARN("UI", "StyleSheetAsset: '{}' uses '{}' (not a loadable {}, skipped)", sourcePath.ToString(), path.path, path.type);
 				continue;
 			}
-			fonts.push_back(StyleSheetFont{path, Handle<FontAsset>(font)});
+			assets.push_back(StyleSheetAssetRef{path.path, Handle<Asset>(asset)});
 		}
 		return true;
 	}
@@ -183,15 +196,15 @@ namespace Shalltear {
 
 	void StyleSheetAsset::AdoptReimport(Asset& fresh) {
 		StyleSheetAsset& imported = static_cast<StyleSheetAsset&>(fresh);
-		bool sameFonts = imported.fonts.size() == fonts.size();
-		for (size_t i = 0; sameFonts && i < fonts.size(); ++i) {
-			sameFonts = imported.fonts[i].src == fonts[i].src && imported.fonts[i].font == fonts[i].font;
+		bool sameAssets = imported.assets.size() == assets.size();
+		for (size_t i = 0; sameAssets && i < assets.size(); ++i) {
+			sameAssets = imported.assets[i].src == assets[i].src && imported.assets[i].asset == assets[i].asset;
 		}
-		if (imported.source == source && sameFonts) {
+		if (imported.source == source && sameAssets) {
 			return;
 		}
 		std::swap(source, imported.source);
-		std::swap(fonts, imported.fonts);
+		std::swap(assets, imported.assets);
 		++version;
 	}
 

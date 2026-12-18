@@ -4,6 +4,7 @@
 
 #include "UITestUtil.h"
 
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Window.h"
 
 #include <algorithm>
@@ -306,6 +307,54 @@ TEST(UIInputTest, TypingEditsTextAndFiresCallbacks) {
 	ctx.InjectInput(TextChar(U'7'));
 	ctx.Update();
 	EXPECT_EQ(ctx.GetTextString(input), "hi7");
+}
+
+TEST(UIInputTest, SpriteCodeIsOneCaretStep) {
+	TextureAsset sheet;
+	sheet.size = {32, 16};
+	TextureSprite smile;
+	smile.name = "smile";
+	smile.rect = RectI(0, 0, 16, 16);
+	smile.code = ":smile:";
+	sheet.sprites.push_back(smile);
+	MockFontSystem fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::ElementHandle input = MakeFocusedInput(ctx, "a:smile:b");
+	UI::Style style = ctx.GetStyle(input);
+	style.textSprites = Handle<TextureAsset>(&sheet);
+	ctx.SetStyle(input, style);
+	ctx.Update();
+
+	ctx.InjectInput(KeyPress(Key::End));
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(TextChar(U'X'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aX:smile:b");
+
+	ctx.InjectInput(KeyPress(Key::Right));
+	ctx.InjectInput(TextChar(U'Y'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aX:smile:Yb");
+
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(KeyPress(Key::Backspace));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aXYb");
+
+	ctx.SetTextString(input, ":smile:z");
+	ctx.Update();
+	ctx.InjectInput(KeyPress(Key::Home));
+	ctx.InjectInput(KeyPress(Key::Delete));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "z");
+
+	ctx.SetTextString(input, ":smile");
+	ctx.Update();
+	ctx.InjectInput(KeyPress(Key::End));
+	ctx.InjectInput(KeyPress(Key::Backspace));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), ":smil");
 }
 
 TEST(UIInputTest, EditingNavigationAndDeletion) {

@@ -9,14 +9,14 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
-public unsafe partial class StyleSheetFont {
+public unsafe partial class StyleSheetAssetRef {
 	public string Src {
 		get {
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = Pointer;
-			int status = Bindings.table.styleSheetFontGetSrc(slots, slots + 1);
+			int status = Bindings.table.styleSheetAssetRefGetSrc(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetFont.Src");
+				throw Bridge.Failure(status, "StyleSheetAssetRef.Src");
 			}
 			return SlotValues.Text(slots + 1);
 		}
@@ -26,36 +26,36 @@ public unsafe partial class StyleSheetFont {
 			slots[0] = Pointer;
 			slots[1] = (ulong)valueText.Text.ptr;
 			slots[2] = (ulong)valueText.Text.length;
-			int status = Bindings.table.styleSheetFontSetSrc(slots, slots + 3);
+			int status = Bindings.table.styleSheetAssetRefSetSrc(slots, slots + 3);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetFont.Src");
+				throw Bridge.Failure(status, "StyleSheetAssetRef.Src");
 			}
 		}
 	}
 
-	public FontAsset? Font {
+	public Asset? Asset {
 		get {
 			if (Bridge.OffMainThread) {
-				Bridge.ThrowOffMainThread("StyleSheetFont.Font");
+				Bridge.ThrowOffMainThread("StyleSheetAssetRef.Asset");
 			}
 			ulong* slots = stackalloc ulong[2];
 			slots[0] = Pointer;
-			int status = Bindings.table.styleSheetFontGetFont(slots, slots + 1);
+			int status = Bindings.table.styleSheetAssetRefGetAsset(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetFont.Font");
+				throw Bridge.Failure(status, "StyleSheetAssetRef.Asset");
 			}
-			return ObjectCache.Find<FontAsset>(slots[1]);
+			return ObjectCache.Find<Asset>(slots[1]);
 		}
 		set {
 			if (Bridge.OffMainThread) {
-				Bridge.ThrowOffMainThread("StyleSheetFont.Font");
+				Bridge.ThrowOffMainThread("StyleSheetAssetRef.Asset");
 			}
 			ulong* slots = stackalloc ulong[2];
 			slots[0] = Pointer;
 			slots[1] = value is null ? 0UL : value._id;
-			int status = Bindings.table.styleSheetFontSetFont(slots, slots + 2);
+			int status = Bindings.table.styleSheetAssetRefSetAsset(slots, slots + 2);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetFont.Font");
+				throw Bridge.Failure(status, "StyleSheetAssetRef.Asset");
 			}
 		}
 	}

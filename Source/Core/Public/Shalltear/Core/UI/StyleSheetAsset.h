@@ -12,13 +12,11 @@
 
 namespace Shalltear {
 
-	class FontAsset;
-
-	struct StyleSheetFont {
-		// as written in font-family
+	struct StyleSheetAssetRef {
+		// as written in font-family/text-sprites url
 		str src;
 
-		Handle<FontAsset> font;
+		Handle<Asset> asset;
 	};
 
 	class SHALLTEAR_CORE_API StyleSheetAsset : public Asset {
@@ -34,8 +32,8 @@ namespace Shalltear {
 
 		str source;
 
-		// 1 per font path, font held while sheet is loaded
-		Vector<StyleSheetFont> fonts{GetMemoryResource(MemTag::Asset)};
+		// 1 per asset path, asset held while sheet is loaded
+		Vector<StyleSheetAssetRef> assets{GetMemoryResource(MemTag::Asset)};
 
 		u32 version = 0;
 
@@ -60,7 +58,7 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump after changing cooked format
-		u32 GetImporterVersion() const override { return 2; }
+		u32 GetImporterVersion() const override { return 3; }
 
 		bool CanCreateAsset() const override { return true; }
 		std::string_view GetCreateMenuLabel() const override { return "UI/Style Sheet"; }

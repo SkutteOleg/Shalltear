@@ -110,6 +110,20 @@
 			"csharp": { "member": "Decorations", "kind": "setter" }
 		},
 		{
+			"id": "GetImages",
+			"cpp": "self->images",
+			"returns": "list<UIShapedImage>",
+			"params": [],
+			"csharp": { "member": "Images", "kind": "getter" }
+		},
+		{
+			"id": "SetImages",
+			"cpp": "self->images = Slots::ToVector<::Shalltear::UI::ShapedImage>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<UIShapedImage>" }],
+			"csharp": { "member": "Images", "kind": "setter" }
+		},
+		{
 			"id": "GetExtent",
 			"cpp": "self->extent",
 			"returns": "Vec2",

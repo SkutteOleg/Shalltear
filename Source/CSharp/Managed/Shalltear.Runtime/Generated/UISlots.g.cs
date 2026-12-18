@@ -464,6 +464,16 @@ public partial struct UIShapedDecoration {
 	public UITextDecoration kind;
 }
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]
+public partial struct UIShapedImage {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public UIRect rect;
+	[System.Runtime.InteropServices.FieldOffset(16)]
+	public ushort image;
+	[System.Runtime.InteropServices.FieldOffset(18)]
+	public ushort paint;
+}
+
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 128)]
 public partial struct UIQuad {
 	[System.Runtime.InteropServices.FieldOffset(0)]

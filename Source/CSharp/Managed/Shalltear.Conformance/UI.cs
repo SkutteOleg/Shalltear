@@ -336,6 +336,45 @@ static class UITests {
 	}
 
 	[ConformanceTest]
+	internal static void TextSpritesCross() {
+		ulong sheetId = BindingProbe.MakeAsset("TextureAsset");
+		Texture sheet = ObjectCache.Find<Texture>(sheetId)!;
+		using (TextureSprite wave = new() { Name = "Wave", Code = ":wave:" }) {
+			sheet.Sprites = [wave];
+		}
+		Check.Equal(":wave:", sheet.Sprites[0].Code);
+		Check.Equal(":wave:", sheet.FindSprite("Wave")!.Code);
+
+		using UIStyleVars vars = new();
+		vars.SetSprites("emotes", sheet);
+		Check.True(vars.FindSprites("emotes", out Texture? named), "sheet found by name");
+		Check.Same(sheet, named);
+		Check.True(!vars.FindSprites("other", out _), "unknown name");
+
+		using UIStyle style = new();
+		Check.True(!style.TryGetTextSprites(out _), "unset");
+		style.SetTextSprites(sheet);
+		Check.True(style.TryGetTextSprites(out Texture? set), "sheet set");
+		Check.Same(sheet, set);
+		style.SetTextSprites(null);
+		Check.True(style.TryGetTextSprites(out Texture? none) && Gone(none), "none set");
+		style.ClearTextSprites();
+		Check.True(!style.TryGetTextSprites(out _), "cleared");
+
+		using UITextRun run = new() { ImageAspect = 2f, Image = 3 };
+		Check.Equal(2f, run.ImageAspect);
+		Check.Equal((ushort)3, run.Image);
+		using UIShapedRun shaped = new();
+		shaped.Images = [new UIShapedImage { rect = new UIRect { x = 1f, y = 2f, w = 30f, h = 15f }, image = 3, paint = 1 }];
+		UIShapedImage[] images = shaped.Images;
+		Check.Equal(1, images.Length);
+		Check.Equal(30f, images[0].rect.w);
+		Check.Equal((ushort)3, images[0].image);
+		Check.Equal((ushort)1, images[0].paint);
+		BindingProbe.FreeAsset(sheetId);
+	}
+
+	[ConformanceTest]
 	internal static void RepeatedUICallsAllocateNothing() {
 		UIPanelRenderer panel = Panel("Budget");
 		UIElement title = panel.FindElement("title");

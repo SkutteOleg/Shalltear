@@ -32,6 +32,7 @@ namespace Shalltear::UI {
 		}
 
 		constexpr u32 ELLIPSIS_CODEPOINT = 0x2026;
+		constexpr u32 OBJECT_REPLACEMENT_CODEPOINT = 0xFFFC;
 
 		constexpr f32 SCRIPT_SCALE = 0.65f;
 		constexpr f32 SUB_OFFSET = 0.15f;
@@ -726,6 +727,8 @@ namespace Shalltear::UI {
 		out.textCase = desc ? desc->textCase : TextCase::Normal;
 		out.decoration = desc ? desc->decoration : TextDecoration::None;
 		out.noBreak = desc && desc->noBreak;
+		out.imageAspect = desc && std::isfinite(desc->imageAspect) ? std::max(desc->imageAspect, 0.0f) : 0.0f;
+		out.image = desc ? desc->image : u16{0};
 
 		if (out.decoration != TextDecoration::None) {
 			const FT_Fixed scale = ftFace->size->metrics.y_scale;
@@ -762,6 +765,7 @@ namespace Shalltear::UI {
 		out.caretStops.clear();
 		out.spans.clear();
 		out.decorations.clear();
+		out.images.clear();
 		out.extent = {};
 		out.lineHeight = 0.0f;
 		out.halfLeading = 0.0f;
@@ -798,11 +802,15 @@ namespace Shalltear::UI {
 			const f32 spacing = firstOnLine ? 0.0f : before.letterSpacing;
 			if constexpr (Styled) {
 				if (previous->sizePx != current.sizePx || before.advance > 0.0f || run.advance > 0.0f ||
-					(previous->run != current.run && (before.styled != run.styled || before.weight != run.weight || before.style != run.style))) {
+					(previous->run != current.run &&
+					 (previous->image || current.image || before.styled != run.styled || before.weight != run.weight || before.style != run.style))) {
 					return spacing;
 				}
 			}
 			return spacing + KerningBetween(*run.styled, current.sizePx, previous->entry, current.entry);
+		};
+		auto imageWidthOf = [&](const Pending& pending) -> f32 {
+			return static_cast<f32>(pending.sizePx) * _scratchRuns[pending.run].imageAspect;
 		};
 		auto advanceOf = [&](const Pending& pending) -> f32 {
 			if constexpr (Styled) {
@@ -810,8 +818,14 @@ namespace Shalltear::UI {
 				if (forced > 0.0f) {
 					return forced;
 				}
+				if (!pending.entry) {
+					return imageWidthOf(pending);
+				}
 			}
 			return static_cast<f32>(pending.entry->advance);
+		};
+		auto laidOut = [](const Pending& pending) {
+			return pending.entry != nullptr || (Styled && pending.image);
 		};
 
 		f32 penY = 0.0f;
@@ -868,7 +882,8 @@ namespace Shalltear::UI {
 			bool firstOnLine = true;
 			if (align) {
 				_scratchSpans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()),
-										 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()), 0.0f});
+										 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()),
+										 static_cast<u32>(out.images.size()), 0.0f});
 			}
 			pushCaretStop(lineStartByte, 0.0f);
 
@@ -918,34 +933,44 @@ namespace Shalltear::UI {
 
 			for (const Pending& pending : _scratchLine) {
 				GlyphEntry* entry = pending.entry;
-				if (!entry) {
+				if (!laidOut(pending)) {
 					continue;
 				}
 				const RunState& run = runOf(pending.run);
 				x += stepBefore(previous, pending, firstOnLine);
 				firstOnLine = false;
 
-				if (Styled && emit && (out.spans.empty() || out.spans.back().paint != run.paint)) {
-					out.spans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()), run.paint});
-				}
-				const f32 left = Styled && run.advance > 0.0f ? x + (run.advance - static_cast<f32>(entry->advance)) * 0.5f : x;
 				const f32 glyphBaseline = Styled && run.baselineShift != 0.0f ? baseline - run.baselineShift : baseline;
-				if (emit && strokePx > 0) {
-					GlyphEntry* stroke = GetOrCreateGlyph(*run.family, run.weight, run.style, pending.sizePx, pending.drawn, strokePx);
-					if (stroke && stroke->inAtlas) {
-						ShapedGlyph glyph;
-						glyph.rect = {Snap(left + stroke->bearingX), Snap(glyphBaseline - stroke->bearingY),
-									  static_cast<f32>(stroke->width), static_cast<f32>(stroke->height)};
-						glyph.uv = stroke->uv;
-						out.outlineGlyphs.push_back(glyph);
+				if (Styled && !entry) {
+					if (emit) {
+						const f32 height = static_cast<f32>(pending.sizePx);
+						const f32 width = imageWidthOf(pending);
+						const f32 left = x + (advanceOf(pending) - width) * 0.5f;
+						const f32 middle = glyphBaseline - (run.ascender + run.descender) * 0.5f;
+						out.images.push_back({{Snap(left), Snap(middle - height * 0.5f), width, height}, run.image, run.paint});
 					}
-				}
-				if (emit && entry->inAtlas) {
-					ShapedGlyph glyph;
-					glyph.rect = {Snap(left + entry->bearingX), Snap(glyphBaseline - entry->bearingY),
-								  static_cast<f32>(entry->width), static_cast<f32>(entry->height)};
-					glyph.uv = entry->uv;
-					out.glyphs.push_back(glyph);
+				} else {
+					if (Styled && emit && (out.spans.empty() || out.spans.back().paint != run.paint)) {
+						out.spans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()), run.paint});
+					}
+					const f32 left = Styled && run.advance > 0.0f ? x + (run.advance - static_cast<f32>(entry->advance)) * 0.5f : x;
+					if (emit && strokePx > 0) {
+						GlyphEntry* stroke = GetOrCreateGlyph(*run.family, run.weight, run.style, pending.sizePx, pending.drawn, strokePx);
+						if (stroke && stroke->inAtlas) {
+							ShapedGlyph glyph;
+							glyph.rect = {Snap(left + stroke->bearingX), Snap(glyphBaseline - stroke->bearingY),
+										  static_cast<f32>(stroke->width), static_cast<f32>(stroke->height)};
+							glyph.uv = stroke->uv;
+							out.outlineGlyphs.push_back(glyph);
+						}
+					}
+					if (emit && entry->inAtlas) {
+						ShapedGlyph glyph;
+						glyph.rect = {Snap(left + entry->bearingX), Snap(glyphBaseline - entry->bearingY),
+									  static_cast<f32>(entry->width), static_cast<f32>(entry->height)};
+						glyph.uv = entry->uv;
+						out.glyphs.push_back(glyph);
+					}
 				}
 				if (Styled && run.decoration != TextDecoration::None && pending.run != segmentRun) {
 					closeSegment(true);
@@ -1006,7 +1031,7 @@ namespace Shalltear::UI {
 			u32 cutByte = overflowByte;
 			for (size_t n = 0; n < _scratchLine.size(); ++n) {
 				const Pending& pending = _scratchLine[n];
-				if (!pending.entry) {
+				if (!laidOut(pending)) {
 					keep = n + 1;
 					continue;
 				}
@@ -1061,8 +1086,15 @@ namespace Shalltear::UI {
 				++currentRun;
 			}
 			const RunState& run = runOf(currentRun);
+			const bool image = Styled && run.imageAspect > 0.0f;
 
-			if (codepoint == '\n') {
+			if (image) {
+				i = std::max(i, std::min(query.runs[currentRun].end, length));
+				codepoint = static_cast<char32_t>(OBJECT_REPLACEMENT_CODEPOINT);
+				if (!_scratchLine.empty() && !run.noBreak) {
+					lastBreakCount = static_cast<u32>(_scratchLine.size());
+				}
+			} else if (codepoint == '\n') {
 				if (ellipsize) {
 					pendingOverflow = true;
 					break;
@@ -1078,7 +1110,7 @@ namespace Shalltear::UI {
 			++_textStats.glyphsResolved;
 			u32 drawn = codepoint;
 			u16 glyphSize = run.sizePx;
-			if (Styled && run.textCase != TextCase::Normal) {
+			if (Styled && !image && run.textCase != TextCase::Normal) {
 				if (run.textCase == TextCase::Upper) {
 					drawn = UpperOf(codepoint);
 				} else if (run.textCase == TextCase::Lower) {
@@ -1088,13 +1120,14 @@ namespace Shalltear::UI {
 					glyphSize = run.smallSizePx;
 				}
 			}
-			const Pending current{static_cast<u32>(codepoint), byteOffset, GetOrCreateGlyph(*run.family, run.weight, run.style, glyphSize, drawn, 0),
-								  i, drawn, currentRun, glyphSize};
+			const Pending current{static_cast<u32>(codepoint), byteOffset,
+								  image ? nullptr : GetOrCreateGlyph(*run.family, run.weight, run.style, glyphSize, drawn, 0),
+								  i, drawn, currentRun, glyphSize, image};
 			f32 step = 0.0f;
-			if (!_scratchLine.empty() && _scratchLine.back().entry && current.entry) {
+			if (!_scratchLine.empty() && laidOut(_scratchLine.back()) && laidOut(current)) {
 				step = stepBefore(&_scratchLine.back(), current, false);
 			}
-			f32 advance = current.entry ? advanceOf(current) : 0.0f;
+			f32 advance = laidOut(current) ? advanceOf(current) : 0.0f;
 			f32 nextAdvance = lineAdvance + step + advance;
 
 			if (wrap && nextAdvance > query.wrapWidth && !_scratchLine.empty()) {
@@ -1114,7 +1147,7 @@ namespace Shalltear::UI {
 				const Pending* previous = nullptr;
 				bool firstOnLine = true;
 				for (const Pending& pending : _scratchLine) {
-					if (!pending.entry) {
+					if (!laidOut(pending)) {
 						continue;
 					}
 					lineAdvance += stepBefore(previous, pending, firstOnLine);
@@ -1123,7 +1156,7 @@ namespace Shalltear::UI {
 					previous = &pending;
 				}
 				step = 0.0f;
-				if (!_scratchLine.empty() && _scratchLine.back().entry && current.entry) {
+				if (!_scratchLine.empty() && laidOut(_scratchLine.back()) && laidOut(current)) {
 					step = stepBefore(&_scratchLine.back(), current, false);
 				}
 				nextAdvance = lineAdvance + step + advance;
@@ -1136,7 +1169,7 @@ namespace Shalltear::UI {
 			}
 			_scratchLine.push_back(current);
 			lineAdvance = nextAdvance;
-			if (IsBreakCodepoint(codepoint) && !(Styled && run.noBreak)) {
+			if ((image || IsBreakCodepoint(codepoint)) && !(Styled && run.noBreak)) {
 				lastBreakCount = static_cast<u32>(_scratchLine.size());
 			}
 		}
@@ -1156,7 +1189,8 @@ namespace Shalltear::UI {
 
 		if (align) {
 			_scratchSpans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()),
-									 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()), maxLineWidth});
+									 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()),
+									 static_cast<u32>(out.images.size()), maxLineWidth});
 			for (size_t n = 0; n + 1 < _scratchSpans.size(); ++n) {
 				const LineSpan& line = _scratchSpans[n];
 				const LineSpan& next = _scratchSpans[n + 1];
@@ -1172,6 +1206,9 @@ namespace Shalltear::UI {
 				}
 				for (u32 k = line.decorations; k < next.decorations; ++k) {
 					out.decorations[k].rect.x += shift;
+				}
+				for (u32 k = line.images; k < next.images; ++k) {
+					out.images[k].rect.x += shift;
 				}
 			}
 		}

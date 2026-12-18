@@ -297,7 +297,7 @@ TEST_F(AssetCookFixture, TextureSpritesRoundTrip) {
 	original.size = Vec2I(8, 4);
 	original.format = RHI::Format::RGBA8SRGB;
 	original.pixels.resize(8 * 4 * 4, 200);
-	original.sprites.push_back(TextureSprite{"a1", "Heart", RectI(0, 0, 4, 4), SpriteBorder{1, 1, 1, 1}});
+	original.sprites.push_back(TextureSprite{"a1", "Heart", RectI(0, 0, 4, 4), SpriteBorder{1, 1, 1, 1}, ":heart:"});
 	original.sprites.push_back(TextureSprite{"", "Star", RectI(4, 1, 4, 3), {}});
 
 	TextureAsset restored;

@@ -2771,16 +2771,16 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetParse;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetSource;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetSource;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetFonts;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetFonts;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetAssets;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetVersion;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetVersion;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetFontDelete;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetFontNew;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontGetSrc;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontSetSrc;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontGetFont;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontSetFont;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetAssetRefDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetAssetRefNew;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefGetSrc;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefSetSrc;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefGetAsset;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefSetAsset;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceGetTag;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceTaggedMemoryResourceDelete;
@@ -2882,6 +2882,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetRect;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteGetBorder;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetBorder;
+	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteGetCode;
+	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetCode;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteTextureSpriteDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteTextureSpriteNew;
 	public delegate* unmanaged[SuppressGCTransition]<float> timeGetDeltaTime;
@@ -3023,6 +3025,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleVar;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleVars;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVars;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVarColor;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVarFloat;
@@ -3495,6 +3498,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetSpans;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetDecorations;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetDecorations;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetImages;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetImages;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetLineHeight;
@@ -3647,6 +3652,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetTextSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearTextSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetTextSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetFontSize;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearFontSize;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetFontSize;
@@ -3732,6 +3740,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsGetFloat;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsSetFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsFindFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsSetSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsFindSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoGetCommandList;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoSetCommandList;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoGetTarget;
@@ -3846,6 +3856,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetDecoration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetNoBreak;
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetNoBreak;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetImageAspect;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetImageAspect;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetImage;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemGetIcon;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemMeasureIcon;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemEndFrame;
@@ -4482,7 +4496,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xd0208097e98a3f76;
+	internal const ulong LAYOUT_HASH = 0xfffc761dc19f2807;
 
 	internal static SltBindings table;
 
@@ -4837,6 +4851,9 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(UIShapedDecoration) != 20) {
 			return "UIShapedDecoration size " + sizeof(UIShapedDecoration) + " (engine 20)";
+		}
+		if (sizeof(UIShapedImage) != 20) {
+			return "UIShapedImage size " + sizeof(UIShapedImage) + " (engine 20)";
 		}
 		if (sizeof(UIQuad) != 128) {
 			return "UIQuad size " + sizeof(UIQuad) + " (engine 128)";

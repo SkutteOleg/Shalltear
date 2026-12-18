@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "TestImages.h"
 #include "TestPlatform.h"
 #include "UITestUtil.h"
 
@@ -24,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -177,6 +179,39 @@ namespace {
 			return static_cast<T*>(loaded);
 		}
 
+		void WriteEmotes(const char* wideCode = ":wide:", const char* squareCode = ":)") {
+			std::vector<u8> pixels(64 * 16 * 4, 255);
+			TestImages::WriteTGA(_root / "Assets" / "Emotes.tga", 64, 16, pixels.data());
+			const Path path("project://Assets/Emotes.tga");
+			ASSERT_TRUE(AssetDatabase::EnsureAssetIdentity(path).IsValid());
+			JSONValue list = JSONValue::MakeArray();
+			auto add = [&list](const char* name, const char* code, f64 x, f64 width) {
+				JSONValue entry = JSONValue::MakeObject();
+				entry.AddMember("id", JSONValue::MakeString(name));
+				entry.AddMember("name", JSONValue::MakeString(name));
+				entry.AddMember("code", JSONValue::MakeString(code));
+				JSONValue rect = JSONValue::MakeArray();
+				for (f64 value : {x, 0.0, width, 16.0}) {
+					rect.Push(JSONValue::MakeNumber(value));
+				}
+				entry.AddMember("rect", rect);
+				list.Push(entry);
+			};
+			add("wide", wideCode, 0.0, 32.0);
+			add("square", squareCode, 32.0, 16.0);
+			JSONValue settings = JSONValue::MakeObject();
+			settings.AddMember("compression", JSONValue::MakeString("none"));
+			settings.AddMember("sprites", list);
+			ASSERT_TRUE(AssetDatabase::WriteImporterSettings(path, settings));
+		}
+
+		static Guid EmoteGuid() { return AssetDatabase::LookupGuid(Path("project://Assets/Emotes.tga")); }
+
+		static u32 EmoteRefs() {
+			const Asset* loaded = AssetDatabase::FindLoadedByGuid(EmoteGuid());
+			return loaded ? loaded->GetRefCount() : 0u;
+		}
+
 		static f32 TitleWidth(const UIDocumentAsset& document) {
 			UI::ContextDesc desc;
 			desc.sizePx = {400, 300};
@@ -210,6 +245,19 @@ namespace {
 			EXPECT_EQ(measured.x, shaped.extent.x);
 			EXPECT_EQ(measured.y, shaped.extent.y);
 			return shaped;
+		}
+
+		static std::optional<f32> StopAt(const UI::ShapedRun& run, u32 byte, u32 line) {
+			for (const UI::CaretStop& stop : run.caretStops) {
+				if (stop.byteOffset == byte && stop.line == line) {
+					return stop.x;
+				}
+			}
+			return std::nullopt;
+		}
+
+		static f32 SpaceWidth(FontAsset* font) {
+			return UISystem::GetFontSystem()->MeasureText(Query(font, 400, UI::FontStyle::Normal, 100.0f, "I I")).x - 80.0f;
 		}
 
 		static std::vector<f32> CaretXs(const UI::ShapedRun& run) {
@@ -723,8 +771,8 @@ TEST_F(FontStyleFixture, DocumentFontFamilyReachesText) {
 TEST_F(FontStyleFixture, SheetFontFamilyReachesText) {
 	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>("Look.slss", ".title { font-size: 100px; font-family: \"project://Assets/Bold.ttf\"; }\n");
 	ASSERT_NE(sheet, nullptr);
-	ASSERT_EQ(sheet->fonts.size(), 1u);
-	EXPECT_EQ(sheet->fonts[0].src, "project://Assets/Bold.ttf");
+	ASSERT_EQ(sheet->assets.size(), 1u);
+	EXPECT_EQ(sheet->assets[0].src, "project://Assets/Bold.ttf");
 	EXPECT_EQ(RefsOf("Bold"), 1u);
 
 	UIDocumentAsset* document = LoadText<UIDocumentAsset>(
@@ -740,7 +788,7 @@ TEST_F(FontStyleFixture, SheetFontFamilyReachesText) {
 TEST_F(FontStyleFixture, SheetFontsCookByGuid) {
 	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>("Cooked.slss", ".a { font-family: url(project://Assets/Bold.ttf); } .b { font-family: url(project://Assets/Italic.ttf); } .c { font-family: url(project://Assets/Bold.ttf); }\n");
 	ASSERT_NE(sheet, nullptr);
-	ASSERT_EQ(sheet->fonts.size(), 2u);
+	ASSERT_EQ(sheet->assets.size(), 2u);
 
 	PakStringPool strings;
 	Vector<u8> descriptorBytes{GetMemoryResource(MemTag::Debug)};
@@ -758,9 +806,9 @@ TEST_F(FontStyleFixture, SheetFontsCookByGuid) {
 	CookReader payloadReader(payloadBytes.data(), payloadBytes.size());
 	ASSERT_TRUE(cooked->LoadCooked(descriptorReader, payloadReader));
 	EXPECT_EQ(cooked->source, sheet->source);
-	ASSERT_EQ(cooked->fonts.size(), 2u);
-	EXPECT_EQ(cooked->fonts[1].src, "project://Assets/Italic.ttf");
-	EXPECT_EQ(cooked->fonts[1].font.Get(), AssetDatabase::FindLoadedByGuid(GuidOf("Italic")));
+	ASSERT_EQ(cooked->assets.size(), 2u);
+	EXPECT_EQ(cooked->assets[1].src, "project://Assets/Italic.ttf");
+	EXPECT_EQ(cooked->assets[1].asset.Get(), AssetDatabase::FindLoadedByGuid(GuidOf("Italic")));
 	EXPECT_EQ(RefsOf("Italic"), 2u);
 	cooked->NotifyUnloaded();
 	Delete(cooked);
@@ -771,7 +819,7 @@ TEST_F(FontStyleFixture, SheetFontsCookByGuid) {
 TEST_F(FontStyleFixture, MissingSheetFontSkipped) {
 	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>("Broken.slss", ".x { font-family: url('project://Assets/Nope.ttf'); } .y { opacity: 0.5; }\n");
 	ASSERT_NE(sheet, nullptr);
-	EXPECT_TRUE(sheet->fonts.empty());
+	EXPECT_TRUE(sheet->assets.empty());
 	EXPECT_NE(sheet->source.find(".y"), str::npos);
 	AssetDatabase::UnloadAsset(sheet);
 }
@@ -1280,4 +1328,193 @@ TEST_F(FontInkFixture, RichCellsCenterGlyphs) {
 	EXPECT_EQ(shaped.glyphs[1].rect.x, 65.0f);
 	EXPECT_EQ(shaped.glyphs[2].rect.x, 110.0f);
 	AssetDatabase::UnloadAsset(regular);
+}
+
+TEST_F(FontStyleFixture, DocumentSpritesReachText) {
+	WriteEmotes();
+	UIDocumentAsset* document = LoadText<UIDocumentAsset>(
+		"Chat.slxml",
+		R"xml(<ui version="1"><panel style="font-size: 100px; font-family: url('project://Assets/Regular.ttf'); text-sprites: url('project://Assets/Emotes.tga')"><panel id="title">I:wide:I</panel></panel></ui>)xml");
+	ASSERT_NE(document, nullptr);
+	ASSERT_EQ(document->assets.size(), 2u);
+	EXPECT_EQ(document->assets[1].src, "project://Assets/Emotes.tga");
+	EXPECT_EQ(EmoteRefs(), 1u);
+	EXPECT_EQ(TitleWidth(*document), 280.0f);
+	AssetDatabase::UnloadAsset(document);
+	AssetDatabase::CollectGarbage();
+	EXPECT_EQ(EmoteRefs(), 0u);
+}
+
+TEST_F(FontStyleFixture, SheetSpritesReachText) {
+	WriteEmotes();
+	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>(
+		"Chat.slss", ".chat { font-size: 100px; font-family: url(project://Assets/Regular.ttf); text-sprites: url(project://Assets/Emotes.tga); }\n");
+	ASSERT_NE(sheet, nullptr);
+	ASSERT_EQ(sheet->assets.size(), 2u);
+	EXPECT_EQ(sheet->assets[1].src, "project://Assets/Emotes.tga");
+	EXPECT_EQ(EmoteRefs(), 1u);
+
+	UIDocumentAsset* document = LoadText<UIDocumentAsset>(
+		"Page.slxml", R"xml(<ui version="1"><sheet src="project://Assets/Chat.slss"/><panel><panel id="title" class="chat">I:)I</panel></panel></ui>)xml");
+	ASSERT_NE(document, nullptr);
+	EXPECT_EQ(TitleWidth(*document), 180.0f);
+	AssetDatabase::UnloadAsset(document);
+	AssetDatabase::UnloadAsset(sheet);
+	AssetDatabase::CollectGarbage();
+	EXPECT_EQ(EmoteRefs(), 0u);
+}
+
+TEST_F(FontStyleFixture, SheetSpritesCookByGuid) {
+	WriteEmotes();
+	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>("Cooked.slss", ".a { text-sprites: url(project://Assets/Emotes.tga); } .b { text-sprites: none; }\n");
+	ASSERT_NE(sheet, nullptr);
+	ASSERT_EQ(sheet->assets.size(), 1u);
+
+	PakStringPool strings;
+	Vector<u8> descriptorBytes{GetMemoryResource(MemTag::Debug)};
+	Vector<u8> payloadBytes{GetMemoryResource(MemTag::Debug)};
+	CookWriter descriptor(descriptorBytes, strings);
+	CookWriter payload(payloadBytes, strings);
+	ASSERT_TRUE(sheet->Cook(descriptor, payload));
+	ASSERT_EQ(descriptor.GetReferences().size(), 1u);
+	EXPECT_EQ(descriptor.GetReferences()[0], EmoteGuid());
+
+	StyleSheetAsset* cooked = New<StyleSheetAsset>(MemTag::Asset);
+	CookReader descriptorReader(descriptorBytes.data(), descriptorBytes.size());
+	CookReader payloadReader(payloadBytes.data(), payloadBytes.size());
+	ASSERT_TRUE(cooked->LoadCooked(descriptorReader, payloadReader));
+	ASSERT_EQ(cooked->assets.size(), 1u);
+	EXPECT_EQ(cooked->assets[0].src, "project://Assets/Emotes.tga");
+	EXPECT_EQ(cooked->assets[0].asset.Get(), AssetDatabase::FindLoadedByGuid(EmoteGuid()));
+	EXPECT_EQ(EmoteRefs(), 2u);
+	cooked->NotifyUnloaded();
+	Delete(cooked);
+	EXPECT_EQ(EmoteRefs(), 1u);
+	AssetDatabase::UnloadAsset(sheet);
+}
+
+TEST_F(FontStyleFixture, SheetSpritesNeedATexture) {
+	WriteEmotes();
+	StyleSheetAsset* sheet = LoadText<StyleSheetAsset>(
+		"Wrong.slss", ".x { text-sprites: url('project://Assets/Regular.ttf'); } .y { text-sprites: url('project://Assets/Nope.tga'); }\n");
+	ASSERT_NE(sheet, nullptr);
+	EXPECT_TRUE(sheet->assets.empty());
+	EXPECT_EQ(RefsOf("Regular"), 0u);
+	AssetDatabase::UnloadAsset(sheet);
+	EXPECT_EQ(LoadText<UIDocumentAsset>("Font.slxml", R"xml(<ui version="1"><panel style="text-sprites: url('project://Assets/Regular.ttf')">x</panel></ui>)xml"),
+			  nullptr);
+	EXPECT_EQ(LoadText<UIDocumentAsset>("Typo.slxml", R"xml(<ui version="1"><panel>&lt;sprite="project://Assets/Nope.tga" name="x"&gt;</panel></ui>)xml"), nullptr);
+}
+
+TEST_F(FontStyleFixture, RichSpriteTagCooksByGuid) {
+	WriteEmotes();
+	UIDocumentAsset* document = LoadText<UIDocumentAsset>(
+		"Tag.slxml",
+		R"xml(<ui version="1"><panel style="font-size: 100px; font-family: url('project://Assets/Regular.ttf')"><panel id="title">I&lt;sprite="project://Assets/Emotes.tga" name="square"&gt;I</panel></panel></ui>)xml");
+	ASSERT_NE(document, nullptr);
+	ASSERT_EQ(document->assets.size(), 2u);
+	EXPECT_EQ(document->assets[1].src, "project://Assets/Emotes.tga");
+	EXPECT_EQ(TitleWidth(*document), 180.0f);
+
+	PakStringPool strings;
+	Vector<u8> descriptorBytes{GetMemoryResource(MemTag::Debug)};
+	Vector<u8> payloadBytes{GetMemoryResource(MemTag::Debug)};
+	CookWriter descriptor(descriptorBytes, strings);
+	CookWriter payload(payloadBytes, strings);
+	ASSERT_TRUE(document->Cook(descriptor, payload));
+	ASSERT_EQ(descriptor.GetReferences().size(), 2u);
+	EXPECT_EQ(descriptor.GetReferences()[1], EmoteGuid());
+
+	UIDocumentAsset* cooked = New<UIDocumentAsset>(MemTag::Asset);
+	CookReader descriptorReader(descriptorBytes.data(), descriptorBytes.size());
+	CookReader payloadReader(payloadBytes.data(), payloadBytes.size());
+	ASSERT_TRUE(cooked->LoadCooked(descriptorReader, payloadReader));
+	EXPECT_EQ(TitleWidth(*cooked), 180.0f);
+	cooked->NotifyUnloaded();
+	Delete(cooked);
+	AssetDatabase::UnloadAsset(document);
+	AssetDatabase::CollectGarbage();
+	EXPECT_EQ(EmoteRefs(), 0u);
+}
+
+TEST_F(FontStyleFixture, ReimportedCodesReachText) {
+	WriteEmotes();
+	UIDocumentAsset* document = LoadText<UIDocumentAsset>(
+		"Chat.slxml",
+		R"xml(<ui version="1"><panel style="font-size: 100px; font-family: url('project://Assets/Regular.ttf'); text-sprites: url('project://Assets/Emotes.tga')"><panel id="title">I:)I</panel></panel></ui>)xml");
+	ASSERT_NE(document, nullptr);
+	UI::ContextDesc desc;
+	desc.sizePx = {400, 300};
+	desc.contentScale = 1.0f;
+	UI::Context ctx(desc, UISystem::GetFontSystem());
+	Vector<UIInstantiateMapping> mapping{GetMemoryResource(MemTag::Debug)};
+	document->Instantiate(ctx, ctx.GetRoot(), UIInstantiateDesc{}, mapping);
+	UI::ElementHandle title;
+	for (const UIInstantiateMapping& entry : mapping) {
+		if (entry.node && entry.node->id == "title") {
+			title = entry.element;
+		}
+	}
+	ctx.Update();
+	EXPECT_EQ(ctx.GetLayout(title).content.w, 180.0f);
+
+	WriteEmotes(":)", ":(");
+	ASSERT_TRUE(AssetDatabase::ReimportAsset(Path("project://Assets/Emotes.tga")));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetLayout(title).content.w, 280.0f);
+	AssetDatabase::UnloadAsset(document);
+}
+
+TEST_F(FontStyleFixture, ImageRunLaysOutAsOneGlyph) {
+	FontAsset* regular = Load("Regular");
+	ASSERT_NE(regular, nullptr);
+	UI::TextRun runs[] = {RunOf(regular, 0, 1), RunOf(regular, 1, 4), RunOf(regular, 4, 5)};
+	runs[1].imageAspect = 2.0f;
+	runs[1].image = 7;
+	runs[1].decoration = UI::TextDecoration::Mark;
+	const UI::ShapedRun shaped = ShapeRuns(Query(regular, 400, NORMAL, 100.0f, "I\xEF\xBF\xBCI"), runs);
+	ASSERT_EQ(shaped.images.size(), 1u);
+	const UI::ShapedImage& image = shaped.images[0];
+	EXPECT_EQ(image.image, 7);
+	EXPECT_EQ(image.rect.x, 40.0f);
+	EXPECT_EQ(image.rect.w, 200.0f);
+	EXPECT_EQ(image.rect.h, 100.0f);
+	EXPECT_EQ(CaretXs(shaped), (std::vector<f32>{0.0f, 40.0f, 240.0f, 280.0f}));
+	std::vector<u32> bytes;
+	for (const UI::CaretStop& stop : shaped.caretStops) {
+		bytes.push_back(stop.byteOffset);
+	}
+	EXPECT_EQ(bytes, (std::vector<u32>{0, 1, 4, 5}));
+	EXPECT_EQ(shaped.extent.x, 280.0f);
+
+	ASSERT_EQ(shaped.decorations.size(), 1u);
+	const UI::Rect& mark = shaped.decorations[0].rect;
+	EXPECT_EQ(mark.x, 40.0f);
+	EXPECT_EQ(mark.w, 200.0f);
+	EXPECT_NEAR(image.rect.y + image.rect.h * 0.5f, mark.y + mark.h * 0.5f, 0.5f);
+}
+
+TEST_F(FontStyleFixture, ImagesBreakLinesOnBothSides) {
+	FontAsset* regular = Load("Regular");
+	ASSERT_NE(regular, nullptr);
+	UI::TextRun before[] = {RunOf(regular, 0, 5), RunOf(regular, 5, 8)};
+	before[1].imageAspect = 2.0f;
+	UI::TextQuery query = Query(regular, 400, NORMAL, 100.0f, "II II\xEF\xBF\xBC");
+	query.wrapWidth = 250.0f;
+	const UI::ShapedRun wrapped = ShapeRuns(query, before);
+	ASSERT_EQ(wrapped.images.size(), 1u);
+	EXPECT_EQ(wrapped.LineCount(), 2u);
+	EXPECT_EQ(StopAt(wrapped, 5, 0), std::optional<f32>(160.0f + SpaceWidth(regular)));
+	EXPECT_EQ(StopAt(wrapped, 8, 1), std::optional<f32>(200.0f));
+	EXPECT_EQ(wrapped.images[0].rect.x, 0.0f);
+	EXPECT_GE(wrapped.images[0].rect.y, wrapped.lineHeight);
+
+	UI::TextRun after[] = {RunOf(regular, 0, 3), RunOf(regular, 3, 7)};
+	after[0].imageAspect = 1.0f;
+	query.utf8 = "\xEF\xBF\xBCIIII";
+	const UI::ShapedRun split = ShapeRuns(query, after);
+	EXPECT_EQ(split.LineCount(), 2u);
+	EXPECT_EQ(StopAt(split, 3, 0), std::optional<f32>(100.0f));
+	EXPECT_EQ(StopAt(split, 3, 1), std::optional<f32>(0.0f));
+	EXPECT_EQ(StopAt(split, 7, 1), std::optional<f32>(160.0f));
 }

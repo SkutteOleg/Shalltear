@@ -65,12 +65,20 @@ namespace Shalltear::UI {
 		TextDecoration kind = TextDecoration::Underline;
 	};
 
+	struct ShapedImage {
+		Rect rect;
+		// TextRun::image of its run
+		u16 image = 0;
+		u16 paint = 0;
+	};
+
 	struct ShapedRun {
 		Vector<ShapedGlyph> glyphs{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedGlyph> outlineGlyphs{GetMemoryResource(MemTag::UI)};
 		Vector<CaretStop> caretStops{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedSpan> spans{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedDecoration> decorations{GetMemoryResource(MemTag::UI)};
+		Vector<ShapedImage> images{GetMemoryResource(MemTag::UI)};
 
 		Vec2 extent{};
 		f32 lineHeight = 0.0f;
@@ -104,6 +112,9 @@ namespace Shalltear::UI {
 		TextCase textCase = TextCase::Normal;
 		TextDecoration decoration = TextDecoration::None;
 		bool noBreak = false;
+		// width/height of 1 picture drawn for [begin, end), 1 em high
+		f32 imageAspect = 0.0f;
+		u16 image = 0;
 	};
 
 	// physical px

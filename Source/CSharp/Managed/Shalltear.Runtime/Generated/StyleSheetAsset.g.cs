@@ -18,21 +18,21 @@ public sealed partial class StyleSheetAsset : Asset {
 	}
 }
 
-public sealed unsafe partial class StyleSheetFont : NativeObject {
-	internal StyleSheetFont(nint pointer, bool owned) : base(pointer, owned ? Bindings.table.styleSheetAssetStyleSheetFontDelete : null) {}
+public sealed unsafe partial class StyleSheetAssetRef : NativeObject {
+	internal StyleSheetAssetRef(nint pointer, bool owned) : base(pointer, owned ? Bindings.table.styleSheetAssetStyleSheetAssetRefDelete : null) {}
 
 	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
-	public static StyleSheetFont? FromAddress(ulong address) {
-		return address == 0 ? null : new StyleSheetFont((nint)address, false);
+	public static StyleSheetAssetRef? FromAddress(ulong address) {
+		return address == 0 ? null : new StyleSheetAssetRef((nint)address, false);
 	}
 
-	public StyleSheetFont() : this(Create(), true) {}
+	public StyleSheetAssetRef() : this(Create(), true) {}
 
 	static nint Create() {
 		ulong* slots = stackalloc ulong[1];
-		int status = Bindings.table.styleSheetAssetStyleSheetFontNew(slots, slots);
+		int status = Bindings.table.styleSheetAssetStyleSheetAssetRefNew(slots, slots);
 		if (status != Bridge.OK) {
-			throw Bridge.Failure(status, "StyleSheetFont");
+			throw Bridge.Failure(status, "StyleSheetAssetRef");
 		}
 		return (nint)slots[0];
 	}
@@ -86,31 +86,31 @@ public unsafe partial class StyleSheetAsset {
 		}
 	}
 
-	public StyleSheetFont[] Fonts {
+	public StyleSheetAssetRef[] Assets {
 		get {
 			if (Bridge.OffMainThread) {
-				Bridge.ThrowOffMainThread("StyleSheetAsset.Fonts");
+				Bridge.ThrowOffMainThread("StyleSheetAsset.Assets");
 			}
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = _id;
-			int status = Bindings.table.styleSheetAssetGetFonts(slots, slots + 1);
+			int status = Bindings.table.styleSheetAssetGetAssets(slots, slots + 1);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetAsset.Fonts");
+				throw Bridge.Failure(status, "StyleSheetAsset.Assets");
 			}
-			return SlotValues.Natives(slots + 1, static (pointer, owned) => new StyleSheetFont(pointer, owned), false, null);
+			return SlotValues.Natives(slots + 1, static (pointer, owned) => new StyleSheetAssetRef(pointer, owned), false, null);
 		}
 		set {
 			if (Bridge.OffMainThread) {
-				Bridge.ThrowOffMainThread("StyleSheetAsset.Fonts");
+				Bridge.ThrowOffMainThread("StyleSheetAsset.Assets");
 			}
 			using SlotList valueList = SlotList.OfNatives(value);
 			ulong* slots = stackalloc ulong[3];
 			slots[0] = _id;
 			slots[1] = (ulong)valueList.Data;
 			slots[2] = (ulong)value.Length;
-			int status = Bindings.table.styleSheetAssetSetFonts(slots, slots + 3);
+			int status = Bindings.table.styleSheetAssetSetAssets(slots, slots + 3);
 			if (status != Bridge.OK) {
-				throw Bridge.Failure(status, "StyleSheetAsset.Fonts");
+				throw Bridge.Failure(status, "StyleSheetAsset.Assets");
 			}
 		}
 	}

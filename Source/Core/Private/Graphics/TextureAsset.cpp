@@ -227,6 +227,7 @@ namespace Shalltear {
 			descriptor.WriteString(sprite.name);
 			descriptor.Write(sprite.rect);
 			descriptor.Write(sprite.border);
+			descriptor.WriteString(sprite.code);
 		}
 
 		payload.WriteBytes(pixels.data(), pixels.size());
@@ -289,6 +290,7 @@ namespace Shalltear {
 			sprite.name = str(descriptor.ReadString());
 			descriptor.Read(sprite.rect);
 			descriptor.Read(sprite.border);
+			sprite.code = str(descriptor.ReadString());
 			sprites.push_back(std::move(sprite));
 		}
 		payload.ReadInto(pixels, pixelCount);
@@ -359,6 +361,7 @@ namespace Shalltear {
 		bool ReadSprite(const JSONValue& entry, Vec2I imageSize, TextureSprite& out, str& error) {
 			out.id = str(entry["id"].AsString());
 			out.name = str(entry["name"].AsString());
+			out.code = str(entry["code"].AsString());
 			if (out.name.empty()) {
 				out.name = out.id;
 			}
@@ -415,6 +418,18 @@ namespace Shalltear {
 					SLT_LOG_WARN("Graphics", "TextureAsset: '{}' defines the sprite '{}' twice (2nd ignored)", virtualPath.ToString(),
 								 sprite.Identity());
 					continue;
+				}
+				const auto taken = std::find_if(texture.sprites.begin(), texture.sprites.end(), [&sprite](const TextureSprite& other) {
+					return !sprite.code.empty() && other.code == sprite.code;
+				});
+				if (std::any_of(sprite.code.begin(), sprite.code.end(), [](char c) { return static_cast<u8>(c) < 0x20; })) {
+					SLT_LOG_WARN("Graphics", "TextureAsset: '{}' sprite '{}' has a code with control characters (code ignored)", virtualPath.ToString(),
+								 sprite.Identity());
+					sprite.code.clear();
+				} else if (taken != texture.sprites.end()) {
+					SLT_LOG_WARN("Graphics", "TextureAsset: '{}' sprites '{}'/'{}' share code '{}' (2nd ignored)", virtualPath.ToString(),
+								 taken->Identity(), sprite.Identity(), sprite.code);
+					sprite.code.clear();
 				}
 				texture.sprites.push_back(std::move(sprite));
 			}

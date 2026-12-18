@@ -192,6 +192,8 @@ namespace Shalltear::UI {
 		void SetStyleVars(std::span<const StyleVarDesc> descs);
 		// name used by font-family values and <font> tags
 		void SetStyleFont(std::string_view name, Handle<FontAsset> font);
+		// name used by text-sprites values and <sprite> tags
+		void SetStyleSprites(std::string_view name, Handle<TextureAsset> sheet);
 		[[nodiscard]] const StyleVars& GetStyleVars() const;
 		[[nodiscard]] Color GetStyleVarColor(StringHash name, Color fallback) const;
 		[[nodiscard]] f32 GetStyleVarFloat(StringHash name, f32 fallback) const;

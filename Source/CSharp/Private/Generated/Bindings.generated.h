@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xd0208097e98a3f76ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x18368461ab420ab1ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xfffc761dc19f2807ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x548e8f53a008f01dull
 
 typedef struct SltString SltString;
 
@@ -2823,16 +2823,16 @@ typedef struct SltBindings {
 	int32_t (*styleSheetAssetParse)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetGetSource)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetSetSource)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetGetFonts)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetSetFonts)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetGetAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetSetAssets)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetGetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetSetVersion)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetStyleSheetFontDelete)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetStyleSheetFontNew)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontGetSrc)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontSetSrc)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontGetFont)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontSetFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetStyleSheetAssetRefDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetStyleSheetAssetRefNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefGetSrc)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefSetSrc)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefGetAsset)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefSetAsset)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceGetTag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceTaggedMemoryResourceDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2934,6 +2934,8 @@ typedef struct SltBindings {
 	int32_t (*textureSpriteSetRect)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteGetBorder)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteSetBorder)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textureSpriteGetCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textureSpriteSetCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteTextureSpriteDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteTextureSpriteNew)(const uint64_t* arguments, uint64_t* results);
 	float (*timeGetDeltaTime)(void);
@@ -3075,6 +3077,7 @@ typedef struct SltBindings {
 	int32_t (*uiContextSetStyleVar)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetStyleVars)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetStyleFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiContextSetStyleSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVars)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVarColor)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVarFloat)(const uint64_t* arguments, uint64_t* results);
@@ -3547,6 +3550,8 @@ typedef struct SltBindings {
 	int32_t (*uiShapedRunSetSpans)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetDecorations)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetDecorations)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetImages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetImages)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetLineHeight)(const uint64_t* arguments, uint64_t* results);
@@ -3699,6 +3704,9 @@ typedef struct SltBindings {
 	int32_t (*uiStyleTryGetFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleClearFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleSetFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleTryGetTextSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleClearTextSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleSetTextSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleTryGetFontSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleClearFontSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleSetFontSize)(const uint64_t* arguments, uint64_t* results);
@@ -3784,6 +3792,8 @@ typedef struct SltBindings {
 	int32_t (*uiStyleVarsGetFloat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleVarsSetFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleVarsFindFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleVarsSetSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleVarsFindSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoGetCommandList)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoSetCommandList)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoGetTarget)(const uint64_t* arguments, uint64_t* results);
@@ -3898,6 +3908,10 @@ typedef struct SltBindings {
 	int32_t (*uiTextRunSetDecoration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiTextRunGetNoBreak)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiTextRunSetNoBreak)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunGetImageAspect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunSetImageAspect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunGetImage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunSetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemGetIcon)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemMeasureIcon)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemEndFrame)(const uint64_t* arguments, uint64_t* results);

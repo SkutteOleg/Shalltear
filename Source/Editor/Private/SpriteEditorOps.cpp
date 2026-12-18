@@ -254,6 +254,9 @@ namespace Shalltear::SpriteEditorOps {
 				}
 				entry.AddMember("border", std::move(border));
 			}
+			if (!sprite.code.empty()) {
+				entry.AddMember("code", JSONValue::MakeString(pool.emplace_back(sprite.code)));
+			}
 			list.Push(std::move(entry));
 		}
 

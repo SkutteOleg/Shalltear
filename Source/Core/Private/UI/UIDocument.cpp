@@ -649,48 +649,62 @@ namespace Shalltear {
 
 		constexpr std::string_view FontAssetTypes[] = {"FontAsset"};
 		constexpr UI::WidgetAttribute FontUse = {"font-family", UI::WidgetAttributeType::Asset, {}, FontAssetTypes, {}};
+		constexpr std::string_view SpritesAssetTypes[] = {"TextureAsset"};
+		constexpr UI::WidgetAttribute SpritesUse = {"text-sprites", UI::WidgetAttributeType::Asset, {}, SpritesAssetTypes, {}};
 
-		bool IsFontReference(std::string_view name) {
+		bool IsAssetReference(std::string_view name) {
 			return name.find("://") != std::string_view::npos;
 		}
 
 		template <typename Fn>
-		void ForEachStyleFont(std::string_view fragment, std::string_view tag, const Fn& fn) {
-			if (fragment.find("font-family") == std::string_view::npos) {
+		void ForEachStyleAsset(std::string_view fragment, std::string_view tag, const Fn& fn) {
+			if (fragment.find(FontUse.name) == std::string_view::npos && fragment.find(SpritesUse.name) == std::string_view::npos) {
 				return;
 			}
 			Vector<UI::StyleDeclarationSource> declarations{GetMemoryResource(MemTag::Asset)};
 			UI::StyleSheet::SplitDeclarations(fragment, declarations);
 			for (const UI::StyleDeclarationSource& declaration : declarations) {
-				const std::string_view name = UI::FontNameOf(declaration.value);
-				if (declaration.name == FontUse.name && IsFontReference(name)) {
+				const std::string_view name = UI::AssetNameOf(declaration.value);
+				if (!IsAssetReference(name)) {
+					continue;
+				}
+				if (declaration.name == FontUse.name) {
 					fn(AssetUse{name, &FontUse, tag});
+				} else if (declaration.name == SpritesUse.name) {
+					fn(AssetUse{name, &SpritesUse, tag});
 				}
 			}
 		}
 
 		template <typename Fn>
-		void ForEachRichFont(std::string_view text, std::string_view tag, const Fn& fn) {
+		void ForEachRichAsset(std::string_view text, std::string_view tag, const Fn& fn) {
 			if (text.find('<') == std::string_view::npos) {
 				return;
 			}
 			Vector<std::string_view> names{GetMemoryResource(MemTag::Asset)};
 			UI::CollectRichFonts(text, names);
 			for (std::string_view name : names) {
-				if (IsFontReference(name)) {
+				if (IsAssetReference(name)) {
 					fn(AssetUse{name, &FontUse, tag});
+				}
+			}
+			names.clear();
+			UI::CollectRichSprites(text, names);
+			for (std::string_view name : names) {
+				if (IsAssetReference(name)) {
+					fn(AssetUse{name, &SpritesUse, tag});
 				}
 			}
 		}
 
 		template <typename Fn>
 		void ForEachAssetAttribute(const UIDocumentAsset& document, const UIDocumentNode& node, const Fn& fn) {
-			ForEachStyleFont(node.style, node.tag, fn);
+			ForEachStyleAsset(node.style, node.tag, fn);
 			if (node.richText) {
-				ForEachRichFont(node.text, node.tag, fn);
+				ForEachRichAsset(node.text, node.tag, fn);
 				for (const UIDocumentAttribute& attribute : node.attributes) {
 					if (attribute.name == "text") {
-						ForEachRichFont(attribute.value, node.tag, fn);
+						ForEachRichAsset(attribute.value, node.tag, fn);
 					}
 				}
 			}
@@ -710,10 +724,10 @@ namespace Shalltear {
 						}
 						const UI::WidgetDesc* widget = UI::WidgetRegistry::Find(target.tag);
 						if (target.richText) {
-							ForEachRichFont(block.text, target.tag, fn);
+							ForEachRichAsset(block.text, target.tag, fn);
 							for (const UIDocumentAttribute& attribute : block.attributes) {
 								if (attribute.name == "text") {
-									ForEachRichFont(attribute.value, target.tag, fn);
+									ForEachRichAsset(attribute.value, target.tag, fn);
 								}
 							}
 						}
@@ -972,12 +986,17 @@ namespace Shalltear {
 			UI::StyleSheet::ApplyRule(style, sheet.GetRules()[0], &vars);
 		}
 
-		void RegisterFonts(const UIDocumentAsset& document, UI::Context& context) {
+		void RegisterStyleAsset(UI::Context& context, std::string_view name, Asset* asset) {
+			if (asset && asset->GetAssetTypeId() == FontAsset::GetReflectType()->name) {
+				context.SetStyleFont(name, Handle<FontAsset>(static_cast<FontAsset*>(asset)));
+			} else if (asset && asset->GetAssetTypeId() == TextureAsset::GetReflectType()->name) {
+				context.SetStyleSprites(name, Handle<TextureAsset>(static_cast<TextureAsset*>(asset)));
+			}
+		}
+
+		void RegisterStyleAssets(const UIDocumentAsset& document, UI::Context& context) {
 			for (const UIDocumentAssetRef& ref : document.assets) {
-				Asset* asset = ref.asset.Get();
-				if (asset && asset->GetAssetTypeId() == FontAsset::GetReflectType()->name) {
-					context.SetStyleFont(ref.src, Handle<FontAsset>(static_cast<FontAsset*>(asset)));
-				}
+				RegisterStyleAsset(context, ref.src, ref.asset.Get());
 			}
 		}
 
@@ -987,8 +1006,8 @@ namespace Shalltear {
 				if (!sheet) {
 					continue;
 				}
-				for (const StyleSheetFont& entry : sheet->fonts) {
-					context.SetStyleFont(entry.src, entry.font);
+				for (const StyleSheetAssetRef& entry : sheet->assets) {
+					RegisterStyleAsset(context, entry.src, entry.asset.Get());
 				}
 				std::string_view key = sheet->virtualPath.empty() ? std::string_view(declared.src) : std::string_view(sheet->virtualPath);
 				context.LoadStyleSheetOnce(StringHash(key), sheet->source);
@@ -1076,7 +1095,7 @@ namespace Shalltear {
 				return {};
 			}
 
-			RegisterFonts(*inner, context);
+			RegisterStyleAssets(*inner, context);
 			LoadSheets(*inner, context);
 
 			OverrideScope overrides{&node.overrides, scope.overrides};
@@ -1224,7 +1243,7 @@ namespace Shalltear {
 			if (document.root.tag.empty()) {
 				return {};
 			}
-			RegisterFonts(document, context);
+			RegisterStyleAssets(document, context);
 			LoadSheets(document, context);
 
 			DocumentChain expanding{&document, nullptr};

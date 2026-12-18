@@ -59,6 +59,7 @@ namespace Shalltear::StyleVocabulary {
 		{"color", "color: #102030", [](UI::Style& s) { s.color = Color::FromHex("#102030"); }},
 		{"fontSize", "font-size: 20px", [](UI::Style& s) { s.fontSize = UI::Length::Pixel(20.0f); }},
 		{"font", "font-family: none", [](UI::Style& s) { s.font = Handle<FontAsset>{}; }},
+		{"textSprites", "text-sprites: none", [](UI::Style& s) { s.textSprites = Handle<TextureAsset>{}; }},
 
 		{"pointerEvents", "pointer-events: none", [](UI::Style& s) { s.pointerEvents = false; }},
 		{"cursor", "cursor: pointer", [](UI::Style& s) { s.cursor = SystemCursor::Hand; }},

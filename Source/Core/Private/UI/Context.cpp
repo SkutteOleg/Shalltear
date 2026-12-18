@@ -684,17 +684,19 @@ namespace Shalltear::UI {
 			StyleValue<f32> letterSpacing;
 			StyleValue<Length> lineHeight;
 			StyleValue<u16> fontWeight;
+			StyleValue<Handle<TextureAsset>> textSprites;
 		};
 
 		InheritedText CaptureInherited(const Style& style) {
 			return {style.font, style.fontSize, style.color, style.fontStyle, style.textOutlineWidth, style.textOutlineColor,
-					style.letterSpacing, style.lineHeight, style.fontWeight};
+					style.letterSpacing, style.lineHeight, style.fontWeight, style.textSprites};
 		}
 
 		u8 DiffInherited(const InheritedText& before, const Style& after) {
 			const bool metrics = !(before.font == after.font) || !(before.fontSize == after.fontSize) || !(before.fontStyle == after.fontStyle) ||
 								 !(before.textOutlineWidth == after.textOutlineWidth) || !(before.letterSpacing == after.letterSpacing) ||
-								 !(before.lineHeight == after.lineHeight) || !(before.fontWeight == after.fontWeight);
+								 !(before.lineHeight == after.lineHeight) || !(before.fontWeight == after.fontWeight) ||
+								 !(before.textSprites == after.textSprites);
 			if (metrics) {
 				return TEXT_CHANGED | TEXT_METRICS_CHANGED;
 			}
@@ -712,6 +714,7 @@ namespace Shalltear::UI {
 			declared |= style.letterSpacing ? INHERIT_LETTER_SPACING : u16{0};
 			declared |= style.lineHeight ? INHERIT_LINE_HEIGHT : u16{0};
 			declared |= style.fontWeight ? INHERIT_FONT_WEIGHT : u16{0};
+			declared |= style.textSprites ? INHERIT_TEXT_SPRITES : u16{0};
 			return declared;
 		}
 
@@ -751,6 +754,7 @@ namespace Shalltear::UI {
 		Inherit(out.letterSpacing, declared, INHERIT_LETTER_SPACING, parent ? &parent->letterSpacing : nullptr, 0.0f);
 		Inherit(out.lineHeight, declared, INHERIT_LINE_HEIGHT, parent ? &parent->lineHeight : nullptr, Length::Auto());
 		Inherit(out.fontWeight, declared, INHERIT_FONT_WEIGHT, parent ? &parent->fontWeight : nullptr, INITIAL_FONT_WEIGHT);
+		Inherit(out.textSprites, declared, INHERIT_TEXT_SPRITES, parent ? &parent->textSprites : nullptr, Handle<TextureAsset>{});
 	}
 
 	u8 ContextImpl::ResolveInherited(u32 index) {
@@ -912,15 +916,40 @@ namespace Shalltear::UI {
 		return {display.data(), display.size()};
 	}
 
+	u32 ContextImpl::CaretOutsideImage(u32 elementIndex, u32 byte, bool forward) {
+		EnsureShaped(elementIndex);
+		const TextComponent* text = GetText(elementIndex);
+		if (!text || text->richSlot == INVALID_UI_INDEX) {
+			return byte;
+		}
+		for (const RichSpan& span : richSlots[text->richSlot].text.spans) {
+			if (span.image != NO_RICH_IMAGE && byte > span.begin && byte < span.end) {
+				return forward ? span.end : span.begin;
+			}
+		}
+		return byte;
+	}
+
+	void ContextImpl::ReleaseRichSlot(TextComponent& text) {
+		if (text.richSlot != INVALID_UI_INDEX) {
+			richFreeList.push_back(text.richSlot);
+			text.richSlot = INVALID_UI_INDEX;
+		}
+	}
+
 	RichView ContextImpl::TextFor(u32 elementIndex, TextComponent& text, const TextMetrics& metrics) {
 		const Element& element = elements[elementIndex];
 		const std::string_view source(text.utf8.data(), text.utf8.size());
-		if (element.textInputIndex != INVALID_UI_INDEX && textInputs[element.textInputIndex].kind == TextInputKind::Password) {
+		const bool input = element.textInputIndex != INVALID_UI_INDEX;
+		if (input && textInputs[element.textInputIndex].kind == TextInputKind::Password) {
 			text.masked.assign(source.size(), '*');
 			return {std::string_view(text.masked.data(), text.masked.size()), {}};
 		}
-		if (!HasFlag(element.flags, ElementFlags::RichText) || element.textInputIndex != INVALID_UI_INDEX ||
-			source.find('<') == std::string_view::npos) {
+		const bool tags = HasFlag(element.flags, ElementFlags::RichText) && !input && source.find('<') != std::string_view::npos;
+		const SpriteCodeTable* codeTable = CodesFor(metrics.sprites);
+		const bool codes = codeTable && HasSpriteCode(source, *codeTable);
+		if (!tags && !codes) {
+			ReleaseRichSlot(text);
 			return {source, {}};
 		}
 		if (text.richSlot == INVALID_UI_INDEX) {
@@ -934,8 +963,19 @@ namespace Shalltear::UI {
 			text.richStale = true;
 		}
 		RichSlot& slot = richSlots[text.richSlot];
-		if (text.richStale) {
-			ParseRichText(source, styleVars, slot.text);
+		if (text.richStale || slot.parsedSprites != metrics.sprites || ImagesOutdated(slot.text)) {
+			if (tags) {
+				ParseRichText(source, styleVars, metrics.sprites, slot.text);
+			} else {
+				PlainRichText(source, slot.text);
+			}
+			if (codes) {
+				ApplySpriteCodes(*codeTable, slot.text);
+			}
+			for (const RichImage& image : slot.text.images) {
+				CodesFor(image.sheet);
+			}
+			slot.parsedSprites = metrics.sprites;
 			slot.styled = IsStyled(slot.text);
 			slot.resolved = false;
 			text.richStale = false;
@@ -1150,11 +1190,12 @@ namespace Shalltear::UI {
 		return align == Align::Center || align == Align::End ? align : Align::Start;
 	}
 
-	TextMetrics ContextImpl::TextMetricsFor(u32 elementIndex) {
+	inline TextMetrics ContextImpl::TextMetricsFor(u32 elementIndex) {
 		const Style& style = ComputedS(elementIndex);
 		const f32 scale = desc.contentScale > 0.0f ? desc.contentScale : 1.0f;
 		TextMetrics metrics;
 		metrics.font = style.font.value_or(Handle<FontAsset>{});
+		metrics.sprites = style.textSprites.value_or(Handle<TextureAsset>{});
 		metrics.sizePhysical = style.fontSize.value_or(Length::Pixel(INITIAL_FONT_SIZE)).value * scale;
 		metrics.outlineWidth = style.textOutlineWidth.value_or(0.0f) * scale;
 		metrics.letterSpacing = style.letterSpacing.value_or(0.0f) * scale;
@@ -1549,6 +1590,20 @@ namespace Shalltear::UI {
 		_impl->RecalcAllStyles();
 	}
 
+	void Context::SetStyleSprites(std::string_view name, Handle<TextureAsset> sheet) {
+		Handle<TextureAsset> current;
+		if (_impl->styleVars.FindSprites(name, current) && current == sheet) {
+			return;
+		}
+		_impl->styleVars.SetSprites(name, sheet);
+		for (TextComponent& text : _impl->texts) {
+			if (text.richSlot != INVALID_UI_INDEX) {
+				text.ResetCaches();
+			}
+		}
+		_impl->RecalcAllStyles();
+	}
+
 	const StyleVars& Context::GetStyleVars() const {
 		return _impl->styleVars;
 	}
@@ -1721,6 +1776,46 @@ namespace Shalltear::UI {
 			text = binding.fallback.empty() ? binding.key : binding.fallback;
 		}
 		WriteTextString(index, text);
+	}
+
+	const SpriteCodeTable* ContextImpl::CodesFor(Handle<TextureAsset> sheet) {
+		const TextureAsset* texture = sheet.Get();
+		if (!texture) {
+			return nullptr;
+		}
+		TextSheet* found = nullptr;
+		TextSheet* reusable = nullptr;
+		for (TextSheet& entry : textSheets) {
+			if (entry.codes.sheet == sheet) {
+				found = &entry;
+				break;
+			}
+			if (!reusable && !entry.codes.sheet.IsValid()) {
+				reusable = &entry;
+			}
+		}
+		if (!found) {
+			found = reusable ? reusable : &textSheets.emplace_back();
+			BuildSpriteCodes(sheet, found->codes);
+			found->settled = texture->version;
+		} else if (found->codes.version != texture->version) {
+			BuildSpriteCodes(sheet, found->codes);
+		}
+		return found->codes.codes.empty() ? nullptr : &found->codes;
+	}
+
+	void ContextImpl::RefreshTextImages() {
+		bool moved = false;
+		for (TextSheet& entry : textSheets) {
+			const TextureAsset* sheet = entry.codes.sheet.Get();
+			if (sheet && sheet->version != entry.settled) {
+				entry.settled = sheet->version;
+				moved = true;
+			}
+		}
+		if (moved) {
+			RemeasureAll();
+		}
 	}
 
 	void ContextImpl::RefreshTextKeys() {
@@ -2342,6 +2437,7 @@ namespace Shalltear::UI {
 	void Context::SettleLayout() {
 		SLT_PROFILE_ZONE("UI.Settle");
 		_impl->RefreshTextKeys();
+		_impl->RefreshTextImages();
 		_impl->FlushInherit();
 		if (_impl->fontSystem && _impl->fontSystem->GetMetricsGeneration() != _impl->metricsGeneration) {
 			_impl->metricsGeneration = _impl->fontSystem->GetMetricsGeneration();

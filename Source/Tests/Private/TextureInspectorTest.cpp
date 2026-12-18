@@ -22,6 +22,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 using namespace Shalltear;
@@ -244,6 +245,75 @@ TEST_F(TextureInspectorFixture, PixelsPerUnitAppliesThroughMeta) {
 	Pick(context, root, "Texture Shape", 3);
 	Rebuild(context, root);
 	EXPECT_FALSE(Row(context, root, "Pixels Per Unit").IsValid());
+}
+
+TEST_F(TextureInspectorFixture, SpriteCodeAppliesThroughMeta) {
+	UITest::MockFontSystem fonts;
+	UI::ContextDesc desc;
+	desc.sizePx = {500, 1600};
+	UI::Context context(desc, &fonts);
+	UI::ElementHandle root;
+	Build(context, root);
+
+	auto typeCode = [&](std::string_view code) {
+		UI::ElementHandle field = UITest::FindByClass(context, Row(context, root, "Code"), StringHash("slt-textfield"), 0);
+		ASSERT_TRUE(context.IsAlive(field));
+		UITest::ClickElement(context, field);
+		InputEvent selectAll{};
+		selectAll.type = InputEventType::KeyDown;
+		selectAll.key = Key::A;
+		selectAll.mods = KeyMod::Ctrl;
+		context.InjectInput(selectAll);
+		InputEvent erase{};
+		erase.type = InputEventType::KeyDown;
+		erase.key = Key::Delete;
+		context.InjectInput(erase);
+		for (char c : code) {
+			InputEvent typed{};
+			typed.type = InputEventType::Text;
+			typed.codepoint = static_cast<char32_t>(c);
+			context.InjectInput(typed);
+		}
+		InputEvent commit{};
+		commit.type = InputEventType::KeyDown;
+		commit.key = Key::Enter;
+		context.InjectInput(commit);
+		context.Update();
+	};
+	auto applySprites = [&]() {
+		std::vector<UI::ElementHandle> applies;
+		std::function<void(UI::ElementHandle)> walk = [&](UI::ElementHandle at) {
+			if (context.GetTextString(at) == "Apply") {
+				applies.push_back(context.MakeHandle(context.GetElement(at)->parent));
+			}
+			for (u32 child = context.GetElement(at)->firstChild; child != UI::INVALID_UI_INDEX;) {
+				const UI::ElementHandle handle = context.MakeHandle(child);
+				walk(handle);
+				child = context.GetElement(handle)->nextSibling;
+			}
+		};
+		walk(root);
+		ASSERT_EQ(applies.size(), 2u);
+		UITest::ClickElement(context, applies[1]);
+		Rebuild(context, root);
+	};
+	auto savedCode = [&]() {
+		const str text = FileSystem::ReadTextFile(FileSystem::Resolve(AssetDatabase::GetMetaPath(Path("project://Assets/Bricks.tga"))), MemTag::Editor);
+		LinearAllocator arena(text.size() + 64, MemTag::Editor);
+		const JSONValue meta = JSONParse(text, arena);
+		return str(meta["importer"]["settings"]["sprites"][size_t(0)]["code"].AsString());
+	};
+
+	typeCode(":brick:");
+	applySprites();
+	EXPECT_EQ(savedCode(), ":brick:");
+	ASSERT_EQ(Texture().sprites.size(), 1u);
+	EXPECT_EQ(Texture().sprites[0].code, ":brick:");
+
+	typeCode("");
+	applySprites();
+	EXPECT_EQ(savedCode(), "");
+	EXPECT_TRUE(Texture().sprites[0].code.empty());
 }
 
 TEST_F(TextureInspectorFixture, ReimportElsewhereRefreshesDraft) {

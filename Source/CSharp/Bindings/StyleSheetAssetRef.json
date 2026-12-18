@@ -1,12 +1,12 @@
 {
-	"area": "StyleSheetFont",
+	"area": "StyleSheetAssetRef",
 	"slots": true,
 	"include": [
 		"Shalltear/Core/UI/StyleSheetAsset.h",
-		"Shalltear/Core/UI/FontAsset.h"
+		"Shalltear/Core/Asset/Asset.h"
 	],
-	"class": "Shalltear.StyleSheetFont",
-	"instance": "StyleSheetFont",
+	"class": "Shalltear.StyleSheetAssetRef",
+	"instance": "StyleSheetAssetRef",
 	"functions": [
 		{
 			"id": "GetSrc",
@@ -23,18 +23,18 @@
 			"csharp": { "member": "Src", "kind": "setter" }
 		},
 		{
-			"id": "GetFont",
-			"cpp": "self->font",
-			"returns": "FontAsset",
+			"id": "GetAsset",
+			"cpp": "self->asset",
+			"returns": "Asset",
 			"params": [],
-			"csharp": { "member": "Font", "kind": "getter" }
+			"csharp": { "member": "Asset", "kind": "getter" }
 		},
 		{
-			"id": "SetFont",
-			"cpp": "self->font = ::Shalltear::Handle<::Shalltear::FontAsset>(value)",
+			"id": "SetAsset",
+			"cpp": "self->asset = ::Shalltear::Handle<::Shalltear::Asset>(value)",
 			"returns": "void",
-			"params": [{ "name": "value", "type": "FontAsset", "optional": true }],
-			"csharp": { "member": "Font", "kind": "setter" }
+			"params": [{ "name": "value", "type": "Asset", "optional": true }],
+			"csharp": { "member": "Asset", "kind": "setter" }
 		}
 	]
 }

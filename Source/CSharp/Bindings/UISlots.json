@@ -582,6 +582,17 @@
 			]
 		},
 		{
+			"name": "UIShapedImage",
+			"cpp": "::Shalltear::UI::ShapedImage",
+			"size": 20,
+			"align": 4,
+			"fields": [
+				{ "name": "rect", "type": "UIRect", "offset": 0 },
+				{ "name": "image", "type": "u16", "offset": 16 },
+				{ "name": "paint", "type": "u16", "offset": 18 }
+			]
+		},
+		{
 			"name": "UIQuad",
 			"cpp": "::Shalltear::UI::UIQuad",
 			"size": 128,

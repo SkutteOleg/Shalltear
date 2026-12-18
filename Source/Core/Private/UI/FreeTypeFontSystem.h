@@ -151,6 +151,8 @@ namespace Shalltear::UI {
 			TextCase textCase = TextCase::Normal;
 			TextDecoration decoration = TextDecoration::None;
 			bool noBreak = false;
+			f32 imageAspect = 0.0f;
+			u16 image = 0;
 		};
 		bool PrepareRun(const TextQuery& query, const TextRun* desc, RunState& out);
 	private:
@@ -190,6 +192,7 @@ namespace Shalltear::UI {
 			u32 drawn = 0;
 			u16 run = 0;
 			u16 sizePx = 0;
+			bool image = false;
 		};
 		Vector<Pending> _scratchLine{GetMemoryResource(MemTag::UI)};
 		Vector<RunState> _scratchRuns{GetMemoryResource(MemTag::UI)};
@@ -198,6 +201,7 @@ namespace Shalltear::UI {
 			u32 outlineGlyphs = 0;
 			u32 caretStops = 0;
 			u32 decorations = 0;
+			u32 images = 0;
 			f32 width = 0.0f;
 		};
 		Vector<LineSpan> _scratchSpans{GetMemoryResource(MemTag::UI)};

@@ -2,6 +2,7 @@
 
 #include "UITestUtil.h"
 
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/UI/FontAsset.h"
 #include "Shalltear/Core/UI/UIDocument.h"
 #include "Shalltear/Core/UI/Widgets.h"
@@ -25,11 +26,20 @@ namespace {
 			out.caretStops.clear();
 			out.spans.clear();
 			out.decorations.clear();
+			out.images.clear();
 			out.atlas = RHI::TextureHandle{7, 1};
 			out.caretStops.push_back({0, 0.0f, 0});
 			f32 x = 0.0f;
 			for (u32 i = 0; i < query.utf8.size(); ++i) {
 				const UI::TextRun* run = RunAt(query, i);
+				if (run && run->imageAspect > 0.0f) {
+					const f32 width = run->sizePx * run->imageAspect;
+					out.images.push_back({{x, 0.0f, width, run->sizePx}, run->image, run->paint});
+					x += width;
+					i = run->end - 1;
+					out.caretStops.push_back({run->end, x, 0});
+					continue;
+				}
 				const u16 paint = run ? run->paint : u16{0};
 				if (!query.runs.empty() && (out.spans.empty() || out.spans.back().paint != paint)) {
 					out.spans.push_back({static_cast<u32>(out.glyphs.size()), 0, paint});
@@ -54,6 +64,12 @@ namespace {
 			Record(query);
 			f32 x = 0.0f;
 			for (u32 i = 0; i < query.utf8.size(); ++i) {
+				const UI::TextRun* run = RunAt(query, i);
+				if (run && run->imageAspect > 0.0f) {
+					x += run->sizePx * run->imageAspect;
+					i = run->end - 1;
+					continue;
+				}
 				x += SizeAt(query, i) * 0.5f;
 			}
 			return {x, 16.0f};
@@ -108,6 +124,28 @@ namespace {
 			ctx.BuildRenderList(list);
 		}
 
+		void UseSprites(TextureAsset* sheet) {
+			UI::Style style = ctx.GetStyle(label);
+			style.textSprites = Handle<TextureAsset>(sheet);
+			ctx.SetStyle(label, style);
+		}
+
+		std::vector<UI::UIQuad> SpriteQuads(RHI::TextureHandle texture) {
+			ctx.Update();
+			UI::RenderList list;
+			ctx.BuildRenderList(list);
+			std::vector<UI::UIQuad> quads;
+			for (const UI::UICommand& command : list.commands) {
+				if (command.kind != UI::UICommandKind::Quads || command.texture != texture) {
+					continue;
+				}
+				for (u32 i = 0; i < command.quadCount; ++i) {
+					quads.push_back(list.quads[command.firstQuad + i]);
+				}
+			}
+			return quads;
+		}
+
 		std::vector<Color> GlyphColors() {
 			UI::RenderList list;
 			ctx.BuildRenderList(list);
@@ -123,6 +161,29 @@ namespace {
 
 	constexpr Color Red = Color(1.0f, 0.0f, 0.0f, 1.0f);
 	constexpr Color Green = Color(0.0f, 1.0f, 0.0f, 1.0f);
+
+	constexpr RHI::TextureHandle SheetTexture{9u, 1u};
+	constexpr std::string_view Placeholder = "\xEF\xBF\xBC";
+
+	TextureSprite Sprite(std::string_view name, RectI rect, std::string_view code = {}) {
+		TextureSprite sprite;
+		sprite.name = str(name);
+		sprite.rect = rect;
+		sprite.code = str(code);
+		return sprite;
+	}
+
+	struct Sheet {
+		TextureAsset texture;
+
+		Sheet() {
+			texture.size = {64, 32};
+			texture.texture = SheetTexture;
+			texture.sprites.push_back(Sprite("wide", RectI(0, 0, 32, 16), ":wide:"));
+			texture.sprites.push_back(Sprite("square", RectI(32, 0, 16, 16), ":)"));
+			texture.sprites.push_back(Sprite("tall", RectI(48, 0, 8, 16), ":))"));
+		}
+	};
 
 } // anonymous namespace
 
@@ -412,4 +473,243 @@ TEST(UIRichTextTest, DocumentRefusesBadRichAttribute) {
 	EXPECT_FALSE(document.Parse(R"(<ui version="1"><template name="t" src="project://T.slxml"/><instance template="t"><attribute-overrides element-id="a" enable-rich-text="false"/></instance></ui>)",
 								error));
 	EXPECT_NE(error.find("can't be overridden"), str::npos);
+}
+
+TEST(UIRichTextTest, SpriteTagBecomesImageRun) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("a<sprite name=\"wide\">b");
+	EXPECT_EQ(rig.fonts.utf8, str("a") + str(Placeholder) + str("b"));
+	ASSERT_EQ(rig.fonts.runs.size(), 3u);
+	EXPECT_EQ(rig.fonts.runs[0].imageAspect, 0.0f);
+	EXPECT_EQ(rig.fonts.runs[1].begin, 1u);
+	EXPECT_EQ(rig.fonts.runs[1].end, 4u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[1].imageAspect, 2.0f);
+	EXPECT_EQ(rig.fonts.runs[2].imageAspect, 0.0f);
+	EXPECT_EQ(rig.ctx.GetTextString(rig.label), "a<sprite name=\"wide\">b");
+
+	const std::vector<UI::UIQuad> quads = rig.SpriteQuads(SheetTexture);
+	ASSERT_EQ(quads.size(), 1u);
+	EXPECT_EQ(quads[0].uv.x, 0.0f);
+	EXPECT_EQ(quads[0].uv.w, 0.5f);
+	EXPECT_EQ(quads[0].uv.h, 0.5f);
+	EXPECT_EQ(quads[0].rect.w, 40.0f);
+	EXPECT_EQ(quads[0].rect.h, 20.0f);
+	EXPECT_EQ(quads[0].color0, Color::White());
+	EXPECT_FLOAT_EQ(rig.ctx.GetLayout(rig.label).content.w, 10.0f + 40.0f + 10.0f);
+}
+
+TEST(UIRichTextTest, SpriteTagFormsPickSprite) {
+	Sheet sheet;
+	Sheet icons;
+	icons.texture.texture = RHI::TextureHandle{11u, 1u};
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.ctx.SetStyleSprites("Icons", Handle<TextureAsset>(&icons.texture));
+	const std::pair<std::string_view, f32> cases[] = {
+		{"<sprite index=1>", 1.0f},
+		{"<sprite=1>", 1.0f},
+		{"<SPRITE NAME='square'>", 1.0f},
+		{"<sprite name=square tint=0>", 1.0f},
+		{"<sprite index = 2>", 0.5f},
+		{"<sprite=\"Icons\" name=\"tall\">", 0.5f},
+		{"<sprite=Icons index=0>", 2.0f},
+	};
+	for (const auto& [text, aspect] : cases) {
+		rig.Show(text);
+		EXPECT_EQ(rig.fonts.utf8, Placeholder) << text;
+		ASSERT_EQ(rig.fonts.runs.size(), 1u) << text;
+		EXPECT_FLOAT_EQ(rig.fonts.runs[0].imageAspect, aspect) << text;
+	}
+	EXPECT_EQ(rig.SpriteQuads(RHI::TextureHandle{11u, 1u}).size(), 1u);
+}
+
+TEST(UIRichTextTest, UnresolvedSpriteShownAsTyped) {
+	Sheet sheet;
+	Rig rig;
+	rig.Show("<sprite name=wide>");
+	EXPECT_EQ(rig.fonts.utf8, "<sprite name=wide>");
+
+	rig.UseSprites(&sheet.texture);
+	for (std::string_view text : {"<sprite name=\"nope\">", "<sprite index=9>", "<sprite name=wide index=0>", "<sprite name=wide anim=1>",
+								  "<sprite>", "<sprite=\"Unknown\" name=wide>", "<sprite name=wide tint=2>", "<sprite name=wide color=nope>",
+								  "</sprite>"}) {
+		rig.Show(text);
+		EXPECT_EQ(rig.fonts.utf8, text);
+		EXPECT_TRUE(rig.fonts.runs.empty()) << text;
+	}
+	EXPECT_TRUE(rig.SpriteQuads(SheetTexture).empty());
+}
+
+TEST(UIRichTextTest, SpriteTintAndColor) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("<color=#f00><sprite name=square tint=1><sprite name=square></color><sprite name=square color=#00ff00>");
+	const std::vector<UI::UIQuad> quads = rig.SpriteQuads(SheetTexture);
+	ASSERT_EQ(quads.size(), 3u);
+	EXPECT_EQ(quads[0].color0, Red);
+	EXPECT_EQ(quads[1].color0, Color::White());
+	EXPECT_EQ(quads[2].color0, Green);
+}
+
+TEST(UIRichTextTest, CodesDrawInPlainText) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("hi :wide: there :wide:", false);
+	EXPECT_EQ(rig.fonts.utf8, "hi :wide: there :wide:");
+	ASSERT_EQ(rig.fonts.runs.size(), 4u);
+	EXPECT_EQ(rig.fonts.runs[0].end, 3u);
+	EXPECT_EQ(rig.fonts.runs[1].begin, 3u);
+	EXPECT_EQ(rig.fonts.runs[1].end, 9u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[1].imageAspect, 2.0f);
+	EXPECT_EQ(rig.fonts.runs[2].imageAspect, 0.0f);
+	EXPECT_EQ(rig.fonts.runs[3].begin, 16u);
+	EXPECT_EQ(rig.fonts.runs[3].end, 22u);
+	EXPECT_EQ(rig.SpriteQuads(SheetTexture).size(), 2u);
+
+	rig.Show("no codes here", false);
+	EXPECT_TRUE(rig.fonts.runs.empty());
+	EXPECT_TRUE(rig.SpriteQuads(SheetTexture).empty());
+}
+
+TEST(UIRichTextTest, LongestCodeWins) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("a:))b:)c", false);
+	ASSERT_EQ(rig.fonts.runs.size(), 5u);
+	EXPECT_EQ(rig.fonts.runs[1].begin, 1u);
+	EXPECT_EQ(rig.fonts.runs[1].end, 4u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[1].imageAspect, 0.5f);
+	EXPECT_EQ(rig.fonts.runs[3].begin, 5u);
+	EXPECT_EQ(rig.fonts.runs[3].end, 7u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[3].imageAspect, 1.0f);
+}
+
+TEST(UIRichTextTest, CodesNeedTextSprites) {
+	Rig rig;
+	rig.Show(":wide:", false);
+	EXPECT_TRUE(rig.fonts.runs.empty());
+}
+
+TEST(UIRichTextTest, CodesAndTagsTogether) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("<b>x:wide:</b><sprite name=square>");
+	EXPECT_EQ(rig.fonts.utf8, str("x:wide:") + str(Placeholder));
+	ASSERT_EQ(rig.fonts.runs.size(), 3u);
+	EXPECT_EQ(rig.fonts.runs[0].fontWeight, 700);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[1].imageAspect, 2.0f);
+	EXPECT_EQ(rig.fonts.runs[1].fontWeight, 700);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[2].imageAspect, 1.0f);
+}
+
+TEST(UIRichTextTest, SheetEditReshapesText) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show(":wide:", false);
+	ASSERT_EQ(rig.fonts.runs.size(), 1u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[0].imageAspect, 2.0f);
+
+	sheet.texture.sprites[0].rect = RectI(0, 0, 16, 16);
+	++sheet.texture.version;
+	rig.ctx.Update();
+	ASSERT_EQ(rig.fonts.runs.size(), 1u);
+	EXPECT_FLOAT_EQ(rig.fonts.runs[0].imageAspect, 1.0f);
+	EXPECT_FLOAT_EQ(rig.ctx.GetLayout(rig.label).content.w, 20.0f);
+
+	sheet.texture.sprites[0].code.clear();
+	++sheet.texture.version;
+	rig.ctx.Update();
+	EXPECT_TRUE(rig.fonts.runs.empty());
+}
+
+TEST(UIRichTextTest, StaleSheetDrawsNoImage) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show(":wide:", false);
+	std::swap(sheet.texture.sprites[0], sheet.texture.sprites[1]);
+	++sheet.texture.version;
+	UI::RenderList list;
+	rig.ctx.BuildRenderList(list);
+	for (const UI::UICommand& command : list.commands) {
+		EXPECT_FALSE(command.kind == UI::UICommandKind::Quads && command.texture == SheetTexture);
+	}
+
+	const std::vector<UI::UIQuad> quads = rig.SpriteQuads(SheetTexture);
+	ASSERT_EQ(quads.size(), 1u);
+	EXPECT_EQ(quads[0].uv.x, 0.0f);
+	EXPECT_EQ(quads[0].rect.w, 40.0f);
+}
+
+TEST(UIRichTextTest, AddedCodeReachesText) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.Show("hi :new:", false);
+	UI::ElementHandle field = MakeChild(rig.ctx, rig.ctx.GetRoot(), rig.ctx.GetStyle(rig.label));
+	rig.ctx.SetTextInput(field, true);
+	rig.ctx.SetTextString(field, "a");
+	rig.ctx.SetFocus(field);
+	EXPECT_TRUE(rig.SpriteQuads(SheetTexture).empty());
+
+	sheet.texture.sprites[1].code = ":new:";
+	++sheet.texture.version;
+	rig.ctx.SetTextString(field, "ab");
+	InputEvent left{};
+	left.type = InputEventType::KeyDown;
+	left.key = Key::Left;
+	rig.ctx.InjectInput(left);
+	EXPECT_EQ(rig.SpriteQuads(SheetTexture).size(), 1u);
+}
+
+TEST(UIRichTextTest, LaterSheetNameResolvesTags) {
+	Sheet sheet;
+	Rig rig;
+	rig.Show("<sprite=\"Late\" name=wide>");
+	EXPECT_EQ(rig.fonts.utf8, "<sprite=\"Late\" name=wide>");
+
+	rig.ctx.SetStyleSprites("Late", Handle<TextureAsset>(&sheet.texture));
+	rig.ctx.Update();
+	EXPECT_EQ(rig.fonts.utf8, Placeholder);
+	ASSERT_EQ(rig.fonts.runs.size(), 1u);
+}
+
+TEST(UIRichTextTest, TextSpritesInherit) {
+	Sheet sheet;
+	RecordingFont fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::Style panelStyle;
+	panelStyle.textSprites = Handle<TextureAsset>(&sheet.texture);
+	UI::ElementHandle panel = MakeChild(ctx, ctx.GetRoot(), panelStyle);
+	UI::ElementHandle label = MakeChild(ctx, panel, UI::Style{});
+	ctx.SetTextString(label, "a:)");
+	ctx.Update();
+	ASSERT_EQ(fonts.runs.size(), 2u);
+	EXPECT_FLOAT_EQ(fonts.runs[1].imageAspect, 1.0f);
+	EXPECT_EQ(ctx.GetComputedStyle(label).textSprites, Handle<TextureAsset>(&sheet.texture));
+
+	panelStyle.textSprites = Handle<TextureAsset>{};
+	ctx.SetStyle(panel, panelStyle);
+	ctx.Update();
+	EXPECT_TRUE(fonts.runs.empty());
+}
+
+TEST(UIRichTextTest, TextInputShowsCodes) {
+	Sheet sheet;
+	Rig rig;
+	rig.UseSprites(&sheet.texture);
+	rig.ctx.SetTextInput(rig.label, true);
+	rig.Show("<b>:)</b>");
+	EXPECT_EQ(rig.fonts.utf8, "<b>:)</b>");
+	ASSERT_EQ(rig.fonts.runs.size(), 3u);
+	EXPECT_EQ(rig.fonts.runs[1].begin, 3u);
+	EXPECT_EQ(rig.fonts.runs[1].end, 5u);
+	EXPECT_EQ(rig.SpriteQuads(SheetTexture).size(), 1u);
 }

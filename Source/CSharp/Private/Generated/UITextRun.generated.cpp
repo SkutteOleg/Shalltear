@@ -255,6 +255,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t UITextRunGetImageAspect(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::TextRun* const self = reinterpret_cast<::Shalltear::UI::TextRun*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = Slots::OfF32(self->imageAspect);
+			});
+		}
+
+		int32_t UITextRunSetImageAspect(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::TextRun* const self = reinterpret_cast<::Shalltear::UI::TextRun*>(static_cast<uintptr_t>(arguments[0]));
+				const float value = Slots::ToF32(arguments[1]);
+				self->imageAspect = value;
+			});
+		}
+
+		int32_t UITextRunGetImage(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::TextRun* const self = reinterpret_cast<::Shalltear::UI::TextRun*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint16_t>(self->image)));
+			});
+		}
+
+		int32_t UITextRunSetImage(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::TextRun* const self = reinterpret_cast<::Shalltear::UI::TextRun*>(static_cast<uintptr_t>(arguments[0]));
+				const uint16_t value = static_cast<uint16_t>(arguments[1]);
+				self->image = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillUITextRunBindings(SltBindings& table) {
@@ -290,6 +320,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiTextRunSetDecoration = &UITextRunSetDecoration;
 		table.uiTextRunGetNoBreak = &UITextRunGetNoBreak;
 		table.uiTextRunSetNoBreak = &UITextRunSetNoBreak;
+		table.uiTextRunGetImageAspect = &UITextRunGetImageAspect;
+		table.uiTextRunSetImageAspect = &UITextRunSetImageAspect;
+		table.uiTextRunGetImage = &UITextRunGetImage;
+		table.uiTextRunSetImage = &UITextRunSetImage;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated
