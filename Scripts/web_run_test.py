@@ -184,6 +184,14 @@ def verdicts(results):
 	return {name: result.verdict for name, result in results.items()}
 
 
+def setUpModule():
+	environment = mock.patch.dict(os.environ)
+	environment.start()
+	unittest.addModuleCleanup(environment.stop)
+	for name in [name for name in os.environ if name.startswith("GITHUB_")]:
+		del os.environ[name]
+
+
 class PageTest(unittest.TestCase):
 
 	def test_the_posted_exit_code_passes_through(self):
