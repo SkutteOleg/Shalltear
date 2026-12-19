@@ -15,6 +15,7 @@
 #include <windows.h>
 
 #include <tlhelp32.h>
+#include <winternl.h>
 
 #include <cstdio>
 
@@ -622,6 +623,31 @@ namespace TestPlatform {
 			} while (::Thread32Next(snapshot, &entry));
 		}
 		::CloseHandle(snapshot);
+		return threads;
+	}
+
+	bool ReadsThreadEntries() {
+		return true;
+	}
+
+	std::vector<u32> ListImageThreads(void* image) {
+		std::vector<u32> threads;
+		const auto queryThread = reinterpret_cast<decltype(&::NtQueryInformationThread)>(
+			reinterpret_cast<void*>(::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread")));
+		if (!queryThread || !image) {
+			return threads;
+		}
+		for (const u32 thread : ListProcessThreads()) {
+			const HANDLE handle = ::OpenThread(THREAD_QUERY_INFORMATION, FALSE, thread);
+			if (!handle) {
+				continue;
+			}
+			void* entry = nullptr;
+			if (queryThread(handle, ThreadQuerySetWin32StartAddress, &entry, sizeof(entry), nullptr) >= 0 && ImageOf(entry) == image) {
+				threads.push_back(thread);
+			}
+			::CloseHandle(handle);
+		}
 		return threads;
 	}
 

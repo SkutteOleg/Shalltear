@@ -465,6 +465,14 @@ namespace TestPlatform {
 		return threads;
 	}
 
+	bool ReadsThreadEntries() {
+		return false;
+	}
+
+	std::vector<u32> ListImageThreads(void*) {
+		return {};
+	}
+
 	bool IsArtifactKind(const str& file, bool, str& outWhy) {
 		Elf64_Ehdr header{};
 		Elf64_Ehdr own{};

@@ -406,6 +406,14 @@ namespace TestPlatform {
 		}
 	}
 
+	bool ReadsThreadEntries() {
+		return false;
+	}
+
+	std::vector<u32> ListImageThreads(void*) {
+		return {};
+	}
+
 	bool IsArtifactKind(const str&, bool, str& outWhy) {
 		outWhy = "no players are built on this platform";
 		return false;

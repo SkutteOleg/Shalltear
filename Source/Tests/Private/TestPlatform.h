@@ -124,6 +124,8 @@ namespace TestPlatform {
 
 	u32 GetProcessId();
 	std::vector<u32> ListProcessThreads();
+	bool ReadsThreadEntries();
+	std::vector<u32> ListImageThreads(void* image);
 
 	bool IsArtifactKind(const str& file, bool windowed, str& outWhy);
 	bool ReadsTextAsUTF8(const str& file, str& outWhy);
