@@ -1183,6 +1183,7 @@ namespace Shalltear {
 				u64 frame = 0;
 				Vector<u64> lights{GetMemoryResource(MemTag::Graphics)};
 				Vector<u64> objects{GetMemoryResource(MemTag::Graphics)};
+				GraphicsInternal::CascadeGrid cascadeGrid;
 			};
 			Vector<ShadowKeep> shadowKeeps{GetMemoryResource(MemTag::Graphics)};
 
@@ -4905,6 +4906,7 @@ namespace Shalltear {
 				}
 			}
 
+			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
 			u32 cascadeCount = 0;
 			GraphicsInternal::CascadeSplits splits{};
 			const u32 atlasSize = state.ShadowAtlasSize();
@@ -4947,7 +4949,7 @@ namespace Shalltear {
 				state.cascadeViews.assign(splits.count, GraphicsInternal::CascadeView{});
 				cascadeCount = GraphicsInternal::BuildCascadeViews(
 					fitView, fitProjection, candidates[casterIndex].direction, splits, tileResolution,
-					SHADOW_CASTER_DISTANCE, {state.cascadeViews.data(), state.cascadeViews.size()});
+					SHADOW_CASTER_DISTANCE, keep.cascadeGrid, {state.cascadeViews.data(), state.cascadeViews.size()});
 				if (cascadeCount > 0) {
 					if (outCascadeFit) {
 						outCascadeFit->assign(state.cascadeViews.begin(),
@@ -4979,7 +4981,6 @@ namespace Shalltear {
 			const u32 punctualAtlasSize = state.PunctualAtlasSize();
 			const u32 objectTile = GraphicsInternal::ObjectShadowTileSize(punctualAtlasSize, state.objectShadowBudget,
 																		  state.objectShadowResolution);
-			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
 			u32 objectPicks = 0;
 			if (part != ShadowPart::Punctual) {
 				objectPicks = PickObjectShadows(

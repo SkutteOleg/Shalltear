@@ -6,13 +6,17 @@
 
 #include "Shalltear/Editor/EditorViewportOps.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
+#include <span>
+#include <vector>
 
 using namespace Shalltear;
 using Shalltear::MAX_SHADOW_CASCADES;
 using Shalltear::GraphicsInternal::BuildCascadeViews;
+using Shalltear::GraphicsInternal::CascadeGrid;
 using Shalltear::GraphicsInternal::CascadeSplits;
 using Shalltear::GraphicsInternal::CascadeView;
 using Shalltear::GraphicsInternal::SelectCascade;
@@ -56,6 +60,54 @@ namespace {
 							  ((i & 2) ? 1.0f : -1.0f) * depth * tanHalfY, depth, 1.0f);
 		}
 		return corners;
+	}
+
+	Vec3 SunToward(f32 elevationRad, f32 azimuthRad) {
+		return Vec3(std::cos(elevationRad) * std::sin(azimuthRad), -std::sin(elevationRad), std::cos(elevationRad) * std::cos(azimuthRad));
+	}
+
+	f64 TexelCoordinate(const CascadeView& view, const Vec3& point, u32 axis) {
+		f64 clip = static_cast<f64>(view.viewProjection(axis, 3));
+		for (u32 k = 0; k < 3; ++k) {
+			clip += static_cast<f64>(view.viewProjection(axis, k)) * static_cast<f64>(point[k]);
+		}
+		return clip * 1024.0;
+	}
+
+	struct GridSlide {
+		f64 texels = 0.0;
+		f64 allowed = 0.0;
+	};
+
+	std::vector<GridSlide> GridSlides(std::span<const Vec3> lights, std::span<const Vec3> cameras) {
+		const Mat4 projection = EditorProjection();
+		const CascadeSplits splits = DefaultSplits(EditorViewportOps::EDITOR_NEAR_PLANE, DefaultShadowDistance(), 4);
+		CascadeGrid grid;
+		std::array<CascadeView, MAX_SHADOW_CASCADES> previous{};
+		BuildCascadeViews(EditorView(0.0f, cameras[0]), projection, lights[0], splits, 2048, CASTER_DISTANCE, grid, previous);
+		std::vector<GridSlide> slides;
+		for (size_t frame = 1; frame < lights.size(); ++frame) {
+			std::array<CascadeView, MAX_SHADOW_CASCADES> next{};
+			BuildCascadeViews(EditorView(0.0f, cameras[frame]), projection, lights[frame], splits, 2048, CASTER_DISTANCE, grid, next);
+			const Vec3 chord = lights[frame].Normalized() - lights[frame - 1].Normalized();
+			const f64 turned = 2.0 * std::asin(std::min(1.0, 0.5 * static_cast<f64>(chord.Length())));
+			for (u32 cascade = 0; cascade < splits.count; ++cascade) {
+				const f64 texel = next[cascade].worldTexelSize;
+				const f32 depth = 0.5f * (splits.depths[cascade] + splits.depths[cascade + 1]);
+				for (const Vec3& offset : {Vec3(-0.25f * depth, -1.0f, depth), Vec3(0.0f, 0.0f, depth), Vec3(0.25f * depth, 1.0f, depth)}) {
+					const Vec3 probe = cameras[frame - 1] + offset;
+					f64 dx = TexelCoordinate(next[cascade], probe, 0) - TexelCoordinate(previous[cascade], probe, 0);
+					f64 dy = TexelCoordinate(next[cascade], probe, 1) - TexelCoordinate(previous[cascade], probe, 1);
+					dx -= std::round(dx);
+					dy -= std::round(dy);
+					GridSlide& slide = slides.emplace_back();
+					slide.texels = std::sqrt(dx * dx + dy * dy);
+					slide.allowed = turned * (static_cast<f64>((probe - cameras[frame]).Length()) + texel) / texel + 0.02;
+				}
+			}
+			previous = next;
+		}
+		return slides;
 	}
 
 } // namespace
@@ -259,7 +311,8 @@ TEST(ShadowCascadeTest, CascadeMapsEncloseSlices) {
 	const Vec3 lightDirection = Vec3(0.4f, -1.0f, 0.3f).Normalized();
 
 	std::array<CascadeView, MAX_SHADOW_CASCADES> views{};
-	ASSERT_EQ(BuildCascadeViews(view, projection, lightDirection, splits, 2048, CASTER_DISTANCE, views), 4u);
+	CascadeGrid grid;
+	ASSERT_EQ(BuildCascadeViews(view, projection, lightDirection, splits, 2048, CASTER_DISTANCE, grid, views), 4u);
 
 	const Mat4 inverseView = view.Inverse();
 	for (u32 i = 0; i < 4; ++i) {
@@ -282,11 +335,12 @@ TEST(ShadowCascadeTest, TurningCameraDoesNotResizeCascadesMap) {
 	const Vec3 lightDirection = Vec3(0.4f, -1.0f, 0.3f).Normalized();
 
 	std::array<CascadeView, MAX_SHADOW_CASCADES> reference{};
-	BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 2048, CASTER_DISTANCE, reference);
+	CascadeGrid grid;
+	BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 2048, CASTER_DISTANCE, grid, reference);
 
 	for (f32 yaw : {17.0f, 45.0f, 90.0f, 133.0f, 271.0f}) {
 		std::array<CascadeView, MAX_SHADOW_CASCADES> turned{};
-		BuildCascadeViews(EditorView(yaw), projection, lightDirection, splits, 2048, CASTER_DISTANCE, turned);
+		BuildCascadeViews(EditorView(yaw), projection, lightDirection, splits, 2048, CASTER_DISTANCE, grid, turned);
 		for (u32 i = 0; i < 4; ++i) {
 			EXPECT_NEAR(turned[i].worldTexelSize, reference[i].worldTexelSize, reference[i].worldTexelSize * 1e-4f) << "cascade " << i << ' ' << yaw;
 		}
@@ -299,7 +353,8 @@ TEST(ShadowCascadeTest, SubTexelSlideKeepsGrid) {
 	const Vec3 lightDirection = Vec3(0.3f, -1.0f, 0.15f).Normalized();
 
 	std::array<CascadeView, MAX_SHADOW_CASCADES> before{};
-	BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 2048, CASTER_DISTANCE, before);
+	CascadeGrid grid;
+	BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 2048, CASTER_DISTANCE, grid, before);
 
 	const Vec4 probe(3.0f, 0.5f, 12.0f, 1.0f);
 	const Vec4 mapped = before[0].viewProjection * probe;
@@ -307,11 +362,61 @@ TEST(ShadowCascadeTest, SubTexelSlideKeepsGrid) {
 	const f32 nudge = before[0].worldTexelSize * 0.25f;
 	std::array<CascadeView, MAX_SHADOW_CASCADES> after{};
 	BuildCascadeViews(EditorView(0.0f, Vec3(nudge, 0.0f, 0.0f)), projection, lightDirection, splits, 2048,
-					  CASTER_DISTANCE, after);
+					  CASTER_DISTANCE, grid, after);
 	const Vec4 mappedAfter = after[0].viewProjection * probe;
 
 	EXPECT_NEAR(mapped.x, mappedAfter.x, 1e-5f);
 	EXPECT_NEAR(mapped.y, mappedAfter.y, 1e-5f);
+}
+
+TEST(ShadowCascadeTest, TurningLightPivotsGridOnCamera) {
+	constexpr f32 ELEVATION = 35.0f * Math::DEG_TO_RAD;
+	const f32 step = 1e-5f / std::cos(ELEVATION);
+	for (const Vec3& place : {Vec3::Zero(), Vec3(192.0f, 0.0f, 160.0f)}) {
+		std::vector<Vec3> lights;
+		std::vector<Vec3> cameras;
+		for (u32 frame = 0; frame < 5; ++frame) {
+			lights.push_back(SunToward(ELEVATION, 0.5f + step * static_cast<f32>(frame)));
+			cameras.push_back(place + Vec3(0.0f, 2.0f, 0.0f));
+		}
+		const std::vector<GridSlide> slides = GridSlides(lights, cameras);
+		ASSERT_EQ(slides.size(), 4u * 4u * 3u);
+		for (size_t i = 0; i < slides.size(); ++i) {
+			EXPECT_LE(slides[i].texels, slides[i].allowed) << place.x << " m, slide " << i;
+		}
+	}
+}
+
+TEST(ShadowCascadeTest, SlidingCameraDoesNotDragGrid) {
+	constexpr f32 ELEVATION = 35.0f * Math::DEG_TO_RAD;
+	const f32 step = 1e-5f / std::cos(ELEVATION);
+	std::vector<Vec3> lights;
+	std::vector<Vec3> cameras;
+	for (u32 frame = 0; frame < 5; ++frame) {
+		lights.push_back(SunToward(ELEVATION, 0.5f + step * static_cast<f32>(frame)));
+		cameras.push_back(Vec3(1.375e-3f * static_cast<f32>(frame), 2.0f, 0.0f));
+	}
+	const std::vector<GridSlide> slides = GridSlides(lights, cameras);
+	ASSERT_EQ(slides.size(), 4u * 4u * 3u);
+	for (size_t i = 0; i < slides.size(); ++i) {
+		EXPECT_LE(slides[i].texels, slides[i].allowed) << "slide " << i;
+	}
+}
+
+TEST(ShadowCascadeTest, ZenithSunTurnsGridOnlyWithLight) {
+	constexpr f32 ELEVATION = 89.0f * Math::DEG_TO_RAD;
+	const f32 step = 1e-5f / std::cos(ELEVATION);
+	std::vector<Vec3> lights;
+	std::vector<Vec3> cameras;
+	for (u32 frame = 0; frame < 5; ++frame) {
+		lights.push_back(SunToward(ELEVATION, 0.5f + step * static_cast<f32>(frame)));
+		cameras.push_back(Vec3(0.0f, 2.0f, 0.0f));
+	}
+	const std::vector<GridSlide> slides = GridSlides(lights, cameras);
+	ASSERT_EQ(slides.size(), 4u * 4u * 3u);
+	for (size_t i = 0; i < slides.size(); ++i) {
+		EXPECT_LE(slides[i].texels, slides[i].allowed) << "slide " << i;
+	}
 }
 
 TEST(ShadowCascadeTest, UnnormalizedDirectionMatches) {
@@ -321,9 +426,11 @@ TEST(ShadowCascadeTest, UnnormalizedDirectionMatches) {
 
 	std::array<CascadeView, MAX_SHADOW_CASCADES> asAuthored{};
 	std::array<CascadeView, MAX_SHADOW_CASCADES> asNormalized{};
-	BuildCascadeViews(EditorView(0.0f), projection, authored, splits, 2048, CASTER_DISTANCE, asAuthored);
+	CascadeGrid authoredGrid;
+	CascadeGrid normalizedGrid;
+	BuildCascadeViews(EditorView(0.0f), projection, authored, splits, 2048, CASTER_DISTANCE, authoredGrid, asAuthored);
 	BuildCascadeViews(EditorView(0.0f), projection, authored.Normalized(), splits, 2048, CASTER_DISTANCE,
-					  asNormalized);
+					  normalizedGrid, asNormalized);
 
 	for (u32 i = 0; i < 4; ++i) {
 		for (u32 row = 0; row < 4; ++row) {
@@ -342,7 +449,8 @@ TEST(ShadowCascadeTest, CascadeProjectionIsReverseZ) {
 	const Vec3 lightDirection = Vec3(0.0f, -1.0f, 0.0f);
 
 	std::array<CascadeView, 1> views{};
-	ASSERT_EQ(BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 1024, CASTER_DISTANCE, views), 1u);
+	CascadeGrid grid;
+	ASSERT_EQ(BuildCascadeViews(EditorView(0.0f), projection, lightDirection, splits, 1024, CASTER_DISTANCE, grid, views), 1u);
 
 	const Vec4 nearer = views[0].viewProjection * Vec4(0.0f, 60.0f, 40.0f, 1.0f);
 	const Vec4 farther = views[0].viewProjection * Vec4(0.0f, -60.0f, 40.0f, 1.0f);

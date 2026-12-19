@@ -2946,6 +2946,70 @@ TEST_F(ShadowViewFixture, OldProfileKeepsNearFieldSharp) {
 	AssetDatabase::UnloadAsset(meshAsset);
 }
 
+TEST_F(ShadowViewFixture, TurningSunEdgesCalmFarFromOrigin) {
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	ASSERT_NE(meshAsset, nullptr);
+	const Handle<MeshAsset> cube(static_cast<MeshAsset*>(meshAsset));
+	ViewTargetId target = RenderSystem::CreateViewTarget({256, 256});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+
+	const Vec3 places[2] = {Vec3::Zero(), Vec3(192.0f, 0.0f, 160.0f)};
+	u32 changed[2] = {};
+	u32 shadowLights = 0;
+	for (u32 p = 0; p < 2; ++p) {
+		Handle<Scene> scene = SceneSystem::CreateScene("TurningSun");
+		auto addBox = [&](const Vec3& position, const Vec3& scale) {
+			Handle<SceneObject> object = SceneSystem::CreateObject("Box", scene);
+			object->SetLocalPosition(places[p] + position);
+			object->SetLocalScale(scale);
+			object->AddComponent<MeshRenderer>()->SetMesh(cube);
+		};
+		addBox(Vec3(0.0f, -0.2f, 6.0f), Vec3(40.0f, 0.4f, 40.0f));
+		for (i32 i = 0; i < 9; ++i) {
+			addBox(Vec3(-2.0f + 0.5f * static_cast<f32>(i), 0.75f, 4.0f), Vec3(0.05f, 1.5f, 0.05f));
+		}
+		Handle<SceneObject> sun = SceneSystem::CreateObject("Sun", scene);
+		sun->AddComponent<Light>()->SetIntensity(2.0f);
+
+		Vector<u8> previous{GetMemoryResource(MemTag::Graphics)};
+		Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		for (u32 frame = 0; frame < 13; ++frame) {
+			const f32 elevation = 40.0f * Math::DEG_TO_RAD;
+			const f32 azimuth = 0.5f + 3.6e-5f * static_cast<f32>(frame);
+			sun->SetLocalRotation(Quat::LookRotation(
+				Vec3(std::cos(elevation) * std::sin(azimuth), -std::sin(elevation), std::cos(elevation) * std::cos(azimuth))));
+			SceneSystem::EndFrame();
+			RenderFrom(target, places[p] + Vec3(0.0f, 1.6f, -1.0f), places[p] + Vec3(0.0f, 0.0f, 4.0f), pixels, size);
+			shadowLights += RenderSystem::GetStats().shadowLights;
+			for (size_t i = 0; frame > 0 && i < pixels.size(); i += 4) {
+				bool differs = false;
+				for (size_t c = 0; c < 3; ++c) {
+					differs = differs || std::abs(static_cast<i32>(pixels[i + c]) - static_cast<i32>(previous[i + c])) > 12;
+				}
+				changed[p] += differs ? 1u : 0u;
+			}
+			std::swap(previous, pixels);
+		}
+		SceneSystem::UnloadScene(scene);
+		SceneSystem::EndFrame();
+	}
+	RenderSystem::DestroyViewTarget(target);
+	AssetDatabase::UnloadAsset(meshAsset);
+	if (shadowLights == 0) {
+		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
+	}
+
+	EXPECT_GT(changed[0], 0u);
+	EXPECT_LE(changed[1], changed[0] * 2 + 64) << changed[0] << " at origin";
+}
+
 namespace {
 
 	f32 sRGBToLinear(u8 value) {

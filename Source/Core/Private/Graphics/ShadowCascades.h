@@ -28,9 +28,16 @@ namespace Shalltear::GraphicsInternal {
 		f32 farDepth = 0.0f;
 	};
 
+	// 1 per view, passed again each frame
+	struct CascadeGrid {
+		Vec3 direction = Vec3::Zero();
+		Vec3 right = Vec3::Zero();
+		Vec3 anchors[MAX_SHADOW_CASCADES] = {};
+	};
+
 	SHALLTEAR_CORE_API u32 BuildCascadeViews(const Mat4& view, const Mat4& projection, const Vec3& lightDirection,
 											 const CascadeSplits& splits, u32 tileResolution, f32 casterDistance,
-											 std::span<CascadeView> outViews);
+											 CascadeGrid& grid, std::span<CascadeView> outViews);
 
 	SHALLTEAR_CORE_API u32 CascadeTilesPerAxis(u32 count);
 
