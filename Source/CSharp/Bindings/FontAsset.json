@@ -16,6 +16,15 @@
 				{ "name": "Widened", "value": 0 },
 				{ "name": "Regular", "value": 1 }
 			]
+		},
+		{
+			"name": "ColorGlyphs",
+			"cpp": "::Shalltear::ColorGlyphs",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Color", "value": 0 },
+				{ "name": "Outline", "value": 1 }
+			]
 		}
 	],
 	"functions": [
@@ -88,6 +97,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "SyntheticBoldSpacing" }],
 			"csharp": { "member": "SyntheticBoldSpacing", "kind": "setter" }
+		},
+		{
+			"id": "GetColorGlyphs",
+			"cpp": "self->colorGlyphs",
+			"returns": "ColorGlyphs",
+			"params": [],
+			"csharp": { "member": "ColorGlyphs", "kind": "getter" }
+		},
+		{
+			"id": "SetColorGlyphs",
+			"cpp": "self->colorGlyphs = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "ColorGlyphs" }],
+			"csharp": { "member": "ColorGlyphs", "kind": "setter" }
 		},
 		{
 			"id": "GetVersion",

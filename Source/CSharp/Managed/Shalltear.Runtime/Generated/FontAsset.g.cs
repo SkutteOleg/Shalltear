@@ -14,6 +14,11 @@ public enum SyntheticBoldSpacing : byte {
 	Regular = 1,
 }
 
+public enum ColorGlyphs : byte {
+	Color = 0,
+	Outline = 1,
+}
+
 public unsafe partial class FontAsset {
 	public FontAsset? GetFace(ulong index) {
 		if (Bridge.OffMainThread) {
@@ -156,6 +161,33 @@ public unsafe partial class FontAsset {
 			int status = Bindings.table.fontAssetSetSyntheticBoldSpacing(slots, slots + 2);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "FontAsset.SyntheticBoldSpacing");
+			}
+		}
+	}
+
+	public ColorGlyphs ColorGlyphs {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("FontAsset.ColorGlyphs");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = Bindings.table.fontAssetGetColorGlyphs(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "FontAsset.ColorGlyphs");
+			}
+			return (ColorGlyphs)(byte)slots[1];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("FontAsset.ColorGlyphs");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.fontAssetSetColorGlyphs(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "FontAsset.ColorGlyphs");
 			}
 		}
 	}

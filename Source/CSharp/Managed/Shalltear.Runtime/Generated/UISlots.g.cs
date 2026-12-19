@@ -444,7 +444,7 @@ public partial struct UIShapedGlyph {
 	public UIRect uv;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 12)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
 public partial struct UIShapedSpan {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public uint glyph;
@@ -452,6 +452,8 @@ public partial struct UIShapedSpan {
 	public uint outlineGlyph;
 	[System.Runtime.InteropServices.FieldOffset(8)]
 	public ushort paint;
+	[System.Runtime.InteropServices.FieldOffset(12)]
+	public uint colorGlyph;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]

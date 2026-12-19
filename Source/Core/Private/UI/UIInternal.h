@@ -389,7 +389,7 @@ namespace Shalltear::UI {
 		const SpriteCodeTable* CodesFor(Handle<TextureAsset> sheet);
 		void RefreshTextImages();
 		void ReleaseRichSlot(TextComponent& text);
-		u32 CaretOutsideImage(u32 elementIndex, u32 byte, bool forward);
+		u32 SnapToCaretStop(u32 elementIndex, u32 byte, bool forward);
 
 		HashMap<u32, ScrollBand> scrollShown{GetMemoryResource(MemTag::UI)};
 		Vector<ElementHandle> scrollMoved{GetMemoryResource(MemTag::UI)};

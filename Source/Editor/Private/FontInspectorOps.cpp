@@ -14,7 +14,8 @@
 
 namespace Shalltear::FontInspectorOps {
 
-	bool Apply(const Path& fontPath, std::span<const Guid> faces, std::span<const Guid> fallbacks, SyntheticBoldSpacing boldSpacing) {
+	bool Apply(const Path& fontPath, std::span<const Guid> faces, std::span<const Guid> fallbacks, SyntheticBoldSpacing boldSpacing,
+			   ColorGlyphs colorGlyphs) {
 		const Guid self = AssetDatabase::LookupGuid(fontPath);
 		std::deque<str> pool;
 		auto idList = [&](std::span<const Guid> ids) {
@@ -39,7 +40,7 @@ namespace Shalltear::FontInspectorOps {
 		if (previous && previous->IsObject()) {
 			for (size_t i = 0; i < previous->MemberCount(); ++i) {
 				const std::string_view key = previous->KeyAt(i);
-				if (key != "faces" && key != "fallbacks" && key != "syntheticBoldSpacing") {
+				if (key != "faces" && key != "fallbacks" && key != "syntheticBoldSpacing" && key != "colorGlyphs") {
 					rebuilt.AddMember(previous->KeyAt(i), previous->ChildAt(i));
 				}
 			}
@@ -48,6 +49,9 @@ namespace Shalltear::FontInspectorOps {
 		rebuilt.AddMember("fallbacks", idList(fallbacks));
 		if (boldSpacing == SyntheticBoldSpacing::Regular) {
 			rebuilt.AddMember("syntheticBoldSpacing", JSONValue::MakeString("regular"));
+		}
+		if (colorGlyphs == ColorGlyphs::Outline) {
+			rebuilt.AddMember("colorGlyphs", JSONValue::MakeString("outline"));
 		}
 
 		if (!AssetDatabase::WriteImporterSettings(fontPath, rebuilt)) {

@@ -11,26 +11,27 @@ namespace Shalltear.Editor;
 
 public static unsafe partial class FontInspectorOps {
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static bool Apply(string fontPath, ReadOnlySpan<EngineGuid> faces, ReadOnlySpan<EngineGuid> fallbacks, SyntheticBoldSpacing boldSpacing) {
+	public static bool Apply(string fontPath, ReadOnlySpan<EngineGuid> faces, ReadOnlySpan<EngineGuid> fallbacks, SyntheticBoldSpacing boldSpacing, ColorGlyphs colorGlyphs) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("FontInspectorOps.Apply");
 		}
 		using UTF8Scratch fontPathText = new(fontPath, stackalloc byte[UTF8Scratch.STACK_BYTES]);
-		ulong* slots = stackalloc ulong[8];
+		ulong* slots = stackalloc ulong[9];
 		slots[0] = (ulong)fontPathText.Text.ptr;
 		slots[1] = (ulong)fontPathText.Text.length;
 		slots[6] = (ulong)(byte)boldSpacing;
+		slots[7] = (ulong)(byte)colorGlyphs;
 		fixed (EngineGuid* facesData = faces)
 		fixed (EngineGuid* fallbacksData = fallbacks) {
 			slots[2] = (ulong)facesData;
 			slots[3] = (ulong)faces.Length;
 			slots[4] = (ulong)fallbacksData;
 			slots[5] = (ulong)fallbacks.Length;
-			int status = EditorBindings.table.fontInspectorOpsApply(slots, slots + 7);
+			int status = EditorBindings.table.fontInspectorOpsApply(slots, slots + 8);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "FontInspectorOps.Apply");
 			}
-			return slots[7] != 0;
+			return slots[8] != 0;
 		}
 	}
 

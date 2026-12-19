@@ -530,7 +530,8 @@ namespace Shalltear::UI {
 			}
 			ctx.EnsureShaped(index);
 			const ShapedRun& run = text->shaped;
-			if (run.glyphs.empty() && run.outlineGlyphs.empty() && run.decorations.empty() && run.images.empty() && !focusedInput) {
+			if (run.glyphs.empty() && run.outlineGlyphs.empty() && run.colorGlyphs.empty() && run.decorations.empty() && run.images.empty() &&
+				!focusedInput) {
 				return;
 			}
 
@@ -656,11 +657,35 @@ namespace Shalltear::UI {
 				}
 			};
 
+			auto emitColorGlyphs = [&](const Vector<ShapedGlyph>& glyphs, RHI::TextureHandle atlas, Vec2 at, const Vector<ShapedSpan>* spans,
+									   f32 alpha) {
+				size_t span = 0;
+				for (size_t g = 0; g < glyphs.size(); ++g) {
+					for (; spans && span < spans->size() && (*spans)[span].colorGlyph <= g; ++span) {
+						const RichPaint* paint = paintOf((*spans)[span].paint);
+						alpha = paint ? PaintColor(*paint, textColor).a : textColor.a;
+					}
+					const ShapedGlyph& glyph = glyphs[g];
+					EmitParams params;
+					params.rect = {glyph.rect.x + at.x, glyph.rect.y + at.y, glyph.rect.w, glyph.rect.h};
+					params.snap = false;
+					params.uv = glyph.uv;
+					params.texture = atlas;
+					params.sampler = SamplerKind::NearestClamp;
+					params.colorSRGB = Color(1.0f, 1.0f, 1.0f, alpha) * element.tint;
+					params.premultiplied = true;
+					EmitRect(*state.list, state.ink, params, opacity, z, clipRect, clipRadii);
+				}
+			};
+
 			emitDecorations(true);
 			if (!run.outlineGlyphs.empty()) {
 				emitGlyphs(run.outlineGlyphs, style.textOutlineColor.value_or(InitialOutlineColor), true);
 			}
 			emitGlyphs(run.glyphs, textColor, false);
+			if (!run.colorGlyphs.empty()) {
+				emitColorGlyphs(run.colorGlyphs, run.colorAtlas, {dx, dy}, paints ? &run.spans : nullptr, textColor.a);
+			}
 			if (!run.images.empty()) {
 				EmitTextImages(state, *text, element, textColor, origin, opacity, z, clipRect, clipRadii);
 			}
@@ -687,6 +712,7 @@ namespace Shalltear::UI {
 							params.glyph = true;
 							EmitRect(*state.list, state.ink, params, opacity, z, clipRect, clipRadii);
 						}
+						emitColorGlyphs(tail->colorGlyphs, tail->colorAtlas, {x, y}, nullptr, completionColor.a);
 					}
 				}
 			}

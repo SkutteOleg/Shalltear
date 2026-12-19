@@ -27,7 +27,7 @@ namespace Shalltear::UI {
 
 		class CharacterSource final : public IDWriteTextAnalysisSource {
 		public:
-			WCHAR text[2] = {};
+			WCHAR text[3] = {};
 			UINT32 length = 0;
 			const WCHAR* locale = L"";
 
@@ -189,7 +189,7 @@ namespace Shalltear::UI {
 			return path.empty() ? nullptr : Map(path, faceIndex);
 		}
 
-		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic) {
+		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic, u32 selector) {
 			CharacterSource source;
 			if (codepoint > 0xFFFF) {
 				const u32 offset = codepoint - 0x10000;
@@ -200,11 +200,18 @@ namespace Shalltear::UI {
 				source.text[0] = static_cast<WCHAR>(codepoint);
 				source.length = 1;
 			}
-			source.locale = locale.c_str();
+			const bool emoji = selector == 0xFE0F;
+			const WCHAR* family = nullptr;
+			// variation selector ignored without family (bloody DirectWrite)
+			if (selector != 0) {
+				source.text[source.length++] = static_cast<WCHAR>(selector);
+				family = emoji ? L"Segoe UI Emoji" : L"Segoe UI Symbol";
+			}
+			source.locale = emoji ? L"und-Zsye" : locale.c_str();
 			UINT32 mappedLength = 0;
 			IDWriteFont* font = nullptr;
 			FLOAT scale = 1.0f;
-			const HRESULT mapped = fallback->MapCharacters(&source, 0, source.length, collection, nullptr,
+			const HRESULT mapped = fallback->MapCharacters(&source, 0, source.length, collection, family,
 														   static_cast<DWRITE_FONT_WEIGHT>(weight),
 														   italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
 														   DWRITE_FONT_STRETCH_NORMAL, &mappedLength, &font, &scale);
@@ -223,7 +230,7 @@ namespace Shalltear::UI {
 		}
 	}
 
-	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic) {
+	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic, u32 presentationSelector) {
 		if (!_attempted) {
 			_attempted = true;
 			_impl = Impl::Create();
@@ -231,11 +238,12 @@ namespace Shalltear::UI {
 		if (!_impl) {
 			return nullptr;
 		}
-		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48);
+		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48) |
+						(static_cast<u64>(presentationSelector & 0xFFu) << 49);
 		if (auto known = _impl->matches.find(key); known != _impl->matches.end()) {
 			return known->second;
 		}
-		const SystemFontFile* found = _impl->Match(codepoint, weight, italic);
+		const SystemFontFile* found = _impl->Match(codepoint, weight, italic, presentationSelector);
 		_impl->matches.emplace(key, found);
 		return found;
 	}

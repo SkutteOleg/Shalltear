@@ -1225,7 +1225,7 @@ namespace Shalltear::UI {
 					switch (event.key) {
 					case Key::Left:
 						if (input->cursor > 0) {
-							input->cursor = static_cast<i32>(CaretOutsideImage(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false));
+							input->cursor = static_cast<i32>(SnapToCaretStop(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false));
 						}
 						if (!shift) {
 							input->anchor = input->cursor;
@@ -1233,7 +1233,7 @@ namespace Shalltear::UI {
 						break;
 					case Key::Right:
 						if (input->cursor < static_cast<i32>(text->utf8.size())) {
-							input->cursor = static_cast<i32>(CaretOutsideImage(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true));
+							input->cursor = static_cast<i32>(SnapToCaretStop(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true));
 						}
 						if (!shift) {
 							input->anchor = input->cursor;
@@ -1281,7 +1281,7 @@ namespace Shalltear::UI {
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor > 0) {
-							u32 previous = CaretOutsideImage(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false);
+							u32 previous = SnapToCaretStop(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false);
 							text->utf8.erase(previous, static_cast<u32>(input->cursor) - previous);
 							input->cursor = input->anchor = static_cast<i32>(previous);
 							changed = true;
@@ -1294,7 +1294,7 @@ namespace Shalltear::UI {
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor < static_cast<i32>(text->utf8.size())) {
-							u32 next = CaretOutsideImage(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true);
+							u32 next = SnapToCaretStop(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true);
 							text->utf8.erase(static_cast<size_t>(input->cursor), next - static_cast<u32>(input->cursor));
 							changed = true;
 						}

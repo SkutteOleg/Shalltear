@@ -30,44 +30,45 @@ CONTENTS
    3. FreeType BDF driver
    4. FreeType PCF driver
    5. stb_image
-   6. miniaudio
-   7. QOA (Quite OK Audio)
-   8. Interactive audio container
-   9. Opus (libopus)
-  10. Box3D
-  11. Vulkan Memory Allocator
-  12. Vulkan-Headers
-  13. Inter
-  14. GPU-Noise-Lib
-  15. libc++
-  16. libunwind (LLVM)
-  17. mingw-w64 runtime
-  18. libc++ and libc++abi (LLVM, for Android)
-  19. libunwind (LLVM, for Android)
-  20. compiler-rt builtins (LLVM, for Android)
-  21. bionic (Android's C library)
-  22. Vulkan validation layer (Khronos)
-  23. Emscripten (runtime and system libraries)
-  24. musl (Emscripten's C library)
-  25. libc++ and libc++abi (LLVM, for the web)
-  26. libunwind (LLVM, for the web)
-  27. compiler-rt builtins (LLVM, for the web)
-  28. Emdawnwebgpu (Dawn's webgpu.h for the web)
-  29. ufbx
-  30. stb_vorbis
-  31. bc7e (scalar port, from Basis Universal)
-  32. bc7enc_rdo (rgbcx and bc7decomp)
-  33. Compressonator CMP_Core (BC6H encoder)
-  34. ARM ASTC Encoder (astcenc)
-  35. DirectX Shader Compiler (dxcompiler.dll)
-  36. Clang, LLD and the LLVM toolchain (bundled in Toolchain/LLVM)
-  37. mingw-w64 headers, import libraries and winpthreads (bundled)
-  38. winstorecompat
-  39. CMake (bundled in Toolchain/CMake)
-  40. Ninja (bundled in Toolchain/Ninja)
-  41. Mono.Cecil (bundled in CSharp/Renamer)
-  42. Source Code Pro
-  43. Font Awesome Free (icons)
+   6. Unicode Character Database
+   7. miniaudio
+   8. QOA (Quite OK Audio)
+   9. Interactive audio container
+  10. Opus (libopus)
+  11. Box3D
+  12. Vulkan Memory Allocator
+  13. Vulkan-Headers
+  14. Inter
+  15. GPU-Noise-Lib
+  16. libc++
+  17. libunwind (LLVM)
+  18. mingw-w64 runtime
+  19. libc++ and libc++abi (LLVM, for Android)
+  20. libunwind (LLVM, for Android)
+  21. compiler-rt builtins (LLVM, for Android)
+  22. bionic (Android's C library)
+  23. Vulkan validation layer (Khronos)
+  24. Emscripten (runtime and system libraries)
+  25. musl (Emscripten's C library)
+  26. libc++ and libc++abi (LLVM, for the web)
+  27. libunwind (LLVM, for the web)
+  28. compiler-rt builtins (LLVM, for the web)
+  29. Emdawnwebgpu (Dawn's webgpu.h for the web)
+  30. ufbx
+  31. stb_vorbis
+  32. bc7e (scalar port, from Basis Universal)
+  33. bc7enc_rdo (rgbcx and bc7decomp)
+  34. Compressonator CMP_Core (BC6H encoder)
+  35. ARM ASTC Encoder (astcenc)
+  36. DirectX Shader Compiler (dxcompiler.dll)
+  37. Clang, LLD and the LLVM toolchain (bundled in Toolchain/LLVM)
+  38. mingw-w64 headers, import libraries and winpthreads (bundled)
+  39. winstorecompat
+  40. CMake (bundled in Toolchain/CMake)
+  41. Ninja (bundled in Toolchain/Ninja)
+  42. Mono.Cecil (bundled in CSharp/Renamer)
+  43. Source Code Pro
+  44. Font Awesome Free (icons)
 
 ============================================================================
 1. FreeType -> 2.14.3
@@ -393,7 +394,57 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
 ============================================================================
-6. miniaudio -> 0.11.25
+6. Unicode Character Database -> 18.0.0
+============================================================================
+
+License: Unicode License V3
+
+Where: emoji and default ignorable properties of text clusters, generated
+       from emoji-data.txt and DerivedCoreProperties.txt by
+       Scripts/make_emoji_data.py. Linked into engine runtime
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+============================================================================
+7. miniaudio -> 0.11.25
 ============================================================================
 
 License: public domain (Unlicense) or MIT No Attribution (dual), either may be chosen
@@ -451,7 +502,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-7. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
+8. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
 ============================================================================
 
 License: MIT
@@ -482,7 +533,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-8. Interactive audio container -> derived, not vendored
+9. Interactive audio container -> derived, not vendored
 ============================================================================
 
 License: MIT
@@ -514,7 +565,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-9. Opus (libopus) -> upstream commit 22244de5
+10. Opus (libopus) -> upstream commit 22244de5
 ============================================================================
 
 License: BSD-3-Clause, with the royalty-free patent licenses in its text
@@ -569,7 +620,7 @@ Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
 
 ============================================================================
-10. Box3D -> fork commit 10f187eb
+11. Box3D -> fork commit 10f187eb
 ============================================================================
 
 License: MIT
@@ -600,7 +651,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-11. Vulkan Memory Allocator -> 3.4.0
+12. Vulkan Memory Allocator -> 3.4.0
 ============================================================================
 
 License: MIT
@@ -628,7 +679,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-12. Vulkan-Headers -> 1.4.350
+13. Vulkan-Headers -> 1.4.350
 ============================================================================
 
 License: MIT, elected from Apache-2.0 OR MIT
@@ -646,7 +697,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ============================================================================
-13. Inter -> vendored unmodified
+14. Inter -> vendored unmodified
 ============================================================================
 
 License: SIL Open Font License 1.1
@@ -752,7 +803,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ============================================================================
-14. GPU-Noise-Lib -> derived, not vendored
+15. GPU-Noise-Lib -> derived, not vendored
 ============================================================================
 
 License: no license. Use permitted with credit to the author
@@ -776,7 +827,7 @@ http://briansharpe.wordpress.com
 https://github.com/BrianSharpe
 
 ============================================================================
-15. libc++ -> llvm-mingw 20260908
+16. libc++ -> llvm-mingw 20260908
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1067,7 +1118,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-16. libunwind (LLVM) -> llvm-mingw 20260908
+17. libunwind (LLVM) -> llvm-mingw 20260908
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1358,7 +1409,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-17. mingw-w64 runtime -> llvm-mingw 20260908
+18. mingw-w64 runtime -> llvm-mingw 20260908
 ============================================================================
 
 License: ZPL 2.1 and public domain, per the notice below
@@ -1634,7 +1685,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
 Lesser General Public License for more details.
 
 ============================================================================
-18. libc++ and libc++abi (LLVM, for Android) -> LLVM 23.1.1
+19. libc++ and libc++abi (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1926,7 +1977,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-19. libunwind (LLVM, for Android) -> LLVM 23.1.1
+20. libunwind (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -2214,7 +2265,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-20. compiler-rt builtins (LLVM, for Android) -> LLVM 23.1.1
+21. compiler-rt builtins (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -2503,7 +2554,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-21. bionic (Android's C library) -> NDK 30.0.16248370
+22. bionic (Android's C library) -> NDK 30.0.16248370
 ============================================================================
 
 License: BSD 2-Clause (Apache License 2.0 for pthread_atfork.h)
@@ -2561,7 +2612,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ============================================================================
-22. Vulkan validation layer (Khronos) -> 1.4.363.1
+23. Vulkan validation layer (Khronos) -> 1.4.363.1
 ============================================================================
 
 License: Apache License 2.0, parts under MIT/BSD 2-Clause/BSL-1.0
@@ -2694,7 +2745,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ============================================================================
-23. Emscripten (runtime and system libraries) -> Emscripten 7.0.1
+24. Emscripten (runtime and system libraries) -> Emscripten 7.0.1
 ============================================================================
 
 License: MIT or University of Illinois/NCSA Open Source License (dual), either may be chosen
@@ -2806,7 +2857,7 @@ used by default, but certain options use it (e.g., the optional closure compiler
 flag will run closure compiler from third_party/).
 
 ============================================================================
-24. musl (Emscripten's C library) -> musl 1.2.6 in Emscripten 7.0.1
+25. musl (Emscripten's C library) -> musl 1.2.6 in Emscripten 7.0.1
 ============================================================================
 
 License: MIT, with the other permissive terms listed in its COPYRIGHT
@@ -3009,7 +3060,7 @@ permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
 
 ============================================================================
-25. libc++ and libc++abi (LLVM, for the web) -> Emscripten 7.0.1
+26. libc++ and libc++abi (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -3645,7 +3696,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-26. libunwind (LLVM, for the web) -> Emscripten 7.0.1
+27. libunwind (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -3965,7 +4016,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-27. compiler-rt builtins (LLVM, for the web) -> Emscripten 7.0.1
+28. compiler-rt builtins (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -4286,7 +4337,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-28. Emdawnwebgpu (Dawn's webgpu.h for the web) -> Dawn v20261203.214319
+29. Emdawnwebgpu (Dawn's webgpu.h for the web) -> Dawn v20261203.214319
 ============================================================================
 
 License: MIT or University of Illinois/NCSA Open Source License (dual) for webgpu.cpp and its JavaScript library, BSD 3-Clause for webgpu.h
@@ -4395,7 +4446,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ============================================================================
-29. ufbx -> 0.23.0
+30. ufbx -> 0.23.0
 ============================================================================
 
 License: MIT, elected from MIT OR Unlicense
@@ -4443,7 +4494,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ----------------------------------------
 
 ============================================================================
-30. stb_vorbis -> 1.22
+31. stb_vorbis -> 1.22
 ============================================================================
 
 License: MIT or public domain (dual), either may be chosen
@@ -4490,7 +4541,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
 ============================================================================
-31. bc7e (scalar port, from Basis Universal) -> basis_universal v2_50, upstream blob de312cae
+32. bc7e (scalar port, from Basis Universal) -> basis_universal v2_50, upstream blob de312cae
 ============================================================================
 
 License: Apache License 2.0
@@ -4719,7 +4770,7 @@ If you modify the Basis Universal source code, specifications, or wiki documents
 **This software, documentation and specifications are provided "as is", without warranty of any kind (see Apache 2.0 §§7–8).**
 
 ============================================================================
-32. bc7enc_rdo (rgbcx and bc7decomp) -> rgbcx v1.13, upstream commit b9438627
+33. bc7enc_rdo (rgbcx and bc7decomp) -> rgbcx v1.13, upstream commit b9438627
 ============================================================================
 
 License: MIT, elected from MIT OR Unlicense
@@ -4797,7 +4848,7 @@ freely, subject to the following restrictions:
 	 
 
 ============================================================================
-33. Compressonator CMP_Core (BC6H encoder) -> Compressonator V4.5.52, upstream blob 5c1de050
+34. Compressonator CMP_Core (BC6H encoder) -> Compressonator V4.5.52, upstream blob 5c1de050
 ============================================================================
 
 License: MIT
@@ -4826,7 +4877,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-34. ARM ASTC Encoder (astcenc) -> astc-encoder 5.7.1, upstream blob de51aa1e
+35. ARM ASTC Encoder (astcenc) -> astc-encoder 5.7.1, upstream blob de51aa1e
 ============================================================================
 
 License: Apache License 2.0
@@ -5010,7 +5061,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
       of your accepting any such warranty or additional liability.
 
 ============================================================================
-35. DirectX Shader Compiler (dxcompiler.dll) -> v1.9.2602.24
+36. DirectX Shader Compiler (dxcompiler.dll) -> v1.9.2602.24
 ============================================================================
 
 License: University of Illinois/NCSA Open Source License
@@ -5065,7 +5116,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-36. Clang, LLD and the LLVM toolchain (bundled in Toolchain/LLVM) -> llvm-mingw 20260908
+37. Clang, LLD and the LLVM toolchain (bundled in Toolchain/LLVM) -> llvm-mingw 20260908
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -5359,7 +5410,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-37. mingw-w64 headers, import libraries and winpthreads (bundled) -> llvm-mingw 20260908
+38. mingw-w64 headers, import libraries and winpthreads (bundled) -> llvm-mingw 20260908
 ============================================================================
 
 License: Public domain and ZPL 2.1. 93 Wine-derived headers are LGPL-2.1+ + 1 header is GPLv2+ with GCC's header exception
@@ -6419,7 +6470,7 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 
 ============================================================================
-38. winstorecompat -> llvm-mingw 20260908
+39. winstorecompat -> llvm-mingw 20260908
 ============================================================================
 
 License: MIT
@@ -6451,7 +6502,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ============================================================================
-39. CMake (bundled in Toolchain/CMake) -> CMake 4.2.0
+40. CMake (bundled in Toolchain/CMake) -> CMake 4.2.0
 ============================================================================
 
 License: BSD-3-Clause + the licenses of the 10 components it vendors
@@ -6989,7 +7040,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ============================================================================
-40. Ninja (bundled in Toolchain/Ninja) -> Ninja 1.13.2
+41. Ninja (bundled in Toolchain/Ninja) -> Ninja 1.13.2
 ============================================================================
 
 License: Apache License 2.0
@@ -7199,7 +7250,7 @@ Where: the build tool CMake generates for. Shipped as 1 executable
    limitations under the License.
 
 ============================================================================
-41. Mono.Cecil (bundled in CSharp/Renamer) -> Mono.Cecil 0.11.6
+42. Mono.Cecil (bundled in CSharp/Renamer) -> Mono.Cecil 0.11.6
 ============================================================================
 
 License: MIT
@@ -7230,7 +7281,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ============================================================================
-42. Source Code Pro -> vendored unmodified (static Regular instance)
+43. Source Code Pro -> vendored unmodified (static Regular instance)
 ============================================================================
 
 License: SIL Open Font License 1.1
@@ -7335,7 +7386,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ============================================================================
-43. Font Awesome Free (icons) -> 7.3.1
+44. Font Awesome Free (icons) -> 7.3.1
 ============================================================================
 
 License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)

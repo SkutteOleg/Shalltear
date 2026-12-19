@@ -562,12 +562,13 @@
 		{
 			"name": "UIShapedSpan",
 			"cpp": "::Shalltear::UI::ShapedSpan",
-			"size": 12,
+			"size": 16,
 			"align": 4,
 			"fields": [
 				{ "name": "glyph", "type": "u32", "offset": 0 },
 				{ "name": "outlineGlyph", "type": "u32", "offset": 4 },
-				{ "name": "paint", "type": "u16", "offset": 8 }
+				{ "name": "paint", "type": "u16", "offset": 8 },
+				{ "name": "colorGlyph", "type": "u32", "offset": 12 }
 			]
 		},
 		{

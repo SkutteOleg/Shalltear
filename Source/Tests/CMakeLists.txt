@@ -50,6 +50,7 @@ endif()
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Core/Private)
+target_include_directories(ShalltearTests PRIVATE $<TARGET_PROPERTY:freetype,INTERFACE_INCLUDE_DIRECTORIES>)
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Private)
 

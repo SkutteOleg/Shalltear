@@ -916,18 +916,31 @@ namespace Shalltear::UI {
 		return {display.data(), display.size()};
 	}
 
-	u32 ContextImpl::CaretOutsideImage(u32 elementIndex, u32 byte, bool forward) {
+	u32 ContextImpl::SnapToCaretStop(u32 elementIndex, u32 byte, bool forward) {
 		EnsureShaped(elementIndex);
 		const TextComponent* text = GetText(elementIndex);
-		if (!text || text->richSlot == INVALID_UI_INDEX) {
+		if (!text) {
 			return byte;
 		}
-		for (const RichSpan& span : richSlots[text->richSlot].text.spans) {
-			if (span.image != NO_RICH_IMAGE && byte > span.begin && byte < span.end) {
-				return forward ? span.end : span.begin;
+		if (text->richSlot != INVALID_UI_INDEX) {
+			for (const RichSpan& span : richSlots[text->richSlot].text.spans) {
+				if (span.image != NO_RICH_IMAGE && byte > span.begin && byte < span.end) {
+					return forward ? span.end : span.begin;
+				}
 			}
 		}
-		return byte;
+		if (text->shaped.truncated || text->shaped.caretStops.empty()) {
+			return byte;
+		}
+		const Vector<CaretStop>& stops = text->shaped.caretStops;
+		const auto at = std::lower_bound(stops.begin(), stops.end(), byte, [](const CaretStop& stop, u32 value) { return stop.byteOffset < value; });
+		if (at != stops.end() && at->byteOffset == byte) {
+			return byte;
+		}
+		if (forward) {
+			return at != stops.end() ? at->byteOffset : byte;
+		}
+		return at != stops.begin() ? std::prev(at)->byteOffset : byte;
 	}
 
 	void ContextImpl::ReleaseRichSlot(TextComponent& text) {

@@ -375,6 +375,39 @@ static class UITests {
 	}
 
 	[ConformanceTest]
+	internal static void ColorGlyphsCross() {
+		ulong fontId = BindingProbe.MakeAsset("FontAsset");
+		FontAsset font = ObjectCache.Find<FontAsset>(fontId)!;
+		Check.Equal(ColorGlyphs.Color, font.ColorGlyphs);
+		font.ColorGlyphs = ColorGlyphs.Outline;
+		Check.Equal(ColorGlyphs.Outline, font.ColorGlyphs);
+		BindingProbe.FreeAsset(fontId);
+
+		using UIShapedRun shaped = new();
+		shaped.ColorGlyphs = [new UIShapedGlyph { rect = new UIRect { x = 1f, y = 2f, w = 30f, h = 28f } }];
+		shaped.Spans = [new UIShapedSpan { colorGlyph = 1, paint = 2 }];
+		Check.Equal(1, shaped.ColorGlyphs.Length);
+		Check.Equal(28f, shaped.ColorGlyphs[0].rect.h);
+		Check.Equal(1u, shaped.Spans[0].colorGlyph);
+		Check.Equal((ushort)2, shaped.Spans[0].paint);
+		Check.True(!shaped.ColorAtlas.IsValid, "no atlas yet");
+
+		using UIFontSystemProxy proxy = new();
+		UIFontSystem fonts = UIFontSystem.FromAddress(proxy.Address)!;
+		Check.True(!fonts.GetColorAtlasPage(out _), "no page without handler");
+		proxy.SetGetColorAtlasPage(page => {
+			page.Value.format = UIAtlasFormat.RGBA8;
+			page.Value.entries = 3;
+			return true;
+		});
+		Check.True(fonts.GetColorAtlasPage(out UIAtlasPage listed), "page from handler");
+		Check.Equal(UIAtlasFormat.RGBA8, listed.format);
+		Check.Equal(3u, listed.entries);
+		proxy.SetGetColorAtlasPage(null);
+		Check.True(!fonts.GetColorAtlasPage(out _), "handler cleared");
+	}
+
+	[ConformanceTest]
 	internal static void RepeatedUICallsAllocateNothing() {
 		UIPanelRenderer panel = Panel("Budget");
 		UIElement title = panel.FindElement("title");

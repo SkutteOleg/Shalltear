@@ -27,19 +27,20 @@ CONTENTS
    3. FreeType BDF driver
    4. FreeType PCF driver
    5. stb_image
-   6. miniaudio
-   7. QOA (Quite OK Audio)
-   8. Interactive audio container
-   9. Opus (libopus)
-  10. Box3D
-  11. Inter
-  12. GPU-Noise-Lib
-  13. Emscripten (runtime and system libraries)
-  14. musl (Emscripten's C library)
-  15. libc++ and libc++abi (LLVM, for the web)
-  16. libunwind (LLVM, for the web)
-  17. compiler-rt builtins (LLVM, for the web)
-  18. Emdawnwebgpu (Dawn's webgpu.h for the web)
+   6. Unicode Character Database
+   7. miniaudio
+   8. QOA (Quite OK Audio)
+   9. Interactive audio container
+  10. Opus (libopus)
+  11. Box3D
+  12. Inter
+  13. GPU-Noise-Lib
+  14. Emscripten (runtime and system libraries)
+  15. musl (Emscripten's C library)
+  16. libc++ and libc++abi (LLVM, for the web)
+  17. libunwind (LLVM, for the web)
+  18. compiler-rt builtins (LLVM, for the web)
+  19. Emdawnwebgpu (Dawn's webgpu.h for the web)
 
 ============================================================================
 1. FreeType -> 2.14.3
@@ -365,7 +366,57 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
 ============================================================================
-6. miniaudio -> 0.11.25
+6. Unicode Character Database -> 18.0.0
+============================================================================
+
+License: Unicode License V3
+
+Where: emoji and default ignorable properties of text clusters, generated
+       from emoji-data.txt and DerivedCoreProperties.txt by
+       Scripts/make_emoji_data.py. Linked into engine runtime
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+============================================================================
+7. miniaudio -> 0.11.25
 ============================================================================
 
 License: public domain (Unlicense) or MIT No Attribution (dual), either may be chosen
@@ -423,7 +474,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-7. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
+8. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
 ============================================================================
 
 License: MIT
@@ -454,7 +505,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-8. Interactive audio container -> derived, not vendored
+9. Interactive audio container -> derived, not vendored
 ============================================================================
 
 License: MIT
@@ -486,7 +537,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-9. Opus (libopus) -> upstream commit 22244de5
+10. Opus (libopus) -> upstream commit 22244de5
 ============================================================================
 
 License: BSD-3-Clause, with the royalty-free patent licenses in its text
@@ -541,7 +592,7 @@ Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
 
 ============================================================================
-10. Box3D -> fork commit 10f187eb
+11. Box3D -> fork commit 10f187eb
 ============================================================================
 
 License: MIT
@@ -572,7 +623,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-11. Inter -> vendored unmodified
+12. Inter -> vendored unmodified
 ============================================================================
 
 License: SIL Open Font License 1.1
@@ -678,7 +729,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ============================================================================
-12. GPU-Noise-Lib -> derived, not vendored
+13. GPU-Noise-Lib -> derived, not vendored
 ============================================================================
 
 License: no license. Use permitted with credit to the author
@@ -702,7 +753,7 @@ http://briansharpe.wordpress.com
 https://github.com/BrianSharpe
 
 ============================================================================
-13. Emscripten (runtime and system libraries) -> Emscripten 7.0.1
+14. Emscripten (runtime and system libraries) -> Emscripten 7.0.1
 ============================================================================
 
 License: MIT or University of Illinois/NCSA Open Source License (dual), either may be chosen
@@ -814,7 +865,7 @@ used by default, but certain options use it (e.g., the optional closure compiler
 flag will run closure compiler from third_party/).
 
 ============================================================================
-14. musl (Emscripten's C library) -> musl 1.2.6 in Emscripten 7.0.1
+15. musl (Emscripten's C library) -> musl 1.2.6 in Emscripten 7.0.1
 ============================================================================
 
 License: MIT, with the other permissive terms listed in its COPYRIGHT
@@ -1017,7 +1068,7 @@ permissive licensing, and of not having licensing issues being an
 obstacle to adoption, that text has been removed.
 
 ============================================================================
-15. libc++ and libc++abi (LLVM, for the web) -> Emscripten 7.0.1
+16. libc++ and libc++abi (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1653,7 +1704,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-16. libunwind (LLVM, for the web) -> Emscripten 7.0.1
+17. libunwind (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1973,7 +2024,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-17. compiler-rt builtins (LLVM, for the web) -> Emscripten 7.0.1
+18. compiler-rt builtins (LLVM, for the web) -> Emscripten 7.0.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -2294,7 +2345,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-18. Emdawnwebgpu (Dawn's webgpu.h for the web) -> Dawn v20261203.214319
+19. Emdawnwebgpu (Dawn's webgpu.h for the web) -> Dawn v20261203.214319
 ============================================================================
 
 License: MIT or University of Illinois/NCSA Open Source License (dual) for webgpu.cpp and its JavaScript library, BSD 3-Clause for webgpu.h

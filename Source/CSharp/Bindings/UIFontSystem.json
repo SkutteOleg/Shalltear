@@ -54,6 +54,13 @@
 			"csharp": { "member": "GetAtlasPage", "kind": "method" }
 		},
 		{
+			"id": "GetColorAtlasPage",
+			"cpp": "self->GetColorAtlasPage(outValue)",
+			"returns": "bool",
+			"params": [{ "name": "outValue", "type": "UIAtlasPage", "out": true }],
+			"csharp": { "member": "GetColorAtlasPage", "kind": "method" }
+		},
+		{
 			"id": "GetAtlasGeneration",
 			"cpp": "self->GetAtlasGeneration()",
 			"returns": "u32",

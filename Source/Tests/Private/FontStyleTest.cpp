@@ -892,7 +892,7 @@ TEST_F(FontStyleFixture, ApplyWritesBothLists) {
 	const u32 version = regular->version;
 	const Guid faces[] = {GuidOf("Bold"), GuidOf("Regular"), GuidOf("Bold"), Guid{}, GuidOf("Italic")};
 	const Guid fallbacks[] = {GuidOf("Inter")};
-	ASSERT_TRUE(FontInspectorOps::Apply(FontPath("Regular"), faces, fallbacks, SyntheticBoldSpacing::Regular));
+	ASSERT_TRUE(FontInspectorOps::Apply(FontPath("Regular"), faces, fallbacks, SyntheticBoldSpacing::Regular, ColorGlyphs::Color));
 	EXPECT_EQ(regular->version, version + 1);
 	ASSERT_EQ(regular->faces.size(), 2u);
 	EXPECT_EQ(regular->faces[0], GuidOf("Bold"));
@@ -901,7 +901,7 @@ TEST_F(FontStyleFixture, ApplyWritesBothLists) {
 	EXPECT_EQ(regular->fallbacks[0], GuidOf("Inter"));
 	EXPECT_EQ(regular->syntheticBoldSpacing, SyntheticBoldSpacing::Regular);
 
-	ASSERT_TRUE(FontInspectorOps::Apply(FontPath("Regular"), faces, fallbacks, SyntheticBoldSpacing::Widened));
+	ASSERT_TRUE(FontInspectorOps::Apply(FontPath("Regular"), faces, fallbacks, SyntheticBoldSpacing::Widened, ColorGlyphs::Color));
 	EXPECT_EQ(regular->version, version + 2);
 	EXPECT_EQ(regular->syntheticBoldSpacing, SyntheticBoldSpacing::Widened);
 	AssetDatabase::UnloadAsset(regular);

@@ -12,6 +12,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::SyntheticBoldSpacing::Widened) == 0);
 	static_assert(static_cast<int64_t>(::Shalltear::SyntheticBoldSpacing::Regular) == 1);
 
+	static_assert(sizeof(::Shalltear::ColorGlyphs) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::ColorGlyphs::Color) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::ColorGlyphs::Outline) == 1);
+
 	namespace {
 
 		int32_t FontAssetGetFace(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -140,6 +144,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t FontAssetGetColorGlyphs(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::FontAsset* const self = ResolveObject<::Shalltear::FontAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->colorGlyphs)));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t FontAssetSetColorGlyphs(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::FontAsset* const self = ResolveObject<::Shalltear::FontAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::ColorGlyphs value = static_cast<::Shalltear::ColorGlyphs>(static_cast<uint8_t>(arguments[1]));
+				self->colorGlyphs = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t FontAssetGetVersion(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::FontAsset* const self = ResolveObject<::Shalltear::FontAsset>(arguments[0]);
 			if (!self) {
@@ -178,6 +207,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.fontAssetSetFallbacks = &FontAssetSetFallbacks;
 		table.fontAssetGetSyntheticBoldSpacing = &FontAssetGetSyntheticBoldSpacing;
 		table.fontAssetSetSyntheticBoldSpacing = &FontAssetSetSyntheticBoldSpacing;
+		table.fontAssetGetColorGlyphs = &FontAssetGetColorGlyphs;
+		table.fontAssetSetColorGlyphs = &FontAssetSetColorGlyphs;
 		table.fontAssetGetVersion = &FontAssetGetVersion;
 		table.fontAssetSetVersion = &FontAssetSetVersion;
 	}

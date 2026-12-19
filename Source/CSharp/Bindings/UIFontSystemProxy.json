@@ -31,6 +31,10 @@
 		"\tbool GetAtlasPage(Shalltear::UI::AtlasPage & a0) const override {",
 		"\t\treturn getAtlasPage ? getAtlasPage(a0) : ::Shalltear::UI::IFontSystem::GetAtlasPage(a0);",
 		"\t}",
+		"\tstd::function<bool(Shalltear::UI::AtlasPage &)> getColorAtlasPage;",
+		"\tbool GetColorAtlasPage(Shalltear::UI::AtlasPage & a0) const override {",
+		"\t\treturn getColorAtlasPage ? getColorAtlasPage(a0) : ::Shalltear::UI::IFontSystem::GetColorAtlasPage(a0);",
+		"\t}",
 		"\tstd::function<unsigned int()> getAtlasGeneration;",
 		"\tunsigned int GetAtlasGeneration() const override {",
 		"\t\treturn getAtlasGeneration ? getAtlasGeneration() : ::Shalltear::UI::IFontSystem::GetAtlasGeneration();",
@@ -114,6 +118,15 @@
 				{ "name": "handler", "type": "fn<bool;ref:UIAtlasPage>", "optional": true, "cpp": "std::function<bool(Shalltear::UI::AtlasPage &)>" }
 			],
 			"csharp": { "member": "SetGetAtlasPage", "kind": "method" }
+		},
+		{
+			"id": "SetGetColorAtlasPage",
+			"cpp": "self->getColorAtlasPage = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool;ref:UIAtlasPage>", "optional": true, "cpp": "std::function<bool(Shalltear::UI::AtlasPage &)>" }
+			],
+			"csharp": { "member": "SetGetColorAtlasPage", "kind": "method" }
 		},
 		{
 			"id": "SetGetAtlasGeneration",

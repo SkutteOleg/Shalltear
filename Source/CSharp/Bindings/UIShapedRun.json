@@ -124,6 +124,20 @@
 			"csharp": { "member": "Images", "kind": "setter" }
 		},
 		{
+			"id": "GetColorGlyphs",
+			"cpp": "self->colorGlyphs",
+			"returns": "list<UIShapedGlyph>",
+			"params": [],
+			"csharp": { "member": "ColorGlyphs", "kind": "getter" }
+		},
+		{
+			"id": "SetColorGlyphs",
+			"cpp": "self->colorGlyphs = Slots::ToVector<::Shalltear::UI::ShapedGlyph>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<UIShapedGlyph>" }],
+			"csharp": { "member": "ColorGlyphs", "kind": "setter" }
+		},
+		{
 			"id": "GetExtent",
 			"cpp": "self->extent",
 			"returns": "Vec2",
@@ -206,6 +220,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "RHITextureHandle" }],
 			"csharp": { "member": "Atlas", "kind": "setter" }
+		},
+		{
+			"id": "GetColorAtlas",
+			"cpp": "self->colorAtlas",
+			"returns": "RHITextureHandle",
+			"params": [],
+			"csharp": { "member": "ColorAtlas", "kind": "getter" }
+		},
+		{
+			"id": "SetColorAtlas",
+			"cpp": "self->colorAtlas = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "RHITextureHandle" }],
+			"csharp": { "member": "ColorAtlas", "kind": "setter" }
 		}
 	]
 }

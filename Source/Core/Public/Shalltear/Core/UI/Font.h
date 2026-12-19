@@ -52,11 +52,12 @@ namespace Shalltear::UI {
 		Super
 	};
 
-	// paint for glyphs from glyph/outlineGlyph to next span
+	// paint for glyphs from glyph/outlineGlyph/colorGlyph to next span
 	struct ShapedSpan {
 		u32 glyph = 0;
 		u32 outlineGlyph = 0;
 		u16 paint = 0;
+		u32 colorGlyph = 0;
 	};
 
 	struct ShapedDecoration {
@@ -79,6 +80,8 @@ namespace Shalltear::UI {
 		Vector<ShapedSpan> spans{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedDecoration> decorations{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedImage> images{GetMemoryResource(MemTag::UI)};
+		// premultiplied RGBA from colorAtlas, drawn with text alpha only
+		Vector<ShapedGlyph> colorGlyphs{GetMemoryResource(MemTag::UI)};
 
 		Vec2 extent{};
 		f32 lineHeight = 0.0f;
@@ -87,6 +90,7 @@ namespace Shalltear::UI {
 		bool multiline = false;
 		bool truncated = false;
 		RHI::TextureHandle atlas;
+		RHI::TextureHandle colorAtlas;
 
 		SHALLTEAR_CORE_API CaretStop StopForByte(u32 byteOffset) const;
 		SHALLTEAR_CORE_API f32 CaretXForByte(u32 byteOffset) const;
@@ -168,6 +172,11 @@ namespace Shalltear::UI {
 		}
 
 		virtual bool GetAtlasPage(AtlasPage& out) const {
+			(void)out;
+			return false;
+		}
+
+		virtual bool GetColorAtlasPage(AtlasPage& out) const {
 			(void)out;
 			return false;
 		}

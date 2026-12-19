@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xfffc761dc19f2807ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x548e8f53a008f01dull
+#define SLT_BRIDGE_LAYOUT_HASH 0x6ade43cf5de2a799ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x215a1de3cf30b0f8ull
 
 typedef struct SltString SltString;
 
@@ -690,6 +690,8 @@ typedef struct SltBindings {
 	int32_t (*fontAssetSetFallbacks)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetGetSyntheticBoldSpacing)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetSetSyntheticBoldSpacing)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*fontAssetGetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*fontAssetSetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetGetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetSetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*frameImageIsValid)(const uint64_t* arguments, uint64_t* results);
@@ -3393,6 +3395,7 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemGetLineHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemDescribeFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetTextStats)(const uint64_t* arguments, uint64_t* results);
@@ -3402,6 +3405,7 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemProxySetGetLineHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetDescribeFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemProxySetGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetTextStats)(const uint64_t* arguments, uint64_t* results);
@@ -3552,6 +3556,8 @@ typedef struct SltBindings {
 	int32_t (*uiShapedRunSetDecorations)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetImages)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetImages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetLineHeight)(const uint64_t* arguments, uint64_t* results);
@@ -3564,6 +3570,8 @@ typedef struct SltBindings {
 	int32_t (*uiShapedRunSetTruncated)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetColorAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetColorAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasAnyFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasFlag2)(const uint64_t* arguments, uint64_t* results);

@@ -1,10 +1,14 @@
 #include "UI/FreeTypeFontSystem.h"
 
+#include "UI/OpenTypeTables.h"
+
 #include "Shalltear/Core/UI/FontAsset.h"
 
 #include FT_TRUETYPE_TABLES_H
 #include FT_MULTIPLE_MASTERS_H
 #include FT_SYNTHESIS_H
+#include FT_COLOR_H
+#include FT_ADVANCES_H
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +37,14 @@ namespace Shalltear::UI {
 
 		constexpr u32 ELLIPSIS_CODEPOINT = 0x2026;
 		constexpr u32 OBJECT_REPLACEMENT_CODEPOINT = 0xFFFC;
+		constexpr size_t MAX_CLUSTERS = 65536;
+
+		bool HasLayers(FT_Face face, u32 glyphIndex) {
+			FT_LayerIterator iterator{};
+			FT_UInt layer = 0;
+			FT_UInt color = 0;
+			return FT_Get_Color_Glyph_Layer(face, glyphIndex, &layer, &color, &iterator) != 0;
+		}
 
 		constexpr f32 SCRIPT_SCALE = 0.65f;
 		constexpr f32 SUB_OFFSET = 0.15f;
@@ -132,6 +144,13 @@ namespace Shalltear::UI {
 			return false;
 		}
 		face.face = ftFace;
+		face.bytes = {data, size};
+		face.faceIndex = faceIndex;
+		face.colorLayers = !OpenType::FindTable(face.bytes, faceIndex, OpenType::Tag('C', 'O', 'L', 'R')).empty();
+		// 0 from damn FreeType for face with bitmaps only
+		face.unitsPerEm = ftFace->units_per_EM != 0
+							  ? ftFace->units_per_EM
+							  : OpenType::Reader{OpenType::FindTable(face.bytes, faceIndex, OpenType::Tag('h', 'e', 'a', 'd'))}.U16(18);
 		face.slot = _nextSlot++;
 		const auto* os2 = static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(ftFace, FT_SFNT_OS2));
 		face.weight = os2 && os2->usWeightClass >= 100 && os2->usWeightClass <= 999
@@ -201,6 +220,12 @@ namespace Shalltear::UI {
 		face.slot = 0;
 		face.charIndices.clear();
 		face.kernings.clear();
+		face.substitution.Load({}, {});
+		face.positioning.Load({}, {});
+		face.bitmaps.Load({}, {}, {}, 0);
+		face.layoutLoaded = false;
+		face.colorLayers = false;
+		face.bytes = {};
 	}
 
 	bool FreeTypeFontSystem::IsCurrent(const FontFace& face) const {
@@ -249,6 +274,7 @@ namespace Shalltear::UI {
 		}
 		face.asset = font;
 		face.version = asset->version;
+		face.outlineColorGlyphs = asset->colorGlyphs == ColorGlyphs::Outline;
 		return &face;
 	}
 
@@ -468,27 +494,129 @@ namespace Shalltear::UI {
 		return false;
 	}
 
+	FreeTypeFontSystem::Drawn FreeTypeFontSystem::DrawnOf(const StyledFace& styled, u16 weight) {
+		Drawn drawn;
+		drawn.weight = styled.embolden ? weight : static_cast<u16>(std::lround(styled.weight));
+		drawn.italic = (styled.face->ital.index >= 0 ? styled.ital > 0.0f : styled.face->italic) || styled.slnt < 0.0f || styled.oblique;
+		return drawn;
+	}
+
 	FreeTypeFontSystem::StyledFace FreeTypeFontSystem::ResolveOwner(FontFace& family, u16 weight, FontStyle style, u32 codepoint) {
 		const StyledFace styled = ResolveStyle(family, weight, style);
 		if (IsControlCodepoint(codepoint) || GlyphIndexOf(*styled.face, codepoint) != 0) {
 			return styled;
 		}
-		const u16 drawnWeight = styled.embolden ? weight : static_cast<u16>(std::lround(styled.weight));
-		const bool drawnItalic =
-			(styled.face->ital.index >= 0 ? styled.ital > 0.0f : styled.face->italic) || styled.slnt < 0.0f || styled.oblique;
-		const FontStyle drawnStyle = drawnItalic ? FontStyle::Italic : FontStyle::Normal;
+		const Drawn drawn = DrawnOf(styled, weight);
+		const FontStyle drawnStyle = drawn.italic ? FontStyle::Italic : FontStyle::Normal;
 		if (const FontAsset* font = family.system ? nullptr : family.asset.Get(); font && !font->fallbacks.empty()) {
 			_scratchVisited.clear();
 			_scratchVisited.push_back(font->assetId);
 			StyledFace found;
-			if (FindInFallbacks(*font, drawnWeight, drawnStyle, codepoint, found)) {
+			if (FindInFallbacks(*font, drawn.weight, drawnStyle, codepoint, found)) {
 				return found;
 			}
 		}
-		if (const SystemFontFile* file = _systemFallback.Find(codepoint, drawnWeight, drawnItalic)) {
+		if (const SystemFontFile* file = _systemFallback.Find(codepoint, drawn.weight, drawn.italic)) {
 			FontFace* system = GetOrCreateSystemFace(*file);
 			if (system && GlyphIndexOf(*system, codepoint) != 0) {
-				return ResolveStyle(*system, drawnWeight, drawnStyle);
+				return ResolveStyle(*system, drawn.weight, drawnStyle);
+			}
+		}
+		return styled;
+	}
+
+	bool FreeTypeFontSystem::CollectFallbacks(const FontAsset& font, u16 weight, FontStyle style, std::span<const u32> codepoints,
+											  Presentation presentation) {
+		for (size_t i = 0; i < font.fallbacks.size(); ++i) {
+			const Guid& guid = font.fallbacks[i];
+			if (std::find(_scratchVisited.begin(), _scratchVisited.end(), guid) != _scratchVisited.end()) {
+				continue;
+			}
+			_scratchVisited.push_back(guid);
+			FontAsset* next = font.GetFallback(i);
+			if (!next) {
+				continue;
+			}
+			if (FontFace* face = GetOrCreateFace(Handle<FontAsset>(next))) {
+				_scratchOwners.push_back(ResolveStyle(*face, weight, style));
+				if (FitsCluster(*_scratchOwners.back().face, codepoints, presentation, true, true)) {
+					return true;
+				}
+			}
+			if (CollectFallbacks(*next, weight, style, codepoints, presentation)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void FreeTypeFontSystem::ShapeCluster(FontFace& face, std::span<const u32> codepoints, Vector<LayoutGlyph>& out) {
+		LoadLayout(face);
+		out.clear();
+		for (size_t i = 0; i < codepoints.size(); ++i) {
+			const u32 codepoint = codepoints[i];
+			if (IsVariationSelector(codepoint) && !out.empty()) {
+				if (const FT_UInt variant = FT_Face_GetCharVariantIndex(face.face, codepoints[i - 1], codepoint)) {
+					out.back().glyph = variant;
+					continue;
+				}
+			}
+			out.push_back({GlyphIndexOf(face, codepoint), IsDefaultIgnorable(codepoint)});
+		}
+		face.substitution.Apply(out);
+	}
+
+	bool FreeTypeFontSystem::FitsCluster(FontFace& face, std::span<const u32> codepoints, Presentation presentation, bool needPresented,
+										 bool needAll) {
+		if (GlyphIndexOf(face, codepoints.front()) == 0) {
+			return false;
+		}
+		for (size_t i = 1; needAll && i < codepoints.size(); ++i) {
+			if (!IsDefaultIgnorable(codepoints[i]) && GlyphIndexOf(face, codepoints[i]) == 0) {
+				return false;
+			}
+		}
+		if (!needPresented) {
+			return true;
+		}
+		ShapeCluster(face, codepoints, _scratchLayout);
+		const bool color = std::any_of(_scratchLayout.begin(), _scratchLayout.end(),
+									   [&](const LayoutGlyph& glyph) { return !glyph.ignorable && HasColorGlyph(face, glyph.glyph); });
+		return color == (presentation == Presentation::Emoji);
+	}
+
+	FreeTypeFontSystem::StyledFace FreeTypeFontSystem::ResolveCluster(FontFace& family, u16 weight, FontStyle style,
+																	  std::span<const u32> codepoints, Presentation presentation) {
+		const StyledFace styled = ResolveStyle(family, weight, style);
+		_scratchOwners.clear();
+		_scratchOwners.push_back(styled);
+		if (FitsCluster(*styled.face, codepoints, presentation, true, true)) {
+			return styled;
+		}
+		const Drawn drawn = DrawnOf(styled, weight);
+		const FontStyle drawnStyle = drawn.italic ? FontStyle::Italic : FontStyle::Normal;
+		if (const FontAsset* font = family.system ? nullptr : family.asset.Get(); font && !font->fallbacks.empty()) {
+			_scratchVisited.clear();
+			_scratchVisited.push_back(font->assetId);
+			if (CollectFallbacks(*font, drawn.weight, drawnStyle, codepoints, presentation)) {
+				return _scratchOwners.back();
+			}
+		}
+		const u32 selector = presentation == Presentation::Emoji ? EMOJI_SELECTOR : TEXT_SELECTOR;
+		if (const SystemFontFile* file = _systemFallback.Find(codepoints.front(), drawn.weight, drawn.italic, selector)) {
+			if (FontFace* system = GetOrCreateSystemFace(*file)) {
+				_scratchOwners.push_back(ResolveStyle(*system, drawn.weight, drawnStyle));
+				if (FitsCluster(*_scratchOwners.back().face, codepoints, presentation, true, true)) {
+					return _scratchOwners.back();
+				}
+			}
+		}
+		constexpr bool Passes[][2] = {{true, false}, {false, true}, {false, false}};
+		for (const auto& pass : Passes) {
+			for (const StyledFace& candidate : _scratchOwners) {
+				if (FitsCluster(*candidate.face, codepoints, presentation, pass[0], pass[1])) {
+					return candidate;
+				}
 			}
 		}
 		return styled;
@@ -519,17 +647,35 @@ namespace Shalltear::UI {
 	}
 
 	bool FreeTypeFontSystem::EnsureSize(FontFace& face, u16 sizePx) {
-		if (!face.face) {
+		FT_Face ftFace = face.face;
+		if (!ftFace) {
 			return false;
 		}
-		if (face.face->size && face.face->size->metrics.x_ppem == sizePx && face.face->size->metrics.y_ppem == sizePx) {
+		if (!FT_IS_SCALABLE(ftFace) && ftFace->num_fixed_sizes > 0) {
+			const FT_Pos wanted = static_cast<FT_Pos>(sizePx) << 6;
+			FT_Int best = 0;
+			for (FT_Int i = 1; i < ftFace->num_fixed_sizes; ++i) {
+				const FT_Pos ppem = ftFace->available_sizes[i].y_ppem;
+				const FT_Pos bestPpem = ftFace->available_sizes[best].y_ppem;
+				if (bestPpem >= wanted ? ppem >= wanted && ppem < bestPpem : ppem > bestPpem) {
+					best = i;
+				}
+			}
+			const FT_UShort ppem = static_cast<FT_UShort>((ftFace->available_sizes[best].y_ppem + 32) >> 6);
+			if (ppem == 0 || (ftFace->size->metrics.y_ppem != ppem && FT_Select_Size(ftFace, best) != 0)) {
+				return false;
+			}
+			face.strikeScale = static_cast<f32>(sizePx) / static_cast<f32>(ppem);
 			return true;
 		}
-		return FT_Set_Pixel_Sizes(face.face, 0, sizePx) == 0;
+		if (ftFace->size && ftFace->size->metrics.x_ppem == sizePx && ftFace->size->metrics.y_ppem == sizePx) {
+			return true;
+		}
+		return FT_Set_Pixel_Sizes(ftFace, 0, sizePx) == 0;
 	}
 
-	bool FreeTypeFontSystem::PackAlloc(i32 width, i32 height, i32& outX, i32& outY) {
-		if (!_atlas.IsValid() || _pageFull) {
+	bool FreeTypeFontSystem::PackAlloc(Shelf& shelf, RHI::TextureHandle page, i32 width, i32 height, i32& outX, i32& outY) {
+		if (!page.IsValid() || shelf.full) {
 			return false;
 		}
 		i32 padded = _config.glyphPadding;
@@ -543,24 +689,24 @@ namespace Shalltear::UI {
 			}
 			return false;
 		}
-		if (_shelfX + w > _atlasSize.x) {
-			_shelfX = 1;
-			_shelfY += _shelfHeight + 1;
-			_shelfHeight = 0;
+		if (shelf.x + w > _atlasSize.x) {
+			shelf.x = 1;
+			shelf.y += shelf.height + 1;
+			shelf.height = 0;
 		}
-		if (_shelfY + h > _atlasSize.y) {
-			_pageFull = true;
+		if (shelf.y + h > _atlasSize.y) {
+			shelf.full = true;
 			return false;
 		}
-		outX = _shelfX + padded;
-		outY = _shelfY + padded;
-		_shelfX += w;
-		_shelfHeight = std::max(_shelfHeight, h);
+		outX = shelf.x + padded;
+		outY = shelf.y + padded;
+		shelf.x += w;
+		shelf.height = std::max(shelf.height, h);
 		return true;
 	}
 
 	void FreeTypeFontSystem::ReclaimIfFull() {
-		if (!_pageFull) {
+		if (!_shelf.full && !_colorShelf.full) {
 			_reclaimedLast = false;
 			return;
 		}
@@ -575,40 +721,186 @@ namespace Shalltear::UI {
 
 	void FreeTypeFontSystem::ClearPage() {
 		_glyphs.clear();
-		_shelfX = 1;
-		_shelfY = 1;
-		_shelfHeight = 0;
-		_pageFull = false;
+		_colorEntries = 0;
+		_clusterIds.clear();
+		_clusters.clear();
+		_shelf = {};
+		_colorShelf = {};
 		++_generation;
+	}
+
+	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::InsertGlyph(const GlyphKey& key, const GlyphEntry& entry) {
+		if (entry.color) {
+			++_colorEntries;
+		}
+		return &_glyphs.emplace(key, entry).first->second;
 	}
 
 	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::GetOrCreateGlyph(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
 																		 u32 codepoint, u16 strokePx) {
+		if ((codepoint & CLUSTER_KEY) != 0) {
+			return GetOrCreateCluster(family, weight, style, sizePx, codepoint, strokePx);
+		}
 		GlyphKey key{family.slot, codepoint, sizePx, strokePx, weight, style};
 		auto it = _glyphs.find(key);
 		if (it != _glyphs.end()) {
 			return &it->second;
+		}
+		GlyphEntry entry;
+		entry.faceSlot = family.slot;
+		if (IsDefaultIgnorable(codepoint)) {
+			return InsertGlyph(key, entry);
 		}
 		const StyledFace owner = ResolveOwner(family, weight, style, codepoint);
 		u32 glyphIndex = GlyphIndexOf(*owner.face, codepoint);
 		if (glyphIndex == 0) {
 			glyphIndex = GlyphIndexOf(*owner.face, static_cast<u32>('?'));
 		}
-		GlyphEntry entry;
 		entry.faceSlot = owner.face->slot;
-		RasterizeAndPack(owner, sizePx, glyphIndex, strokePx, entry);
-		auto [inserted, ok] = _glyphs.emplace(key, entry);
-		return &inserted->second;
+		entry.glyphIndex = glyphIndex;
+		if (RasterizeGlyph(owner, sizePx, glyphIndex, strokePx, _scratchImage)) {
+			PackImage(_scratchImage, entry);
+		}
+		return InsertGlyph(key, entry);
 	}
 
-	bool FreeTypeFontSystem::RasterizeAndPack(const StyledFace& styled, u16 sizePx, u32 glyphIndex, u16 strokePx, GlyphEntry& out) {
-		FontFace& face = *styled.face;
-		FT_Face ftFace = face.face;
-		out.glyphIndex = glyphIndex;
-		if (glyphIndex == 0 || !ApplyInstance(styled, sizePx) || !EnsureSize(face, sizePx)) {
-			return false;
+	u32 FreeTypeFontSystem::ClusterKey(std::string_view bytes, Presentation presentation) {
+		if (auto it = _clusterIds.find(bytes); it != _clusterIds.end()) {
+			return it->second;
+		}
+		if (_clusters.size() >= MAX_CLUSTERS) {
+			// reclaimed with page at next frame start
+			_shelf.full = true;
+			return 0;
+		}
+		const u32 key = static_cast<u32>(_clusters.size()) | CLUSTER_KEY;
+		_clusters.push_back({str(bytes), presentation});
+		_clusterIds.emplace(str(bytes), key);
+		return key;
+	}
+
+	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::GetOrCreateCluster(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
+																		   u32 key, u16 strokePx) {
+		const GlyphKey glyphKey{family.slot, key, sizePx, strokePx, weight, style};
+		if (auto it = _glyphs.find(glyphKey); it != _glyphs.end()) {
+			return &it->second;
+		}
+		GlyphEntry entry;
+		entry.faceSlot = family.slot;
+		const u32 id = key & ~CLUSTER_KEY;
+		if (id >= _clusters.size()) {
+			return InsertGlyph(glyphKey, entry);
+		}
+		const std::string_view bytes = _clusters[id].bytes;
+		const Presentation presentation = _clusters[id].presentation;
+		_scratchCodepoints.clear();
+		for (u32 at = 0, next = 0; at < bytes.size(); at = next) {
+			const u32 codepoint = DecodeCodepoint(bytes, at, static_cast<u32>(bytes.size()), next);
+			if (codepoint != INVALID_CODEPOINT) {
+				_scratchCodepoints.push_back(codepoint);
+			}
+		}
+		if (_scratchCodepoints.empty()) {
+			return InsertGlyph(glyphKey, entry);
+		}
+		const StyledFace owner = ResolveCluster(family, weight, style, _scratchCodepoints, presentation);
+		FontFace& face = *owner.face;
+		entry.faceSlot = face.slot;
+		ShapeCluster(face, _scratchCodepoints, _scratchLayout);
+
+		_scratchPositions.assign(_scratchLayout.size(), GlyphPosition{});
+		bool visible = false;
+		u32 drawable = 0;
+		u32 single = 0;
+		for (size_t i = 0; i < _scratchLayout.size(); ++i) {
+			const LayoutGlyph& glyph = _scratchLayout[i];
+			visible |= !glyph.ignorable;
+			if (!glyph.ignorable && glyph.glyph != 0) {
+				_scratchPositions[i].xAdvance = UnitsAdvance(face, glyph.glyph);
+				single = glyph.glyph;
+				++drawable;
+			}
+		}
+		if (drawable == 0) {
+			const u32 missing = visible ? GlyphIndexOf(face, static_cast<u32>('?')) : 0;
+			if (missing != 0 && RasterizeGlyph(owner, sizePx, missing, strokePx, _scratchImage)) {
+				PackImage(_scratchImage, entry);
+			}
+			return InsertGlyph(glyphKey, entry);
+		}
+		face.positioning.Apply(_scratchLayout, _scratchPositions);
+		bool moved = false;
+		for (size_t i = 0; i < _scratchLayout.size(); ++i) {
+			const bool drawn = !_scratchLayout[i].ignorable && _scratchLayout[i].glyph != 0;
+			moved |= _scratchPositions[i].xOffset != 0 || _scratchPositions[i].yOffset != 0 ||
+					 (drawn && _scratchPositions[i].xAdvance != UnitsAdvance(face, _scratchLayout[i].glyph));
 		}
 
+		bool rasterized = false;
+		if (drawable == 1 && !moved) {
+			rasterized = RasterizeGlyph(owner, sizePx, single, strokePx, _scratchImage);
+		} else {
+			const f32 scale = face.unitsPerEm > 0 ? static_cast<f32>(sizePx) / static_cast<f32>(face.unitsPerEm) : 0.0f;
+			_scratchImage.Clear();
+			i32 pen = 0;
+			for (size_t i = 0; i < _scratchLayout.size(); ++i) {
+				const LayoutGlyph& glyph = _scratchLayout[i];
+				const GlyphPosition& position = _scratchPositions[i];
+				if (!glyph.ignorable && glyph.glyph != 0 && RasterizeGlyph(owner, sizePx, glyph.glyph, strokePx, _scratchPiece)) {
+					DrawOver(_scratchImage, _scratchPiece, static_cast<i32>(std::lround(static_cast<f32>(pen + position.xOffset) * scale)),
+							 static_cast<i32>(std::lround(static_cast<f32>(position.yOffset) * scale)), _scratchPixels);
+					rasterized = true;
+				}
+				pen += position.xAdvance;
+			}
+			_scratchImage.advance = static_cast<i32>(std::lround(static_cast<f32>(pen) * scale));
+		}
+		if (rasterized) {
+			PackImage(_scratchImage, entry);
+		}
+		return InsertGlyph(glyphKey, entry);
+	}
+
+	void FreeTypeFontSystem::LoadLayout(FontFace& face) {
+		if (face.layoutLoaded || !face.face) {
+			return;
+		}
+		face.layoutLoaded = true;
+		using OpenType::Tag;
+		auto table = [&face](u32 tag) { return OpenType::FindTable(face.bytes, face.faceIndex, tag); };
+		const std::span<const u8> definitions = table(Tag('G', 'D', 'E', 'F'));
+		face.substitution.Load(table(Tag('G', 'S', 'U', 'B')), definitions);
+		face.positioning.Load(table(Tag('G', 'P', 'O', 'S')), definitions);
+		face.bitmaps.Load(table(Tag('C', 'B', 'L', 'C')), table(Tag('C', 'B', 'D', 'T')), table(Tag('s', 'b', 'i', 'x')),
+						  static_cast<u32>(face.face->num_glyphs));
+	}
+
+	bool FreeTypeFontSystem::HasColorGlyph(FontFace& face, u32 glyphIndex) {
+		if (glyphIndex == 0) {
+			return false;
+		}
+		LoadLayout(face);
+		return (face.colorLayers && HasLayers(face.face, glyphIndex)) || face.bitmaps.HasGlyph(glyphIndex);
+	}
+
+	bool FreeTypeFontSystem::DrawsColor(FontFace& face, u32 glyphIndex) {
+		if (glyphIndex == 0) {
+			return false;
+		}
+		LoadLayout(face);
+		return face.bitmaps.HasGlyph(glyphIndex) || (face.colorLayers && !face.outlineColorGlyphs && HasLayers(face.face, glyphIndex));
+	}
+
+	bool FreeTypeFontSystem::RasterizeGlyph(const StyledFace& styled, u16 sizePx, u32 glyphIndex, u16 strokePx, GlyphImage& out) {
+		if (DrawsColor(*styled.face, glyphIndex)) {
+			out.Clear();
+			return strokePx == 0 && RasterizeColor(styled, sizePx, glyphIndex, out);
+		}
+		return RasterizeOutline(styled, sizePx, glyphIndex, strokePx, out);
+	}
+
+	bool FreeTypeFontSystem::RenderOutlineGlyph(const StyledFace& styled, u32 glyphIndex, u16 strokePx, GlyphImage& out) {
+		FT_Face ftFace = styled.face->face;
 		if (FT_Load_Glyph(ftFace, glyphIndex, FT_LOAD_DEFAULT) != 0) {
 			return false;
 		}
@@ -637,40 +929,209 @@ namespace Shalltear::UI {
 
 		FT_BitmapGlyph bitmapGlyph = reinterpret_cast<FT_BitmapGlyph>(ftGlyph);
 		const FT_Bitmap& bitmap = bitmapGlyph->bitmap;
+		out.Clear();
 		out.width = static_cast<i32>(bitmap.width);
 		out.height = static_cast<i32>(bitmap.rows);
 		out.bearingX = bitmapGlyph->left;
 		out.bearingY = bitmapGlyph->top;
 		const bool widened = styled.embolden && !styled.regularAdvance;
 		out.advance = static_cast<i32>((bitmapGlyph->root.advance.x + (widened ? 0x8000 : 0)) >> 16);
+		out.pixels.resize(static_cast<size_t>(out.width) * static_cast<size_t>(out.height));
+		for (i32 y = 0; y < out.height; ++y) {
+			const u8* source = bitmap.buffer + static_cast<size_t>(y) * bitmap.pitch;
+			std::copy(source, source + out.width, out.pixels.data() + static_cast<size_t>(y) * static_cast<size_t>(out.width));
+		}
+		FT_Done_Glyph(ftGlyph);
+		return true;
+	}
 
-		if (out.width > 0 && out.height > 0) {
-			i32 atlasX = 0;
-			i32 atlasY = 0;
-			if (!PackAlloc(out.width, out.height, atlasX, atlasY)) {
-				FT_Done_Glyph(ftGlyph);
+	bool FreeTypeFontSystem::RasterizeOutline(const StyledFace& styled, u16 sizePx, u32 glyphIndex, u16 strokePx, GlyphImage& out) {
+		out.Clear();
+		FontFace& face = *styled.face;
+		if (glyphIndex == 0 || !ApplyInstance(styled, sizePx) || !EnsureSize(face, sizePx) ||
+			!RenderOutlineGlyph(styled, glyphIndex, strokePx, out)) {
+			return false;
+		}
+		if (out.width > 0 || !face.colorLayers) {
+			return true;
+		}
+		// COLR base glyph may have empty outline
+		FT_LayerIterator iterator{};
+		FT_UInt layer = 0;
+		FT_UInt color = 0;
+		while (FT_Get_Color_Glyph_Layer(face.face, glyphIndex, &layer, &color, &iterator)) {
+			if (RenderOutlineGlyph(styled, layer, strokePx, _scratchLayer)) {
+				DrawOver(out, _scratchLayer, 0, 0, _scratchPixels);
+			}
+		}
+		return true;
+	}
+
+	bool FreeTypeFontSystem::RasterizeColor(const StyledFace& styled, u16 sizePx, u32 glyphIndex, GlyphImage& out) {
+		FontFace& face = *styled.face;
+		FT_Face ftFace = face.face;
+		out.Clear();
+		out.color = true;
+		if (face.colorLayers && !face.outlineColorGlyphs && HasLayers(ftFace, glyphIndex)) {
+			if (!ApplyInstance(styled, sizePx) || !EnsureSize(face, sizePx) || FT_Load_Glyph(ftFace, glyphIndex, FT_LOAD_COLOR) != 0 ||
+				FT_Render_Glyph(ftFace->glyph, FT_RENDER_MODE_NORMAL) != 0) {
 				return false;
 			}
-
-			const i32 padded = _config.glyphPadding;
-			const i32 slotWidth = out.width + padded * 2;
-			const i32 slotHeight = out.height + padded * 2;
-			_scratchPixels.assign(static_cast<size_t>(slotWidth) * slotHeight, 0);
-			for (i32 y = 0; y < out.height; ++y) {
-				const u8* source = bitmap.buffer + static_cast<size_t>(y) * bitmap.pitch;
-				std::copy(source, source + out.width, _scratchPixels.data() + static_cast<size_t>(y + padded) * slotWidth + padded);
+			const FT_GlyphSlot slot = ftFace->glyph;
+			const FT_Bitmap& bitmap = slot->bitmap;
+			out.color = bitmap.pixel_mode == FT_PIXEL_MODE_BGRA;
+			if (!out.color && bitmap.pixel_mode != FT_PIXEL_MODE_GRAY) {
+				return false;
 			}
-			_config.backend->UpdateAtlas(_atlas, RectI{atlasX - padded, atlasY - padded, slotWidth, slotHeight},
-										 {_scratchPixels.data(), _scratchPixels.size()});
+			out.width = static_cast<i32>(bitmap.width);
+			out.height = static_cast<i32>(bitmap.rows);
+			out.bearingX = slot->bitmap_left;
+			out.bearingY = slot->bitmap_top;
+			out.advance = static_cast<i32>(slot->advance.x >> 6);
+			const size_t channels = out.color ? 4 : 1;
+			const size_t rowBytes = static_cast<size_t>(out.width) * channels;
+			out.pixels.resize(rowBytes * static_cast<size_t>(out.height));
+			for (i32 y = 0; y < out.height; ++y) {
+				const u8* source = bitmap.buffer + static_cast<size_t>(y) * static_cast<size_t>(bitmap.pitch);
+				u8* target = out.pixels.data() + static_cast<size_t>(y) * rowBytes;
+				if (!out.color) {
+					std::copy(source, source + rowBytes, target);
+					continue;
+				}
+				for (size_t x = 0; x < rowBytes; x += 4) {
+					target[x] = source[x + 2];
+					target[x + 1] = source[x + 1];
+					target[x + 2] = source[x];
+					target[x + 3] = source[x + 3];
+				}
+			}
+			return true;
+		}
+		const u16 ppem = face.bitmaps.PickPpem(sizePx);
+		if (ppem == 0 || !face.bitmaps.Decode(glyphIndex, ppem, _scratchStrike)) {
+			return false;
+		}
+		ScaleColorBitmap(_scratchStrike, static_cast<f32>(sizePx) / static_cast<f32>(ppem), _scratchScaled);
+		out.pixels.assign(_scratchScaled.pixels.begin(), _scratchScaled.pixels.end());
+		out.width = _scratchScaled.size.x;
+		out.height = _scratchScaled.size.y;
+		out.bearingX = _scratchScaled.bearingX;
+		out.bearingY = _scratchScaled.bearingY;
+		out.advance = BitmapAdvance(face, sizePx, glyphIndex);
+		if (out.advance <= 0) {
+			out.advance = out.bearingX + out.width;
+		}
+		return true;
+	}
 
-			f32 invW = 1.0f / static_cast<f32>(_atlasSize.x);
-			f32 invH = 1.0f / static_cast<f32>(_atlasSize.y);
-			out.uv = {atlasX * invW, atlasY * invH,
-					  out.width * invW, out.height * invH};
-			out.inAtlas = true;
+	i32 FreeTypeFontSystem::UnitsAdvance(FontFace& face, u32 glyphIndex) {
+		FT_Fixed advance = 0;
+		if (FT_IS_SCALABLE(face.face)) {
+			return FT_Get_Advance(face.face, glyphIndex, FT_LOAD_NO_SCALE, &advance) == 0 ? static_cast<i32>(advance) : 0;
+		}
+		// no unscaled advance from FreeType for bitmap-only face
+		using OpenType::Tag;
+		OpenType::Reader header{OpenType::FindTable(face.bytes, face.faceIndex, Tag('h', 'h', 'e', 'a'))};
+		OpenType::Reader metrics{OpenType::FindTable(face.bytes, face.faceIndex, Tag('h', 'm', 't', 'x'))};
+		const u32 count = header.U16(34);
+		return count > 0 ? metrics.U16(static_cast<u64>(std::min(glyphIndex, count - 1)) * 4) : 0;
+	}
+
+	i32 FreeTypeFontSystem::BitmapAdvance(FontFace& face, u16 sizePx, u32 glyphIndex) {
+		if (face.unitsPerEm == 0) {
+			return 0;
+		}
+		return static_cast<i32>(
+			std::lround(static_cast<f64>(UnitsAdvance(face, glyphIndex)) * static_cast<f64>(sizePx) / static_cast<f64>(face.unitsPerEm)));
+	}
+
+	void FreeTypeFontSystem::DrawOver(GlyphImage& image, const GlyphImage& piece, i32 penX, i32 penY, Vector<u8>& scratch) {
+		if (piece.width <= 0 || piece.height <= 0) {
+			return;
+		}
+		const bool empty = image.width <= 0 || image.height <= 0;
+		const i32 pieceLeft = penX + piece.bearingX;
+		const i32 pieceTop = penY + piece.bearingY;
+		const i32 left = empty ? pieceLeft : std::min(image.bearingX, pieceLeft);
+		const i32 top = empty ? pieceTop : std::max(image.bearingY, pieceTop);
+		const i32 right = empty ? pieceLeft + piece.width : std::max(image.bearingX + image.width, pieceLeft + piece.width);
+		const i32 bottom = empty ? pieceTop - piece.height : std::min(image.bearingY - image.height, pieceTop - piece.height);
+		const bool color = image.color || piece.color;
+		const size_t channels = color ? 4 : 1;
+		const i32 width = right - left;
+		const i32 height = top - bottom;
+		scratch.assign(static_cast<size_t>(width) * static_cast<size_t>(height) * channels, 0);
+		auto blend = [&](const GlyphImage& from, i32 originX, i32 originY) {
+			const size_t fromChannels = from.color ? 4 : 1;
+			for (i32 y = 0; y < from.height; ++y) {
+				for (i32 x = 0; x < from.width; ++x) {
+					const u8* source = &from.pixels[(static_cast<size_t>(y) * static_cast<size_t>(from.width) + static_cast<size_t>(x)) * fromChannels];
+					u8* target = &scratch[(static_cast<size_t>(originY + y) * static_cast<size_t>(width) + static_cast<size_t>(originX + x)) * channels];
+					if (!color) {
+						target[0] = std::max(target[0], source[0]);
+						continue;
+					}
+					const u8 over[4] = {from.color ? source[0] : u8{0}, from.color ? source[1] : u8{0}, from.color ? source[2] : u8{0},
+										from.color ? source[3] : source[0]};
+					const u32 kept = 255u - over[3];
+					for (size_t c = 0; c < 4; ++c) {
+						target[c] = static_cast<u8>(over[c] + (target[c] * kept + 127u) / 255u);
+					}
+				}
+			}
+		};
+		if (!empty) {
+			blend(image, image.bearingX - left, top - image.bearingY);
+		}
+		blend(piece, pieceLeft - left, top - pieceTop);
+		image.pixels.swap(scratch);
+		image.width = width;
+		image.height = height;
+		image.bearingX = left;
+		image.bearingY = top;
+		image.color = color;
+	}
+
+	bool FreeTypeFontSystem::PackImage(const GlyphImage& image, GlyphEntry& out) {
+		out.width = image.width;
+		out.height = image.height;
+		out.bearingX = image.bearingX;
+		out.bearingY = image.bearingY;
+		out.advance = image.advance;
+		out.color = image.color;
+		if (image.width <= 0 || image.height <= 0) {
+			return true;
+		}
+		if (image.color && !_colorAtlasAttempted) {
+			_colorAtlasAttempted = true;
+			_colorAtlas = _config.backend->CreateAtlas(_atlasSize, AtlasFormat::RGBA8);
+		}
+		const RHI::TextureHandle page = image.color ? _colorAtlas : _atlas;
+		i32 atlasX = 0;
+		i32 atlasY = 0;
+		if (!PackAlloc(image.color ? _colorShelf : _shelf, page, image.width, image.height, atlasX, atlasY)) {
+			return false;
 		}
 
-		FT_Done_Glyph(ftGlyph);
+		const size_t channels = image.color ? 4 : 1;
+		const i32 padded = _config.glyphPadding;
+		const i32 slotWidth = image.width + padded * 2;
+		const i32 slotHeight = image.height + padded * 2;
+		const size_t rowBytes = static_cast<size_t>(image.width) * channels;
+		_scratchPixels.assign(static_cast<size_t>(slotWidth) * static_cast<size_t>(slotHeight) * channels, 0);
+		for (i32 y = 0; y < image.height; ++y) {
+			const u8* source = image.pixels.data() + static_cast<size_t>(y) * rowBytes;
+			const size_t target = (static_cast<size_t>(y + padded) * static_cast<size_t>(slotWidth) + static_cast<size_t>(padded)) * channels;
+			std::copy(source, source + rowBytes, _scratchPixels.data() + target);
+		}
+		_config.backend->UpdateAtlas(page, RectI{atlasX - padded, atlasY - padded, slotWidth, slotHeight},
+									 {_scratchPixels.data(), _scratchPixels.size()});
+
+		f32 invW = 1.0f / static_cast<f32>(_atlasSize.x);
+		f32 invH = 1.0f / static_cast<f32>(_atlasSize.y);
+		out.uv = {atlasX * invW, atlasY * invH,
+				  out.width * invW, out.height * invH};
+		out.inAtlas = true;
 		return true;
 	}
 
@@ -691,7 +1152,7 @@ namespace Shalltear::UI {
 		const TextScript script = desc ? desc->script : TextScript::Baseline;
 		if (script != TextScript::Baseline) {
 			const auto* os2 = static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(family->face, FT_SFNT_OS2));
-			const f32 upem = static_cast<f32>(family->face->units_per_EM);
+			const f32 upem = static_cast<f32>(family->unitsPerEm);
 			const bool sub = script == TextScript::Sub;
 			const FT_Short scriptSize = os2 ? (sub ? os2->ySubscriptYSize : os2->ySuperscriptYSize) : 0;
 			const FT_Short scriptOffset = os2 ? (sub ? os2->ySubscriptYOffset : os2->ySuperscriptYOffset) : 0;
@@ -711,9 +1172,10 @@ namespace Shalltear::UI {
 		out.styled = styled.face;
 
 		const FT_Face ftFace = styled.face->face;
-		out.ascender = static_cast<f32>(ftFace->size->metrics.ascender) / 64.0f;
-		out.descender = static_cast<f32>(ftFace->size->metrics.descender) / 64.0f;
-		f32 fontLineHeight = static_cast<f32>(ftFace->size->metrics.height) / 64.0f;
+		const f32 metric = MetricScale(*styled.face);
+		out.ascender = static_cast<f32>(ftFace->size->metrics.ascender) / 64.0f * metric;
+		out.descender = static_cast<f32>(ftFace->size->metrics.descender) / 64.0f * metric;
+		f32 fontLineHeight = static_cast<f32>(ftFace->size->metrics.height) / 64.0f * metric;
 		if (fontLineHeight <= 0.0f) {
 			fontLineHeight = out.ascender - out.descender;
 		}
@@ -735,8 +1197,8 @@ namespace Shalltear::UI {
 			const f32 em = static_cast<f32>(out.sizePx);
 			const auto* os2 = static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(ftFace, FT_SFNT_OS2));
 			if (ftFace->underline_thickness > 0) {
-				out.underlineOffset = -static_cast<f32>(FT_MulFix(ftFace->underline_position, scale)) / 64.0f;
-				out.underlineThickness = static_cast<f32>(FT_MulFix(ftFace->underline_thickness, scale)) / 64.0f;
+				out.underlineOffset = -static_cast<f32>(FT_MulFix(ftFace->underline_position, scale)) / 64.0f * metric;
+				out.underlineThickness = static_cast<f32>(FT_MulFix(ftFace->underline_thickness, scale)) / 64.0f * metric;
 			} else {
 				out.underlineOffset = em * 0.1f;
 				out.underlineThickness = em / 14.0f;
@@ -744,8 +1206,8 @@ namespace Shalltear::UI {
 			out.underlineThickness = std::max(1.0f, std::round(out.underlineThickness));
 			if (os2 && os2->yStrikeoutSize > 0) {
 				// yStrikeoutPosition is stroke top, offsets here are centers
-				out.strikeOffset = static_cast<f32>(FT_MulFix(os2->yStrikeoutPosition * 2 - os2->yStrikeoutSize, scale)) / 128.0f;
-				out.strikeThickness = std::max(1.0f, std::round(static_cast<f32>(FT_MulFix(os2->yStrikeoutSize, scale)) / 64.0f));
+				out.strikeOffset = static_cast<f32>(FT_MulFix(os2->yStrikeoutPosition * 2 - os2->yStrikeoutSize, scale)) / 128.0f * metric;
+				out.strikeThickness = std::max(1.0f, std::round(static_cast<f32>(FT_MulFix(os2->yStrikeoutSize, scale)) / 64.0f * metric));
 			} else {
 				out.strikeOffset = em * 0.3f;
 				out.strikeThickness = out.underlineThickness;
@@ -762,6 +1224,7 @@ namespace Shalltear::UI {
 		}
 		out.glyphs.clear();
 		out.outlineGlyphs.clear();
+		out.colorGlyphs.clear();
 		out.caretStops.clear();
 		out.spans.clear();
 		out.decorations.clear();
@@ -771,6 +1234,7 @@ namespace Shalltear::UI {
 		out.halfLeading = 0.0f;
 		out.multiline = false;
 		out.atlas = _atlas;
+		out.colorAtlas = _colorAtlas;
 
 		const u32 runCount = Styled ? static_cast<u32>(query.runs.size()) : 1u;
 		_scratchRuns.resize(runCount);
@@ -882,8 +1346,8 @@ namespace Shalltear::UI {
 			bool firstOnLine = true;
 			if (align) {
 				_scratchSpans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()),
-										 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()),
-										 static_cast<u32>(out.images.size()), 0.0f});
+										 static_cast<u32>(out.colorGlyphs.size()), static_cast<u32>(out.caretStops.size()),
+										 static_cast<u32>(out.decorations.size()), static_cast<u32>(out.images.size()), 0.0f});
 			}
 			pushCaretStop(lineStartByte, 0.0f);
 
@@ -951,10 +1415,11 @@ namespace Shalltear::UI {
 					}
 				} else {
 					if (Styled && emit && (out.spans.empty() || out.spans.back().paint != run.paint)) {
-						out.spans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()), run.paint});
+						out.spans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()), run.paint,
+											 static_cast<u32>(out.colorGlyphs.size())});
 					}
 					const f32 left = Styled && run.advance > 0.0f ? x + (run.advance - static_cast<f32>(entry->advance)) * 0.5f : x;
-					if (emit && strokePx > 0) {
+					if (emit && strokePx > 0 && !entry->color) {
 						GlyphEntry* stroke = GetOrCreateGlyph(*run.family, run.weight, run.style, pending.sizePx, pending.drawn, strokePx);
 						if (stroke && stroke->inAtlas) {
 							ShapedGlyph glyph;
@@ -969,7 +1434,7 @@ namespace Shalltear::UI {
 						glyph.rect = {Snap(left + entry->bearingX), Snap(glyphBaseline - entry->bearingY),
 									  static_cast<f32>(entry->width), static_cast<f32>(entry->height)};
 						glyph.uv = entry->uv;
-						out.glyphs.push_back(glyph);
+						(entry->color ? out.colorGlyphs : out.glyphs).push_back(glyph);
 					}
 				}
 				if (Styled && run.decoration != TextDecoration::None && pending.run != segmentRun) {
@@ -1110,7 +1575,19 @@ namespace Shalltear::UI {
 			++_textStats.glyphsResolved;
 			u32 drawn = codepoint;
 			u16 glyphSize = run.sizePx;
-			if (Styled && !image && run.textCase != TextCase::Normal) {
+			bool cluster = false;
+			if (!image && MayStartCluster(query.utf8, static_cast<u32>(codepoint), i, length)) {
+				const u32 runLimit = Styled && currentRun + 1u < runCount ? std::min(query.runs[currentRun].end, length) : length;
+				const TextCluster found = ScanCluster(query.utf8, byteOffset, runLimit);
+				if (found.complex) {
+					if (const u32 key = ClusterKey(query.utf8.substr(byteOffset, found.end - byteOffset), found.presentation)) {
+						drawn = key;
+						i = found.end;
+						cluster = true;
+					}
+				}
+			}
+			if (Styled && !image && !cluster && run.textCase != TextCase::Normal) {
 				if (run.textCase == TextCase::Upper) {
 					drawn = UpperOf(codepoint);
 				} else if (run.textCase == TextCase::Lower) {
@@ -1189,8 +1666,8 @@ namespace Shalltear::UI {
 
 		if (align) {
 			_scratchSpans.push_back({static_cast<u32>(out.glyphs.size()), static_cast<u32>(out.outlineGlyphs.size()),
-									 static_cast<u32>(out.caretStops.size()), static_cast<u32>(out.decorations.size()),
-									 static_cast<u32>(out.images.size()), maxLineWidth});
+									 static_cast<u32>(out.colorGlyphs.size()), static_cast<u32>(out.caretStops.size()),
+									 static_cast<u32>(out.decorations.size()), static_cast<u32>(out.images.size()), maxLineWidth});
 			for (size_t n = 0; n + 1 < _scratchSpans.size(); ++n) {
 				const LineSpan& line = _scratchSpans[n];
 				const LineSpan& next = _scratchSpans[n + 1];
@@ -1200,6 +1677,9 @@ namespace Shalltear::UI {
 				}
 				for (u32 k = line.outlineGlyphs; k < next.outlineGlyphs; ++k) {
 					out.outlineGlyphs[k].rect.x += shift;
+				}
+				for (u32 k = line.colorGlyphs; k < next.colorGlyphs; ++k) {
+					out.colorGlyphs[k].rect.x += shift;
 				}
 				for (u32 k = line.caretStops; k < next.caretStops; ++k) {
 					out.caretStops[k].x += shift;
@@ -1217,6 +1697,7 @@ namespace Shalltear::UI {
 			out.caretStops.clear();
 			out.caretStops.push_back({0, 0.0f, 0});
 		}
+		out.colorAtlas = _colorAtlas;
 
 		return true;
 	}
@@ -1247,7 +1728,7 @@ namespace Shalltear::UI {
 		if (lineHeight <= 0.0f) {
 			lineHeight = static_cast<f32>(metrics.ascender - metrics.descender) / 64.0f;
 		}
-		return lineHeight;
+		return lineHeight * MetricScale(*styled.face);
 	}
 
 } // namespace Shalltear::UI

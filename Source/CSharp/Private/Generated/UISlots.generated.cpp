@@ -304,10 +304,11 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::ShapedGlyph, rect) == 0);
 	static_assert(offsetof(::Shalltear::UI::ShapedGlyph, uv) == 16);
 
-	static_assert(sizeof(::Shalltear::UI::ShapedSpan) == 12 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedSpan>);
+	static_assert(sizeof(::Shalltear::UI::ShapedSpan) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedSpan>);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, glyph) == 0);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, outlineGlyph) == 4);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, paint) == 8);
+	static_assert(offsetof(::Shalltear::UI::ShapedSpan, colorGlyph) == 12);
 
 	static_assert(sizeof(::Shalltear::UI::ShapedDecoration) == 20 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedDecoration>);
 	static_assert(offsetof(::Shalltear::UI::ShapedDecoration, rect) == 0);
