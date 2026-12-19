@@ -335,10 +335,10 @@ TEST(ImportCacheEnvelopeTest, ImporterVersionsTrackRecordShapes) {
 		u64 expectedHash;
 	};
 	const Expected expected[] = {
-		{TextureAsset::GetReflectType(), "TextureAsset", TextureAssetImporter().GetImporterVersion(), 9, 0x51efe57ad0166c3cull},
+		{TextureAsset::GetReflectType(), "TextureAsset", TextureAssetImporter().GetImporterVersion(), 10, 0x51efe57ad0166c3cull},
 		{MaterialAsset::GetReflectType(), "MaterialAsset", MaterialAssetImporter().GetImporterVersion(), 2, 0x40d69e0cf0f65c45ull},
 		{ShaderAsset::GetReflectType(), "ShaderAsset", ShaderAssetImporter().GetImporterVersion(), 22, 0x6dd5ada3c6d26367ull},
-		{StyleSheetAsset::GetReflectType(), "StyleSheetAsset", StyleSheetImporter().GetImporterVersion(), 2, 0x4d25767f9dce13f5ull},
+		{StyleSheetAsset::GetReflectType(), "StyleSheetAsset", StyleSheetImporter().GetImporterVersion(), 3, 0x4d25767f9dce13f5ull},
 	};
 	for (const Expected& entry : expected) {
 		const u64 hash = HashOfDefaultRecord(entry.type);
