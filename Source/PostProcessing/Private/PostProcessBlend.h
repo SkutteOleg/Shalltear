@@ -48,7 +48,9 @@ namespace Shalltear::PostProcessOps {
 		f32 bloomScatter = 0.7f;
 		Color bloomTint = Color::White();
 		f32 bloomClamp = 65472.0f;
+		BloomFilter bloomFilter = BloomFilter::Tent;
 		i32 bloomMaxIterations = 6;
+		i32 bloomSkipIterations = 0;
 
 		bool AnyEnabled() const { return colorGrading || whiteBalance || shadowsMidtonesHighlights || vignette || bloom; }
 

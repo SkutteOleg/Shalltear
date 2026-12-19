@@ -278,6 +278,38 @@ namespace {
 			return FindColorTexel(pixels, size, Vec3(value, value, value), out);
 		}
 
+		static Vec2 SourceCenter(const Vector<u8>& pixels, Vec2I size) {
+			f32 sumX = 0.0f;
+			f32 sumY = 0.0f;
+			f32 count = 0.0f;
+			for (i32 y = 0; y < size.y; ++y) {
+				for (i32 x = 0; x < size.x; ++x) {
+					if (Texel(pixels, size, x, y)[0] > 200) {
+						sumX += static_cast<f32>(x);
+						sumY += static_cast<f32>(y);
+						count += 1.0f;
+					}
+				}
+			}
+			return count > 0.0f ? Vec2(sumX / count, sumY / count) : Vec2(0.5f * static_cast<f32>(size.x), 0.5f * static_cast<f32>(size.y));
+		}
+
+		static f32 AddedLight(const Vector<u8>& before, const Vector<u8>& after, Vec2I size, const Vec2& center, f32 inner, f32 outer) {
+			f32 sum = 0.0f;
+			u32 count = 0;
+			for (i32 y = 0; y < size.y; ++y) {
+				for (i32 x = 0; x < size.x; ++x) {
+					const f32 distance = std::hypot(static_cast<f32>(x) - center.x, static_cast<f32>(y) - center.y);
+					if (Texel(before, size, x, y)[0] > 200 || distance < inner || distance >= outer) {
+						continue;
+					}
+					sum += ByteToLinear(Texel(after, size, x, y)[0]) - ByteToLinear(Texel(before, size, x, y)[0]);
+					++count;
+				}
+			}
+			return count > 0 ? sum / static_cast<f32>(count) : 0.0f;
+		}
+
 		static Vec3 ColorBytes(const Color& linear) {
 			return Vec3(LinearToByte(linear.r), LinearToByte(linear.g), LinearToByte(linear.b));
 		}
@@ -719,7 +751,13 @@ TEST_F(PostProcessRenderFixture, VignetteOverSkinnedMesh) {
 	EXPECT_LT(Texel(pixels, size, 0, 0)[0] + 40, Texel(reference, referenceSize, 0, 0)[0]);
 }
 
-TEST_F(PostProcessRenderFixture, BloomSpreadsLocally) {
+namespace {
+
+	class BloomFilterFixture : public PostProcessRenderFixture, public ::testing::WithParamInterface<BloomFilter> {};
+
+} // anonymous namespace
+
+TEST_P(BloomFilterFixture, BloomSpreadsLocally) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
 	}
@@ -738,6 +776,7 @@ TEST_F(PostProcessRenderFixture, BloomSpreadsLocally) {
 	profile->bloom = true;
 	profile->bloomIntensity = 1.0f;
 	profile->bloomThreshold = 0.9f;
+	profile->bloomFilter = GetParam();
 	AddVolume(profile);
 
 	PostProcessPass row;
@@ -765,6 +804,230 @@ TEST_F(PostProcessRenderFixture, BloomSpreadsLocally) {
 	ASSERT_LT(nearBefore, 40);
 	EXPECT_GT(nearAfter, nearBefore + 12) << static_cast<i32>(nearBefore) << " -> " << static_cast<i32>(nearAfter);
 	EXPECT_LT(cornerAfter - cornerBefore, nearAfter - nearBefore);
+}
+
+TEST_P(BloomFilterFixture, FlatFrameGainsThresholdedLight) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const f32 value = 0.3f;
+	const f32 threshold = ByteToLinear(51);
+	const f32 lit = value + 0.5f * (value - threshold);
+
+	Vector<u8> expected{GetMemoryResource(MemTag::Graphics)};
+	Vec2I expectedSize{};
+	ASSERT_TRUE(Render({}, expected, expectedSize, Color(lit, lit, lit)));
+
+	PostProcessProfile* profile = MakeProfile("Flat.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 0.5f;
+	profile->bloomThreshold = 0.2f;
+	profile->bloomFilter = GetParam();
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size, Color(value, value, value)));
+	ASSERT_EQ(size, expectedSize);
+
+	i32 worst = 0;
+	for (size_t index = 0; index < pixels.size(); index += 4) {
+		worst = std::max(worst, std::abs(static_cast<i32>(pixels[index]) - static_cast<i32>(expected[index])));
+	}
+	EXPECT_LE(worst, 1) << static_cast<i32>(expected[0]) << " -> " << static_cast<i32>(pixels[0]);
+}
+
+TEST_P(BloomFilterFixture, SkipIterationsShortenReach) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const Color clear = Color(0.0f, 0.0f, 0.0f);
+	ASSERT_TRUE(AddBrightQuad(12.0f));
+	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
+	Vec2I referenceSize{};
+	ASSERT_TRUE(Render({}, reference, referenceSize, clear));
+	const Vec2 center = SourceCenter(reference, referenceSize);
+
+	PostProcessProfile* profile = MakeProfile("Reach.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.9f;
+	profile->bloomFilter = GetParam();
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	const auto farLight = [&](i32 skip) {
+		profile->bloomSkipIterations = skip;
+		Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		if (!Render(rows, pixels, size, clear) || size != referenceSize) {
+			return -1.0f;
+		}
+		return AddedLight(reference, pixels, size, center, 48.0f, 1000.0f);
+	};
+	const f32 full = farLight(0);
+	const f32 skipped = farLight(2);
+	EXPECT_GT(full, 0.002f);
+	EXPECT_LT(skipped, 0.25f * full) << skipped << " -> " << full;
+}
+
+TEST_P(BloomFilterFixture, HaloIsRound) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const Color clear = Color(0.0f, 0.0f, 0.0f);
+	ASSERT_TRUE(AddBrightQuad(12.0f, Vec3(), "Glint", 0.12f));
+	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
+	Vec2I referenceSize{};
+	ASSERT_TRUE(Render({}, reference, referenceSize, clear));
+	const Vec2 center = SourceCenter(reference, referenceSize);
+
+	PostProcessProfile* profile = MakeProfile("Round.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.9f;
+	profile->bloomFilter = GetParam();
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size, clear));
+	ASSERT_EQ(size, referenceSize);
+
+	f32 across = 0.0f;
+	f32 down = 0.0f;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			const f32 dx = std::abs(static_cast<f32>(x) - center.x);
+			const f32 dy = std::abs(static_cast<f32>(y) - center.y);
+			const f32 distance = std::hypot(dx, dy);
+			if (dx == dy || distance < 2.5f || distance >= 23.5f) {
+				continue;
+			}
+			const f32 added = ByteToLinear(Texel(pixels, size, x, y)[0]) - ByteToLinear(Texel(reference, size, x, y)[0]);
+			if (dx > dy) {
+				across += added;
+			} else {
+				down += added;
+			}
+		}
+	}
+	ASSERT_GT(down, 0.0f);
+	EXPECT_NEAR(across / down, 1.0f, 0.05f);
+}
+
+INSTANTIATE_TEST_SUITE_P(Filters, BloomFilterFixture, ::testing::Values(BloomFilter::Tent, BloomFilter::Gaussian),
+						 [](const ::testing::TestParamInfo<BloomFilter>& info) {
+							 return info.param == BloomFilter::Gaussian ? "Gaussian" : "Tent";
+						 });
+
+TEST_F(PostProcessRenderFixture, GaussianGlintFallsOffFaster) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const Color clear = Color(0.0f, 0.0f, 0.0f);
+	ASSERT_TRUE(AddBrightQuad(12.0f, Vec3(), "Glint", 0.12f));
+	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
+	Vec2I referenceSize{};
+	ASSERT_TRUE(Render({}, reference, referenceSize, clear));
+	const Vec2 center = SourceCenter(reference, referenceSize);
+
+	PostProcessProfile* profile = MakeProfile("Glint.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.9f;
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	const auto falloff = [&](BloomFilter filter) {
+		profile->bloomFilter = filter;
+		Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		if (!Render(rows, pixels, size, clear) || size != referenceSize) {
+			return -1.0f;
+		}
+		const f32 adjacent = AddedLight(reference, pixels, size, center, 1.5f, 2.5f);
+		return adjacent > 0.0f ? AddedLight(reference, pixels, size, center, 3.5f, 4.5f) / adjacent : -1.0f;
+	};
+	const f32 tent = falloff(BloomFilter::Tent);
+	const f32 gaussian = falloff(BloomFilter::Gaussian);
+	ASSERT_GT(tent, 0.0f);
+	ASSERT_GT(gaussian, 0.0f);
+	EXPECT_LT(gaussian, 0.5f * tent) << gaussian << " -> " << tent;
+}
+
+TEST_F(PostProcessRenderFixture, OneGaussianLevelReachesTwoPixels) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const Color clear = Color(0.0f, 0.0f, 0.0f);
+	ASSERT_TRUE(AddBrightQuad(12.0f, Vec3(), "Glint", 0.12f));
+	Vector<u8> reference{GetMemoryResource(MemTag::Graphics)};
+	Vec2I referenceSize{};
+	ASSERT_TRUE(Render({}, reference, referenceSize, clear));
+	Vec2I low = referenceSize;
+	Vec2I high{-1, -1};
+	for (i32 y = 0; y < referenceSize.y; ++y) {
+		for (i32 x = 0; x < referenceSize.x; ++x) {
+			if (Texel(reference, referenceSize, x, y)[0] > 200) {
+				low = Vec2I(std::min(low.x, x), std::min(low.y, y));
+				high = Vec2I(std::max(high.x, x), std::max(high.y, y));
+			}
+		}
+	}
+	ASSERT_GE(high.x, low.x);
+
+	PostProcessProfile* profile = MakeProfile("OneLevel.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 1.0f;
+	profile->bloomThreshold = 0.0f;
+	profile->bloomMaxIterations = 1;
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	const auto reach = [&](BloomFilter filter) {
+		profile->bloomFilter = filter;
+		Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		if (!Render(rows, pixels, size, clear) || size != referenceSize) {
+			return -1;
+		}
+		i32 farthest = 0;
+		for (i32 y = 0; y < size.y; ++y) {
+			for (i32 x = 0; x < size.x; ++x) {
+				if (Texel(pixels, size, x, y)[0] > Texel(reference, size, x, y)[0]) {
+					const i32 dx = std::max({0, low.x - x, x - high.x});
+					const i32 dy = std::max({0, low.y - y, y - high.y});
+					farthest = std::max(farthest, std::max(dx, dy));
+				}
+			}
+		}
+		return farthest;
+	};
+	EXPECT_EQ(reach(BloomFilter::Gaussian), 2);
+	EXPECT_GE(reach(BloomFilter::Tent), 4);
 }
 
 TEST_F(PostProcessRenderFixture, BloomSpreadsFromSkinnedMesh) {
@@ -1057,6 +1320,43 @@ TEST_F(GammaPostProcessFixture, GammaBloomLevelsFilterLinearLight) {
 	EXPECT_GT(wideLight, 0.4f * tightLight) << wideLight << " -> " << tightLight;
 }
 
+TEST_F(GammaPostProcessFixture, GammaFlatFrameGainsThresholdedLight) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no device";
+	}
+	if (!EngineShaders::Import()) {
+		GTEST_SKIP() << "engine shaders don't import here";
+	}
+	const f32 value = 102.0f / 255.0f;
+	const f32 threshold = 51.0f / 255.0f;
+	const f32 lit = LinearToByte(ByteToLinear(102) + 0.5f * (value - threshold)) / 255.0f;
+
+	Vector<u8> expected{GetMemoryResource(MemTag::Graphics)};
+	Vec2I expectedSize{};
+	ASSERT_TRUE(Render({}, expected, expectedSize, Color(lit, lit, lit)));
+
+	PostProcessProfile* profile = MakeProfile("GammaFlat.slpp");
+	ASSERT_NE(profile, nullptr);
+	profile->bloom = true;
+	profile->bloomIntensity = 0.5f;
+	profile->bloomThreshold = threshold;
+	AddVolume(profile);
+	PostProcessPass row;
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	for (const BloomFilter filter : {BloomFilter::Tent, BloomFilter::Gaussian}) {
+		profile->bloomFilter = filter;
+		Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		ASSERT_TRUE(Render(rows, pixels, size, Color(value, value, value)));
+		ASSERT_EQ(size, expectedSize);
+		i32 worst = 0;
+		for (size_t index = 0; index < pixels.size(); index += 4) {
+			worst = std::max(worst, std::abs(static_cast<i32>(pixels[index]) - static_cast<i32>(expected[index])));
+		}
+		EXPECT_LE(worst, 1) << static_cast<i32>(filter) << ' ' << static_cast<i32>(expected[0]) << " -> " << static_cast<i32>(pixels[0]);
+	}
+}
+
 TEST_F(GammaPostProcessFixture, GammaVignetteAndGradeUseLinearLight) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no device";
@@ -1175,9 +1475,27 @@ TEST_F(PostProcessRenderFixture, PyramidLevelsPooled) {
 		ZoneProbe::ZoneScope zones;
 		ASSERT_TRUE(Render(rows, pixels, size, clear));
 		Profiler::NextFrame();
-		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.Row"), 12u);
+		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.Row"), 10u);
 		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.Scene"), 1u);
 	}
+
+	profile->bloomFilter = BloomFilter::Gaussian;
+	{
+		ZoneProbe::ZoneScope zones;
+		ASSERT_TRUE(Render(rows, pixels, size, clear));
+		Profiler::NextFrame();
+		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.Row"), 14u);
+	}
+
+	profile->bloomSkipIterations = 2;
+	{
+		ZoneProbe::ZoneScope zones;
+		ASSERT_TRUE(Render(rows, pixels, size, clear));
+		Profiler::NextFrame();
+		EXPECT_EQ(ZoneProbe::ZoneCalls("Render.View.Row"), 8u);
+	}
+	profile->bloomFilter = BloomFilter::Tent;
+	profile->bloomSkipIterations = 0;
 
 	profile->bloomIntensity = 0.0f;
 	{
