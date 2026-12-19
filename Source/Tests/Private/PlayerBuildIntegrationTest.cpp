@@ -1860,7 +1860,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerLinksNoneOfCoresImportTier) {
 	constexpr const char* TEXTURE_IMPORT_MARKER = "TextureAsset: '{}' unreadable";
 	constexpr const char* COMPILER_MARKER = "dxcompiler.dll";
 	constexpr const char* REFLECTION_MARKER = "not a SPIR-V module (bad magic)";
-	constexpr const char* DECODER_MARKER = "bad IHDR len";
+	constexpr const char* DECODER_MARKER = "bad DQT type";
 	constexpr const char* FORWARDER_MARKER = "(no ImportTier::Install in this process)";
 
 	std::filesystem::path project = _root / "TierStripProject";
