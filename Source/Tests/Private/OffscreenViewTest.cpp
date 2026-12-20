@@ -7445,6 +7445,78 @@ TEST_F(ShadowViewFixture, MomentShadowsWithManyCasterBuffers) {
 	}
 }
 
+namespace {
+
+	u32 PassesNamed(const GraphicsInternal::RenderGraph& graph, std::string_view name) {
+		u32 found = 0;
+		for (u32 index = 0; index < graph.GetPassCount(); ++index) {
+			found += name == graph.GetPass(index).name ? 1u : 0u;
+		}
+		return found;
+	}
+
+	u32 BuffersReadBy(const GraphicsInternal::RenderGraph& graph, std::string_view name, const Vector<RHI::BufferHandle>& buffers) {
+		u32 read = 0;
+		for (u32 index = 0; index < graph.GetPassCount(); ++index) {
+			const GraphicsInternal::GraphPass& pass = graph.GetPass(index);
+			if (name != pass.name) {
+				continue;
+			}
+			for (u32 slot = 0; slot < pass.accessCount; ++slot) {
+				const RHI::BufferHandle buffer = graph.GetAccessBuffer(pass.firstAccess + slot);
+				read += std::find(buffers.begin(), buffers.end(), buffer) != buffers.end() ? 1u : 0u;
+			}
+		}
+		return read;
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, DepthFitWindowSceneReadsCasterBuffers) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	InitializeWith();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(_mounted);
+	UseProfile([](GraphicsProfile& profile) {
+		profile.shadowDistance = 20.0f;
+		profile.shadowCascadeFit = ShadowCascadeFit::VisibleDepth;
+	});
+	Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+	Asset* materialAsset = AssetDatabase::LoadAsset(Path("engine://Materials/Default.mat"));
+	ASSERT_NE(meshAsset, nullptr);
+	ASSERT_NE(materialAsset, nullptr);
+	CasterStage stage;
+	stage.Build(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)), Handle<MaterialAsset>(static_cast<MaterialAsset*>(materialAsset)), 3);
+	stage.caster->reads = stage.buffers;
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	for (u32 frame = 0; frame < 2; ++frame) {
+		EXPECT_TRUE(stage.Render(pixels, size));
+	}
+	const GraphicsInternal::RenderGraph* graph = GraphicsInternal::GetFrameGraph();
+	ASSERT_NE(graph, nullptr);
+	const u32 scenes = PassesNamed(*graph, "Render.Window.Scene");
+	const u32 ranges = PassesNamed(*graph, "Render.Window.DepthRange");
+	const u32 sceneReads = BuffersReadBy(*graph, "Render.Window.Scene", stage.buffers);
+	const u32 rangeReads = BuffersReadBy(*graph, "Render.Window.DepthRange", stage.buffers);
+	const u32 viewReads = BuffersReadBy(*graph, "Render.View.Scene", stage.buffers);
+	stage.Release();
+	AssetDatabase::UnloadAsset(materialAsset);
+	AssetDatabase::UnloadAsset(meshAsset);
+
+	if (ranges == 0) {
+		GTEST_SKIP() << "depth range shader unavailable (dxcompiler.dll unavailable?)";
+	}
+	EXPECT_EQ(scenes, 1u);
+	EXPECT_EQ(sceneReads, 3u);
+	EXPECT_EQ(rangeReads, 0u);
+	EXPECT_EQ(viewReads, 3u);
+}
+
 TEST_F(ShadowViewFixture, AtlasOverlayStaysInCorner) {
 	InitializeWith();
 	if (!RenderSystem::IsRenderingAvailable()) {

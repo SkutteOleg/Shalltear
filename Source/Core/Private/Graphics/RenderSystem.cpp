@@ -9111,6 +9111,8 @@ namespace Shalltear {
 				graph.Read(windowShadowAtlas, RHI::ResourceState::ShaderResource);
 				graph.Read(windowPunctualAtlas, RHI::ResourceState::ShaderResource);
 				DeclareScenePassReads(graph, productions.ambientOcclusion, sceneReads, prepassDepth, prepassNormals, opaqueColor);
+				work.produced = false;
+				DeclareProceduralReads(state, graph, procedural);
 				if (windowCasts && FitsDepth() && cameraRows.camera) {
 					const u32 slot = ClaimDepthRangeSlot(state, device, cameraRows.camera->GetInstanceId() & ~PENDING_VIEW_LOD_KEY);
 					if (slot < RenderState::DEPTH_RANGE_SLOTS) {
@@ -9122,8 +9124,6 @@ namespace Shalltear {
 						graph.Write(graph.CreateVirtual(true), RHI::ResourceState::Undefined);
 					}
 				}
-				work.produced = false;
-				DeclareProceduralReads(state, graph, procedural);
 
 				flushCameraRowsBefore(ROW_KEY_AFTER_LAST);
 
