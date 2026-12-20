@@ -551,6 +551,23 @@ namespace Shalltear {
 			FrameStage::UIUpdate, FrameStagePosition::Normal,
 			[](const FrameStageArgs&, void*) { UISystem::Update(); },
 			nullptr, &_FRAME_STAGE_OWNER);
+		FrameStages::Register(
+			FrameStage::Render, FrameStagePosition::Early,
+			[](const FrameStageArgs&, void*) {
+				if (!_state) {
+					return;
+				}
+				SLT_PROFILE_ZONE("UI.RenderSettle");
+				for (WindowUI& entry : _state->windows) {
+					if (entry.window.Get()) {
+						entry.context->SettleLayout();
+					}
+				}
+				for (UISurface& surface : _state->surfaces) {
+					surface.context->SettleLayout();
+				}
+			},
+			nullptr, &_FRAME_STAGE_OWNER);
 		ScreenInternal::Initialize();
 		SLT_LOG_INFO("UI", "UISystem initialized{}", RenderSystem::IsRenderingAvailable() ? "" : " (headless)");
 	}
