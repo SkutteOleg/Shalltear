@@ -8744,11 +8744,11 @@ namespace Shalltear {
 					graph.Write(shadowAtlas, state.MomentsActive() ? RHI::ResourceState::RenderTarget : RHI::ResourceState::DepthWrite);
 				}
 				graph.Write(punctualAtlas, RHI::ResourceState::DepthWrite);
-				graph.Read(skin, RHI::ResourceState::ShaderResource);
-				DeclareProceduralReads(state, graph, casters);
 				if (shadowProducer == 0 && state.MomentsActive()) {
 					graph.Write(graph.Import(state.momentDepth), RHI::ResourceState::DepthWrite);
 				}
+				graph.Read(skin, RHI::ResourceState::ShaderResource);
+				DeclareProceduralReads(state, graph, casters);
 			}
 
 			flushRowsBefore(RowSortKey(PassPoint::Opaque, FrameStagePosition::Normal));
@@ -9070,11 +9070,11 @@ namespace Shalltear {
 					if (!nests) {
 						graph.Write(windowPunctualAtlas, RHI::ResourceState::DepthWrite);
 					}
-					graph.Read(worldSkin, RHI::ResourceState::ShaderResource);
-					DeclareProceduralReads(state, graph, casters);
 					if (state.MomentsActive()) {
 						graph.Write(graph.Import(state.momentDepth), RHI::ResourceState::DepthWrite);
 					}
+					graph.Read(worldSkin, RHI::ResourceState::ShaderResource);
+					DeclareProceduralReads(state, graph, casters);
 				}
 				if (nests) {
 					for (u32 viewIndex = 0; viewIndex < static_cast<u32>(state.pendingViews.size()); ++viewIndex) {

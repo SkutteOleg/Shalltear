@@ -181,7 +181,7 @@ namespace Shalltear::GraphicsInternal {
 		SLT_CORE_ASSERT_MSG(!IsWriteOnlyState(state), "a read declared in a write-only state");
 		GraphPass& pass = _passes.back();
 		SLT_CORE_ASSERT_MSG(pass.accessCount < MAX_PASS_ACCESSES || _resources[resource].kind == GraphResourceKind::Buffer,
-							"a pass declared more non-buffer resources than MAX_PASS_ACCESSES");
+							"a pass declared a non-buffer resource past its {} slots. Declare textures before buffers", MAX_PASS_ACCESSES);
 		_accesses.push_back(GraphAccess{resource, state, false});
 		++pass.accessCount;
 	}
@@ -193,7 +193,7 @@ namespace Shalltear::GraphicsInternal {
 							"a write declared in a state no writer can produce");
 		GraphPass& pass = _passes.back();
 		SLT_CORE_ASSERT_MSG(pass.accessCount < MAX_PASS_ACCESSES || _resources[resource].kind == GraphResourceKind::Buffer,
-							"a pass declared more non-buffer resources than MAX_PASS_ACCESSES");
+							"a pass declared a non-buffer resource past its {} slots. Declare textures before buffers", MAX_PASS_ACCESSES);
 		_accesses.push_back(GraphAccess{resource, state, true});
 		++pass.accessCount;
 		++pass.liveOutputs;

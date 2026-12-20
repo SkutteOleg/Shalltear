@@ -7,6 +7,7 @@
 #include <array>
 
 #include "Graphics/GraphicsSettings.h"
+#include "Graphics/RenderGraph.h"
 #include "Graphics/ShadowCascades.h"
 #include "Graphics/ShadowCasterCulling.h"
 
@@ -14,6 +15,7 @@
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Graphics/LODGroup.h"
 #include "Shalltear/Core/Graphics/ObjectShadow.h"
+#include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Math/HalfFloat.h"
@@ -7197,6 +7199,250 @@ TEST_F(ShadowViewFixture, MomentShadowEdgeMovesWithinTexel) {
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
 	AssetDatabase::UnloadAsset(meshAsset);
+}
+
+namespace {
+
+	class BufferCaster : public ProceduralRenderer {
+	public:
+		SLT_REFLECT_COMPONENT(BufferCaster, ProceduralRenderer)
+		SLT_END_REFLECT()
+
+		Handle<MaterialAsset> material;
+		Vector<RHI::BufferHandle> reads{GetMemoryResource(MemTag::Scene)};
+		u32 shadowRecorded = 0;
+
+		void Declare(ProceduralPlan& plan) override {
+			const Vec3 center = GetOwner()->GetWorldPosition();
+			plan.SetBounds(AABB::FromCenterExtents(center, Vec3(1.5f, 0.1f, 1.5f)));
+			plan.AddItem(material, center, ShadowCasting::On);
+			for (RHI::BufferHandle buffer : reads) {
+				plan.Read(buffer, RHI::ResourceState::ShaderResource);
+			}
+		}
+
+		void Record(ProceduralContext& context) override {
+			shadowRecorded += context.GetPass() == ProceduralPass::Shadow ? 1u : 0u;
+			const Vec3 center = GetOwner()->GetWorldPosition();
+			const Vec3 corners[4] = {center + Vec3(-1.5f, 0.0f, -1.5f), center + Vec3(1.5f, 0.0f, -1.5f),
+									 center + Vec3(1.5f, 0.0f, 1.5f), center + Vec3(-1.5f, 0.0f, 1.5f)};
+			const u32 order[12] = {0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3};
+			MeshVertex vertices[12];
+			for (u32 i = 0; i < 12; ++i) {
+				vertices[i].position = corners[order[i]];
+				vertices[i].normal = Vec3(0.0f, i < 6 ? 1.0f : -1.0f, 0.0f);
+				vertices[i].tangent = Vec3(1.0f, 0.0f, 0.0f);
+			}
+			context.DrawTriangles(vertices, true);
+		}
+	};
+
+	SLT_REGISTER_TYPE(BufferCaster)
+
+	str NonBuffersPastSlots(const GraphicsInternal::RenderGraph& graph) {
+		str found;
+		for (u32 index = 0; index < graph.GetPassCount(); ++index) {
+			const GraphicsInternal::GraphPass& pass = graph.GetPass(index);
+			for (u32 slot = GraphicsInternal::MAX_PASS_ACCESSES; slot < pass.accessCount; ++slot) {
+				const GraphicsInternal::GraphAccess& access = graph.GetAccess(pass.firstAccess + slot);
+				if (graph.GetResource(access.resource).kind != GraphicsInternal::GraphResourceKind::Buffer) {
+					found += str(pass.name) + " access " + std::to_string(slot) + "\n";
+				}
+			}
+		}
+		return found;
+	}
+
+	u32 TexturesWrittenBy(const GraphicsInternal::RenderGraph& graph, std::string_view name) {
+		for (u32 index = 0; index < graph.GetPassCount(); ++index) {
+			const GraphicsInternal::GraphPass& pass = graph.GetPass(index);
+			if (name != pass.name) {
+				continue;
+			}
+			u32 written = 0;
+			for (u32 slot = 0; slot < pass.accessCount; ++slot) {
+				const GraphicsInternal::GraphAccess& access = graph.GetAccess(pass.firstAccess + slot);
+				written += access.write && graph.GetResource(access.resource).kind == GraphicsInternal::GraphResourceKind::Imported ? 1u : 0u;
+			}
+			return written;
+		}
+		return 0;
+	}
+
+	struct CasterStage {
+		Handle<Scene> scene;
+		Handle<Light> sun;
+		Handle<BufferCaster> caster;
+		Handle<Window> window;
+		ViewTargetId target = INVALID_VIEW_TARGET;
+		ViewDesc view;
+		Vector<RHI::BufferHandle> buffers{GetMemoryResource(MemTag::Graphics)};
+
+		void Build(Handle<MeshAsset> cube, Handle<MaterialAsset> material, u32 bufferCount) {
+			scene = SceneSystem::CreateScene("CasterBuffers");
+			Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", scene);
+			ground->SetLocalPosition(Vec3(0.0f, -0.2f, 0.0f));
+			ground->SetLocalScale(Vec3(40.0f, 0.4f, 40.0f));
+			ground->AddComponent<MeshRenderer>()->SetMesh(cube);
+			Handle<SceneObject> sunObject = SceneSystem::CreateObject("Sun", scene);
+			sunObject->SetLocalRotation(Quat::LookRotation(Vec3(0.6f, -0.8f, 0.0f).Normalized()));
+			sun = sunObject->AddComponent<Light>();
+			sun->SetIntensity(2.0f);
+			Handle<SceneObject> casterObject = SceneSystem::CreateObject("Caster", scene);
+			casterObject->SetLocalPosition(Vec3(0.0f, 2.0f, 0.0f));
+			caster = casterObject->AddComponent<BufferCaster>();
+			caster->material = material;
+			const Vec3 eye(0.0f, 6.0f, -6.0f);
+			if (TestPlatform::HasDisplay()) {
+				WindowDesc windowDesc;
+				windowDesc.title = "CasterBuffers";
+				windowDesc.clientSize = {96, 96};
+				windowDesc.flags = WindowFlags::Hidden;
+				window = WindowSystem::Create(windowDesc);
+				Handle<SceneObject> cameraObject = SceneSystem::CreateObject("Camera", scene);
+				cameraObject->SetLocalPosition(eye);
+				cameraObject->SetLocalRotation(Quat::LookRotation((Vec3::Zero() - eye).Normalized()));
+				cameraObject->AddComponent<Camera>()->SetTargetWindow(window);
+			}
+			SceneSystem::EndFrame();
+			RHI::Device& device = *RenderSystem::GetDevice();
+			for (u32 i = 0; i < bufferCount; ++i) {
+				RHI::BufferDesc desc;
+				desc.size = 64;
+				desc.usage = RHI::BufferUsage::Storage;
+				desc.debugName = "CasterRead";
+				buffers.push_back(device.CreateBufferResource(desc));
+			}
+			target = RenderSystem::CreateViewTarget({96, 96});
+			view.view = Mat4::LookAt(eye, Vec3::Zero());
+			view.projection = Mat4::PerspectiveReverseZ(55.0f, 1.0f, 0.1f, 200.0f);
+			view.cameraPosition = eye;
+			view.clearColor = Color::Black();
+		}
+
+		bool Render(Vector<u8>& pixels, Vec2I& size) {
+			WindowSystem::PumpEvents();
+			SceneSystem::EndFrame();
+			RenderSystem::SubmitView(target, view);
+			RenderSystem::RenderAll();
+			return RenderSystem::ReadbackViewTarget(target, pixels, size);
+		}
+
+		void Release() {
+			if (target != INVALID_VIEW_TARGET) {
+				RenderSystem::DestroyViewTarget(target);
+			}
+			RHI::Device& device = *RenderSystem::GetDevice();
+			device.WaitIdle();
+			for (RHI::BufferHandle buffer : buffers) {
+				device.DestroyResource(buffer);
+			}
+			buffers.clear();
+			if (window.IsValid()) {
+				WindowSystem::RequestDestroy(window);
+				WindowSystem::PumpEvents();
+			}
+			SceneSystem::UnloadScene(scene);
+		}
+	};
+
+	struct CasterBufferRun {
+		bool read = false;
+		bool moments = false;
+		u32 frames = 0;
+		u32 windowShadowFrames = 0;
+		u32 shadowRecorded = 0;
+		str pastSlots;
+		ShadowDelta shadow{};
+	};
+
+	CasterBufferRun RenderCasterBuffers(Handle<MeshAsset> cube, Handle<MaterialAsset> material) {
+		CasterBufferRun run;
+		CasterStage stage;
+		stage.Build(cube, material, 2 * GraphicsInternal::MAX_PASS_ACCESSES);
+		Vector<u8> shadowed{GetMemoryResource(MemTag::Graphics)};
+		Vector<u8> lit{GetMemoryResource(MemTag::Graphics)};
+		Vec2I size{};
+		run.read = true;
+		for (u32 count = 0; count <= stage.buffers.size(); ++count) {
+			stage.caster->reads.assign(stage.buffers.begin(), stage.buffers.begin() + count);
+			run.read = stage.Render(shadowed, size) && run.read;
+			if (const GraphicsInternal::RenderGraph* graph = GraphicsInternal::GetFrameGraph()) {
+				++run.frames;
+				run.pastSlots += NonBuffersPastSlots(*graph);
+				run.moments = TexturesWrittenBy(*graph, "Render.View.Shadow") == 3;
+				run.windowShadowFrames += TexturesWrittenBy(*graph, "Render.Window.Shadow") == 3 ? 1u : 0u;
+			}
+		}
+		run.shadowRecorded = stage.caster->shadowRecorded;
+		stage.sun->SetCastShadows(false);
+		run.read = stage.Render(lit, size) && run.read;
+		if (run.read) {
+			run.shadow = CompareFrames(shadowed, lit, size);
+		}
+		stage.Release();
+		return run;
+	}
+
+} // anonymous namespace
+
+TEST_F(ShadowViewFixture, MomentShadowsWithManyCasterBuffers) {
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Trace);
+	auto sink = std::make_shared<WarningSink>();
+	LogManager::AddSink(sink);
+	for (int attempt = 0; attempt < 200 && !sink->Armed(); ++attempt) {
+		SLT_LOG_INFO("Graphics", "{}", WarningSink::Sentinel);
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	const bool armed = sink->Armed();
+
+	InitializeWith();
+	const bool available = RenderSystem::IsRenderingAvailable() && _mounted;
+	CasterBufferRun run;
+	if (available) {
+		UseProfile([](GraphicsProfile& profile) {
+			profile.shadowDistance = 20.0f;
+			profile.shadowCascades = 2;
+			profile.shadowAtlasSize = 512;
+			profile.shadowFilter = ShadowFilter::Moments;
+		});
+		Asset* meshAsset = AssetDatabase::LoadAsset(Path("engine://Meshes/Cube.primitive"));
+		Asset* materialAsset = AssetDatabase::LoadAsset(Path("engine://Materials/Default.mat"));
+		if (meshAsset && materialAsset) {
+			run = RenderCasterBuffers(Handle<MeshAsset>(static_cast<MeshAsset*>(meshAsset)),
+									  Handle<MaterialAsset>(static_cast<MaterialAsset*>(materialAsset)));
+		}
+		for (Asset* asset : {meshAsset, materialAsset}) {
+			if (asset) {
+				AssetDatabase::UnloadAsset(asset);
+			}
+		}
+	}
+
+	LogManager::Terminate();
+	const str captured = sink->Messages();
+	sink.reset();
+	JobSystem::Terminate();
+
+	if (!available) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(armed);
+	ASSERT_TRUE(run.read);
+	ASSERT_EQ(run.frames, 2 * GraphicsInternal::MAX_PASS_ACCESSES + 1);
+	if (!run.moments) {
+		GTEST_SKIP() << "moments need a multisampled shadow depth";
+	}
+	EXPECT_EQ(run.pastSlots, "");
+	EXPECT_EQ(captured, "");
+	EXPECT_GE(run.shadowRecorded, run.frames);
+	EXPECT_GT(run.shadow.darker, 300u);
+	EXPECT_EQ(run.shadow.brighter, 0u);
+	if (TestPlatform::HasDisplay()) {
+		EXPECT_EQ(run.windowShadowFrames, run.frames);
+	}
 }
 
 TEST_F(ShadowViewFixture, AtlasOverlayStaysInCorner) {
