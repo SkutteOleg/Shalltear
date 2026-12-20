@@ -418,9 +418,10 @@ namespace Shalltear {
 		if (FileSystem::Exists(artifactPath)) {
 			Buffer existing = FileSystem::ReadFile(artifactPath, MemTag::Asset);
 			ImportArtifactView view;
+			Vector<InputStampPatch> refresh{GetMemoryResource(MemTag::Asset)};
 			if (ImportArtifactRead(existing.data, existing.size, view) && view.header.key == key &&
 				view.header.settingsHash == request.settingsHash && view.header.importerVersion == request.importerVersion &&
-				view.HasMain() == hasMain && view.header.prodCount == productCount) {
+				view.HasMain() == hasMain && view.header.prodCount == productCount && InputsFresh(view, refresh)) {
 				ImportArtifactMarkUsed(artifactPath);
 				return;
 			}

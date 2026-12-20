@@ -1843,6 +1843,24 @@ TEST_F(ImportCacheInvalidationFixture, EditingAnInputMissesAndReimports) {
 	EXPECT_EQ("base|after the edit", static_cast<TextAsset*>(second)->content);
 }
 
+TEST_F(ImportCacheInvalidationFixture, EditedInputRewritesTheArtifact) {
+	WriteSource("project://Assets/table.txt", "before");
+	_importer.reads.push_back("project://Assets/table.txt");
+	WriteSource("project://Assets/reader.touched", "base");
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(Path("project://Assets/reader.touched")));
+	Restart();
+	WriteSource("project://Assets/table.txt", "after the edit");
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(Path("project://Assets/reader.touched")));
+	ASSERT_EQ(2, _importer.imports);
+
+	Restart();
+	Asset* third = AssetDatabase::LoadAsset(Path("project://Assets/reader.touched"));
+	ASSERT_NE(nullptr, third);
+	EXPECT_EQ(2, _importer.imports);
+	EXPECT_EQ("base|after the edit", static_cast<TextAsset*>(third)->content);
+}
+
 TEST_F(ImportCacheInvalidationFixture, LibraryFilesNotRecorded) {
 	_importer.writes.push_back("project://Library/scratch/note.txt");
 	_importer.reads.push_back("project://Library/scratch/note.txt");
