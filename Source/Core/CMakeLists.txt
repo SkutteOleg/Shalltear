@@ -114,7 +114,11 @@ else()
 endif()
 set(SHALLTEAR_DXC_LIBRARY ${SHALLTEAR_DXC_LIBRARY} PARENT_SCOPE)
 get_filename_component(slt_dxcName ${SHALLTEAR_DXC_LIBRARY} NAME)
+set(SHALLTEAR_DXC_LIBRARY_HASH 0000000000000000)
 if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT CMAKE_CROSSCOMPILING)
+    file(SHA256 ${SHALLTEAR_DXC_LIBRARY} slt_dxcHash)
+    string(SUBSTRING ${slt_dxcHash} 0 16 SHALLTEAR_DXC_LIBRARY_HASH)
+    set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SHALLTEAR_DXC_LIBRARY})
     add_custom_command(TARGET ShalltearCore POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHALLTEAR_DXC_LIBRARY} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${slt_dxcName}
         COMMENT "Staging ${slt_dxcName}"
@@ -122,6 +126,7 @@ if(EXISTS ${SHALLTEAR_DXC_LIBRARY} AND NOT CMAKE_CROSSCOMPILING)
 elseif(NOT CMAKE_CROSSCOMPILING)
     message(STATUS "${slt_dxcName} prebuilt not fetched (run: python Scripts/fetch_prebuilt.py)")
 endif()
+configure_file(Private/Graphics/ShaderCompilerLibrary.h.in ${CMAKE_CURRENT_BINARY_DIR}/Generated/ShaderCompilerLibrary.generated.h @ONLY)
 
 set(SHALLTEAR_STAGED_NOTICES "")
 foreach(notices THIRD-PARTY-NOTICES.txt THIRD-PARTY-NOTICES-Runtime.txt THIRD-PARTY-NOTICES-Android.txt THIRD-PARTY-NOTICES-Web.txt)

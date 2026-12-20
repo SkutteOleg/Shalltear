@@ -35,6 +35,7 @@
 #include "Asset/EngineBuiltins.h"
 #include "Asset/ImportArtifact.h"
 #include "Asset/ImportArtifactStore.h"
+#include "Asset/ImportTierInternal.h"
 #include "FileAccessRecorder.h"
 #include "Graphics/RHIBackend.h"
 #include "Graphics/ShaderTranslatorsInternal.h"
@@ -508,6 +509,12 @@ namespace Shalltear {
 			artifact.physSource = identity.physSource;
 			artifact.settingsHash = ImportArtifactHashSettings(identity.metaRoot["importer"]["settings"]);
 			artifact.importerVersion = identity.importer->GetImporterVersion();
+			// ShaderAsset records also embedded in effects/node shaders
+			if (identity.importer->DependsOnShaderTarget()) {
+				const ImportTierTable* tier = ImportTierInternal::Get();
+				const u64 compilerStamp = tier && tier->shaderCompilerStamp ? tier->shaderCompilerStamp() : 0;
+				artifact.settingsHash = ImportArtifactHashShaderImport(artifact.settingsHash, compilerStamp, ShaderAssetImporter().GetImporterVersion());
+			}
 			return artifact;
 		}
 

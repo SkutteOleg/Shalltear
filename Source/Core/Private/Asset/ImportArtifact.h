@@ -137,6 +137,11 @@ namespace Shalltear {
 		return PakContentHash(&tag, sizeof(tag), settingsHash);
 	}
 
+	inline u64 ImportArtifactHashShaderImport(u64 settingsHash, u64 compilerStamp, u32 shaderRecordVersion) {
+		const u64 tag[3] = {0x636f6d70696c6500ull, compilerStamp, shaderRecordVersion};
+		return PakContentHash(tag, sizeof(tag), settingsHash);
+	}
+
 	inline u64 ImportArtifactHashShaderTarget(u64 settingsHash, ShaderTarget target, u64 translatorStamp) {
 		if (target == ShaderTarget::Spirv) {
 			return settingsHash;

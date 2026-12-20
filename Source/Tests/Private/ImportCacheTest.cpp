@@ -6,7 +6,14 @@
 
 #include "Asset/ImportArtifact.h"
 
+#include "ArtifactKeys.h"
+#include "NodeShaderImporter.h"
 #include "ScopedImportCostThreshold.h"
+
+#ifndef SHALLTEAR_SHARED
+#include "Asset/ImportTierInternal.h"
+#include "Graphics/ShaderCompiler.h"
+#endif
 
 #include "FuzzHarness.h"
 
@@ -154,6 +161,15 @@ TEST(ImportCacheKeyTest, KeyDependsOnNothingBut3Inputs) {
 	EXPECT_NE(first, ImportArtifactComputeKey(0xAAAB, 0xBBBB, 5));
 	EXPECT_NE(first, ImportArtifactComputeKey(0xAAAA, 0xBBBC, 5));
 	EXPECT_NE(first, ImportArtifactComputeKey(0xAAAA, 0xBBBB, 6));
+}
+
+TEST(ImportCacheKeyTest, ShaderImportKeyFollowsCompilerAndRecord) {
+	const u64 first = ImportArtifactHashShaderImport(0xBBBB, 0xCCCC, 22);
+	EXPECT_EQ(first, ImportArtifactHashShaderImport(0xBBBB, 0xCCCC, 22));
+	EXPECT_NE(first, 0xBBBBu);
+	EXPECT_NE(first, ImportArtifactHashShaderImport(0xBBBC, 0xCCCC, 22));
+	EXPECT_NE(first, ImportArtifactHashShaderImport(0xBBBB, 0xCCCD, 22));
+	EXPECT_NE(first, ImportArtifactHashShaderImport(0xBBBB, 0xCCCC, 23));
 }
 
 TEST(ImportCacheEnvelopeTest, TheHeaderSurvivesARoundTrip) {
@@ -710,10 +726,13 @@ namespace {
 		u32 version = 1;
 		bool cheap = false;
 		bool families = false;
+		bool shaders = false;
+		StringHash type = StringHash("CachedAsset");
 
-		StringHash GetAssetType() const override { return StringHash("CachedAsset"); }
+		StringHash GetAssetType() const override { return type; }
 		u32 GetImporterVersion() const override { return version; }
 		bool DependsOnTextureFamily() const override { return families; }
+		bool DependsOnShaderTarget() const override { return shaders; }
 		Asset* Import(const Path& sourcePath) override {
 			++imports;
 			if (!cheap) {
@@ -927,6 +946,70 @@ TEST_F(ImportCacheStoreFixture, ABumpedImporterVersionMissesAndReimports) {
 	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(Path("project://Assets/versioned.cached")));
 	EXPECT_EQ(2, _importer.imports);
 }
+
+TEST_F(ImportCacheStoreFixture, ShaderImportWithoutCompilerStampReimports) {
+	_importer.shaders = true;
+	const Path source("project://Assets/kernel.cached");
+	WriteSource("project://Assets/kernel.cached", "compiled by an older engine");
+	Asset* first = AssetDatabase::LoadAsset(source);
+	ASSERT_NE(nullptr, first);
+	const Guid guid = first->assetId;
+	EXPECT_EQ(1, _importer.imports);
+
+	Restart();
+	ASSERT_TRUE(ArtifactKeys::Rekey(guid, source, ArtifactKeys::PlainSettingsHash(source)));
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(source));
+	EXPECT_EQ(2, _importer.imports);
+	EXPECT_NE(ArtifactKeys::SettingsHashOf(guid), ArtifactKeys::PlainSettingsHash(source));
+}
+
+TEST_F(ImportCacheStoreFixture, PlainImportKeyOmitsCompilerStamp) {
+	const Path source("project://Assets/notes.cached");
+	WriteSource("project://Assets/notes.cached", "no shader inside");
+	Asset* asset = AssetDatabase::LoadAsset(source);
+	ASSERT_NE(nullptr, asset);
+	EXPECT_EQ(ArtifactKeys::SettingsHashOf(asset->assetId), ArtifactKeys::PlainSettingsHash(source));
+}
+
+#ifndef SHALLTEAR_SHARED
+TEST_F(ImportCacheStoreFixture, CompilerChangeReimportsOnlyShaderImports) {
+	CacheCountingImporter plain;
+	plain.type = StringHash("PlainCachedAsset");
+	AssetImporterRegistry::Register(plain.type, &plain, {".plain"});
+	struct Registered {
+		CacheCountingImporter& importer;
+		~Registered() { AssetImporterRegistry::Unregister(&importer); }
+	} registered{plain};
+	_importer.shaders = true;
+	const Path kernel("project://Assets/kernel.cached");
+	const Path notes("project://Assets/notes.plain");
+	WriteSource("project://Assets/kernel.cached", "compiled");
+	WriteSource("project://Assets/notes.plain", "not compiled");
+	Asset* compiled = AssetDatabase::LoadAsset(kernel);
+	ASSERT_NE(nullptr, compiled);
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(notes));
+	EXPECT_EQ(ArtifactKeys::SettingsHashOf(compiled->assetId),
+			  ImportArtifactHashShaderImport(ArtifactKeys::PlainSettingsHash(kernel), ShaderCompiler::GetCompilerStamp(),
+											 ShaderAssetImporter().GetImporterVersion()));
+
+	Restart();
+	const ImportTierTable* installed = ImportTierInternal::Get();
+	ASSERT_NE(nullptr, installed);
+	struct Swapped {
+		const ImportTierTable* installed;
+		~Swapped() { ImportTierInternal::Set(installed); }
+	} swapped{installed};
+	ImportTierTable changed = *installed;
+	changed.shaderCompilerStamp = []() -> u64 { return ShaderCompiler::GetCompilerStamp() + 1; };
+	ImportTierInternal::Set(&changed);
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(kernel));
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(notes));
+	EXPECT_EQ(2, _importer.imports);
+	EXPECT_EQ(1, plain.imports);
+}
+#endif
 
 TEST_F(ImportCacheStoreFixture, CorruptArtifactFallsThroughToImporter) {
 	WriteSource("project://Assets/corrupt.cached", "the real content");
@@ -1624,6 +1707,38 @@ TEST_F(ImportCacheInvalidationFixture, EditingAnIncludeInvalidatesTheShaderArtif
 		}
 	}
 	EXPECT_TRUE(sawEditedInclude);
+}
+
+TEST_F(ImportCacheInvalidationFixture, ShaderArtifactsWithoutCompilerStampReimport) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
+	ScopedImportCostThreshold cacheAll{ScopedImportCostThreshold::CACHE_EVERYTHING};
+	WriteSource("project://Shaders/Flat.hlsl",
+				"struct VSOutput { float4 positionCS : SV_Position; };\n"
+				"VSOutput VSMain(uint vertexId : SV_VertexID) { VSOutput o; o.positionCS = float4(0, 0, 0, 1); return o; }\n"
+				"float4 PSMain(VSOutput input) : SV_Target { return float4(1, 0, 0, 1); }\n");
+	WriteSource("project://Shaders/Graph.slshader", NodeShaderImporter::TemplateDocument(1));
+	const Path sources[] = {Path("project://Shaders/Flat.hlsl"), Path("project://Shaders/Graph.slshader")};
+	Guid guids[2];
+	for (size_t i = 0; i < 2; ++i) {
+		ShaderAsset* shader = static_cast<ShaderAsset*>(AssetDatabase::LoadAsset(sources[i]));
+		ASSERT_NE(nullptr, shader) << sources[i].ToString();
+		if (shader->variants.empty()) {
+			GTEST_SKIP() << "dxcompiler.dll unavailable (run Scripts/fetch_prebuilt.py)";
+		}
+		guids[i] = shader->assetId;
+	}
+
+	Restart();
+	for (size_t i = 0; i < 2; ++i) {
+		ASSERT_TRUE(ArtifactKeys::Rekey(guids[i], sources[i], ArtifactKeys::PlainSettingsHash(sources[i])));
+	}
+
+	for (size_t i = 0; i < 2; ++i) {
+		ASSERT_NE(nullptr, AssetDatabase::LoadAsset(sources[i]));
+		EXPECT_NE(ArtifactKeys::SettingsHashOf(guids[i]), ArtifactKeys::PlainSettingsHash(sources[i])) << sources[i].ToString();
+	}
 }
 
 TEST_F(ImportCacheInvalidationFixture, DeletingAGeneratedSiblingInvalidatesTheArtifact) {

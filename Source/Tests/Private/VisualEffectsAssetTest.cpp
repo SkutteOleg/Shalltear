@@ -959,6 +959,7 @@ TEST_F(VisualEffectAssetFixture, StripSystemSurvivesCook) {
 
 #include "Shalltear/Core/Settings.h"
 
+#include "ArtifactKeys.h"
 #include "ScopedImportCostThreshold.h"
 
 namespace {
@@ -1057,6 +1058,22 @@ TEST_F(VisualEffectImportFixture, EffectGraphImportsCooksAndLoadsBack) {
 	EXPECT_EQ(againPayload, payload);
 	TypeRegistry::DestroyObjectInstance(loaded);
 	AssetDatabase::UnloadAsset(asset);
+}
+
+TEST_F(VisualEffectImportFixture, EffectWithoutCompilerStampReimports) {
+	Write("Rated.sleffect", RatedFountain);
+	Asset* asset = AssetDatabase::LoadAsset(AssetPath("Rated.sleffect"));
+	if (!asset) {
+		GTEST_SKIP() << "import failed (dxcompiler.dll unavailable?)";
+	}
+	const Guid guid = asset->assetId;
+	AssetDatabase::Terminate();
+	AssetDatabase::Initialize();
+	const u64 plain = ArtifactKeys::PlainSettingsHash(AssetPath("Rated.sleffect"));
+	ASSERT_TRUE(ArtifactKeys::Rekey(guid, AssetPath("Rated.sleffect"), plain));
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(AssetPath("Rated.sleffect")));
+	EXPECT_NE(ArtifactKeys::SettingsHashOf(guid), plain);
 }
 
 TEST_F(VisualEffectImportFixture, EffectImportsForWGSL) {

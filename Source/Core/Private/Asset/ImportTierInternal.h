@@ -20,6 +20,7 @@ namespace Shalltear {
 		u32 (*compileVariant)(ShaderAsset& shader, std::span<const str> wanted, u64 keywordHash) = nullptr;
 		bool (*importTexture)(TextureAsset& texture, const Path& sourcePath) = nullptr;
 		bool (*decodePNG)(std::span<const u8> file, ImageEncoding::ImagePixels format, Vector<u8>& outPixels, Vec2I& outSize) = nullptr;
+		u64 (*shaderCompilerStamp)() = nullptr;
 	};
 
 	namespace ImportTierInternal {

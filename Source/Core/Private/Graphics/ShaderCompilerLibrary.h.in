@@ -1,0 +1,3 @@
+#pragma once
+
+#define SLT_DXC_LIBRARY_HASH 0x@SHALLTEAR_DXC_LIBRARY_HASH@ull
