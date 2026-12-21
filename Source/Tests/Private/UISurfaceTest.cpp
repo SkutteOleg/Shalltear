@@ -5,6 +5,7 @@
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/UI.h"
+#include "Shalltear/Core/UI/VectorAsset.h"
 #include "Shalltear/Core/Window.h"
 
 #include "ZoneProbe.h"
@@ -1331,5 +1332,116 @@ TEST_F(UISurfaceFixture, NewGlyphsDrawSameFrame) {
 		EXPECT_TRUE(std::any_of(ink.begin(), ink.end(), [](u8 v) { return v != 0; }));
 	}
 
+	UISystem::DestroySurface(surface);
+}
+
+TEST_F(UISurfaceFixture, NewGlyphPageStartsBlank) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	const Handle<FontAsset> font = UISystem::GetDefaultFont();
+	if (!font.IsValid()) {
+		GTEST_SKIP() << "engine font not mounted";
+	}
+	UISurfaceId sweep = UISystem::CreateSurface({960, 80});
+	UI::Context* text = UISystem::GetSurfaceContext(sweep);
+	ASSERT_NE(text, nullptr);
+	UI::ElementHandle label = PlacedBox(*text, text->GetRoot(), 0.0f, 0.0f, 4000.0f, 80.0f);
+	UISurfaceId viewer = UISystem::CreateSurface({1024, 1024});
+	UI::Context* view = UISystem::GetSurfaceContext(viewer);
+	ASSERT_NE(view, nullptr);
+	UI::ElementHandle whole = PlacedBox(*view, view->GetRoot(), 0.0f, 0.0f, 1024.0f, 1024.0f);
+	view->Events(whole).customDraw = [](UI::Context& context, UI::ElementHandle self, UI::PaintScope& paint) {
+		UI::AtlasPage page{};
+		if (UISystem::GetFontSystem()->GetAtlasPage(page)) {
+			paint.EmitTexturedQuad(context.GetLayout(self).content, page.texture, {0.0f, 0.0f, 1.0f, 1.0f}, Color::White(),
+								   UI::SamplerKind::NearestClamp, {}, UI::TexelEncoding::Coverage);
+		}
+	};
+
+	UI::IFontSystem* fonts = UISystem::GetFontSystem();
+	u32 turns = 0;
+	for (u32 step = 0; turns < 5 && step < 1000; ++step) {
+		const u32 before = fonts->GetAtlasGeneration();
+		text->SetText(label, font, 20.0f + static_cast<f32>(step % 40), Color::White(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+		UISystem::Update();
+		RenderSystem::RenderAll();
+		turns += fonts->GetAtlasGeneration() != before ? 1u : 0u;
+	}
+	ASSERT_EQ(turns, 5u);
+	UISystem::Update();
+	RenderSystem::RenderAll();
+	UI::AtlasPage page{};
+	ASSERT_TRUE(fonts->GetAtlasPage(page));
+	EXPECT_EQ(page.size, Vec2I(1024, 1024));
+	EXPECT_LE(page.entries, 52u);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
+	Vec2I size{};
+	ASSERT_TRUE(ReadbackSurface(viewer, pixels, size));
+	const auto half = pixels.begin() + static_cast<std::ptrdiff_t>(pixels.size() / 2);
+	EXPECT_TRUE(std::any_of(pixels.begin(), half, [](u8 v) { return v != 0; }));
+	EXPECT_TRUE(std::all_of(half, pixels.end(), [](u8 v) { return v == 0; }));
+	UISystem::DestroySurface(viewer);
+	UISystem::DestroySurface(sweep);
+}
+
+TEST_F(UISurfaceFixture, FullIconPageMovesNoIcon) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	constexpr i32 CELLS = 7;
+	constexpr f32 CELL = 128.0f;
+	constexpr f32 ICON = 120.0f;
+	VectorAsset square;
+	square.viewSize = {16.0f, 16.0f};
+	square.verbs = {VectorVerb::Move, VectorVerb::Line, VectorVerb::Line, VectorVerb::Line, VectorVerb::Close};
+	square.points = {{0.0f, 0.0f}, {16.0f, 0.0f}, {16.0f, 16.0f}, {0.0f, 16.0f}};
+	VectorShape shape;
+	shape.verbCount = static_cast<u32>(square.verbs.size());
+	shape.pointCount = static_cast<u32>(square.points.size());
+	square.shapes.push_back(shape);
+	square.slotDefaults.push_back(Color::White());
+
+	UISurfaceId surface = UISystem::CreateSurface({static_cast<i32>(CELL) * CELLS, static_cast<i32>(CELL) * CELLS});
+	ASSERT_NE(surface, INVALID_UI_SURFACE);
+	UI::Context* context = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(context, nullptr);
+	std::vector<UI::ElementHandle> icons;
+	for (i32 i = 0; i < CELLS * CELLS; ++i) {
+		icons.push_back(PlacedBox(*context, context->GetRoot(), static_cast<f32>(i % CELLS) * CELL, static_cast<f32>(i / CELLS) * CELL, ICON, ICON));
+		context->SetIcon(icons.back(), Handle<VectorAsset>(&square), ICON);
+	}
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
+	Vec2I size{};
+	for (u32 frame = 0; frame < 6; ++frame) {
+		auto colorOf = [frame](i32 i) {
+			return Color32(static_cast<u8>(40 + i * 4), static_cast<u8>(40 + frame * 30), static_cast<u8>(250 - i * 4), 255);
+		};
+		for (i32 i = 0; i < CELLS * CELLS; ++i) {
+			context->SetIconPalette(icons[static_cast<size_t>(i)], UI::IconPalette::Tint(colorOf(i).ToColor()));
+		}
+		UISystem::Update();
+		RenderSystem::RenderAll();
+		ASSERT_TRUE(ReadbackSurface(surface, pixels, size));
+		for (i32 i = 0; i < CELLS * CELLS; ++i) {
+			const Color32 expected = colorOf(i);
+			const i32 left = (i % CELLS) * static_cast<i32>(CELL);
+			const i32 top = (i / CELLS) * static_cast<i32>(CELL);
+			for (const Vec2I at : {Vec2I{1, 1}, Vec2I{60, 60}, Vec2I{118, 118}}) {
+				const RGBA texel = TexelAt(pixels, size, left + at.x, top + at.y);
+				EXPECT_EQ(texel, (RGBA{expected.r, expected.g, expected.b, 255})) << "frame " << frame << " icon " << i;
+			}
+		}
+	}
+	UI::AtlasPage page{};
+	ASSERT_TRUE(UISystem::GetVectorIconSystem()->GetAtlasPage(page));
+	EXPECT_GE(page.livePages, 2u);
+	for (u32 frame = 0; frame < 3; ++frame) {
+		UISystem::Update();
+		RenderSystem::RenderAll();
+	}
+	ASSERT_TRUE(UISystem::GetVectorIconSystem()->GetAtlasPage(page));
+	EXPECT_EQ(page.livePages, 1u);
 	UISystem::DestroySurface(surface);
 }

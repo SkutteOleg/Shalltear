@@ -255,7 +255,7 @@ namespace Shalltear {
 			void OnDeviceRestored(const GraphicsDeviceRestoredEvent&) {
 				renderer->RestoreDeviceContent();
 				fontSystem->ResetPages();
-				iconSystem->ReuploadAtlas();
+				iconSystem->ResetPages();
 			}
 
 			void SyncWindowContext(WindowUI& entry, const Window& window) {

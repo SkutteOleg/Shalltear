@@ -288,7 +288,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(sizeof(::Shalltear::UI::IVectorIconSystem::Stats) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::IVectorIconSystem::Stats>);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, entries) == 0);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, rasterizations) == 4);
-	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, compactions) == 8);
+	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, pageTurns) == 8);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, atlasBytes) == 12);
 
 	static_assert(sizeof(::Shalltear::UI::ScrollBand) == 24 && std::is_trivially_copyable_v<::Shalltear::UI::ScrollBand>);

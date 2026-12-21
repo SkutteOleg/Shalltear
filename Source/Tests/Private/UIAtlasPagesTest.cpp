@@ -5,6 +5,7 @@
 #include "Shalltear/Core/UI/FontAsset.h"
 
 #include "UI/AtlasPages.h"
+#include "UI/VectorIconSystem.h"
 #ifndef SHALLTEAR_SHARED
 #include "UI/FreeTypeFontSystem.h"
 #endif
@@ -332,6 +333,56 @@ TEST(UIAtlasPagesTest, MissingDeviceAskedOncePerFrame) {
 	NextFrame(pages);
 	atlas.available = true;
 	EXPECT_TRUE(AddImage(pages));
+}
+
+TEST(UIAtlasPagesTest, TurnInsidePaintMovesNoIcon) {
+	TestAtlas atlas;
+	UI::VectorIconSystem::CreateInfo info;
+	info.backend = &atlas;
+	info.atlasSize = {128, 128};
+	info.maxAtlasSize = 1024;
+	UI::VectorIconSystem icons(info);
+	VectorAsset square;
+	square.viewSize = {16.0f, 16.0f};
+	square.verbs = {VectorVerb::Move, VectorVerb::Line, VectorVerb::Line, VectorVerb::Line, VectorVerb::Close};
+	square.points = {{0.0f, 0.0f}, {16.0f, 0.0f}, {16.0f, 16.0f}, {0.0f, 16.0f}};
+	VectorShape shape;
+	shape.verbCount = static_cast<u32>(square.verbs.size());
+	shape.pointCount = static_cast<u32>(square.points.size());
+	square.shapes.push_back(shape);
+	square.slotDefaults.push_back(Color::White());
+
+	std::mt19937 random(5);
+	std::vector<Color32> shown;
+	for (u32 frame = 0; frame < 150; ++frame) {
+		for (u32 change = random() % 5; change > 0; --change) {
+			shown.push_back(Color32(static_cast<u8>(random()), static_cast<u8>(random()), static_cast<u8>(random()), 255));
+			if (shown.size() > 30) {
+				shown.erase(shown.begin() + static_cast<std::ptrdiff_t>(random() % shown.size()));
+			}
+		}
+		std::vector<UI::RasterizedIcon> drawn;
+		for (size_t i = 0; i < shown.size(); ++i) {
+			UI::IconQuery query;
+			query.asset = Handle<VectorAsset>(&square);
+			query.sizePx = 14.0f + static_cast<f32>(shown[i].r % 20);
+			query.palette = UI::IconPalette::Tint(shown[i].ToColor());
+			ASSERT_TRUE(icons.GetIcon(query, drawn.emplace_back())) << frame;
+		}
+		for (size_t i = 0; i < shown.size(); ++i) {
+			const TestAtlas::Page& page = atlas.At(drawn[i].atlas);
+			ASSERT_FALSE(page.destroyed);
+			for (const Vec2 at : {Vec2{0.05f, 0.05f}, Vec2{0.5f, 0.5f}, Vec2{0.95f, 0.95f}}) {
+				const i32 x = static_cast<i32>((drawn[i].uv.x + drawn[i].uv.w * at.x) * static_cast<f32>(page.size.x));
+				const i32 y = static_cast<i32>((drawn[i].uv.y + drawn[i].uv.h * at.y) * static_cast<f32>(page.size.y));
+				const u8* texel = page.pixels.data() + (static_cast<size_t>(y) * page.size.x + static_cast<size_t>(x)) * 4;
+				ASSERT_EQ(Color32(texel[0], texel[1], texel[2], texel[3]), shown[i]) << "frame " << frame << " icon " << i;
+			}
+		}
+		icons.EndFrame();
+		EXPECT_LE(atlas.Alive(), 8u);
+	}
+	EXPECT_GE(icons.GetStats().pageTurns, 5u);
 }
 
 #ifndef SHALLTEAR_SHARED

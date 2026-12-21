@@ -356,8 +356,7 @@ namespace Shalltear {
 				row.page.format == UI::AtlasFormat::RGBA8 ? str("RGBA8 premultiplied") : str("R8 coverage"), Text());
 		PairRow(context, _inspectorHost, "Resident", std::to_string(row.page.entries), Text());
 		PairRow(context, _inspectorHost, "Pages", std::to_string(row.page.livePages), Text());
-		PairRow(context, _inspectorHost, "Full", row.page.full ? str("yes") : str("no"),
-				row.page.full ? EditorTheme::GetColor(ColorToken::StatusError) : Text());
+		PairRow(context, _inspectorHost, "Full", row.page.full ? str("yes") : str("no"), Text());
 
 		UI::ElementHandle canvas = context.CreateElement();
 		context.AppendChild(_inspectorHost, canvas);

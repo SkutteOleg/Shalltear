@@ -413,7 +413,7 @@ public partial struct UIVectorIconSystemStats {
 	[System.Runtime.InteropServices.FieldOffset(4)]
 	public uint rasterizations;
 	[System.Runtime.InteropServices.FieldOffset(8)]
-	public uint compactions;
+	public uint pageTurns;
 	[System.Runtime.InteropServices.FieldOffset(12)]
 	public uint atlasBytes;
 }

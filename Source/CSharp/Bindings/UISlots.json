@@ -524,7 +524,7 @@
 			"fields": [
 				{ "name": "entries", "type": "u32", "offset": 0 },
 				{ "name": "rasterizations", "type": "u32", "offset": 4 },
-				{ "name": "compactions", "type": "u32", "offset": 8 },
+				{ "name": "pageTurns", "type": "u32", "offset": 8 },
 				{ "name": "atlasBytes", "type": "u32", "offset": 12 }
 			]
 		},

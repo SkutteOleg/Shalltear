@@ -38,6 +38,7 @@ namespace Shalltear::UI {
 
 		[[nodiscard]] RHI::TextureHandle Newest() const { return _pages.empty() ? RHI::TextureHandle{} : _pages.back().texture; }
 		bool Describe(AtlasPage& out) const;
+		[[nodiscard]] u32 LiveBytes() const;
 	private:
 		struct Page {
 			RHI::TextureHandle texture;

@@ -85,6 +85,14 @@ namespace Shalltear::UI {
 		return true;
 	}
 
+	u32 AtlasPages::LiveBytes() const {
+		u32 bytes = 0;
+		for (const Page& page : _pages) {
+			bytes += static_cast<u32>(page.size.x) * static_cast<u32>(page.size.y) * AtlasBytesPerTexel(_config.format);
+		}
+		return bytes;
+	}
+
 	bool AtlasPages::CreatePage(Vec2I size) {
 		const RHI::TextureHandle texture = _refused ? RHI::TextureHandle{} : _config.backend->CreateAtlas(size, _config.format);
 		if (!texture.IsValid()) {
