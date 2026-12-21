@@ -324,7 +324,7 @@ public partial struct UIFontFaceInfo {
 	public bool variableItalic;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 28)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 32)]
 public partial struct UIAtlasPage {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public RHITextureHandle texture;
@@ -336,6 +336,8 @@ public partial struct UIAtlasPage {
 	public uint entries;
 	[System.Runtime.InteropServices.FieldOffset(24)]
 	public bool full;
+	[System.Runtime.InteropServices.FieldOffset(28)]
+	public uint livePages;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]

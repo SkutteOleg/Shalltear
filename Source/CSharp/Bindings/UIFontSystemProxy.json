@@ -39,6 +39,10 @@
 		"\tunsigned int GetAtlasGeneration() const override {",
 		"\t\treturn getAtlasGeneration ? getAtlasGeneration() : ::Shalltear::UI::IFontSystem::GetAtlasGeneration();",
 		"\t}",
+		"\tstd::function<bool(const Shalltear::UI::ShapedRun &)> touchRun;",
+		"\tbool TouchRun(const Shalltear::UI::ShapedRun & a0) override {",
+		"\t\treturn touchRun ? touchRun(a0) : ::Shalltear::UI::IFontSystem::TouchRun(a0);",
+		"\t}",
 		"\tstd::function<unsigned int()> getMetricsGeneration;",
 		"\tunsigned int GetMetricsGeneration() const override {",
 		"\t\treturn getMetricsGeneration ? getMetricsGeneration() : ::Shalltear::UI::IFontSystem::GetMetricsGeneration();",
@@ -134,6 +138,15 @@
 			"returns": "void",
 			"params": [{ "name": "handler", "type": "fn<u32>", "optional": true, "cpp": "std::function<unsigned int()>" }],
 			"csharp": { "member": "SetGetAtlasGeneration", "kind": "method" }
+		},
+		{
+			"id": "SetTouchRun",
+			"cpp": "self->touchRun = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<bool;UIShapedRun>", "optional": true, "cpp": "std::function<bool(const Shalltear::UI::ShapedRun &)>" }
+			],
+			"csharp": { "member": "SetTouchRun", "kind": "method" }
 		},
 		{
 			"id": "SetGetMetricsGeneration",

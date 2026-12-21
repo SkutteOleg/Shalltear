@@ -34,11 +34,22 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIAtlasBackendDestroyAtlas(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::IAtlasBackend* const self = reinterpret_cast<::Shalltear::UI::IAtlasBackend*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::TextureHandle atlas = Slots::Struct<::Shalltear::RHI::TextureHandle>(arguments[1]);
+				self->DestroyAtlas(atlas);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillUIAtlasBackendBindings(SltBindings& table) {
 		table.uiAtlasBackendCreateAtlas = &UIAtlasBackendCreateAtlas;
 		table.uiAtlasBackendUpdateAtlas = &UIAtlasBackendUpdateAtlas;
+		table.uiAtlasBackendDestroyAtlas = &UIAtlasBackendDestroyAtlas;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

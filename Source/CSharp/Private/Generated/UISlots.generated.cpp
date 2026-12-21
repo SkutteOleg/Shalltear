@@ -244,12 +244,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::FontFaceInfo, italic) == 4);
 	static_assert(offsetof(::Shalltear::UI::FontFaceInfo, variableItalic) == 5);
 
-	static_assert(sizeof(::Shalltear::UI::AtlasPage) == 28 && std::is_trivially_copyable_v<::Shalltear::UI::AtlasPage>);
+	static_assert(sizeof(::Shalltear::UI::AtlasPage) == 32 && std::is_trivially_copyable_v<::Shalltear::UI::AtlasPage>);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, texture) == 0);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, size) == 8);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, format) == 16);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, entries) == 20);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, full) == 24);
+	static_assert(offsetof(::Shalltear::UI::AtlasPage, livePages) == 28);
 
 	static_assert(sizeof(::Shalltear::UI::TextStats) == 24 && std::is_trivially_copyable_v<::Shalltear::UI::TextStats>);
 	static_assert(offsetof(::Shalltear::UI::TextStats, walks) == 0);

@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x6ade43cf5de2a799ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xb7de87b70d906f9aull
+#define SLT_BRIDGE_LAYOUT_HASH 0xa7a14f5bef073d83ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xc3b013c2bb4b09b5ull
 
 typedef struct SltString SltString;
 
@@ -3046,8 +3046,10 @@ typedef struct SltBindings {
 	int32_t (*u8ListToArray)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendCreateAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendUpdateAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiAtlasBackendDestroyAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxySetCreateAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxySetUpdateAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiAtlasBackendProxySetDestroyAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyUIAtlasBackendProxyDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyUIAtlasBackendProxyNew)(const uint64_t* arguments, uint64_t* results);
@@ -3397,6 +3399,7 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemTouchRun)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetTextStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemResetTextStats)(const uint64_t* arguments, uint64_t* results);
@@ -3407,6 +3410,7 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemProxySetGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemProxySetTouchRun)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetTextStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetResetTextStats)(const uint64_t* arguments, uint64_t* results);

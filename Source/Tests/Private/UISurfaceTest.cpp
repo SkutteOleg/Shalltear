@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
+#include <map>
 
 using namespace Shalltear;
 
@@ -1100,7 +1102,7 @@ namespace {
 
 } // anonymous namespace
 
-TEST_F(UISurfaceFixture, FullGlyphPageReclaimed) {
+TEST_F(UISurfaceFixture, FullGlyphPageDropsNoGlyph) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -1108,7 +1110,7 @@ TEST_F(UISurfaceFixture, FullGlyphPageReclaimed) {
 	if (!font.IsValid()) {
 		GTEST_SKIP() << "engine font not mounted";
 	}
-	UISurfaceId surface = UISystem::CreateSurface({320, 160});
+	UISurfaceId surface = UISystem::CreateSurface({960, 160});
 	ASSERT_NE(surface, INVALID_UI_SURFACE);
 	UI::Context* context = UISystem::GetSurfaceContext(surface);
 	ASSERT_NE(context, nullptr);
@@ -1119,56 +1121,131 @@ TEST_F(UISurfaceFixture, FullGlyphPageReclaimed) {
 	UI::ElementHandle steady = PlacedBox(*context, context->GetRoot(), 4.0f, 4.0f, 300.0f, 24.0f);
 	context->SetText(steady, font, 16.0f, Color::White(), Steady);
 	UI::ElementHandle sweep = PlacedBox(*context, context->GetRoot(), 4.0f, 40.0f, 4000.0f, 400.0f);
-	context->SetText(sweep, font, 12.0f, Color::White(), Sweep);
-
-	UISystem::Update();
-	RenderSystem::RenderAll();
-	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
-	Vec2I size{};
-	ASSERT_TRUE(ReadbackSurface(surface, pixels, size));
-	const UI::Rect steadyBox = context->GetLayout(steady).borderBox;
-	const std::vector<u8> drawn = TexelsOf(pixels, size, steadyBox);
-	ASSERT_TRUE(std::any_of(drawn.begin(), drawn.end(), [](u8 v) { return v != 0; }));
 
 	auto glyphsOf = [&](UI::ElementHandle element) {
 		const UI::Context::ShapedTextView view = context->GetShapedText(element);
 		return view.run ? view.run->glyphs.size() : size_t{0};
 	};
-	u32 reclaims = 0;
-	u32 shortFrames = 0;
-	u32 fullFrames = 0;
-	u32 steadyChanged = 0;
-	for (i32 px = 13; px <= 90; ++px) {
+	u32 turns = 0;
+	std::vector<u8> drawn;
+	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
+	auto draw = [&](i32 px) {
 		context->SetText(sweep, font, static_cast<f32>(px), Color::White(), Sweep);
 		const u32 before = fonts->GetAtlasGeneration();
 		UISystem::Update();
-		reclaims += fonts->GetAtlasGeneration() != before ? 1u : 0u;
 		RenderSystem::RenderAll();
-		if (glyphsOf(sweep) != InkGlyphs(Sweep)) {
-			++shortFrames;
-		}
-		UI::AtlasPage page{};
-		if (fonts->GetAtlasPage(page) && page.full) {
-			++fullFrames;
-			const u32 held = fonts->GetAtlasGeneration();
-			UI::RenderList list;
-			context->BuildRenderList(list);
-			EXPECT_EQ(fonts->GetAtlasGeneration(), held);
-		}
-		ASSERT_TRUE(ReadbackSurface(surface, pixels, size));
-		if (TexelsOf(pixels, size, steadyBox) != drawn) {
-			++steadyChanged;
-		}
-	}
-	EXPECT_LE(shortFrames, reclaims + 1);
-	EXPECT_EQ(steadyChanged, 0u);
-	EXPECT_GE(fullFrames, 2u);
-	EXPECT_GE(reclaims, 2u);
+		turns += fonts->GetAtlasGeneration() != before ? 1u : 0u;
+		EXPECT_EQ(glyphsOf(sweep), InkGlyphs(Sweep)) << px;
+		EXPECT_EQ(glyphsOf(steady), InkGlyphs(Steady)) << px;
 
+		Vec2I size{};
+		EXPECT_TRUE(ReadbackSurface(surface, pixels, size));
+		const std::vector<u8> texels = TexelsOf(pixels, size, context->GetLayout(steady).borderBox);
+		if (drawn.empty()) {
+			drawn = texels;
+			EXPECT_TRUE(std::any_of(drawn.begin(), drawn.end(), [](u8 v) { return v != 0; }));
+		}
+		EXPECT_TRUE(texels == drawn) << px;
+		return std::hash<std::string_view>{}({reinterpret_cast<const char*>(pixels.data()), pixels.size()});
+	};
+	std::map<i32, size_t> growing;
+	growing[12] = draw(12);
+	const u32 textures = RenderSystem::GetDevice()->GetLiveTextureCount();
+	for (i32 px = 13; px <= 90; ++px) {
+		growing[px] = draw(px);
+	}
+	EXPECT_GE(turns, 2u);
+	const u32 turnsGrowing = turns;
+	for (i32 px = 90; px >= 13; --px) {
+		EXPECT_EQ(draw(px), growing[px]) << px;
+	}
+	EXPECT_GE(turns, turnsGrowing + 2);
+	EXPECT_LE(RenderSystem::GetDevice()->GetLiveTextureCount(), textures + 3);
+
+	UISystem::DestroySurface(surface);
+}
+
+TEST_F(UISurfaceFixture, OneFrameOutgrowsGlyphPage) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	const Handle<FontAsset> font = UISystem::GetDefaultFont();
+	if (!font.IsValid()) {
+		GTEST_SKIP() << "engine font not mounted";
+	}
+	constexpr f32 CELL = 400.0f;
+	constexpr std::string_view Letters = "WMQOGHNKBRXD";
+	UISurfaceId surface = UISystem::CreateSurface({1600, 1200});
+	ASSERT_NE(surface, INVALID_UI_SURFACE);
+	UI::Context* context = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(context, nullptr);
+	UI::IFontSystem* fonts = UISystem::GetFontSystem();
 	UISystem::Update();
 	RenderSystem::RenderAll();
-	EXPECT_EQ(glyphsOf(sweep), InkGlyphs(Sweep));
-	EXPECT_EQ(glyphsOf(steady), InkGlyphs(Steady));
+
+	std::vector<UI::ElementHandle> labels;
+	for (size_t i = 0; i < Letters.size(); ++i) {
+		labels.push_back(PlacedBox(*context, context->GetRoot(), static_cast<f32>(i % 4) * CELL, static_cast<f32>(i / 4) * CELL, CELL, CELL));
+		context->SetText(labels.back(), font, 380.0f, Color::White(), Letters.substr(i, 1));
+	}
+	const u32 before = fonts->GetAtlasGeneration();
+	UISystem::Update();
+	RenderSystem::RenderAll();
+	EXPECT_GE(fonts->GetAtlasGeneration(), before + 1);
+	Vector<u8> together{GetMemoryResource(MemTag::Debug)};
+	Vec2I size{};
+	ASSERT_TRUE(ReadbackSurface(surface, together, size));
+
+	Vector<u8> alone{GetMemoryResource(MemTag::Debug)};
+	for (size_t i = 0; i < labels.size(); ++i) {
+		for (size_t other = 0; other < labels.size(); ++other) {
+			context->SetVisible(labels[other], other == i);
+		}
+		++font.Get()->version;
+		UISystem::Update();
+		RenderSystem::RenderAll();
+		ASSERT_TRUE(ReadbackSurface(surface, alone, size));
+		const UI::Rect cell = context->GetLayout(labels[i]).borderBox;
+		const std::vector<u8> texels = TexelsOf(alone, size, cell);
+		EXPECT_GE(std::count(texels.begin(), texels.end(), u8{255}), 40000) << Letters[i];
+		EXPECT_TRUE(texels == TexelsOf(together, size, cell)) << Letters[i];
+	}
+	UISystem::DestroySurface(surface);
+}
+
+TEST_F(UISurfaceFixture, GlyphLargerThanPageDraws) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	const Handle<FontAsset> font = UISystem::GetDefaultFont();
+	if (!font.IsValid()) {
+		GTEST_SKIP() << "engine font not mounted";
+	}
+	UISurfaceId surface = UISystem::CreateSurface({1700, 2000});
+	ASSERT_NE(surface, INVALID_UI_SURFACE);
+	UI::Context* context = UISystem::GetSurfaceContext(surface);
+	ASSERT_NE(context, nullptr);
+	UI::ElementHandle giant = PlacedBox(*context, context->GetRoot(), 0.0f, 0.0f, 1700.0f, 2000.0f);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Debug)};
+	auto inkAt = [&](f32 px) {
+		context->SetText(giant, font, px, Color::White(), "W");
+		UISystem::Update();
+		RenderSystem::RenderAll();
+		Vec2I size{};
+		EXPECT_TRUE(ReadbackSurface(surface, pixels, size));
+		f64 ink = 0.0;
+		for (size_t i = 3; i < pixels.size(); i += 4) {
+			ink += pixels[i];
+		}
+		return ink;
+	};
+	const f64 half = inkAt(800.0f);
+	const f64 full = inkAt(1600.0f);
+	const UI::Context::ShapedTextView view = context->GetShapedText(giant);
+	ASSERT_NE(view.run, nullptr);
+	ASSERT_EQ(view.run->glyphs.size(), 1u);
+	EXPECT_GT(view.run->glyphs[0].rect.w, 1024.0f);
+	EXPECT_NEAR(full / half, 4.0, 0.02);
 
 	UISystem::DestroySurface(surface);
 }
@@ -1186,8 +1263,8 @@ TEST_F(UISurfaceFixture, OversizedGlyphSkipped) {
 	UI::Context* context = UISystem::GetSurfaceContext(surface);
 	ASSERT_NE(context, nullptr);
 
-	UI::ElementHandle giant = PlacedBox(*context, context->GetRoot(), 0.0f, 0.0f, 4000.0f, 4000.0f);
-	context->SetText(giant, font, 1600.0f, Color::White(), "W");
+	UI::ElementHandle giant = PlacedBox(*context, context->GetRoot(), 0.0f, 0.0f, 8000.0f, 8000.0f);
+	context->SetText(giant, font, 5000.0f, Color::White(), "W");
 	UI::ElementHandle after = PlacedBox(*context, context->GetRoot(), 0.0f, 0.0f, 64.0f, 24.0f);
 	context->SetText(after, font, 16.0f, Color::White(), "after");
 	UISystem::Update();
@@ -1201,7 +1278,8 @@ TEST_F(UISurfaceFixture, OversizedGlyphSkipped) {
 	EXPECT_EQ(afterView.run->glyphs.size(), 5u);
 	UI::AtlasPage page{};
 	ASSERT_TRUE(UISystem::GetFontSystem()->GetAtlasPage(page));
-	EXPECT_FALSE(page.full);
+	EXPECT_EQ(page.livePages, 1u);
+	EXPECT_EQ(page.size, Vec2I(1024, 1024));
 
 	UISystem::DestroySurface(surface);
 }

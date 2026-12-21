@@ -599,24 +599,60 @@ TEST_F(ColorGlyphSystemFixture, ColorGlyphsTakeNoStroke) {
 	AssetDatabase::UnloadAsset(font);
 }
 
-TEST_F(ColorGlyphSystemFixture, FullColorPageReclaimed) {
-	MakeFonts({256, 256});
-	FontAsset* font = Load("ColorLayers");
+TEST_F(ColorGlyphSystemFixture, FullClusterTableStartsOver) {
+	Configure("Regular", {"ColorLayers"});
+	FontAsset* font = Load("Regular");
 	ASSERT_NE(font, nullptr);
-	const u32 generation = _fonts->GetAtlasGeneration();
-	for (f32 size = 100.0f; size < 200.0f; size += 10.0f) {
-		Shape(font, Smile, size);
+	UI::FreeTypeFontSystem::CreateInfo info;
+	info.backend = &_atlas;
+	info.maxClusters = 2;
+	UI::FreeTypeFontSystem small(info);
+	for (u32 round = 0; round < 3; ++round) {
+		for (std::string_view text : {SmileWoman, WomanTone, HeartEmoji, ManSmile, SmileWoman}) {
+			UI::ShapedRun run;
+			ASSERT_TRUE(small.ShapeText(Query(font, text, 100.0f), run));
+			const UI::ShapedRun expected = Shape(font, text);
+			ASSERT_EQ(expected.colorGlyphs.size(), 1u);
+			ASSERT_EQ(run.colorGlyphs.size(), 1u);
+			EXPECT_EQ(run.colorGlyphs[0].rect.w, expected.colorGlyphs[0].rect.w);
+			EXPECT_EQ(run.colorGlyphs[0].rect.h, expected.colorGlyphs[0].rect.h);
+			for (const f32 at : {0.05f, 0.5f, 0.95f}) {
+				EXPECT_EQ(_atlas.Texel(run.colorAtlas, run.colorGlyphs[0], at, 0.5f), _atlas.Texel(expected.colorAtlas, expected.colorGlyphs[0], at, 0.5f));
+			}
+		}
 	}
+	AssetDatabase::UnloadAsset(font);
+}
+
+TEST_F(ColorGlyphSystemFixture, FullColorPageDropsNoGlyph) {
+	MakeFonts({256, 256});
+	Configure("Regular", {"ColorLayers"});
+	FontAsset* font = Load("Regular");
+	ASSERT_NE(font, nullptr);
+	std::vector<std::pair<f32, UI::ShapedRun>> shown;
+	for (f32 newest = 60.0f; newest < 110.0f; newest += 2.0f) {
+		_fonts->BeginFrame();
+		shown.emplace_back(newest, UI::ShapedRun{});
+		if (shown.size() > 6) {
+			shown.erase(shown.begin());
+		}
+		for (auto& [size, run] : shown) {
+			if (size == newest || !_fonts->TouchRun(run)) {
+				run = Shape(font, std::format("I{}", Smile), size);
+			}
+			ASSERT_EQ(run.glyphs.size(), 1u) << size;
+			ASSERT_EQ(run.colorGlyphs.size(), 1u) << size;
+		}
+		for (const auto& [size, run] : shown) {
+			EXPECT_EQ(_atlas.Texel(run.colorAtlas, run.colorGlyphs[0], 0.05f, 0.05f), Color32(255, 0, 0, 255)) << size;
+			EXPECT_EQ(_atlas.Texel(run.colorAtlas, run.colorGlyphs[0], 0.5f, 0.5f), Color32(0, 0, 255, 255)) << size;
+		}
+	}
+	EXPECT_GE(_atlas.Count(UI::AtlasFormat::RGBA8), 3u);
+	EXPECT_EQ(_atlas.Count(UI::AtlasFormat::R8), 1u);
 	UI::AtlasPage page;
 	ASSERT_TRUE(_fonts->GetColorAtlasPage(page));
-	EXPECT_TRUE(page.full);
-	_fonts->ReclaimIfFull();
-	EXPECT_EQ(_fonts->GetAtlasGeneration(), generation + 1);
-	ASSERT_TRUE(_fonts->GetColorAtlasPage(page));
-	EXPECT_FALSE(page.full);
-	EXPECT_EQ(page.entries, 0u);
-	const UI::ShapedRun run = Shape(font, Smile);
-	EXPECT_EQ(run.colorGlyphs.size(), 1u);
+	EXPECT_GE(page.livePages, 2u);
 	AssetDatabase::UnloadAsset(font);
 }
 

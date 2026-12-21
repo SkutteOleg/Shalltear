@@ -2994,8 +2994,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> u8ListToArray;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendCreateAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendUpdateAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendDestroyAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetCreateAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetUpdateAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetDestroyAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyUIAtlasBackendProxyDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyUIAtlasBackendProxyNew;
@@ -3345,6 +3347,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetColorAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetAtlasGeneration;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemTouchRun;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetMetricsGeneration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetTextStats;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemResetTextStats;
@@ -3355,6 +3358,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetColorAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetAtlasGeneration;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetTouchRun;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetMetricsGeneration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetTextStats;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetResetTextStats;
@@ -4504,7 +4508,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x6ade43cf5de2a799;
+	internal const ulong LAYOUT_HASH = 0xa7a14f5bef073d83;
 
 	internal static SltBindings table;
 
@@ -4824,8 +4828,8 @@ internal static unsafe class Bindings {
 		if (sizeof(UIFontFaceInfo) != 6) {
 			return "UIFontFaceInfo size " + sizeof(UIFontFaceInfo) + " (engine 6)";
 		}
-		if (sizeof(UIAtlasPage) != 28) {
-			return "UIAtlasPage size " + sizeof(UIAtlasPage) + " (engine 28)";
+		if (sizeof(UIAtlasPage) != 32) {
+			return "UIAtlasPage size " + sizeof(UIAtlasPage) + " (engine 32)";
 		}
 		if (sizeof(UITextStats) != 24) {
 			return "UITextStats size " + sizeof(UITextStats) + " (engine 24)";

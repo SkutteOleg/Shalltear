@@ -86,6 +86,16 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIFontSystemTouchRun(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::IFontSystem* const self = reinterpret_cast<::Shalltear::UI::IFontSystem*>(static_cast<uintptr_t>(arguments[0]));
+				::Shalltear::UI::ShapedRun* const run = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[1]));
+				results[0] = (self->TouchRun(*run)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIFontSystemGetMetricsGeneration(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::UI::IFontSystem* const self = reinterpret_cast<::Shalltear::UI::IFontSystem*>(static_cast<uintptr_t>(arguments[0]));
@@ -123,6 +133,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiFontSystemGetAtlasPage = &UIFontSystemGetAtlasPage;
 		table.uiFontSystemGetColorAtlasPage = &UIFontSystemGetColorAtlasPage;
 		table.uiFontSystemGetAtlasGeneration = &UIFontSystemGetAtlasGeneration;
+		table.uiFontSystemTouchRun = &UIFontSystemTouchRun;
 		table.uiFontSystemGetMetricsGeneration = &UIFontSystemGetMetricsGeneration;
 		table.uiFontSystemGetTextStats = &UIFontSystemGetTextStats;
 		table.uiFontSystemResetTextStats = &UIFontSystemResetTextStats;

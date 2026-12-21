@@ -124,6 +124,21 @@ public unsafe partial class UIFontSystem {
 		}
 	}
 
+	public bool TouchRun(UIShapedRun run) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIFontSystem.TouchRun");
+		}
+		ArgumentNullException.ThrowIfNull(run);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = run.Pointer;
+		int status = Bindings.table.uiFontSystemTouchRun(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIFontSystem.TouchRun");
+		}
+		return slots[2] != 0;
+	}
+
 	public uint MetricsGeneration {
 		get {
 			if (Bridge.OffMainThread) {

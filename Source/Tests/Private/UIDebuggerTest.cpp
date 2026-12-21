@@ -26,6 +26,7 @@
 #include "Shalltear/Editor/UIBuilderOps.h"
 #include "Shalltear/Editor/UIDebugOps.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -1391,6 +1392,32 @@ namespace {
 			RenderSystem::Terminate();
 			WindowSystem::Terminate();
 			EditorSelection::Terminate();
+			if (_font) {
+				Delete(_font);
+			}
+		}
+
+		FontAsset* _font = nullptr;
+
+		bool LoadFont() {
+			std::error_code ec;
+			std::filesystem::path probe = std::filesystem::current_path(ec);
+			for (; probe != probe.parent_path(); probe = probe.parent_path()) {
+				const std::filesystem::path file = probe / "EngineAssets/Fonts/Inter/Inter-Regular.ttf";
+				if (std::filesystem::exists(file, ec)) {
+					_font = New<FontAsset>(MemTag::Asset);
+					return _font->Import(Path(file.generic_string()));
+				}
+			}
+			return false;
+		}
+
+		void DrawLabel(UI::ElementHandle label, f32 sizePx) {
+			UI::Context& context = WindowContext();
+			context.SetText(label, Handle<FontAsset>(_font), sizePx, Color::White(), "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+			UISystem::Update();
+			UI::RenderList list;
+			context.BuildRenderList(list);
 		}
 
 		UI::Context& WindowContext() { return *UISystem::GetContext(_window); }
@@ -3620,7 +3647,11 @@ namespace {
 		if (!RenderSystem::IsRenderingAvailable()) {
 			GTEST_SKIP() << "no Vulkan device available";
 		}
+		ASSERT_TRUE(LoadFont());
 		UI::Context& context = WindowContext();
+		UI::ElementHandle label = context.CreateElement();
+		context.AppendChild(context.GetRoot(), label);
+		DrawLabel(label, 16.0f);
 		UI::ElementHandle host = Host();
 		Handle<EditorPanel> panel = OpenDebugger(host);
 		ASSERT_TRUE(panel.IsValid());
@@ -3642,6 +3673,7 @@ namespace {
 		EXPECT_TRUE(FindByText(context, host, "Size").IsValid());
 		EXPECT_TRUE(FindByText(context, host, "R8 coverage").IsValid());
 		EXPECT_TRUE(FindByText(context, host, "Resident").IsValid());
+		EXPECT_TRUE(FindByText(context, host, "Pages").IsValid());
 		EXPECT_TRUE(FindByText(context, host, "Full").IsValid());
 
 		ClickElement(context, AtlasButton(context, host));
@@ -3649,6 +3681,56 @@ namespace {
 			Frame(*panel.Get());
 		}
 		EXPECT_TRUE(FindByText(context, host, "Select an element").IsValid());
+		PanelManager::ClosePanel(panel);
+	}
+
+	TEST_F(UIDebuggerPanelFixture, AtlasViewFollowsPageTurn) {
+		if (!RenderSystem::IsRenderingAvailable()) {
+			GTEST_SKIP() << "no Vulkan device available";
+		}
+		ASSERT_TRUE(LoadFont());
+		UI::Context& context = WindowContext();
+		UI::ElementHandle label = context.CreateElement();
+		context.AppendChild(context.GetRoot(), label);
+		DrawLabel(label, 16.0f);
+		UI::ElementHandle host = Host();
+		Handle<EditorPanel> panel = OpenDebugger(host);
+		ASSERT_TRUE(panel.IsValid());
+		Frame(*panel.Get());
+		ClickElement(context, AtlasButton(context, host));
+		for (int i = 0; i < 2; ++i) {
+			Frame(*panel.Get());
+		}
+
+		auto shows = [&](RHI::TextureHandle page) {
+			UI::RenderList list;
+			context.BuildRenderList(list);
+			return std::any_of(list.commands.begin(), list.commands.end(), [&](const UI::UICommand& command) {
+				const auto first = list.quads.begin() + command.firstQuad;
+				return command.texture == page && std::any_of(first, first + command.quadCount, [](const UI::UIQuad& quad) {
+						   return quad.uv.w == 1.0f && quad.uv.h == 1.0f;
+					   });
+			});
+		};
+		UI::AtlasPage shown{};
+		ASSERT_TRUE(UISystem::GetFontSystem()->GetAtlasPage(shown));
+		EXPECT_TRUE(shows(shown.texture));
+		for (u32 turn = 0; turn < 5; ++turn) {
+			for (u32 frame = 0; frame < 3; ++frame) {
+				DrawLabel(label, 200.0f + static_cast<f32>(frame < 2 ? turn : turn + 1));
+			}
+			panel.Get()->OnTick(0.0f);
+			context.Update();
+			UI::AtlasPage page{};
+			ASSERT_TRUE(UISystem::GetFontSystem()->GetAtlasPage(page));
+			EXPECT_TRUE(shows(page.texture)) << turn;
+			if (turn >= 2) {
+				EXPECT_NE(page.texture, shown.texture) << turn;
+				EXPECT_EQ(page.entries, shown.entries) << turn;
+				EXPECT_EQ(page.livePages, shown.livePages) << turn;
+			}
+			shown = page;
+		}
 		PanelManager::ClosePanel(panel);
 	}
 

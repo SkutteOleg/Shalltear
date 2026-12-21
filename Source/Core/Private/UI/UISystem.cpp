@@ -254,7 +254,7 @@ namespace Shalltear {
 
 			void OnDeviceRestored(const GraphicsDeviceRestoredEvent&) {
 				renderer->RestoreDeviceContent();
-				fontSystem->ForgetAtlasContents();
+				fontSystem->ResetPages();
 				iconSystem->ReuploadAtlas();
 			}
 
@@ -1344,8 +1344,7 @@ namespace Shalltear {
 		state.frameQuads = 0;
 
 		if (state.fontSystem) {
-			state.fontSystem->SweepFonts();
-			state.fontSystem->ReclaimIfFull();
+			state.fontSystem->BeginFrame();
 		}
 
 		ServiceDeferredOps();

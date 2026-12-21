@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace Shalltear::UI {
 
@@ -37,7 +38,6 @@ namespace Shalltear::UI {
 
 		constexpr u32 ELLIPSIS_CODEPOINT = 0x2026;
 		constexpr u32 OBJECT_REPLACEMENT_CODEPOINT = 0xFFFC;
-		constexpr size_t MAX_CLUSTERS = 65536;
 
 		bool HasLayers(FT_Face face, u32 glyphIndex) {
 			FT_LayerIterator iterator{};
@@ -104,7 +104,9 @@ namespace Shalltear::UI {
 	} // anonymous namespace
 
 	FreeTypeFontSystem::FreeTypeFontSystem(const CreateInfo& createInfo)
-		: _config(createInfo) {
+		: _config(createInfo),
+		  _coverage({createInfo.backend, AtlasFormat::R8, createInfo.atlasSize, createInfo.maxAtlasSize, createInfo.glyphPadding}),
+		  _color({createInfo.backend, AtlasFormat::RGBA8, createInfo.atlasSize, createInfo.maxAtlasSize, createInfo.glyphPadding}) {
 		SLT_CORE_ASSERT_MSG(_config.backend != nullptr, "FreeTypeFontSystem requires an atlas backend");
 		if (FT_Init_FreeType(&_library) != 0) {
 			SLT_LOG_ERROR("UI", "FT_Init_FreeType failed. Text rendering unavailable");
@@ -114,9 +116,6 @@ namespace Shalltear::UI {
 		if (FT_Stroker_New(_library, &_stroker) != 0) {
 			_stroker = nullptr;
 		}
-
-		_atlasSize = {std::max(64, _config.atlasSize.x), std::max(64, _config.atlasSize.y)};
-		_atlas = _config.backend->CreateAtlas(_atlasSize, AtlasFormat::R8);
 
 		_scratchLine.reserve(256);
 	}
@@ -303,7 +302,7 @@ namespace Shalltear::UI {
 		}
 		_fontsChanged = false;
 		if (changed) {
-			ClearPage();
+			ResetPages();
 			++_metricsGeneration;
 		}
 	}
@@ -674,78 +673,116 @@ namespace Shalltear::UI {
 		return FT_Set_Pixel_Sizes(ftFace, 0, sizePx) == 0;
 	}
 
-	bool FreeTypeFontSystem::PackAlloc(Shelf& shelf, RHI::TextureHandle page, i32 width, i32 height, i32& outX, i32& outY) {
-		if (!page.IsValid() || shelf.full) {
-			return false;
+	void FreeTypeFontSystem::BeginFrame() {
+		++_frame;
+		_images.clear();
+		_images.shrink_to_fit();
+		const bool coverageOverflowed = _coverage.BeginFrame();
+		const bool colorOverflowed = _color.BeginFrame();
+		if (coverageOverflowed || colorOverflowed) {
+			ResetPages();
 		}
-		i32 padded = _config.glyphPadding;
-		i32 w = width + padded * 2;
-		i32 h = height + padded * 2;
-		if (w > _atlasSize.x || h > _atlasSize.y) {
-			if (!_oversizeLogged) {
-				SLT_LOG_WARN("UI", "a {}x{} glyph is larger than the glyph atlas ({}x{}). Won't render", width, height,
-							 _atlasSize.x, _atlasSize.y);
-				_oversizeLogged = true;
-			}
-			return false;
+		if (_glyphs.size() >= _config.maxGlyphs) {
+			std::erase_if(_glyphs, [](const auto& item) { return !item.second.inAtlas; });
 		}
-		if (shelf.x + w > _atlasSize.x) {
-			shelf.x = 1;
-			shelf.y += shelf.height + 1;
-			shelf.height = 0;
-		}
-		if (shelf.y + h > _atlasSize.y) {
-			shelf.full = true;
-			return false;
-		}
-		outX = shelf.x + padded;
-		outY = shelf.y + padded;
-		shelf.x += w;
-		shelf.height = std::max(shelf.height, h);
-		return true;
+		SweepFonts();
 	}
 
-	void FreeTypeFontSystem::ReclaimIfFull() {
-		if (!_shelf.full && !_colorShelf.full) {
-			_reclaimedLast = false;
-			return;
-		}
-		if (_reclaimedLast && !_overflowLogged) {
-			SLT_LOG_ERROR("UI", "glyph atlas ({}x{}) can't hold one frame's text (extra glyphs won't render)", _atlasSize.x,
-						  _atlasSize.y);
-			_overflowLogged = true;
-		}
-		ClearPage();
-		_reclaimedLast = true;
-	}
-
-	void FreeTypeFontSystem::ClearPage() {
+	void FreeTypeFontSystem::ResetPages() {
 		_glyphs.clear();
-		_colorEntries = 0;
 		_clusterIds.clear();
 		_clusters.clear();
-		_shelf = {};
-		_colorShelf = {};
+		_coverage.Reset();
+		_color.Reset();
 		++_generation;
 	}
 
-	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::InsertGlyph(const GlyphKey& key, const GlyphEntry& entry) {
-		if (entry.color) {
-			++_colorEntries;
+	void FreeTypeFontSystem::ResetClusters() {
+		std::erase_if(_glyphs, [](const auto& item) { return (item.first.codepoint & CLUSTER_KEY) != 0; });
+		_clusterIds.clear();
+		_clusters.clear();
+	}
+
+	bool FreeTypeFontSystem::TouchRun(const ShapedRun& run) {
+		const bool covered = !run.glyphs.empty() || !run.outlineGlyphs.empty();
+		const bool colored = !run.colorGlyphs.empty();
+		return (covered || colored) && (!covered || _coverage.Touch(run.atlas)) && (!colored || _color.Touch(run.colorAtlas));
+	}
+
+	void FreeTypeFontSystem::Pack(GlyphEntry& entry) {
+		const size_t bytes = static_cast<size_t>(entry.width) * static_cast<size_t>(entry.height) * (entry.color ? 4 : 1);
+		entry.inAtlas = (entry.color ? _color : _coverage).Add({entry.width, entry.height}, {_images.data() + entry.image, bytes}, entry.uv);
+	}
+
+	bool FreeTypeFontSystem::PackDrawn(GlyphEntry& entry, const RunState& run, const Pending& pending, u16 strokePx) {
+		if (!entry.HasInk()) {
+			return false;
 		}
-		return &_glyphs.emplace(key, entry).first->second;
+		if (entry.imageFrame == _frame) {
+			Pack(entry);
+		} else {
+			CreateGlyph(*run.family, run.weight, run.style, pending.sizePx, pending.drawn, strokePx);
+		}
+		if (entry.inAtlas) {
+			return true;
+		}
+		const Vec2I size{entry.width, entry.height};
+		if ((entry.color ? _color : _coverage).CanFit(size)) {
+			Vec2I& missing = _largestMissing[entry.color ? 1 : 0];
+			missing = {std::max(missing.x, size.x), std::max(missing.y, size.y)};
+		} else if (!_oversizeLogged) {
+			SLT_LOG_WARN("UI", "a {}x{} glyph is larger than the glyph atlas ({}x{}). Won't render", size.x, size.y,
+						 _config.maxAtlasSize, _config.maxAtlasSize);
+			_oversizeLogged = true;
+		}
+		return false;
+	}
+
+	bool FreeTypeFontSystem::OpenMissingPages(bool again) {
+		bool opened = false;
+		for (const bool color : {false, true}) {
+			const Vec2I missing = std::exchange(_largestMissing[color ? 1 : 0], {});
+			if (missing.x <= 0) {
+				continue;
+			}
+			AtlasPages& pages = color ? _color : _coverage;
+			if (pages.OpenPage(missing, again)) {
+				std::erase_if(_glyphs, [this, color](auto& item) {
+					GlyphEntry& entry = item.second;
+					if (entry.color != color) {
+						return false;
+					}
+					entry.inAtlas = false;
+					return entry.imageFrame != _frame;
+				});
+				opened = true;
+			} else if (pages.Newest().IsValid() && !_overflowLogged) {
+				SLT_LOG_ERROR("UI", "glyph atlas ({}x{}) can't hold one frame's text (extra glyphs won't render)", _config.maxAtlasSize,
+							  _config.maxAtlasSize);
+				_overflowLogged = true;
+			}
+		}
+		_generation += opened ? 1u : 0u;
+		return opened;
+	}
+
+	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::InsertGlyph(const GlyphKey& key, const GlyphEntry& entry) {
+		// node reused, _scratchLine points into it
+		return &_glyphs.insert_or_assign(key, entry).first->second;
 	}
 
 	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::GetOrCreateGlyph(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
 																		 u32 codepoint, u16 strokePx) {
+		const auto it = _glyphs.find(GlyphKey{family.slot, codepoint, sizePx, strokePx, weight, style});
+		return it != _glyphs.end() ? &it->second : CreateGlyph(family, weight, style, sizePx, codepoint, strokePx);
+	}
+
+	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::CreateGlyph(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
+																	u32 codepoint, u16 strokePx) {
 		if ((codepoint & CLUSTER_KEY) != 0) {
-			return GetOrCreateCluster(family, weight, style, sizePx, codepoint, strokePx);
+			return CreateCluster(family, weight, style, sizePx, codepoint, strokePx);
 		}
-		GlyphKey key{family.slot, codepoint, sizePx, strokePx, weight, style};
-		auto it = _glyphs.find(key);
-		if (it != _glyphs.end()) {
-			return &it->second;
-		}
+		const GlyphKey key{family.slot, codepoint, sizePx, strokePx, weight, style};
 		GlyphEntry entry;
 		entry.faceSlot = family.slot;
 		if (IsDefaultIgnorable(codepoint)) {
@@ -759,7 +796,7 @@ namespace Shalltear::UI {
 		entry.faceSlot = owner.face->slot;
 		entry.glyphIndex = glyphIndex;
 		if (RasterizeGlyph(owner, sizePx, glyphIndex, strokePx, _scratchImage)) {
-			PackImage(_scratchImage, entry);
+			StoreImage(_scratchImage, entry);
 		}
 		return InsertGlyph(key, entry);
 	}
@@ -768,23 +805,15 @@ namespace Shalltear::UI {
 		if (auto it = _clusterIds.find(bytes); it != _clusterIds.end()) {
 			return it->second;
 		}
-		if (_clusters.size() >= MAX_CLUSTERS) {
-			// reclaimed with page at next frame start
-			_shelf.full = true;
-			return 0;
-		}
 		const u32 key = static_cast<u32>(_clusters.size()) | CLUSTER_KEY;
 		_clusters.push_back({str(bytes), presentation});
 		_clusterIds.emplace(str(bytes), key);
 		return key;
 	}
 
-	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::GetOrCreateCluster(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
-																		   u32 key, u16 strokePx) {
+	FreeTypeFontSystem::GlyphEntry* FreeTypeFontSystem::CreateCluster(FontFace& family, u16 weight, FontStyle style, u16 sizePx,
+																	  u32 key, u16 strokePx) {
 		const GlyphKey glyphKey{family.slot, key, sizePx, strokePx, weight, style};
-		if (auto it = _glyphs.find(glyphKey); it != _glyphs.end()) {
-			return &it->second;
-		}
 		GlyphEntry entry;
 		entry.faceSlot = family.slot;
 		const u32 id = key & ~CLUSTER_KEY;
@@ -824,7 +853,7 @@ namespace Shalltear::UI {
 		if (drawable == 0) {
 			const u32 missing = visible ? GlyphIndexOf(face, static_cast<u32>('?')) : 0;
 			if (missing != 0 && RasterizeGlyph(owner, sizePx, missing, strokePx, _scratchImage)) {
-				PackImage(_scratchImage, entry);
+				StoreImage(_scratchImage, entry);
 			}
 			return InsertGlyph(glyphKey, entry);
 		}
@@ -856,7 +885,7 @@ namespace Shalltear::UI {
 			_scratchImage.advance = static_cast<i32>(std::lround(static_cast<f32>(pen) * scale));
 		}
 		if (rasterized) {
-			PackImage(_scratchImage, entry);
+			StoreImage(_scratchImage, entry);
 		}
 		return InsertGlyph(glyphKey, entry);
 	}
@@ -1092,51 +1121,28 @@ namespace Shalltear::UI {
 		image.color = color;
 	}
 
-	bool FreeTypeFontSystem::PackImage(const GlyphImage& image, GlyphEntry& out) {
+	void FreeTypeFontSystem::StoreImage(const GlyphImage& image, GlyphEntry& out) {
 		out.width = image.width;
 		out.height = image.height;
 		out.bearingX = image.bearingX;
 		out.bearingY = image.bearingY;
 		out.advance = image.advance;
 		out.color = image.color;
-		if (image.width <= 0 || image.height <= 0) {
-			return true;
+		if (out.HasInk()) {
+			out.image = static_cast<u32>(_images.size());
+			out.imageFrame = _frame;
+			_images.insert(_images.end(), image.pixels.begin(), image.pixels.end());
+			Pack(out);
 		}
-		if (image.color && !_colorAtlasAttempted) {
-			_colorAtlasAttempted = true;
-			_colorAtlas = _config.backend->CreateAtlas(_atlasSize, AtlasFormat::RGBA8);
-		}
-		const RHI::TextureHandle page = image.color ? _colorAtlas : _atlas;
-		i32 atlasX = 0;
-		i32 atlasY = 0;
-		if (!PackAlloc(image.color ? _colorShelf : _shelf, page, image.width, image.height, atlasX, atlasY)) {
-			return false;
-		}
-
-		const size_t channels = image.color ? 4 : 1;
-		const i32 padded = _config.glyphPadding;
-		const i32 slotWidth = image.width + padded * 2;
-		const i32 slotHeight = image.height + padded * 2;
-		const size_t rowBytes = static_cast<size_t>(image.width) * channels;
-		_scratchPixels.assign(static_cast<size_t>(slotWidth) * static_cast<size_t>(slotHeight) * channels, 0);
-		for (i32 y = 0; y < image.height; ++y) {
-			const u8* source = image.pixels.data() + static_cast<size_t>(y) * rowBytes;
-			const size_t target = (static_cast<size_t>(y + padded) * static_cast<size_t>(slotWidth) + static_cast<size_t>(padded)) * channels;
-			std::copy(source, source + rowBytes, _scratchPixels.data() + target);
-		}
-		_config.backend->UpdateAtlas(page, RectI{atlasX - padded, atlasY - padded, slotWidth, slotHeight},
-									 {_scratchPixels.data(), _scratchPixels.size()});
-
-		f32 invW = 1.0f / static_cast<f32>(_atlasSize.x);
-		f32 invH = 1.0f / static_cast<f32>(_atlasSize.y);
-		out.uv = {atlasX * invW, atlasY * invH,
-				  out.width * invW, out.height * invH};
-		out.inAtlas = true;
-		return true;
 	}
 
 	bool FreeTypeFontSystem::ShapeText(const TextQuery& query, ShapedRun& out) {
-		return Shape(query, out, true);
+		for (bool again = false; Shape(query, out, true); again = true) {
+			if (!MissesImages() || !OpenMissingPages(again)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	bool FreeTypeFontSystem::PrepareRun(const TextQuery& query, const TextRun* desc, RunState& out) {
@@ -1233,8 +1239,8 @@ namespace Shalltear::UI {
 		out.lineHeight = 0.0f;
 		out.halfLeading = 0.0f;
 		out.multiline = false;
-		out.atlas = _atlas;
-		out.colorAtlas = _colorAtlas;
+		out.atlas = {};
+		out.colorAtlas = {};
 
 		const u32 runCount = Styled ? static_cast<u32>(query.runs.size()) : 1u;
 		_scratchRuns.resize(runCount);
@@ -1299,6 +1305,7 @@ namespace Shalltear::UI {
 		const bool wrap = query.overflow == TextOverflow::Wrap && query.wrapWidth > 0.0f;
 		const f32 share = query.align == Align::Center ? 0.5f : (query.align == Align::End ? 1.0f : 0.0f);
 		const bool align = emit && share > 0.0f;
+		const bool drawable = emit && !_coverage.IsUnavailable();
 		bool truncated = false;
 		u16 currentRun = 0;
 
@@ -1419,9 +1426,9 @@ namespace Shalltear::UI {
 											 static_cast<u32>(out.colorGlyphs.size())});
 					}
 					const f32 left = Styled && run.advance > 0.0f ? x + (run.advance - static_cast<f32>(entry->advance)) * 0.5f : x;
-					if (emit && strokePx > 0 && !entry->color) {
+					if (drawable && strokePx > 0 && !entry->color) {
 						GlyphEntry* stroke = GetOrCreateGlyph(*run.family, run.weight, run.style, pending.sizePx, pending.drawn, strokePx);
-						if (stroke && stroke->inAtlas) {
+						if (stroke && (stroke->inAtlas || PackDrawn(*stroke, run, pending, strokePx))) {
 							ShapedGlyph glyph;
 							glyph.rect = {Snap(left + stroke->bearingX), Snap(glyphBaseline - stroke->bearingY),
 										  static_cast<f32>(stroke->width), static_cast<f32>(stroke->height)};
@@ -1429,7 +1436,7 @@ namespace Shalltear::UI {
 							out.outlineGlyphs.push_back(glyph);
 						}
 					}
-					if (emit && entry->inAtlas) {
+					if (drawable && (entry->inAtlas || PackDrawn(*entry, run, pending, 0))) {
 						ShapedGlyph glyph;
 						glyph.rect = {Snap(left + entry->bearingX), Snap(glyphBaseline - entry->bearingY),
 									  static_cast<f32>(entry->width), static_cast<f32>(entry->height)};
@@ -1580,11 +1587,9 @@ namespace Shalltear::UI {
 				const u32 runLimit = Styled && currentRun + 1u < runCount ? std::min(query.runs[currentRun].end, length) : length;
 				const TextCluster found = ScanCluster(query.utf8, byteOffset, runLimit);
 				if (found.complex) {
-					if (const u32 key = ClusterKey(query.utf8.substr(byteOffset, found.end - byteOffset), found.presentation)) {
-						drawn = key;
-						i = found.end;
-						cluster = true;
-					}
+					drawn = ClusterKey(query.utf8.substr(byteOffset, found.end - byteOffset), found.presentation);
+					i = found.end;
+					cluster = true;
 				}
 			}
 			if (Styled && !image && !cluster && run.textCase != TextCase::Normal) {
@@ -1697,12 +1702,16 @@ namespace Shalltear::UI {
 			out.caretStops.clear();
 			out.caretStops.push_back({0, 0.0f, 0});
 		}
-		out.colorAtlas = _colorAtlas;
+		out.atlas = _coverage.Newest();
+		out.colorAtlas = _color.Newest();
 
 		return true;
 	}
 
 	bool FreeTypeFontSystem::Shape(const TextQuery& query, ShapedRun& out, bool emit) {
+		if (_clusters.size() >= _config.maxClusters) {
+			ResetClusters();
+		}
 		return query.runs.empty() ? ShapeRuns<false>(query, out, emit) : ShapeRuns<true>(query, out, emit);
 	}
 

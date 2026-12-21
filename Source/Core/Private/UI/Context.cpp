@@ -1241,7 +1241,7 @@ namespace Shalltear::UI {
 			text->cachedOverflow == overflow &&
 			text->cachedAlign == align &&
 			text->cachedEditable == editable &&
-			text->shapedGeneration == atlasGeneration) {
+			(text->shapedGeneration == atlasGeneration || fontSystem->TouchRun(text->shaped))) {
 			return;
 		}
 
@@ -1261,7 +1261,7 @@ namespace Shalltear::UI {
 		text->cachedOverflow = overflow;
 		text->cachedAlign = align;
 		text->cachedEditable = editable;
-		text->shapedGeneration = atlasGeneration;
+		text->shapedGeneration = fontSystem->GetAtlasGeneration();
 		text->shapedWrapWidth = text->wrapWidth;
 		text->dirty = false;
 		text->StoreExtent(text->wrapWidth, text->measuredExtent);
@@ -1347,6 +1347,7 @@ namespace Shalltear::UI {
 			query.overflow = TextOverflow::Clip;
 			key.metrics.ApplyTo(query);
 			fontSystem->ShapeText(query, completionRun);
+			key.atlasGeneration = fontSystem->GetAtlasGeneration();
 			completionKey = key;
 			completionShaped = input->completion;
 		}

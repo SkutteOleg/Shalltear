@@ -68,6 +68,13 @@
 			"csharp": { "member": "AtlasGeneration", "kind": "getter" }
 		},
 		{
+			"id": "TouchRun",
+			"cpp": "self->TouchRun(*run)",
+			"returns": "bool",
+			"params": [{ "name": "run", "type": "UIShapedRun" }],
+			"csharp": { "member": "TouchRun", "kind": "method" }
+		},
+		{
 			"id": "GetMetricsGeneration",
 			"cpp": "self->GetMetricsGeneration()",
 			"returns": "u32",

@@ -41,6 +41,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			unsigned int GetAtlasGeneration() const override {
 				return getAtlasGeneration ? getAtlasGeneration() : ::Shalltear::UI::IFontSystem::GetAtlasGeneration();
 			}
+			std::function<bool(const Shalltear::UI::ShapedRun &)> touchRun;
+			bool TouchRun(const Shalltear::UI::ShapedRun & a0) override {
+				return touchRun ? touchRun(a0) : ::Shalltear::UI::IFontSystem::TouchRun(a0);
+			}
 			std::function<unsigned int()> getMetricsGeneration;
 			unsigned int GetMetricsGeneration() const override {
 				return getMetricsGeneration ? getMetricsGeneration() : ::Shalltear::UI::IFontSystem::GetMetricsGeneration();
@@ -212,6 +216,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIFontSystemProxySetTouchRun(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				UIFontSystemProxy* const self = reinterpret_cast<UIFontSystemProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<bool(const Shalltear::UI::ShapedRun &)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold](const auto& a0) -> Slots::ResultOf<std::function<bool(const Shalltear::UI::ShapedRun &)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::UI::ShapedRun>(a0);
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<bool(const Shalltear::UI::ShapedRun &)>>();
+						}
+						return static_cast<Slots::ResultOf<std::function<bool(const Shalltear::UI::ShapedRun &)>>>(callResults[0] != 0);
+					};
+				}
+				self->touchRun = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIFontSystemProxySetGetMetricsGeneration(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				UIFontSystemProxy* const self = reinterpret_cast<UIFontSystemProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -309,6 +334,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiFontSystemProxySetGetAtlasPage = &UIFontSystemProxySetGetAtlasPage;
 		table.uiFontSystemProxySetGetColorAtlasPage = &UIFontSystemProxySetGetColorAtlasPage;
 		table.uiFontSystemProxySetGetAtlasGeneration = &UIFontSystemProxySetGetAtlasGeneration;
+		table.uiFontSystemProxySetTouchRun = &UIFontSystemProxySetTouchRun;
 		table.uiFontSystemProxySetGetMetricsGeneration = &UIFontSystemProxySetGetMetricsGeneration;
 		table.uiFontSystemProxySetGetTextStats = &UIFontSystemProxySetGetTextStats;
 		table.uiFontSystemProxySetResetTextStats = &UIFontSystemProxySetResetTextStats;

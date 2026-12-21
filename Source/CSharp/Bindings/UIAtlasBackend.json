@@ -29,6 +29,13 @@
 				{ "name": "pixels", "type": "list<u8>" }
 			],
 			"csharp": { "member": "UpdateAtlas", "kind": "method" }
+		},
+		{
+			"id": "DestroyAtlas",
+			"cpp": "self->DestroyAtlas(atlas)",
+			"returns": "void",
+			"params": [{ "name": "atlas", "type": "RHITextureHandle" }],
+			"csharp": { "member": "DestroyAtlas", "kind": "method" }
 		}
 	]
 }

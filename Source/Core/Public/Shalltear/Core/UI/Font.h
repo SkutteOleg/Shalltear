@@ -183,6 +183,12 @@ namespace Shalltear::UI {
 
 		virtual u32 GetAtlasGeneration() const { return 0; }
 
+		// run from older generation, return false to shape again
+		virtual bool TouchRun(const ShapedRun& run) {
+			(void)run;
+			return false;
+		}
+
 		// bumped when a font changes, re-measure cached text
 		virtual u32 GetMetricsGeneration() const { return 0; }
 

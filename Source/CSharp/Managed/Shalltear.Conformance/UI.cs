@@ -408,6 +408,39 @@ static class UITests {
 	}
 
 	[ConformanceTest]
+	internal static void GlyphPagesCross() {
+		using UIFontSystemProxy proxy = new();
+		UIFontSystem fonts = UIFontSystem.FromAddress(proxy.Address)!;
+		proxy.SetGetAtlasPage(page => {
+			page.Value.livePages = 3;
+			return true;
+		});
+		Check.True(fonts.GetAtlasPage(out UIAtlasPage listed), "page from handler");
+		Check.Equal(3u, listed.livePages);
+
+		using UIShapedRun run = new() { LineHeight = 18f };
+		Check.True(!fonts.TouchRun(run), "no handler");
+		float height = 0f;
+		proxy.SetTouchRun(touched => {
+			height = touched.LineHeight;
+			return true;
+		});
+		Check.True(fonts.TouchRun(run), "handler's answer");
+		Check.Equal(18f, height);
+		proxy.SetTouchRun(null);
+		Check.True(!fonts.TouchRun(run), "handler cleared");
+
+		using UIAtlasBackendProxy pages = new();
+		RHITextureHandle atlas = new() { index = 7, generation = 2 };
+		pages.Base.DestroyAtlas(atlas);
+		RHITextureHandle destroyed = default;
+		pages.SetDestroyAtlas(page => destroyed = page);
+		pages.Base.DestroyAtlas(atlas);
+		Check.Equal(7u, destroyed.index);
+		Check.Equal(2u, destroyed.generation);
+	}
+
+	[ConformanceTest]
 	internal static void RepeatedUICallsAllocateNothing() {
 		UIPanelRenderer panel = Panel("Budget");
 		UIElement title = panel.FindElement("title");

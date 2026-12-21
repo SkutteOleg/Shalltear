@@ -116,6 +116,8 @@ namespace Shalltear {
 			bool atlasOpen = false;
 			u8 atlasPage = 0;
 			u32 atlasEntries = 0;
+			u32 atlasLivePages = 0;
+			RHI::TextureHandle atlasTexture;
 			bool operator==(const InspectorKey&) const = default;
 		};
 

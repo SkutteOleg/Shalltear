@@ -106,7 +106,7 @@ namespace Shalltear::UI {
 		const Vec2I size = _device->GetTextureSize(atlas);
 		Vector<u8> zero{GetMemoryResource(MemTag::UI)};
 		zero.resize(static_cast<size_t>(RHI::FormatLevelBytes(_device->GetTextureFormat(atlas), size)), 0);
-		_device->UploadTexture(atlas, {zero.data(), zero.size()});
+		_device->UploadTextureRegion(atlas, {zero.data(), zero.size()}, RectI{0, 0, size.x, size.y});
 	}
 
 	void RHIUIRenderer::FillWhiteTexture() {
@@ -135,6 +135,12 @@ namespace Shalltear::UI {
 	void RHIUIRenderer::UpdateAtlas(RHI::TextureHandle atlas, RectI region, std::span<const u8> pixels) {
 		if (_device && atlas.IsValid()) {
 			_device->UploadTextureRegion(atlas, pixels, region);
+		}
+	}
+
+	void RHIUIRenderer::DestroyAtlas(RHI::TextureHandle atlas) {
+		if (_device && std::erase(_atlases, atlas) > 0) {
+			_device->DestroyResource(atlas);
 		}
 	}
 

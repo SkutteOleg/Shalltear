@@ -442,14 +442,15 @@
 		{
 			"name": "UIAtlasPage",
 			"cpp": "::Shalltear::UI::AtlasPage",
-			"size": 28,
+			"size": 32,
 			"align": 4,
 			"fields": [
 				{ "name": "texture", "type": "RHITextureHandle", "offset": 0 },
 				{ "name": "size", "type": "Vec2I", "offset": 8 },
 				{ "name": "format", "type": "UIAtlasFormat", "offset": 16 },
 				{ "name": "entries", "type": "u32", "offset": 20 },
-				{ "name": "full", "type": "bool", "offset": 24 }
+				{ "name": "full", "type": "bool", "offset": 24 },
+				{ "name": "livePages", "type": "u32", "offset": 28 }
 			]
 		},
 		{

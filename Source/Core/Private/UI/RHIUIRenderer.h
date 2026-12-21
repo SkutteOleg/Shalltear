@@ -25,6 +25,7 @@ namespace Shalltear::UI {
 
 		RHI::TextureHandle CreateAtlas(Vec2I size, AtlasFormat format) override;
 		void UpdateAtlas(RHI::TextureHandle atlas, RectI region, std::span<const u8> pixels) override;
+		void DestroyAtlas(RHI::TextureHandle atlas) override;
 
 		void RestoreDeviceContent();
 

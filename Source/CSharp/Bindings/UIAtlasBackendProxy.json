@@ -21,6 +21,14 @@
 		"\t\t\tupdateAtlas(a0, a1, a2);",
 		"\t\t}",
 		"\t}",
+		"\tstd::function<void(Shalltear::RHI::TextureHandle)> destroyAtlas;",
+		"\tvoid DestroyAtlas(Shalltear::RHI::TextureHandle a0) override {",
+		"\t\tif (destroyAtlas) {",
+		"\t\t\tdestroyAtlas(a0);",
+		"\t\t} else {",
+		"\t\t\t::Shalltear::UI::IAtlasBackend::DestroyAtlas(a0);",
+		"\t\t}",
+		"\t}",
 		"};"
 	],
 	"natives": [{ "name": "UIAtlasBackendProxy", "cpp": "UIAtlasBackendProxy", "owned": true, "create": true }],
@@ -52,6 +60,15 @@
 				}
 			],
 			"csharp": { "member": "SetUpdateAtlas", "kind": "method" }
+		},
+		{
+			"id": "SetDestroyAtlas",
+			"cpp": "self->destroyAtlas = handler",
+			"returns": "void",
+			"params": [
+				{ "name": "handler", "type": "fn<void;RHITextureHandle>", "optional": true, "cpp": "std::function<void(Shalltear::RHI::TextureHandle)>" }
+			],
+			"csharp": { "member": "SetDestroyAtlas", "kind": "method" }
 		},
 		{
 			"id": "GetBase",

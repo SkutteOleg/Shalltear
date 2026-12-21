@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/AtlasPages.h"
 #include "UI/ColorBitmaps.h"
 #include "UI/GlyphLayout.h"
 #include "UI/SystemFontFallback.h"
@@ -19,7 +20,10 @@ namespace Shalltear::UI {
 		struct CreateInfo {
 			IAtlasBackend* backend = nullptr;
 			Vec2I atlasSize = {1024, 1024};
+			i32 maxAtlasSize = 4096;
 			i32 glyphPadding = 2;
+			size_t maxClusters = 65536;
+			size_t maxGlyphs = 65536;
 		};
 
 		explicit FreeTypeFontSystem(const CreateInfo& createInfo);
@@ -35,35 +39,14 @@ namespace Shalltear::UI {
 		TextStats GetTextStats() const override { return _textStats; }
 		void ResetTextStats() override { _textStats = {}; }
 
-		bool GetAtlasPage(AtlasPage& out) const override {
-			if (!_atlas.IsValid()) {
-				return false;
-			}
-			out.texture = _atlas;
-			out.size = _atlasSize;
-			out.format = AtlasFormat::R8;
-			out.entries = static_cast<u32>(_glyphs.size()) - _colorEntries;
-			out.full = _shelf.full;
-			return true;
-		}
-		bool GetColorAtlasPage(AtlasPage& out) const override {
-			if (!_colorAtlas.IsValid()) {
-				return false;
-			}
-			out.texture = _colorAtlas;
-			out.size = _atlasSize;
-			out.format = AtlasFormat::RGBA8;
-			out.entries = _colorEntries;
-			out.full = _colorShelf.full;
-			return true;
-		}
+		bool GetAtlasPage(AtlasPage& out) const override { return _coverage.Describe(out); }
+		bool GetColorAtlasPage(AtlasPage& out) const override { return _color.Describe(out); }
 		u32 GetAtlasGeneration() const override { return _generation; }
+		bool TouchRun(const ShapedRun& run) override;
 		u32 GetMetricsGeneration() const override { return _metricsGeneration; }
 
-		// frame start only, may clear page
-		void SweepFonts();
-		void ReclaimIfFull();
-		void ForgetAtlasContents() { ClearPage(); }
+		void BeginFrame();
+		void ResetPages();
 	private:
 		struct FontFace {
 			FT_Face face = nullptr;
@@ -137,8 +120,14 @@ namespace Shalltear::UI {
 			u32 glyphIndex = 0;
 			// face drawing glyph (a fallback when key's face lacks it)
 			u32 faceSlot = 0;
+			// newest page only
 			bool inAtlas = false;
 			bool color = false;
+			// offset in _images, valid in imageFrame only
+			u32 image = 0;
+			u32 imageFrame = 0;
+
+			[[nodiscard]] bool HasInk() const { return width > 0 && height > 0; }
 		};
 
 		// R8 coverage or RGBA8 premultiplied, tightly packed
@@ -156,13 +145,6 @@ namespace Shalltear::UI {
 				width = height = bearingX = bearingY = advance = 0;
 				color = false;
 			}
-		};
-
-		struct Shelf {
-			i32 x = 1;
-			i32 y = 1;
-			i32 height = 0;
-			bool full = false;
 		};
 
 		struct ClusterInfo {
@@ -195,10 +177,14 @@ namespace Shalltear::UI {
 		bool CollectFallbacks(const FontAsset& font, u16 weight, FontStyle style, std::span<const u32> codepoints, Presentation presentation);
 		f32 KerningBetween(FontFace& primary, u16 sizePx, const GlyphEntry* previous, const GlyphEntry* current);
 		GlyphEntry* GetOrCreateGlyph(FontFace& family, u16 weight, FontStyle style, u16 sizePx, u32 codepoint, u16 strokePx);
+		GlyphEntry* CreateGlyph(FontFace& family, u16 weight, FontStyle style, u16 sizePx, u32 codepoint, u16 strokePx);
 		GlyphEntry* InsertGlyph(const GlyphKey& key, const GlyphEntry& entry);
-		bool PackAlloc(Shelf& shelf, RHI::TextureHandle page, i32 width, i32 height, i32& outX, i32& outY);
-		bool PackImage(const GlyphImage& image, GlyphEntry& out);
-		void ClearPage();
+		void StoreImage(const GlyphImage& image, GlyphEntry& out);
+		void Pack(GlyphEntry& entry);
+		[[nodiscard]] bool MissesImages() const { return _largestMissing[0].x > 0 || _largestMissing[1].x > 0; }
+		bool OpenMissingPages(bool again);
+		void SweepFonts();
+		void ResetClusters();
 
 		void LoadLayout(FontFace& face);
 		bool HasColorGlyph(FontFace& face, u32 glyphIndex);
@@ -214,7 +200,7 @@ namespace Shalltear::UI {
 		void ShapeCluster(FontFace& face, std::span<const u32> codepoints, Vector<LayoutGlyph>& out);
 		bool FitsCluster(FontFace& face, std::span<const u32> codepoints, Presentation presentation, bool needPresented, bool needAll);
 		StyledFace ResolveCluster(FontFace& family, u16 weight, FontStyle style, std::span<const u32> codepoints, Presentation presentation);
-		GlyphEntry* GetOrCreateCluster(FontFace& family, u16 weight, FontStyle style, u16 sizePx, u32 key, u16 strokePx);
+		GlyphEntry* CreateCluster(FontFace& family, u16 weight, FontStyle style, u16 sizePx, u32 key, u16 strokePx);
 		f32 MetricScale(const FontFace& face) const { return face.strikeScale; }
 
 		struct RunState {
@@ -260,7 +246,6 @@ namespace Shalltear::UI {
 		Vector<FT_Fixed> _scratchCoords{GetMemoryResource(MemTag::UI)};
 
 		HashMap<GlyphKey, GlyphEntry, GlyphKeyHash> _glyphs{GetMemoryResource(MemTag::UI)};
-		u32 _colorEntries = 0;
 
 		HashMap<str, u32, ClusterHash, std::equal_to<>> _clusterIds{GetMemoryResource(MemTag::UI)};
 		Vector<ClusterInfo> _clusters{GetMemoryResource(MemTag::UI)};
@@ -274,14 +259,12 @@ namespace Shalltear::UI {
 		ColorBitmap _scratchStrike;
 		ColorBitmap _scratchScaled;
 
-		RHI::TextureHandle _atlas;
-		RHI::TextureHandle _colorAtlas;
-		bool _colorAtlasAttempted = false;
-		Vec2I _atlasSize{};
-		Shelf _shelf;
-		Shelf _colorShelf;
+		AtlasPages _coverage;
+		AtlasPages _color;
+		Vec2I _largestMissing[2];
+		Vector<u8> _images{GetMemoryResource(MemTag::UI)};
+		u32 _frame = 1;
 		u32 _generation = 0;
-		bool _reclaimedLast = false;
 		bool _overflowLogged = false;
 		bool _oversizeLogged = false;
 
@@ -310,6 +293,7 @@ namespace Shalltear::UI {
 		ShapedRun _measureScratch;
 		TextStats _textStats;
 
+		bool PackDrawn(GlyphEntry& entry, const RunState& run, const Pending& pending, u16 strokePx);
 		bool Shape(const TextQuery& query, ShapedRun& out, bool emit);
 		template <bool Styled>
 		bool ShapeRuns(const TextQuery& query, ShapedRun& out, bool emit);
