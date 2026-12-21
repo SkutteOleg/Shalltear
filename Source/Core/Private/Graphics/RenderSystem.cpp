@@ -4569,6 +4569,16 @@ namespace Shalltear {
 			return device.GetBufferDeviceAddress(allocation.buffer) + allocation.offset;
 		}
 
+		GPUViewUniforms BuildViewUniforms(RHI::Device& device, const Mat4& view, const Mat4& projection, const Vec3& cameraPosition, Vec2I extent) {
+			GPUViewUniforms uniforms;
+			SetViewTransform(uniforms, view, projection, cameraPosition);
+			uniforms.viewForwardRow = Vec4(view(2, 0), view(2, 1), view(2, 2), GraphicsInternal::ViewPositionOf(view, cameraPosition).z);
+			uniforms.renderExtentInverseX = extent.x > 0 ? 1.0f / static_cast<f32>(extent.x) : 0.0f;
+			uniforms.renderExtentInverseY = extent.y > 0 ? 1.0f / static_cast<f32>(extent.y) : 0.0f;
+			uniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
+			return uniforms;
+		}
+
 		void DrawMesh(RHI::CommandList& cmd, const DrawEntry& entry, u32 instances = 1) {
 			cmd.SetFrontFace(entry.mirrored ? RHI::FrontFace::CounterClockwise : RHI::FrontFace::Clockwise);
 			cmd.BindIndexBuffer(entry.mesh->indexBuffer);
@@ -4859,7 +4869,7 @@ namespace Shalltear {
 		};
 
 		u32 RecordShadowPass(RHI::CommandList& cmd, LinearAllocator& arena,
-							 const Mat4& view, const Mat4& projection, const Vec3& cameraPosition,
+							 const Mat4& view, const Mat4& projection, const Vec3& cameraPosition, Vec2I extent,
 							 RHI::TextureHandle atlas, RHI::TextureHandle punctualAtlas, u64 owner, u32& outTriangles,
 							 std::span<const u64> onlyScenes = {}, SceneKind kind = SceneKind::World,
 							 const RenderState::ShadowFitCamera* fitCamera = nullptr,
@@ -5206,7 +5216,7 @@ namespace Shalltear {
 			}
 
 			u32 drawCalls = 0;
-			const u64 casterViewData = WriteViewData(device, view, projection, Vec2I(static_cast<i32>(atlasSize), static_cast<i32>(atlasSize)));
+			GPUViewUniforms casterUniforms = BuildViewUniforms(device, view, projection, cameraPosition, extent);
 			auto drawMap = [&](u32 map, const RectI& tile, u32 samples) {
 				const bool cascade = map < cascadeCount;
 				const Mat4& mapView = cascade ? state.cascadeViews[map].view : state.punctualViews[map - firstPunctualMap].view;
@@ -5217,9 +5227,7 @@ namespace Shalltear {
 				if (!viewAllocation.IsValid()) {
 					return false;
 				}
-				GPUViewUniforms casterUniforms;
 				SetViewTransform(casterUniforms, mapView, mapProjection, cameraPosition);
-				casterUniforms.viewDataAddress = casterViewData;
 				std::memcpy(viewAllocation.cpu, &casterUniforms, sizeof(GPUViewUniforms));
 
 				DepthDrawBinding bound;
@@ -5383,9 +5391,7 @@ namespace Shalltear {
 				cmd.EndRenderPass();
 				return 0;
 			}
-			GPUViewUniforms prepassUniforms;
-			SetViewTransform(prepassUniforms, view, projection, cameraPosition);
-			prepassUniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
+			const GPUViewUniforms prepassUniforms = BuildViewUniforms(device, view, projection, cameraPosition, extent);
 			std::memcpy(viewAllocation.cpu, &prepassUniforms, sizeof(GPUViewUniforms));
 
 			u32 drawCalls = 0;
@@ -5463,9 +5469,7 @@ namespace Shalltear {
 				cmd.EndRenderPass();
 				return 0;
 			}
-			GPUViewUniforms maskUniforms;
-			SetViewTransform(maskUniforms, pending.view, pending.projection, pending.cameraPosition);
-			maskUniforms.viewDataAddress = WriteViewData(device, pending.view, pending.projection, extent);
+			const GPUViewUniforms maskUniforms = BuildViewUniforms(device, pending.view, pending.projection, pending.cameraPosition, extent);
 			std::memcpy(viewAllocation.cpu, &maskUniforms, sizeof(GPUViewUniforms));
 
 			const std::span<const RenderState::OutlineEntry> outlines{state.viewOutlines.data() + pending.firstOutline, pending.outlineCount};
@@ -5692,9 +5696,8 @@ namespace Shalltear {
 				cmd.EndRenderPass();
 				return 0;
 			}
-			GPUViewUniforms pickUniforms;
+			GPUViewUniforms pickUniforms = BuildViewUniforms(device, pending.view, pending.projection, pending.cameraPosition, extent);
 			SetViewTransform(pickUniforms, pending.view, projection, pending.cameraPosition);
-			pickUniforms.viewDataAddress = WriteViewData(device, pending.view, projection, Vec2I(1, 1));
 			std::memcpy(viewAllocation.cpu, &pickUniforms, sizeof(GPUViewUniforms));
 
 			objects.resize(extracted.count);
@@ -5778,9 +5781,7 @@ namespace Shalltear {
 			cmd.SetViewportScissor(RectI{0, 0, extent.x, extent.y});
 			RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
 			if (viewAllocation.IsValid()) {
-				GPUViewUniforms uniforms;
-				SetViewTransform(uniforms, view, projection, cameraPosition);
-				uniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
+				const GPUViewUniforms uniforms = BuildViewUniforms(device, view, projection, cameraPosition, extent);
 				std::memcpy(viewAllocation.cpu, &uniforms, sizeof(GPUViewUniforms));
 				ProceduralDepthView itemView;
 				itemView.pass = ProceduralPass::Prepass;
@@ -5964,10 +5965,8 @@ namespace Shalltear {
 				sunColor = candidates[0].color;
 			}
 
-			GPUViewUniforms viewUniforms;
-			SetViewTransform(viewUniforms, view, projection, cameraPosition);
+			GPUViewUniforms viewUniforms = BuildViewUniforms(device, view, projection, cameraPosition, targets.extent);
 			viewUniforms.ambientColor = DefaultAmbient;
-			viewUniforms.viewForwardRow = Vec4(view(2, 0), view(2, 1), view(2, 2), GraphicsInternal::ViewPositionOf(view, cameraPosition).z);
 			viewUniforms.directionalLightCount = static_cast<f32>(directionalCount);
 			viewUniforms.punctualLightCount = static_cast<f32>(lightCount - directionalCount);
 
@@ -6160,10 +6159,6 @@ namespace Shalltear {
 					viewUniforms.probeCount = static_cast<f32>(probeCount);
 				}
 			}
-
-			viewUniforms.renderExtentInverseX = targets.extent.x > 0 ? 1.0f / static_cast<f32>(targets.extent.x) : 0.0f;
-			viewUniforms.renderExtentInverseY = targets.extent.y > 0 ? 1.0f / static_cast<f32>(targets.extent.y) : 0.0f;
-			viewUniforms.viewDataAddress = WriteViewData(device, view, projection, targets.extent);
 
 			RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
 			std::memcpy(viewAllocation.cpu, &viewUniforms, sizeof(GPUViewUniforms));
@@ -6545,17 +6540,16 @@ namespace Shalltear {
 			RenderState& state = *_state;
 			RenderState::PendingView& pending = state.pendingViews[pass.work.index];
 			const ViewRecordScope viewScope(pending);
-			Vector<GraphicsInternal::CascadeView>* fit = nullptr;
-			if (pending.retainCascadeFit) {
-				auto it = state.viewTargets.find(pending.targetId);
-				if (it != state.viewTargets.end()) {
-					fit = &it->second.cascadeFit;
-				}
+			auto targetIt = state.viewTargets.find(pending.targetId);
+			if (targetIt == state.viewTargets.end()) {
+				return;
 			}
+			Vector<GraphicsInternal::CascadeView>* fit = pending.retainCascadeFit ? &targetIt->second.cascadeFit : nullptr;
 			// nested: slot 0 = punctual atlas
 			const bool nested = pending.shadowProducer != 0;
 			exec.drawCalls += RecordShadowPass(*exec.cmd, *state.extractionArena, pending.view, pending.projection,
-											   pending.cameraPosition, nested ? state.DirectionalShadowTexture() : pass.textures[Atlas],
+											   pending.cameraPosition, state.ViewRenderSize(pending, targetIt->second.size),
+											   nested ? state.DirectionalShadowTexture() : pass.textures[Atlas],
 											   pass.textures[nested ? Atlas : PunctualAtlas], ShadowOwnerToken(pass.work), exec.triangles,
 											   {state.viewScenes.data() + pending.firstScene, pending.sceneCount},
 											   pending.kind, pending.hasShadowFit ? &pending.shadowFit : nullptr, fit,
@@ -7402,7 +7396,7 @@ namespace Shalltear {
 													 : part == ShadowPart::Punctual ? pass.textures[Atlas]
 																					: state.punctualShadowAtlas;
 			exec.drawCalls += RecordShadowPass(*exec.cmd, *state.extractionArena, cameraWorld.Inverse(),
-											   camera->BuildProjection(aspect), cameraOwner->GetWorldPosition(), atlas, punctualAtlas,
+											   camera->BuildProjection(aspect), cameraOwner->GetWorldPosition(), cameraWork.pixels.size, atlas, punctualAtlas,
 											   ShadowOwnerToken(pass.work), exec.triangles, {}, SceneKind::World, nullptr, nullptr,
 											   {state.proceduralVisible.data() + cameraWork.firstCaster, cameraWork.casterCount},
 											   camera->GetCullingMask(), part, ShadowOwnerToken(pass.work));
@@ -8411,11 +8405,7 @@ namespace Shalltear {
 
 				RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
 				if (viewAllocation.IsValid()) {
-					GPUViewUniforms uniforms{};
-					SetViewTransform(uniforms, view, projection, Vec3{});
-					uniforms.renderExtentInverseX = 1.0f / static_cast<f32>(capture.faceSize);
-					uniforms.renderExtentInverseY = uniforms.renderExtentInverseX;
-					uniforms.viewDataAddress = WriteViewData(device, view, projection, extent);
+					const GPUViewUniforms uniforms = BuildViewUniforms(device, view, projection, Vec3{}, extent);
 					std::memcpy(viewAllocation.cpu, &uniforms, sizeof(GPUViewUniforms));
 					cmd.BindTransientSet(0, CreateViewSet(device, pipeline, *shader, viewAllocation, {}, {}));
 				}
