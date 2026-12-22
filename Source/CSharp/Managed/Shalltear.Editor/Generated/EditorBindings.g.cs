@@ -2516,10 +2516,16 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> materialInspectorOpsShaderChoiceSetEngine;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldTakesTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldBuild;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldGetCaption;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldSetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldObjectFieldDescDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldObjectFieldDescNew;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetCaption;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetCaption;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetType;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetType;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetPlaceholder;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetPlaceholder;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetAccepts;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetOnDrop;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetOnPick;
@@ -3557,7 +3563,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0xf2a81f930665a833;
+	internal const ulong LAYOUT_HASH = 0x271f628c6d73fb3f;
 
 	internal static SltEditorBindings table;
 
@@ -3684,8 +3690,8 @@ public static unsafe partial class EditorBindings {
 		if (sizeof(GraphCanvasDesc) != 12) {
 			throw new EngineException("GraphCanvasDesc size " + sizeof(GraphCanvasDesc) + " (engine 12)");
 		}
-		if (sizeof(ObjectFieldParts) != 48) {
-			throw new EngineException("ObjectFieldParts size " + sizeof(ObjectFieldParts) + " (engine 48)");
+		if (sizeof(ObjectFieldParts) != 60) {
+			throw new EngineException("ObjectFieldParts size " + sizeof(ObjectFieldParts) + " (engine 60)");
 		}
 		if (sizeof(SceneRowKey) != 24) {
 			throw new EngineException("SceneRowKey size " + sizeof(SceneRowKey) + " (engine 24)");

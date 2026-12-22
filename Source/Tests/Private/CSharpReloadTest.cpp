@@ -1248,6 +1248,27 @@ TEST_F(CSharpReloadTest, PanelTypesEndAtUnload) {
 	EXPECT_EQ(_log.Delivered().Count("still referenced after unload"), 0u);
 }
 
+TEST_F(CSharpReloadTest, FieldTargetCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.FieldNamesItsType", message), SLT_OK) << message;
+	ASSERT_EQ(Run("EditorProbe.RegistersAFieldPanel", message), SLT_OK) << message;
+	Object* const made = TypeRegistry::CreateObjectInstance(TypeRegistry::FindType(StringHash("Conformance.FieldPanel")), MemTag::Editor);
+	ASSERT_NE(made, nullptr);
+	_hooks->takeRecords();
+	UITest::MockFontSystem fonts;
+	UI::Context context(UI::ContextDesc{}, &fonts);
+	static_cast<EditorPanel*>(made)->BuildContent(context, context.GetRoot());
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"None (sun)", "Missing (Light)"}));
+	TypeRegistry::DestroyObjectInstance(made);
+}
+
 TEST_F(CSharpReloadTest, InputMapsEndAtUnload) {
 	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.dll";
 	ASSERT_TRUE(fs::is_regular_file(conformance));

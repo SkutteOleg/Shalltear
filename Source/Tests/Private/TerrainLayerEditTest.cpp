@@ -438,4 +438,25 @@ TEST_F(TerrainLayerEditTest, CreateLayerWritesAnAsset) {
 	EXPECT_EQ(TerrainSetting<u32>("paintTextureLayer"), 1u);
 }
 
+TEST_F(TerrainLayerEditTest, DialogTextureShowsItsName) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(SceneViewTools::Activate("Terrain", PAINT_TEXTURE));
+	PanelRig rig;
+	ASSERT_TRUE(rig.Build());
+	ASSERT_TRUE(rig.Click("+"));
+	ASSERT_TRUE(rig.Click("Create Layer..."));
+	const UI::ElementHandle field = UITest::FindByClass(rig.context, rig.context.GetRoot(), EditorTheme::Class::ObjectField, 0);
+	ASSERT_TRUE(rig.context.IsAlive(field));
+	const auto shows = [&](std::string_view text) { return rig.context.IsAlive(UITest::FindByText(rig.context, field, text)); };
+	EXPECT_TRUE(shows("None (Texture)"));
+
+	UITest::ClickElement(rig.context, UITest::FindByIcon(rig.context, field, EditorIcons::GetGlyph(EditorIcons::Glyph::Picker)));
+	rig.context.Update();
+	ASSERT_TRUE(rig.Click("engine://Terrain/Brushes/Splat.png"));
+	EXPECT_TRUE(shows("Splat"));
+	UITest::ClickElement(rig.context, UITest::FindByText(rig.context, field, "\xC3\x97"));
+	EXPECT_TRUE(shows("None (Texture)"));
+}
+
 #endif

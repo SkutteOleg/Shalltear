@@ -2114,9 +2114,8 @@ namespace Shalltear {
 			}
 		};
 
-		field.resolveTarget = [slot]() -> EditorPingTarget {
-			return PingTargetForInstance(ReadSlot(slot));
-		};
+		field.type = pointeeName;
+		field.resolveTarget = [slot]() -> EditorPingTarget { return {.object = ReadSlot(slot)}; };
 
 		UI::Context* contextPtr = &context;
 		field.pickTooltip = tooltip;
@@ -2124,13 +2123,12 @@ namespace Shalltear {
 			OpenHandlePickerPopup(*contextPtr, slot, pointeeName, label, onAssigned);
 		};
 
-		ObjectField::Parts built = ObjectField::Build(context, row, field);
-
 		Binding binding;
-		binding.kind = Binding::Kind::HandleLabel;
+		binding.kind = Binding::Kind::Reference;
 		binding.target = slot.target;
 		binding.field = RefOn(slot.target, slot.field);
-		binding.element = built.caption;
+		binding.reference = ObjectField::Build(context, row, field);
+		binding.pointee = pointeeName;
 		binding.elementIndex = slot.element;
 		binding.nested = slot.nested;
 		_bindings.push_back(std::move(binding));
@@ -3679,7 +3677,7 @@ namespace Shalltear {
 				}
 				break;
 			}
-			case Binding::Kind::HandleLabel: {
+			case Binding::Kind::Reference: {
 				u64 id = 0;
 				if (binding.nested) {
 					if (void* at = ResolveNested(*binding.nested)) {
@@ -3690,32 +3688,7 @@ namespace Shalltear {
 				} else {
 					break;
 				}
-				str caption = "None";
-				if (id != 0) {
-					if (Object* pointee = ObjectRegistry::Resolve(id)) {
-						if (TypeRegistry::IsDerivedFrom(pointee->GetType(), SceneObject::GetReflectType())) {
-							caption = static_cast<SceneObject*>(pointee)->name;
-						} else if (const TypeInfo* assetBase = TypeRegistry::FindType(StringHash("Asset"));
-								   assetBase && TypeRegistry::IsDerivedFrom(pointee->GetType(), assetBase)) {
-							Asset* asset = static_cast<Asset*>(pointee);
-							Path path = AssetDatabase::LookupPath(asset->assetId);
-							if (!path.ToString().empty()) {
-								caption = path.GetFilename();
-							} else if (size_t mark = asset->virtualPath.find(" : "); mark != str::npos) {
-								caption = asset->virtualPath.substr(mark + 3);
-							} else {
-								caption = TypeLabel(pointee->GetType());
-							}
-						} else {
-							caption = TypeLabel(pointee->GetType());
-						}
-					} else {
-						caption = std::format("(missing {:#x})", id);
-					}
-				}
-				if (context.GetTextString(binding.element) != caption) {
-					context.SetTextString(binding.element, caption);
-				}
+				ObjectField::SetTarget(context, binding.reference, {.object = id}, binding.pointee);
 				break;
 			}
 			}

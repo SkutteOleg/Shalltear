@@ -1399,8 +1399,8 @@ TEST_F(ShaderDropdownFixture, DroppedTextureIsHeld) {
 	EXPECT_EQ(material.GetTexture(StringHash("flat")).GetInstanceId(), held->GetInstanceId());
 	PropertyDrawers::RefreshRows(first);
 	PropertyDrawers::RefreshRows(second);
-	EXPECT_TRUE(first.IsAlive(UITest::FindByText(first, firstField, "Red.tga")));
-	EXPECT_TRUE(second.IsAlive(UITest::FindByText(second, secondField, "Red.tga")));
+	EXPECT_TRUE(first.IsAlive(UITest::FindByText(first, firstField, "Red")));
+	EXPECT_TRUE(second.IsAlive(UITest::FindByText(second, secondField, "Red")));
 
 	UI::ElementHandle clear = UITest::FindByText(second, secondField, "\xC3\x97");
 	ASSERT_TRUE(second.IsAlive(clear));
@@ -1553,7 +1553,7 @@ TEST_F(NormalMapFixFixture, NormalWarningOnlyUnderNormalSlot) {
 	plainContext.AppendChild(plainContext.GetRoot(), plainRoot);
 	BuildInspector(plainContext, plainRoot, Material());
 	PropertyDrawers::RefreshRows(plainContext);
-	EXPECT_TRUE(plainContext.IsAlive(UITest::FindByText(plainContext, plainRoot, "Bumps.tga")));
+	EXPECT_TRUE(plainContext.IsAlive(UITest::FindByText(plainContext, plainRoot, "Bumps")));
 	EXPECT_FALSE(plainContext.IsAlive(UITest::FindByText(plainContext, plainRoot, NormalWarning)));
 
 	Material().shader = Handle<ShaderAsset>(&_shader);
@@ -1568,6 +1568,22 @@ TEST_F(NormalMapFixFixture, NormalWarningOnlyUnderNormalSlot) {
 	ASSERT_EQ(Material().GetTexture(StringHash("baseColorTexture")).Get(), nullptr);
 	PropertyDrawers::RefreshRows(context);
 	EXPECT_FALSE(NormalWarningShown(context, root));
+}
+
+TEST_F(NormalMapFixFixture, LostTextureReadsMissing) {
+	Material().SetTexture("baseColorTexture", Guid{0x1234, 0x5678});
+	UI::ContextDesc desc;
+	desc.sizePx = {420, 900};
+	UI::Context context(desc, UISystem::GetFontSystem());
+	UI::ElementHandle root = context.CreateElement();
+	context.AppendChild(context.GetRoot(), root);
+	BuildInspector(context, root, Material());
+	EXPECT_TRUE(context.IsAlive(UITest::FindByText(context, root, "Missing (Texture)")));
+
+	ClickElement(context, UITest::FindByText(context, root, "\xC3\x97"));
+	PropertyDrawers::RefreshRows(context);
+	EXPECT_TRUE(context.IsAlive(UITest::FindByText(context, root, "None (normal)")));
+	EXPECT_FALSE(context.IsAlive(UITest::FindByText(context, root, "Missing (Texture)")));
 }
 
 TEST_F(ShaderDropdownFixture, LateVariantUsesNewImport) {

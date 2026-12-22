@@ -126,4 +126,30 @@ static class EditorProbe {
 			static builder => builder.AddAttribute("EditorPanelName", Variant.From("Probe Panel")));
 		Check.True(type is not null, "registered");
 	}
+
+	[ConformanceTest]
+	internal static void FieldNamesItsType() {
+		StringHash light = new("Light");
+		Check.Equal("None (Light)", ObjectField.GetCaption(default, light, ""));
+		Check.Equal("None (sun)", ObjectField.GetCaption(default, light, "None (sun)"));
+		using ObjectFieldDesc field = new() { Type = light, Placeholder = "None (sun)" };
+		Check.Equal(light, field.Type);
+		Check.Equal("None (sun)", field.Placeholder);
+	}
+
+	[ConformanceTest]
+	internal static void RegistersAFieldPanel() {
+		TypeInfo? type = EditorPanelProxy.Register(
+			"Conformance.FieldPanel",
+			static panel => panel.SetOnBuildContent(static (context, root) => {
+				StringHash light = new("Light");
+				using ObjectFieldDesc field = new() { Type = light, Placeholder = "None (sun)" };
+				ObjectFieldParts parts = ObjectField.Build(context, root, field);
+				BindingProbe.Record(context.GetTextString(parts.caption));
+				ObjectField.SetTarget(context, parts, new EditorPingTarget { objectValue = 0x7FFFFFFFFFFF }, light, "");
+				BindingProbe.Record(context.GetTextString(parts.caption));
+			}),
+			null);
+		Check.True(type is not null, "registered");
+	}
 }

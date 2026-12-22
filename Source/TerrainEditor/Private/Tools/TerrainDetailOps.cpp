@@ -13,6 +13,7 @@
 #include "Shalltear/Editor/EditorAssetOps.h"
 #include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include "Shalltear/Terrain/Terrain.h"
@@ -84,15 +85,6 @@ namespace Shalltear::TerrainEditor {
 			return true;
 		}
 
-		str AssetName(const Guid& guid) {
-			const str file = AssetDatabase::LookupPath(guid).GetFilename();
-			if (file.empty()) {
-				return "Missing";
-			}
-			const size_t dot = file.find_last_of('.');
-			return dot == str::npos ? file : file.substr(0, dot);
-		}
-
 		Guid ImportedMaterial(const MeshAsset* mesh) {
 			const u32 slot = mesh && !mesh->submeshes.empty() ? mesh->submeshes[0].materialSlot : 0;
 			const Guid guid = mesh && slot < mesh->defaultMaterials.size() ? mesh->defaultMaterials[slot] : Guid{};
@@ -137,16 +129,12 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	str DetailName(const TerrainDetail& detail) {
-		return detail.IsFree() ? str("Free") : AssetName(DetailAsset(detail));
+		return detail.IsFree() ? str("Free") : ObjectField::GetCaption({.asset = DetailAsset(detail)}, {}, "Missing");
 	}
 
 	Guid DetailMaterialAsset(const TerrainDetail& detail) {
 		const MaterialAsset* material = detail.material.Get();
 		return material ? material->assetId : Guid{};
-	}
-
-	str DetailMaterialName(const TerrainDetail& detail) {
-		return detail.material.IsValid() ? AssetName(DetailMaterialAsset(detail)) : str("None");
 	}
 
 	bool AddDetail(Terrain& terrain, TerrainDetailMode mode, const Guid& drawn) {

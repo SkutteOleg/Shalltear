@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_EDITOR_LAYOUT_HASH 0xf2a81f930665a833ull
+#define SLT_EDITOR_LAYOUT_HASH 0x271f628c6d73fb3full
 
 typedef struct SltEditorBindings {
 	int32_t (*actionFnGetIsSet)(const uint64_t* arguments, uint64_t* results);
@@ -2512,10 +2512,16 @@ typedef struct SltEditorBindings {
 	int32_t (*materialInspectorOpsShaderChoiceSetEngine)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldTakesTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldBuild)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldGetCaption)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldSetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldObjectFieldDescDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldObjectFieldDescNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldDescGetCaption)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldDescSetCaption)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldDescGetType)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldDescSetType)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldDescGetPlaceholder)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*objectFieldDescSetPlaceholder)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldDescSetAccepts)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldDescSetOnDrop)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*objectFieldDescSetOnPick)(const uint64_t* arguments, uint64_t* results);

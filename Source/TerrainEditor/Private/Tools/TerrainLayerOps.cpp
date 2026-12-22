@@ -116,10 +116,6 @@ namespace Shalltear::TerrainEditor {
 			return true;
 		}
 
-		str TextureName(const Guid& texture) {
-			return texture.IsValid() ? LayerName(texture) : str("None");
-		}
-
 		struct CreateDraft {
 			u64 terrain = 0;
 			LayerTextures textures;
@@ -149,17 +145,16 @@ namespace Shalltear::TerrainEditor {
 			context.SetText(name, UISystem::GetDefaultFont(), EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody),
 							EditorTheme::GetColor(EditorTheme::ColorToken::TextDim), label);
 			context.SetTooltip(name, tooltip);
-			auto caption = std::make_shared<UI::ElementHandle>();
+			auto parts = std::make_shared<ObjectField::Parts>();
 			UI::Context* contextPtr = &context;
-			const auto set = [draft, field, caption, contextPtr](const Guid& texture) {
+			const auto set = [draft, field, parts, contextPtr](const Guid& texture) {
 				draft->textures.*field = texture;
-				if (contextPtr->IsAlive(*caption)) {
-					contextPtr->SetTextString(*caption, TextureName(texture));
+				if (contextPtr->IsAlive(parts->root)) {
+					ObjectField::SetTarget(*contextPtr, *parts, {.asset = texture}, StringHash("TextureAsset"));
 				}
 			};
-			const str shown = TextureName(draft->textures.*field);
 			ObjectField::Desc desc;
-			desc.caption = shown;
+			desc.type = StringHash("TextureAsset");
 			desc.accepts = [](const UI::DragPayload& payload) { return TakesTexture(payload); };
 			desc.onDrop = [set](const UI::DragPayload& payload, Vec2) {
 				if (TakesTexture(payload)) {
@@ -187,11 +182,11 @@ namespace Shalltear::TerrainEditor {
 									  EditorTheme::GetMetric(EditorTheme::MetricToken::FontBody));
 			};
 			desc.onClear = [set]() { set(Guid{}); };
-			const ObjectField::Parts parts = ObjectField::Build(context, row, desc);
-			UI::Style grow = context.GetStyle(parts.root);
+			desc.resolveTarget = [draft, field]() -> EditorPingTarget { return {.asset = draft->textures.*field}; };
+			*parts = ObjectField::Build(context, row, desc);
+			UI::Style grow = context.GetStyle(parts->root);
 			grow.flexGrow = 1.0f;
-			context.SetStyle(parts.root, grow);
-			*caption = parts.caption;
+			context.SetStyle(parts->root, grow);
 		}
 
 		void AddDialogButton(UI::Context& context, UI::ElementHandle row, std::string_view label, std::function<void()> onClick) {
@@ -217,12 +212,7 @@ namespace Shalltear::TerrainEditor {
 	}
 
 	str LayerName(const Guid& layer) {
-		const str file = AssetDatabase::LookupPath(layer).GetFilename();
-		if (file.empty()) {
-			return "Missing";
-		}
-		const size_t dot = file.find_last_of('.');
-		return dot == str::npos ? file : file.substr(0, dot);
+		return ObjectField::GetCaption({.asset = layer}, {}, "Missing");
 	}
 
 	Guid WriteLayerAsset(const Path& folder, std::string_view name, const LayerTextures& textures) {

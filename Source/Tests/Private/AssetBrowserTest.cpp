@@ -4242,8 +4242,8 @@ TEST_F(AssetBrowserSubAssetTest, HandleFieldNamesProduct) {
 	inspector.Get()->OnTick(0.016f);
 	build.context.Update();
 
-	EXPECT_TRUE(HasText(build.context, build.root, "Materials/Skin"));
-	EXPECT_FALSE(HasText(build.context, build.root, "MaterialAsset"));
+	EXPECT_TRUE(HasText(build.context, build.root, "Skin"));
+	EXPECT_FALSE(HasText(build.context, build.root, "Materials/Skin"));
 
 	AssetDatabase::UnloadAsset(product);
 	SceneSystem::UnloadScene(scene);

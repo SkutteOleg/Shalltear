@@ -129,10 +129,7 @@ namespace Shalltear {
 							EditorTheme::GetColor(ColorToken::WidgetTextDim), text);
 		}
 
-		str Caption(const Guid& fallback) {
-			const Path path = AssetDatabase::LookupPath(fallback);
-			return path.ToString().empty() ? std::format("Missing ({})", fallback.ToString()) : str(path.GetFilename());
-		}
+		str Caption(const Guid& font) { return ObjectField::GetCaption({.asset = font}, FontAsset::GetReflectType()->name); }
 
 		bool TakesFont(const DragPayload& payload, const Guid& self) {
 			if (payload.type != "Asset"_hash || !payload.data.Is<AssetDragData>()) {
@@ -166,11 +163,10 @@ namespace Shalltear {
 						  const std::function<void()>& rebuild) {
 			ElementHandle row = AddRow(context, parent);
 			const Guid entry = (_draft->*list)[index];
-			const str caption = Caption(entry);
 			Context* contextPtr = &context;
 
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = FontAsset::GetReflectType()->name;
 			field.accepts = [self](const DragPayload& payload) { return TakesFont(payload, self); };
 			field.onDrop = [self, list, index, rebuild](const DragPayload& payload, Vec2) {
 				if (_draft && index < (_draft->*list).size() && TakesFont(payload, self)) {

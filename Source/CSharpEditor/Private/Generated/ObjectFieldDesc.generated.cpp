@@ -27,6 +27,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ObjectFieldDescGetType(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ObjectField::Desc* const self = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::StructOut<::Shalltear::StringHash>(results[0], self->type);
+			});
+		}
+
+		int32_t ObjectFieldDescSetType(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ObjectField::Desc* const self = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::StringHash value = Slots::Struct<::Shalltear::StringHash>(arguments[1]);
+				self->type = value;
+			});
+		}
+
+		int32_t ObjectFieldDescGetPlaceholder(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ObjectField::Desc* const self = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::Text(results, self->placeholder);
+			});
+		}
+
+		int32_t ObjectFieldDescSetPlaceholder(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ObjectField::Desc* const self = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view value = Slots::View(arguments + 1);
+				self->placeholder = Slots::KeepFieldText(self, 0x3c572b972c438f0cull, value);
+			});
+		}
+
 		int32_t ObjectFieldDescSetAccepts(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::ObjectField::Desc* const self = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[0]));
@@ -149,6 +179,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillObjectFieldDescBindings(SltEditorBindings& table) {
 		table.objectFieldDescGetCaption = &ObjectFieldDescGetCaption;
 		table.objectFieldDescSetCaption = &ObjectFieldDescSetCaption;
+		table.objectFieldDescGetType = &ObjectFieldDescGetType;
+		table.objectFieldDescSetType = &ObjectFieldDescSetType;
+		table.objectFieldDescGetPlaceholder = &ObjectFieldDescGetPlaceholder;
+		table.objectFieldDescSetPlaceholder = &ObjectFieldDescSetPlaceholder;
 		table.objectFieldDescSetAccepts = &ObjectFieldDescSetAccepts;
 		table.objectFieldDescSetOnDrop = &ObjectFieldDescSetOnDrop;
 		table.objectFieldDescSetOnPick = &ObjectFieldDescSetOnPick;

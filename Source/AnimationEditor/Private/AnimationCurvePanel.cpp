@@ -1144,14 +1144,8 @@ namespace Shalltear {
 			if (track.kind == AnimationTrackKind::Audio) {
 				const size_t key = static_cast<size_t>(_pickKey);
 				const Guid sound = key < track.assets.size() ? track.assets[key] : Guid{};
-				str caption = "None (drop a sound here)";
-				if (sound.IsValid()) {
-					const str path = AssetDatabase::LookupPath(sound).ToString();
-					const size_t slash = path.find_last_of('/');
-					caption = path.empty() ? sound.ToString() : path.substr(slash == str::npos ? 0 : slash + 1);
-				}
 				ObjectField::Desc box;
-				box.caption = caption;
+				box.placeholder = "None (drop a sound here)";
 				box.accepts = [](const UI::DragPayload& payload) {
 					const AssetDragData* drag = payload.type == StringHash("Asset") ? payload.data.TryGet<AssetDragData>() : nullptr;
 					return drag && AssetCues::CanCue(TypeRegistry::FindType(StringHash(drag->assetTypeHash)));

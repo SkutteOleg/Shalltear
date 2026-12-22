@@ -489,6 +489,8 @@ TEST_F(TerrainDetailEditTest, MeshBringsItsMaterial) {
 
 	InspectorRig inspector;
 	inspector.Tick();
+	EXPECT_TRUE(inspector.Shows("Cube"));
+	EXPECT_FALSE(inspector.Shows("Missing"));
 	const u32 depth = UndoSystem::GetUndoDepth();
 	ASSERT_TRUE(inspector.Replace("Detail 1", Cube));
 	EXPECT_FALSE(MaterialOf(0).IsValid());
@@ -498,6 +500,23 @@ TEST_F(TerrainDetailEditTest, MeshBringsItsMaterial) {
 	ASSERT_TRUE(inspector.PickMaterial("Detail 1", "Assets/Moss.mat"));
 	ASSERT_TRUE(inspector.Replace("Detail 1", Cube));
 	EXPECT_EQ(MaterialOf(0), moss);
+}
+
+TEST_F(TerrainDetailEditTest, RemoveNamesTheSubAsset) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(SceneViewTools::Activate("Terrain", PAINT_DETAILS));
+	ASSERT_TRUE(StageRock().IsValid());
+	{
+		PanelRig rig;
+		ASSERT_TRUE(rig.Build());
+		ASSERT_TRUE(rig.Add("Add Detail Mesh", Rock));
+	}
+	InspectorRig inspector;
+	inspector.Tick();
+	ASSERT_TRUE(inspector.ClickRowButton("Detail 1", EditorIcons::Glyph::More));
+	ASSERT_TRUE(inspector.ClickText("Remove Detail..."));
+	EXPECT_TRUE(inspector.context.IsAlive(UITest::FindByTextContaining(inspector.context, inspector.context.GetRoot(), "the detail Cube from")));
 }
 
 TEST_F(TerrainDetailEditTest, RemoveClearsTheDensity) {

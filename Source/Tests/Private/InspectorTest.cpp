@@ -4941,6 +4941,7 @@ TEST_F(InspectorTest, ClickingReferenceFieldPingsAssetItNames) {
 	UI::ContextDesc desc;
 	desc.sizePx = {500, 900};
 	UI::Context context(desc, &fonts);
+	EditorTheme::ApplyToContext(context);
 	UI::ElementHandle root = context.CreateElement();
 	context.AppendChild(context.GetRoot(), root);
 	panel.Get()->BuildContent(context, root);
@@ -4996,6 +4997,7 @@ TEST_F(InspectorTest, ReferenceClickPingsObject) {
 	UI::ContextDesc desc;
 	desc.sizePx = {500, 900};
 	UI::Context context(desc, &fonts);
+	EditorTheme::ApplyToContext(context);
 	UI::ElementHandle root = context.CreateElement();
 	context.AppendChild(context.GetRoot(), root);
 	panel.Get()->BuildContent(context, root);
@@ -5022,6 +5024,45 @@ TEST_F(InspectorTest, ReferenceClickPingsObject) {
 	EXPECT_TRUE(EditorSelection::IsSelected(Handle<Object>(object.Get())));
 
 	Delete(watcher);
+}
+
+TEST_F(InspectorTest, ReferenceCaptionFollowsItsObject) {
+	Handle<SceneObject> object = SceneSystem::CreateObject("Holder", _scene);
+	Handle<SceneObject> named = SceneSystem::CreateObject("Main Camera", _scene);
+	Handle<InspTestComponent> component = object->AddComponent<InspTestComponent>();
+	component->targetRef = named;
+	EditorSelection::Select(Handle<Object>(object.Get()));
+
+	Handle<EditorPanel> panel = OpenInspector();
+	ASSERT_TRUE(panel.IsValid());
+	MockFontSystem fonts;
+	UI::ContextDesc desc;
+	desc.sizePx = {500, 900};
+	UI::Context context(desc, &fonts);
+	UI::ElementHandle root = context.CreateElement();
+	context.AppendChild(context.GetRoot(), root);
+	panel->BuildContent(context, root);
+	context.Update();
+	const auto caption = [&]() {
+		const UI::ElementHandle field = FindByClass(context, root, EditorTheme::Class::ObjectField, 0);
+		return str(context.GetTextString(FindByClass(context, field, EditorTheme::Class::RowText, 0)));
+	};
+	const auto tick = [&]() {
+		panel->OnTick(0.016f);
+		context.Update();
+	};
+	EXPECT_EQ(caption(), "Main Camera");
+
+	named->name = "Side Camera";
+	tick();
+	EXPECT_EQ(caption(), "Side Camera");
+	SceneSystem::Destroy(named);
+	SceneSystem::EndFrame();
+	tick();
+	EXPECT_EQ(caption(), "Missing (SceneObject)");
+	component->targetRef = {};
+	tick();
+	EXPECT_EQ(caption(), "None (SceneObject)");
 }
 
 TEST_F(InspectorTest, ObjectFieldTakesFirstOfDraggedRun) {
@@ -5819,8 +5860,9 @@ TEST_F(PrefabInspectorTest, VariantInspectorNamesBase) {
 	build(variant, context, root);
 	EXPECT_TRUE(AnyTextContains(context, root, "Prefab Variant"));
 	EXPECT_TRUE(AnyTextContains(context, root, "Base"));
-	UI::ElementHandle reveal = ButtonNamed(context, root, "Unit.prefab");
+	UI::ElementHandle reveal = ButtonNamed(context, root, "Unit");
 	ASSERT_TRUE(reveal.IsValid());
+	EXPECT_TRUE(context.IsAlive(FindByIcon(context, reveal, EditorIcons::GetGlyph(EditorIcons::Glyph::AssetPrefab))));
 
 	EditorSelection::SelectAsset(variant);
 	ClickInspectorElement(context, reveal);

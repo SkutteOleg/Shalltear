@@ -8,9 +8,12 @@
 #include "Shalltear/Core/UI/Widgets.h"
 
 #include "Shalltear/Editor/EditorEvents.h"
+#include "Shalltear/Editor/EditorIcons.h"
+#include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorSelection.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/PropertyDrawers.h"
 
 namespace Shalltear {
@@ -69,10 +72,10 @@ namespace Shalltear {
 				AddInspectorHeader(context, parent, header, EditorTheme::GetColor(EditorTheme::ColorToken::TextStrong));
 
 				if (Guid basePrefab = prefab.GetBasePrefab(); basePrefab.IsValid()) {
-					Path basePath = AssetDatabase::LookupPath(basePrefab);
-					str baseName = basePath.ToString().empty() ? str("(missing)") : str(basePath.GetFilename());
+					const str baseFile = AssetDatabase::LookupPath(basePrefab).GetFilename();
+					const str baseName = ObjectField::GetCaption({.asset = basePrefab}, PrefabAsset::GetReflectType()->name);
 					UI::ElementHandle row = MakeActionRow(context, parent, "Base");
-					if (baseName == "(missing)") {
+					if (baseFile.empty()) {
 						UI::ElementHandle text = context.CreateElement();
 						context.AppendChild(row, text);
 						context.SetHoverable(text, false);
@@ -88,7 +91,8 @@ namespace Shalltear {
 							EditorEvents::PingRequested.Publish(EventBus::GetGlobal(),
 																EditorPingRequestedEvent{{.asset = basePrefab}});
 						};
-						UI::Widgets::Button(context, row, reveal);
+						const EditorPreviews::TypeBadge badge = EditorPreviews::BadgeForFileName(baseFile);
+						EditorIcons::Prefix(context, UI::Widgets::Button(context, row, reveal), badge.icon, badge.color);
 					}
 				}
 

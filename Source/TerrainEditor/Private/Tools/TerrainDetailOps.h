@@ -20,7 +20,6 @@ namespace Shalltear::TerrainEditor {
 	Guid DetailAsset(const TerrainDetail& detail);
 	str DetailName(const TerrainDetail& detail);
 	Guid DetailMaterialAsset(const TerrainDetail& detail);
-	str DetailMaterialName(const TerrainDetail& detail);
 
 	bool AddDetail(Terrain& terrain, TerrainDetailMode mode, const Guid& drawn);
 	// 1 undo step per field inside an undo group

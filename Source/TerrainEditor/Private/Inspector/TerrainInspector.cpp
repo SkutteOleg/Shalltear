@@ -212,9 +212,9 @@ namespace Shalltear::TerrainEditor {
 						ReplaceLayer(*live, index, picked);
 					}
 				};
-				const str caption = LayerName(guid);
 				ObjectField::Desc field;
-				field.caption = caption;
+				field.type = TerrainLayer::GetReflectType()->name;
+				field.placeholder = "Missing";
 				field.accepts = [](const UI::DragPayload& payload) { return TakesLayer(payload); };
 				field.onDrop = [replace](const UI::DragPayload& payload, Vec2) {
 					if (TakesLayer(payload)) {
@@ -472,9 +472,8 @@ namespace Shalltear::TerrainEditor {
 												   : "Material for the texture above, tinted by the 2 colors (set its Alpha Clip for cut out blades, None for the built in look)");
 			const Guid material = DetailMaterialAsset(detail);
 			UI::Context* contextPtr = &context;
-			const str caption = DetailMaterialName(detail);
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = StringHash("MaterialAsset");
 			field.accepts = &TakesMaterial;
 			field.onDrop = [terrain, index](const UI::DragPayload& payload, Vec2) {
 				if (TakesMaterial(payload)) {
@@ -520,9 +519,8 @@ namespace Shalltear::TerrainEditor {
 			PropertyDrawers::SetRowRefresh(context, thumb, [thumb, drawn](UI::Context& live) { PaintThumb(live, thumb, drawn); }, _owner);
 			const TerrainDetailMode mode = detail.mode;
 			UI::Context* contextPtr = &context;
-			const str caption = DetailName(detail);
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = mode == TerrainDetailMode::Mesh ? StringHash("MeshAsset") : StringHash("TextureAsset");
 			field.accepts = [mode](const UI::DragPayload& payload) { return TakesDrawn(payload, mode); };
 			field.onDrop = [terrain, index, mode](const UI::DragPayload& payload, Vec2) {
 				if (TakesDrawn(payload, mode)) {
@@ -797,9 +795,8 @@ namespace Shalltear::TerrainEditor {
 			PaintThumb(context, thumb, placed);
 			PropertyDrawers::SetRowRefresh(context, thumb, [thumb, placed](UI::Context& live) { PaintThumb(live, thumb, placed); }, _owner);
 			UI::Context* contextPtr = &context;
-			const str caption = TreeName(kind);
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = StringHash("PrefabAsset");
 			field.accepts = [](const UI::DragPayload& payload) { return TakesPrefab(payload); };
 			field.onDrop = [terrain, index](const UI::DragPayload& payload, Vec2) {
 				if (TakesPrefab(payload)) {

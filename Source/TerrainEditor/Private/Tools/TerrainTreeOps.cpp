@@ -11,6 +11,7 @@
 #include "Shalltear/Editor/EditorAssetOps.h"
 #include "Shalltear/Editor/EditorDialogs.h"
 #include "Shalltear/Editor/EditorTheme.h"
+#include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include "Shalltear/Terrain/Terrain.h"
@@ -114,9 +115,7 @@ namespace Shalltear::TerrainEditor {
 		if (!prefab) {
 			return "Free";
 		}
-		const str file = AssetDatabase::LookupPath(prefab->assetId).GetFilename();
-		const size_t dot = file.find_last_of('.');
-		return file.empty() ? str("Missing") : (dot == str::npos ? file : file.substr(0, dot));
+		return ObjectField::GetCaption({.asset = prefab->assetId}, {}, "Missing");
 	}
 
 	bool AddTree(Terrain& terrain, const Guid& prefab) {

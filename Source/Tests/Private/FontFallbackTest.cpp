@@ -399,7 +399,7 @@ TEST_F(FontInspectorFixture, ListEditsApplyToFont) {
 	context.SetStyle(body, bodyStyle);
 	context.AppendChild(context.GetRoot(), body);
 	Build(context, body, "Code", *code);
-	ASSERT_TRUE(context.IsAlive(FindByText(context, body, "Code2.ttf")));
+	ASSERT_TRUE(context.IsAlive(FindByText(context, body, "Code2")));
 
 	ClickElement(context, FindByText(context, body, "Add Fallback"));
 	UI::ElementHandle offered = FindByTextContaining(context, context.GetRoot(), "Inter.ttf");
@@ -408,14 +408,14 @@ TEST_F(FontInspectorFixture, ListEditsApplyToFont) {
 	ClickElement(context, offered);
 	Build(context, body, "Code", *code);
 
-	UI::ElementHandle interRow = RowOf(context, FindByText(context, body, "Inter.ttf"));
+	UI::ElementHandle interRow = RowOf(context, FindByText(context, body, "Inter"));
 	ASSERT_TRUE(context.IsAlive(interRow));
 	UI::ElementHandle up = ButtonWearing(context, interRow, EditorIcons::Glyph::MoveUp);
 	ASSERT_TRUE(context.IsAlive(up));
 	ClickElement(context, up);
 	Build(context, body, "Code", *code);
-	interRow = RowOf(context, FindByText(context, body, "Inter.ttf"));
-	UI::ElementHandle codeRow = RowOf(context, FindByText(context, body, "Code2.ttf"));
+	interRow = RowOf(context, FindByText(context, body, "Inter"));
+	UI::ElementHandle codeRow = RowOf(context, FindByText(context, body, "Code2"));
 	ASSERT_TRUE(context.IsAlive(interRow));
 	ASSERT_TRUE(context.IsAlive(codeRow));
 	EXPECT_LT(context.GetLayout(interRow).borderBox.y, context.GetLayout(codeRow).borderBox.y);
@@ -427,12 +427,12 @@ TEST_F(FontInspectorFixture, ListEditsApplyToFont) {
 	EXPECT_EQ(code->fallbacks[1], GuidOf("Code2"));
 
 	Build(context, body, "Code", *code);
-	codeRow = RowOf(context, FindByText(context, body, "Code2.ttf"));
+	codeRow = RowOf(context, FindByText(context, body, "Code2"));
 	UI::ElementHandle remove = FindByText(context, codeRow, "\xC3\x97");
 	ASSERT_TRUE(context.IsAlive(remove));
 	ClickElement(context, remove);
 	Build(context, body, "Code", *code);
-	EXPECT_FALSE(context.IsAlive(FindByText(context, body, "Code2.ttf")));
+	EXPECT_FALSE(context.IsAlive(FindByText(context, body, "Code2")));
 	ClickElement(context, FindByText(context, body, "Apply"));
 	ASSERT_EQ(code->fallbacks.size(), 1u);
 	EXPECT_EQ(code->fallbacks[0], GuidOf("Inter"));

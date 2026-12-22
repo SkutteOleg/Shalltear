@@ -24,6 +24,34 @@
 			"csharp": { "member": "Caption", "kind": "setter" }
 		},
 		{
+			"id": "GetType",
+			"cpp": "self->type",
+			"returns": "StringHash",
+			"params": [],
+			"csharp": { "member": "Type", "kind": "getter" }
+		},
+		{
+			"id": "SetType",
+			"cpp": "self->type = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "StringHash" }],
+			"csharp": { "member": "Type", "kind": "setter" }
+		},
+		{
+			"id": "GetPlaceholder",
+			"cpp": "self->placeholder",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Placeholder", "kind": "getter" }
+		},
+		{
+			"id": "SetPlaceholder",
+			"cpp": "self->placeholder = Slots::KeepFieldText(self, 0x3c572b972c438f0cull, value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Placeholder", "kind": "setter" }
+		},
+		{
 			"id": "SetAccepts",
 			"cpp": "self->accepts = value",
 			"returns": "void",

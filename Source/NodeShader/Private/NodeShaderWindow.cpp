@@ -1838,10 +1838,9 @@ namespace Shalltear {
 
 		if (file) {
 			const Guid source = Guid::FromString(stored(GraphCustomFunctionSource));
-			const Path path = source.IsValid() ? AssetDatabase::LookupPath(source) : Path();
-			const str caption = path.ToString().empty() ? str("None") : std::filesystem::path(path.ToString()).filename().generic_string();
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = ShaderAsset::GetReflectType()->name;
+			field.resolveTarget = [source]() -> EditorPingTarget { return {.asset = source}; };
 			field.accepts = [](const UI::DragPayload& payload) {
 				Guid dropped;
 				return FunctionFileOf(payload, dropped);

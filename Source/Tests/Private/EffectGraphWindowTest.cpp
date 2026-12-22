@@ -783,6 +783,76 @@ TEST_F(EffectGraphWindowFixture, NodeSettingTypedInPlace) {
 	EXPECT_EQ(capacity, "512");
 }
 
+namespace {
+
+	class QuarryImporter final : public IAssetImporter {
+	public:
+		QuarryImporter() { AssetImporterRegistry::Register(StringHash("Quarry"), this, {".quarry"}); }
+		~QuarryImporter() override { AssetImporterRegistry::Unregister(this); }
+
+		StringHash GetAssetType() const override { return StringHash("TextAsset"); }
+
+		Asset* Import(const Path& sourcePath) override {
+			TextAsset* asset = New<TextAsset>(MemTag::Asset);
+			asset->Import(sourcePath);
+			return asset;
+		}
+
+		Asset* ImportWithSettings(const Path& sourcePath, const Path&, const JSONValue&, AssetImportContext& context) override {
+			context.AddProduct("Meshes/Stone", New<MeshAsset>(MemTag::Asset));
+			return Import(sourcePath);
+		}
+	};
+
+} // anonymous namespace
+
+TEST_F(EffectGraphWindowFixture, MeshPortNamesItsSubAsset) {
+	ASSERT_NE(_moduleBase, nullptr);
+	QuarryImporter importer;
+	const Path source("project://Assets/Rocks.quarry");
+	std::filesystem::create_directories(_root / "Assets");
+	FileSystem::WriteTextFile(FileSystem::Resolve(source), "rocks");
+	AssetDatabase::ScanProjectDirectory();
+	Asset* rocks = AssetDatabase::LoadAsset(source);
+	ASSERT_NE(rocks, nullptr);
+	Vector<AssetProduct> products{GetMemoryResource(MemTag::Editor)};
+	AssetDatabase::GetProducts(rocks->assetId, products);
+	AssetDatabase::UnloadAsset(rocks);
+	ASSERT_EQ(products.size(), 1u);
+
+	str text = Fountain("1,0,0,1");
+	const str quad = R"("def":"Context/OutputParticlePrimitive")";
+	text.replace(text.find(quad), quad.size(),
+				 std::format(R"("def":"Context/OutputParticleMesh","in":{{"Mesh":{{"value":"{}"}}}})", products[0].guid.ToString()));
+	StageGraph(text);
+	ASSERT_NE(Open(), nullptr);
+	ASSERT_FALSE(CanvasContexts().empty());
+	UI::Context& context = *CanvasContexts()[0];
+	const UI::ElementHandle node = NodeShowing(context, "Output Particle Mesh");
+	ASSERT_TRUE(context.IsAlive(node));
+	EXPECT_TRUE(context.IsAlive(FindByText(context, context.GetRoot(), "Stone")));
+
+	ClickElement(context, FindByText(context, node, "Output Particle Mesh"));
+	Frame();
+	bool shown = false;
+	for (u32 at = 0; at < CountByClass(context, context.GetRoot(), EditorTheme::Class::ObjectField); ++at) {
+		const UI::ElementHandle field = FindByClass(context, context.GetRoot(), EditorTheme::Class::ObjectField, at);
+		shown = shown || context.IsAlive(FindByText(context, field, "Stone"));
+	}
+	EXPECT_TRUE(shown);
+}
+
+TEST_F(EffectGraphWindowFixture, FileSettingReadsMissing) {
+	const Guid graph = StageGraph(Fountain("1,0,0,1"));
+	GraphSettingDefinition file;
+	file.kind = GraphSettingKind::Asset;
+	file.defaultText = "Built in";
+	EXPECT_EQ(GraphWindowParts::AssetCaption(file, ""), "Built in");
+	EXPECT_EQ(GraphWindowParts::AssetCaption(file, "null"), "None");
+	EXPECT_EQ(GraphWindowParts::AssetCaption(file, "\"" + graph.ToString() + "\""), "Fountain");
+	EXPECT_EQ(GraphWindowParts::AssetCaption(file, R"("1234567812345678-8765432187654321")"), "Missing");
+}
+
 TEST_F(EffectGraphWindowFixture, EmptySelectionEditsUpdateMode) {
 	ASSERT_NE(_moduleBase, nullptr);
 	const Guid graph = StageGraph(Fountain("1,0,0,1"));

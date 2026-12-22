@@ -959,7 +959,7 @@ TEST_F(FontFacesInspectorFixture, AddedFaceShowsDeclaredStyle) {
 	ASSERT_TRUE(context.IsAlive(offered));
 	ClickElement(context, offered);
 	Build(context, body, "Regular", *regular);
-	ASSERT_TRUE(context.IsAlive(FindByText(context, body, "BoldItalic.ttf")));
+	ASSERT_TRUE(context.IsAlive(FindByText(context, body, "BoldItalic")));
 	EXPECT_TRUE(context.IsAlive(FindByText(context, body, "700 Italic")));
 
 	ClickElement(context, FindByText(context, body, "Add Face"));

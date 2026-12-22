@@ -5,6 +5,7 @@
 
 #include "EditorBindings.generated.h"
 #include "Shalltear/Editor/ObjectField.h"
+#include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Core/Graphics/RHITypes.h"
 #include "Shalltear/Core/UI/Context.h"
 #include "Shalltear/Core/UI/DragDrop.h"
@@ -12,11 +13,12 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(sizeof(::Shalltear::ObjectField::Parts) == 48 && std::is_trivially_copyable_v<::Shalltear::ObjectField::Parts>);
+	static_assert(sizeof(::Shalltear::ObjectField::Parts) == 60 && std::is_trivially_copyable_v<::Shalltear::ObjectField::Parts>);
 	static_assert(offsetof(::Shalltear::ObjectField::Parts, root) == 0);
-	static_assert(offsetof(::Shalltear::ObjectField::Parts, caption) == 12);
-	static_assert(offsetof(::Shalltear::ObjectField::Parts, picker) == 24);
-	static_assert(offsetof(::Shalltear::ObjectField::Parts, clear) == 36);
+	static_assert(offsetof(::Shalltear::ObjectField::Parts, icon) == 12);
+	static_assert(offsetof(::Shalltear::ObjectField::Parts, caption) == 24);
+	static_assert(offsetof(::Shalltear::ObjectField::Parts, picker) == 36);
+	static_assert(offsetof(::Shalltear::ObjectField::Parts, clear) == 48);
 
 	namespace {
 
@@ -36,6 +38,30 @@ namespace Shalltear::CSharpImpl::Generated {
 				const ::Shalltear::UI::ElementHandle parent = Slots::Struct<::Shalltear::UI::ElementHandle>(arguments[1]);
 				::Shalltear::ObjectField::Desc* const desc = reinterpret_cast<::Shalltear::ObjectField::Desc*>(static_cast<uintptr_t>(arguments[2]));
 				Slots::StructOut<::Shalltear::ObjectField::Parts>(results[0], ::Shalltear::ObjectField::Build(*context, parent, *desc));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ObjectFieldGetCaption(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::EditorPingTarget target = Slots::Struct<::Shalltear::EditorPingTarget>(arguments[0]);
+				const ::Shalltear::StringHash type = Slots::Struct<::Shalltear::StringHash>(arguments[1]);
+				const std::string_view placeholder = Slots::View(arguments + 2);
+				Slots::Text(results, ::Shalltear::ObjectField::GetCaption(target, type, placeholder));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ObjectFieldSetTarget(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Context* const context = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::ObjectField::Parts parts = Slots::Struct<::Shalltear::ObjectField::Parts>(arguments[1]);
+				const ::Shalltear::EditorPingTarget target = Slots::Struct<::Shalltear::EditorPingTarget>(arguments[2]);
+				const ::Shalltear::StringHash type = Slots::Struct<::Shalltear::StringHash>(arguments[3]);
+				const std::string_view placeholder = Slots::View(arguments + 4);
+				::Shalltear::ObjectField::SetTarget(*context, parts, target, type, placeholder);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -63,6 +89,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillObjectFieldBindings(SltEditorBindings& table) {
 		table.objectFieldTakesTexture = &ObjectFieldTakesTexture;
 		table.objectFieldBuild = &ObjectFieldBuild;
+		table.objectFieldGetCaption = &ObjectFieldGetCaption;
+		table.objectFieldSetTarget = &ObjectFieldSetTarget;
 		table.objectFieldObjectFieldDescDelete = &ObjectFieldObjectFieldDescDelete;
 		table.objectFieldObjectFieldDescNew = &ObjectFieldObjectFieldDescNew;
 	}
