@@ -140,6 +140,20 @@ public static unsafe partial class RenderSystem {
 		}
 	}
 
+	public static bool IsMeshSurface(Material material) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RenderSystem.IsMeshSurface");
+		}
+		ArgumentNullException.ThrowIfNull(material);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = material._id;
+		int status = Bindings.table.renderSystemIsMeshSurface(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RenderSystem.IsMeshSurface");
+		}
+		return slots[1] != 0;
+	}
+
 	public static GraphicsProfile? ActiveProfile {
 		get {
 			if (Bridge.OffMainThread) {

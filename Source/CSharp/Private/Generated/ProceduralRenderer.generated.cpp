@@ -5,8 +5,20 @@
 
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/FramePass.h"
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
+#include "Shalltear/Core/Graphics/MeshAsset.h"
+
+#include <limits>
+#include <string_view>
 
 namespace Shalltear::CSharpImpl::Generated {
+
+	static_assert(sizeof(::Shalltear::InstanceDrawInfo) == 16 && std::is_trivially_copyable_v<::Shalltear::InstanceDrawInfo>);
+	static_assert(offsetof(::Shalltear::InstanceDrawInfo, vertexAddress) == 0);
+	static_assert(offsetof(::Shalltear::InstanceDrawInfo, alphaClipThreshold) == 8);
+	static_assert(offsetof(::Shalltear::InstanceDrawInfo, flags) == 12);
+
+	static_assert(static_cast<uint64_t>(::Shalltear::INSTANCE_DRAW_STRIDE) == 128ull);
 
 	namespace {
 
@@ -87,6 +99,27 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProceduralRendererGetInstanceDrawInfo(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::ProceduralRenderer* const self = ResolveObject<::Shalltear::ProceduralRenderer>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			::Shalltear::MeshAsset* const mesh = ResolveObject<::Shalltear::MeshAsset>(arguments[1]);
+			if (!mesh) {
+				return SLT_ERR_DESTROYED;
+			}
+			::Shalltear::MaterialAsset* const material = ResolveObject<::Shalltear::MaterialAsset>(arguments[2]);
+			if (!material) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool receiveShadows = arguments[3] != 0;
+				Slots::StructOut<::Shalltear::InstanceDrawInfo>(results[0], self->GetInstanceDrawInfo(*mesh, *material, receiveShadows));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillProceduralRendererBindings(SltBindings& table) {
@@ -96,6 +129,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralRendererIsCulled = &ProceduralRendererIsCulled;
 		table.proceduralRendererGetRenderingLayerMask = &ProceduralRendererGetRenderingLayerMask;
 		table.proceduralRendererSetRenderingLayerMask = &ProceduralRendererSetRenderingLayerMask;
+		table.proceduralRendererGetInstanceDrawInfo = &ProceduralRendererGetInstanceDrawInfo;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

@@ -9,7 +9,19 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
+public partial struct InstanceDrawInfo {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public ulong vertexAddress;
+	[System.Runtime.InteropServices.FieldOffset(8)]
+	public float alphaClipThreshold;
+	[System.Runtime.InteropServices.FieldOffset(12)]
+	public uint flags;
+}
+
 public unsafe partial class ProceduralRenderer {
+	public const uint INSTANCE_DRAW_STRIDE = 128;
+
 	public void Declare(ProceduralPlan plan) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ProceduralRenderer.Declare");
@@ -94,5 +106,25 @@ public unsafe partial class ProceduralRenderer {
 				throw Bridge.Failure(status, "ProceduralRenderer.RenderingLayerMask");
 			}
 		}
+	}
+
+	public InstanceDrawInfo GetInstanceDrawInfo(Mesh mesh, Material material, bool receiveShadows) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralRenderer.GetInstanceDrawInfo");
+		}
+		ArgumentNullException.ThrowIfNull(mesh);
+		ArgumentNullException.ThrowIfNull(material);
+		ulong* slots = stackalloc ulong[5];
+		slots[0] = _id;
+		slots[1] = mesh._id;
+		slots[2] = material._id;
+		slots[3] = receiveShadows ? 1UL : 0UL;
+		InstanceDrawInfo result = default;
+		slots[4] = (ulong)&result;
+		int status = Bindings.table.proceduralRendererGetInstanceDrawInfo(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ProceduralRenderer.GetInstanceDrawInfo");
+		}
+		return result;
 	}
 }

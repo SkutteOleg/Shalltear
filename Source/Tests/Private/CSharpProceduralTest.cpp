@@ -145,4 +145,49 @@ TEST_F(CSharpRuntimeFixture, ProceduralViewCrosses) {
 	SceneSystem::EndFrame();
 }
 
+TEST_F(CSharpRuntimeFixture, InstanceDrawsCross) {
+	PatchStage stage;
+	if (!RenderSystem::IsRenderingAvailable() || !stage.CompilerAvailable()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	const Guid unlit = AssetDatabase::LookupGuid(Path("engine://Shaders/Unlit.hlsl"));
+	ASSERT_TRUE(unlit.IsValid());
+	ASSERT_TRUE(stage.Write("Flat.mat", "{\n\t\"shader\": \"" + unlit.ToString() + "\",\n\t\"colors\": { \"baseColor\": [0, 1, 0, 1] }\n}\n"));
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	ASSERT_EQ(Run("RenderingProbe.DrawsInstances", message), SLT_OK) << message;
+	const TypeInfo* drawer = TypeRegistry::FindType(StringHash("Conformance.InstanceDrawer"));
+	ASSERT_NE(drawer, nullptr);
+	Handle<Scene> scene = SceneSystem::CreateScene("Instances");
+	Handle<SceneObject> owner = SceneSystem::CreateObject("Drawer", scene);
+	ASSERT_TRUE(owner->AddComponent(drawer).IsValid());
+	SceneSystem::EndFrame();
+
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	const f64 clock = 7.0;
+	ViewDesc view;
+	view.view = Mat4::LookAt(PatchEye, Vec3(0.0f, 0.0f, 0.0f));
+	view.projection = Mat4::PerspectiveReverseZ(60.0f, 1.0f, 0.1f, 100.0f);
+	view.cameraPosition = PatchEye;
+	view.clearColor = Color::Black();
+	view.time = &clock;
+	RenderSystem::SubmitView(target, view);
+	RenderSystem::RenderAll();
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(target, pixels, size));
+	const size_t center = (static_cast<size_t>(size.y / 2) * size.x + size.x / 2) * 4;
+	EXPECT_GT(pixels[center + 1], 200u);
+	EXPECT_LT(pixels[center], 40u);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"surface True False", "time 7", "drew True True False"}));
+
+	EXPECT_EQ(Run("RenderingProbe.ReleasesInstanceDraws", message), SLT_OK) << message;
+	RenderSystem::DestroyViewTarget(target);
+	SceneSystem::UnloadScene(scene);
+	SceneSystem::EndFrame();
+}
+
 #endif

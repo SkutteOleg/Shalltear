@@ -57,6 +57,22 @@ namespace Shalltear {
 		Mat4 projection = Mat4::Identity();
 		Vec3 cameraPosition{};
 		Vec2I extent{1, 1};
+		// time read by the view's shaders
+		f32 time = 0.0f;
+	};
+
+	inline constexpr u32 INSTANCE_DRAW_STRIDE = 128;
+
+	// must match ShalltearInstanceDrawInfo in InstanceDraws.hlsli
+	struct InstanceDrawInfo {
+		u64 vertexAddress = 0;
+		f32 alphaClipThreshold = 0.0f;
+		u32 flags = 0;
+	};
+
+	struct InstanceRange {
+		u32 first = 0;
+		u32 count = 0;
 	};
 
 	enum class ProceduralPass : u8 {
@@ -93,6 +109,9 @@ namespace Shalltear {
 
 		// world space, mesh winding. Item material should be a mesh surface
 		bool DrawTriangles(std::span<const MeshVertex> vertices, bool receiveShadows);
+
+		// draws = ShalltearPerDraw elements. Item material should be a mesh surface
+		bool DrawInstances(const MeshAsset& mesh, u32 submesh, RHI::BufferHandle draws, std::span<const InstanceRange> ranges);
 
 		const Mat4& GetView() const { return _view; }
 		const Mat4& GetProjection() const { return _projection; }
@@ -148,6 +167,9 @@ namespace Shalltear {
 
 		u32 GetRenderingLayerMask() const { return _renderingLayerMask; }
 		void SetRenderingLayerMask(u32 mask) { _renderingLayerMask = mask; }
+
+		// for kernels writing DrawInstances draws, frame scoped
+		InstanceDrawInfo GetInstanceDrawInfo(const MeshAsset& mesh, const MaterialAsset& material, bool receiveShadows) const;
 	protected:
 		// overrides must call this
 		void OnEnable() override;

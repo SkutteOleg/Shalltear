@@ -392,7 +392,7 @@ namespace Shalltear {
 			f32 alphaClipThreshold = 0.0f;
 			u32 flags = 0;
 		};
-		static_assert(sizeof(GPUPerDraw) == 128, "must match SHALLTEAR_PER_DRAW_STRIDE");
+		static_assert(sizeof(GPUPerDraw) == INSTANCE_DRAW_STRIDE, "must match SHALLTEAR_PER_DRAW_STRIDE");
 		static_assert(offsetof(GPUPerDraw, alphaClipThreshold) == 120, "must match SHALLTEAR_ALPHA_CLIP_OFFSET");
 		static_assert(offsetof(GPUPerDraw, flags) == 124, "must match SHALLTEAR_DRAW_FLAGS_OFFSET");
 
@@ -2517,13 +2517,23 @@ namespace Shalltear {
 				return;
 			}
 			if (surface) {
-				SLT_LOG_WARN("Graphics", "material '{}' has the mesh surface '{}'. Draw it with ProceduralContext::DrawTriangles",
+				SLT_LOG_WARN("Graphics", "material '{}' has the mesh surface '{}'. Draw it with ProceduralContext::DrawTriangles/DrawInstances",
 							 material.virtualPath, shader.virtualPath);
 				return;
 			}
 			SLT_LOG_WARN("Graphics", "material '{}' has the procedural program '{}' (not a mesh surface). Draw it with "
 									 "ProceduralContext::Draw/DrawIndirect",
 						 material.virtualPath, shader.virtualPath);
+		}
+
+		u32 SurfaceDrawFlags(const RenderState& state, const ShaderAsset& shader, const MaterialAsset& material, u32 layers, bool receiveShadows) {
+			const RHI::BlendMode blend = material.ResolveRenderState(shader.renderState).blend;
+			u32 flags = static_cast<u32>(blend) << DRAW_BLEND_SHIFT;
+			flags |= (layers & LIGHT_LAYERS) << DRAW_LAYERS_SHIFT;
+			if (receiveShadows && (blend == RHI::BlendMode::Opaque || state.transparentReceiveShadows)) {
+				flags |= DRAW_RECEIVES_SHADOWS;
+			}
+			return flags;
 		}
 
 		void NameProceduralCasterRefusal(ShaderAsset& shader, const MaterialAsset& material) {
@@ -8678,7 +8688,8 @@ namespace Shalltear {
 
 			if (pending.fill != ViewFill::Wireframe) {
 				DeclareProceduralViewSteps(state, graph, procedural,
-										   ProceduralView{pending.view, pending.projection, pending.cameraPosition, viewRenderSize});
+										   ProceduralView{pending.view, pending.projection, pending.cameraPosition, viewRenderSize,
+														  static_cast<f32>(pending.hasTime ? pending.time : Time::GetTime())});
 			}
 
 			u32 nextKey = 0;
@@ -8952,6 +8963,7 @@ namespace Shalltear {
 				PassRequests sceneReads = PassRequests::None;
 				ProceduralView proceduralView;
 				proceduralView.extent = extent;
+				proceduralView.time = static_cast<f32>(Time::GetTime());
 				LODViewpoint lodFrom;
 				if (const SceneObject* cullOwner = cameraRows.camera ? cameraRows.camera->GetOwner().Get() : nullptr) {
 					proceduralView.view = cullOwner->GetWorldMatrix().Inverse();
@@ -9954,6 +9966,17 @@ namespace Shalltear {
 		++frame.items.back().readCount;
 	}
 
+	InstanceDrawInfo ProceduralRenderer::GetInstanceDrawInfo(const MeshAsset& mesh, const MaterialAsset& material, bool receiveShadows) const {
+		InstanceDrawInfo info;
+		info.vertexAddress = mesh.vertexBufferAddress;
+		info.alphaClipThreshold = material.alphaClipThreshold;
+		const ShaderAsset* shader = material.shader.Get();
+		if (_state && shader) {
+			info.flags = SurfaceDrawFlags(*_state, *shader, material, _renderingLayerMask, receiveShadows);
+		}
+		return info;
+	}
+
 	void ProceduralPlan::Write(RHI::BufferHandle buffer, RHI::ResourceState state) {
 		if (!_inStep) {
 			SLT_LOG_WARN("Graphics", "a procedural renderer declared a write outside a view step (draws write nothing). Dropped");
@@ -10032,6 +10055,20 @@ namespace Shalltear {
 		return true;
 	}
 
+	namespace {
+
+		bool DeclaresRead(const GraphicsInternal::ProceduralFrame& frame, u32 flatItem, RHI::BufferHandle buffer, RHI::ResourceState state) {
+			const GraphicsInternal::ProceduralFrame::Item& item = frame.items[flatItem];
+			for (u32 read = item.firstRead; read < item.firstRead + item.readCount; ++read) {
+				if (frame.reads[read].buffer == buffer && frame.reads[read].state == state) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+	} // anonymous namespace
+
 	bool ProceduralContext::Draw(std::span<const u8> pushConstants, u32 vertexCount, u32 instanceCount) {
 		if (vertexCount == 0 || instanceCount == 0 || !BindItem(pushConstants, false)) {
 			return false;
@@ -10060,12 +10097,8 @@ namespace Shalltear {
 		element.normalMatrix2 = Vec4(0.0f, 0.0f, 1.0f, 0.0f);
 		element.vertexAddress = drawAddress + sizeof(GPUPerDraw);
 		element.alphaClipThreshold = material->alphaClipThreshold;
-		const RHI::BlendMode blend = material->ResolveRenderState(shader->renderState).blend;
-		if (receiveShadows && (blend == RHI::BlendMode::Opaque || state->transparentReceiveShadows)) {
-			element.flags |= DRAW_RECEIVES_SHADOWS;
-		}
-		element.flags |= static_cast<u32>(blend) << DRAW_BLEND_SHIFT;
-		element.flags |= (_frame->renderers[_frame->items[_flatItem].renderer].renderingLayerMask & LIGHT_LAYERS) << DRAW_LAYERS_SHIFT;
+		element.flags = SurfaceDrawFlags(*state, *shader, *material, _frame->renderers[_frame->items[_flatItem].renderer].renderingLayerMask,
+										 receiveShadows);
 		u8* cpu = static_cast<u8*>(allocation.cpu);
 		std::memcpy(cpu, &element, sizeof(GPUPerDraw));
 		std::memcpy(cpu + sizeof(GPUPerDraw), vertices.data(), vertices.size_bytes());
@@ -10082,6 +10115,41 @@ namespace Shalltear {
 		return true;
 	}
 
+	bool ProceduralContext::DrawInstances(const MeshAsset& mesh, u32 submesh, RHI::BufferHandle draws, std::span<const InstanceRange> ranges) {
+		if (!_frame || !_device || submesh >= mesh.submeshes.size() || !mesh.indexBuffer.IsValid() || mesh.submeshes[submesh].indexCount == 0) {
+			return false;
+		}
+		if (!DeclaresRead(*_frame, _flatItem, draws, RHI::ResourceState::ShaderResource)) {
+			SLT_LOG_WARN("Graphics", "a procedural item's instances read draws it didn't declare as a ShaderResource read. Dropped");
+			return false;
+		}
+		const u64 elements = _device->GetBufferDeviceAddress(draws);
+		const SubMesh& part = mesh.submeshes[submesh];
+		bool bound = false;
+		for (const InstanceRange& range : ranges) {
+			if (range.count == 0) {
+				continue;
+			}
+			GPUDrawHeader header;
+			header.drawAddress = elements + static_cast<u64>(range.first) * sizeof(GPUPerDraw);
+			header.value = _value;
+			const std::span<const u8> push{reinterpret_cast<const u8*>(&header), DRAW_HEADER_BYTES};
+			if (bound) {
+				_cmd->PushConstants(push);
+			} else {
+				if (!BindItem(push, true)) {
+					return false;
+				}
+				_cmd->SetFrontFace(RHI::FrontFace::Clockwise);
+				_cmd->BindIndexBuffer(mesh.indexBuffer);
+				bound = true;
+			}
+			_cmd->DrawIndexed(part.indexCount, part.firstIndex, range.count);
+			++*_drawCalls;
+		}
+		return bound;
+	}
+
 	bool ProceduralContext::DrawIndexed(std::span<const u8> pushConstants, RHI::BufferHandle indices, u32 indexCount, u32 instanceCount) {
 		if (!indices.IsValid() || indexCount == 0 || instanceCount == 0 || !BindItem(pushConstants, false)) {
 			return false;
@@ -10096,13 +10164,7 @@ namespace Shalltear {
 		if (!_frame) {
 			return false;
 		}
-		const GraphicsInternal::ProceduralFrame& frame = *_frame;
-		const GraphicsInternal::ProceduralFrame::Item& item = frame.items[_flatItem];
-		bool declared = false;
-		for (u32 read = item.firstRead; read < item.firstRead + item.readCount; ++read) {
-			declared = declared || (frame.reads[read].buffer == arguments && frame.reads[read].state == RHI::ResourceState::IndirectArgument);
-		}
-		if (!declared) {
+		if (!DeclaresRead(*_frame, _flatItem, arguments, RHI::ResourceState::IndirectArgument)) {
 			SLT_LOG_WARN("Graphics", "a procedural item's indirect draw read arguments it didn't declare as an IndirectArgument read. Dropped");
 			return false;
 		}
@@ -10652,6 +10714,11 @@ namespace Shalltear {
 
 	u32 RenderSystem::GetSampleCount() {
 		return _state ? _state->msaaSamples : 1u;
+	}
+
+	bool RenderSystem::IsMeshSurface(const MaterialAsset& material) {
+		const ShaderAsset* shader = material.shader.Get();
+		return shader && Shalltear::IsMeshSurface(*shader, material);
 	}
 
 	const GraphicsProfile* RenderSystem::GetActiveProfile() {

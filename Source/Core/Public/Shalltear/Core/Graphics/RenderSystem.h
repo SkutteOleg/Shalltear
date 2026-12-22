@@ -20,6 +20,7 @@ namespace Shalltear {
 	class Environment;
 	class GraphicsProfile;
 	class Light;
+	class MaterialAsset;
 	class MeshRenderer;
 	class ReflectionProbe;
 	class RenderPass;
@@ -182,6 +183,8 @@ namespace Shalltear {
 		static GraphicsStats GetStats();
 
 		static u32 GetSampleCount();
+
+		static bool IsMeshSurface(const MaterialAsset& material);
 
 		static const GraphicsProfile* GetActiveProfile();
 

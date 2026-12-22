@@ -93,6 +93,13 @@
 			"csharp": { "member": "SampleCount", "kind": "getter" }
 		},
 		{
+			"id": "IsMeshSurface",
+			"cpp": "::Shalltear::RenderSystem::IsMeshSurface(*material)",
+			"returns": "bool",
+			"params": [{ "name": "material", "type": "Material" }],
+			"csharp": { "member": "IsMeshSurface", "kind": "method" }
+		},
+		{
 			"id": "GetActiveProfile",
 			"cpp": "::Shalltear::RenderSystem::GetActiveProfile()",
 			"returns": "GraphicsProfile",

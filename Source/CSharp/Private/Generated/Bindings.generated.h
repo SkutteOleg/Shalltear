@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xaaff1258eb0da1b0ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xff7d7134e78614f2ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xf74e828b9f87dfc1ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xc49df2c4ffad69fdull
 
 typedef struct SltString SltString;
 
@@ -1775,6 +1775,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralContextDrawIndirect)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawIndexed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawTriangles)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextDrawInstances)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetProjection)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetCameraPosition)(const uint64_t* arguments, uint64_t* results);
@@ -1794,6 +1795,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralRendererIsCulled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererGetInstanceDrawInfo)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetDeclare)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecord)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecordView)(const uint64_t* arguments, uint64_t* results);
@@ -1807,6 +1809,8 @@ typedef struct SltBindings {
 	int32_t (*proceduralViewSetCameraPosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewGetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewSetExtent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralViewGetTime)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralViewSetTime)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerRegisterSite)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerEnter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerLeave)(const uint64_t* arguments, uint64_t* results);
@@ -2172,6 +2176,7 @@ typedef struct SltBindings {
 	int32_t (*renderSystemSetWindowOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetSampleCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemIsMeshSurface)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetActiveProfile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetReflectionProbeResolution)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetColorSpace)(const uint64_t* arguments, uint64_t* results);

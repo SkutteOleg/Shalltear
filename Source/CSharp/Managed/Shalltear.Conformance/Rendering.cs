@@ -15,6 +15,7 @@ sealed class Lamp : Behavior {
 
 static class RenderingProbe {
 	static RHIBufferHandle _patchIndices;
+	static RHIBufferHandle _instanceDraws;
 
 	[ConformanceTest]
 	internal static void DrawsIndexedPatches() {
@@ -51,6 +52,61 @@ static class RenderingProbe {
 		if (RenderSystem.IsRenderingAvailable && _patchIndices.IsValid) {
 			RenderSystem.Device!.DestroyResource(_patchIndices);
 			_patchIndices = default;
+		}
+	}
+
+	[ConformanceTest]
+	internal static void DrawsInstances() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		Material flat = AssetDatabase.Load<Material>("project://Flat.mat")!;
+		Mesh cube = AssetDatabase.Load<Mesh>("engine://Meshes/Cube.primitive")!;
+		RHIDevice device = RenderSystem.Device!;
+		const int STRIDE = (int)ProceduralRenderer.INSTANCE_DRAW_STRIDE;
+		RHIBufferHandle draws = device.CreateBufferResource(new RHIBufferDesc {
+			Size = 2 * STRIDE,
+			Usage = RHIBufferUsage.Storage | RHIBufferUsage.DeviceAddress | RHIBufferUsage.TransferDst,
+		});
+		_instanceDraws = draws;
+		ulong bareId = BindingProbe.MakeAsset("MaterialAsset");
+		BindingProbe.Record("surface " + RenderSystem.IsMeshSurface(flat) + " " + RenderSystem.IsMeshSurface(ObjectCache.Find<Material>(bareId)!));
+		BindingProbe.FreeAsset(bareId);
+		ProceduralRendererProxy.Register(
+			"Conformance.InstanceDrawer",
+			drawer => {
+				drawer.SetDeclare(plan => {
+					InstanceDrawInfo info = drawer.Base.GetInstanceDrawInfo(cube, flat, false);
+					Span<byte> elements = stackalloc byte[2 * STRIDE];
+					for (int index = 0; index < 2; ++index) {
+						Span<byte> element = elements.Slice(index * STRIDE, STRIDE);
+						ReadOnlySpan<float> rows = [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, index * 50f, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f];
+						MemoryMarshal.AsBytes(rows).CopyTo(element);
+						MemoryMarshal.Write(element.Slice(112), in info);
+					}
+					device.UploadBuffer(draws, elements, 0);
+					plan.AddItem(flat, Vec3.Zero, ShadowCasting.Off);
+					plan.Read(draws, RHIResourceState.ShaderResource);
+					plan.AddViewStep();
+					plan.Write(draws, RHIResourceState.UnorderedAccess);
+				});
+				drawer.SetRecordView((_, view) => BindingProbe.Record("time " + (int)view.Time));
+				drawer.SetRecord(context => {
+					bool far = context.DrawInstances(cube, 0, draws, [new InstanceRange { first = 1, count = 1 }]);
+					bool near = context.DrawInstances(cube, 0, draws, [new InstanceRange { first = 0, count = 1 }]);
+					bool none = context.DrawInstances(cube, 0, draws, []);
+					BindingProbe.Record("drew " + far + " " + near + " " + none);
+				});
+			},
+			null);
+	}
+
+	[ConformanceTest]
+	internal static void ReleasesInstanceDraws() {
+		if (RenderSystem.IsRenderingAvailable && _instanceDraws.IsValid) {
+			RenderSystem.Device!.DestroyResource(_instanceDraws);
+			_instanceDraws = default;
 		}
 	}
 

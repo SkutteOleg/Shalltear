@@ -15,6 +15,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::ProceduralLODView, scale) == 12);
 	static_assert(offsetof(::Shalltear::ProceduralLODView, perspective) == 16);
 
+	static_assert(sizeof(::Shalltear::InstanceRange) == 8 && std::is_trivially_copyable_v<::Shalltear::InstanceRange>);
+	static_assert(offsetof(::Shalltear::InstanceRange, first) == 0);
+	static_assert(offsetof(::Shalltear::InstanceRange, count) == 4);
+
 	namespace {
 
 		int32_t ProceduralContextGetItem(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -92,6 +96,22 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProceduralContextDrawInstances(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::MeshAsset* const mesh = ResolveObject<::Shalltear::MeshAsset>(arguments[1]);
+			if (!mesh) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ProceduralContext* const self = reinterpret_cast<::Shalltear::ProceduralContext*>(static_cast<uintptr_t>(arguments[0]));
+				const uint32_t submesh = static_cast<uint32_t>(arguments[2]);
+				const ::Shalltear::RHI::BufferHandle draws = Slots::Struct<::Shalltear::RHI::BufferHandle>(arguments[3]);
+				const std::span<const ::Shalltear::InstanceRange> ranges(reinterpret_cast<const ::Shalltear::InstanceRange*>(static_cast<uintptr_t>(arguments[4])), static_cast<size_t>(arguments[5]));
+				results[0] = (self->DrawInstances(*mesh, submesh, draws, ranges)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ProceduralContextGetView(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::ProceduralContext* const self = reinterpret_cast<::Shalltear::ProceduralContext*>(static_cast<uintptr_t>(arguments[0]));
@@ -147,6 +167,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralContextDrawIndirect = &ProceduralContextDrawIndirect;
 		table.proceduralContextDrawIndexed = &ProceduralContextDrawIndexed;
 		table.proceduralContextDrawTriangles = &ProceduralContextDrawTriangles;
+		table.proceduralContextDrawInstances = &ProceduralContextDrawInstances;
 		table.proceduralContextGetView = &ProceduralContextGetView;
 		table.proceduralContextGetProjection = &ProceduralContextGetProjection;
 		table.proceduralContextGetCameraPosition = &ProceduralContextGetCameraPosition;

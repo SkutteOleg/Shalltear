@@ -1723,6 +1723,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndirect;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndexed;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawTriangles;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawInstances;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetView;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetProjection;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetCameraPosition;
@@ -1742,6 +1743,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererIsCulled;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetRenderingLayerMask;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetInstanceDrawInfo;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetDeclare;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecord;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecordView;
@@ -1755,6 +1757,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetCameraPosition;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetExtent;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetTime;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetTime;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerRegisterSite;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerEnter;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerLeave;
@@ -2120,6 +2124,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetWindowOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetStats;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetSampleCount;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsMeshSurface;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetActiveProfile;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetReflectionProbeResolution;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetColorSpace;
@@ -4508,7 +4513,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xaaff1258eb0da1b0;
+	internal const ulong LAYOUT_HASH = 0xf74e828b9f87dfc1;
 
 	internal static SltBindings table;
 
@@ -4707,6 +4712,12 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(ProceduralLODView) != 20) {
 			return "ProceduralLODView size " + sizeof(ProceduralLODView) + " (engine 20)";
+		}
+		if (sizeof(InstanceRange) != 8) {
+			return "InstanceRange size " + sizeof(InstanceRange) + " (engine 8)";
+		}
+		if (sizeof(InstanceDrawInfo) != 16) {
+			return "InstanceDrawInfo size " + sizeof(InstanceDrawInfo) + " (engine 16)";
 		}
 		if (sizeof(RHIBufferHandle) != 8) {
 			return "RHIBufferHandle size " + sizeof(RHIBufferHandle) + " (engine 8)";

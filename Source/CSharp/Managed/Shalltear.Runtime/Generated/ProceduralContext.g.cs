@@ -19,6 +19,14 @@ public partial struct ProceduralLODView {
 	public bool perspective;
 }
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 8)]
+public partial struct InstanceRange {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public uint first;
+	[System.Runtime.InteropServices.FieldOffset(4)]
+	public uint count;
+}
+
 public unsafe partial class ProceduralContext {
 	public uint Item {
 		get {
@@ -140,6 +148,28 @@ public unsafe partial class ProceduralContext {
 				throw Bridge.Failure(status, "ProceduralContext.DrawTriangles");
 			}
 			return slots[4] != 0;
+		}
+	}
+
+	public bool DrawInstances(Mesh mesh, uint submesh, in RHIBufferHandle draws, ReadOnlySpan<InstanceRange> ranges) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralContext.DrawInstances");
+		}
+		ArgumentNullException.ThrowIfNull(mesh);
+		RHIBufferHandle drawsCopy = draws;
+		ulong* slots = stackalloc ulong[7];
+		slots[0] = Pointer;
+		slots[1] = mesh._id;
+		slots[2] = (ulong)submesh;
+		slots[3] = (ulong)&drawsCopy;
+		fixed (InstanceRange* rangesData = ranges) {
+			slots[4] = (ulong)rangesData;
+			slots[5] = (ulong)ranges.Length;
+			int status = Bindings.table.proceduralContextDrawInstances(slots, slots + 6);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralContext.DrawInstances");
+			}
+			return slots[6] != 0;
 		}
 	}
 
