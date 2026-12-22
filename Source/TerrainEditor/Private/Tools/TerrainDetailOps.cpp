@@ -1,6 +1,7 @@
 #include "Tools/TerrainDetailOps.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Object.h"
@@ -92,6 +93,23 @@ namespace Shalltear::TerrainEditor {
 			return dot == str::npos ? file : file.substr(0, dot);
 		}
 
+		Guid ImportedMaterial(const MeshAsset* mesh) {
+			const u32 slot = mesh && !mesh->submeshes.empty() ? mesh->submeshes[0].materialSlot : 0;
+			const Guid guid = mesh && slot < mesh->defaultMaterials.size() ? mesh->defaultMaterials[slot] : Guid{};
+			// default material of engine meshes
+			return AssetDatabase::LookupPath(guid).ToString().starts_with("engine://") ? Guid{} : guid;
+		}
+
+		void AdoptMaterial(TerrainDetail& detail, const Guid& material) {
+			Asset* loaded = material.IsValid() ? AssetDatabase::LoadAssetByGuid(material) : nullptr;
+			detail.material = {};
+			if (loaded && loaded->GetAssetTypeId() == StringHash("MaterialAsset")) {
+				detail.material = Handle<MaterialAsset>(static_cast<MaterialAsset*>(loaded));
+				detail.healthyColor = Color::White();
+				detail.dryColor = Color::White();
+			}
+		}
+
 		UI::Widgets::MenuItem AddEntries(std::string_view label, StringHash type, TerrainDetailMode mode, u64 terrain) {
 			UI::Widgets::MenuItem entry;
 			entry.label = str(label);
@@ -122,6 +140,15 @@ namespace Shalltear::TerrainEditor {
 		return detail.IsFree() ? str("Free") : AssetName(DetailAsset(detail));
 	}
 
+	Guid DetailMaterialAsset(const TerrainDetail& detail) {
+		const MaterialAsset* material = detail.material.Get();
+		return material ? material->assetId : Guid{};
+	}
+
+	str DetailMaterialName(const TerrainDetail& detail) {
+		return detail.material.IsValid() ? AssetName(DetailMaterialAsset(detail)) : str("None");
+	}
+
 	bool AddDetail(Terrain& terrain, TerrainDetailMode mode, const Guid& drawn) {
 		const TerrainAsset* asset = terrain.GetAsset().Get();
 		Asset* loaded = drawn.IsValid() ? AssetDatabase::LoadAssetByGuid(drawn) : nullptr;
@@ -140,6 +167,7 @@ namespace Shalltear::TerrainEditor {
 			detail.minHeight = 0.8f;
 			detail.maxHeight = 1.2f;
 			detail.bending = 0.0f;
+			AdoptMaterial(detail, ImportedMaterial(detail.mesh.Get()));
 		} else {
 			if (loaded->GetAssetTypeId() != StringHash("TextureAsset")) {
 				return false;
@@ -175,6 +203,19 @@ namespace Shalltear::TerrainEditor {
 		Vector<TerrainDetail> after = CopyDetails(*asset);
 		after[index] = value;
 		return Push(terrain, std::move(after), index, field, "Edit Detail");
+	}
+
+	bool SetDetailMesh(Terrain& terrain, u32 index, Handle<MeshAsset> mesh) {
+		const TerrainAsset* asset = terrain.GetAsset().Get();
+		if (!asset || index >= asset->details.size() || !mesh.IsValid()) {
+			return false;
+		}
+		TerrainDetail value = asset->details[index];
+		if (DetailMaterialAsset(value) == ImportedMaterial(value.mesh.Get())) {
+			AdoptMaterial(value, ImportedMaterial(mesh.Get()));
+		}
+		value.mesh = mesh;
+		return SetDetail(terrain, index, value, "mesh");
 	}
 
 	bool RemoveDetail(Terrain& terrain, u32 index) {

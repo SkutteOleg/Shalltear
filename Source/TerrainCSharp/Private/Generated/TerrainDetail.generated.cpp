@@ -4,6 +4,7 @@
 #include "SlotSupport.h"
 
 #include "TerrainBindings.generated.h"
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Terrain/TerrainAsset.h"
@@ -60,6 +61,25 @@ namespace Shalltear::CSharpImpl::Generated {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::TerrainDetail* const self = reinterpret_cast<::Shalltear::TerrainDetail*>(static_cast<uintptr_t>(arguments[0]));
 				self->mesh = ::Shalltear::Handle<::Shalltear::MeshAsset>(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainDetailGetMaterial(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::TerrainDetail* const self = reinterpret_cast<::Shalltear::TerrainDetail*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = IdOf(self->material);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t TerrainDetailSetMaterial(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::MaterialAsset* const value = ResolveObject<::Shalltear::MaterialAsset>(arguments[1]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::TerrainDetail* const self = reinterpret_cast<::Shalltear::TerrainDetail*>(static_cast<uintptr_t>(arguments[0]));
+				self->material = ::Shalltear::Handle<::Shalltear::MaterialAsset>(value);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -263,6 +283,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.terrainDetailSetTexture = &TerrainDetailSetTexture;
 		table.terrainDetailGetMesh = &TerrainDetailGetMesh;
 		table.terrainDetailSetMesh = &TerrainDetailSetMesh;
+		table.terrainDetailGetMaterial = &TerrainDetailGetMaterial;
+		table.terrainDetailSetMaterial = &TerrainDetailSetMaterial;
 		table.terrainDetailGetDensity = &TerrainDetailGetDensity;
 		table.terrainDetailSetDensity = &TerrainDetailSetDensity;
 		table.terrainDetailGetMinWidth = &TerrainDetailGetMinWidth;

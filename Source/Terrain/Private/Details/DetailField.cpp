@@ -131,6 +131,14 @@ namespace Shalltear::TerrainImpl {
 		return false;
 	}
 
+	u32 DetailField::CountChunks(u16 kind) const {
+		u32 chunks = 0;
+		for (const auto& [id, patch] : _patches) {
+			chunks += patch.kind == kind && patch.ready ? static_cast<u32>(patch.chunks.size()) : 0u;
+		}
+		return chunks;
+	}
+
 	std::shared_ptr<const DetailPageInputs> DetailField::MakeInputs(PageKey key, Vector<PageDetailPlane>&& planes) const {
 		const PageData* page = _store.FindResident(key);
 		if (!page || page->heights.size() != PAGE_SAMPLE_COUNT) {

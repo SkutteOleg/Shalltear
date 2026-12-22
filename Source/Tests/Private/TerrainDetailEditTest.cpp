@@ -25,6 +25,7 @@ namespace {
 	constexpr std::string_view Ground = "project://Assets/New Terrain.slterrain";
 	constexpr std::string_view Splat = "engine://Terrain/Brushes/Splat.png";
 	constexpr std::string_view Cube = "engine://Meshes/Cube.primitive";
+	constexpr std::string_view Rock = "Assets/Rock.glb : Meshes/Cube";
 	constexpr u32 PAINT_DETAILS = 6;
 
 	class TerrainDetailEditTest : public TerrainEditorFixture {
@@ -111,6 +112,42 @@ namespace {
 				return true;
 			}
 
+			bool Replace(std::string_view detail, std::string_view mesh) {
+				return ClickRowButton(detail, EditorIcons::Glyph::Picker) && ClickText(mesh) && Redraw();
+			}
+
+			bool PickMaterial(std::string_view detail, std::string_view material) {
+				const UI::ElementHandle button = UITest::FindByIcon(context, MaterialRow(detail), EditorIcons::GetGlyph(EditorIcons::Glyph::Picker));
+				if (!context.IsAlive(button)) {
+					return false;
+				}
+				UITest::ClickElement(context, button);
+				return ClickText(material) && Redraw();
+			}
+
+			bool ClearMaterial(std::string_view detail) {
+				const UI::ElementHandle button = UITest::FindByText(context, MaterialRow(detail), "\xC3\x97");
+				if (!context.IsAlive(button)) {
+					return false;
+				}
+				UITest::ClickElement(context, button);
+				return Redraw();
+			}
+
+			bool Shows(std::string_view text) { return context.IsAlive(UITest::FindByText(context, root, text)); }
+
+			bool Redraw() {
+				Tick();
+				Tick();
+				return true;
+			}
+
+			UI::ElementHandle MaterialRow(std::string_view detail) {
+				const UI::Element* name = context.GetElement(UITest::FindByText(context, root, detail));
+				const UI::Element* header = name ? context.GetElement(context.MakeHandle(name->parent)) : nullptr;
+				return header ? context.MakeHandle(header->nextSibling) : UI::ElementHandle{};
+			}
+
 			bool TypeIntoRow(std::string_view row, const char* text) {
 				const UI::Element* name = context.GetElement(UITest::FindByText(context, root, row));
 				const UI::ElementHandle field =
@@ -151,6 +188,38 @@ namespace {
 				AssetDatabase::UnloadAsset(terrain);
 			}
 			return out;
+		}
+
+		static Guid MaterialOf(size_t kind) {
+			const Vector<TerrainDetail> details = Details();
+			const MaterialAsset* material = kind < details.size() ? details[kind].material.Get() : nullptr;
+			return material ? material->assetId : Guid{};
+		}
+
+		static Guid StageMaterial(const char* file) {
+			const Path path(str("project://Assets/") + file);
+			FileSystem::WriteTextFile(path, R"({"shader": "0000000000000000-0000000000000000"})");
+			AssetDatabase::ScanProjectDirectory();
+			return AssetDatabase::LookupGuid(path);
+		}
+
+		Guid StageRock() const {
+			std::error_code ec;
+			std::filesystem::copy_file(RepoDir("Source/Tests/Fixtures/Graphics/cube.glb"), Physical("Assets/Rock.glb"), ec);
+			AssetDatabase::ScanProjectDirectory();
+			Asset* model = AssetDatabase::LoadAsset(Path("project://Assets/Rock.glb"));
+			if (!model) {
+				return {};
+			}
+			Vector<AssetProduct> products{GetMemoryResource(MemTag::Editor)};
+			AssetDatabase::GetProducts(model->assetId, products);
+			AssetDatabase::UnloadAsset(model);
+			for (const AssetProduct& product : products) {
+				if (product.type == StringHash("MaterialAsset")) {
+					return product.guid;
+				}
+			}
+			return {};
 		}
 
 		static u8 DensityAt(u16 kind, i32 x, i32 z) {
@@ -237,6 +306,7 @@ TEST_F(TerrainDetailEditTest, AddGrassIsOneStep) {
 	ASSERT_EQ(both.size(), 2u);
 	EXPECT_EQ(both[1].mode, TerrainDetailMode::Mesh);
 	EXPECT_TRUE(both[1].mesh.IsValid());
+	EXPECT_FALSE(both[1].material.IsValid());
 	EXPECT_EQ(TerrainSetting<u32>("paintDetailsKind"), 1u);
 
 	ASSERT_TRUE(UndoSystem::Undo());
@@ -368,6 +438,66 @@ TEST_F(TerrainDetailEditTest, DensityFieldIsOneStep) {
 	inspector.Tick();
 	inspector.Tick();
 	EXPECT_TRUE(inspector.context.IsAlive(UITest::FindByText(inspector.context, inspector.root, "Detail 1")));
+}
+
+TEST_F(TerrainDetailEditTest, MaterialIsOneStep) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(SceneViewTools::Activate("Terrain", PAINT_DETAILS));
+	const Guid moss = StageMaterial("Moss.mat");
+	ASSERT_TRUE(moss.IsValid());
+	{
+		PanelRig rig;
+		ASSERT_TRUE(rig.Build());
+		ASSERT_TRUE(rig.Add("Add Grass Texture", Splat));
+	}
+	InspectorRig inspector;
+	inspector.Tick();
+	const u32 depth = UndoSystem::GetUndoDepth();
+	ASSERT_TRUE(inspector.PickMaterial("Detail 1", "Assets/Moss.mat"));
+	EXPECT_EQ(MaterialOf(0), moss);
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), depth + 1);
+	EXPECT_EQ(UndoSystem::GetUndoLabel(), "Edit Detail");
+	EXPECT_TRUE(inspector.Shows("Moss"));
+	ASSERT_TRUE(inspector.ClearMaterial("Detail 1"));
+	EXPECT_FALSE(MaterialOf(0).IsValid());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), depth + 2);
+	EXPECT_FALSE(inspector.Shows("Moss"));
+	ASSERT_TRUE(UndoSystem::Undo());
+	EXPECT_EQ(MaterialOf(0), moss);
+	ASSERT_TRUE(UndoSystem::Undo());
+	EXPECT_FALSE(MaterialOf(0).IsValid());
+}
+
+TEST_F(TerrainDetailEditTest, MeshBringsItsMaterial) {
+	ASSERT_TRUE(Loaded());
+	ASSERT_TRUE(MakeEditableGround().IsValid());
+	ASSERT_TRUE(SceneViewTools::Activate("Terrain", PAINT_DETAILS));
+	const Guid imported = StageRock();
+	const Guid moss = StageMaterial("Moss.mat");
+	ASSERT_TRUE(imported.IsValid());
+	ASSERT_TRUE(moss.IsValid());
+	{
+		PanelRig rig;
+		ASSERT_TRUE(rig.Build());
+		ASSERT_TRUE(rig.Add("Add Detail Mesh", Rock));
+	}
+	ASSERT_EQ(Details().size(), 1u);
+	EXPECT_EQ(MaterialOf(0), imported);
+	EXPECT_EQ(Details()[0].healthyColor, Color::White());
+	EXPECT_EQ(Details()[0].dryColor, Color::White());
+
+	InspectorRig inspector;
+	inspector.Tick();
+	const u32 depth = UndoSystem::GetUndoDepth();
+	ASSERT_TRUE(inspector.Replace("Detail 1", Cube));
+	EXPECT_FALSE(MaterialOf(0).IsValid());
+	EXPECT_EQ(UndoSystem::GetUndoDepth(), depth + 1);
+	ASSERT_TRUE(inspector.Replace("Detail 1", Rock));
+	EXPECT_EQ(MaterialOf(0), imported);
+	ASSERT_TRUE(inspector.PickMaterial("Detail 1", "Assets/Moss.mat"));
+	ASSERT_TRUE(inspector.Replace("Detail 1", Cube));
+	EXPECT_EQ(MaterialOf(0), moss);
 }
 
 TEST_F(TerrainDetailEditTest, RemoveClearsTheDensity) {

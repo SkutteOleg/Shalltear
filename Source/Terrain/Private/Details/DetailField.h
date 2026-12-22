@@ -97,6 +97,7 @@ namespace Shalltear::TerrainImpl {
 		const HashMap<u64, DetailPatch>& GetPatches() const { return _patches; }
 		u32 GetChunkCapacity() const { return _capacity; }
 		bool HasKind(u16 kind) const;
+		u32 CountChunks(u16 kind) const;
 
 		void RestoreDevice();
 		void Clear();

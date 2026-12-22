@@ -2,6 +2,7 @@
 	"area": "TerrainDetail",
 	"slots": true,
 	"include": [
+		"Shalltear/Core/Graphics/MaterialAsset.h",
 		"Shalltear/Core/Graphics/MeshAsset.h",
 		"Shalltear/Core/Graphics/TextureAsset.h",
 		"Shalltear/Terrain/TerrainAsset.h"
@@ -45,7 +46,7 @@
 			"returns": "Mesh",
 			"params": [],
 			"csharp": { "member": "Mesh", "kind": "getter" },
-			"doc": "Mesh of a Mesh kind (1 sub-mesh, up to 256 triangles)."
+			"doc": "Mesh of a Mesh kind (its 1st sub-mesh)."
 		},
 		{
 			"id": "SetMesh",
@@ -53,6 +54,21 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "Mesh", "optional": true }],
 			"csharp": { "member": "Mesh", "kind": "setter" }
+		},
+		{
+			"id": "GetMaterial",
+			"cpp": "self->material",
+			"returns": "Material",
+			"params": [],
+			"csharp": { "member": "Material", "kind": "getter" },
+			"doc": "Material of each instance, tinted by HealthyColor/DryColor (null for the engine's look)."
+		},
+		{
+			"id": "SetMaterial",
+			"cpp": "self->material = ::Shalltear::Handle<::Shalltear::MaterialAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Material", "optional": true }],
+			"csharp": { "member": "Material", "kind": "setter" }
 		},
 		{
 			"id": "GetDensity",

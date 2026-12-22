@@ -102,6 +102,8 @@ internal unsafe struct SltTerrainBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMesh;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetMaterial;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetDensity;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailSetDensity;
 	public delegate* unmanaged<ulong*, ulong*, int> terrainDetailGetMinWidth;
@@ -184,7 +186,7 @@ internal unsafe struct SltTerrainBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class TerrainBindings {
-	internal const ulong LAYOUT_HASH = 0xb9d252f01650e089;
+	internal const ulong LAYOUT_HASH = 0xd44769de92a46b80;
 
 	internal static SltTerrainBindings table;
 

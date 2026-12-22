@@ -237,8 +237,11 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 				FillModelTile(tile, grid, x, z);
 				AddModelPlanes(tile, x, z);
 				tile.details.clear();
-				TerrainTools::TileDetailDensity& meadow = tile.details.emplace_back();
-				meadow.density.assign(static_cast<size_t>(tile.GetSide()) * tile.GetSide(), u8{255});
+				for (u16 kind = 0; kind < 2; ++kind) {
+					TerrainTools::TileDetailDensity& plane = tile.details.emplace_back();
+					plane.kind = kind;
+					plane.density.assign(static_cast<size_t>(tile.GetSide()) * tile.GetSide(), u8{255});
+				}
 				if (x == 1 && z == 1) {
 					const u32 side = tile.GetSide();
 					tile.holes.assign(static_cast<size_t>(side) * side, u8{0});
@@ -286,6 +289,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const Guid cube = AssetDatabase::LookupGuid(Path("engine://Meshes/Cube.primitive"));
 		const Guid white = AssetDatabase::LookupGuid(Path("engine://Materials/Default.mat"));
 		std::ofstream(project / "Assets" / "World" / "Tree.prefab", std::ios::binary) << TreePrefabText(cube, white);
+		const Guid lit = AssetDatabase::LookupGuid(Path("engine://Shaders/Lit.hlsl"));
+		FileSystem::WriteTextFile(Path("project://Assets/World/Rock.mat"), std::format(R"({{"shader": "{}"}})", lit.ToString()));
 		const Guid grass = AssetDatabase::LookupGuid(Path("project://Assets/World/Grass.tga"));
 		for (u32 index = 0; index < 3; ++index) {
 			const str texture = index == 0 ? str(", \"color\": ") + Handle("TextureAsset", grass) : str();
@@ -296,7 +301,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		str tiles;
 		str layers;
 		outTree = AssetDatabase::LookupGuid(Path("project://Assets/World/Tree.prefab"));
-		bool found = grass.IsValid() && cube.IsValid() && white.IsValid() && outTree.IsValid() && ModuleSystem::IsLoaded(terrain);
+		const Guid rock = AssetDatabase::LookupGuid(Path("project://Assets/World/Rock.mat"));
+		bool found = grass.IsValid() && cube.IsValid() && white.IsValid() && outTree.IsValid() && lit.IsValid() && rock.IsValid() && ModuleSystem::IsLoaded(terrain);
 		for (i32 z = 0; z < TILES; ++z) {
 			for (i32 x = 0; x < TILES; ++x) {
 				const Guid guid = AssetDatabase::LookupGuid(Path(std::format("project://Assets/World/Ground/{}", TileFileName(x, z))));
@@ -313,8 +319,8 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 		const TerrainImpl::TerrainGrid grid = ModelGrid(TILE_PAGES);
 		FileSystem::WriteTextFile(
 			Path("project://Assets/World/Ground.slterrain"),
-			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "details": [{{"_type": "TerrainDetail", "texture": {}}}], "trees": [{{"_type": "TerrainTreeKind", "prefab": {}}}], "tiles": [{}]}})",
-						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, Handle("TextureAsset", grass), Handle("PrefabAsset", outTree), tiles));
+			std::format(R"({{"_type": "TerrainAsset", "spacing": {}, "heightBase": {}, "heightStep": {}, "tilePages": {}, "layers": [{}], "details": [{{"_type": "TerrainDetail", "texture": {}}}, {{"_type": "TerrainDetail", "mode": "Mesh", "mesh": {}, "material": {}, "density": 0.1}}], "trees": [{{"_type": "TerrainTreeKind", "prefab": {}}}], "tiles": [{}]}})",
+						grid.spacing, grid.heightBase, grid.heightStep, grid.tilePages, layers, Handle("TextureAsset", grass), Handle("MeshAsset", cube), Handle("MaterialAsset", rock), Handle("PrefabAsset", outTree), tiles));
 		AssetDatabase::ScanProjectDirectory();
 		const Guid ground = AssetDatabase::LookupGuid(Path("project://Assets/World/Ground.slterrain"));
 		found = found && ground.IsValid();
@@ -500,6 +506,11 @@ SLT_IMPLEMENT_CORE_EXTENSIONS(&RegisterExtensions)
 			EXPECT_LT(gap, 1.1f) << log;
 		}
 
+		static void ExpectDetails(const str& log) {
+			EXPECT_GT(ParseDetails(log), 0u) << log;
+			EXPECT_EQ(log.find("can't be loaded"), str::npos) << log;
+		}
+
 		static void ExpectAnswers(const str& log) {
 			f32 height = 0.0f;
 			f32 ray = 0.0f;
@@ -515,7 +526,7 @@ TEST_F(TerrainPlayerTest, DrawsAndAnswers) {
 	ASSERT_EQ(_suite->playerExit, 0) << _suite->playerLog;
 	ExpectAnswers(_suite->playerLog);
 	EXPECT_GT(ParseDrawn(_suite->playerLog), 0u) << _suite->playerLog;
-	EXPECT_GT(ParseDetails(_suite->playerLog), 0u) << _suite->playerLog;
+	ExpectDetails(_suite->playerLog);
 	ExpectTrees(_suite->playerLog);
 }
 
@@ -571,7 +582,7 @@ TEST_F(TerrainPlayerTest, WebPlayerRunsInABrowser) {
 	EXPECT_EQ(exitCode, 0) << output;
 	ExpectAnswers(output);
 	EXPECT_GT(ParseDrawn(output), 0u) << output;
-	EXPECT_GT(ParseDetails(output), 0u) << output;
+	ExpectDetails(output);
 	ExpectTrees(output);
 }
 

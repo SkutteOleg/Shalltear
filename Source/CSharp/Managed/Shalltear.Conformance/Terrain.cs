@@ -239,6 +239,10 @@ static class TerrainTests {
 		ulong meshId = BindingProbe.MakeMesh(0);
 		Mesh mesh = ObjectCache.Find<Mesh>(meshId)!;
 		rock.Mesh = mesh;
+		ulong materialId = BindingProbe.MakeAsset("MaterialAsset");
+		Material moss = ObjectCache.Find<Material>(materialId)!;
+		Check.True(Gone(rock.Material), "no material on a new kind");
+		rock.Material = moss;
 
 		using TerrainDetail free = new();
 		asset.Details = [grass, free, rock];
@@ -260,10 +264,14 @@ static class TerrainTests {
 		Check.True(listed[1].IsFree, "free place kept");
 		Check.Equal(TerrainDetailMode.Mesh, listed[2].Mode);
 		Check.True(ReferenceEquals(mesh, listed[2].Mesh) && Gone(listed[2].Texture), "mesh kept");
+		Check.True(ReferenceEquals(moss, listed[2].Material) && Gone(listed[0].Material), "material kept");
+		listed[2].Material = null;
+		Check.True(Gone(asset.Details[2].Material), "material cleared");
 		listed[0].Density = 1f;
 		Check.Equal(1f, asset.Details[0].Density);
 		asset.Details = [];
 		Check.Equal(0, asset.Details.Length);
+		BindingProbe.FreeAsset(materialId);
 		BindingProbe.FreeAsset(meshId);
 		BindingProbe.FreeAsset(textureId);
 		BindingProbe.FreeAsset(assetId);

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Shalltear/Core/Graphics/ProceduralRenderer.h"
+#include "Shalltear/Core/Math/Color.h"
 #include "Shalltear/Core/Math/Vector.h"
 #include "Shalltear/Core/Types.h"
 
@@ -20,7 +22,7 @@ namespace Shalltear::TerrainImpl {
 	inline constexpr u32 MAX_DETAILS_PER_CELL = 64;
 	inline constexpr u8 DETAIL_FLAG_EMPTY = 1;
 	inline constexpr u32 GRASS_VERTEX_COUNT = 12;
-	inline constexpr u32 MAX_DETAIL_MESH_INDICES = 768;
+	inline constexpr u32 MAX_PULLED_INDICES = 768;
 
 	static_assert(PAGE_CELLS % DETAIL_PATCH_CELLS == 0);
 	static_assert(DETAIL_PATCH_CELLS * DETAIL_PLACE_STEPS == 65536);
@@ -72,5 +74,27 @@ namespace Shalltear::TerrainImpl {
 	};
 	static_assert(sizeof(GPUDetailPush) == 104);
 	static_assert(offsetof(GPUDetailPush, relativeViewpoint) == 48 && offsetof(GPUDetailPush, windTint) == 80);
+
+	inline constexpr u32 DETAIL_DRAW_GROUP = 64;
+	static_assert(DETAIL_CHUNK % DETAIL_DRAW_GROUP == 0);
+
+	// must match TerrainDetailDraws.hlsl
+	struct GPUDetailDraws {
+		Color healthy = Color::White();
+		Color dry = Color::White();
+		Color sizes = Color::White();
+		f32 align = 0.0f;
+		f32 bending = 0.0f;
+		f32 time = 0.0f;
+		u32 groundNormals = 0;
+		InstanceDrawInfo info;
+		GPUDetailPush detail;
+	};
+	static_assert(offsetof(GPUDetailDraws, info) == 64 && offsetof(GPUDetailDraws, detail) == 80);
+
+	struct GPUDetailDrawsPush {
+		u64 settings = 0;
+		u64 draws = 0;
+	};
 
 } // namespace Shalltear::TerrainImpl

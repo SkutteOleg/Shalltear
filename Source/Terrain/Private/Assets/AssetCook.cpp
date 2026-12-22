@@ -7,6 +7,7 @@
 #include "Assets/CookHooks.h"
 #include "Assets/CookedAssets.h"
 #include "Assets/TileAssetAccess.h"
+#include "Details/DetailMaterials.h"
 #include "TerrainShaders.h"
 
 #include <cstring>
@@ -89,25 +90,18 @@ namespace Shalltear {
 		}
 		// material of a terrain component with none set
 		descriptor.NoteAssetRef(TerrainMaterial);
-		bool grass = false;
-		bool meshes = false;
 		for (const TerrainDetail& detail : details) {
 			const TextureAsset* texture = detail.mode == TerrainDetailMode::Grass ? detail.texture.Get() : nullptr;
 			const MeshAsset* mesh = detail.mode == TerrainDetailMode::Mesh ? detail.mesh.Get() : nullptr;
-			if (texture) {
-				descriptor.NoteAssetRef(texture->assetId);
+			if (!texture && !mesh) {
+				continue;
 			}
-			if (mesh) {
-				descriptor.NoteAssetRef(mesh->assetId);
+			descriptor.NoteAssetRef(texture ? texture->assetId : mesh->assetId);
+			DetailProgram program = DetailProgram::None;
+			descriptor.NoteAssetRef(DrawnDetailMaterial(detail, program));
+			if (program == DetailProgram::Surface) {
+				descriptor.NoteAssetRef(DetailDrawsKernel);
 			}
-			grass = grass || texture;
-			meshes = meshes || mesh;
-		}
-		if (grass) {
-			descriptor.NoteAssetRef(GrassDetailMaterial);
-		}
-		if (meshes) {
-			descriptor.NoteAssetRef(MeshDetailMaterial);
 		}
 		for (const TerrainTreeKind& kind : trees) {
 			if (const PrefabAsset* prefab = kind.prefab.Get()) {

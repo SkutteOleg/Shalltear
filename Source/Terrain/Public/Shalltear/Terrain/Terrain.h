@@ -165,6 +165,7 @@ namespace Shalltear {
 
 		void Declare(ProceduralPlan& plan) override;
 		void Record(ProceduralContext& context) override;
+		void RecordView(ComputeContext& context, const ProceduralView& view) override;
 	protected:
 		void OnEnable() override;
 		void OnDisable() override;
@@ -178,7 +179,7 @@ namespace Shalltear {
 		MaterialAsset* ResolveMaterial();
 		void TickDetails();
 		bool FinishDetails(f64 timeoutSeconds);
-		void DeclareDetails(ProceduralPlan& plan, const Vec3& sortPoint);
+		void DeclareDetails(ProceduralPlan& plan, const AABB& bounds);
 		bool RecordDetails(ProceduralContext& context);
 		void DropDetails();
 		void TickTrees();

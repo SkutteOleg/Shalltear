@@ -4,7 +4,9 @@
 // records must match Source/Terrain/Private/Details/DetailFormat.h
 
 #include "ShalltearAddress.hlsli"
+#if !defined(TERRAIN_DETAIL_KERNEL)
 #include "ShalltearCommon.hlsli"
+#endif
 
 #define TERRAIN_DETAIL_CHUNK 256u
 #define TERRAIN_DETAIL_PLACE_STEPS 2048.0
@@ -33,7 +35,23 @@ struct TerrainDetailPush {
 	uint flags;
 };
 
+#if defined(TERRAIN_DETAIL_KERNEL)
+
+static TerrainDetailPush gDetail;
+static float4 healthyColor;
+static float4 dryColor;
+static float4 sizeRange;
+static float alignToGround;
+static float bending;
+
+#else
+
 SHALLTEAR_PUSH_BLOCK(TerrainDetailPush, gDetail)
+
+// extra members of project's shader, defined before include
+#ifndef TERRAIN_DETAIL_MEMBERS
+#define TERRAIN_DETAIL_MEMBERS
+#endif
 
 [[vk::binding(0, 1)]] cbuffer ShalltearMaterial {
 	float4 healthyColor;
@@ -43,7 +61,10 @@ SHALLTEAR_PUSH_BLOCK(TerrainDetailPush, gDetail)
 	float alignToGround;
 	float bending;
 	float smoothness;
+	TERRAIN_DETAIL_MEMBERS
 };
+
+#endif
 
 struct TerrainDetailWords {
 	uint place;
@@ -99,13 +120,20 @@ float TerrainDetailFade(TerrainDetail detail) {
 	return saturate((limit - detail.threshold) / TERRAIN_DETAIL_FADE_BAND);
 }
 
-float3 TerrainDetailWind(float3 baseRWS, float tall, out float wave) {
-	float3 baseWS = baseRWS + sltCameraPosition;
+float3 TerrainDetailWindWS(float3 baseWS, float time, float tall, out float wave) {
 	float wavelength = max(gDetail.windSize, 0.01) * 24.0;
-	float phase = dot(baseWS.xz, float2(0.8, 0.6)) / wavelength - ShalltearTimeParameters().x * gDetail.windSpeed * 6.0;
+	float phase = dot(baseWS.xz, float2(0.8, 0.6)) / wavelength - time * gDetail.windSpeed * 6.0;
 	wave = sin(phase) * 0.5 + 0.5;
 	return float3(0.8, 0.0, 0.6) * ((wave - 0.3) * gDetail.windBending * bending * tall * 0.6);
 }
+
+#if !defined(TERRAIN_DETAIL_KERNEL)
+
+float3 TerrainDetailWind(float3 baseRWS, float tall, out float wave) {
+	return TerrainDetailWindWS(baseRWS + sltCameraPosition, ShalltearTimeParameters().x, tall, wave);
+}
+
+#endif
 
 float3 TerrainDetailTint(TerrainDetail detail, float wave) {
 	float3 color = lerp(healthyColor.rgb, dryColor.rgb, detail.tint);

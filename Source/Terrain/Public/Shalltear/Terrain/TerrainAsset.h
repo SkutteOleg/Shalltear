@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/DataAsset.h"
 #include "Shalltear/Core/Containers.h"
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Handle.h"
@@ -40,6 +41,8 @@ namespace Shalltear {
 		TerrainDetailMode mode = TerrainDetailMode::Grass;
 		Handle<TextureAsset> texture;
 		Handle<MeshAsset> mesh;
+		// mesh surface (texture in its detailTexture/baseColorTexture) or shader with TerrainDetail.hlsli
+		Handle<MaterialAsset> material;
 		f32 density = 4.0f;
 		f32 minWidth = 0.3f;
 		f32 maxWidth = 0.6f;
@@ -57,6 +60,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(mode)
 		SLT_REFLECT_FIELD(texture)
 		SLT_REFLECT_FIELD(mesh)
+		SLT_REFLECT_FIELD(material)
 		SLT_REFLECT_FIELD(density, SLT_RANGE(0.0f, 64.0f))
 		SLT_REFLECT_FIELD(minWidth, SLT_RANGE(0.01f, 16.0f))
 		SLT_REFLECT_FIELD(maxWidth, SLT_RANGE(0.01f, 16.0f))

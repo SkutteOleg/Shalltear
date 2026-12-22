@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Math/MathUtil.h"
+#include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Object.h"
@@ -432,8 +433,61 @@ namespace Shalltear::TerrainEditor {
 			if (detail->mode == TerrainDetailMode::Grass && loaded->GetAssetTypeId() == StringHash("TextureAsset")) {
 				EditDetail(terrain, index, "texture", [loaded](TerrainDetail& edited) { edited.texture = Handle<TextureAsset>(static_cast<TextureAsset*>(loaded)); });
 			} else if (detail->mode == TerrainDetailMode::Mesh && loaded->GetAssetTypeId() == StringHash("MeshAsset")) {
-				EditDetail(terrain, index, "mesh", [loaded](TerrainDetail& edited) { edited.mesh = Handle<MeshAsset>(static_cast<MeshAsset*>(loaded)); });
+				if (Terrain* live = TerrainById(terrain)) {
+					SetDetailMesh(*live, index, Handle<MeshAsset>(static_cast<MeshAsset*>(loaded)));
+				}
 			}
+		}
+
+		bool TakesMaterial(const UI::DragPayload& payload) {
+			return payload.type == "Asset"_hash && payload.data.Is<AssetDragData>() && StringHash{payload.data.As<AssetDragData>().assetTypeHash} == StringHash("MaterialAsset");
+		}
+
+		void ReplaceMaterial(u64 terrain, u32 index, const Guid& picked) {
+			Asset* loaded = picked.IsValid() ? AssetDatabase::LoadAssetByGuid(picked) : nullptr;
+			if (picked.IsValid() && (!loaded || loaded->GetAssetTypeId() != StringHash("MaterialAsset"))) {
+				return;
+			}
+			const Handle<MaterialAsset> material = loaded ? Handle<MaterialAsset>(static_cast<MaterialAsset*>(loaded)) : Handle<MaterialAsset>{};
+			EditDetail(terrain, index, "material", [material](TerrainDetail& edited) { edited.material = material; });
+		}
+
+		void OpenMaterialChoices(UI::Context& context, u64 terrain, u32 index) {
+			Vector<AssetBrowserOps::AssignableAsset> found{GetMemoryResource(MemTag::Editor)};
+			AssetBrowserOps::CollectAssignableAssets(StringHash("MaterialAsset"), found);
+			Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+			for (const AssetBrowserOps::AssignableAsset& asset : found) {
+				UI::Widgets::MenuItem item;
+				item.label = asset.display;
+				item.onSelect = [terrain, index, guid = asset.guid]() { ReplaceMaterial(terrain, index, guid); };
+				items.push_back(std::move(item));
+			}
+			UI::Widgets::OpenMenu(context, context.GetPointerPosition(), {items.data(), items.size()}, UISystem::GetDefaultFont(), TextPx());
+		}
+
+		void DetailMaterial(UI::Context& context, UI::ElementHandle parent, u64 terrain, u32 index, const TerrainDetail& detail) {
+			const bool mesh = detail.mode == TerrainDetailMode::Mesh;
+			UI::ElementHandle row = DetailRow(context, parent, "Material",
+											  mesh ? "Material of the mesh, tinted by the 2 colors (None for the built in look)"
+												   : "Material for the texture above, tinted by the 2 colors (set its Alpha Clip for cut out blades, None for the built in look)");
+			const Guid material = DetailMaterialAsset(detail);
+			UI::Context* contextPtr = &context;
+			const str caption = DetailMaterialName(detail);
+			ObjectField::Desc field;
+			field.caption = caption;
+			field.accepts = &TakesMaterial;
+			field.onDrop = [terrain, index](const UI::DragPayload& payload, Vec2) {
+				if (TakesMaterial(payload)) {
+					ReplaceMaterial(terrain, index, payload.data.As<AssetDragData>().guid);
+				}
+			};
+			field.pickTooltip = "Select Material";
+			field.onPick = [contextPtr, terrain, index]() { OpenMaterialChoices(*contextPtr, terrain, index); };
+			if (material.IsValid()) {
+				field.onClear = [terrain, index]() { ReplaceMaterial(terrain, index, Guid{}); };
+			}
+			field.resolveTarget = [material]() -> EditorPingTarget { return {.asset = material}; };
+			Grow(context, ObjectField::Build(context, row, field).root);
 		}
 
 		void OpenDrawnChoices(UI::Context& context, u64 terrain, u32 index, TerrainDetailMode mode) {
@@ -494,6 +548,7 @@ namespace Shalltear::TerrainEditor {
 			out.clear();
 			for (const TerrainDetail& detail : asset.details) {
 				out.push_back(detail.IsFree() ? Guid{} : DetailAsset(detail));
+				out.push_back(detail.IsFree() ? Guid{} : DetailMaterialAsset(detail));
 			}
 		}
 
@@ -508,6 +563,7 @@ namespace Shalltear::TerrainEditor {
 				}
 				++listed;
 				DetailHeader(context, parent, terrain, index, detail);
+				DetailMaterial(context, parent, terrain, index, detail);
 				DetailNumber(context, parent, "Density", "Instances per square meter where the painted density is full", terrain, index, &TerrainDetail::density, "density", 0.0f, 64.0f);
 				DetailNumber(context, parent, "Min Width", "Narrowest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::minWidth, "minWidth", 0.01f, 16.0f);
 				DetailNumber(context, parent, "Max Width", "Widest instance in meters (a scale for a mesh)", terrain, index, &TerrainDetail::maxWidth, "maxWidth", 0.01f, 16.0f);

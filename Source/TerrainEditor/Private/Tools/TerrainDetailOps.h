@@ -19,10 +19,14 @@ namespace Shalltear::TerrainEditor {
 
 	Guid DetailAsset(const TerrainDetail& detail);
 	str DetailName(const TerrainDetail& detail);
+	Guid DetailMaterialAsset(const TerrainDetail& detail);
+	str DetailMaterialName(const TerrainDetail& detail);
 
 	bool AddDetail(Terrain& terrain, TerrainDetailMode mode, const Guid& drawn);
 	// 1 undo step per field inside an undo group
 	bool SetDetail(Terrain& terrain, u32 index, const TerrainDetail& value, std::string_view field);
+	// material replaced too while it's the old mesh's
+	bool SetDetailMesh(Terrain& terrain, u32 index, Handle<MeshAsset> mesh);
 	// tile density cleared as a task, terrain's undo history dropped
 	bool RemoveDetail(Terrain& terrain, u32 index);
 

@@ -1,11 +1,9 @@
 #include "Shalltear/Terrain/Terrain.h"
 
-#include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Graphics/GraphicsProfile.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
-#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Math/Geometry.h"
 #include "Shalltear/Core/Math/MathUtil.h"
 #include "Shalltear/Core/Memory.h"
@@ -15,7 +13,6 @@
 #include "Details/DetailState.h"
 #include "TerrainRuntime.h"
 #include "TerrainSettings.h"
-#include "TerrainShaders.h"
 
 #include <cmath>
 
@@ -26,32 +23,6 @@ namespace Shalltear {
 		constexpr f32 FADE_START = 0.6f;
 		constexpr f32 MOST_DETAIL_DISTANCE = 1000.0f;
 
-		struct EngineDetailMaterial {
-			Guid guid;
-			const char* path;
-			Handle<MaterialAsset> loaded;
-			bool warned = false;
-		};
-
-		EngineDetailMaterial _grassMaterial{TerrainImpl::GrassDetailMaterial, "engine://Materials/TerrainDetail.mat"};
-		EngineDetailMaterial _meshMaterial{TerrainImpl::MeshDetailMaterial, "engine://Materials/TerrainDetailMesh.mat"};
-
-		MaterialAsset* LoadDetailMaterial(EngineDetailMaterial& material) {
-			if (MaterialAsset* loaded = material.loaded.Get()) {
-				return loaded;
-			}
-			Asset* asset = AssetDatabase::LoadAssetByGuid(material.guid);
-			if (asset && asset->GetAssetTypeId() == StringHash("MaterialAsset")) {
-				material.loaded = Handle<MaterialAsset>(static_cast<MaterialAsset*>(asset));
-				return material.loaded.Get();
-			}
-			if (!material.warned) {
-				material.warned = true;
-				SLT_LOG_WARN("Terrain", "{} can't be loaded (terrain details using it not drawn)", material.path);
-			}
-			return nullptr;
-		}
-
 		f32 LODBias() {
 			const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
 			return profile ? profile->lodBias : 1.0f;
@@ -60,57 +31,6 @@ namespace Shalltear {
 		Vec3 OriginOf(const Terrain& terrain) {
 			const SceneObject* owner = terrain.GetOwner().Get();
 			return owner ? owner->GetWorldPosition() : Vec3{};
-		}
-
-		void BindTexture(MaterialAsset& material, const TextureAsset* texture) {
-			const StringHash hash{std::string_view{TerrainImpl::DETAIL_TEXTURE_SLOT}};
-			const Handle<TextureAsset> resolved = texture ? Handle<TextureAsset>(const_cast<TextureAsset*>(texture)) : Handle<TextureAsset>{};
-			for (MaterialAsset::TextureParam& param : material.textures) {
-				if (param.hash == hash) {
-					param.resolved = resolved;
-					return;
-				}
-			}
-			material.textures.push_back({str(TerrainImpl::DETAIL_TEXTURE_SLOT), hash, Guid{}, resolved});
-		}
-
-		MaterialAsset* SyncMaterial(TerrainImpl::DetailMaterial& made, const TerrainDetail& detail) {
-			if (made.instance.IsValid() && made.mode != detail.mode) {
-				TerrainImpl::DestroyDetailMaterial(made);
-			}
-			if (!made.instance.IsValid()) {
-				MaterialAsset* source = LoadDetailMaterial(detail.mode == TerrainDetailMode::Mesh ? _meshMaterial : _grassMaterial);
-				if (!source) {
-					return nullptr;
-				}
-				made = TerrainImpl::DetailMaterial{};
-				made.instance = MaterialAsset::CreateInstance(Handle<MaterialAsset>(source));
-				made.mode = detail.mode;
-			}
-			MaterialAsset* material = made.instance.Get();
-			if (!material) {
-				return nullptr;
-			}
-			const TextureAsset* texture = detail.mode == TerrainDetailMode::Grass ? detail.texture.Get() : nullptr;
-			if (texture != made.texture) {
-				made.texture = texture;
-				BindTexture(*material, texture);
-			}
-			const Color sizes(detail.minWidth, detail.maxWidth, detail.minHeight, detail.maxHeight);
-			if (!(made.healthy == detail.healthyColor) || !(made.dry == detail.dryColor) || !(made.sizes == sizes) || made.align != detail.alignToGround ||
-				made.bending != detail.bending) {
-				made.healthy = detail.healthyColor;
-				made.dry = detail.dryColor;
-				made.sizes = sizes;
-				made.align = detail.alignToGround;
-				made.bending = detail.bending;
-				material->SetColor("healthyColor", detail.healthyColor);
-				material->SetColor("dryColor", detail.dryColor);
-				material->SetColor("sizeRange", sizes);
-				material->SetFloat("alignToGround", detail.alignToGround);
-				material->SetFloat("bending", detail.bending);
-			}
-			return material;
 		}
 
 		bool Outside(std::span<const Plane> planes, const Vec3& low, const Vec3& high) {
@@ -128,6 +48,126 @@ namespace Shalltear {
 			const f32 dy = std::max({low.y - point.y, 0.0f, point.y - high.y});
 			const f32 dz = std::max({low.z - point.z, 0.0f, point.z - high.z});
 			return std::sqrt(dx * dx + dy * dy + dz * dz);
+		}
+
+		void PatchBox(const TerrainImpl::DetailPatch& patch, const TerrainImpl::TerrainGrid& grid, f32 sway, Vec3& low, Vec3& high) {
+			const auto corner = [&](i32 page, u8 at) {
+				return (static_cast<f32>(page) * static_cast<f32>(TerrainImpl::PAGE_CELLS) + static_cast<f32>(at * TerrainImpl::DETAIL_PATCH_CELLS)) * grid.spacing;
+			};
+			const f32 size = static_cast<f32>(TerrainImpl::DETAIL_PATCH_CELLS) * grid.spacing;
+			const f32 x = corner(patch.page.x, patch.patchX);
+			const f32 z = corner(patch.page.z, patch.patchZ);
+			low = Vec3(x - sway, patch.lowY, z - sway);
+			high = Vec3(x + size + sway, patch.highY, z + size + sway);
+		}
+
+		// terrain-local
+		void SidePlanes(const Mat4& viewProjection, const Vec3& origin, Plane (&out)[4]) {
+			const Frustum frustum = Frustum::FromMatrix(viewProjection);
+			for (u32 side = Frustum::Left; side <= Frustum::Top; ++side) {
+				out[side - Frustum::Left] = frustum.planes[side];
+				out[side - Frustum::Left].distance += Vec3::Dot(frustum.planes[side].normal, origin);
+			}
+		}
+
+		struct DetailReach {
+			f32 distance = 0.0f;
+			f32 fadeStart = 0.0f;
+			f32 densityScale = 1.0f;
+		};
+
+		DetailReach ReachOf(const Terrain& terrain) {
+			const f32 distance = Math::Clamp(terrain.GetDetailDistance(), 0.0f, MOST_DETAIL_DISTANCE) * LODBias();
+			return {distance, distance * FADE_START, terrain.GetDetailDensityScale()};
+		}
+
+		u32 GatherPatches(const TerrainImpl::TerrainRuntime& runtime, TerrainImpl::DetailState& state, u16 kind, f32 sway, const DetailReach& reach,
+						  std::span<const Plane> planes, const Vec3& viewpoint) {
+			const TerrainImpl::TerrainGrid& grid = runtime.GetStore().GetGrid();
+			state.visible.clear();
+			u32 chunks = 0;
+			for (const auto& [id, patch] : runtime.GetDetails().GetPatches()) {
+				if (patch.kind != kind || !patch.ready || patch.chunks.empty()) {
+					continue;
+				}
+				Vec3 low;
+				Vec3 high;
+				PatchBox(patch, grid, sway, low, high);
+				if (Outside(planes, low, high)) {
+					continue;
+				}
+				const f32 away = BoxDistance(viewpoint, low, high);
+				if (away >= reach.distance) {
+					continue;
+				}
+				const f32 limit = reach.densityScale * Math::Clamp((reach.distance - away) / std::max(reach.distance - reach.fadeStart, 1e-3f), 0.0f, 1.0f);
+				u32 count = 0;
+				while (count < patch.firsts.size() && (static_cast<f32>(patch.firsts[count]) + 0.5f) / 256.0f < limit) {
+					++count;
+				}
+				if (count == 0) {
+					continue;
+				}
+				state.visible.emplace_back(&patch, count);
+				chunks += count;
+				if (state.visible.size() >= TerrainImpl::MAX_DETAIL_RECORDS) {
+					break;
+				}
+			}
+			return chunks;
+		}
+
+		bool FillPush(const Terrain& terrain, const TerrainImpl::TerrainRuntime& runtime, const TerrainImpl::DetailState& state, const MeshAsset* mesh,
+					  const DetailReach& reach, const Vec3& viewpoint, const Vec3& relativeTo, u32 chunks, TerrainImpl::GPUDetailPush& out) {
+			RHI::Device* device = RenderSystem::GetDevice();
+			const RHI::TransientAllocation entries = device->AllocateTransient(sizeof(u32) * chunks, 16);
+			const RHI::TransientAllocation records = device->AllocateTransient(sizeof(TerrainImpl::GPUDetailPatch) * state.visible.size(), 16);
+			if (!entries.IsValid() || !records.IsValid()) {
+				return false;
+			}
+			const TerrainImpl::TerrainGrid& grid = runtime.GetStore().GetGrid();
+			const Vec3 origin = OriginOf(terrain);
+			u32* entry = static_cast<u32*>(entries.cpu);
+			auto* record = static_cast<TerrainImpl::GPUDetailPatch*>(records.cpu);
+			const f64 fromX = static_cast<f64>(origin.x) - static_cast<f64>(relativeTo.x);
+			const f64 fromY = static_cast<f64>(origin.y) - static_cast<f64>(relativeTo.y);
+			const f64 fromZ = static_cast<f64>(origin.z) - static_cast<f64>(relativeTo.z);
+			for (size_t at = 0; at < state.visible.size(); ++at) {
+				const TerrainImpl::DetailPatch& patch = *state.visible[at].first;
+				const f64 cell = static_cast<f64>(grid.spacing);
+				const f64 cornerX = (static_cast<f64>(patch.page.x) * TerrainImpl::PAGE_CELLS + patch.patchX * TerrainImpl::DETAIL_PATCH_CELLS) * cell;
+				const f64 cornerZ = (static_cast<f64>(patch.page.z) * TerrainImpl::PAGE_CELLS + patch.patchZ * TerrainImpl::DETAIL_PATCH_CELLS) * cell;
+				record[at].relativeOrigin = Vec3(static_cast<f32>(cornerX + fromX), static_cast<f32>(fromY), static_cast<f32>(cornerZ + fromZ));
+				for (u32 chunk = 0; chunk < state.visible[at].second; ++chunk) {
+					*entry++ = patch.chunks[chunk] | (static_cast<u32>(at) << TerrainImpl::DETAIL_ENTRY_CHUNK_BITS);
+				}
+			}
+			out.instances = device->GetBufferDeviceAddress(runtime.GetDetails().GetPool());
+			out.entries = device->GetBufferDeviceAddress(entries.buffer) + entries.offset;
+			out.records = device->GetBufferDeviceAddress(records.buffer) + records.offset;
+			if (mesh) {
+				out.vertices = mesh->vertexBufferAddress;
+				out.indices = mesh->indexBufferAddress;
+				out.firstIndex = mesh->submeshes[0].firstIndex;
+			}
+			out.spacing = grid.spacing;
+			out.relativeViewpoint = viewpoint - relativeTo;
+			out.fadeStart = reach.fadeStart;
+			out.fadeEnd = reach.distance;
+			out.densityScale = reach.densityScale;
+			out.windSpeed = terrain.GetWindSpeed();
+			out.windSize = terrain.GetWindSize();
+			out.windBending = terrain.GetWindBending();
+			const Color tint = terrain.GetWindTint();
+			out.windTint = Vec3(tint.r, tint.g, tint.b);
+			out.drawLayers = terrain.GetRenderingLayerMask();
+			return true;
+		}
+
+		const MeshAsset* DrawnMesh(TerrainImpl::DetailState& state, const TerrainDetail& detail) {
+			const MeshAsset* mesh = detail.mode == TerrainDetailMode::Mesh ? detail.mesh.Get() : state.draws.GetGrassMesh();
+			const bool loaded = mesh && !mesh->submeshes.empty() && mesh->submeshes[0].indexCount > 0 && mesh->vertexBufferAddress != 0 && mesh->indexBufferAddress != 0;
+			return loaded ? mesh : nullptr;
 		}
 
 	} // anonymous namespace
@@ -150,15 +190,6 @@ namespace Shalltear {
 				rule.seed = detail.seed;
 				rule.kind = static_cast<u32>(kind);
 			}
-		}
-
-		void DestroyDetailMaterial(DetailMaterial& material) {
-			if (MaterialAsset* instance = material.instance.Get()) {
-				// unload would release a texture never loaded
-				BindTexture(*instance, nullptr);
-			}
-			MaterialAsset::DestroyInstance(material.instance);
-			material = DetailMaterial{};
 		}
 
 	} // namespace TerrainImpl
@@ -246,13 +277,15 @@ namespace Shalltear {
 		_detailState = nullptr;
 	}
 
-	void Terrain::DeclareDetails(ProceduralPlan& plan, const Vec3& sortPoint) {
+	void Terrain::DeclareDetails(ProceduralPlan& plan, const AABB& bounds) {
 		if (!_detailState) {
 			return;
 		}
-		_detailState->itemCount = 0;
+		TerrainImpl::DetailState& state = *_detailState;
+		state.itemCount = 0;
+		RHI::Device* device = RenderSystem::GetDevice();
 		const TerrainAsset* asset = _asset.Get();
-		if (!_drawDetailsAndTrees || !_runtime || !asset) {
+		if (!_drawDetailsAndTrees || !_runtime || !asset || !device) {
 			return;
 		}
 		const TerrainImpl::DetailField& field = _runtime->GetDetails();
@@ -260,24 +293,101 @@ namespace Shalltear {
 			return;
 		}
 		const size_t kinds = std::min<size_t>(asset->details.size(), TerrainImpl::MAX_DETAIL_KINDS);
-		if (_detailState->materials.size() < kinds) {
-			_detailState->materials.resize(kinds);
+		if (state.materials.size() < kinds) {
+			state.materials.resize(kinds);
 		}
+		u32 surfaceChunks = 0;
+		bool surfaceCasts = false;
 		for (u16 kind = 0; kind < kinds; ++kind) {
 			const TerrainDetail& detail = asset->details[kind];
-			if (detail.IsFree() || !field.HasKind(kind)) {
+			if (detail.IsFree() || !field.HasKind(kind) || !TerrainImpl::SyncDetailMaterial(state.materials[kind], detail)) {
 				continue;
 			}
-			MaterialAsset* material = SyncMaterial(_detailState->materials[kind], detail);
-			if (!material) {
-				continue;
+			if (detail.mode == TerrainDetailMode::Grass && detail.material.IsValid()) {
+				state.draws.GetGrassMesh();
 			}
-			const u32 item = plan.AddItem(Handle<MaterialAsset>(material), sortPoint, detail.castShadows ? ShadowCasting::On : ShadowCasting::Off);
+			state.itemKinds[state.itemCount++] = kind;
+			if (state.materials[kind].program == TerrainImpl::DetailProgram::Surface) {
+				surfaceChunks += field.CountChunks(kind);
+				surfaceCasts = surfaceCasts || detail.castShadows;
+			}
+		}
+		const bool surfaces = surfaceChunks > 0 && state.draws.BeginFrame(*device, surfaceChunks);
+		for (u32 at = 0; at < state.itemCount; ++at) {
+			const u16 kind = state.itemKinds[at];
+			const TerrainImpl::DetailMaterial& material = state.materials[kind];
+			const u32 item = plan.AddItem(material.instance, bounds.Center(), asset->details[kind].castShadows ? ShadowCasting::On : ShadowCasting::Off);
+			if (material.program != TerrainImpl::DetailProgram::Surface) {
+				plan.Read(field.GetPool(), RHI::ResourceState::ShaderResource);
+			} else if (surfaces) {
+				plan.Read(state.draws.GetBuffer(), RHI::ResourceState::ShaderResource);
+			}
+			if (at == 0) {
+				state.firstItem = item;
+			}
+		}
+		if (surfaces) {
+			plan.AddViewStep();
 			plan.Read(field.GetPool(), RHI::ResourceState::ShaderResource);
-			if (_detailState->itemCount == 0) {
-				_detailState->firstItem = item;
+			plan.Write(state.draws.GetBuffer(), RHI::ResourceState::UnorderedAccess);
+		}
+		if (surfaces && surfaceCasts) {
+			// view missing bounds has no view step (shadows still need it)
+			AABB reached = bounds;
+			reached.Expand(ReachOf(*this).distance);
+			plan.SetBounds(reached);
+		}
+	}
+
+	void Terrain::RecordView(ComputeContext& context, const ProceduralView& view) {
+		RHI::Device* device = RenderSystem::GetDevice();
+		const TerrainAsset* asset = _asset.Get();
+		if (!_detailState || !_runtime || !device || !asset) {
+			return;
+		}
+		SLT_PROFILE_ZONE("Terrain.RecordDetailDraws");
+		TerrainImpl::DetailState& state = *_detailState;
+		const TerrainImpl::TerrainGrid& grid = _runtime->GetStore().GetGrid();
+		const Vec3 origin = OriginOf(*this);
+		Plane planes[4];
+		SidePlanes(view.projection * view.view, origin, planes);
+		const DetailReach reach = ReachOf(*this);
+		state.draws.BeginView(view.cameraPosition);
+		for (u32 at = 0; at < state.itemCount; ++at) {
+			const u16 kind = state.itemKinds[at];
+			if (state.materials[kind].program != TerrainImpl::DetailProgram::Surface || kind >= asset->details.size()) {
+				continue;
 			}
-			_detailState->itemKinds[_detailState->itemCount++] = kind;
+			const TerrainDetail& detail = asset->details[kind];
+			const MaterialAsset* material = state.materials[kind].instance.Get();
+			const MeshAsset* mesh = DrawnMesh(state, detail);
+			// off screen casters needed by shadow maps
+			const std::span<const Plane> sides = detail.castShadows ? std::span<const Plane>{} : std::span<const Plane>{planes};
+			const u32 chunks = GatherPatches(*_runtime, state, kind, detail.maxHeight, reach, sides, view.cameraPosition - origin);
+			TerrainImpl::GPUDetailDraws draws;
+			if (chunks == 0 || !material || !mesh || !FillPush(*this, *_runtime, state, mesh, reach, view.cameraPosition, Vec3{}, chunks, draws.detail)) {
+				continue;
+			}
+			draws.healthy = detail.healthyColor;
+			draws.dry = detail.dryColor;
+			draws.sizes = Color(detail.minWidth, detail.maxWidth, detail.minHeight, detail.maxHeight);
+			draws.align = detail.alignToGround;
+			draws.bending = detail.bending;
+			draws.time = view.time;
+			draws.groundNormals = detail.mode == TerrainDetailMode::Grass ? 1 : 0;
+			draws.info = GetInstanceDrawInfo(*mesh, *material, true);
+			u32 first = 0;
+			if (!state.draws.Write(context, *device, draws, chunks, first)) {
+				continue;
+			}
+			for (const auto& [patch, count] : state.visible) {
+				TerrainImpl::DetailDrawRange range;
+				PatchBox(*patch, grid, detail.maxHeight, range.low, range.high);
+				range.draws = InstanceRange{first, count * TerrainImpl::DETAIL_CHUNK};
+				range.kind = kind;
+				state.draws.AddRange(range);
+				first += range.draws.count;
+			}
 		}
 	}
 
@@ -285,124 +395,50 @@ namespace Shalltear {
 		if (!_detailState || _detailState->itemCount == 0) {
 			return false;
 		}
+		TerrainImpl::DetailState& state = *_detailState;
 		const u32 item = context.GetItem();
-		if (item < _detailState->firstItem || item >= _detailState->firstItem + _detailState->itemCount) {
+		if (item < state.firstItem || item >= state.firstItem + state.itemCount) {
 			return false;
 		}
-		RHI::Device* device = RenderSystem::GetDevice();
 		const TerrainAsset* asset = _asset.Get();
-		const u16 kind = _detailState->itemKinds[item - _detailState->firstItem];
-		if (context.GetPass() == ProceduralPass::Value || !_runtime || !device || !asset || kind >= asset->details.size()) {
+		const u16 kind = state.itemKinds[item - state.firstItem];
+		if (context.GetPass() == ProceduralPass::Value || !_runtime || !RenderSystem::GetDevice() || !asset || kind >= asset->details.size()) {
 			return true;
 		}
 		SLT_PROFILE_ZONE("Terrain.RecordDetails");
-		const TerrainImpl::DetailField& field = _runtime->GetDetails();
 		const TerrainDetail& detail = asset->details[kind];
-		const TerrainImpl::TerrainGrid& grid = _runtime->GetStore().GetGrid();
 		const ProceduralLODView& lod = context.GetLODView();
 		const Vec3 origin = OriginOf(*this);
-		const Vec3 viewpoint = lod.origin - origin;
-
-		const Frustum frustum = Frustum::FromMatrix(context.GetProjection() * context.GetView());
 		Plane planes[4];
-		for (u32 side = Frustum::Left; side <= Frustum::Top; ++side) {
-			planes[side - Frustum::Left] = frustum.planes[side];
-			planes[side - Frustum::Left].distance += Vec3::Dot(frustum.planes[side].normal, origin);
-		}
+		SidePlanes(context.GetProjection() * context.GetView(), origin, planes);
+		const bool pulled = detail.mode == TerrainDetailMode::Mesh || detail.material.IsValid();
+		const MeshAsset* mesh = pulled ? DrawnMesh(state, detail) : nullptr;
 
-		const f32 distance = Math::Clamp(_detailDistance, 0.0f, MOST_DETAIL_DISTANCE) * LODBias();
-		const f32 fadeStart = distance * FADE_START;
-		const f32 patchSize = static_cast<f32>(TerrainImpl::DETAIL_PATCH_CELLS) * grid.spacing;
-		_detailState->visible.clear();
-		u32 chunks = 0;
-		for (const auto& [id, patch] : field.GetPatches()) {
-			if (patch.kind != kind || !patch.ready || patch.chunks.empty()) {
-				continue;
+		if (state.materials[kind].program == TerrainImpl::DetailProgram::Surface) {
+			state.ranges.clear();
+			for (const TerrainImpl::DetailDrawRange& range : state.draws.GetRanges(lod.origin)) {
+				if (range.kind != kind || Outside(planes, range.low, range.high)) {
+					continue;
+				}
+				if (!state.ranges.empty() && state.ranges.back().first + state.ranges.back().count == range.draws.first) {
+					state.ranges.back().count += range.draws.count;
+				} else {
+					state.ranges.push_back(range.draws);
+				}
 			}
-			const f32 x0 = (static_cast<f32>(patch.page.x) * static_cast<f32>(TerrainImpl::PAGE_CELLS) +
-							static_cast<f32>(patch.patchX * TerrainImpl::DETAIL_PATCH_CELLS)) *
-						   grid.spacing;
-			const f32 z0 = (static_cast<f32>(patch.page.z) * static_cast<f32>(TerrainImpl::PAGE_CELLS) +
-							static_cast<f32>(patch.patchZ * TerrainImpl::DETAIL_PATCH_CELLS)) *
-						   grid.spacing;
-			const f32 sway = detail.maxHeight;
-			const Vec3 low(x0 - sway, patch.lowY, z0 - sway);
-			const Vec3 high(x0 + patchSize + sway, patch.highY, z0 + patchSize + sway);
-			if (Outside(planes, low, high)) {
-				continue;
+			if (mesh && !state.ranges.empty()) {
+				context.DrawInstances(*mesh, 0, state.draws.GetBuffer(), state.ranges);
 			}
-			const f32 reach = BoxDistance(viewpoint, low, high);
-			if (reach >= distance) {
-				continue;
-			}
-			const f32 limit = _detailDensityScale * Math::Clamp((distance - reach) / std::max(distance - fadeStart, 1e-3f), 0.0f, 1.0f);
-			u32 count = 0;
-			while (count < patch.firsts.size() && (static_cast<f32>(patch.firsts[count]) + 0.5f) / 256.0f < limit) {
-				++count;
-			}
-			if (count == 0) {
-				continue;
-			}
-			_detailState->visible.emplace_back(&patch, count);
-			chunks += count;
-			if (_detailState->visible.size() >= TerrainImpl::MAX_DETAIL_RECORDS) {
-				break;
-			}
-		}
-		if (chunks == 0) {
 			return true;
 		}
 
-		u32 vertices = TerrainImpl::GRASS_VERTEX_COUNT;
+		const DetailReach reach = ReachOf(*this);
+		const u32 chunks = GatherPatches(*_runtime, state, kind, detail.maxHeight, reach, planes, lod.origin - origin);
 		TerrainImpl::GPUDetailPush push;
-		if (detail.mode == TerrainDetailMode::Mesh) {
-			const MeshAsset* mesh = detail.mesh.Get();
-			if (!mesh || mesh->submeshes.empty() || mesh->vertexBufferAddress == 0 || mesh->indexBufferAddress == 0) {
-				return true;
-			}
-			const SubMesh& part = mesh->submeshes[0];
-			if (part.indexCount == 0 || part.indexCount > TerrainImpl::MAX_DETAIL_MESH_INDICES) {
-				return true;
-			}
-			push.vertices = mesh->vertexBufferAddress;
-			push.indices = mesh->indexBufferAddress;
-			push.firstIndex = part.firstIndex;
-			vertices = part.indexCount;
-		}
-
-		const RHI::TransientAllocation entries = device->AllocateTransient(sizeof(u32) * chunks, 16);
-		const RHI::TransientAllocation records = device->AllocateTransient(sizeof(TerrainImpl::GPUDetailPatch) * _detailState->visible.size(), 16);
-		if (!entries.IsValid() || !records.IsValid()) {
+		if (chunks == 0 || (pulled && !mesh) || !FillPush(*this, *_runtime, state, mesh, reach, lod.origin, lod.origin, chunks, push)) {
 			return true;
 		}
-		u32* entry = static_cast<u32*>(entries.cpu);
-		auto* record = static_cast<TerrainImpl::GPUDetailPatch*>(records.cpu);
-		const f64 fromX = static_cast<f64>(origin.x) - static_cast<f64>(lod.origin.x);
-		const f64 fromY = static_cast<f64>(origin.y) - static_cast<f64>(lod.origin.y);
-		const f64 fromZ = static_cast<f64>(origin.z) - static_cast<f64>(lod.origin.z);
-		for (size_t at = 0; at < _detailState->visible.size(); ++at) {
-			const TerrainImpl::DetailPatch& patch = *_detailState->visible[at].first;
-			const f64 cell = static_cast<f64>(grid.spacing);
-			const f64 cornerX = (static_cast<f64>(patch.page.x) * TerrainImpl::PAGE_CELLS + patch.patchX * TerrainImpl::DETAIL_PATCH_CELLS) * cell;
-			const f64 cornerZ = (static_cast<f64>(patch.page.z) * TerrainImpl::PAGE_CELLS + patch.patchZ * TerrainImpl::DETAIL_PATCH_CELLS) * cell;
-			record[at].relativeOrigin = Vec3(static_cast<f32>(cornerX + fromX), static_cast<f32>(fromY), static_cast<f32>(cornerZ + fromZ));
-			for (u32 chunk = 0; chunk < _detailState->visible[at].second; ++chunk) {
-				*entry++ = patch.chunks[chunk] | (static_cast<u32>(at) << TerrainImpl::DETAIL_ENTRY_CHUNK_BITS);
-			}
-		}
-
-		push.instances = device->GetBufferDeviceAddress(field.GetPool());
-		push.entries = device->GetBufferDeviceAddress(entries.buffer) + entries.offset;
-		push.records = device->GetBufferDeviceAddress(records.buffer) + records.offset;
-		push.spacing = grid.spacing;
-		push.fadeStart = fadeStart;
-		push.fadeEnd = distance;
-		push.densityScale = _detailDensityScale;
-		push.windSpeed = _windSpeed;
-		push.windSize = _windSize;
-		push.windBending = _windBending;
-		push.windTint = Vec3(_windTint.r, _windTint.g, _windTint.b);
-		push.drawLayers = GetRenderingLayerMask();
+		const u32 vertices = detail.mode == TerrainDetailMode::Mesh ? mesh->submeshes[0].indexCount : TerrainImpl::GRASS_VERTEX_COUNT;
 		context.Draw({reinterpret_cast<const u8*>(&push), sizeof(push)}, vertices, chunks * TerrainImpl::DETAIL_CHUNK);
 		return true;
 	}

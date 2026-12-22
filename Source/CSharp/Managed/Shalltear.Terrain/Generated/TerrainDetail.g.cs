@@ -60,7 +60,7 @@ public unsafe partial class TerrainDetail {
 		}
 	}
 
-	/// <summary>Mesh of a Mesh kind (1 sub-mesh, up to 256 triangles).</summary>
+	/// <summary>Mesh of a Mesh kind (its 1st sub-mesh).</summary>
 	public Mesh? Mesh {
 		get {
 			if (Bridge.OffMainThread) {
@@ -84,6 +84,34 @@ public unsafe partial class TerrainDetail {
 			int status = TerrainBindings.table.terrainDetailSetMesh(slots, slots + 2);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "TerrainDetail.Mesh");
+			}
+		}
+	}
+
+	/// <summary>Material of each instance, tinted by HealthyColor/DryColor (null for the engine's look).</summary>
+	public Material? Material {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainDetail.Material");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = TerrainBindings.table.terrainDetailGetMaterial(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainDetail.Material");
+			}
+			return ObjectCache.Find<Material>(slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("TerrainDetail.Material");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value is null ? 0UL : value._id;
+			int status = TerrainBindings.table.terrainDetailSetMaterial(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "TerrainDetail.Material");
 			}
 		}
 	}

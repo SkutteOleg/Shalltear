@@ -556,7 +556,7 @@ namespace Shalltear {
 		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), _castShadows == ShadowCasting::TwoSided ? ShadowCasting::On : _castShadows);
 		plan.KeepInCameraDepth();
 		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
-		DeclareDetails(plan, bounds.Center());
+		DeclareDetails(plan, bounds);
 		if (static_cast<TerrainImpl::TerrainDebugView>(_debugView) != TerrainImpl::TerrainDebugView::Wireframe) {
 			return;
 		}
