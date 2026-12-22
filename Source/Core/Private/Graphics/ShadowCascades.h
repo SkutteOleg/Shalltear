@@ -26,6 +26,8 @@ namespace Shalltear::GraphicsInternal {
 		Mat4 projection;
 		f32 worldTexelSize = 0.0f;
 		f32 farDepth = 0.0f;
+		// in texels of its tile (not atlas)
+		RectI readable;
 	};
 
 	// 1 per view, passed again each frame

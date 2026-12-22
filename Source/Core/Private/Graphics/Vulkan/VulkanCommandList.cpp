@@ -288,6 +288,9 @@ namespace Shalltear::RHI {
 
 	void CommandList::SetScissor(RectI rect) {
 		DeviceImpl& d = *_impl->device;
+		if (_audit) {
+			_audit->SetScissor(rect);
+		}
 		if (d.lost) {
 			return;
 		}

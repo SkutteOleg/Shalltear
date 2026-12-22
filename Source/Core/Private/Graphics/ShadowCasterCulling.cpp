@@ -39,6 +39,29 @@ namespace Shalltear::GraphicsInternal {
 			return IsFinite(out);
 		}
 
+		// face = axis * 2 + side, corner bit k = side on axis k
+		bool ReceiverCorners(const Mat4& view, const Mat4& projection, Vec2 depths, Plane (&faces)[6], Vec3 (&corners)[8]) {
+			const Frustum camera = Frustum::FromMatrix(projection * view);
+			const Vec3 forward(view(2, 0), view(2, 1), view(2, 2));
+			faces[0] = camera.planes[Frustum::Left];
+			faces[1] = camera.planes[Frustum::Right];
+			faces[2] = camera.planes[Frustum::Bottom];
+			faces[3] = camera.planes[Frustum::Top];
+			faces[4] = Plane(forward, view(2, 3) - depths.x).Normalized();
+			faces[5] = Plane(-forward, depths.y - view(2, 3)).Normalized();
+			for (u32 corner = 0; corner < 8; ++corner) {
+				if (!IntersectPlanes(faces[corner & 1u], faces[2 + ((corner >> 1) & 1u)], faces[4 + (corner >> 2)], corners[corner])) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		Vec2 ClipReceiverDepths(const Mat4& projection, Vec2 receiverDepths) {
+			const Vec2 clip = ClipDepthRange(projection);
+			return Vec2(std::max(receiverDepths.x, clip.x), std::min(receiverDepths.y, clip.y));
+		}
+
 	} // namespace
 
 	f32 ShadowFilterReachTexels(u32 pcfTaps) {
@@ -54,31 +77,21 @@ namespace Shalltear::GraphicsInternal {
 	}
 
 	CullVolume BuildCasterVolume(const Mat4& view, const Mat4& projection, Vec2 receiverDepths, const Vec4& light, f32 margin) {
-		const Vec2 clip = ClipDepthRange(projection);
-		const f32 nearDepth = std::max(receiverDepths.x, clip.x);
-		const f32 farDepth = std::min(receiverDepths.y, clip.y);
-		if (!std::isfinite(nearDepth) || !std::isfinite(farDepth) || !std::isfinite(margin)) {
+		const Vec2 depths = ClipReceiverDepths(projection, receiverDepths);
+		if (!std::isfinite(depths.x) || !std::isfinite(depths.y) || !std::isfinite(margin)) {
 			return CullVolume{};
 		}
 		CullVolume volume;
-		if (nearDepth >= farDepth) {
+		if (depths.x >= depths.y) {
 			volume.planes[0] = Plane(Vec3::Zero(), -1.0f);
 			volume.planeCount = 1;
 			return volume;
 		}
 
-		// face = axis * 2 + side, corner bit k = side on axis k
-		const Frustum camera = Frustum::FromMatrix(projection * view);
-		const Vec3 forward(view(2, 0), view(2, 1), view(2, 2));
-		const Plane faces[6] = {camera.planes[Frustum::Left], camera.planes[Frustum::Right],
-								camera.planes[Frustum::Bottom], camera.planes[Frustum::Top],
-								Plane(forward, view(2, 3) - nearDepth).Normalized(),
-								Plane(-forward, farDepth - view(2, 3)).Normalized()};
+		Plane faces[6];
 		Vec3 corners[8];
-		for (u32 corner = 0; corner < 8; ++corner) {
-			if (!IntersectPlanes(faces[corner & 1u], faces[2 + ((corner >> 1) & 1u)], faces[4 + (corner >> 2)], corners[corner])) {
-				return CullVolume{};
-			}
+		if (!ReceiverCorners(view, projection, depths, faces, corners)) {
+			return CullVolume{};
 		}
 
 		auto add = [&volume, margin](const Plane& plane) {
@@ -133,6 +146,35 @@ namespace Shalltear::GraphicsInternal {
 			volume.planes[volume.planeCount++] = map.planes[i];
 		}
 		return volume;
+	}
+
+	RectI ShadowReceiverRect(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
+							 Vec2 receiverDepths, u32 tileResolution, f32 marginTexels) {
+		const bool oblique = projection(2, 0) != 0.0f || projection(2, 1) != 0.0f;
+		Plane faces[6];
+		Vec3 corners[8];
+		if (oblique || !std::isfinite(marginTexels) ||
+			!ReceiverCorners(view, projection, ClipReceiverDepths(projection, receiverDepths), faces, corners)) {
+			return RectI(0, 0, static_cast<i32>(tileResolution), static_cast<i32>(tileResolution));
+		}
+		const f32 side = static_cast<f32>(tileResolution);
+		const f32 half = 0.5f * side;
+		Vec2 low(std::numeric_limits<f32>::infinity());
+		Vec2 high(-std::numeric_limits<f32>::infinity());
+		for (const Vec3& corner : corners) {
+			const Vec4 clip = mapViewProjection * Vec4(corner, 1.0f);
+			const Vec2 texel(half + half * clip.x, half - half * clip.y);
+			low = Vec2(std::min(low.x, texel.x), std::min(low.y, texel.y));
+			high = Vec2(std::max(high.x, texel.x), std::max(high.y, texel.y));
+		}
+		auto range = [side, marginTexels](f32 from, f32 to) {
+			const f32 first = std::clamp(std::floor(from - marginTexels), 0.0f, side - 1.0f);
+			const f32 end = std::clamp(std::ceil(to + marginTexels), first + 1.0f, side);
+			return Vec2I(static_cast<i32>(first), static_cast<i32>(end - first));
+		};
+		const Vec2I across = range(low.x, high.x);
+		const Vec2I down = range(low.y, high.y);
+		return RectI(across.x, down.x, across.y, down.y);
 	}
 
 } // namespace Shalltear::GraphicsInternal

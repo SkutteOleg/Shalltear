@@ -14,12 +14,16 @@
 #include <string>
 
 using namespace Shalltear;
+using Shalltear::GraphicsInternal::BuildCascadeViews;
 using Shalltear::GraphicsInternal::BuildCasterVolume;
+using Shalltear::GraphicsInternal::CascadeGrid;
 using Shalltear::GraphicsInternal::CascadeReceiverDepths;
 using Shalltear::GraphicsInternal::CascadeSplits;
+using Shalltear::GraphicsInternal::CascadeView;
 using Shalltear::GraphicsInternal::CullVolume;
 using Shalltear::GraphicsInternal::ShadowFilterReachTexels;
 using Shalltear::GraphicsInternal::ShadowReceiverMargin;
+using Shalltear::GraphicsInternal::ShadowReceiverRect;
 using Shalltear::GraphicsInternal::SolveCascadeSplits;
 
 namespace {
@@ -254,6 +258,92 @@ TEST(ShadowCasterCullingTest, NormalOffsetLookupsKeepCasters) {
 	}
 	EXPECT_EQ(checked, 200u * 40u);
 	EXPECT_GT(widened, 300u);
+}
+
+TEST(ShadowCasterCullingTest, ReceiverRectFitsVisiblePoints) {
+	std::mt19937 random(0x2ec7u);
+	auto uniform = [&](f32 low, f32 high) {
+		return std::uniform_real_distribution<f32>(low, high)(random);
+	};
+	auto onSphere = [&]() {
+		Vec3 v;
+		do {
+			v = Vec3(uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f));
+		} while (v.LengthSquared() < 1e-3f || v.LengthSquared() > 1.0f);
+		return v.Normalized();
+	};
+
+	constexpr u32 SIDE = 1024;
+	const f32 side = static_cast<f32>(SIDE);
+	f32 covered = 0.0f;
+	u32 rects = 0;
+	for (u32 config = 0; config < 100; ++config) {
+		const Vec3 eye(uniform(-200.0f, 200.0f), uniform(-20.0f, 20.0f), uniform(-200.0f, 200.0f));
+		const Mat4 view = Mat4::LookAt(eye, eye + onSphere());
+		const f32 tanHalfY = std::tan(uniform(15.0f, 40.0f) * Math::DEG_TO_RAD);
+		const f32 aspect = uniform(0.5f, 2.4f);
+		const Mat4 projection = Mat4::PerspectiveReverseZ(2.0f * std::atan(tanHalfY) / Math::DEG_TO_RAD, aspect, 0.1f, 500.0f);
+		const CascadeSplits splits = SolveCascadeSplits(0.1f, uniform(40.0f, 200.0f), 4, uniform(4.0f, 17.0f));
+		CascadeGrid grid;
+		CascadeView cascades[4];
+		ASSERT_EQ(BuildCascadeViews(view, projection, onSphere(), splits, SIDE, 100.0f, grid, cascades), 4u);
+		const Mat4 inverseView = view.Inverse();
+		const f32 margin = uniform(0.0f, 30.0f);
+		for (u32 i = 0; i < 4; ++i) {
+			const Vec2 depths = CascadeReceiverDepths(splits, i);
+			const RectI rect = ShadowReceiverRect(cascades[i].viewProjection, view, projection, depths, SIDE, margin);
+			ASSERT_TRUE(rect.Left() >= 0 && rect.Top() >= 0 && rect.Right() <= static_cast<i32>(SIDE) && rect.Bottom() <= static_cast<i32>(SIDE));
+			Vec2 low(side);
+			Vec2 high(0.0f);
+			for (u32 sample = 0; sample < 60; ++sample) {
+				const bool corner = sample < 8;
+				const f32 depth = corner ? ((sample & 4u) ? depths.y : Math::Max(depths.x, 0.1f)) : uniform(Math::Max(depths.x, 0.1f), depths.y);
+				const Vec2 across = corner ? Vec2((sample & 1u) ? 1.0f : -1.0f, (sample & 2u) ? 1.0f : -1.0f) : Vec2(uniform(-1.0f, 1.0f), uniform(-1.0f, 1.0f));
+				const Vec4 point = inverseView * Vec4(across.x * tanHalfY * aspect * depth, across.y * tanHalfY * depth, depth, 1.0f);
+				const Vec4 clip = cascades[i].viewProjection * point;
+				const Vec2 texel((0.5f + 0.5f * clip.x) * side, (0.5f - 0.5f * clip.y) * side);
+				low = Vec2(Math::Min(low.x, texel.x), Math::Min(low.y, texel.y));
+				high = Vec2(Math::Max(high.x, texel.x), Math::Max(high.y, texel.y));
+			}
+			auto fits = [&](i32 first, i32 end, f32 from, f32 to) {
+				const f32 wantedFirst = Math::Clamp(from - margin, 0.0f, side);
+				const f32 wantedEnd = Math::Clamp(to + margin, 0.0f, side);
+				return static_cast<f32>(first) <= wantedFirst + 0.1f && static_cast<f32>(first) >= wantedFirst - 1.1f &&
+					   static_cast<f32>(end) >= wantedEnd - 0.1f && static_cast<f32>(end) <= wantedEnd + 1.1f;
+			};
+			EXPECT_TRUE(fits(rect.Left(), rect.Right(), low.x, high.x)) << "config " << config << " cascade " << i;
+			EXPECT_TRUE(fits(rect.Top(), rect.Bottom(), low.y, high.y)) << "config " << config << " cascade " << i;
+			covered += static_cast<f32>(rect.size.x) * static_cast<f32>(rect.size.y) / (side * side);
+			++rects;
+		}
+	}
+	EXPECT_EQ(rects, 400u);
+	EXPECT_LT(covered / static_cast<f32>(rects), 0.7f);
+}
+
+TEST(ShadowCasterCullingTest, ReceiverRectStaysInsideTile) {
+	const Vec2 depths(1.0f, 10.0f);
+	const RectI whole(0, 0, 256, 256);
+	EXPECT_EQ(ShadowReceiverRect(OpenMap(), CameraView(), CameraProjection(), depths, 256, std::numeric_limits<f32>::infinity()), whole);
+	EXPECT_EQ(ShadowReceiverRect(OpenMap(), CameraView(), CameraProjection(), depths, 256, 1000.0f), whole);
+	EXPECT_NE(ShadowReceiverRect(OpenMap(), CameraView(), CameraProjection(), depths, 256, 1.0f), whole);
+	Mat4 endless = CameraProjection();
+	endless(2, 2) = 0.0f;
+	EXPECT_NE(ShadowReceiverRect(OpenMap(), CameraView(), endless, depths, 256, 1.0f), whole);
+	const Vec2 open(1.0f, std::numeric_limits<f32>::infinity());
+	EXPECT_EQ(ShadowReceiverRect(OpenMap(), CameraView(), endless, open, 256, 1.0f), whole);
+	Mat4 oblique = CameraProjection();
+	oblique(2, 1) = -0.01f;
+	EXPECT_EQ(ShadowReceiverRect(OpenMap(), CameraView(), oblique, depths, 256, 1.0f), whole);
+
+	const Mat4 right = Mat4::OrthographicReverseZ(-3000.0f, -2000.0f, -2000.0f, 2000.0f, -2000.0f, 2000.0f);
+	const RectI past = ShadowReceiverRect(right, CameraView(), CameraProjection(), depths, 256, 2.0f);
+	EXPECT_EQ(past.Left(), 255);
+	EXPECT_EQ(past.Right(), 256);
+	const Mat4 left = Mat4::OrthographicReverseZ(2000.0f, 3000.0f, -2000.0f, 2000.0f, -2000.0f, 2000.0f);
+	const RectI before = ShadowReceiverRect(left, CameraView(), CameraProjection(), depths, 256, 2.0f);
+	EXPECT_EQ(before.Left(), 0);
+	EXPECT_EQ(before.Right(), 1);
 }
 
 TEST(ShadowCasterCullingTest, BlendBandReachesNextCascade) {

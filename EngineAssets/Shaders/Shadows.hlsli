@@ -151,12 +151,12 @@ float ShalltearMomentBound(float2 moments, float warped, float minimumVariance) 
 	return warped <= moments.x ? 1.0 : saturate((bound - bleed) / max(1.0 - bleed, 1e-4));
 }
 
-float4 ShalltearLoadMoments(float2 uv) {
-	float2 texel = uv / sltShadowAtlasTexel - 0.5;
+float4 ShalltearLoadMoments(float2 uv, float4 uvBounds) {
+	float2 texel = clamp(uv, uvBounds.xy, uvBounds.zw) / sltShadowAtlasTexel - 0.5;
 	int2 corner = int2(floor(texel));
 	float2 weight = texel - float2(corner);
-	int last = int(1.0 / sltShadowAtlasTexel + 0.5) - 1;
-	int2 next = min(corner + 1, int2(last, last));
+	// texels past bounds = stale crap (0 * NaN is NaN)
+	int2 next = min(corner + 1, int2(uvBounds.zw / sltShadowAtlasTexel));
 	float4 top = lerp(sltShadowAtlas.Load(int3(corner, 0)), sltShadowAtlas.Load(int3(next.x, corner.y, 0)), weight.x);
 	float4 bottom = lerp(sltShadowAtlas.Load(int3(corner.x, next.y, 0)), sltShadowAtlas.Load(int3(next, 0)), weight.x);
 	return lerp(top, bottom, weight.y);
@@ -169,7 +169,7 @@ float ShalltearSampleCascadeMoments(uint index, float3 positionRWS, float3 norma
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
 	}
-	float4 moments = ShalltearLoadMoments(clamp(projected.xy, map.uvBounds.xy, map.uvBounds.zw));
+	float4 moments = ShalltearLoadMoments(projected.xy, map.uvBounds);
 	// must match MomentResolve.hlsl
 	float depth = 1.0 - 2.0 * projected.z;
 	float2 warped = float2(exp(sltShadowMoments.x * depth), -exp(-sltShadowMoments.y * depth));

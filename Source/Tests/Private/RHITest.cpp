@@ -1642,6 +1642,146 @@ TEST_F(RHIFixture, DepthComparePassesFragmentsNameSays) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, MomentBlurAveragesNeighborTexels) {
+	constexpr i32 TILE = 32;
+	const RectI tile(TILE, 0, TILE, TILE);
+	ShaderAsset triangle;
+	ShaderAsset resolve;
+	if (!ImportFixtureShader(triangle, "DepthOnlyTriangle.hlsl") ||
+		!ImportFixtureShader(resolve, "../../../../EngineAssets/Shaders/MomentResolve.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	const ShaderVariant& base = triangle.variants[SHADER_BASE_VARIANT];
+	RHI::GraphicsPipelineDesc depthOnly;
+	depthOnly.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
+	depthOnly.bindings = {triangle.bindings.data(), triangle.bindings.size()};
+	depthOnly.pushConstantSize = triangle.pushConstantSize;
+	depthOnly.depth = RHI::DepthMode::TestWrite;
+	depthOnly.cull = RHI::CullMode::Off;
+	depthOnly.depthFormat = RHI::Format::D32Float;
+	depthOnly.samples = 4;
+	depthOnly.debugName = "MomentCasters";
+	const RHI::PipelineHandle casters = _device->CreateGraphicsPipeline(depthOnly);
+	const RHI::PipelineHandle moments = MakeFixturePipeline(*_device, resolve, "MomentResolve", RHI::Format::RGBA32Float, RHI::Format::Unknown, 1);
+	ASSERT_TRUE(casters.IsValid());
+	ASSERT_TRUE(moments.IsValid());
+
+	RHI::TextureDesc depthDesc;
+	depthDesc.size = {TILE, TILE};
+	depthDesc.format = RHI::Format::D32Float;
+	depthDesc.usage = RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled;
+	depthDesc.samples = 4;
+	const RHI::TextureHandle depth = _device->CreateTextureResource(depthDesc);
+	RHI::TextureDesc atlasDesc;
+	atlasDesc.size = {2 * TILE, TILE};
+	atlasDesc.format = RHI::Format::RGBA32Float;
+	atlasDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferSrc;
+	const RHI::TextureHandle atlas = _device->CreateTextureResource(atlasDesc);
+	const RHI::SamplerHandle sampler = _device->CreateSamplerResource(RHI::SamplerDesc{});
+	ASSERT_TRUE(depth.IsValid());
+	ASSERT_TRUE(atlas.IsValid());
+
+	struct Push {
+		i32 tileOriginX, tileOriginY, tileSizeX, tileSizeY;
+		f32 positiveExponent, negativeExponent;
+		i32 radius;
+		u32 samples;
+	};
+	constexpr f32 UNTOUCHED = -7.0f;
+	auto resolved = [&](i32 radius, const RectI& scissor) {
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(depth, RHI::ResourceState::DepthWrite);
+		RHI::RenderPassDesc::DepthAttachment depthAttachment;
+		depthAttachment.texture = depth;
+		depthAttachment.clearDepth = 0.0f;
+		RHI::RenderPassDesc depthPass;
+		depthPass.depth = &depthAttachment;
+		cmd->BeginRenderPass(depthPass);
+		cmd->SetPipeline(casters);
+		for (const RectI& rect : {RectI(3, 2, 11, 9), RectI(9, 14, 20, 17), RectI(21, 1, 5, 6), RectI(0, 25, 4, 7)}) {
+			cmd->SetViewportScissor(rect);
+			cmd->Draw(3);
+		}
+		cmd->EndRenderPass();
+		cmd->TransitionTexture(depth, RHI::ResourceState::ShaderResource);
+
+		cmd->TransitionTexture(atlas, RHI::ResourceState::RenderTarget);
+		RHI::RenderPassDesc::Attachment attachment;
+		attachment.texture = atlas;
+		attachment.clearColor = Color(UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED);
+		RHI::RenderPassDesc pass;
+		pass.colorAttachments = {&attachment, 1};
+		cmd->BeginRenderPass(pass);
+		cmd->SetViewportScissor(tile);
+		cmd->SetScissor(scissor);
+		cmd->SetPipeline(moments);
+		cmd->BindTransientSet(1, _device->CreateTransientSet(moments, 1).WriteTexture(0, depth).WriteSampler(1, sampler).Commit());
+		const Push push{tile.Left(), tile.Top(), TILE, TILE, 2.0f, 1.0f, radius, 4u};
+		cmd->PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
+		cmd->Draw(3);
+		cmd->EndRenderPass();
+		_device->EndFrame();
+		_device->WaitIdle();
+		std::vector<Vec4> texels(static_cast<size_t>(2 * TILE) * TILE);
+		_device->ReadbackTexture(atlas, {reinterpret_cast<u8*>(texels.data()), texels.size() * sizeof(Vec4)});
+		return texels;
+	};
+	auto at = [](const std::vector<Vec4>& texels, i32 x, i32 y) { return texels[static_cast<size_t>(y) * 2 * TILE + x]; };
+
+	const std::vector<Vec4> sharp = resolved(0, tile);
+	const Vec4 open = at(sharp, TILE + 16, 0);
+	const Vec4 caster = at(sharp, TILE + 3, 10);
+	EXPECT_NEAR(open.x, std::exp(2.0f), 1e-4f);
+	EXPECT_NEAR(open.y, std::exp(4.0f), 1e-3f);
+	EXPECT_NEAR(open.z, -std::exp(-1.0f), 1e-5f);
+	EXPECT_NEAR(open.w, std::exp(-2.0f), 1e-5f);
+	EXPECT_NEAR(caster.x, 1.0f, 1e-5f);
+	EXPECT_NEAR(caster.z, -1.0f, 1e-5f);
+	u32 mixed = 0;
+	for (i32 y = 0; y < TILE; ++y) {
+		for (i32 x = 0; x < TILE; ++x) {
+			const f32 value = at(sharp, TILE + x, y).x;
+			mixed += value > caster.x + 0.1f && value < open.x - 0.1f ? 1u : 0u;
+		}
+	}
+	EXPECT_GT(mixed, 10u);
+
+	const RectI part(TILE + 1, 3, 29, 24);
+	for (i32 radius = 1; radius <= 2; ++radius) {
+		const std::vector<Vec4> soft = resolved(radius, part);
+		u32 blurred = 0;
+		for (i32 y = 0; y < TILE; ++y) {
+			for (i32 x = 0; x < 2 * TILE; ++x) {
+				const Vec4 got = at(soft, x, y);
+				if (!part.Contains({x, y})) {
+					ASSERT_EQ(got.x, UNTOUCHED) << radius << ": " << x << ' ' << y;
+					continue;
+				}
+				Vec4 sum(0.0f, 0.0f, 0.0f, 0.0f);
+				for (i32 dy = -radius; dy <= radius; ++dy) {
+					for (i32 dx = -radius; dx <= radius; ++dx) {
+						sum = sum + at(sharp, TILE + std::clamp(x - TILE + dx, 0, TILE - 1), std::clamp(y + dy, 0, TILE - 1));
+					}
+				}
+				const Vec4 wanted = sum * (1.0f / static_cast<f32>((2 * radius + 1) * (2 * radius + 1)));
+				ASSERT_NEAR(got.x, wanted.x, 1e-4f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.y, wanted.y, 1e-3f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.z, wanted.z, 1e-5f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.w, wanted.w, 1e-5f) << radius << ": " << x << ' ' << y;
+				blurred += std::abs(got.x - at(sharp, x, y).x) > 0.1f ? 1u : 0u;
+			}
+		}
+		EXPECT_GT(blurred, 60u) << radius;
+	}
+
+	_device->DestroyResource(depth);
+	_device->DestroyResource(atlas);
+	_device->DestroyResource(sampler);
+	_device->DestroyResource(casters);
+	_device->DestroyResource(moments);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST_F(RHIFixture, FrontFaceLastsUntilNextPipeline) {
 	constexpr i32 SIZE = 16;
 	constexpr f32 TRIANGLE_DEPTH = 0.5f;

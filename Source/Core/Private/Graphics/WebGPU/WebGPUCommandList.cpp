@@ -424,6 +424,9 @@ namespace Shalltear::RHI {
 	}
 
 	void CommandList::SetScissor(RectI rect) {
+		if (_audit) {
+			_audit->SetScissor(rect);
+		}
 		if (!_impl->renderPass) {
 			return;
 		}

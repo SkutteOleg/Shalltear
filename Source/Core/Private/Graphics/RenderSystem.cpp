@@ -4688,7 +4688,7 @@ namespace Shalltear {
 			u32 samples = 1;
 		};
 
-		bool ResolveMoments(RHI::CommandList& cmd, RHI::Device& device, RHI::TextureHandle momentAtlas, const RectI& tile) {
+		bool ResolveMoments(RHI::CommandList& cmd, RHI::Device& device, RHI::TextureHandle momentAtlas, const RectI& tile, const RectI& readable) {
 			RenderState& state = *_state;
 			ShaderAsset* shader = state.momentResolveShader.Get();
 			const RHI::PipelineHandle pipeline =
@@ -4705,6 +4705,7 @@ namespace Shalltear {
 			cmd.TransitionTexture(momentAtlas, RHI::ResourceState::RenderTarget);
 			cmd.BeginRenderPass(desc);
 			cmd.SetViewportScissor(tile);
+			cmd.SetScissor(RectI(tile.position + readable.position, readable.size));
 			cmd.SetPipeline(pipeline);
 			cmd.BindTransientSet(1, device.CreateTransientSet(pipeline, 1).WriteTexture(0, state.momentDepth).WriteSampler(1, state.clampSampler).Commit());
 			GPUMomentResolvePush push;
@@ -4872,6 +4873,9 @@ namespace Shalltear {
 			return static_cast<u32>(picks.size());
 		}
 
+		// share of a tile (project shaders may offset lookups)
+		constexpr f32 MOMENT_LOOKUP_SLACK = 1.0f / 64.0f;
+
 		enum class ShadowPart : u8 {
 			All = 0,
 			Directional,
@@ -4885,7 +4889,7 @@ namespace Shalltear {
 							 const RenderState::ShadowFitCamera* fitCamera = nullptr,
 							 Vector<GraphicsInternal::CascadeView>* outCascadeFit = nullptr,
 							 std::span<const u32> casters = {}, u32 renderingLayerMask = ~0u,
-							 ShadowPart part = ShadowPart::All, u64 producer = 0) {
+							 ShadowPart part = ShadowPart::All, u64 producer = 0, bool wholeTiles = false) {
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
 			state.pendingShadow = RenderState::ShadowSetup{};
@@ -4932,6 +4936,7 @@ namespace Shalltear {
 			const u32 atlasSize = state.ShadowAtlasSize();
 			const GraphicsInternal::LightCandidate* sunLight = nullptr;
 			f32 cascadeReach = 0.0f;
+			const bool moments = state.MomentsActive() && atlas == state.momentAtlas;
 			if (part == ShadowPart::Punctual) {
 				if (shared.owner == producer && shared.frame == state.renderedFrames && shared.cascadeCount > 0) {
 					sunLight = &shared.sun;
@@ -4971,10 +4976,6 @@ namespace Shalltear {
 					fitView, fitProjection, candidates[casterIndex].direction, splits, tileResolution,
 					SHADOW_CASTER_DISTANCE, keep.cascadeGrid, {state.cascadeViews.data(), state.cascadeViews.size()});
 				if (cascadeCount > 0) {
-					if (outCascadeFit) {
-						outCascadeFit->assign(state.cascadeViews.begin(),
-											  state.cascadeViews.begin() + cascadeCount);
-					}
 					++state.frameShadowLights;
 					RenderState::ShadowAllocation& allocation = state.shadowAllocations.emplace_back();
 					allocation.lightKey = candidates[casterIndex].stableKey;
@@ -4982,16 +4983,27 @@ namespace Shalltear {
 					allocation.mapCount = cascadeCount;
 					allocation.strength = candidates[casterIndex].shadowStrength;
 					const Vec4 towardLight(-candidates[casterIndex].direction, 0.0f);
+					// fitted/shared cascades have receivers outside this view
+					const bool readsPart = moments && !fitCamera && !wholeTiles && part == ShadowPart::All;
 					for (u32 i = 0; i < cascadeCount; ++i) {
-						const GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
+						GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
 						const f32 margin = GraphicsInternal::ShadowReceiverMargin(
 							state.shadowPcfTaps, cascade.worldTexelSize, candidates[casterIndex].shadowNormalBias,
 							candidates[casterIndex].shadowNormalOffset);
+						const Vec2 receiverDepths = GraphicsInternal::CascadeReceiverDepths(splits, i);
 						volumes.push_back(GraphicsInternal::BuildCasterVolume(
-							cascade.viewProjection, fitView, fitProjection, GraphicsInternal::CascadeReceiverDepths(splits, i),
-							towardLight, margin));
+							cascade.viewProjection, fitView, fitProjection, receiverDepths, towardLight, margin));
 						volumes.back().layerMask = candidates[casterIndex].shadowLayerMask;
+						if (readsPart) {
+							cascade.readable = GraphicsInternal::ShadowReceiverRect(
+								cascade.viewProjection, view, projection, receiverDepths, tileResolution,
+								margin / cascade.worldTexelSize + MOMENT_LOOKUP_SLACK * static_cast<f32>(tileResolution));
+						}
 						++mapCount;
+					}
+					if (outCascadeFit) {
+						outCascadeFit->assign(state.cascadeViews.begin(),
+											  state.cascadeViews.begin() + cascadeCount);
 					}
 					cascadeReach = splits.depths[splits.count];
 				}
@@ -5194,15 +5206,15 @@ namespace Shalltear {
 			GPUShadowMap* records = static_cast<GPUShadowMap*>(mapAllocation.cpu);
 
 			auto writeRecord = [&cameraPosition](GPUShadowMap& record, const Mat4& mapView, const Mat4& mapProjection, const RectI& tile,
-												 u32 size, f32 texel, f32 farDepth, const Vec3& bias) {
+												 const RectI& readable, u32 size, f32 texel, f32 farDepth, const Vec3& bias) {
 				record = GPUShadowMap{};
 				record.cameraToAtlas = GraphicsInternal::CascadeAtlasMatrix(
 					GraphicsInternal::RelativeViewProjection(mapView, mapProjection, cameraPosition), tile, size);
 				const f32 inset = 0.5f / static_cast<f32>(size);
-				record.uvBounds = Vec4(static_cast<f32>(tile.Left()) / static_cast<f32>(size) + inset,
-									   static_cast<f32>(tile.Top()) / static_cast<f32>(size) + inset,
-									   static_cast<f32>(tile.Right()) / static_cast<f32>(size) - inset,
-									   static_cast<f32>(tile.Bottom()) / static_cast<f32>(size) - inset);
+				record.uvBounds = Vec4(static_cast<f32>(readable.Left()) / static_cast<f32>(size) + inset,
+									   static_cast<f32>(readable.Top()) / static_cast<f32>(size) + inset,
+									   static_cast<f32>(readable.Right()) / static_cast<f32>(size) - inset,
+									   static_cast<f32>(readable.Bottom()) / static_cast<f32>(size) - inset);
 				record.farDepth = farDepth;
 				record.worldTexelSize = texel;
 				record.depthBias = bias.x;
@@ -5211,15 +5223,16 @@ namespace Shalltear {
 			};
 
 			for (u32 i = 0; i < cascadeCount; ++i) {
-				writeRecord(records[i], state.cascadeViews[i].view, state.cascadeViews[i].projection,
-							GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount), atlasSize,
-							state.cascadeViews[i].worldTexelSize, state.cascadeViews[i].farDepth,
+				const GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
+				const RectI tile = GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount);
+				writeRecord(records[i], cascade.view, cascade.projection, tile, RectI(tile.position + cascade.readable.position, cascade.readable.size),
+							atlasSize, cascade.worldTexelSize, cascade.farDepth,
 							Vec3(sunLight->shadowBias, sunLight->shadowNormalBias, sunLight->shadowNormalOffset));
 			}
 			for (u32 i = 0; i < state.punctualViews.size(); ++i) {
 				const u32 slot = firstPunctualMap + i;
 				writeRecord(records[slot], state.punctualViews[i].view, state.punctualViews[i].projection, punctualTiles[slot],
-							punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f, punctualBias[slot]);
+							punctualTiles[slot], punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f, punctualBias[slot]);
 				if (slot >= objectFirst && slot < objectFirst + objectCount) {
 					records[slot].receiverColumn = receiverColumns[slot];
 				}
@@ -5311,7 +5324,6 @@ namespace Shalltear {
 				}
 				cmd.EndRenderPass();
 			};
-			const bool moments = state.MomentsActive() && atlas == state.momentAtlas;
 			const bool drawsCascades = part != ShadowPart::Punctual;
 			if (drawsCascades && moments && cascadeCount > 0) {
 				const Vec2I depthSize = device.GetTextureSize(state.momentDepth);
@@ -5334,7 +5346,7 @@ namespace Shalltear {
 					if (map > 0) {
 						cmd.TransitionTexture(atlas, RHI::ResourceState::ShaderResource);
 					}
-					ResolveMoments(cmd, device, atlas, GraphicsInternal::CascadeAtlasRect(map, atlasSize, cascadeCount));
+					ResolveMoments(cmd, device, atlas, GraphicsInternal::CascadeAtlasRect(map, atlasSize, cascadeCount), state.cascadeViews[map].readable);
 				}
 				cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::DepthWrite);
 			} else if (drawsCascades && !moments) {
@@ -6564,7 +6576,8 @@ namespace Shalltear {
 											   {state.viewScenes.data() + pending.firstScene, pending.sceneCount},
 											   pending.kind, pending.hasShadowFit ? &pending.shadowFit : nullptr, fit,
 											   {state.proceduralVisible.data() + pending.firstCaster, pending.casterCount},
-											   pending.cullingMask, nested ? ShadowPart::Punctual : ShadowPart::All, pending.shadowProducer);
+											   pending.cullingMask, nested ? ShadowPart::Punctual : ShadowPart::All, pending.shadowProducer,
+											   pending.debugOverlay == DebugOverlay::DirectionalAtlas);
 			pending.cascadeCount = state.pendingShadow.cascadeCount;
 		}
 

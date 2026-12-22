@@ -53,4 +53,8 @@ namespace Shalltear::GraphicsInternal {
 	SHALLTEAR_CORE_API CullVolume BuildCasterVolume(const Mat4& view, const Mat4& projection, Vec2 receiverDepths,
 													const Vec4& light, f32 margin);
 
+	// map must be orthographic
+	SHALLTEAR_CORE_API RectI ShadowReceiverRect(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
+												Vec2 receiverDepths, u32 tileResolution, f32 marginTexels);
+
 } // namespace Shalltear::GraphicsInternal

@@ -142,6 +142,7 @@ namespace Shalltear::GraphicsInternal {
 			out.viewProjection = out.projection * out.view;
 			out.worldTexelSize = texel;
 			out.farDepth = sliceFar;
+			out.readable = RectI(0, 0, static_cast<i32>(tileResolution), static_cast<i32>(tileResolution));
 		}
 		return written;
 	}
