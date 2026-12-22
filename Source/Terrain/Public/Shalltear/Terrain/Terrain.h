@@ -166,6 +166,7 @@ namespace Shalltear {
 		void Declare(ProceduralPlan& plan) override;
 		void Record(ProceduralContext& context) override;
 		void RecordView(ComputeContext& context, const ProceduralView& view) override;
+		u64 GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) override;
 	protected:
 		void OnEnable() override;
 		void OnDisable() override;
@@ -181,6 +182,7 @@ namespace Shalltear {
 		bool FinishDetails(f64 timeoutSeconds);
 		void DeclareDetails(ProceduralPlan& plan, const AABB& bounds);
 		bool RecordDetails(ProceduralContext& context);
+		bool CastsDetails() const;
 		void DropDetails();
 		void TickTrees();
 		bool FinishTrees(f64 timeoutSeconds);

@@ -66,6 +66,23 @@ public unsafe partial class ProceduralRenderer {
 		}
 	}
 
+	/// <summary>Must change with the shadow depth drawn in bounds (materials/buffers included), 0 = unknown.</summary>
+	public ulong GetCasterRevision(in ProceduralLODView lod, float texelMeters) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralRenderer.GetCasterRevision");
+		}
+		ProceduralLODView lodCopy = lod;
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = _id;
+		slots[1] = (ulong)&lodCopy;
+		slots[2] = BitConverter.SingleToUInt32Bits(texelMeters);
+		int status = Bindings.table.proceduralRendererGetCasterRevision(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ProceduralRenderer.GetCasterRevision");
+		}
+		return (ulong)slots[3];
+	}
+
 	public bool IsCulled {
 		get {
 			if (Bridge.OffMainThread) {

@@ -699,12 +699,16 @@ namespace {
 		SLT_END_REFLECT()
 
 		Handle<MaterialAsset> material;
+		ShadowCasting casting = ShadowCasting::TwoSided;
 		Vec3 center{};
 		f32 half = 0.75f;
+		u64 revision = 0;
+
+		u64 GetCasterRevision(const ProceduralLODView&, f32) override { return revision; }
 
 		void Declare(ProceduralPlan& plan) override {
 			plan.SetBounds(AABB(center - Vec3(0.75f, 0.0f, 0.75f), center + Vec3(0.75f, 0.0f, 0.75f)));
-			plan.AddItem(material, center, ShadowCasting::TwoSided);
+			plan.AddItem(material, center, casting);
 		}
 
 		void Record(ProceduralContext& context) override {
@@ -1339,6 +1343,10 @@ TEST_F(ShadowReuseFixture, ProceduralCastersRedrawReachedMaps) {
 	ASSERT_NE(material, nullptr);
 	const Handle<DriftingCaster> drifting = SceneSystem::CreateObject("Drifting", _scene)->AddComponent<DriftingCaster>();
 	drifting->material = Handle<MaterialAsset>(static_cast<MaterialAsset*>(material));
+	Asset* lit = AssetDatabase::LoadAsset(Path("engine://Shaders/Lit.hlsl"));
+	ASSERT_NE(lit, nullptr);
+	MaterialAsset* clear = LoadMaterial("Clear.mat", lit->assetId, "\t\"alphaClip\": 0.5,\n\t\"colors\": { \"baseColor\": [1, 1, 1, 0] }");
+	ASSERT_NE(clear, nullptr);
 	drifting->center = Vec3(-4.0f, 2.0f, 0.0f);
 	AddLamp(LightType::Spot, Vec3(-4.0f, 6.0f, 0.0f))->SetSpotAngleDeg(60.0f);
 	AddLamp(LightType::Spot, Vec3(6.0f, 6.0f, 0.0f))->SetSpotAngleDeg(60.0f);
@@ -1353,8 +1361,25 @@ TEST_F(ShadowReuseFixture, ProceduralCastersRedrawReachedMaps) {
 	EXPECT_GT(Differing(before, after), 30u);
 	EXPECT_EQ(Differing(after, DrawEachMap()), 0u);
 
-	drifting->material = {};
+	drifting->revision = 1;
 	EXPECT_EQ(Settle().stats.shadowMapsReused, 2u);
+	ExpectShownAtOnce({
+		{"new revision",
+		 [&] {
+			 drifting->half = 0.375f;
+			 ++drifting->revision;
+		 }},
+		{"new bounds", [&] { drifting->center = Vec3(-4.0f, 2.0f, 0.0f); }},
+		{"one sided", [&] { drifting->casting = ShadowCasting::On; }},
+		{"two sided", [&] { drifting->casting = ShadowCasting::TwoSided; }},
+	});
+	if (CompilerAvailable()) {
+		ExpectShownAtOnce({{"new material", [&] { drifting->material = Handle<MaterialAsset>(clear); }}});
+	}
+	drifting->material = {};
+	drifting->revision = 0;
+	EXPECT_EQ(Settle().stats.shadowMapsReused, 2u);
+	AssetDatabase::UnloadAsset(lit);
 }
 
 TEST_F(ShadowReuseFixture, StillViewDrawsNoCascades) {

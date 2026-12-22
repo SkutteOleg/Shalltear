@@ -36,6 +36,10 @@
 		"\t\t\t::Shalltear::ProceduralRenderer::RecordView(a0, a1);",
 		"\t\t}",
 		"\t}",
+		"\tstd::function<uint64_t(const Shalltear::ProceduralLODView &, float)> getCasterRevision;",
+		"\tShalltear::u64 GetCasterRevision(const Shalltear::ProceduralLODView & a0, float a1) override {",
+		"\t\treturn getCasterRevision ? getCasterRevision(a0, a1) : ::Shalltear::ProceduralRenderer::GetCasterRevision(a0, a1);",
+		"\t}",
 		"};"
 	],
 	"natives": [{ "name": "ProceduralRendererProxy", "cpp": "ProceduralRendererProxy" }],
@@ -71,6 +75,20 @@
 				}
 			],
 			"csharp": { "member": "SetRecordView", "kind": "method" }
+		},
+		{
+			"id": "SetGetCasterRevision",
+			"cpp": "self->getCasterRevision = handler",
+			"returns": "void",
+			"params": [
+				{
+					"name": "handler",
+					"type": "fn<u64;ProceduralLODView;f32>",
+					"optional": true,
+					"cpp": "std::function<uint64_t(const Shalltear::ProceduralLODView &, float)>"
+				}
+			],
+			"csharp": { "member": "SetGetCasterRevision", "kind": "method" }
 		},
 		{
 			"id": "GetBase",

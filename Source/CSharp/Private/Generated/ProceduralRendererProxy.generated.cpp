@@ -38,6 +38,10 @@ namespace Shalltear::CSharpImpl::Generated {
 					::Shalltear::ProceduralRenderer::RecordView(a0, a1);
 				}
 			}
+			std::function<uint64_t(const Shalltear::ProceduralLODView &, float)> getCasterRevision;
+			Shalltear::u64 GetCasterRevision(const Shalltear::ProceduralLODView & a0, float a1) override {
+				return getCasterRevision ? getCasterRevision(a0, a1) : ::Shalltear::ProceduralRenderer::GetCasterRevision(a0, a1);
+			}
 		};
 
 	} // anonymous namespace
@@ -105,6 +109,28 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProceduralRendererProxySetGetCasterRevision(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				ProceduralRendererProxy* const self = reinterpret_cast<ProceduralRendererProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<uint64_t(const Shalltear::ProceduralLODView &, float)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold](const auto& a0, const auto& a1) -> Slots::ResultOf<std::function<uint64_t(const Shalltear::ProceduralLODView &, float)>> {
+						uint64_t callArguments[2]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::ProceduralLODView>(a0);
+						callArguments[1] = Slots::OfF32(a1);
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<uint64_t(const Shalltear::ProceduralLODView &, float)>>();
+						}
+						return Slots::FromBits<Slots::ResultOf<std::function<uint64_t(const Shalltear::ProceduralLODView &, float)>>>(callResults[0]);
+					};
+				}
+				self->getCasterRevision = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ProceduralRendererProxyGetBase(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				ProceduralRendererProxy* const self = reinterpret_cast<ProceduralRendererProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -151,6 +177,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralRendererProxySetDeclare = &ProceduralRendererProxySetDeclare;
 		table.proceduralRendererProxySetRecord = &ProceduralRendererProxySetRecord;
 		table.proceduralRendererProxySetRecordView = &ProceduralRendererProxySetRecordView;
+		table.proceduralRendererProxySetGetCasterRevision = &ProceduralRendererProxySetGetCasterRevision;
 		table.proceduralRendererProxyGetBase = &ProceduralRendererProxyGetBase;
 		table.proceduralRendererProxyRegister = &ProceduralRendererProxyRegister;
 	}

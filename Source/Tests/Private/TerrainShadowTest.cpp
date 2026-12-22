@@ -4,6 +4,8 @@
 
 #include "TerrainRenderFixture.h"
 
+#include "Graphics/ShadowReuse.h"
+
 #include <map>
 #include <utility>
 
@@ -136,6 +138,125 @@ TEST_F(TerrainShadowTest, ShadowMapHasTheViewsSurface) {
 	EXPECT_GT(shared, 4u);
 	EXPECT_EQ(differing, 0u);
 	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainShadowTest, StillGroundReusesShadowMaps) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(25.0f, 90.0f, 0.0f), true, 4.0f);
+	Handle<Terrain> terrain = MakeTerrain(scene, Shape::Ridge, 1);
+	const Vec3 eye(0.0f, 50.0f, 0.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	ViewDesc desc = LookingDown(eye, 128.0f);
+	desc.tonemap = false;
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	const auto settle = [&] {
+		for (u32 frame = 0; frame < 16; ++frame) {
+			EXPECT_TRUE(RenderTo(target, desc, pixels, size));
+		}
+		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 0u);
+		EXPECT_GT(RenderSystem::GetStats().shadowMapsReused, 0u);
+	};
+	const auto expectShown = [&](const char* change, u32 visible) {
+		SCOPED_TRACE(change);
+		const Vector<u8> before = pixels;
+		EXPECT_TRUE(RenderTo(target, desc, pixels, size));
+		EXPECT_GT(RenderSystem::GetStats().shadowMapsRendered, 0u);
+		const Vector<u8> shown = pixels;
+		GraphicsInternal::SetShadowMapReuse(false);
+		EXPECT_TRUE(RenderTo(target, desc, pixels, size));
+		GraphicsInternal::SetShadowMapReuse(true);
+		EXPECT_EQ(shown, pixels);
+		u32 differing = 0;
+		for (size_t at = 0; at + 3 < pixels.size(); at += 4) {
+			differing += before[at] != pixels[at] || before[at + 1] != pixels[at + 1] || before[at + 2] != pixels[at + 2] ? 1u : 0u;
+		}
+		EXPECT_GE(differing, visible);
+		settle();
+	};
+	settle();
+
+	TerrainImpl::TerrainPools* pools = Runtime()->GetPools();
+	ASSERT_NE(pools, nullptr);
+	desc.view = Mat4::LookAt(eye + Vec3(2.0f, 0.0f, 0.0f), eye + Vec3(2.0f, -1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f));
+	desc.cameraPosition = eye + Vec3(2.0f, 0.0f, 0.0f);
+	expectShown("camera", 100);
+	terrain->GetOwner()->SetLocalPosition(Vec3(4.0f, 0.0f, 0.0f));
+	expectShown("position", 100);
+	TerrainImpl::TerrainAccess::SetPixelError(*terrain, 16.0f);
+	expectShown("pixel error", 0);
+	const std::vector<u8> flat(static_cast<size_t>(TerrainImpl::HEIGHT_RANGE) * pools->GetSlotCount(), 0x80);
+	RenderSystem::GetDevice()->UploadBuffer(pools->GetHeights(), flat);
+	expectShown("heights", 100);
+
+	ProceduralLODView lod;
+	lod.scale = 1000.0f;
+	const auto revisionAt = [&](f32 x, f32 texel) {
+		lod.origin = Vec3(x, 0.0f, 0.0f);
+		return terrain->GetCasterRevision(lod, texel);
+	};
+	const u64 revision = revisionAt(0.0f, 0.05f);
+	EXPECT_NE(revision, 0u);
+	EXPECT_EQ(revisionAt(0.0f, 0.05f), revision);
+	EXPECT_EQ(revisionAt(0.05f, 0.05f), revision);
+	EXPECT_NE(revisionAt(0.05f, 0.005f), revisionAt(0.0f, 0.005f));
+	EXPECT_NE(revisionAt(0.001f, 0.0f), revisionAt(0.0f, 0.0f));
+	EXPECT_NE(revisionAt(50.0f, 0.05f), revision);
+	TerrainImpl::TerrainAccess::SetPixelError(*terrain, 2.0f);
+	const u64 finer = revisionAt(0.0f, 0.05f);
+	EXPECT_NE(finer, revision);
+	EXPECT_EQ(revisionAt(0.5f, 0.05f), finer);
+	terrain->GetOwner()->SetLocalPosition(Vec3(5.0f, 0.0f, 0.0f));
+	EXPECT_NE(revisionAt(0.0f, 0.05f), finer);
+	terrain->SetMaterial(Handle<MaterialAsset>(LoadUnlitColor("Ground.mat", Color::White())));
+	EXPECT_EQ(revisionAt(0.0f, 0.05f), 0u);
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainShadowTest, WalkOverGroundReusesShadowMaps) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	constexpr u32 FRAMES = 40;
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(35.0f, 90.0f, 0.0f), true, 4.0f);
+	MakeTerrain(scene, Shape::Ridge, 1);
+	const Vec3 start(60.0f, 12.0f, -40.0f);
+	ASSERT_TRUE(Settle(start));
+	std::vector<Vector<u8>> shots[2];
+	u32 drawn[2] = {};
+	for (const bool reuse : {false, true}) {
+		GraphicsInternal::SetShadowMapReuse(reuse);
+		const ViewTargetId target = RenderSystem::CreateViewTarget({128, 128});
+		ASSERT_NE(target, INVALID_VIEW_TARGET);
+		for (u32 frame = 0; frame < FRAMES; ++frame) {
+			const Vec3 eye = start + Vec3(0.0f, 0.0f, 0.01f * static_cast<f32>(frame));
+			ViewDesc desc = Looking(eye, eye + Vec3(-15.0f, -7.0f, 100.0f), 60.0f);
+			desc.tonemap = false;
+			Vec2I size{};
+			EXPECT_TRUE(RenderTo(target, desc, shots[reuse].emplace_back(GetMemoryResource(MemTag::Graphics)), size));
+			drawn[reuse] += RenderSystem::GetStats().shadowMapsRendered;
+		}
+		RenderSystem::DestroyViewTarget(target);
+	}
+	GraphicsInternal::SetShadowMapReuse(true);
+	EXPECT_GE(drawn[0], FRAMES * 2);
+	EXPECT_LT(drawn[1], drawn[0] / 2) << drawn[0] << " maps drawn with no reuse";
+	u32 worst = 0;
+	for (u32 frame = 0; frame < FRAMES; ++frame) {
+		u32 differing = 0;
+		for (size_t at = 0; at + 3 < shots[0][frame].size(); at += 4) {
+			differing += std::abs(static_cast<i32>(shots[0][frame][at]) - static_cast<i32>(shots[1][frame][at])) > 8 ? 1u : 0u;
+		}
+		worst = std::max(worst, differing);
+	}
+	EXPECT_LE(worst, 64u);
 }
 
 TEST_F(TerrainShadowTest, HillBehindTheCameraCasts) {

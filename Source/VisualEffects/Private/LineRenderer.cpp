@@ -59,4 +59,8 @@ namespace Shalltear {
 		RecordRibbon(context, _ribbon->points, shape, alignment, _ribbon->transformZ, shadowBias, receiveShadows);
 	}
 
+	u64 LineRenderer::GetCasterRevision(const ProceduralLODView&, f32) {
+		return NewRibbonRevision();
+	}
+
 } // namespace Shalltear

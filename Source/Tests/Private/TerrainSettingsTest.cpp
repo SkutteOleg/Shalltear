@@ -30,6 +30,7 @@ protected:
 		for (u32 frame = 0; frame < 3; ++frame) {
 			RenderSystem::SubmitView(_target, _desc);
 			RenderSystem::RenderAll();
+			_firstDraws = frame == 0 ? RenderSystem::GetStats().drawCalls : _firstDraws;
 			TerrainImpl::TerrainAccess::Tick(*_terrain, 1.0f / 60.0f);
 		}
 		return RenderSystem::ReadbackViewTarget(_target, pixels, _size);
@@ -104,6 +105,7 @@ protected:
 	ViewTargetId _target = INVALID_VIEW_TARGET;
 	ViewDesc _desc;
 	Vec2I _size{};
+	u32 _firstDraws = 0;
 };
 
 TEST_F(TerrainSettingsTest, EachPropertyReachesTheDraw) {
@@ -189,14 +191,14 @@ TEST_F(TerrainSettingsTest, EachPropertyReachesTheDraw) {
 	ASSERT_NE(castShadows, nullptr);
 	sun->SetCastShadows(true);
 	ASSERT_TRUE(Draw(pixels));
-	const u32 casting = RenderSystem::GetStats().drawCalls;
+	const u32 casting = _firstDraws;
 	*castShadows = ShadowCasting::Off;
 	ASSERT_TRUE(Draw(pixels));
-	EXPECT_LT(RenderSystem::GetStats().drawCalls, casting);
+	EXPECT_LT(_firstDraws, casting);
 	*castShadows = ShadowCasting::ShadowsOnly;
 	ASSERT_TRUE(Draw(pixels));
 	EXPECT_EQ(Drawn(pixels), 0u);
-	EXPECT_GT(RenderSystem::GetStats().drawCalls, 0u);
+	EXPECT_GT(_firstDraws, 0u);
 	*castShadows = ShadowCasting::On;
 	sun->SetCastShadows(false);
 

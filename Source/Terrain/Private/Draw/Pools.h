@@ -72,6 +72,7 @@ namespace Shalltear::TerrainImpl {
 		u64 WriteLayerTable(const f64 cameraFromTerrain[3]);
 		// address valid for current frame only
 		u64 WritePageTable();
+		u64 HashGround() const;
 		// copy of source with page arrays bound, owned by pools
 		MaterialAsset* GetMaterial(MaterialAsset* source);
 		bool DrawsWithoutHoles() const { return _drawsSolid; }

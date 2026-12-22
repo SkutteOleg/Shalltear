@@ -392,8 +392,10 @@ TEST_F(TerrainDetailMaterialTest, OffScreenSurfaceCastsIntoTheView) {
 	ASSERT_GT(Covered(pillar), 100u);
 	_desc = LookingDown(Vec3(100.0f, 6.0f, 143.0f), 5.0f);
 	const Vector<u8> open = Picture();
+	EXPECT_NE(_terrain->GetCasterRevision({}, 0.0f), 0u);
 	Kind().castShadows = true;
 	EXPECT_GT(Unlike(open, Picture(), 12), 500u);
+	EXPECT_EQ(_terrain->GetCasterRevision({}, 0.0f), 0u);
 }
 
 TEST_F(TerrainDetailMaterialTest, SurfaceShadowsReachPastTheTerrain) {

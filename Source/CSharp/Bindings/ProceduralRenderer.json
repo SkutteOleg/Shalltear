@@ -51,6 +51,17 @@
 			"csharp": { "member": "RecordView", "kind": "method" }
 		},
 		{
+			"id": "GetCasterRevision",
+			"cpp": "self->GetCasterRevision(lod, texelMeters)",
+			"returns": "u64",
+			"params": [
+				{ "name": "lod", "type": "ProceduralLODView" },
+				{ "name": "texelMeters", "type": "f32" }
+			],
+			"csharp": { "member": "GetCasterRevision", "kind": "method" },
+			"doc": "Must change with the shadow depth drawn in bounds (materials/buffers included), 0 = unknown."
+		},
+		{
 			"id": "IsCulled",
 			"cpp": "self->IsCulled()",
 			"returns": "bool",

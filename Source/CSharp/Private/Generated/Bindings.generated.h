@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x98dbbff89dcd07e7ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xbd0e0722c79b6765ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xeadbfce6b201a50cull
+#define SLT_BINDINGS_INPUT_DIGEST 0x77a39f2adf89c28cull
 
 typedef struct SltString SltString;
 
@@ -1792,6 +1792,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralRendererDeclare)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererRecord)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererRecordView)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererGetCasterRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererIsCulled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
@@ -1799,6 +1800,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralRendererProxySetDeclare)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecord)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecordView)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererProxySetGetCasterRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxyRegister)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewGetView)(const uint64_t* arguments, uint64_t* results);

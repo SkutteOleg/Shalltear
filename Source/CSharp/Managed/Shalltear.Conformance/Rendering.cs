@@ -43,6 +43,7 @@ static class RenderingProbe {
 					BindingProbe.Record("lod " + (int)view.origin.x + " " + (int)view.origin.y + " " + (int)view.origin.z + " scale " + (int)MathF.Round(view.scale) +
 										" perspective " + view.perspective + " drew " + drew);
 				});
+				drawer.SetGetCasterRevision((lod, texelMeters) => lod.perspective && texelMeters == 0.5f ? 7ul : 8ul);
 			},
 			null);
 	}

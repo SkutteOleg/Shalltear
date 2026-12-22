@@ -1,5 +1,6 @@
 #include "Draw/Pools.h"
 
+#include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
@@ -532,6 +533,15 @@ namespace Shalltear::TerrainImpl {
 		}
 		std::memcpy(table.cpu, _table.data(), sizeof(GPUTerrainPage) * _slotCount);
 		return device->GetBufferDeviceAddress(table.buffer) + table.offset;
+	}
+
+	u64 TerrainPools::HashGround() const {
+		const RHI::Device* device = RenderSystem::GetDevice();
+		if (!device) {
+			return 0;
+		}
+		const u32 versions[] = {device->GetContentVersion(_heights), device->GetContentVersion(_weights), device->GetContentVersion(_wide)};
+		return PakContentHash(versions, sizeof(versions), PakContentHash(_table.data(), _table.size() * sizeof(GPUTerrainPage)));
 	}
 
 	MaterialAsset* TerrainPools::GetMaterial(MaterialAsset* source) {

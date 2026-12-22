@@ -3613,27 +3613,47 @@ namespace Shalltear {
 			return LODDraws(ChooseLOD(state, found->second.group, from), found->second.levels, fade, above);
 		}
 
+		struct ProceduralMaps {
+			u8 maps = 0;
+			f32 texelMeters = 0.0f;
+		};
+
 		bool CastsShadow(const GraphicsInternal::ProceduralFrame::Item& item) {
 			const MaterialAsset* material = item.material.Get();
 			const ShaderAsset* shader = material ? material->shader.Get() : nullptr;
 			return item.castShadows != ShadowCasting::Off && shader && DrawsProceduralItem(*shader, *material) && HasDepthProgram(*shader, *material);
 		}
 
-		void TrackProceduralCasters(const RenderState& state, GraphicsInternal::CasterTracker& tracker, std::span<const u32> procedural) {
-			tracker.Begin(GraphicsInternal::CasterList::Procedural, static_cast<u32>(procedural.size()));
-			for (u32 slot = 0; slot < static_cast<u32>(procedural.size()); ++slot) {
-				const GraphicsInternal::ProceduralFrame::Renderer& declared = state.procedural.renderers[procedural[slot]];
+		void TrackProceduralCasters(const RenderState& state, GraphicsInternal::CasterTracker& tracker, std::span<const u32> procedural,
+									const ProceduralLODView& lod, std::span<const ProceduralMaps> kinds) {
+			const u32 kindCount = static_cast<u32>(kinds.size());
+			tracker.Begin(GraphicsInternal::CasterList::Procedural, static_cast<u32>(procedural.size()) * kindCount);
+			for (u32 slot = 0; slot < static_cast<u32>(procedural.size()) * kindCount; ++slot) {
+				const GraphicsInternal::ProceduralFrame::Renderer& declared = state.procedural.renderers[procedural[slot / kindCount]];
+				const ProceduralMaps& kind = kinds[slot % kindCount];
+				ProceduralRenderer* renderer = declared.renderer.Get();
 				const auto items = state.procedural.items.begin() + declared.firstItem;
-				if (std::none_of(items, items + declared.itemCount, CastsShadow)) {
+				if (kind.maps == 0 || !renderer || std::none_of(items, items + declared.itemCount, CastsShadow)) {
 					continue;
 				}
+				const u64 revision = renderer->GetCasterRevision(lod, kind.texelMeters);
 				GraphicsInternal::TrackedCaster& caster = tracker.Slot(GraphicsInternal::CasterList::Procedural, slot);
-				caster.id = declared.renderer.GetInstanceId();
+				caster.id = declared.renderer.GetInstanceId() * GraphicsInternal::ALL_MAPS + kind.maps;
 				caster.bounds = declared.bounded ? declared.bounds : AABB::Empty();
 				caster.layers = declared.renderingLayerMask;
-				caster.looseBounds = true;
+				caster.maps = kind.maps;
+				caster.looseBounds = revision == 0;
 				GraphicsInternal::KeyMixer key;
-				key.Add(state.renderedFrames);
+				key.Add(revision);
+				if (revision == 0) {
+					key.Add(state.renderedFrames);
+				}
+				key.Add(caster.layers);
+				key.AddValue(caster.bounds);
+				for (u32 item = declared.firstItem; item < declared.firstItem + declared.itemCount; ++item) {
+					key.Add(state.procedural.items[item].material.GetInstanceId());
+					key.Add(static_cast<u64>(state.procedural.items[item].castShadows));
+				}
 				caster.key = key.Get();
 			}
 		}
@@ -5205,6 +5225,9 @@ namespace Shalltear {
 		// share of a tile (project shaders may offset lookups)
 		constexpr f32 MOMENT_LOOKUP_SLACK = 1.0f / 64.0f;
 
+		// typical (512 texels across 10 m)
+		constexpr f32 LAMP_TEXEL_METERS = 0.02f;
+
 		// share of a cascade's texels
 		constexpr f32 CASCADE_REPAIR_LIMIT = 0.25f;
 
@@ -5801,8 +5824,12 @@ namespace Shalltear {
 						followed[followedCount++] = &cascadeVolumes[i];
 					}
 				}
+				ProceduralMaps kinds[MAX_SHADOW_CASCADES + 1] = {{lamps ? GraphicsInternal::LAMP_MAPS : u8{0}, LAMP_TEXEL_METERS}};
+				for (u32 i = 0; i < cascadeCount; ++i) {
+					kinds[i + 1] = {static_cast<u8>(follows[i] ? 1u << i : 0u), state.cascadeViews[i].worldTexelSize};
+				}
 				GraphicsInternal::CasterTracker& tracker = *keep.casters;
-				TrackProceduralCasters(state, tracker, casters);
+				TrackProceduralCasters(state, tracker, casters, PassLODView(state, cameraPosition, projection, extent), {kinds, cascadeCount + 1});
 				extract({&tracker, {state.trackedLamps.data(), state.trackedLamps.size()}, lampBounds, {followed, followedCount}});
 				tracker.End();
 				const std::span<const GraphicsInternal::CasterChange> changes = tracker.Changes();

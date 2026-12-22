@@ -67,6 +67,8 @@ namespace Shalltear {
 
 		AABB RibbonBounds(std::span<const RibbonPoint> points);
 
+		u64 NewRibbonRevision();
+
 		void DeclareRibbon(ProceduralPlan& plan, std::span<const RibbonPoint> points, std::span<const Handle<MaterialAsset>> materials,
 						   ShadowCasting castShadows);
 

@@ -62,6 +62,20 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ProceduralRendererGetCasterRevision(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::ProceduralRenderer* const self = ResolveObject<::Shalltear::ProceduralRenderer>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::ProceduralLODView lod = Slots::Struct<::Shalltear::ProceduralLODView>(arguments[1]);
+				const float texelMeters = Slots::ToF32(arguments[2]);
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(self->GetCasterRevision(lod, texelMeters))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ProceduralRendererIsCulled(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::ProceduralRenderer* const self = ResolveObject<::Shalltear::ProceduralRenderer>(arguments[0]);
 			if (!self) {
@@ -126,6 +140,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralRendererDeclare = &ProceduralRendererDeclare;
 		table.proceduralRendererRecord = &ProceduralRendererRecord;
 		table.proceduralRendererRecordView = &ProceduralRendererRecordView;
+		table.proceduralRendererGetCasterRevision = &ProceduralRendererGetCasterRevision;
 		table.proceduralRendererIsCulled = &ProceduralRendererIsCulled;
 		table.proceduralRendererGetRenderingLayerMask = &ProceduralRendererGetRenderingLayerMask;
 		table.proceduralRendererSetRenderingLayerMask = &ProceduralRendererSetRenderingLayerMask;

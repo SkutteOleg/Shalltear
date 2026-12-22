@@ -339,6 +339,17 @@ namespace Shalltear {
 		}
 	}
 
+	bool Terrain::CastsDetails() const {
+		const TerrainAsset* asset = _asset.Get();
+		for (u32 at = 0; _detailState && asset && at < _detailState->itemCount; ++at) {
+			const u16 kind = _detailState->itemKinds[at];
+			if (kind < asset->details.size() && asset->details[kind].castShadows) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	void Terrain::RecordView(ComputeContext& context, const ProceduralView& view) {
 		RHI::Device* device = RenderSystem::GetDevice();
 		const TerrainAsset* asset = _asset.Get();

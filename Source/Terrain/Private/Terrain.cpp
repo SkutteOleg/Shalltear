@@ -1,6 +1,7 @@
 #include "Shalltear/Terrain/Terrain.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/GraphicsProfile.h"
@@ -620,6 +621,35 @@ namespace Shalltear {
 		push.heightTransition = _heightTransition;
 		context.DrawIndexed({reinterpret_cast<const u8*>(&push), sizeof(push)}, grid, TerrainImpl::GRID_INDEX_COUNT,
 							static_cast<u32>(patches.size()));
+	}
+
+	u64 Terrain::GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) {
+		const TerrainImpl::TerrainPools* pools = _runtime ? _runtime->GetPools() : nullptr;
+		const MaterialAsset* material = ResolveMaterial();
+		const MaterialAsset* ground = LoadEngineMaterial(_defaultMaterial);
+		if (!pools || !material || !ground || material->shaderGuid != ground->shaderGuid || CastsDetails()) {
+			return 0;
+		}
+		const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
+		const Vec3 origin = OriginOf(*this);
+		Vec3 viewpoint = lod.origin;
+		// slides should move ground by under 1/4 texel in a step
+		if (const f32 step = texelMeters * lod.scale / (16.0f * Math::Clamp(_pixelError, 1.0f, 32.0f)); step > 0.0f) {
+			viewpoint = Vec3(std::round(viewpoint.x / step), std::round(viewpoint.y / step), std::round(viewpoint.z / step)) * step;
+		}
+		const f32 inputs[] = {viewpoint.x,
+							  viewpoint.y,
+							  viewpoint.z,
+							  lod.scale,
+							  lod.perspective ? 1.0f : 0.0f,
+							  origin.x,
+							  origin.y,
+							  origin.z,
+							  _pixelError,
+							  _fullResolutionDistance,
+							  profile ? profile->lodBias : 1.0f,
+							  profile ? static_cast<f32>(profile->maximumLODLevel) : 0.0f};
+		return PakContentHash(inputs, sizeof(inputs), pools->HashGround()) | 1u;
 	}
 
 	namespace TerrainImpl {

@@ -1740,6 +1740,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererDeclare;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererRecord;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererRecordView;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetCasterRevision;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererIsCulled;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetRenderingLayerMask;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererSetRenderingLayerMask;
@@ -1747,6 +1748,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetDeclare;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecord;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecordView;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetGetCasterRevision;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxyRegister;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetView;
@@ -4518,7 +4520,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x98dbbff89dcd07e7;
+	internal const ulong LAYOUT_HASH = 0xeadbfce6b201a50c;
 
 	internal static SltBindings table;
 

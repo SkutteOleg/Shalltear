@@ -6,6 +6,7 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/FileSystem.h"
+#include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Graphics/ShaderCompileQueue.h"
@@ -138,6 +139,13 @@ TEST_F(CSharpRuntimeFixture, ProceduralViewCrosses) {
 	EXPECT_LT(pixels[center], 40u);
 	const long scale = std::lround(static_cast<f64>(size.y) * std::abs(view.projection(1, 1)) * 0.5);
 	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"lod 0 0 3 scale " + std::to_string(scale) + " perspective True drew True"}));
+	const Handle<ProceduralRenderer> patch = owner->GetComponent<ProceduralRenderer>();
+	ASSERT_TRUE(patch.IsValid());
+	ProceduralLODView lod;
+	EXPECT_EQ(patch->GetCasterRevision(lod, 0.5f), 7u);
+	EXPECT_EQ(patch->GetCasterRevision(lod, 0.25f), 8u);
+	lod.perspective = false;
+	EXPECT_EQ(patch->GetCasterRevision(lod, 0.5f), 8u);
 
 	EXPECT_EQ(Run("RenderingProbe.ReleasesPatchIndices", message), SLT_OK) << message;
 	RenderSystem::DestroyViewTarget(target);
