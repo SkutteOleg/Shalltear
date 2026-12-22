@@ -47,7 +47,11 @@ ShalltearAddress ShalltearVaryingsDrawAddress(ShalltearVaryings input) {
 	return ShalltearInstanceDrawAddress(gDraw.drawAddress, input.instance);
 }
 
+#ifdef SHALLTEAR_CASTER_INPUTS
+ShalltearVaryings ShalltearCasterVaryings(uint vertexId, uint instance) {
+#else
 ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceID) {
+#endif
 	ShalltearPerDraw draw = ShalltearLoadPerDraw(ShalltearInstanceDrawAddress(gDraw.drawAddress, instance));
 	ShalltearVertex vertex = ShalltearLoadVertex(draw.vertexAddress, vertexId);
 
@@ -77,8 +81,13 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 #endif
 #endif
 
+#ifdef SHALLTEAR_CASTER_INPUTS
+	output.positionRWS = ShalltearTransformPosition(draw, vertex.position).xyz;
+	output.positionCS = float4(output.positionRWS, 1.0);
+#else
 	output.positionRWS = ShalltearTransformPositionRWS(draw, vertex.position);
 	output.positionCS = ShalltearClipFromRWS(output.positionRWS);
+#endif
 	output.normalWS = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.normal);
 	// w = sign, flipped when the draw mirrors
 	output.tangentWS.xyz = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.tangent.xyz);

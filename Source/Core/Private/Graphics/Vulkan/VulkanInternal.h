@@ -32,6 +32,7 @@ namespace Shalltear::RHI {
 		void* mapped = nullptr;
 		u64 deviceAddress = 0;
 		ResourceState state = ResourceState::Undefined;
+		u32 contentVersion = 1;
 	};
 
 	struct TextureResource {
@@ -52,6 +53,7 @@ namespace Shalltear::RHI {
 		u32 tableIndex = TABLE_NONE;
 		bool external = false;
 		ResourceState state = ResourceState::Undefined;
+		u32 contentVersion = 1;
 		bool awaitsAcquire = false;
 
 		VkImageView AttachmentView(u32 layer, u32 mip = 0) const {

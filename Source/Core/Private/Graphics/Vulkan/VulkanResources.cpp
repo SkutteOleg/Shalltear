@@ -373,6 +373,16 @@ namespace Shalltear::RHI {
 		return resource ? resource->state : ResourceState::Undefined;
 	}
 
+	u32 Device::GetContentVersion(BufferHandle buffer) const {
+		BufferResource* resource = _impl->buffers.Resolve(buffer);
+		return resource && !resource->mapped ? resource->contentVersion : 0;
+	}
+
+	u32 Device::GetContentVersion(TextureHandle texture) const {
+		TextureResource* resource = _impl->textures.Resolve(texture);
+		return resource ? resource->contentVersion : 0;
+	}
+
 	SamplerHandle Device::CreateSamplerResource(const SamplerDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
@@ -539,6 +549,7 @@ namespace Shalltear::RHI {
 		if (!CheckUploadBuffer(resource->size, resource->access, data, offset)) {
 			return;
 		}
+		++resource->contentVersion;
 		if (impl->lost) {
 			return;
 		}
@@ -689,6 +700,7 @@ namespace Shalltear::RHI {
 		if (!CheckUploadTexture({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 
 		u32 mipWidth = std::max(1, resource->size.x >> mipLevel);
 		u32 mipHeight = std::max(1, resource->size.y >> mipLevel);
@@ -738,6 +750,7 @@ namespace Shalltear::RHI {
 									  mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 		StagingBuffer staging = impl->lost ? StagingBuffer{} : CreateStaging(*impl, data.size(), false);
 		if (impl->lost) {
 			resource->state = ResourceState::ShaderResource;
@@ -846,6 +859,7 @@ namespace Shalltear::RHI {
 		}
 		impl->ImmediateSubmit([&](VkCommandBuffer cmd) { CmdGenerateMips(*impl, cmd, *resource); });
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void Device::ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel, u32 layer) {

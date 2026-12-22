@@ -37,6 +37,16 @@ namespace Shalltear {
 		Clipping
 	};
 
+	enum class ShaderCasterInputs : u8 {
+		None = 0,
+		Material = 1 << 0,
+		// view/time/globals or unknown
+		Frame = 1 << 1,
+		// may leave mesh's bounds
+		MovedVertices = 1 << 2
+	};
+	SLT_ENUM_CLASS_FLAGS(ShaderCasterInputs)
+
 	inline constexpr std::string_view ShaderAlphaClipKeyword = "SHALLTEAR_ALPHA_CLIP";
 
 	struct ShaderPragmas {
@@ -67,6 +77,7 @@ namespace Shalltear {
 		Vector<u8> depthClipPixelCode{GetMemoryResource(MemTag::Asset)};
 		Vector<u8> depthValuePixelCode{GetMemoryResource(MemTag::Asset)};
 		Vector<u8> computeCode{GetMemoryResource(MemTag::Asset)};
+		ShaderCasterInputs casterInputs = ShaderCasterInputs::Frame | ShaderCasterInputs::MovedVertices;
 
 		bool HasProgram(ShaderProgramKind kind) const {
 			switch (kind) {
@@ -176,7 +187,7 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump when the cooked descriptor or import state changes
-		u32 GetImporterVersion() const override { return 22; }
+		u32 GetImporterVersion() const override { return 24; }
 
 		bool DependsOnShaderTarget() const override { return true; }
 

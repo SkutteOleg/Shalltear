@@ -82,7 +82,8 @@ namespace Shalltear::GraphicsInternal {
 
 		const Mat4 inverseView = view.Inverse();
 		const Vec3 camera(inverseView(0, 3), inverseView(1, 3), inverseView(2, 3));
-		const Vec3 direction = lightDirection.Normalized();
+		// normalizing again may move last bits each time
+		const Vec3 direction = lightDirection == grid.direction ? lightDirection : lightDirection.Normalized();
 
 		const bool turned = !(grid.direction == Vec3::Zero()) && !(grid.direction == direction);
 		const Vec3 lastRight = grid.right;

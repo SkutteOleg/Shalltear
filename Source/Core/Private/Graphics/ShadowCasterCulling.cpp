@@ -62,6 +62,10 @@ namespace Shalltear::GraphicsInternal {
 			return Vec2(std::max(receiverDepths.x, clip.x), std::min(receiverDepths.y, clip.y));
 		}
 
+		bool IsOblique(const Mat4& projection) {
+			return projection(2, 0) != 0.0f || projection(2, 1) != 0.0f;
+		}
+
 	} // namespace
 
 	f32 ShadowFilterReachTexels(u32 pcfTaps) {
@@ -150,10 +154,9 @@ namespace Shalltear::GraphicsInternal {
 
 	RectI ShadowReceiverRect(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
 							 Vec2 receiverDepths, u32 tileResolution, f32 marginTexels) {
-		const bool oblique = projection(2, 0) != 0.0f || projection(2, 1) != 0.0f;
 		Plane faces[6];
 		Vec3 corners[8];
-		if (oblique || !std::isfinite(marginTexels) ||
+		if (IsOblique(projection) || !std::isfinite(marginTexels) ||
 			!ReceiverCorners(view, projection, ClipReceiverDepths(projection, receiverDepths), faces, corners)) {
 			return RectI(0, 0, static_cast<i32>(tileResolution), static_cast<i32>(tileResolution));
 		}
@@ -175,6 +178,23 @@ namespace Shalltear::GraphicsInternal {
 		const Vec2I across = range(low.x, high.x);
 		const Vec2I down = range(low.y, high.y);
 		return RectI(across.x, down.x, across.y, down.y);
+	}
+
+	f32 ShadowReceiverRoom(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection, Vec2 receiverDepths, u32 tileResolution) {
+		Plane faces[6];
+		Vec3 corners[8];
+		if (IsOblique(projection) || !ReceiverCorners(view, projection, ClipReceiverDepths(projection, receiverDepths), faces, corners)) {
+			return -std::numeric_limits<f32>::infinity();
+		}
+		const f32 half = 0.5f * static_cast<f32>(tileResolution);
+		const f32 depthTexels = half * mapViewProjection.GetRow(0).XYZ().Length() / mapViewProjection.GetRow(2).XYZ().Length();
+		f32 room = std::numeric_limits<f32>::infinity();
+		for (const Vec3& corner : corners) {
+			const Vec4 clip = mapViewProjection * Vec4(corner, 1.0f);
+			const f32 across = half * (1.0f - std::max(std::abs(clip.x), std::abs(clip.y)));
+			room = std::min(room, std::min(across, depthTexels * std::min(clip.z, 1.0f - clip.z)));
+		}
+		return room;
 	}
 
 } // namespace Shalltear::GraphicsInternal

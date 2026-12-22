@@ -18,6 +18,8 @@ namespace Shalltear {
 		Vector<InstanceRecord> records{GetMemoryResource(MemTag::Graphics)};
 		u32 mirroredFirst = 0;
 		Mat4 ownerWorld = Mat4::Identity();
+		// unique among batches
+		u64 revision = 0;
 		AABB localBounds = AABB::Empty();
 		const MeshAsset* boundsMesh = nullptr;
 		AABB meshBounds = AABB::Empty();

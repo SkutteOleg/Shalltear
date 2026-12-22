@@ -6,6 +6,7 @@
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/ShaderInterfaces.h"
 #include "Graphics/ShaderTranslatorsInternal.h"
+#include "Graphics/SpirvCasterInputs.h"
 
 #include "Shalltear/Core/Graphics/ShaderReflection.h"
 
@@ -460,6 +461,7 @@ namespace Shalltear {
 		};
 
 		constexpr const char* DEPTH_ONLY_TEMPLATE = "engine://Shaders/Templates/DepthOnly.hlsli";
+		constexpr const char* CASTER_INPUTS_TEMPLATE = "engine://Shaders/Templates/CasterInputs.hlsli";
 		constexpr const char* DEPTH_NO_COLOR_DEFINE = "SHALLTEAR_DEPTH_NO_COLOR=1";
 		constexpr const char* DEPTH_VALUE_DEFINE = "SHALLTEAR_DEPTH_VALUE=1";
 
@@ -469,6 +471,25 @@ namespace Shalltear {
 			u64 sourceHash = 0;
 			Vector<str> defines{GetMemoryResource(MemTag::Asset)};
 		};
+
+		bool ResolveTemplateInput(const Path& assetPath, const char* virtualPath, ShaderCompileInput& out) {
+			Path templatePath = FileSystem::Resolve(Path(virtualPath));
+			if (templatePath.ToString().find("://") != str::npos) {
+				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' wants template '{}' but engine:// isn't mounted", assetPath.ToString(), virtualPath);
+				return false;
+			}
+			str templateSource = FileSystem::ReadTextFile(templatePath, MemTag::Asset);
+			if (templateSource.empty()) {
+				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' wants template '{}' (missing/unreadable)", assetPath.ToString(), templatePath.ToString());
+				return false;
+			}
+
+			out.defines.push_back("SHALLTEAR_SURFACE_FILE=\"" + assetPath.ToString() + "\"");
+			out.physicalPath = std::move(templatePath);
+			out.sourceHash = StringHash(std::string_view(templateSource)).GetValue();
+			out.source = std::move(templateSource);
+			return true;
+		}
 
 		bool ResolveCompileInput(const Path& assetPath, str&& assetSource, ShaderTemplate integrator,
 								 ShaderProgramKind kind, ShaderCompileInput& out) {
@@ -496,23 +517,7 @@ namespace Shalltear {
 				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' declares a template with no file behind it", assetPath.ToString());
 				return false;
 			}
-
-			Path templatePath = FileSystem::Resolve(Path(virtualPath));
-			if (templatePath.ToString().find("://") != str::npos) {
-				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' wants template '{}' but engine:// isn't mounted", assetPath.ToString(), virtualPath);
-				return false;
-			}
-			str templateSource = FileSystem::ReadTextFile(templatePath, MemTag::Asset);
-			if (templateSource.empty()) {
-				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' wants template '{}' (missing/unreadable)", assetPath.ToString(), templatePath.ToString());
-				return false;
-			}
-
-			out.defines.push_back("SHALLTEAR_SURFACE_FILE=\"" + assetPath.ToString() + "\"");
-			out.physicalPath = std::move(templatePath);
-			out.sourceHash = StringHash(std::string_view(templateSource)).GetValue();
-			out.source = std::move(templateSource);
-			return true;
+			return ResolveTemplateInput(assetPath, virtualPath, out);
 		}
 
 		str PathKey(std::string_view path) {
@@ -572,7 +577,8 @@ namespace Shalltear {
 
 		bool ObtainStage(const ShaderCompileInput& input, const Path& assetPath,
 						 ShaderStageKind stage, std::span<const str> keywordDefines, ShaderCompileMode mode, ShaderTarget target,
-						 Vector<ShaderAsset::Dependency>& dependencies, Vector<u8>& outCode, SpirvReflection& outReflection) {
+						 Vector<ShaderAsset::Dependency>& dependencies, Vector<u8>& outCode, SpirvReflection& outReflection,
+						 bool reportWarnings = true) {
 			if (target != ShaderTarget::Spirv && !ShaderTranslators::IsRegistered(target)) {
 				ReportMissingTranslator(assetPath);
 				return false;
@@ -609,7 +615,7 @@ namespace Shalltear {
 
 				ShaderCompileResult compiled = ShaderCompiler::Compile(input.source, input.physicalPath, stage,
 																	   {defines.data(), defines.size()}, mode, target);
-				if (!compiled.errors.empty()) {
+				if (!compiled.errors.empty() && reportWarnings) {
 					SLT_LOG_WARN("Graphics", "shader '{}' ({}): {}", assetPath.ToString(),
 								 stage == ShaderStageKind::Vertex ? "VS" : "PS", compiled.errors);
 				}
@@ -687,6 +693,39 @@ namespace Shalltear {
 			SpirvReflection valuePixel;
 		};
 
+		void AddTemplateDependency(const ShaderCompileInput& input, Vector<ShaderAsset::Dependency>& dependencies) {
+			for (const ShaderAsset::Dependency& dependency : dependencies) {
+				if (dependency.physicalPath == input.physicalPath.ToString()) {
+					return;
+				}
+			}
+			dependencies.push_back({input.physicalPath.ToString(), input.sourceHash});
+		}
+
+		ShaderCasterInputs ObtainCasterInputs(const Path& assetPath, std::span<const str> keywordDefines,
+											  Vector<ShaderAsset::Dependency>& dependencies) {
+			ShaderCompileInput input;
+			if (!ResolveTemplateInput(assetPath, CASTER_INPUTS_TEMPLATE, input)) {
+				return UNKNOWN_CASTER_INPUTS;
+			}
+			AddTemplateDependency(input, dependencies);
+			str repeated;
+			ShaderCompiler::ScopedMessages messages(repeated);
+			Vector<u8> vertex{GetMemoryResource(MemTag::Asset)};
+			Vector<u8> pixel{GetMemoryResource(MemTag::Asset)};
+			SpirvReflection reflection;
+			const str clip = str(ShaderAlphaClipKeyword) + "=1";
+			const bool clips = std::find(keywordDefines.begin(), keywordDefines.end(), clip) != keywordDefines.end();
+			// unoptimized code loads all the damn inputs
+			if (!ObtainStage(input, assetPath, ShaderStageKind::Vertex, keywordDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
+							 dependencies, vertex, reflection, false) ||
+				(clips && !ObtainStage(input, assetPath, ShaderStageKind::Pixel, keywordDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
+									   dependencies, pixel, reflection, false))) {
+				return UNKNOWN_CASTER_INPUTS;
+			}
+			return ReadCasterInputs({vertex.data(), vertex.size()}, {pixel.data(), pixel.size()});
+		}
+
 		void ObtainDepthProgram(const Path& assetPath, ShaderTemplate integrator, ShaderDepthProgram rawDepth, bool rawValue,
 								const ShaderCompileInput& forward, ShaderCompileMode mode, ShaderTarget target,
 								std::span<const str> keywordDefines, Vector<ShaderAsset::Dependency>& dependencies,
@@ -742,16 +781,7 @@ namespace Shalltear {
 				return;
 			}
 
-			bool known = false;
-			for (const ShaderAsset::Dependency& dependency : dependencies) {
-				if (dependency.physicalPath == input.physicalPath.ToString()) {
-					known = true;
-					break;
-				}
-			}
-			if (!known) {
-				dependencies.push_back({input.physicalPath.ToString(), input.sourceHash});
-			}
+			AddTemplateDependency(input, dependencies);
 
 			bool built = ObtainStage(input, assetPath, ShaderStageKind::Vertex, keywordDefines, mode, target,
 									 dependencies, variant.depthVertexCode, reflections.vertex) &&
@@ -772,6 +802,7 @@ namespace Shalltear {
 				variant.depthClipPixelCode.clear();
 				return;
 			}
+			variant.casterInputs = ObtainCasterInputs(assetPath, keywordDefines, dependencies);
 
 			Vector<str> valueDefines{GetMemoryResource(MemTag::Asset)};
 			valueDefines.assign(keywordDefines.begin(), keywordDefines.end());

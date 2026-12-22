@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <random>
 #include <span>
 #include <vector>
 
@@ -417,6 +418,26 @@ TEST(ShadowCascadeTest, ZenithSunTurnsGridOnlyWithLight) {
 	for (size_t i = 0; i < slides.size(); ++i) {
 		EXPECT_LE(slides[i].texels, slides[i].allowed) << "slide " << i;
 	}
+}
+
+TEST(ShadowCascadeTest, GridDirectionStaysTheSame) {
+	const Mat4 view = Mat4::LookAt(Vec3(0.0f, 2.0f, 0.0f), Vec3(0.0f, 2.0f, 1.0f));
+	const Mat4 projection = Mat4::PerspectiveReverseZ(60.0f, 1.5f, 0.1f, 100.0f);
+	const CascadeSplits splits = SolveCascadeSplits(0.1f, 50.0f, 1, 10.0f);
+	std::mt19937 random(20261222);
+	std::uniform_real_distribution<f32> pick(-1.0f, 1.0f);
+	u32 unsettled = 0;
+	for (u32 i = 0; i < 2000; ++i) {
+		const Vec3 light(pick(random), pick(random), pick(random));
+		CascadeGrid grid;
+		CascadeView cascade;
+		ASSERT_EQ(BuildCascadeViews(view, projection, light, splits, 1024, 100.0f, grid, {&cascade, 1}), 1u);
+		const Vec3 direction = grid.direction;
+		unsettled += direction.Normalized() == direction ? 0u : 1u;
+		ASSERT_EQ(BuildCascadeViews(view, projection, direction, splits, 1024, 100.0f, grid, {&cascade, 1}), 1u);
+		EXPECT_EQ(grid.direction, direction);
+	}
+	EXPECT_GT(unsettled, 100u);
 }
 
 TEST(ShadowCascadeTest, UnnormalizedDirectionMatches) {

@@ -138,6 +138,25 @@ TEST(ShadowAtlasTest, RefusalKeepsAtlasUsable) {
 	EXPECT_TRUE(IsEmpty(allocator.Allocate(512)));
 }
 
+TEST(ShadowAtlasTest, ClaimTakesOnlyFreeTiles) {
+	ShadowAtlasAllocator atlas(1024);
+	const RectI claimed(768, 256, 256, 256);
+	EXPECT_TRUE(atlas.Claim(claimed));
+	EXPECT_FALSE(atlas.Claim(claimed));
+	EXPECT_FALSE(atlas.Claim(RectI(512, 0, 512, 512)));
+	EXPECT_TRUE(atlas.Claim(RectI(0, 512, 512, 512)));
+	std::vector<RectI> tiles{claimed, RectI(0, 512, 512, 512)};
+	for (RectI tile = atlas.Allocate(256); !IsEmpty(tile); tile = atlas.Allocate(256)) {
+		for (const RectI& taken : tiles) {
+			EXPECT_FALSE(tile.Intersects(taken));
+		}
+		tiles.push_back(tile);
+	}
+	EXPECT_EQ(tiles.size(), 2u + 16u - 1u - 4u);
+	EXPECT_EQ(atlas.AllocatedCount(), tiles.size());
+	EXPECT_FALSE(atlas.Claim(claimed));
+}
+
 TEST(ShadowAtlasTest, TilingIsDeterministic) {
 	auto run = [](Vector<RectI>& out) {
 		ShadowAtlasAllocator allocator(2048);

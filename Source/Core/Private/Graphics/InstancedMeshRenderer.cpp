@@ -44,6 +44,8 @@ namespace Shalltear {
 			return a.min == b.min && a.max == b.max;
 		}
 
+		u64 _lastRevision = 0;
+
 		u64 HashInstances(std::span<const MeshInstance> instances) {
 			u64 hash = 0xcbf29ce484222325ull ^ instances.size();
 			auto mix = [&hash](f32 value) {
@@ -187,6 +189,7 @@ namespace Shalltear {
 			FillRecord(record, placed, instance.color);
 		}
 		cache.mirroredFirst = front;
+		cache.revision = ++_lastRevision;
 		cache.ownerWorld = world;
 		cache.recordsValid = true;
 	}

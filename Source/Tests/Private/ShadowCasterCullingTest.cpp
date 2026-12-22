@@ -24,6 +24,7 @@ using Shalltear::GraphicsInternal::CullVolume;
 using Shalltear::GraphicsInternal::ShadowFilterReachTexels;
 using Shalltear::GraphicsInternal::ShadowReceiverMargin;
 using Shalltear::GraphicsInternal::ShadowReceiverRect;
+using Shalltear::GraphicsInternal::ShadowReceiverRoom;
 using Shalltear::GraphicsInternal::SolveCascadeSplits;
 
 namespace {
@@ -344,6 +345,23 @@ TEST(ShadowCasterCullingTest, ReceiverRectStaysInsideTile) {
 	const RectI before = ShadowReceiverRect(left, CameraView(), CameraProjection(), depths, 256, 2.0f);
 	EXPECT_EQ(before.Left(), 0);
 	EXPECT_EQ(before.Right(), 1);
+}
+
+TEST(ShadowCasterCullingTest, ReceiverRoomFollowsMoves) {
+	const Mat4 map = Mat4::OrthographicReverseZ(-10.0f, 10.0f, -10.0f, 10.0f, -20.0f, 40.0f);
+	const auto room = [&](const Vec3& eye, const Mat4& projection) {
+		return ShadowReceiverRoom(map, Mat4::LookAt(eye, eye + Vec3(0.0f, 0.0f, 1.0f)), projection, Vec2(1.0f, 10.0f), 256);
+	};
+	const f32 texels = 256.0f / 20.0f;
+	const f32 reach = 10.0f * std::tan(30.0f * Math::DEG_TO_RAD);
+	EXPECT_NEAR(room(Vec3::Zero(), CameraProjection()), (10.0f - reach) * texels, 0.1f);
+	EXPECT_NEAR(room(Vec3(-2.0f, 0.0f, 0.0f), CameraProjection()), (8.0f - reach) * texels, 0.1f);
+	EXPECT_NEAR(room(Vec3(0.0f, 6.0f, 0.0f), CameraProjection()), (4.0f - reach) * texels, 0.1f);
+	EXPECT_NEAR(room(Vec3(0.0f, 0.0f, -20.0f), CameraProjection()), texels, 0.1f);
+	EXPECT_NEAR(room(Vec3(0.0f, 0.0f, 32.0f), CameraProjection()), -2.0f * texels, 0.1f);
+	Mat4 oblique = CameraProjection();
+	oblique(2, 1) = -0.01f;
+	EXPECT_EQ(room(Vec3::Zero(), oblique), -std::numeric_limits<f32>::infinity());
 }
 
 TEST(ShadowCasterCullingTest, BlendBandReachesNextCascade) {

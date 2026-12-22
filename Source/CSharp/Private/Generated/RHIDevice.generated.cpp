@@ -279,6 +279,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHIDeviceGetContentVersion(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::BufferHandle buffer = Slots::Struct<::Shalltear::RHI::BufferHandle>(arguments[1]);
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetContentVersion(buffer))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RHIDeviceGetContentVersion2(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::TextureHandle texture = Slots::Struct<::Shalltear::RHI::TextureHandle>(arguments[1]);
+				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(self->GetContentVersion(texture))));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHIDeviceUploadBuffer(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::Device* const self = reinterpret_cast<::Shalltear::RHI::Device*>(static_cast<uintptr_t>(arguments[0]));
@@ -563,6 +583,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiDeviceGetTextureFormat = &RHIDeviceGetTextureFormat;
 		table.rhiDeviceGetTextureUsage = &RHIDeviceGetTextureUsage;
 		table.rhiDeviceGetTextureState = &RHIDeviceGetTextureState;
+		table.rhiDeviceGetContentVersion = &RHIDeviceGetContentVersion;
+		table.rhiDeviceGetContentVersion2 = &RHIDeviceGetContentVersion2;
 		table.rhiDeviceUploadBuffer = &RHIDeviceUploadBuffer;
 		table.rhiDeviceUploadTexture = &RHIDeviceUploadTexture;
 		table.rhiDeviceUploadTextureRegion = &RHIDeviceUploadTextureRegion;

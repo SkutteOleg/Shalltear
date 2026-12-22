@@ -28,6 +28,14 @@ public enum ShaderDepthProgram : byte {
 	Clipping = 2,
 }
 
+[Flags]
+public enum ShaderCasterInputs : byte {
+	None = 0,
+	Material = 1,
+	Frame = 2,
+	MovedVertices = 4,
+}
+
 [EngineType(ENGINE_TYPE)]
 public sealed partial class ShaderAsset : Asset {
 	internal const string ENGINE_TYPE = "ShaderAsset";
@@ -320,6 +328,27 @@ public unsafe partial class ShaderVariant {
 				if (status != Bridge.OK) {
 					throw Bridge.Failure(status, "ShaderVariant.ComputeCode");
 				}
+			}
+		}
+	}
+
+	public ShaderCasterInputs CasterInputs {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.shaderVariantGetCasterInputs(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderVariant.CasterInputs");
+			}
+			return (ShaderCasterInputs)(byte)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.shaderVariantSetCasterInputs(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderVariant.CasterInputs");
 			}
 		}
 	}

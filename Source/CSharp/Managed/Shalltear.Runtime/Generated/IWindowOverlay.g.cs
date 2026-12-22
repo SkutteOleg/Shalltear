@@ -28,7 +28,7 @@ public enum DebugOverlay : byte {
 	PunctualAtlas = 2,
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 80)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 88)]
 public partial struct GraphicsStats {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public ulong vramUsedBytes;
@@ -66,6 +66,8 @@ public partial struct GraphicsStats {
 	public uint drawCallsSaved;
 	[System.Runtime.InteropServices.FieldOffset(76)]
 	public uint extractionLanes;
+	[System.Runtime.InteropServices.FieldOffset(80)]
+	public uint shadowMapsReused;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 28)]

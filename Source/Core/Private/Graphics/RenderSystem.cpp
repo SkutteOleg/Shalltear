@@ -68,6 +68,7 @@
 #include "Graphics/ShadowAtlas.h"
 #include "Graphics/ShadowCascades.h"
 #include "Graphics/ShadowCasterCulling.h"
+#include "Graphics/ShadowReuse.h"
 #include "Graphics/Skinning.h"
 #include "Graphics/SurfaceTurn.h"
 #include "Graphics/TextureSampling.h"
@@ -1184,6 +1185,8 @@ namespace Shalltear {
 				Vector<u64> lights{GetMemoryResource(MemTag::Graphics)};
 				Vector<u64> objects{GetMemoryResource(MemTag::Graphics)};
 				GraphicsInternal::CascadeGrid cascadeGrid;
+				UniquePtr<GraphicsInternal::CasterTracker> casters;
+				u64 trackedFrame = 0;
 			};
 			Vector<ShadowKeep> shadowKeeps{GetMemoryResource(MemTag::Graphics)};
 
@@ -1196,6 +1199,22 @@ namespace Shalltear {
 				ShadowKeep& added = shadowKeeps.emplace_back();
 				added.owner = owner;
 				return added;
+			}
+
+			struct DrawnCascades {
+				u64 owner = 0;
+				RHI::TextureHandle atlas;
+				u32 count = 0;
+				GraphicsInternal::KeptCascade maps[MAX_SHADOW_CASCADES];
+			};
+			DrawnCascades drawnCascades;
+			GraphicsInternal::ShadowTiles shadowTiles;
+			Vector<GraphicsInternal::ShadowTileRequest> shadowTileRequests{GetMemoryResource(MemTag::Graphics)};
+			Vector<Sphere> trackedLamps{GetMemoryResource(MemTag::Graphics)};
+
+			void ForgetShadowMaps() {
+				drawnCascades.owner = 0;
+				shadowTiles.Clear();
 			}
 
 			u32 ShadowAtlasSize() const { return shadowDistance > 0.0f ? shadowAtlasSize : 1u; }
@@ -1219,6 +1238,7 @@ namespace Shalltear {
 			Vector<GraphicsInternal::ShadowRequest> shadowRequests{GetMemoryResource(MemTag::Graphics)};
 			Vector<GraphicsInternal::PunctualView> punctualViews{GetMemoryResource(MemTag::Graphics)};
 			Vector<GraphicsInternal::CullVolume> casterVolumes{GetMemoryResource(MemTag::Graphics)};
+			Vector<RectI> shadowMapRects{GetMemoryResource(MemTag::Graphics)};
 			GraphicsInternal::ShadowAtlasAllocator punctualAllocator;
 
 			u32 lastDrawCalls = 0;
@@ -1233,9 +1253,11 @@ namespace Shalltear {
 			u32 lastLightsDropped = 0;
 			u32 lastClusterLightsDropped = 0;
 			u32 frameShadowMapsRendered = 0;
+			u32 frameShadowMapsReused = 0;
 			u32 frameShadowLights = 0;
 			u32 frameShadowLightsDropped = 0;
 			u32 lastShadowMapsRendered = 0;
+			u32 lastShadowMapsReused = 0;
 			u32 lastShadowLights = 0;
 			u32 lastShadowLightsDropped = 0;
 			u32 frameProceduralDrawn = 0;
@@ -2503,6 +2525,11 @@ namespace Shalltear {
 			return IsProceduralShader(shader) || IsMeshSurface(shader, material);
 		}
 
+		bool HasDepthProgram(const ShaderAsset& shader, const MaterialAsset& material) {
+			const ShaderVariant* code = shader.GetVariant(shader.FindVariant(material.keywordHash));
+			return code && code->HasProgram(ShaderProgramKind::Depth);
+		}
+
 		void NameProceduralDrawRefusal(ShaderAsset& shader, const MaterialAsset& material) {
 			if (!FirstNamingOf(_state->namedProceduralRefusals, shader)) {
 				return;
@@ -2617,6 +2644,30 @@ namespace Shalltear {
 			}
 		}
 
+		u64 CasterMaterialKey(const DrawMaterial& material, const RHI::Device& device, u64 frame) {
+			const ShaderVariant* code = material.alpha ? nullptr : material.shader->GetVariant(material.variant);
+			if (!code || !code->HasProgram(ShaderProgramKind::Depth)) {
+				return 0;
+			}
+			GraphicsInternal::KeyMixer key;
+			key.Add(material.shader->GetInstanceId());
+			key.Add((static_cast<u64>(material.shader->version) << 32) | material.variant);
+			key.Add(RenderStateKey(material.renderState));
+			key.AddValue(material.alphaClipThreshold);
+			if (HasFlag(code->casterInputs, ShaderCasterInputs::Frame)) {
+				key.Add(frame);
+			}
+			if (HasFlag(code->casterInputs, ShaderCasterInputs::Material)) {
+				key.AddBytes({material.materialBlock, material.materialBlockSize});
+				for (u32 i = 0; i < material.textureCount; ++i) {
+					key.AddValue(material.textures[i].texture);
+					key.AddValue(material.textures[i].sampler);
+					key.Add(device.GetContentVersion(material.textures[i].texture));
+				}
+			}
+			return key.Get();
+		}
+
 		// results valid until arena reset
 		class DrawMaterials {
 		public:
@@ -2647,6 +2698,34 @@ namespace Shalltear {
 				_lastKey = material;
 				_lastValue = slot.value;
 				return true;
+			}
+
+			struct CasterSlot {
+				const MaterialAsset* material = nullptr;
+				u64 key = 0;
+				bool looseBounds = false;
+				bool known = false;
+			};
+
+			const CasterSlot& CasterOf(MaterialAsset* material, const RHI::Device& device, u64 frame) {
+				if (_lastCaster.known && _lastCaster.material == material) {
+					return _lastCaster;
+				}
+				if (!_casterSlots) {
+					_casterSlots = _arena.AllocateAs<CasterSlot>(SLOT_COUNT);
+					std::fill(_casterSlots, _casterSlots + SLOT_COUNT, CasterSlot{});
+				}
+				CasterSlot& slot = _casterSlots[SlotOf(material)];
+				if (!slot.known || slot.material != material) {
+					DrawMaterial* resolved = _arena.Construct<DrawMaterial>();
+					slot = CasterSlot{material, 0, false, true};
+					if (Resolve(material, *resolved)) {
+						slot.key = CasterMaterialKey(*resolved, device, frame);
+						slot.looseBounds = slot.key != 0 && HasFlag(resolved->shader->GetVariant(resolved->variant)->casterInputs, ShaderCasterInputs::MovedVertices);
+					}
+				}
+				_lastCaster = slot;
+				return _lastCaster;
 			}
 		private:
 			struct Slot {
@@ -2719,6 +2798,8 @@ namespace Shalltear {
 			Slot* _slots = nullptr;
 			const MaterialAsset* _lastKey = nullptr;
 			const DrawMaterial* _lastValue = nullptr;
+			CasterSlot* _casterSlots = nullptr;
+			CasterSlot _lastCaster;
 		};
 
 		struct ExtractionLane {
@@ -2740,10 +2821,26 @@ namespace Shalltear {
 			u32 firstObject = 0;
 		};
 
+		struct VolumeGroup {
+			Sphere reach;
+			u32 first = 0;
+			u32 count = 0;
+			// tested only for casters in one of these volumes
+			u64 within = 0;
+		};
+
+		struct CasterTracking {
+			GraphicsInternal::CasterTracker* tracker = nullptr;
+			std::span<const Sphere> lamps;
+			AABB lampBounds = AABB::Empty();
+			std::span<const GraphicsInternal::CullVolume* const> cascades;
+		};
+
 		struct DrawWalk {
 			DrawListUse use = DrawListUse::View;
 			std::span<const u64> onlyScenes;
 			std::span<const GraphicsInternal::CullVolume> volumes;
+			std::span<const VolumeGroup> groups;
 			Vec3 sortOrigin;
 			u32 renderingLayerMask = ~0u;
 			MaterialAsset* overrideMaterial = nullptr;
@@ -2754,6 +2851,11 @@ namespace Shalltear {
 			std::span<const LODChoice> lodChoices;
 			const HashMap<u64, RenderState::LODMember>* lodMembers = nullptr;
 			const CasterSplit* split = nullptr;
+			CasterTracking tracking;
+			// when set, untracked casters skipped
+			const GraphicsInternal::CasterTracker* tracked = nullptr;
+			const RHI::Device* device = nullptr;
+			u64 frame = 0;
 			ShaderAsset* errorShader = nullptr;
 			const MaterialAsset* errorMaterial = nullptr;
 		};
@@ -2788,7 +2890,284 @@ namespace Shalltear {
 			return LODDraws(walk.lodChoices[found->second.group], found->second.levels, outFade, outAbove);
 		}
 
-		// called on a job lane (no state write/RHI call)
+		struct WalkedRenderer {
+			MeshAsset* mesh = nullptr;
+			u64 vertexAddress = 0;
+			const AABB* bounds = nullptr;
+			const Mat4* world = nullptr;
+			Handle<SceneObject> object;
+			u64 id = 0;
+			u32 renderingLayerMask = 1;
+			ShadowCasting castShadows = ShadowCasting::On;
+			bool receiveShadows = true;
+			bool deformed = false;
+			u8 lodFade = 0;
+			bool lodFadeAbove = false;
+		};
+
+		struct WalkedBatch {
+			const InstanceBatch* batch = nullptr;
+			const InstanceBatch::Cache* cache = nullptr;
+			MeshAsset* mesh = nullptr;
+			u64 renderer = 0;
+			u8 lodFade = 0;
+			bool lodFadeAbove = false;
+		};
+
+		template <typename Accepts, typename OnRenderer, typename OnBatch>
+		void ForEachWalked(const DrawWalk& walk, u32 first, u32 end, Accepts&& accepts, OnRenderer&& onRenderer, OnBatch&& onBatch) {
+			auto passesSceneFilter = [&](const SceneObject& owner) {
+				if (walk.onlyScenes.empty()) {
+					return true;
+				}
+				u64 sceneId = owner.GetScene().GetInstanceId();
+				return std::find(walk.onlyScenes.begin(), walk.onlyScenes.end(), sceneId) != walk.onlyScenes.end();
+			};
+
+			const u32 meshCount = static_cast<u32>(walk.meshRenderers->size());
+			for (u32 index = first; index < Math::Min(end, meshCount); ++index) {
+				MeshRenderer* renderer = accepts(GraphicsInternal::CasterList::Meshes, index) ? (*walk.meshRenderers)[index].Get() : nullptr;
+				if (!renderer) {
+					continue;
+				}
+				WalkedRenderer walked;
+				walked.mesh = renderer->GetMesh().Get();
+				if (!walked.mesh || walked.mesh->vertexBufferAddress == 0 || !walked.mesh->indexBuffer.IsValid()) {
+					continue;
+				}
+				SceneObject* owner = renderer->GetOwner().Get();
+				if (!owner || !passesSceneFilter(*owner)) {
+					continue;
+				}
+				walked.renderingLayerMask = renderer->GetRenderingLayerMask();
+				walked.castShadows = renderer->GetCastShadows();
+				if ((walked.renderingLayerMask & walk.renderingLayerMask) == 0 || !DrawsFor(walked.castShadows, walk.use)) {
+					continue;
+				}
+				walked.id = renderer->GetInstanceId();
+				if (walk.lodMembers && !LODDraws(walk, walked.id, walked.lodFade, walked.lodFadeAbove)) {
+					continue;
+				}
+				walked.vertexAddress = walked.mesh->vertexBufferAddress;
+				walked.bounds = &walked.mesh->bounds;
+				walked.world = &owner->GetWorldMatrix();
+				walked.object = renderer->GetOwner();
+				walked.receiveShadows = renderer->GetReceiveShadows();
+				onRenderer(GraphicsInternal::CasterList::Meshes, index, walked,
+						   [&](u32 slot) { return walk.overrideMaterial ? walk.overrideMaterial : renderer->GetRenderedMaterial(slot).Get(); });
+			}
+
+			const Vector<RenderState::SkinnedOutput>& skinnedOutputs = *walk.skinnedOutputs;
+			const u32 skinnedEnd = Math::Min(end, meshCount + static_cast<u32>(walk.skinnedRenderers->size()));
+			for (u32 index = Math::Max(first, meshCount); index < skinnedEnd; ++index) {
+				const u32 i = index - meshCount;
+				SkinnedMeshRenderer* renderer = accepts(GraphicsInternal::CasterList::Skinned, i) ? (*walk.skinnedRenderers)[i].Get() : nullptr;
+				if (!renderer) {
+					continue;
+				}
+				WalkedRenderer walked;
+				walked.mesh = renderer->GetMesh().Get();
+				if (!walked.mesh || walked.mesh->vertexBufferAddress == 0 || !walked.mesh->indexBuffer.IsValid()) {
+					continue;
+				}
+				SceneObject* owner = renderer->GetOwner().Get();
+				if (!owner || !passesSceneFilter(*owner)) {
+					continue;
+				}
+				walked.renderingLayerMask = renderer->GetRenderingLayerMask();
+				walked.castShadows = renderer->GetCastShadows();
+				if ((walked.renderingLayerMask & walk.renderingLayerMask) == 0 || !DrawsFor(walked.castShadows, walk.use)) {
+					continue;
+				}
+				walked.id = renderer->GetInstanceId();
+				if (walk.lodMembers && !LODDraws(walk, walked.id, walked.lodFade, walked.lodFadeAbove)) {
+					continue;
+				}
+
+				Skeleton* skeleton = renderer->GetSkeleton().Get();
+				SceneObject* skeletonOwner = skeleton ? skeleton->GetOwner().Get() : nullptr;
+				const RenderState::SkinnedOutput* skinned = i < skinnedOutputs.size() && skinnedOutputs[i].vertexAddress ? &skinnedOutputs[i] : nullptr;
+				walked.vertexAddress = skinned ? skinned->vertexAddress : walked.mesh->vertexBufferAddress;
+				walked.bounds = skinned ? &skinned->bounds : &walked.mesh->bounds;
+				walked.world = skeletonOwner ? &skeletonOwner->GetWorldMatrix() : &owner->GetWorldMatrix();
+				walked.object = renderer->GetOwner();
+				walked.receiveShadows = renderer->GetReceiveShadows();
+				walked.deformed = skinned != nullptr;
+				onRenderer(GraphicsInternal::CasterList::Skinned, i, walked,
+						   [&](u32 slot) { return walk.overrideMaterial ? walk.overrideMaterial : renderer->GetRenderedMaterial(slot).Get(); });
+			}
+
+			const u32 drawnCount = meshCount + static_cast<u32>(walk.skinnedRenderers->size());
+			const Vector<InstanceBatch*>& batches = *walk.batches;
+			for (u32 index = Math::Max(first, drawnCount); index < end; ++index) {
+				if (!accepts(GraphicsInternal::CasterList::Batches, index - drawnCount)) {
+					continue;
+				}
+				const InstanceBatch& batch = *batches[index - drawnCount];
+				WalkedBatch walked;
+				walked.batch = &batch;
+				walked.cache = &GraphicsInternal::InstanceBatchAccess::CacheOf(batch);
+				walked.mesh = batch.GetMesh().Get();
+				if (!walked.cache->recordsValid || walked.cache->records.empty() || !walked.mesh || walked.mesh->vertexBufferAddress == 0 ||
+					!walked.mesh->indexBuffer.IsValid()) {
+					continue;
+				}
+				SceneObject* owner = batch.GetOwner().Get();
+				if (!owner || !passesSceneFilter(*owner)) {
+					continue;
+				}
+				if ((batch.GetRenderingLayerMask() & walk.renderingLayerMask) == 0 || !DrawsFor(batch.GetCastShadows(), walk.use)) {
+					continue;
+				}
+				walked.renderer = GraphicsInternal::InstanceBatchAccess::RendererOf(batch);
+				walked.lodFade = walked.renderer == 0 ? batch.GetLODFade() : u8{0};
+				walked.lodFadeAbove = walked.renderer == 0 && batch.IsLODFadeAbove();
+				if (walked.lodFade == 255 ||
+					(walk.lodMembers && walked.renderer != 0 && !LODDraws(walk, walked.renderer, walked.lodFade, walked.lodFadeAbove))) {
+					continue;
+				}
+				onBatch(index - drawnCount, walked);
+			}
+		}
+
+		AABB WorldBounds(const AABB& local, const Mat4& world) {
+			return local.IsValid() ? local.Transformed(world) : AABB::Empty();
+		}
+
+		u64 ReachedVolumes(const DrawWalk& walk, u32 renderingLayerMask, const AABB& bounds, bool looseBounds = false) {
+			const bool bounded = bounds.IsValid();
+			u64 reached = 0;
+			for (const VolumeGroup& group : walk.groups) {
+				if ((group.within != 0 && (reached & group.within) == 0) || (bounded && group.reach.radius > 0.0f && !bounds.Intersects(group.reach))) {
+					continue;
+				}
+				for (u32 volume = group.first; volume < group.first + group.count; ++volume) {
+					if ((renderingLayerMask & walk.volumes[volume].layerMask) != 0 &&
+						(!bounded || (looseBounds && walk.volumes[volume].partial) || walk.volumes[volume].Intersects(bounds))) {
+						reached |= 1ull << volume;
+					}
+				}
+			}
+			return reached;
+		}
+
+		u64 SplitCaster(const DrawWalk& walk, u64 reached, u64 renderer) {
+			if (walk.split && (reached & walk.split->objectBits) != 0) {
+				const CasterSplit& split = *walk.split;
+				const auto member = split.members->find(renderer);
+				const u64 own = member != split.members->end() ? 1ull << (split.firstObject + member->second) : 0ull;
+				reached &= (reached & own) != 0 ? ~(split.cascadeBits | split.objectBits) | own : ~split.objectBits;
+			}
+			return reached;
+		}
+
+		class LaneCasters {
+		public:
+			LaneCasters(const DrawWalk& walk, DrawMaterials& materials) : _walk(walk), _materials(materials) {}
+
+			template <typename MaterialForSlot>
+			void Track(GraphicsInternal::CasterList list, u32 slot, const WalkedRenderer& walked, const AABB& worldBounds,
+					   MaterialForSlot&& materialForSlot) {
+				const bool objectMap = InObjectMap(walked.id);
+				if (!objectMap && !Reaches(walked.renderingLayerMask, worldBounds)) {
+					return;
+				}
+				GraphicsInternal::KeyMixer key;
+				bool looseBounds = false;
+				if (!AddMesh(key, *walked.mesh, materialForSlot, looseBounds)) {
+					return;
+				}
+				AddDraw(key, walked.renderingLayerMask, walked.castShadows, walked.receiveShadows, walked.lodFade, walked.lodFadeAbove, objectMap);
+				key.AddValue(*walked.world);
+				if (walked.deformed) {
+					key.Add(_walk.frame);
+				}
+				_walk.tracking.tracker->Slot(list, slot) = {walked.id, key.Get(), worldBounds, walked.renderingLayerMask, MapsOf(objectMap), looseBounds};
+			}
+
+			void Track(u32 slot, const WalkedBatch& walked, const AABB& worldBounds) {
+				const InstanceBatch& batch = *walked.batch;
+				const bool objectMap = InObjectMap(walked.renderer);
+				if (!objectMap && !Reaches(batch.GetRenderingLayerMask(), worldBounds)) {
+					return;
+				}
+				GraphicsInternal::KeyMixer key;
+				bool looseBounds = false;
+				if (!AddMesh(key, *walked.mesh, [&](u32 material) { return batch.GetMaterial(material).Get(); }, looseBounds)) {
+					return;
+				}
+				AddDraw(key, batch.GetRenderingLayerMask(), batch.GetCastShadows(), batch.GetReceiveShadows(), walked.lodFade, walked.lodFadeAbove, objectMap);
+				key.Add(walked.cache->revision);
+				_walk.tracking.tracker->Slot(GraphicsInternal::CasterList::Batches, slot) = {reinterpret_cast<uintptr_t>(&batch), key.Get(), worldBounds,
+																							 batch.GetRenderingLayerMask(), MapsOf(objectMap), looseBounds};
+			}
+		private:
+			static constexpr u32 MESH_BITS = 7;
+
+			struct MeshSlot {
+				const MeshAsset* mesh = nullptr;
+				u64 key = 0;
+			};
+
+			u64 KeyOf(const MeshAsset& mesh) {
+				MeshSlot& slot = _meshes[(reinterpret_cast<uintptr_t>(&mesh) * 0x9E3779B97F4A7C15ull) >> (64 - MESH_BITS)];
+				if (slot.mesh != &mesh) {
+					GraphicsInternal::KeyMixer key;
+					key.Add(mesh.vertexBufferAddress);
+					key.AddValue(mesh.bounds);
+					for (const RHI::BufferHandle& buffer : {mesh.vertexBuffer, mesh.indexBuffer}) {
+						const u32 version = _walk.device->GetContentVersion(buffer);
+						key.AddValue(buffer);
+						key.Add(version != 0 ? version : _walk.frame);
+					}
+					slot = MeshSlot{&mesh, key.Get()};
+				}
+				return slot.key;
+			}
+
+			template <typename MaterialForSlot>
+			bool AddMesh(GraphicsInternal::KeyMixer& key, const MeshAsset& mesh, MaterialForSlot&& materialForSlot, bool& looseBounds) {
+				bool casts = false;
+				// bounds never set
+				looseBounds = mesh.bounds.min == mesh.bounds.max;
+				for (const SubMesh& submesh : mesh.submeshes) {
+					const DrawMaterials::CasterSlot& material = _materials.CasterOf(materialForSlot(submesh.materialSlot), *_walk.device, _walk.frame);
+					if (material.key != 0) {
+						casts = true;
+						looseBounds = looseBounds || material.looseBounds;
+						key.Add(material.key);
+						key.Add((static_cast<u64>(submesh.firstIndex) << 32) | submesh.indexCount);
+					}
+				}
+				key.Add(KeyOf(mesh));
+				return casts;
+			}
+
+			static void AddDraw(GraphicsInternal::KeyMixer& key, u32 layers, ShadowCasting casting, bool receive, u8 fade, bool fadeAbove, bool objectMap) {
+				key.Add(layers | (static_cast<u64>(casting) << 32) | (static_cast<u64>(fade) << 40) | (static_cast<u64>(fadeAbove) << 48) |
+						(static_cast<u64>(objectMap) << 49) | (static_cast<u64>(receive) << 50));
+			}
+
+			bool InObjectMap(u64 renderer) const { return _walk.split && _walk.split->members->contains(renderer); }
+
+			static u8 MapsOf(bool objectMap) { return objectMap ? GraphicsInternal::LAMP_MAPS : GraphicsInternal::ALL_MAPS; }
+
+			bool Reaches(u32 layers, const AABB& bounds) const {
+				const CasterTracking& tracking = _walk.tracking;
+				return !bounds.IsValid() ||
+					   (bounds.Intersects(tracking.lampBounds) &&
+						std::any_of(tracking.lamps.begin(), tracking.lamps.end(), [&](const Sphere& reach) { return bounds.Intersects(reach); })) ||
+					   std::any_of(tracking.cascades.begin(), tracking.cascades.end(), [&](const GraphicsInternal::CullVolume* cascade) {
+						   return (layers & cascade->layerMask) != 0 && cascade->Intersects(bounds);
+					   });
+			}
+
+			const DrawWalk& _walk;
+			DrawMaterials& _materials;
+			MeshSlot _meshes[1u << MESH_BITS];
+		};
+
+		// called on a job lane (no state write/RHI write)
 		void WalkRenderers(const DrawWalk& walk, ExtractionLane& lane, u32 laneIndex, u32 first, u32 end) {
 			lane.entries.clear();
 			lane.orders.clear();
@@ -2800,169 +3179,75 @@ namespace Shalltear {
 			}
 			LinearAllocator& arena = *lane.arena;
 			DrawMaterials materials(arena, walk.errorShader, *walk.errorMaterial, lane.deferred);
-			const std::span<const GraphicsInternal::CullVolume> volumes = walk.volumes;
 			const u32 laneBits = laneIndex << LANE_ENTRY_BITS;
 
-			u8 lodFade = 0;
-			bool lodFadeAbove = false;
-			auto emitDraws = [&](MeshAsset* mesh, u64 vertexAddress, const AABB& bounds, const Mat4& world, u32 renderingLayerMask,
-								 ShadowCasting castShadows, bool receiveShadows, Handle<SceneObject> object, u64 renderer,
-								 auto&& materialForSlot) {
-				AABB worldBounds = bounds.IsValid() ? bounds.Transformed(world) : AABB{};
-				u64 volumeMask = 0;
-				for (u32 volume = 0; volume < static_cast<u32>(volumes.size()); ++volume) {
-					if ((renderingLayerMask & volumes[volume].layerMask) != 0 && (!bounds.IsValid() || volumes[volume].Intersects(worldBounds))) {
-						volumeMask |= 1ull << volume;
-					}
+			LaneCasters casters(walk, materials);
+			const GraphicsInternal::TrackedCaster* tracked = nullptr;
+			u64 trackedVolumes = 0;
+			auto accepts = [&](GraphicsInternal::CasterList list, u32 slot) {
+				if (!walk.tracked) {
+					return true;
 				}
-				if (walk.split && (volumeMask & walk.split->objectBits) != 0) {
-					const CasterSplit& split = *walk.split;
-					const auto member = split.members->find(renderer);
-					const u64 own = member != split.members->end() ? 1ull << (split.firstObject + member->second) : 0ull;
-					volumeMask &= (volumeMask & own) != 0 ? ~(split.cascadeBits | split.objectBits) | own : ~split.objectBits;
+				tracked = walk.tracked->Last(list, slot);
+				trackedVolumes = tracked && tracked->key != 0 ? ReachedVolumes(walk, tracked->layers, tracked->bounds, tracked->looseBounds) : 0;
+				return trackedVolumes != 0;
+			};
+			auto volumesOf = [&](u32 renderingLayerMask, const AABB& worldBounds, u64 renderer) {
+				return SplitCaster(walk, walk.tracked ? trackedVolumes : ReachedVolumes(walk, renderingLayerMask, worldBounds), renderer);
+			};
+
+			auto onRenderer = [&](GraphicsInternal::CasterList list, u32 slot, const WalkedRenderer& walked, auto&& materialForSlot) {
+				const AABB worldBounds = tracked ? tracked->bounds : WorldBounds(*walked.bounds, *walked.world);
+				if (walk.tracking.tracker) {
+					casters.Track(list, slot, walked, worldBounds, materialForSlot);
 				}
+				const u64 volumeMask = volumesOf(walked.renderingLayerMask, worldBounds, walked.id);
 				if (volumeMask == 0) {
 					return;
 				}
-				f32 depth = Vec3::DistanceSquared(walk.sortOrigin, worldBounds.Center());
+				const f32 depth = Vec3::DistanceSquared(walk.sortOrigin, worldBounds.Center());
 				const u32 depthBand = walk.use == DrawListUse::View ? DepthBand(depth) : 0u;
-				const bool mirrored = world.ToMat3().Determinant() < 0.0f;
+				const bool mirrored = walked.world->ToMat3().Determinant() < 0.0f;
 
-				for (const SubMesh& submesh : mesh->submeshes) {
+				for (const SubMesh& submesh : walked.mesh->submeshes) {
 					DrawEntry* entry = arena.Construct<DrawEntry>();
 					if (!materials.Resolve(materialForSlot(submesh.materialSlot), *entry)) {
 						continue;
 					}
-					entry->mesh = mesh;
+					entry->mesh = walked.mesh;
 					entry->submesh = &submesh;
-					entry->vertexAddress = vertexAddress;
-					entry->world = world;
+					entry->vertexAddress = walked.vertexAddress;
+					entry->world = *walked.world;
 					entry->mirrored = mirrored;
 					entry->depth = depth;
 					entry->volumeMask = volumeMask;
-					entry->renderingLayerMask = renderingLayerMask;
-					entry->castShadows = castShadows;
-					entry->receiveShadows = receiveShadows;
-					entry->object = object;
-					entry->lodFade = lodFade;
-					entry->lodFadeAbove = lodFadeAbove;
+					entry->renderingLayerMask = walked.renderingLayerMask;
+					entry->castShadows = walked.castShadows;
+					entry->receiveShadows = walked.receiveShadows;
+					entry->object = walked.object;
+					entry->lodFade = walked.lodFade;
+					entry->lodFadeAbove = walked.lodFadeAbove;
 					lane.orders.push_back(OrderOf(*entry, depthBand, laneBits | static_cast<u32>(lane.entries.size())));
 					lane.entries.push_back(entry);
 				}
 			};
 
-			auto passesSceneFilter = [&](const SceneObject& owner) {
-				if (walk.onlyScenes.empty()) {
-					return true;
+			auto onBatch = [&](u32 slot, const WalkedBatch& walked) {
+				const InstanceBatch& batch = *walked.batch;
+				const InstanceBatch::Cache& cache = *walked.cache;
+				const AABB worldBounds = tracked ? tracked->bounds : WorldBounds(cache.localBounds, cache.ownerWorld);
+				if (walk.tracking.tracker) {
+					casters.Track(slot, walked, worldBounds);
 				}
-				u64 sceneId = owner.GetScene().GetInstanceId();
-				return std::find(walk.onlyScenes.begin(), walk.onlyScenes.end(), sceneId) != walk.onlyScenes.end();
-			};
-
-			const u32 meshCount = static_cast<u32>(walk.meshRenderers->size());
-			for (u32 index = first; index < Math::Min(end, meshCount); ++index) {
-				MeshRenderer* renderer = (*walk.meshRenderers)[index].Get();
-				if (!renderer) {
-					continue;
-				}
-				MeshAsset* mesh = renderer->GetMesh().Get();
-				if (!mesh || mesh->vertexBufferAddress == 0 || !mesh->indexBuffer.IsValid()) {
-					continue;
-				}
-				SceneObject* owner = renderer->GetOwner().Get();
-				if (!owner || !passesSceneFilter(*owner)) {
-					continue;
-				}
-				if ((renderer->GetRenderingLayerMask() & walk.renderingLayerMask) == 0 || !DrawsFor(renderer->GetCastShadows(), walk.use)) {
-					continue;
-				}
-				if (walk.lodMembers && !LODDraws(walk, renderer->GetInstanceId(), lodFade, lodFadeAbove)) {
-					continue;
-				}
-				emitDraws(mesh, mesh->vertexBufferAddress, mesh->bounds, owner->GetWorldMatrix(), renderer->GetRenderingLayerMask(),
-						  renderer->GetCastShadows(), renderer->GetReceiveShadows(), renderer->GetOwner(), renderer->GetInstanceId(),
-						  [&](u32 slot) { return walk.overrideMaterial ? walk.overrideMaterial : renderer->GetRenderedMaterial(slot).Get(); });
-			}
-
-			const Vector<RenderState::SkinnedOutput>& skinnedOutputs = *walk.skinnedOutputs;
-			const u32 skinnedEnd = Math::Min(end, meshCount + static_cast<u32>(walk.skinnedRenderers->size()));
-			for (u32 index = Math::Max(first, meshCount); index < skinnedEnd; ++index) {
-				const u32 i = index - meshCount;
-				SkinnedMeshRenderer* renderer = (*walk.skinnedRenderers)[i].Get();
-				if (!renderer) {
-					continue;
-				}
-				MeshAsset* mesh = renderer->GetMesh().Get();
-				if (!mesh || mesh->vertexBufferAddress == 0 || !mesh->indexBuffer.IsValid()) {
-					continue;
-				}
-				SceneObject* owner = renderer->GetOwner().Get();
-				if (!owner || !passesSceneFilter(*owner)) {
-					continue;
-				}
-				if ((renderer->GetRenderingLayerMask() & walk.renderingLayerMask) == 0 || !DrawsFor(renderer->GetCastShadows(), walk.use)) {
-					continue;
-				}
-				if (walk.lodMembers && !LODDraws(walk, renderer->GetInstanceId(), lodFade, lodFadeAbove)) {
-					continue;
-				}
-
-				Skeleton* skeleton = renderer->GetSkeleton().Get();
-				SceneObject* skeletonOwner = skeleton ? skeleton->GetOwner().Get() : nullptr;
-				const Mat4 world = skeletonOwner ? skeletonOwner->GetWorldMatrix() : owner->GetWorldMatrix();
-
-				const RenderState::SkinnedOutput* skinned = i < skinnedOutputs.size() && skinnedOutputs[i].vertexAddress ? &skinnedOutputs[i] : nullptr;
-				emitDraws(mesh, skinned ? skinned->vertexAddress : mesh->vertexBufferAddress, skinned ? skinned->bounds : mesh->bounds, world,
-						  renderer->GetRenderingLayerMask(), renderer->GetCastShadows(), renderer->GetReceiveShadows(), renderer->GetOwner(),
-						  renderer->GetInstanceId(),
-						  [&](u32 slot) { return walk.overrideMaterial ? walk.overrideMaterial : renderer->GetRenderedMaterial(slot).Get(); });
-			}
-
-			const u32 drawnCount = meshCount + static_cast<u32>(walk.skinnedRenderers->size());
-			const Vector<InstanceBatch*>& batches = *walk.batches;
-			for (u32 index = Math::Max(first, drawnCount); index < end; ++index) {
-				const InstanceBatch& batch = *batches[index - drawnCount];
-				const InstanceBatch::Cache& cache = GraphicsInternal::InstanceBatchAccess::CacheOf(batch);
-				MeshAsset* mesh = batch.GetMesh().Get();
-				if (!cache.recordsValid || cache.records.empty() || !mesh || mesh->vertexBufferAddress == 0 ||
-					!mesh->indexBuffer.IsValid()) {
-					continue;
-				}
-				SceneObject* owner = batch.GetOwner().Get();
-				if (!owner || !passesSceneFilter(*owner)) {
-					continue;
-				}
-				if ((batch.GetRenderingLayerMask() & walk.renderingLayerMask) == 0 || !DrawsFor(batch.GetCastShadows(), walk.use)) {
-					continue;
-				}
-				const u64 renderer = GraphicsInternal::InstanceBatchAccess::RendererOf(batch);
-				lodFade = renderer == 0 ? batch.GetLODFade() : u8{0};
-				lodFadeAbove = renderer == 0 && batch.IsLODFadeAbove();
-				if (lodFade == 255 || (walk.lodMembers && renderer != 0 && !LODDraws(walk, renderer, lodFade, lodFadeAbove))) {
-					continue;
-				}
-				const bool bounded = cache.localBounds.IsValid();
-				const AABB worldBounds = bounded ? cache.localBounds.Transformed(cache.ownerWorld) : AABB{};
-				u64 volumeMask = 0;
-				for (u32 volume = 0; volume < static_cast<u32>(volumes.size()); ++volume) {
-					if ((batch.GetRenderingLayerMask() & volumes[volume].layerMask) != 0 && (!bounded || volumes[volume].Intersects(worldBounds))) {
-						volumeMask |= 1ull << volume;
-					}
-				}
-				if (walk.split && (volumeMask & walk.split->objectBits) != 0) {
-					const CasterSplit& split = *walk.split;
-					const auto member = split.members->find(renderer);
-					const u64 own = member != split.members->end() ? 1ull << (split.firstObject + member->second) : 0ull;
-					volumeMask &= (volumeMask & own) != 0 ? ~(split.cascadeBits | split.objectBits) | own : ~split.objectBits;
-				}
+				const u64 volumeMask = volumesOf(batch.GetRenderingLayerMask(), worldBounds, walked.renderer);
 				if (volumeMask == 0) {
-					continue;
+					return;
 				}
-				const Vec3 center = bounded ? worldBounds.Center() : cache.ownerWorld.TransformPoint(Vec3::Zero());
+				const Vec3 center = worldBounds.IsValid() ? worldBounds.Center() : cache.ownerWorld.TransformPoint(Vec3::Zero());
 				const f32 depth = Vec3::DistanceSquared(walk.sortOrigin, center);
 				const u32 depthBand = walk.use == DrawListUse::View ? DepthBand(depth) : 0u;
 				const u32 parts[3] = {0, cache.mirroredFirst, static_cast<u32>(cache.records.size())};
-				for (const SubMesh& submesh : mesh->submeshes) {
+				for (const SubMesh& submesh : walked.mesh->submeshes) {
 					MaterialAsset* material = walk.overrideMaterial ? walk.overrideMaterial : batch.GetMaterial(submesh.materialSlot).Get();
 					for (u32 part = 0; part < 2; ++part) {
 						if (parts[part] == parts[part + 1]) {
@@ -2972,9 +3257,9 @@ namespace Shalltear {
 						if (!materials.Resolve(material, *entry)) {
 							continue;
 						}
-						entry->mesh = mesh;
+						entry->mesh = walked.mesh;
 						entry->submesh = &submesh;
-						entry->vertexAddress = mesh->vertexBufferAddress;
+						entry->vertexAddress = walked.mesh->vertexBufferAddress;
 						entry->world = cache.ownerWorld;
 						entry->mirrored = part == 1;
 						entry->depth = depth;
@@ -2983,8 +3268,8 @@ namespace Shalltear {
 						entry->castShadows = batch.GetCastShadows();
 						entry->receiveShadows = batch.GetReceiveShadows();
 						entry->object = batch.GetOwner();
-						entry->lodFade = lodFade;
-						entry->lodFadeAbove = lodFadeAbove;
+						entry->lodFade = walked.lodFade;
+						entry->lodFadeAbove = walked.lodFadeAbove;
 						entry->batch = cache.records.data() + parts[part];
 						entry->batchCount = parts[part + 1] - parts[part];
 						lane.orders.push_back(OrderOf(*entry, depthBand, laneBits | static_cast<u32>(lane.entries.size())));
@@ -2993,7 +3278,9 @@ namespace Shalltear {
 						lane.batches = true;
 					}
 				}
-			}
+			};
+
+			ForEachWalked(walk, first, end, accepts, onRenderer, onBatch);
 			std::sort(lane.orders.begin(), lane.orders.end(), DrawOrderLess{});
 			if (lane.batches) {
 				lane.recordsBefore.resize(lane.orders.size() + 1);
@@ -3326,11 +3613,37 @@ namespace Shalltear {
 			return LODDraws(ChooseLOD(state, found->second.group, from), found->second.levels, fade, above);
 		}
 
+		bool CastsShadow(const GraphicsInternal::ProceduralFrame::Item& item) {
+			const MaterialAsset* material = item.material.Get();
+			const ShaderAsset* shader = material ? material->shader.Get() : nullptr;
+			return item.castShadows != ShadowCasting::Off && shader && DrawsProceduralItem(*shader, *material) && HasDepthProgram(*shader, *material);
+		}
+
+		void TrackProceduralCasters(const RenderState& state, GraphicsInternal::CasterTracker& tracker, std::span<const u32> procedural) {
+			tracker.Begin(GraphicsInternal::CasterList::Procedural, static_cast<u32>(procedural.size()));
+			for (u32 slot = 0; slot < static_cast<u32>(procedural.size()); ++slot) {
+				const GraphicsInternal::ProceduralFrame::Renderer& declared = state.procedural.renderers[procedural[slot]];
+				const auto items = state.procedural.items.begin() + declared.firstItem;
+				if (std::none_of(items, items + declared.itemCount, CastsShadow)) {
+					continue;
+				}
+				GraphicsInternal::TrackedCaster& caster = tracker.Slot(GraphicsInternal::CasterList::Procedural, slot);
+				caster.id = declared.renderer.GetInstanceId();
+				caster.bounds = declared.bounded ? declared.bounds : AABB::Empty();
+				caster.layers = declared.renderingLayerMask;
+				caster.looseBounds = true;
+				GraphicsInternal::KeyMixer key;
+				key.Add(state.renderedFrames);
+				caster.key = key.Get();
+			}
+		}
+
 		ExtractedDraws ExtractDrawList(LinearAllocator& arena, DrawListUse use, SceneKind kind, std::span<const u64> onlyScenes,
 									   std::span<const GraphicsInternal::CullVolume> volumes, const Vec3& sortOrigin, const Mat4& lodProjection,
 									   u32 renderingLayerMask = ~0u, MaterialAsset* overrideMaterial = nullptr,
-									   const CasterSplit* split = nullptr) {
-			SLT_CORE_ASSERT_MSG(!volumes.empty() && volumes.size() <= GraphicsInternal::MAX_SHADOW_MAPS,
+									   const CasterSplit* split = nullptr, std::span<const VolumeGroup> groups = {},
+									   const CasterTracking& tracking = {}, const GraphicsInternal::CasterTracker* tracked = nullptr) {
+			SLT_CORE_ASSERT_MSG((tracking.tracker || !volumes.empty()) && volumes.size() <= GraphicsInternal::MAX_SHADOW_MAPS,
 								"a draw's volume mask is 1 bit per shadow map");
 			RenderState& state = *_state;
 			RHI::Device& device = *state.device;
@@ -3340,20 +3653,31 @@ namespace Shalltear {
 				state.errorMaterial = New<MaterialAsset>(MemTag::Graphics);
 				state.errorMaterial->SetColor("baseColor", Color::Magenta());
 			}
+			const VolumeGroup whole{Sphere{}, 0, static_cast<u32>(volumes.size())};
 			DrawWalk walk;
 			walk.use = use;
 			walk.onlyScenes = onlyScenes;
 			walk.volumes = volumes;
+			walk.groups = groups.empty() ? std::span<const VolumeGroup>{&whole, 1} : groups;
 			walk.sortOrigin = sortOrigin;
 			walk.renderingLayerMask = renderingLayerMask;
 			walk.overrideMaterial = overrideMaterial;
 			walk.split = split;
+			walk.tracking = tracking;
+			walk.tracked = tracked;
+			walk.device = &device;
+			walk.frame = state.renderedFrames;
 			walk.meshRenderers = isolated ? &state.isolatedMeshRenderers : &state.meshRenderers;
 			walk.skinnedRenderers = isolated ? &state.isolatedSkinnedMeshRenderers : &state.skinnedMeshRenderers;
 			walk.skinnedOutputs = isolated ? &state.isolatedSkinnedOutputs : &state.skinnedOutputs;
 			walk.batches = isolated ? &state.isolatedInstanceBatches : &state.instanceBatches;
 			walk.errorShader = state.standardShader.Get();
 			walk.errorMaterial = state.errorMaterial;
+			if (tracking.tracker) {
+				tracking.tracker->Begin(GraphicsInternal::CasterList::Meshes, static_cast<u32>(walk.meshRenderers->size()));
+				tracking.tracker->Begin(GraphicsInternal::CasterList::Skinned, static_cast<u32>(walk.skinnedRenderers->size()));
+				tracking.tracker->Begin(GraphicsInternal::CasterList::Batches, static_cast<u32>(walk.batches->size()));
+			}
 
 			arena.Reset();
 			walk.lodChoices = ChooseLODs(state, arena, sortOrigin, lodProjection);
@@ -3469,11 +3793,11 @@ namespace Shalltear {
 			Vec2 casterBias{};
 			u32 samples = 1;
 			ProceduralItems items = ProceduralItems::All;
+			std::span<const GraphicsInternal::CullVolume> volumes;
 		};
 
 		u32 RecordProceduralDepth(RHI::CommandList& cmd, RHI::Device& device, std::span<const u32> renderers,
-								  const ProceduralDepthView& depthView, const GraphicsInternal::CullVolume* volume,
-								  std::span<const u32> values = {}) {
+								  const ProceduralDepthView& depthView, std::span<const u32> values = {}) {
 			RenderState& state = *_state;
 			const GraphicsInternal::ProceduralFrame& frame = state.procedural;
 			const Mat4 inverseView = depthView.view.Inverse();
@@ -3486,7 +3810,10 @@ namespace Shalltear {
 					continue;
 				}
 				const GraphicsInternal::ProceduralFrame::Renderer& declared = frame.renderers[index];
-				if (volume && ((declared.renderingLayerMask & volume->layerMask) == 0 || (declared.bounded && !volume->Intersects(declared.bounds)))) {
+				if (!depthView.volumes.empty() &&
+					std::none_of(depthView.volumes.begin(), depthView.volumes.end(), [&](const GraphicsInternal::CullVolume& volume) {
+						return (declared.renderingLayerMask & volume.layerMask) != 0 && (!declared.bounded || volume.Intersects(declared.bounds));
+					})) {
 					continue;
 				}
 				ProceduralRenderer* renderer = declared.renderer.Get();
@@ -3514,8 +3841,7 @@ namespace Shalltear {
 							   material->ResolveRenderState(shader->renderState).blend != RHI::BlendMode::Opaque) {
 						continue;
 					}
-					const ShaderVariant* code = shader->GetVariant(shader->FindVariant(material->keywordHash));
-					if (!code || !code->HasProgram(ShaderProgramKind::Depth)) {
+					if (!HasDepthProgram(*shader, *material)) {
 						if (depthView.pass == ProceduralPass::Shadow) {
 							NameProceduralCasterRefusal(*shader, *material);
 						}
@@ -4688,7 +5014,8 @@ namespace Shalltear {
 			u32 samples = 1;
 		};
 
-		bool ResolveMoments(RHI::CommandList& cmd, RHI::Device& device, RHI::TextureHandle momentAtlas, const RectI& tile, const RectI& readable) {
+		// rects in texels of tile (not atlas)
+		bool ResolveMoments(RHI::CommandList& cmd, RHI::Device& device, RHI::TextureHandle momentAtlas, const RectI& tile, std::span<const RectI> rects) {
 			RenderState& state = *_state;
 			ShaderAsset* shader = state.momentResolveShader.Get();
 			const RHI::PipelineHandle pipeline =
@@ -4705,7 +5032,6 @@ namespace Shalltear {
 			cmd.TransitionTexture(momentAtlas, RHI::ResourceState::RenderTarget);
 			cmd.BeginRenderPass(desc);
 			cmd.SetViewportScissor(tile);
-			cmd.SetScissor(RectI(tile.position + readable.position, readable.size));
 			cmd.SetPipeline(pipeline);
 			cmd.BindTransientSet(1, device.CreateTransientSet(pipeline, 1).WriteTexture(0, state.momentDepth).WriteSampler(1, state.clampSampler).Commit());
 			GPUMomentResolvePush push;
@@ -4718,7 +5044,10 @@ namespace Shalltear {
 			push.radius = static_cast<i32>(state.shadowMomentBlur);
 			push.samples = state.momentSamples;
 			cmd.PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
-			cmd.Draw(3);
+			for (const RectI& rect : rects) {
+				cmd.SetScissor(RectI(tile.position + rect.position, rect.size));
+				cmd.Draw(3);
+			}
 			cmd.EndRenderPass();
 			return true;
 		}
@@ -4876,11 +5205,78 @@ namespace Shalltear {
 		// share of a tile (project shaders may offset lookups)
 		constexpr f32 MOMENT_LOOKUP_SLACK = 1.0f / 64.0f;
 
+		// share of a cascade's texels
+		constexpr f32 CASCADE_REPAIR_LIMIT = 0.25f;
+
+		struct ShadowMapPlan {
+			RectI tile;
+			// x depth/y normal in texels, z offset in meters
+			Vec3 bias;
+			Vec2 casterBias;
+			Vec4 receiverColumn;
+			// casters should be in any of these
+			u32 firstVolume = 0;
+			u32 volumeCount = 0;
+			// + in all of these
+			u64 required = 0;
+			// texels outside should stay
+			u32 firstRect = 0;
+			u32 rectCount = 0;
+			GraphicsInternal::ShadowTile* kept = nullptr;
+			// drawn without this view's culling
+			bool whole = false;
+		};
+
 		enum class ShadowPart : u8 {
 			All = 0,
 			Directional,
 			Punctual
 		};
+
+		struct CasterVolumes {
+			explicit CasterVolumes(Vector<GraphicsInternal::CullVolume>& storage) : volumes(storage) { volumes.clear(); }
+
+			void Clear() {
+				volumes.clear();
+				groupCount = 0;
+			}
+
+			u32 Add(const GraphicsInternal::CullVolume& volume, u32 layerMask) {
+				volumes.push_back(volume);
+				volumes.back().layerMask = layerMask;
+				return static_cast<u32>(volumes.size()) - 1;
+			}
+
+			void DrawMap(ShadowMapPlan& map, const GraphicsInternal::CullVolume& volume, u32 layerMask) {
+				map.firstVolume = Add(volume, layerMask);
+				map.volumeCount = 1;
+			}
+
+			void Group(const Sphere& reach, u64 within = 0) {
+				const u32 first = groupCount > 0 ? groups[groupCount - 1].first + groups[groupCount - 1].count : 0;
+				if (const u32 count = static_cast<u32>(volumes.size()) - first; count > 0) {
+					groups[groupCount++] = {reach, first, count, within};
+				}
+			}
+
+			Vector<GraphicsInternal::CullVolume>& volumes;
+			VolumeGroup groups[GraphicsInternal::MAX_SHADOW_MAPS + 2];
+			u32 groupCount = 0;
+		};
+
+		bool PlaceShadowTiles(RenderState& state, u64 owner, u32 objectPicks, u32 objectTile) {
+			Vector<GraphicsInternal::ShadowTileRequest>& tiles = state.shadowTileRequests;
+			tiles.clear();
+			for (u32 p = 0; p < objectPicks; ++p) {
+				tiles.push_back({state.objectShadowPicks[p].id, 0, objectTile, {}});
+			}
+			for (const GraphicsInternal::ShadowRequest& request : state.shadowRequests) {
+				for (u32 face = 0; request.tileSize > 0 && face < request.MapCount(); ++face) {
+					tiles.push_back({request.stableKey, face, request.tileSize, {}});
+				}
+			}
+			return state.shadowTiles.Place(state.punctualAllocator, state.PunctualAtlasSize(), owner, state.renderedFrames, {tiles.data(), tiles.size()});
+		}
 
 		u32 RecordShadowPass(RHI::CommandList& cmd, LinearAllocator& arena,
 							 const Mat4& view, const Mat4& projection, const Vec3& cameraPosition, Vec2I extent,
@@ -4914,12 +5310,13 @@ namespace Shalltear {
 			const u32 candidateCount = ExtractLightCandidates(view, projection, cameraPosition, kind, onlyScenes,
 															  orderedDirectional, ignoredDrop);
 			Vector<GraphicsInternal::LightCandidate>& candidates = state.lightCandidates;
+			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
+			keep.frame = state.renderedFrames;
 			if (candidateCount == 0) {
 				return 0;
 			}
 
-			Vector<GraphicsInternal::CullVolume>& volumes = state.casterVolumes;
-			volumes.clear();
+			ShadowMapPlan maps[GraphicsInternal::MAX_SHADOW_MAPS];
 			u32 mapCount = 0;
 
 			u32 casterIndex = candidateCount;
@@ -4930,13 +5327,20 @@ namespace Shalltear {
 				}
 			}
 
-			RenderState::ShadowKeep& keep = state.ShadowKeepFor(owner);
 			u32 cascadeCount = 0;
 			GraphicsInternal::CascadeSplits splits{};
 			const u32 atlasSize = state.ShadowAtlasSize();
 			const GraphicsInternal::LightCandidate* sunLight = nullptr;
 			f32 cascadeReach = 0.0f;
 			const bool moments = state.MomentsActive() && atlas == state.momentAtlas;
+			const bool reuses = GraphicsInternal::ReusesShadowMaps() && kind == SceneKind::World;
+			RenderState::DrawnCascades& drawn = state.drawnCascades;
+			bool keepsSun = reuses && drawn.owner == owner && drawn.atlas == atlas;
+			u32 cascadeResolution = 0;
+			GraphicsInternal::CullVolume cascadeVolumes[MAX_SHADOW_CASCADES];
+			GraphicsInternal::KeptCascade::Wanted fits[MAX_SHADOW_CASCADES];
+			GraphicsInternal::CascadeStep steps[MAX_SHADOW_CASCADES] = {};
+			bool mayDrawWhole = false;
 			if (part == ShadowPart::Punctual) {
 				if (shared.owner == producer && shared.frame == state.renderedFrames && shared.cascadeCount > 0) {
 					sunLight = &shared.sun;
@@ -4951,9 +5355,6 @@ namespace Shalltear {
 					allocation.firstMap = 0;
 					allocation.mapCount = cascadeCount;
 					allocation.strength = shared.sun.shadowStrength;
-					GraphicsInternal::CullVolume skipped;
-					skipped.layerMask = 0;
-					volumes.assign(cascadeCount, skipped);
 					mapCount = cascadeCount;
 				}
 			} else if (casterIndex < candidateCount) {
@@ -4971,9 +5372,17 @@ namespace Shalltear {
 				}
 				splits = GraphicsInternal::SolveCascadeSplits(CameraNearDepth(fitProjection), distance, state.shadowCascades, firstDistance);
 				const u32 tileResolution = atlasSize / GraphicsInternal::CascadeTilesPerAxis(splits.count);
+				cascadeResolution = tileResolution;
+				keepsSun = keepsSun && drawn.count == splits.count;
 				state.cascadeViews.assign(splits.count, GraphicsInternal::CascadeView{});
+				// fitted/shared cascades have receivers outside this view
+				const bool ownReceivers = !fitCamera && part == ShadowPart::All;
+				const Vec3 sunDirection =
+					keepsSun && ownReceivers
+						? GraphicsInternal::SteadySunDirection(keep.cascadeGrid.direction, sunLight->direction.Normalized(), tileResolution)
+						: sunLight->direction;
 				cascadeCount = GraphicsInternal::BuildCascadeViews(
-					fitView, fitProjection, candidates[casterIndex].direction, splits, tileResolution,
+					fitView, fitProjection, sunDirection, splits, tileResolution,
 					SHADOW_CASTER_DISTANCE, keep.cascadeGrid, {state.cascadeViews.data(), state.cascadeViews.size()});
 				if (cascadeCount > 0) {
 					++state.frameShadowLights;
@@ -4982,22 +5391,62 @@ namespace Shalltear {
 					allocation.firstMap = 0;
 					allocation.mapCount = cascadeCount;
 					allocation.strength = candidates[casterIndex].shadowStrength;
-					const Vec4 towardLight(-candidates[casterIndex].direction, 0.0f);
-					// fitted/shared cascades have receivers outside this view
-					const bool readsPart = moments && !fitCamera && !wholeTiles && part == ShadowPart::All;
+					const Vec4 towardLight(-sunDirection, 0.0f);
+					const RectI wholeTile(0, 0, static_cast<i32>(tileResolution), static_cast<i32>(tileResolution));
+					const bool readsPart = moments && ownReceivers && !wholeTiles;
+					mayDrawWhole = ownReceivers;
 					for (u32 i = 0; i < cascadeCount; ++i) {
 						GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
 						const f32 margin = GraphicsInternal::ShadowReceiverMargin(
 							state.shadowPcfTaps, cascade.worldTexelSize, candidates[casterIndex].shadowNormalBias,
 							candidates[casterIndex].shadowNormalOffset);
 						const Vec2 receiverDepths = GraphicsInternal::CascadeReceiverDepths(splits, i);
-						volumes.push_back(GraphicsInternal::BuildCasterVolume(
-							cascade.viewProjection, fitView, fitProjection, receiverDepths, towardLight, margin));
-						volumes.back().layerMask = candidates[casterIndex].shadowLayerMask;
+						GraphicsInternal::CullVolume& volume = cascadeVolumes[i];
+						volume = GraphicsInternal::BuildCasterVolume(
+							cascade.viewProjection, fitView, fitProjection, receiverDepths, towardLight, margin);
+						volume.layerMask = candidates[casterIndex].shadowLayerMask;
+						const f32 marginTexels = margin / cascade.worldTexelSize;
 						if (readsPart) {
 							cascade.readable = GraphicsInternal::ShadowReceiverRect(
 								cascade.viewProjection, view, projection, receiverDepths, tileResolution,
-								margin / cascade.worldTexelSize + MOMENT_LOOKUP_SLACK * static_cast<f32>(tileResolution));
+								marginTexels + MOMENT_LOOKUP_SLACK * static_cast<f32>(tileResolution));
+						}
+						GraphicsInternal::KeyMixer settings;
+						settings.Add(volume.layerMask);
+						settings.AddValue(candidates[casterIndex].shadowCasterBias);
+						settings.AddValue(GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount));
+						GraphicsInternal::KeyMixer cut;
+						cut.AddBytes({reinterpret_cast<const u8*>(volume.planes), volume.planeCount * sizeof(Plane)});
+						if (moments) {
+							settings.AddValue(state.shadowMomentParams);
+							settings.Add((static_cast<u64>(state.shadowMomentBlur) << 32) | state.momentSamples);
+							cut.AddValue(cascade.readable);
+						}
+						GraphicsInternal::KeptCascade& kept = drawn.maps[i];
+						if (!keepsSun) {
+							kept.Forget();
+						}
+						GraphicsInternal::KeptCascade::Wanted& fit = fits[i];
+						fit.settings = settings.Get();
+						fit.cut = cut.Get();
+						fit.mayDrawWhole = mayDrawWhole;
+						if (ownReceivers && kept.current && GraphicsInternal::SharesGrid(kept.view, cascade)) {
+							auto room = [&](const GraphicsInternal::CascadeView& map) {
+								return GraphicsInternal::ShadowReceiverRoom(map.viewProjection, view, projection, receiverDepths, tileResolution) - marginTexels;
+							};
+							fit.room = room(kept.view);
+							fit.newRoom = room(cascade);
+						}
+						steps[i] = kept.Next(fit);
+						if (steps[i] == GraphicsInternal::CascadeStep::Keep) {
+							const f32 farDepth = cascade.farDepth;
+							cascade = kept.view;
+							cascade.farDepth = farDepth;
+						} else if (steps[i] == GraphicsInternal::CascadeStep::Whole) {
+							mayDrawWhole = false;
+							cascade.readable = wholeTile;
+							volume = GraphicsInternal::CullVolume(Frustum::FromMatrix(cascade.viewProjection));
+							volume.layerMask = candidates[casterIndex].shadowLayerMask;
 						}
 						++mapCount;
 					}
@@ -5007,6 +5456,10 @@ namespace Shalltear {
 					}
 					cascadeReach = splits.depths[splits.count];
 				}
+			}
+			for (u32 i = 0; i < mapCount; ++i) {
+				maps[i].tile = GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount);
+				maps[i].casterBias = sunLight->shadowCasterBias;
 			}
 
 			const f32 objectReach = cascadeCount > 0 && kind == SceneKind::World ? cascadeReach : 0.0f;
@@ -5063,101 +5516,470 @@ namespace Shalltear {
 			if (part != ShadowPart::Directional) {
 				keep.lights.clear();
 			}
-			keep.frame = state.renderedFrames;
 
-			state.punctualAllocator.Reset(punctualAtlasSize);
+			const bool placed = part != ShadowPart::Directional && PlaceShadowTiles(state, owner, objectPicks, objectTile);
+			const u32 objectFirst = mapCount;
+			const u32 objectCount = placed || part == ShadowPart::Directional ? objectPicks : 0;
+			GraphicsInternal::CullVolume objectVolumes[GraphicsInternal::MAX_OBJECT_SHADOWS];
 			state.punctualViews.clear();
-			RectI punctualTiles[GraphicsInternal::MAX_SHADOW_MAPS];
-			Vec3 punctualBias[GraphicsInternal::MAX_SHADOW_MAPS];
-			Vec4 receiverColumns[GraphicsInternal::MAX_SHADOW_MAPS];
-			Vec2 casterBias[GraphicsInternal::MAX_SHADOW_MAPS];
-			for (u32 i = 0; i < mapCount; ++i) {
-				casterBias[i] = sunLight->shadowCasterBias;
+			for (u32 p = 0; p < objectCount; ++p) {
+				const RenderState::ObjectShadowPick& pick = state.objectShadowPicks[p];
+				for (u32 m = 0; m < pick.memberCount; ++m) {
+					state.objectShadowMembers[state.objectShadowMemberIds[pick.firstMember + m]] = p;
+				}
+				state.objectShadows[pick.record].radius = pick.radius;
+				const f32 marginTexels = GraphicsInternal::ShadowReceiverMarginTexels(state.shadowPcfTaps, sunLight->shadowNormalBias);
+				const GraphicsInternal::CascadeView fitted = GraphicsInternal::BuildObjectShadowView(
+					sunLight->direction, pick.bounds.Center(), pick.radius, marginTexels, 2.0f * objectReach, objectTile);
+				objectVolumes[p] = GraphicsInternal::CullVolume(Frustum::FromMatrix(fitted.viewProjection));
+				// absolute texel size (not per unit distance)
+				state.punctualViews.push_back({fitted.viewProjection, fitted.view, fitted.projection, fitted.worldTexelSize});
+				ShadowMapPlan& map = maps[mapCount++];
+				map.tile = placed ? state.shadowTiles.Find(owner, pick.id, 0)->rect : RectI(0, 0, static_cast<i32>(objectTile), static_cast<i32>(objectTile));
+				map.bias = Vec3(sunLight->shadowBias, sunLight->shadowNormalBias, sunLight->shadowNormalOffset + pick.normalOffset);
+				map.casterBias = sunLight->shadowCasterBias;
+				const f32 reach = std::sqrt(2.0f) * GraphicsInternal::ObjectShadowHalfSize(pick.radius, marginTexels, objectTile) +
+								  GraphicsInternal::ShadowReceiverMargin(state.shadowPcfTaps, fitted.worldTexelSize, sunLight->shadowNormalBias, map.bias.z);
+				map.receiverColumn = Vec4(pick.bounds.Center() - cameraPosition, reach * reach);
 			}
-			const u32 firstPunctualMap = mapCount;
-			u32 objectFirst = 0;
-			u32 objectCount = 0;
-			bool objectsPlaced = objectPicks == 0;
-			auto placeObjectMaps = [&] {
-				objectsPlaced = true;
-				objectFirst = mapCount;
-				const GraphicsInternal::LightCandidate& sun = *sunLight;
-				const f32 marginTexels = GraphicsInternal::ShadowReceiverMarginTexels(state.shadowPcfTaps, sun.shadowNormalBias);
-				for (u32 p = 0; p < objectPicks; ++p) {
-					// volume only (cascades must exclude members), drawn by each view
-					const RectI tile = part == ShadowPart::Directional ? RectI(0, 0, static_cast<i32>(objectTile), static_cast<i32>(objectTile))
-																	   : state.punctualAllocator.Allocate(objectTile);
-					if (tile.size.x <= 0) {
-						break;
+
+			const bool drawsSun = part != ShadowPart::Punctual && cascadeCount > 0;
+			if (drawsSun) {
+				drawn.owner = owner;
+				drawn.atlas = atlas;
+				drawn.count = cascadeCount;
+			} else if (part != ShadowPart::Punctual && drawn.owner == owner) {
+				drawn.owner = 0;
+			}
+			bool follows[MAX_SHADOW_CASCADES] = {};
+			for (u32 i = 0; keepsSun && drawsSun && i < cascadeCount; ++i) {
+				follows[i] = drawn.maps[i].rest == 0;
+			}
+			const bool followsSun = std::any_of(std::begin(follows), std::end(follows), [](bool followed) { return followed; });
+			const bool lamps = std::any_of(candidates.begin() + orderedDirectional, candidates.begin() + candidateCount,
+										   [](const GraphicsInternal::LightCandidate& candidate) { return candidate.castShadows; });
+			const bool tracks = reuses && (lamps || followsSun) && keep.trackedFrame != state.renderedFrames;
+			if (tracks) {
+				keep.trackedFrame = state.renderedFrames;
+				if (!keep.casters) {
+					keep.casters = MakeUnique<GraphicsInternal::CasterTracker>();
+				}
+			}
+			const bool tracked = reuses && keep.trackedFrame == state.renderedFrames;
+
+			CasterVolumes listed(state.casterVolumes);
+			CasterSplit split;
+			split.members = objectCount > 0 ? &state.objectShadowMembers : nullptr;
+			auto listNewCascades = [&] {
+				for (u32 i = 0; i < cascadeCount; ++i) {
+					if (steps[i] != GraphicsInternal::CascadeStep::Keep) {
+						listed.DrawMap(maps[i], cascadeVolumes[i], cascadeVolumes[i].layerMask);
 					}
-					const RenderState::ObjectShadowPick& pick = state.objectShadowPicks[p];
-					state.objectShadows[pick.record].radius = pick.radius;
-					const GraphicsInternal::CascadeView fitted = GraphicsInternal::BuildObjectShadowView(
-						sun.direction, pick.bounds.Center(), pick.radius, marginTexels, 2.0f * objectReach, static_cast<u32>(tile.size.x));
-					punctualTiles[mapCount] = tile;
-					punctualBias[mapCount] = Vec3(sun.shadowBias, sun.shadowNormalBias, sun.shadowNormalOffset + pick.normalOffset);
-					const f32 reach = std::sqrt(2.0f) * GraphicsInternal::ObjectShadowHalfSize(pick.radius, marginTexels, static_cast<u32>(tile.size.x)) +
-									  GraphicsInternal::ShadowReceiverMargin(state.shadowPcfTaps, fitted.worldTexelSize, sun.shadowNormalBias,
-																			 punctualBias[mapCount].z);
-					receiverColumns[mapCount] = Vec4(pick.bounds.Center() - cameraPosition, reach * reach);
-					casterBias[mapCount] = sun.shadowCasterBias;
-					// absolute texel size (not per unit distance)
-					state.punctualViews.push_back({fitted.viewProjection, fitted.view, fitted.projection, fitted.worldTexelSize});
-					volumes.push_back(GraphicsInternal::CullVolume(Frustum::FromMatrix(fitted.viewProjection)));
-					volumes.back().layerMask = sun.shadowLayerMask;
-					for (u32 m = 0; m < pick.memberCount; ++m) {
-						state.objectShadowMembers[state.objectShadowMemberIds[pick.firstMember + m]] = objectCount;
-					}
-					++objectCount;
-					++mapCount;
 				}
 			};
-			const Vec3 forward(view(2, 0), view(2, 1), view(2, 2));
-			for (GraphicsInternal::ShadowRequest& request : requests) {
-				if (!objectsPlaced && request.tileSize < objectTile) {
-					placeObjectMaps();
+			// should be in same walk as cascades (to split members out)
+			auto listObjects = [&] {
+				split.firstObject = static_cast<u32>(listed.volumes.size());
+				split.cascadeBits = (1ull << split.firstObject) - 1;
+				split.objectBits = ((1ull << objectCount) - 1) << split.firstObject;
+				for (u32 p = 0; p < objectCount; ++p) {
+					listed.DrawMap(maps[objectFirst + p], objectVolumes[p], sunLight->shadowLayerMask);
 				}
-				++state.frameShadowLights;
-				const u32 wanted = request.MapCount();
-				if (request.tileSize == 0) {
-					++state.frameShadowLightsDropped;
-					continue;
+				listed.Group(Sphere{});
+			};
+			ExtractedDraws extracted;
+			auto extract = [&](const CasterTracking& tracking) {
+				extracted = ExtractDrawList(arena, DrawListUse::Casters, kind, onlyScenes, {listed.volumes.data(), listed.volumes.size()}, cameraPosition,
+											projection, renderingLayerMask, nullptr, split.members ? &split : nullptr, {listed.groups, listed.groupCount},
+											tracking, tracked && !tracking.tracker ? keep.casters.get() : nullptr);
+			};
+
+			u32 drawCalls = 0;
+			bool complete = true;
+			GPUViewUniforms casterUniforms = BuildViewUniforms(device, view, projection, cameraPosition, extent);
+			auto rectsOf = [&](const ShadowMapPlan& map) { return std::span<const RectI>{state.shadowMapRects.data() + map.firstRect, map.rectCount}; };
+			auto drawMap = [&](u32 map, const RectI& tile, u32 samples) {
+				const ShadowMapPlan& plan = maps[map];
+				const bool cascade = map < cascadeCount;
+				const Mat4& mapView = cascade ? state.cascadeViews[map].view : state.punctualViews[map - objectFirst].view;
+				const Mat4& mapProjection = cascade ? state.cascadeViews[map].projection : state.punctualViews[map - objectFirst].projection;
+				cmd.SetViewportScissor(tile);
+				if (plan.rectCount > 0) {
+					const std::span<const RectI> rects = rectsOf(plan);
+					Vec2I low = rects[0].position;
+					Vec2I high = rects[0].position + rects[0].size;
+					for (const RectI& rect : rects) {
+						low = Vec2I(Math::Min(low.x, rect.Left()), Math::Min(low.y, rect.Top()));
+						high = Vec2I(Math::Max(high.x, rect.Right()), Math::Max(high.y, rect.Bottom()));
+					}
+					cmd.SetScissor(RectI(tile.position + low, high - low));
 				}
-				RectI granted[GraphicsInternal::POINT_SHADOW_FACES];
-				bool complete = true;
-				for (u32 face = 0; face < wanted; ++face) {
-					granted[face] = state.punctualAllocator.Allocate(request.tileSize);
-					if (granted[face].size.x <= 0) {
-						complete = false;
+
+				RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
+				if (!viewAllocation.IsValid()) {
+					return false;
+				}
+				SetViewTransform(casterUniforms, mapView, mapProjection, cameraPosition);
+				std::memcpy(viewAllocation.cpu, &casterUniforms, sizeof(GPUViewUniforms));
+
+				complete = true;
+				DepthDrawBinding bound;
+				const u64 mapBits = ((1ull << plan.volumeCount) - 1) << plan.firstVolume;
+				auto draws = [mapBits, required = plan.required](const DrawEntry& entry) {
+					return (entry.volumeMask & mapBits) != 0 && (entry.volumeMask & required) == required;
+				};
+				for (u32 i = 0; i < extracted.count;) {
+					DrawEntry& entry = *extracted.list[i];
+					if (!draws(entry) || entry.alpha) {
+						++i;
+						continue;
+					}
+
+					const bool twoSided = entry.castShadows == ShadowCasting::TwoSided;
+					RHI::ShaderRenderState casterState = entry.renderState;
+					casterState.blend = RHI::BlendMode::Opaque;
+					casterState.depth = RHI::DepthMode::TestWrite;
+					casterState.depthCompare = RHI::DepthCompare::NearerOrEqual;
+					casterState.fill = RHI::FillMode::Solid;
+					ApplyCasterBias(casterState, plan.casterBias);
+					if (twoSided) {
+						casterState.cull = RHI::CullMode::Off;
+					}
+					const u32 instances = RecordDepthDraw(
+						cmd, device, bound, entry, casterState, RHI::Format::Unknown, SHADOW_ATLAS_FORMAT, viewAllocation,
+						extracted.perDrawAddress + static_cast<u64>(i) * sizeof(GPUPerDraw), 0, [&] {
+							return InstanceRunLength(extracted.list, i, extracted.count, [&](const DrawEntry& next) {
+								return draws(next) && (next.castShadows == ShadowCasting::TwoSided) == twoSided;
+							});
+						},
+						samples);
+					if (instances == 0) {
+						const ShaderVariant* code = entry.shader->GetVariant(entry.variant);
+						complete = complete && !(code && code->HasProgram(ShaderProgramKind::Depth));
+						++i;
+						continue;
+					}
+					++drawCalls;
+					state.frameDrawCallsSaved += instances - 1;
+					outTriangles += entry.submesh->indexCount / 3 * instances;
+					i += instances;
+				}
+				if (!casters.empty() && (map < objectFirst || map >= objectFirst + objectCount)) {
+					ProceduralDepthView itemView;
+					itemView.pass = ProceduralPass::Shadow;
+					itemView.view = mapView;
+					itemView.projection = mapProjection;
+					itemView.extent = tile.size;
+					itemView.depthFormat = SHADOW_ATLAS_FORMAT;
+					itemView.viewBlock = viewAllocation;
+					itemView.casterBias = plan.casterBias;
+					itemView.samples = samples;
+					itemView.volumes = {listed.volumes.data() + plan.firstVolume, plan.volumeCount};
+					drawCalls += RecordProceduralDepth(cmd, device, casters, itemView);
+				}
+				++state.frameShadowMapsRendered;
+				return true;
+			};
+			auto drawsAny = [&](u32 first, u32 count) {
+				return std::any_of(maps + first, maps + first + count, [](const ShadowMapPlan& map) { return map.volumeCount > 0; });
+			};
+			auto drawMaps = [&](RHI::TextureHandle target, u32 first, u32 count, bool keepsTiles) {
+				if (!drawsAny(first, count)) {
+					return;
+				}
+				keepsTiles = keepsTiles || std::any_of(maps + first, maps + first + count, [](const ShadowMapPlan& map) { return map.rectCount > 0; });
+				RHI::RenderPassDesc::DepthAttachment depthAttachment;
+				depthAttachment.texture = target;
+				depthAttachment.load = keepsTiles ? RHI::LoadOp::Load : RHI::LoadOp::Clear;
+				depthAttachment.store = RHI::StoreOp::Store;
+				depthAttachment.clearDepth = 0.0f;
+				RHI::RenderPassDesc atlasPass;
+				atlasPass.depth = &depthAttachment;
+				cmd.BeginRenderPass(atlasPass);
+				for (u32 map = first; map < first + count; ++map) {
+					if (maps[map].volumeCount == 0) {
+						continue;
+					}
+					if (maps[map].rectCount == 0 && keepsTiles) {
+						cmd.ClearDepth(maps[map].tile);
+					}
+					for (const RectI& rect : rectsOf(maps[map])) {
+						cmd.ClearDepth(RectI(maps[map].tile.position + rect.position, rect.size));
+					}
+					if (!drawMap(map, maps[map].tile, 1)) {
 						break;
 					}
+					if (map < cascadeCount) {
+						drawn.maps[map].current = follows[map] && complete;
+					} else if (maps[map].kept) {
+						maps[map].kept->current = maps[map].whole && complete;
+					}
 				}
-				if (!complete) {
+				cmd.EndRenderPass();
+			};
+			GraphicsInternal::SunChanges sunChanges;
+			auto drawSun = [&]() __attribute__((noinline)) {
+				if (!moments) {
+					drawMaps(atlas, 0, cascadeCount,
+							 std::any_of(maps, maps + cascadeCount, [](const ShadowMapPlan& map) { return map.volumeCount == 0; }));
+					return;
+				}
+				if (!drawsAny(0, cascadeCount)) {
+					return;
+				}
+				const Vec2I depthSize = device.GetTextureSize(state.momentDepth);
+				bool resolved = false;
+				for (u32 map = 0; map < cascadeCount; ++map) {
+					if (maps[map].volumeCount == 0) {
+						continue;
+					}
+					RHI::RenderPassDesc::DepthAttachment depthAttachment;
+					depthAttachment.texture = state.momentDepth;
+					depthAttachment.load = RHI::LoadOp::Clear;
+					depthAttachment.store = RHI::StoreOp::Store;
+					depthAttachment.clearDepth = 0.0f;
+					RHI::RenderPassDesc samplesPass;
+					samplesPass.depth = &depthAttachment;
+					cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::DepthWrite);
+					cmd.BeginRenderPass(samplesPass);
+					const bool sampled = drawMap(map, RectI(0, 0, depthSize.x, depthSize.y), state.momentSamples);
+					cmd.EndRenderPass();
+					if (!sampled) {
+						break;
+					}
+					cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::ShaderResource);
+					if (resolved) {
+						cmd.TransitionTexture(atlas, RHI::ResourceState::ShaderResource);
+					}
+					resolved = true;
+					RectI rects[GraphicsInternal::SunChanges::MAX_RECTS] = {state.cascadeViews[map].readable};
+					u32 rectCount = maps[map].rectCount > 0 ? 0u : 1u;
+					for (u32 change = 0; maps[map].rectCount > 0 && change < sunChanges.Count(); ++change) {
+						if (const RectI rect = sunChanges.InMap(change, state.cascadeViews[map], cascadeResolution, state.shadowMomentBlur + 1); rect.size.x > 0) {
+							rects[rectCount++] = rect;
+						}
+					}
+					drawn.maps[map].current = ResolveMoments(cmd, device, atlas, maps[map].tile, {rects, rectCount}) && follows[map] && complete;
+				}
+				cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::DepthWrite);
+			};
+
+			auto keepNewCascades = [&] {
+				for (u32 i = 0; drawsSun && i < cascadeCount; ++i) {
+					if (steps[i] != GraphicsInternal::CascadeStep::Keep) {
+						drawn.maps[i].Drawn(state.cascadeViews[i], cascadeVolumes[i], fits[i], steps[i]);
+					}
+				}
+			};
+			// texels resolved around a change need samples further out
+			const u32 changedPad = moments ? 2 * state.shadowMomentBlur + 2 : 1;
+			if (tracks) {
+				if (drawsSun) {
+					listNewCascades();
+				}
+				if (!listed.volumes.empty()) {
+					listObjects();
+				}
+				state.trackedLamps.clear();
+				for (u32 i = orderedDirectional; i < candidateCount; ++i) {
+					if (candidates[i].castShadows) {
+						state.trackedLamps.push_back(Sphere(candidates[i].position, candidates[i].range));
+					}
+				}
+				state.shadowTiles.AddReaches(owner, state.trackedLamps);
+				AABB lampBounds = AABB::Empty();
+				for (const Sphere& reach : state.trackedLamps) {
+					lampBounds.Encapsulate(AABB::FromCenterExtents(reach.center, Vec3(reach.radius, reach.radius, reach.radius)));
+				}
+				const GraphicsInternal::CullVolume* followed[2 * MAX_SHADOW_CASCADES];
+				u32 followedCount = 0;
+				for (u32 i = 0; i < cascadeCount; ++i) {
+					if (follows[i] && drawn.maps[i].current) {
+						followed[followedCount++] = &drawn.maps[i].casters;
+					}
+					if (follows[i] && steps[i] != GraphicsInternal::CascadeStep::Keep) {
+						followed[followedCount++] = &cascadeVolumes[i];
+					}
+				}
+				GraphicsInternal::CasterTracker& tracker = *keep.casters;
+				TrackProceduralCasters(state, tracker, casters);
+				extract({&tracker, {state.trackedLamps.data(), state.trackedLamps.size()}, lampBounds, {followed, followedCount}});
+				tracker.End();
+				const std::span<const GraphicsInternal::CasterChange> changes = tracker.Changes();
+				if (tracker.Compares()) {
+					state.shadowTiles.Invalidate(owner, changes);
+				} else {
+					state.shadowTiles.InvalidateAll(owner);
+				}
+				const bool repairable = tracker.Compares() && !tracker.Crowded();
+				bool remade[MAX_SHADOW_CASCADES] = {};
+				if (followsSun && repairable) {
+					const GraphicsInternal::SunChanges none(keep.cascadeGrid.right, Vec3::Cross(keep.cascadeGrid.direction, keep.cascadeGrid.right));
+					sunChanges = none;
+					for (const GraphicsInternal::CasterChange& change : changes) {
+						GraphicsInternal::SunChanges alone = none;
+						alone.Add(change.bounds);
+						bool repaired = false;
+						for (u32 i = 0; i < cascadeCount; ++i) {
+							const GraphicsInternal::KeptCascade& kept = drawn.maps[i];
+							if (!follows[i] || !kept.current || (change.maps & (1u << i)) == 0 ||
+								(change.bounds.IsValid() && !kept.casters.Intersects(change.bounds))) {
+								continue;
+							}
+							if (change.looseBounds || alone.Covers(kept.view, cascadeResolution, changedPad, CASCADE_REPAIR_LIMIT)) {
+								remade[i] = true;
+							} else {
+								repaired = true;
+							}
+						}
+						if (repaired) {
+							sunChanges.Add(change.bounds);
+						}
+					}
+				}
+				u32 bits = cascadeCount + objectCount;
+				for (const GraphicsInternal::ShadowRequest& request : requests) {
+					bits += request.tileSize > 0 ? request.MapCount() : 0u;
+				}
+				for (u32 i = 0; i < cascadeCount; ++i) {
+					GraphicsInternal::KeptCascade& kept = drawn.maps[i];
+					if (!follows[i] || !kept.current) {
+						continue;
+					}
+					const bool calm = repairable && !remade[i] && bits + sunChanges.Count() <= GraphicsInternal::MAX_SHADOW_MAPS &&
+									  !sunChanges.Covers(kept.view, cascadeResolution, changedPad, CASCADE_REPAIR_LIMIT);
+					kept.Compared(calm);
+					kept.current = calm;
+				}
+				keepNewCascades();
+				drawSun();
+			}
+
+			listed.Clear();
+			state.shadowMapRects.clear();
+			for (u32 i = 0; i < cascadeCount; ++i) {
+				maps[i].volumeCount = 0;
+			}
+			if (tracks) {
+				f32 coarsest = 0.0f;
+				bool repairs = false;
+				for (u32 i = 0; followsSun && i < cascadeCount; ++i) {
+					coarsest = Math::Max(coarsest, drawn.maps[i].view.worldTexelSize);
+					repairs = repairs || (steps[i] == GraphicsInternal::CascadeStep::Keep && drawn.maps[i].current);
+				}
+				for (u32 change = 0; repairs && change < sunChanges.Count(); ++change) {
+					listed.Add(sunChanges.Casters(change, coarsest * static_cast<f32>(changedPad + 2)), sunLight->shadowLayerMask);
+				}
+				listed.Group(Sphere{});
+				const u64 changed = (1ull << listed.volumes.size()) - 1;
+				for (u32 i = 0; drawsSun && i < cascadeCount; ++i) {
+					GraphicsInternal::KeptCascade& kept = drawn.maps[i];
+					if (steps[i] != GraphicsInternal::CascadeStep::Keep || !kept.current) {
+						continue;
+					}
+					maps[i].firstRect = static_cast<u32>(state.shadowMapRects.size());
+					for (u32 change = 0; change < sunChanges.Count(); ++change) {
+						if (const RectI rect = sunChanges.InMap(change, kept.view, cascadeResolution, changedPad); rect.size.x > 0) {
+							state.shadowMapRects.push_back(rect);
+						}
+					}
+					maps[i].rectCount = static_cast<u32>(state.shadowMapRects.size()) - maps[i].firstRect;
+					if (maps[i].rectCount == 0) {
+						++state.frameShadowMapsReused;
+						continue;
+					}
+					maps[i].firstVolume = 0;
+					maps[i].volumeCount = sunChanges.Count();
+					maps[i].required = 1ull << listed.Add(kept.casters, sunLight->shadowLayerMask);
+				}
+				listed.Group(Sphere{}, changed);
+				for (u32 i = 0; drawsSun && i < cascadeCount; ++i) {
+					GraphicsInternal::KeptCascade& kept = drawn.maps[i];
+					if (steps[i] != GraphicsInternal::CascadeStep::Keep) {
+						continue;
+					}
+					if (kept.current) {
+						kept.current = maps[i].rectCount == 0;
+						continue;
+					}
+					if (kept.cut == 0 && kept.calm && mayDrawWhole) {
+						kept.uses = 0;
+						mayDrawWhole = false;
+					} else {
+						kept.Recut(cascadeVolumes[i], fits[i]);
+					}
+					listed.DrawMap(maps[i], kept.casters, sunLight->shadowLayerMask);
+				}
+			} else if (drawsSun) {
+				keepNewCascades();
+				listNewCascades();
+			}
+			listObjects();
+			const Vec3 forward(view(2, 0), view(2, 1), view(2, 2));
+			for (const GraphicsInternal::ShadowRequest& request : requests) {
+				++state.frameShadowLights;
+				const u32 wanted = request.MapCount();
+				if (request.tileSize == 0 || !placed) {
 					++state.frameShadowLightsDropped;
 					continue;
 				}
 				const f32 lightDepth = Vec3::Dot(forward, request.position) + view(2, 3);
 				const f32 depthReach = request.range * forward.Length();
+				const Sphere reach(request.position, request.range);
 				for (u32 face = 0; face < wanted; ++face) {
+					GraphicsInternal::ShadowTile& kept = *state.shadowTiles.Find(owner, request.stableKey, face);
+					ShadowMapPlan& map = maps[mapCount++];
+					map.kept = &kept;
+					map.tile = kept.rect;
+					map.bias = Vec3(request.depthBias, request.normalBias, request.normalOffset);
+					map.casterBias = request.casterBias;
 					const GraphicsInternal::PunctualView built =
 						request.type == LightType::Point
-							? GraphicsInternal::BuildPointFaceView(request.position, face, request.range,
-																   static_cast<u32>(granted[face].size.x), state.shadowPcfTaps,
-																   request.nearPlane)
-							: GraphicsInternal::BuildSpotView(request.position, request.direction, request.outerAngleDeg,
-															  request.range, static_cast<u32>(granted[face].size.x), request.nearPlane);
-					punctualTiles[mapCount] = granted[face];
-					punctualBias[mapCount] = Vec3(request.depthBias, request.normalBias, request.normalOffset);
-					casterBias[mapCount] = request.casterBias;
+							? GraphicsInternal::BuildPointFaceView(request.position, face, request.range, request.tileSize, state.shadowPcfTaps, request.nearPlane)
+							: GraphicsInternal::BuildSpotView(request.position, request.direction, request.outerAngleDeg, request.range, request.tileSize,
+															  request.nearPlane);
 					state.punctualViews.push_back(built);
+
+					GraphicsInternal::KeyMixer mixed;
+					mixed.AddValue(built.viewProjection);
+					mixed.AddValue(request.casterBias);
+					mixed.Add(request.layerMask);
+					const u64 key = mixed.Get();
+					if (tracked && kept.current && kept.key == key) {
+						kept.Used();
+						if (kept.repair.size.x == 0) {
+							++state.frameShadowMapsReused;
+							continue;
+						}
+						map.whole = true;
+						map.firstRect = static_cast<u32>(state.shadowMapRects.size());
+						map.rectCount = 1;
+						state.shadowMapRects.push_back(kept.repair);
+						listed.DrawMap(map, GraphicsInternal::MapCasters(built.viewProjection, kept.repair, request.tileSize), request.layerMask);
+						kept.repair = {};
+						kept.current = false;
+						continue;
+					}
+					const Frustum frustum = Frustum::FromMatrix(built.viewProjection);
+					map.whole = tracked && kept.key == key && !kept.touched;
+					kept.key = key;
+					kept.current = false;
+					kept.uses = 0;
+					kept.repair = {};
+					kept.reach = reach;
+					kept.viewProjection = built.viewProjection;
+					if (map.whole) {
+						listed.DrawMap(map, GraphicsInternal::CullVolume(frustum), request.layerMask);
+						continue;
+					}
 					const f32 margin = GraphicsInternal::ShadowReceiverMargin(
 						state.shadowPcfTaps, built.worldTexelSizePerUnit * request.range, request.normalBias, request.normalOffset);
-					volumes.push_back(GraphicsInternal::BuildCasterVolume(
-						built.viewProjection, view, projection, Vec2(lightDepth - depthReach, lightDepth + depthReach),
-						Vec4(request.position, 1.0f), margin));
-					volumes.back().layerMask = request.layerMask;
-					++mapCount;
+					listed.DrawMap(map,
+								   GraphicsInternal::BuildCasterVolume(built.viewProjection, view, projection, Vec2(lightDepth - depthReach, lightDepth + depthReach),
+																	   Vec4(request.position, 1.0f), margin),
+								   request.layerMask);
 				}
+				listed.Group(reach);
 				RenderState::ShadowAllocation& allocation = state.shadowAllocations.emplace_back();
 				allocation.lightKey = request.stableKey;
 				allocation.firstMap = mapCount - wanted;
@@ -5165,9 +5987,7 @@ namespace Shalltear {
 				allocation.strength = request.strength;
 				keep.lights.push_back(request.stableKey);
 			}
-			if (!objectsPlaced) {
-				placeObjectMaps();
-			}
+			std::sort(keep.lights.begin(), keep.lights.end());
 			if (objectCount > 0) {
 				state.shadowAllocations.front().objectFirst = objectFirst;
 				state.shadowAllocations.front().objectCount = objectCount;
@@ -5179,23 +5999,8 @@ namespace Shalltear {
 				}
 				std::sort(keep.objects.begin(), keep.objects.end());
 			}
-			std::sort(keep.lights.begin(), keep.lights.end());
-
 			if (mapCount == 0) {
 				return 0;
-			}
-
-			CasterSplit split;
-			if (objectCount > 0) {
-				split.members = &state.objectShadowMembers;
-				split.cascadeBits = (1ull << cascadeCount) - 1;
-				split.objectBits = ((1ull << objectCount) - 1) << objectFirst;
-				split.firstObject = objectFirst;
-			}
-			ExtractedDraws extracted;
-			if (part != ShadowPart::Punctual || firstPunctualMap < mapCount) {
-				extracted = ExtractDrawList(arena, DrawListUse::Casters, kind, onlyScenes, {volumes.data(), mapCount}, cameraPosition, projection,
-											renderingLayerMask, nullptr, split.members ? &split : nullptr);
 			}
 
 			RHI::TransientAllocation mapAllocation =
@@ -5224,134 +6029,24 @@ namespace Shalltear {
 
 			for (u32 i = 0; i < cascadeCount; ++i) {
 				const GraphicsInternal::CascadeView& cascade = state.cascadeViews[i];
-				const RectI tile = GraphicsInternal::CascadeAtlasRect(i, atlasSize, cascadeCount);
+				const RectI& tile = maps[i].tile;
 				writeRecord(records[i], cascade.view, cascade.projection, tile, RectI(tile.position + cascade.readable.position, cascade.readable.size),
 							atlasSize, cascade.worldTexelSize, cascade.farDepth,
 							Vec3(sunLight->shadowBias, sunLight->shadowNormalBias, sunLight->shadowNormalOffset));
 			}
-			for (u32 i = 0; i < state.punctualViews.size(); ++i) {
-				const u32 slot = firstPunctualMap + i;
-				writeRecord(records[slot], state.punctualViews[i].view, state.punctualViews[i].projection, punctualTiles[slot],
-							punctualTiles[slot], punctualAtlasSize, state.punctualViews[i].worldTexelSizePerUnit, 0.0f, punctualBias[slot]);
-				if (slot >= objectFirst && slot < objectFirst + objectCount) {
-					records[slot].receiverColumn = receiverColumns[slot];
+			for (u32 slot = objectFirst; slot < mapCount; ++slot) {
+				const GraphicsInternal::PunctualView& mapView = state.punctualViews[slot - objectFirst];
+				writeRecord(records[slot], mapView.view, mapView.projection, maps[slot].tile, maps[slot].tile, punctualAtlasSize,
+							mapView.worldTexelSizePerUnit, 0.0f, maps[slot].bias);
+				if (slot < objectFirst + objectCount) {
+					records[slot].receiverColumn = maps[slot].receiverColumn;
 				}
 			}
 
-			u32 drawCalls = 0;
-			GPUViewUniforms casterUniforms = BuildViewUniforms(device, view, projection, cameraPosition, extent);
-			auto drawMap = [&](u32 map, const RectI& tile, u32 samples) {
-				const bool cascade = map < cascadeCount;
-				const Mat4& mapView = cascade ? state.cascadeViews[map].view : state.punctualViews[map - firstPunctualMap].view;
-				const Mat4& mapProjection = cascade ? state.cascadeViews[map].projection : state.punctualViews[map - firstPunctualMap].projection;
-				cmd.SetViewportScissor(tile);
-
-				RHI::TransientAllocation viewAllocation = device.AllocateTransient(sizeof(GPUViewUniforms));
-				if (!viewAllocation.IsValid()) {
-					return false;
-				}
-				SetViewTransform(casterUniforms, mapView, mapProjection, cameraPosition);
-				std::memcpy(viewAllocation.cpu, &casterUniforms, sizeof(GPUViewUniforms));
-
-				DepthDrawBinding bound;
-				const u64 mapBit = 1ull << map;
-				for (u32 i = 0; i < extracted.count;) {
-					DrawEntry& entry = *extracted.list[i];
-					if ((entry.volumeMask & mapBit) == 0 || entry.alpha) {
-						++i;
-						continue;
-					}
-
-					const bool twoSided = entry.castShadows == ShadowCasting::TwoSided;
-					RHI::ShaderRenderState casterState = entry.renderState;
-					casterState.blend = RHI::BlendMode::Opaque;
-					casterState.depth = RHI::DepthMode::TestWrite;
-					casterState.depthCompare = RHI::DepthCompare::NearerOrEqual;
-					casterState.fill = RHI::FillMode::Solid;
-					ApplyCasterBias(casterState, casterBias[map]);
-					if (twoSided) {
-						casterState.cull = RHI::CullMode::Off;
-					}
-					const u32 drawn = RecordDepthDraw(
-						cmd, device, bound, entry, casterState, RHI::Format::Unknown, SHADOW_ATLAS_FORMAT, viewAllocation,
-						extracted.perDrawAddress + static_cast<u64>(i) * sizeof(GPUPerDraw), 0, [&] {
-							return InstanceRunLength(extracted.list, i, extracted.count, [&](const DrawEntry& next) {
-								return (next.volumeMask & mapBit) != 0 && (next.castShadows == ShadowCasting::TwoSided) == twoSided;
-							});
-						},
-						samples);
-					if (drawn == 0) {
-						++i;
-						continue;
-					}
-					++drawCalls;
-					state.frameDrawCallsSaved += drawn - 1;
-					outTriangles += entry.submesh->indexCount / 3 * drawn;
-					i += drawn;
-				}
-				if (!casters.empty() && (map < objectFirst || map >= objectFirst + objectCount)) {
-					ProceduralDepthView itemView;
-					itemView.pass = ProceduralPass::Shadow;
-					itemView.view = cascade ? state.cascadeViews[map].view : state.punctualViews[map - firstPunctualMap].view;
-					itemView.projection = cascade ? state.cascadeViews[map].projection : state.punctualViews[map - firstPunctualMap].projection;
-					itemView.extent = tile.size;
-					itemView.depthFormat = SHADOW_ATLAS_FORMAT;
-					itemView.viewBlock = viewAllocation;
-					itemView.casterBias = casterBias[map];
-					itemView.samples = samples;
-					drawCalls += RecordProceduralDepth(cmd, device, casters, itemView, &volumes[map]);
-				}
-				++state.frameShadowMapsRendered;
-				return true;
-			};
-			auto drawMaps = [&](RHI::TextureHandle target, u32 first, u32 count) {
-				if (count == 0) {
-					return;
-				}
-				RHI::RenderPassDesc::DepthAttachment depthAttachment;
-				depthAttachment.texture = target;
-				depthAttachment.load = RHI::LoadOp::Clear;
-				depthAttachment.store = RHI::StoreOp::Store;
-				depthAttachment.clearDepth = 0.0f;
-				RHI::RenderPassDesc atlasPass;
-				atlasPass.depth = &depthAttachment;
-				cmd.BeginRenderPass(atlasPass);
-				for (u32 map = first; map < first + count; ++map) {
-					const RectI tile = map < cascadeCount ? GraphicsInternal::CascadeAtlasRect(map, atlasSize, cascadeCount) : punctualTiles[map];
-					if (!drawMap(map, tile, 1)) {
-						break;
-					}
-				}
-				cmd.EndRenderPass();
-			};
-			const bool drawsCascades = part != ShadowPart::Punctual;
-			if (drawsCascades && moments && cascadeCount > 0) {
-				const Vec2I depthSize = device.GetTextureSize(state.momentDepth);
-				for (u32 map = 0; map < cascadeCount; ++map) {
-					RHI::RenderPassDesc::DepthAttachment depthAttachment;
-					depthAttachment.texture = state.momentDepth;
-					depthAttachment.load = RHI::LoadOp::Clear;
-					depthAttachment.store = RHI::StoreOp::Store;
-					depthAttachment.clearDepth = 0.0f;
-					RHI::RenderPassDesc samplesPass;
-					samplesPass.depth = &depthAttachment;
-					cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::DepthWrite);
-					cmd.BeginRenderPass(samplesPass);
-					const bool drawn = drawMap(map, RectI(0, 0, depthSize.x, depthSize.y), state.momentSamples);
-					cmd.EndRenderPass();
-					if (!drawn) {
-						break;
-					}
-					cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::ShaderResource);
-					if (map > 0) {
-						cmd.TransitionTexture(atlas, RHI::ResourceState::ShaderResource);
-					}
-					ResolveMoments(cmd, device, atlas, GraphicsInternal::CascadeAtlasRect(map, atlasSize, cascadeCount), state.cascadeViews[map].readable);
-				}
-				cmd.TransitionTexture(state.momentDepth, RHI::ResourceState::DepthWrite);
-			} else if (drawsCascades && !moments) {
-				drawMaps(atlas, 0, cascadeCount);
+			if (part == ShadowPart::Directional ? drawsAny(0, cascadeCount) : !listed.volumes.empty()) {
+				extract({});
 			}
+			drawSun();
 			if (part == ShadowPart::Directional) {
 				shared.cascadeCount = cascadeCount;
 				shared.reach = cascadeReach;
@@ -5363,7 +6058,7 @@ namespace Shalltear {
 				shared.memberIds.assign(state.objectShadowMemberIds.begin(), state.objectShadowMemberIds.end());
 				return drawCalls;
 			}
-			drawMaps(punctualAtlas, firstPunctualMap, mapCount - firstPunctualMap);
+			drawMaps(punctualAtlas, objectFirst, mapCount - objectFirst, state.shadowTiles.AnyCurrent());
 
 			RenderState::ShadowSetup& setup = state.pendingShadow;
 			setup.owner = owner;
@@ -5453,7 +6148,7 @@ namespace Shalltear {
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
 				itemView.items = items;
-				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr);
+				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView);
 			}
 			cmd.EndRenderPass();
 			return drawCalls;
@@ -5539,7 +6234,7 @@ namespace Shalltear {
 				itemView.colorFormat = VALUE_FORMAT;
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
-				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr, {values, procedural.size()});
+				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, {values, procedural.size()});
 			}
 			cmd.EndRenderPass();
 			return drawCalls;
@@ -5755,7 +6450,7 @@ namespace Shalltear {
 				itemView.colorFormat = VALUE_FORMAT;
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
-				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr, {values, procedural.size()});
+				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, {values, procedural.size()});
 			}
 			cmd.EndRenderPass();
 			return drawCalls;
@@ -5814,7 +6509,7 @@ namespace Shalltear {
 				itemView.depthFormat = SCENE_DEPTH_FORMAT;
 				itemView.viewBlock = viewAllocation;
 				itemView.items = ProceduralItems::Unkept;
-				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView, nullptr);
+				drawCalls += RecordProceduralDepth(cmd, device, procedural, itemView);
 			}
 			cmd.EndRenderPass();
 			return drawCalls;
@@ -7820,8 +8515,7 @@ namespace Shalltear {
 				material->ResolveRenderState(shader->renderState).blend != RHI::BlendMode::Opaque) {
 				return false;
 			}
-			const ShaderVariant* code = shader->GetVariant(shader->FindVariant(material->keywordHash));
-			return code && code->HasProgram(ShaderProgramKind::Depth);
+			return HasDepthProgram(*shader, *material);
 		}
 
 		ProceduralSlice CullProceduralRenderers(RenderState& state, bool isolated, std::span<const u64> onlyScenes,
@@ -9499,6 +10193,7 @@ namespace Shalltear {
 			atlasDesc.debugName = "PunctualShadowAtlas";
 			state.punctualShadowAtlas = state.device->CreateTextureResource(atlasDesc);
 			state.shadowAtlasCreatedAt = size;
+			state.ForgetShadowMaps();
 			EnsureMomentTargets(state);
 		}
 
@@ -10237,6 +10932,7 @@ namespace Shalltear {
 				}
 			}
 			FillDefaultTextures(state);
+			state.ForgetShadowMaps();
 
 			state.reflectionProbeArrayFace = 0;
 			for (RenderState::BakedSky& baked : state.bakedSkies) {
@@ -10760,6 +11456,7 @@ namespace Shalltear {
 		stats.lightsDropped = _state->lastLightsDropped;
 		stats.clusterLightsDropped = _state->lastClusterLightsDropped;
 		stats.shadowMapsRendered = _state->lastShadowMapsRendered;
+		stats.shadowMapsReused = _state->lastShadowMapsReused;
 		stats.shadowLights = _state->lastShadowLights;
 		stats.shadowLightsDropped = _state->lastShadowLightsDropped;
 		stats.proceduralDrawn = _state->lastProceduralDrawn;
@@ -11554,6 +12251,7 @@ namespace Shalltear {
 			state.lastLightsDropped = 0;
 			state.lastClusterLightsDropped = 0;
 			state.lastShadowMapsRendered = 0;
+			state.lastShadowMapsReused = 0;
 			state.lastShadowLights = 0;
 			state.lastShadowLightsDropped = 0;
 			state.lastProceduralDrawn = 0;
@@ -11647,6 +12345,7 @@ namespace Shalltear {
 		state.lastLightsDropped = state.frameLightsDropped;
 		state.lastClusterLightsDropped = state.frameClusterLightsDropped;
 		state.lastShadowMapsRendered = state.frameShadowMapsRendered;
+		state.lastShadowMapsReused = state.frameShadowMapsReused;
 		state.lastShadowLights = state.frameShadowLights;
 		state.lastShadowLightsDropped = state.frameShadowLightsDropped;
 		state.lastProceduralDrawn = state.frameProceduralDrawn;
@@ -11657,6 +12356,7 @@ namespace Shalltear {
 		state.frameLightsDropped = 0;
 		state.frameClusterLightsDropped = 0;
 		state.frameShadowMapsRendered = 0;
+		state.frameShadowMapsReused = 0;
 		state.frameShadowLights = 0;
 		state.frameShadowLightsDropped = 0;
 		std::erase_if(state.shadowKeeps, [&state](const RenderState::ShadowKeep& keep) {

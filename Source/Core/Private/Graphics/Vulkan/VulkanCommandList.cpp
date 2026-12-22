@@ -40,6 +40,9 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "TransitionBuffer: stale handle");
 			return;
 		}
+		if (newState == ResourceState::UnorderedAccess) {
+			++resource->contentVersion;
+		}
 		if (resource->state == newState) {
 			return;
 		}
@@ -77,6 +80,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::UnorderedAccess,
 							"an unordered access barrier on a buffer in another state. Transition it");
+		++resource->contentVersion;
 		if (d.lost) {
 			return;
 		}
@@ -123,6 +127,7 @@ namespace Shalltear::RHI {
 								"color attachment mip has no view (out of range, or the texture isn't a render target)");
 			_impl->passColorFormats[_impl->passColorCount++] = resource->format;
 			_impl->passSamples = resource->samples;
+			++resource->contentVersion;
 			VkRenderingAttachmentInfo& info = colorInfos[colorCount++];
 			info.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
 			info.imageView = resource->AttachmentView(attachment.layer, attachment.mip);
@@ -152,6 +157,7 @@ namespace Shalltear::RHI {
 			info.resolveMode = resource->format == Format::R32Uint ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_AVERAGE_BIT;
 			info.resolveImageView = target->AttachmentView(0);
 			info.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			++target->contentVersion;
 		}
 
 		VkRenderingAttachmentInfo depthInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -172,6 +178,7 @@ namespace Shalltear::RHI {
 			depthInfo.storeOp = desc.depth->store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 			depthInfo.clearValue.depthStencil = {desc.depth->clearDepth, 0};
 			_impl->passDepthFormat = resource->format;
+			++resource->contentVersion;
 			hasDepth = true;
 			if (colorCount == 0) {
 				_impl->passSamples = resource->samples;
@@ -298,6 +305,23 @@ namespace Shalltear::RHI {
 		scissor.offset = {rect.position.x, rect.position.y};
 		scissor.extent = {static_cast<u32>(std::max(0, rect.size.x)), static_cast<u32>(std::max(0, rect.size.y))};
 		d.fd.vkCmdSetScissor(_impl->commandBuffer, 0, 1, &scissor);
+	}
+
+	void CommandList::ClearDepth(RectI rect, f32 depth) {
+		DeviceImpl& d = *_impl->device;
+		SLT_CORE_ASSERT_MSG(_impl->inRenderPass && _impl->passColorCount == 0 && _impl->passDepthFormat != Format::Unknown,
+							"ClearDepth outside a depth-only pass");
+		if (d.lost || rect.size.x <= 0 || rect.size.y <= 0) {
+			return;
+		}
+		VkClearAttachment attachment{};
+		attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		attachment.clearValue.depthStencil = {depth, 0};
+		VkClearRect region{};
+		region.rect.offset = {rect.position.x, rect.position.y};
+		region.rect.extent = {static_cast<u32>(rect.size.x), static_cast<u32>(rect.size.y)};
+		region.layerCount = 1;
+		d.fd.vkCmdClearAttachments(_impl->commandBuffer, 1, &attachment, 1, &region);
 	}
 
 	void CommandList::BindTransientSet(u32 setIndex, TransientSet set) {
@@ -429,6 +453,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferRegion: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		if (d.lost) {
 			return;
 		}
@@ -469,6 +494,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferToTexture: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "destination must be in TransferDst state");
 		if (d.lost) {
 			return;
@@ -499,6 +525,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyTextureToBuffer: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "source must be in TransferSrc state");
 		if (d.lost) {
 			return;
@@ -559,6 +586,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 		CmdGenerateMips(d, _impl->commandBuffer, *resource);
+		++resource->contentVersion;
 	}
 
 	void CommandList::Breadcrumb(const char* name) {
@@ -600,6 +628,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "resolve source must be in TransferSrc state");
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "resolve destination must be in TransferDst state");
+		++dstResource->contentVersion;
 		if (d.lost) {
 			return;
 		}

@@ -77,6 +77,9 @@ namespace Shalltear::RHI {
 		Format GetTextureFormat(TextureHandle texture) const;
 		TextureUsage GetTextureUsage(TextureHandle texture) const;
 		ResourceState GetTextureState(TextureHandle texture) const;
+		// incremented by uploads/GPU writes, 0 for mapped buffers
+		u32 GetContentVersion(BufferHandle buffer) const;
+		u32 GetContentVersion(TextureHandle texture) const;
 
 		// copy completes with the next submit
 		void UploadBuffer(BufferHandle target, std::span<const u8> data, u64 offset = 0);

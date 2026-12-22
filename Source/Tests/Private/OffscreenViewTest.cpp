@@ -11,6 +11,7 @@
 #include "Graphics/RenderGraph.h"
 #include "Graphics/ShadowCascades.h"
 #include "Graphics/ShadowCasterCulling.h"
+#include "Graphics/ShadowReuse.h"
 
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Graphics.h"
@@ -59,6 +60,11 @@ namespace {
 	u32 UnbatchedDraws() {
 		const GraphicsStats stats = RenderSystem::GetStats();
 		return stats.drawCalls + stats.drawCallsSaved;
+	}
+
+	u32 ShadowMapsInUse() {
+		const GraphicsStats stats = RenderSystem::GetStats();
+		return stats.shadowMapsRendered + stats.shadowMapsReused;
 	}
 
 	class OffscreenViewFixture : public ::testing::Test {
@@ -2150,6 +2156,8 @@ namespace {
 			_up = true;
 		}
 
+		void DrawEachShadowMap() { GraphicsInternal::SetShadowMapReuse(false); }
+
 		template <typename Tune>
 		void UseProfile(Tune&& tune) {
 			if (!_profileId.IsValid()) {
@@ -2191,7 +2199,10 @@ namespace {
 			std::filesystem::remove_all(_root, ec);
 		}
 
-		void TearDown() override { ShutdownSystems(); }
+		void TearDown() override {
+			GraphicsInternal::SetShadowMapReuse(true);
+			ShutdownSystems();
+		}
 
 		Handle<Light> BuildOccludedScene(Handle<Scene> scene, Handle<MeshAsset> cube) {
 			Handle<SceneObject> ground = SceneSystem::CreateObject("Ground", scene);
@@ -2858,9 +2869,9 @@ TEST_F(ShadowViewFixture, CrowdedSceneDrawsAllCubes) {
 	ASSERT_NE(target, INVALID_VIEW_TARGET);
 	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
 	Vec2I size{};
-	auto drawCalls = [&]() {
+	auto drawCalls = [&](f32 height = 300.0f) {
 		SceneSystem::EndFrame();
-		RenderFrom(target, Vec3(0.0f, 300.0f, -1.0f), Vec3::Zero(), pixels, size);
+		RenderFrom(target, Vec3(0.0f, height, -1.0f), Vec3::Zero(), pixels, size);
 		return UnbatchedDraws();
 	};
 
@@ -2884,7 +2895,7 @@ TEST_F(ShadowViewFixture, CrowdedSceneDrawsAllCubes) {
 	}
 	const u32 expected = one + perCube * (SIDE * SIDE - 1);
 	EXPECT_EQ(drawCalls(), expected);
-	EXPECT_EQ(drawCalls(), expected);
+	EXPECT_EQ(drawCalls(301.0f), expected);
 
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
@@ -2951,6 +2962,7 @@ TEST_F(ShadowViewFixture, OldProfileKeepsNearFieldSharp) {
 
 TEST_F(ShadowViewFixture, TurningSunEdgesCalmFarFromOrigin) {
 	InitializeWith();
+	DrawEachShadowMap();
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -3430,7 +3442,7 @@ TEST_F(ShadowFilterFixture, SlantedReceiverUnshadowed) {
 	_center = Vec3::Zero();
 	ASSERT_NO_FATAL_FAILURE(RenderReferences());
 	ASSERT_NO_FATAL_FAILURE(ExpectNoSelfShadowAtEveryWidth());
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 1u);
+	EXPECT_EQ(ShadowMapsInUse(), 1u);
 }
 
 TEST_F(ShadowFilterFixture, LowBiasReceiverUnshadowedAtEveryWidth) {
@@ -3491,7 +3503,7 @@ TEST_F(ShadowFilterFixture, LowBiasSpotReceiverUnshadowed) {
 	_center = Vec3::Zero();
 	ASSERT_NO_FATAL_FAILURE(RenderReferences());
 	ASSERT_NO_FATAL_FAILURE(ExpectNoSelfShadowAtEveryWidth());
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 1u);
+	EXPECT_EQ(ShadowMapsInUse(), 1u);
 }
 
 TEST_F(ShadowFilterFixture, GrazingReceiverReadsUnshadowedAtEveryWidth) {
@@ -3524,7 +3536,7 @@ TEST_F(ShadowFilterFixture, GrazingSpotReceiverUnshadowed) {
 	_center = Vec3::Zero();
 	ASSERT_NO_FATAL_FAILURE(RenderReferences());
 	ASSERT_NO_FATAL_FAILURE(ExpectNoSelfShadowAtEveryWidth());
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 1u);
+	EXPECT_EQ(ShadowMapsInUse(), 1u);
 }
 
 TEST_F(ShadowFilterFixture, GrazingContactShadowStaysDark) {
@@ -3804,20 +3816,20 @@ TEST_F(ShadowViewFixture, AShadowedFrameLogsNoGraphicsError) {
 				RenderTo(target, pixels, size);
 			}
 			shadowLights = RenderSystem::GetStats().shadowLights;
-			shadowMaps = RenderSystem::GetStats().shadowMapsRendered;
+			shadowMaps = ShadowMapsInUse();
 
 			sun->SetCastShadows(false);
 			for (int frame = 0; frame < 3; ++frame) {
 				RenderTo(target, pixels, size);
 			}
-			punctualOnlyMaps = RenderSystem::GetStats().shadowMapsRendered;
+			punctualOnlyMaps = ShadowMapsInUse();
 
 			sun->SetCastShadows(true);
 			UseProfile([](GraphicsProfile& profile) { profile.shadowFilter = ShadowFilter::Moments; });
 			for (int frame = 0; frame < 3; ++frame) {
 				RenderTo(target, pixels, size);
 			}
-			momentMaps = RenderSystem::GetStats().shadowMapsRendered;
+			momentMaps = ShadowMapsInUse();
 			RenderSystem::DestroyViewTarget(target);
 			SceneSystem::UnloadScene(scene);
 		}
@@ -4223,6 +4235,7 @@ TEST_F(ShadowViewFixture, OffscreenLampCasterStillShadows) {
 
 TEST_F(ShadowViewFixture, LampCastersCulledToView) {
 	InitializeWith();
+	DrawEachShadowMap();
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -5706,22 +5719,22 @@ TEST_F(ShadowViewFixture, ObjectShadowFollowsTurnsAndMoves) {
 		SceneSystem::UnloadScene(scene);
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(ShadowMapsInUse(), 4u);
 	for (u32 frame = 0; frame < 3; ++frame) {
 		RenderLooking(target, eye, away, pixels, size);
-		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+		EXPECT_EQ(ShadowMapsInUse(), 3u) << frame;
 	}
 	RenderLooking(target, eye, heroAt, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(ShadowMapsInUse(), 4u);
 	EXPECT_EQ(pixels, toward);
 
 	for (u32 frame = 0; frame < 2; ++frame) {
 		RenderLooking(target, eye, away, pixels, size);
-		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+		EXPECT_EQ(ShadowMapsInUse(), 3u) << frame;
 	}
 	hero->SetLocalPosition(away);
 	RenderLooking(target, eye, away, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(ShadowMapsInUse(), 4u);
 
 	RenderSystem::DestroyViewTarget(reference);
 	RenderSystem::DestroyViewTarget(target);
@@ -5760,18 +5773,18 @@ TEST_F(ShadowViewFixture, ObjectShadowRemeasuresGroupOutOfView) {
 		SceneSystem::UnloadScene(scene);
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	EXPECT_EQ(ShadowMapsInUse(), 3u);
 	RenderLooking(target, eye, at, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	EXPECT_EQ(ShadowMapsInUse(), 3u);
 
 	ASSERT_EQ(hero->GetChildCount(), 2u);
 	hero->GetChild(1)->SetLocalPosition(Vec3(0.0f, 1.0f, 10.0f));
 	u32 frames = 0;
-	while (frames < 64 && RenderSystem::GetStats().shadowMapsRendered != 4u) {
+	while (frames < 64 && ShadowMapsInUse() != 4u) {
 		RenderLooking(target, eye, at, pixels, size);
 		++frames;
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u) << frames;
+	EXPECT_EQ(ShadowMapsInUse(), 4u) << frames;
 
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
@@ -5881,17 +5894,17 @@ TEST_F(ShadowViewFixture, NestedObjectShadowTakesSubtree) {
 		SceneSystem::UnloadScene(scene);
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 5u);
+	EXPECT_EQ(ShadowMapsInUse(), 5u);
 	mountShadow->SetEnabled(false);
 	RenderThirdPerson(target, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(ShadowMapsInUse(), 4u);
 	mountShadow->SetEnabled(true);
 	rider->GetComponent<ObjectShadow>()->SetEnabled(false);
 	RenderThirdPerson(target, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 4u);
+	EXPECT_EQ(ShadowMapsInUse(), 4u);
 	mount->GetComponent<MeshRenderer>()->SetCastShadows(ShadowCasting::Off);
 	RenderThirdPerson(target, pixels, size);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u);
+	EXPECT_EQ(ShadowMapsInUse(), 3u);
 
 	RenderSystem::DestroyViewTarget(target);
 	SceneSystem::UnloadScene(scene);
@@ -6119,12 +6132,12 @@ TEST_F(ShadowViewFixture, ShadowCameraDrawsCascadesOnce) {
 		stage.Release();
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 6u);
+	EXPECT_EQ(ShadowMapsInUse(), 6u);
 	EXPECT_EQ(RenderSystem::GetStats().shadowLights, 2u);
 	desc.shadowCamera = stage.camera;
 	for (u32 frame = 0; frame < 2; ++frame) {
 		stage.Render(desc);
-		EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 3u) << frame;
+		EXPECT_EQ(ShadowMapsInUse(), 3u) << frame;
 		EXPECT_EQ(RenderSystem::GetStats().shadowLights, 1u) << frame;
 	}
 
@@ -6207,7 +6220,7 @@ TEST_F(ShadowViewFixture, NestedViewChangesNoCameraPixel) {
 		stage.Release();
 		GTEST_SKIP() << "no shadowing light extracted (dxcompiler.dll unavailable?)";
 	}
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 5u);
+	EXPECT_EQ(ShadowMapsInUse(), 5u);
 	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, alone, size));
 	stage.SubmitCamera();
 	RenderSystem::RenderAll();
@@ -6217,7 +6230,7 @@ TEST_F(ShadowViewFixture, NestedViewChangesNoCameraPixel) {
 	ViewDesc desc = ShadowCameraStage::View();
 	desc.shadowCamera = stage.camera;
 	stage.Render(desc);
-	EXPECT_EQ(RenderSystem::GetStats().shadowMapsRendered, 7u);
+	EXPECT_EQ(ShadowMapsInUse(), 7u);
 	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.cameraTarget, nested, size));
 	EXPECT_EQ(nested, alone);
 
@@ -7443,6 +7456,7 @@ namespace {
 
 TEST_F(ShadowViewFixture, MomentsResolveOnlyViewedTexels) {
 	InitializeWith();
+	DrawEachShadowMap();
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}

@@ -1494,6 +1494,121 @@ TEST_F(RHIFixture, DepthPassFeedsComparison) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, DepthClearCoversOnlyItsRect) {
+	constexpr i32 SIZE = 32;
+	RHI::TextureDesc desc;
+	desc.size = {SIZE, SIZE};
+	desc.format = RHI::Format::D32Float;
+	desc.usage = RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferSrc;
+	desc.debugName = "ClearedDepth";
+	const RHI::TextureHandle depth = _device->CreateTextureResource(desc);
+	ASSERT_TRUE(depth.IsValid());
+
+	const RectI wide(4, 8, 16, 4);
+	const RectI corner(24, 24, 8, 8);
+	for (const bool first : {true, false}) {
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(depth, RHI::ResourceState::DepthWrite);
+		RHI::RenderPassDesc::DepthAttachment attachment;
+		attachment.texture = depth;
+		attachment.load = first ? RHI::LoadOp::Clear : RHI::LoadOp::Load;
+		attachment.clearDepth = 0.25f;
+		RHI::RenderPassDesc pass;
+		pass.depth = &attachment;
+		cmd->BeginRenderPass(pass);
+		if (!first) {
+			cmd->ClearDepth(wide, 0.75f);
+			cmd->ClearDepth(corner);
+		}
+		cmd->EndRenderPass();
+		cmd->TransitionTexture(depth, RHI::ResourceState::ShaderResource);
+		_device->EndFrame();
+	}
+	_device->WaitIdle();
+
+	Vector<u8> bytes = MakePixelBuffer(SIZE, SIZE);
+	_device->ReadbackTexture(depth, {bytes.data(), bytes.size()});
+	const f32* texels = reinterpret_cast<const f32*>(bytes.data());
+	u32 wrong = 0;
+	for (i32 y = 0; y < SIZE; ++y) {
+		for (i32 x = 0; x < SIZE; ++x) {
+			const f32 expected = wide.Contains({x, y}) ? 0.75f : corner.Contains({x, y}) ? 0.0f
+																						 : 0.25f;
+			wrong += texels[y * SIZE + x] != expected ? 1u : 0u;
+		}
+	}
+	EXPECT_EQ(wrong, 0u);
+
+	_device->DestroyResource(depth);
+	FlushDeferredDeletes(*_device);
+}
+
+TEST_F(RHIFixture, ContentVersionCountsWrites) {
+	RHI::BufferDesc bufferDesc;
+	bufferDesc.size = 64;
+	bufferDesc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferDst | RHI::BufferUsage::TransferSrc;
+	const RHI::BufferHandle source = _device->CreateBufferResource(bufferDesc);
+	const RHI::BufferHandle copy = _device->CreateBufferResource(bufferDesc);
+	RHI::TextureDesc textureDesc;
+	textureDesc.size = {4, 4};
+	textureDesc.format = RHI::Format::RGBA8Unorm;
+	textureDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
+	const RHI::TextureHandle texture = _device->CreateTextureResource(textureDesc);
+	ASSERT_TRUE(source.IsValid() && copy.IsValid() && texture.IsValid());
+
+	const std::array<u8, 64> bytes{};
+	u32 before = _device->GetContentVersion(source);
+	_device->UploadBuffer(source, bytes);
+	EXPECT_GT(_device->GetContentVersion(source), before);
+	before = _device->GetContentVersion(texture);
+	_device->UploadTexture(texture, bytes);
+	EXPECT_GT(_device->GetContentVersion(texture), before);
+
+	RHI::BufferDesc mappedDesc;
+	mappedDesc.size = 64;
+	mappedDesc.usage = RHI::BufferUsage::Storage;
+	mappedDesc.access = RHI::MemoryAccess::CPUToGPU;
+	const RHI::BufferHandle mapped = _device->CreateBufferResource(mappedDesc);
+	ASSERT_TRUE(mapped.IsValid());
+	EXPECT_EQ(_device->GetContentVersion(mapped), 0u);
+	_device->DestroyResource(mapped);
+
+	const u32 read = _device->GetContentVersion(source);
+	before = _device->GetContentVersion(copy);
+	RHI::CommandList* cmd = _device->BeginFrame();
+	cmd->CopyBufferRegion(source, copy, 0, 0, 64);
+	EXPECT_EQ(_device->GetContentVersion(source), read);
+	EXPECT_GT(_device->GetContentVersion(copy), before);
+	before = _device->GetContentVersion(copy);
+	cmd->TransitionBuffer(copy, RHI::ResourceState::UnorderedAccess);
+	EXPECT_GT(_device->GetContentVersion(copy), before);
+	before = _device->GetContentVersion(copy);
+	cmd->TransitionBuffer(copy, RHI::ResourceState::ShaderResource);
+	EXPECT_EQ(_device->GetContentVersion(copy), before);
+
+	before = _device->GetContentVersion(texture);
+	cmd->TransitionTexture(texture, RHI::ResourceState::RenderTarget);
+	EXPECT_EQ(_device->GetContentVersion(texture), before);
+	RHI::RenderPassDesc::Attachment attachment;
+	attachment.texture = texture;
+	RHI::RenderPassDesc pass;
+	pass.colorAttachments = {&attachment, 1};
+	cmd->BeginRenderPass(pass);
+	cmd->EndRenderPass();
+	EXPECT_GT(_device->GetContentVersion(texture), before);
+	before = _device->GetContentVersion(texture);
+	cmd->TransitionTexture(texture, RHI::ResourceState::ShaderResource);
+	EXPECT_EQ(_device->GetContentVersion(texture), before);
+	_device->EndFrame();
+
+	_device->DestroyResource(source);
+	_device->DestroyResource(copy);
+	_device->DestroyResource(texture);
+	EXPECT_EQ(_device->GetContentVersion(source), 0u);
+	EXPECT_EQ(_device->GetContentVersion(texture), 0u);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST_F(RHIFixture, DepthPipelineHasNoPixelStage) {
 	constexpr i32 SIZE = 16;
 	constexpr f32 TRIANGLE_DEPTH = 0.5f;

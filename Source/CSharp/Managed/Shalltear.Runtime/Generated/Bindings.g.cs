@@ -1843,6 +1843,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetDepthBias;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetViewportScissor;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetScissor;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListClearDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListBindTransientSet;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListPushConstants;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListBindIndexBuffer;
@@ -1892,6 +1893,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureFormat;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureUsage;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureState;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetContentVersion;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetContentVersion2;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadTextureRegion;
@@ -2581,6 +2584,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthValuePixelCode;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetComputeCode;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetComputeCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetCasterInputs;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetCasterInputs;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantNew;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderPragmasDelete;
@@ -4513,7 +4518,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xf74e828b9f87dfc1;
+	internal const ulong LAYOUT_HASH = 0x98dbbff89dcd07e7;
 
 	internal static SltBindings table;
 
@@ -4638,8 +4643,8 @@ internal static unsafe class Bindings {
 		if (sizeof(GradientAlphaKey) != 8) {
 			return "GradientAlphaKey size " + sizeof(GradientAlphaKey) + " (engine 8)";
 		}
-		if (sizeof(GraphicsStats) != 80) {
-			return "GraphicsStats size " + sizeof(GraphicsStats) + " (engine 80)";
+		if (sizeof(GraphicsStats) != 88) {
+			return "GraphicsStats size " + sizeof(GraphicsStats) + " (engine 88)";
 		}
 		if (sizeof(DebugLine) != 28) {
 			return "DebugLine size " + sizeof(DebugLine) + " (engine 28)";

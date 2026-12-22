@@ -41,6 +41,7 @@ struct Varyings {
 				return "PSTable";
 			case BlitKind::TableGreenFromAlpha:
 				return "PSTableGreenFromAlpha";
+			case BlitKind::DepthClear:
 			case BlitKind::Mip:
 				break;
 			}
@@ -484,6 +485,16 @@ struct Varyings {
 		return resource ? resource->state : ResourceState::Undefined;
 	}
 
+	u32 Device::GetContentVersion(BufferHandle buffer) const {
+		BufferResource* resource = _impl->buffers.Resolve(buffer);
+		return resource && !resource->cpu ? resource->contentVersion : 0;
+	}
+
+	u32 Device::GetContentVersion(TextureHandle texture) const {
+		TextureResource* resource = _impl->textures.Resolve(texture);
+		return resource ? resource->contentVersion : 0;
+	}
+
 	SamplerHandle Device::CreateSamplerResource(const SamplerDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
@@ -610,6 +621,7 @@ struct Varyings {
 		if (!CheckUploadBuffer(resource->size, resource->access, data, offset) || impl->lost) {
 			return;
 		}
+		++resource->contentVersion;
 		if (resource->cpu) {
 			std::memcpy(resource->cpu + offset, data.data(), data.size());
 			impl->MarkDirty(target.index, *resource, offset, offset + data.size());
@@ -753,6 +765,31 @@ struct Varyings {
 		desc.primitive.cullMode = WGPUCullMode_None;
 		desc.multisample.count = 1;
 		desc.fragment = &fragment;
+		WGPURenderPipeline pipeline = wgpuDeviceCreateRenderPipeline(device, &desc);
+		blitPipelines.emplace(key, pipeline);
+		return pipeline;
+	}
+
+	WGPURenderPipeline DeviceImpl::DepthClearPipeline(u32 samples) {
+		const u32 key = samples | (static_cast<u32>(BlitKind::DepthClear) << 24);
+		if (auto found = blitPipelines.find(key); found != blitPipelines.end()) {
+			return found->second;
+		}
+		if (!EnsureBlitObjects()) {
+			return nullptr;
+		}
+		WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+		depth.format = WGPUTextureFormat_Depth32Float;
+		depth.depthWriteEnabled = WGPUOptionalBool_True;
+		depth.depthCompare = WGPUCompareFunction_Always;
+		WGPURenderPipelineDescriptor desc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+		desc.label = ToStringView("DepthClear");
+		desc.vertex.module = blitModule;
+		desc.vertex.entryPoint = ToStringView("VSMain");
+		desc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+		desc.primitive.cullMode = WGPUCullMode_None;
+		desc.depthStencil = &depth;
+		desc.multisample.count = samples;
 		WGPURenderPipeline pipeline = wgpuDeviceCreateRenderPipeline(device, &desc);
 		blitPipelines.emplace(key, pipeline);
 		return pipeline;

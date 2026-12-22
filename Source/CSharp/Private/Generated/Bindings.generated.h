@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xf74e828b9f87dfc1ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xbfaa533cc8c32be0ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x98dbbff89dcd07e7ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xbd0e0722c79b6765ull
 
 typedef struct SltString SltString;
 
@@ -1895,6 +1895,7 @@ typedef struct SltBindings {
 	int32_t (*rhiCommandListSetDepthBias)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListSetViewportScissor)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListSetScissor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiCommandListClearDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListBindTransientSet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListPushConstants)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListBindIndexBuffer)(const uint64_t* arguments, uint64_t* results);
@@ -1944,6 +1945,8 @@ typedef struct SltBindings {
 	int32_t (*rhiDeviceGetTextureFormat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetTextureUsage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetTextureState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceGetContentVersion)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceGetContentVersion2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadTextureRegion)(const uint64_t* arguments, uint64_t* results);
@@ -2633,6 +2636,8 @@ typedef struct SltBindings {
 	int32_t (*shaderVariantSetDepthValuePixelCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantGetComputeCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantSetComputeCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetCasterInputs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetCasterInputs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderPragmasDelete)(const uint64_t* arguments, uint64_t* results);

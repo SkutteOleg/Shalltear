@@ -162,6 +162,38 @@ static class RenderingProbe {
 	}
 
 	[ConformanceTest]
+	internal static void ClearsDepthAndCountsWrites() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		RHITextureDesc desc = new() {
+			Size = new Vec2I(2, 1),
+			Format = RHIFormat.D32Float,
+			Usage = RHITextureUsage.DepthStencil | RHITextureUsage.Sampled | RHITextureUsage.TransferSrc,
+		};
+		RHITextureHandle depth = device.CreateTextureResource(desc);
+		uint created = device.GetContentVersion(depth);
+		RHICommandList commands = device.BeginFrame()!;
+		commands.TransitionTexture(depth, RHIResourceState.DepthWrite);
+		Span<RHIRenderPassDescDepthAttachment> attachment = stackalloc RHIRenderPassDescDepthAttachment[1];
+		attachment[0] = new() { texture = depth, load = RHILoadOp.Clear, store = RHIStoreOp.Store, clearDepth = 1f };
+		using RHIRenderPassDesc pass = new();
+		pass.SetDepth(attachment);
+		commands.BeginRenderPass(pass);
+		commands.ClearDepth(new RectI { position = new Vec2I(1, 0), size = new Vec2I(1, 1) }, 0.5f);
+		commands.EndRenderPass();
+		device.EndFrame();
+		bool counted = device.GetContentVersion(depth) > created;
+		Span<byte> bytes = stackalloc byte[8];
+		device.ReadbackTexture(depth, bytes, 0, 0);
+		ReadOnlySpan<float> texels = MemoryMarshal.Cast<byte, float>(bytes);
+		BindingProbe.Record("depth " + (texels[0] == 1f) + " " + (texels[1] == 0.5f) + " counted " + counted);
+		device.DestroyResource(depth);
+	}
+
+	[ConformanceTest]
 	internal static void DrawsLines() {
 		DebugLines.Draw(Vec3.Zero, new Vec3(1f, 2f, 3f), Color.Red);
 		DebugLines.DrawRay(Vec3.Zero, Vec3.Up, Color.Green, 0.5f, false);
@@ -210,6 +242,14 @@ static class RenderingTests {
 	static void Retire(SceneObject used) {
 		used.SetActive(false);
 		used.Destroy();
+	}
+
+	[ConformanceTest]
+	internal static void VariantHasCasterInputs() {
+		using ShaderVariant variant = new();
+		Check.Equal(ShaderCasterInputs.Frame | ShaderCasterInputs.MovedVertices, variant.CasterInputs);
+		variant.CasterInputs = ShaderCasterInputs.Material;
+		Check.Equal(ShaderCasterInputs.Material, variant.CasterInputs);
 	}
 
 	[ConformanceTest]

@@ -26,7 +26,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::DebugOverlay::DirectionalAtlas) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::DebugOverlay::PunctualAtlas) == 2);
 
-	static_assert(sizeof(::Shalltear::GraphicsStats) == 80 && std::is_trivially_copyable_v<::Shalltear::GraphicsStats>);
+	static_assert(sizeof(::Shalltear::GraphicsStats) == 88 && std::is_trivially_copyable_v<::Shalltear::GraphicsStats>);
 	static_assert(offsetof(::Shalltear::GraphicsStats, vramUsedBytes) == 0);
 	static_assert(offsetof(::Shalltear::GraphicsStats, vramBudgetBytes) == 8);
 	static_assert(offsetof(::Shalltear::GraphicsStats, liveBuffers) == 16);
@@ -45,6 +45,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::GraphicsStats, proceduralCulled) == 68);
 	static_assert(offsetof(::Shalltear::GraphicsStats, drawCallsSaved) == 72);
 	static_assert(offsetof(::Shalltear::GraphicsStats, extractionLanes) == 76);
+	static_assert(offsetof(::Shalltear::GraphicsStats, shadowMapsReused) == 80);
 
 	static_assert(sizeof(::Shalltear::DebugLine) == 28 && std::is_trivially_copyable_v<::Shalltear::DebugLine>);
 	static_assert(offsetof(::Shalltear::DebugLine, a) == 0);

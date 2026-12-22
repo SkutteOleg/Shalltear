@@ -253,6 +253,7 @@ namespace Shalltear {
 			descriptor.Write(static_cast<u32>(variant.depthClipPixelCode.size()));
 			descriptor.Write(static_cast<u32>(variant.depthValuePixelCode.size()));
 			descriptor.Write(static_cast<u32>(variant.computeCode.size()));
+			descriptor.Write(static_cast<u8>(variant.casterInputs));
 		}
 		descriptor.Write(static_cast<u32>(keywords.size()));
 		for (const str& keyword : keywords) {
@@ -347,6 +348,7 @@ namespace Shalltear {
 			u32 depthClipPixelSize = 0;
 			u32 depthValuePixelSize = 0;
 			u32 computeSize = 0;
+			u8 casterInputs = 0;
 		};
 		Vector<VariantRecord> variantRecords{GetMemoryResource(MemTag::Asset)};
 		u32 variantCount = 0;
@@ -366,6 +368,7 @@ namespace Shalltear {
 			descriptor.Read(record.depthClipPixelSize);
 			descriptor.Read(record.depthValuePixelSize);
 			descriptor.Read(record.computeSize);
+			descriptor.Read(record.casterInputs);
 			variantRecords.push_back(std::move(record));
 		}
 
@@ -516,6 +519,7 @@ namespace Shalltear {
 			payload.ReadInto(variant.depthClipPixelCode, record.depthClipPixelSize);
 			payload.ReadInto(variant.depthValuePixelCode, record.depthValuePixelSize);
 			payload.ReadInto(variant.computeCode, record.computeSize);
+			variant.casterInputs = static_cast<ShaderCasterInputs>(record.casterInputs);
 			readVariants.push_back(std::move(variant));
 		}
 		if (descriptor.Failed() || payload.Failed()) {

@@ -78,6 +78,7 @@ namespace Shalltear::RHI {
 		u64 dirtyBegin = 0;
 		u64 dirtyEnd = 0;
 		bool dirtyListed = false;
+		u32 contentVersion = 1;
 	};
 
 	struct TextureResource {
@@ -364,6 +365,7 @@ namespace Shalltear::RHI {
 		Mip = 0,
 		Table,
 		TableGreenFromAlpha,
+		DepthClear,
 	};
 
 	struct DeviceImpl {
@@ -526,6 +528,7 @@ namespace Shalltear::RHI {
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);
 		bool EnsureBlitObjects();
 		WGPURenderPipeline BlitPipeline(WGPUTextureFormat format, BlitKind kind);
+		WGPURenderPipeline DepthClearPipeline(u32 samples);
 		void EncodeBlit(WGPUCommandEncoder encoder, WGPURenderPipeline pipeline, WGPUTextureView source, WGPUTextureView target);
 		void EncodeMips(WGPUCommandEncoder encoder, TextureResource& resource);
 

@@ -415,6 +415,38 @@ public unsafe partial class RHIDevice {
 		return (RHIResourceState)(byte)slots[2];
 	}
 
+	/// <summary>Incremented by uploads/GPU writes (0 for mapped buffers).</summary>
+	public uint GetContentVersion(in RHIBufferHandle buffer) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.GetContentVersion");
+		}
+		RHIBufferHandle bufferCopy = buffer;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&bufferCopy;
+		int status = Bindings.table.rhiDeviceGetContentVersion(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.GetContentVersion");
+		}
+		return (uint)slots[2];
+	}
+
+	/// <summary>Incremented by uploads/GPU writes.</summary>
+	public uint GetContentVersion(in RHITextureHandle texture) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHIDevice.GetContentVersion");
+		}
+		RHITextureHandle textureCopy = texture;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&textureCopy;
+		int status = Bindings.table.rhiDeviceGetContentVersion2(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHIDevice.GetContentVersion");
+		}
+		return (uint)slots[2];
+	}
+
 	public void UploadBuffer(in RHIBufferHandle target, ReadOnlySpan<byte> data, ulong offset) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("RHIDevice.UploadBuffer");

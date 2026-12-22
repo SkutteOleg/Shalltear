@@ -14,6 +14,8 @@ namespace Shalltear::GraphicsInternal {
 		Plane planes[MAX_PLANES];
 		u32 planeCount = 0;
 		u32 layerMask = ~0u;
+		// part of a map drawn again
+		bool partial = false;
 
 		constexpr CullVolume() noexcept = default;
 
@@ -56,5 +58,9 @@ namespace Shalltear::GraphicsInternal {
 	// map must be orthographic
 	SHALLTEAR_CORE_API RectI ShadowReceiverRect(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection,
 												Vec2 receiverDepths, u32 tileResolution, f32 marginTexels);
+
+	// texels from receivers to edge of map (must be orthographic), negative outside
+	SHALLTEAR_CORE_API f32 ShadowReceiverRoom(const Mat4& mapViewProjection, const Mat4& view, const Mat4& projection, Vec2 receiverDepths,
+											  u32 tileResolution);
 
 } // namespace Shalltear::GraphicsInternal

@@ -29,6 +29,8 @@ namespace Shalltear::GraphicsInternal {
 
 		RectI Allocate(u32 size);
 
+		bool Claim(const RectI& rect);
+
 		u32 AtlasSize() const { return _atlasSize; }
 		u32 AllocatedCount() const { return _allocated; }
 	private:
