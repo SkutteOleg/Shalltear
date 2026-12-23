@@ -1,12 +1,67 @@
 #include "TestsPCH.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
 
+#include "Jobs/JobSystemInternal.h"
 #include "Platform/Process.h"
+#include "TestPlatform.h"
 
 #include <algorithm>
 #include <array>
+#include <functional>
 
 using namespace Shalltear;
+
+namespace {
+
+	std::atomic<u32> _threadsSeen{0};
+	std::atomic<u32> _threadsEnded{0};
+
+	struct ThreadMark {
+		ThreadMark() { _threadsSeen.fetch_add(1); }
+		~ThreadMark() { _threadsEnded.fetch_add(1); }
+	};
+
+	void MarkThread() {
+		thread_local ThreadMark mark;
+		(void)mark;
+	}
+
+	bool WaitUntil(const std::function<bool()>& reached) {
+		const auto start = std::chrono::steady_clock::now();
+		while (!reached()) {
+			if (std::chrono::steady_clock::now() - start > std::chrono::seconds(20)) {
+				return false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		return true;
+	}
+
+	struct Meeting {
+		std::atomic<u32> running{0};
+		std::atomic<u32> met{0};
+
+		std::vector<JobHandle> Submit(u32 count, JobHandle after = {}) {
+			std::vector<JobHandle> jobs;
+			for (u32 i = 0; i < count; ++i) {
+				jobs.push_back(JobSystem::Submit([this, count]() {
+					MarkThread();
+					running.fetch_add(1);
+					met.fetch_add(WaitUntil([&]() { return running.load() == count; }));
+				},
+												 after, JobType::LongRunning));
+			}
+			return jobs;
+		}
+	};
+
+	bool RunTogether(u32 count) {
+		Meeting meeting;
+		JobSystem::WaitForAll(meeting.Submit(count));
+		return meeting.met.load() == count;
+	}
+
+} // anonymous namespace
 
 TEST(JobSystemTest, BasicExecution) {
 	JobSystem::Initialize();
@@ -126,6 +181,82 @@ TEST(JobSystemTest, NestedJobSubmission) {
 	JobSystem::Terminate();
 }
 
+TEST(JobSystemTest, LongRunningJobsReuseThreads) {
+	JobSystem::Initialize();
+	const u32 seen = _threadsSeen.load();
+	const u32 ended = _threadsEnded.load();
+
+	constexpr u32 JOBS = 200;
+	std::atomic<u32> ran{0};
+	for (u32 i = 0; i < JOBS; ++i) {
+		JobSystem::WaitFor(JobSystem::Submit([&ran]() {
+			MarkThread();
+			ran.fetch_add(1);
+		},
+											 JobType::LongRunning));
+	}
+	EXPECT_EQ(ran.load(), JOBS);
+	EXPECT_LT(_threadsSeen.load() - seen, JOBS / 10);
+
+	JobSystem::Terminate();
+	EXPECT_EQ(_threadsEnded.load() - ended, _threadsSeen.load() - seen);
+}
+
+TEST(JobSystemTest, QuickBurstsAddFewThreads) {
+	JobSystem::Initialize();
+	constexpr u32 WIDTH = 8;
+	constexpr u32 ROUNDS = 1000;
+	ASSERT_TRUE(RunTogether(WIDTH));
+	const size_t before = TestPlatform::ListProcessThreads().size();
+	std::atomic<u32> ran{0};
+	for (u32 round = 0; round < ROUNDS; ++round) {
+		std::vector<JobHandle> jobs;
+		for (u32 i = 0; i < WIDTH; ++i) {
+			jobs.push_back(JobSystem::Submit([&ran]() { ran.fetch_add(1); }, JobType::LongRunning));
+		}
+		JobSystem::WaitForAll(jobs);
+	}
+	EXPECT_EQ(ran.load(), ROUNDS * WIDTH);
+	EXPECT_LE(TestPlatform::ListProcessThreads().size(), before + WIDTH * 2);
+	JobSystem::Terminate();
+}
+
+TEST(JobSystemTest, WaitingLongRunningJobsAllRun) {
+	JobSystem::Initialize();
+	EXPECT_TRUE(RunTogether(12));
+	EXPECT_TRUE(RunTogether(16));
+	EXPECT_TRUE(RunTogether(6));
+	JobSystem::Terminate();
+}
+
+TEST(JobSystemTest, TerminateRunsDependentLongRunningJobs) {
+	JobSystem::Initialize();
+	EXPECT_TRUE(RunTogether(4));
+	std::atomic<u32> ran{0};
+	for (u32 chain = 0; chain < 8; ++chain) {
+		JobHandle last;
+		for (u32 link = 0; link < 3; ++link) {
+			last = JobSystem::Submit([&ran]() {
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+				ran.fetch_add(1);
+			},
+									 last, JobType::LongRunning);
+		}
+	}
+	JobSystem::Terminate();
+	EXPECT_EQ(ran.load(), 24u);
+}
+
+TEST(JobSystemTest, TerminateStartsThreadsForDependents) {
+	JobSystem::Initialize();
+	ASSERT_TRUE(RunTogether(6));
+	std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	Meeting meeting;
+	meeting.Submit(3, JobSystem::Submit([]() { std::this_thread::sleep_for(std::chrono::milliseconds(30)); }, JobType::LongRunning));
+	JobSystem::Terminate();
+	EXPECT_EQ(meeting.met.load(), 3u);
+}
+
 TEST(JobSystemTest, ParallelForWithoutWorkersRunsInline) {
 	EXPECT_EQ(JobSystem::LaneCount(100000, 1), 1u);
 	const std::thread::id caller = std::this_thread::get_id();
@@ -238,6 +369,22 @@ TEST(JobSystemTest, ParallelForWaitsOnlyForOwnLanes) {
 }
 
 #ifndef SHALLTEAR_SHARED
+
+TEST(JobSystemTest, IdleLongRunningThreadsEnd) {
+	JobSystem::Initialize();
+	JobSystemInternal::SetLongRunningIdleTime(std::chrono::milliseconds(50));
+	const u32 seen = _threadsSeen.load();
+	const u32 ended = _threadsEnded.load();
+
+	ASSERT_TRUE(RunTogether(6));
+	EXPECT_EQ(_threadsSeen.load() - seen, 6u);
+	EXPECT_TRUE(WaitUntil([&]() { return _threadsEnded.load() - ended == 6; }));
+	EXPECT_TRUE(RunTogether(3));
+	EXPECT_EQ(_threadsSeen.load() - seen, 9u);
+
+	JobSystem::Terminate();
+	EXPECT_EQ(_threadsEnded.load() - ended, 9u);
+}
 
 TEST(JobSystemTest, WorkersStayWithinThePlatformLimit) {
 	JobSystem::Initialize();
