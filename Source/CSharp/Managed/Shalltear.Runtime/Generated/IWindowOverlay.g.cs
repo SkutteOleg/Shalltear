@@ -68,6 +68,8 @@ public partial struct GraphicsStats {
 	public uint extractionLanes;
 	[System.Runtime.InteropServices.FieldOffset(80)]
 	public uint shadowMapsReused;
+	[System.Runtime.InteropServices.FieldOffset(84)]
+	public uint renderersOccluded;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 28)]

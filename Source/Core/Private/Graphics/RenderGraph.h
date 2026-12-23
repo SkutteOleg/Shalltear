@@ -132,6 +132,7 @@ namespace Shalltear::GraphicsInternal {
 		GraphResourceId Import(RHI::TextureHandle texture, bool sink = false,
 							   RHI::ResourceState finalState = RHI::ResourceState::Undefined);
 		GraphResourceId CreateTransient(const RHI::TextureDesc& desc);
+		void AddUsage(GraphResourceId transient, RHI::TextureUsage usage);
 		GraphResourceId CreateVirtual(bool sink = false);
 		GraphResourceId ImportBuffer(RHI::BufferHandle buffer, bool sink = false);
 

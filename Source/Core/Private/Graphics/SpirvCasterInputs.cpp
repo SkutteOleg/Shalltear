@@ -53,7 +53,10 @@ namespace Shalltear {
 			OpBitwiseOr = 197,
 			OpBitwiseAnd = 199,
 			OpPhi = 245,
+			OpKill = 252,
 			OpCopyLogical = 400,
+			OpTerminateInvocation = 4416,
+			OpDemoteToHelperInvocation = 5380,
 		};
 
 		class CasterReads {
@@ -94,6 +97,7 @@ namespace Shalltear {
 				}
 				return _inputs;
 			}
+			bool Discards() const { return _discards; }
 		private:
 			u32 OpAt(u32 at) const { return _words[at] & 0xFFFFu; }
 			bool ValidId(u32 id) const { return id < _definitions.size(); }
@@ -113,6 +117,11 @@ namespace Shalltear {
 			bool Record(u32 at, u32 length) {
 				const u32 op = OpAt(at);
 				switch (op) {
+				case OpKill:
+				case OpTerminateInvocation:
+				case OpDemoteToHelperInvocation:
+					_discards = true;
+					return true;
 				case OpDecorate:
 					if (length >= 4 && ValidId(_words[at + 1])) {
 						const u32 decoration = _words[at + 2];
@@ -249,33 +258,30 @@ namespace Shalltear {
 			Vector<u32> _addresses{GetMemoryResource(MemTag::Asset)};
 			Vector<u32> _pending{GetMemoryResource(MemTag::Asset)};
 			bool _raw = false;
+			bool _discards = false;
 			ShaderCasterInputs _inputs = ShaderCasterInputs::None;
 		};
 
-		ShaderCasterInputs ReadStages(std::span<const u8> vertex, std::span<const u8> pixel, bool raw) {
+		ShaderCasterInputs ReadStages(std::span<const u8> vertex, std::span<const u8> pixel, bool clips, bool raw) {
 			CasterReads vertexReads(raw);
-			if (!vertexReads.Scan(vertex)) {
+			CasterReads pixelReads(raw);
+			if (!vertexReads.Scan(vertex) || !pixelReads.Scan(pixel)) {
 				return UNKNOWN_CASTER_INPUTS;
 			}
-			ShaderCasterInputs inputs = vertexReads.Inputs();
-			if (!pixel.empty()) {
-				CasterReads pixelReads(raw);
-				if (!pixelReads.Scan(pixel)) {
-					return UNKNOWN_CASTER_INPUTS;
-				}
-				inputs |= pixelReads.Inputs();
+			if (clips) {
+				return vertexReads.Inputs() | pixelReads.Inputs();
 			}
-			return inputs;
+			return vertexReads.Inputs() | (pixelReads.Discards() ? ShaderCasterInputs::DiscardedPixels : ShaderCasterInputs::None);
 		}
 
 	} // anonymous namespace
 
-	ShaderCasterInputs ReadCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel) {
-		return ReadStages(vertex, pixel, false);
+	ShaderCasterInputs ReadCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel, bool clips) {
+		return ReadStages(vertex, pixel, clips, false);
 	}
 
-	ShaderCasterInputs ReadRawCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel) {
-		return ReadStages(vertex, pixel, true) | ShaderCasterInputs::MovedVertices;
+	ShaderCasterInputs ReadRawCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel, bool clips) {
+		return ReadStages(vertex, pixel, clips, true) | ShaderCasterInputs::MovedVertices;
 	}
 
 } // namespace Shalltear

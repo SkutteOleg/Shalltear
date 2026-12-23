@@ -128,6 +128,7 @@ namespace Shalltear {
 		f32 outlineHiddenOpacity = 0.3f;
 		const ViewPick* pick = nullptr;
 		bool radianceCapture = false;
+		bool occlusionCulling = true;
 	};
 
 	inline constexpr u32 MAX_SHADOW_CASCADES = 4;
@@ -158,6 +159,7 @@ namespace Shalltear {
 		u32 drawCallsSaved = 0;
 		u32 extractionLanes = 0;
 		u32 shadowMapsReused = 0;
+		u32 renderersOccluded = 0;
 	};
 
 	class SHALLTEAR_CORE_API RenderSystem {

@@ -43,7 +43,9 @@ namespace Shalltear {
 		// view/time/globals or unknown
 		Frame = 1 << 1,
 		// may leave mesh's bounds
-		MovedVertices = 1 << 2
+		MovedVertices = 1 << 2,
+		// holes missing from its depth program
+		DiscardedPixels = 1 << 3
 	};
 	SLT_ENUM_CLASS_FLAGS(ShaderCasterInputs)
 
@@ -65,6 +67,8 @@ namespace Shalltear {
 		bool kernel = false;
 		ShaderDepthProgram depthProgram = ShaderDepthProgram::None;
 		bool depthValue = false;
+		// reach of vertices past mesh's bounds in meters (negative when not declared)
+		f32 boundsMargin = -1.0f;
 	};
 
 	struct ShaderVariant {
@@ -146,6 +150,7 @@ namespace Shalltear {
 		bool skipOptimizations = false;
 		ShaderDepthProgram depthProgram = ShaderDepthProgram::None;
 		bool depthValue = false;
+		f32 boundsMargin = -1.0f;
 		ShaderTarget target = ShaderTarget::Spirv;
 
 		ShaderTextureFallback GetTextureFallback(std::string_view slotName) const;
@@ -187,7 +192,7 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump when the cooked descriptor or import state changes
-		u32 GetImporterVersion() const override { return 25; }
+		u32 GetImporterVersion() const override { return 26; }
 
 		bool DependsOnShaderTarget() const override { return true; }
 

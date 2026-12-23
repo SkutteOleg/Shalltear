@@ -54,6 +54,7 @@ namespace {
 		{"Shaders/DepthRange.hlsl", EngineBuiltins::DepthRangeShader},
 		{"Shaders/DepthRangeMS.hlsl", EngineBuiltins::DepthRangeMultisampledShader},
 		{"Shaders/MomentResolve.hlsl", EngineBuiltins::MomentResolveShader},
+		{"Shaders/OccluderCells.hlsl", EngineBuiltins::OccluderCellsShader},
 	};
 
 	class EngineBuiltinsFixture : public ::testing::Test {

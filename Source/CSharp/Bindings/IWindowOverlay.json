@@ -67,7 +67,8 @@
 				{ "name": "proceduralCulled", "type": "u32", "offset": 68 },
 				{ "name": "drawCallsSaved", "type": "u32", "offset": 72 },
 				{ "name": "extractionLanes", "type": "u32", "offset": 76 },
-				{ "name": "shadowMapsReused", "type": "u32", "offset": 80 }
+				{ "name": "shadowMapsReused", "type": "u32", "offset": 80 },
+				{ "name": "renderersOccluded", "type": "u32", "offset": 84 }
 			]
 		},
 		{

@@ -556,6 +556,7 @@ namespace Shalltear {
 		plan.SetBounds(bounds);
 		plan.AddItem(Handle<MaterialAsset>(material), bounds.Center(), _castShadows == ShadowCasting::TwoSided ? ShadowCasting::On : _castShadows);
 		plan.KeepInCameraDepth();
+		plan.HideObjectsBehind(HashGround());
 		plan.Read(runtime->GetPools()->GetHeights(), RHI::ResourceState::ShaderResource);
 		DeclareDetails(plan, bounds);
 		if (static_cast<TerrainImpl::TerrainDebugView>(_debugView) != TerrainImpl::TerrainDebugView::Wireframe) {
@@ -623,13 +624,28 @@ namespace Shalltear {
 							static_cast<u32>(patches.size()));
 	}
 
-	u64 Terrain::GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) {
+	u64 Terrain::HashGround() const {
 		const TerrainImpl::TerrainPools* pools = _runtime ? _runtime->GetPools() : nullptr;
-		if (!pools || CastsDetails()) {
+		if (!pools) {
 			return 0;
 		}
 		const GraphicsProfile* profile = RenderSystem::GetActiveProfile();
 		const Vec3 origin = OriginOf(*this);
+		const f32 inputs[] = {origin.x,
+							  origin.y,
+							  origin.z,
+							  _pixelError,
+							  _fullResolutionDistance,
+							  profile ? profile->lodBias : 1.0f,
+							  profile ? static_cast<f32>(profile->maximumLODLevel) : 0.0f};
+		return PakContentHash(inputs, sizeof(inputs), pools->HashGround()) | 1u;
+	}
+
+	u64 Terrain::GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) {
+		const u64 ground = CastsDetails() ? 0 : HashGround();
+		if (ground == 0) {
+			return 0;
+		}
 		Vec3 viewpoint = lod.origin;
 		// slides should move ground by under 1/4 texel in a step
 		if (const f32 step = texelMeters * lod.scale / (16.0f * Math::Clamp(_pixelError, 1.0f, 32.0f)); step > 0.0f) {
@@ -639,15 +655,8 @@ namespace Shalltear {
 							  viewpoint.y,
 							  viewpoint.z,
 							  lod.scale,
-							  lod.perspective ? 1.0f : 0.0f,
-							  origin.x,
-							  origin.y,
-							  origin.z,
-							  _pixelError,
-							  _fullResolutionDistance,
-							  profile ? profile->lodBias : 1.0f,
-							  profile ? static_cast<f32>(profile->maximumLODLevel) : 0.0f};
-		return PakContentHash(inputs, sizeof(inputs), pools->HashGround()) | 1u;
+							  lod.perspective ? 1.0f : 0.0f};
+		return PakContentHash(inputs, sizeof(inputs), ground) | 1u;
 	}
 
 	namespace TerrainImpl {

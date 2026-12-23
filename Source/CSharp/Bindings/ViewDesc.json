@@ -364,6 +364,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "RadianceCapture", "kind": "setter" }
+		},
+		{
+			"id": "GetOcclusionCulling",
+			"cpp": "self->occlusionCulling",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "OcclusionCulling", "kind": "getter" }
+		},
+		{
+			"id": "SetOcclusionCulling",
+			"cpp": "self->occlusionCulling = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "OcclusionCulling", "kind": "setter" }
 		}
 	]
 }

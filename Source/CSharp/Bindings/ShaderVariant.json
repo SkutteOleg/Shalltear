@@ -47,7 +47,8 @@
 				{ "name": "None", "value": 0 },
 				{ "name": "Material", "value": 1 },
 				{ "name": "Frame", "value": 2 },
-				{ "name": "MovedVertices", "value": 4 }
+				{ "name": "MovedVertices", "value": 4 },
+				{ "name": "DiscardedPixels", "value": 8 }
 			],
 			"flags": true
 		}

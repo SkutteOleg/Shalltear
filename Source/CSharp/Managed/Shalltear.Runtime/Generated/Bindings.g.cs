@@ -197,6 +197,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, float, float, float, float, int> cameraSetClearColor;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, uint*, int> cameraGetCullingMask;
 	public delegate* unmanaged<ulong, uint, int> cameraSetCullingMask;
+	public delegate* unmanaged[SuppressGCTransition]<ulong, byte*, int> cameraGetOcclusionCulling;
+	public delegate* unmanaged<ulong, byte, int> cameraSetOcclusionCulling;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, Vec4*, int> cameraGetViewportVector;
 	public delegate* unmanaged<ulong, float, float, float, float, int> cameraSetViewportVector;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, int*, int> cameraGetIso;
@@ -1733,6 +1735,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddItem;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddViewStep;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanKeepInCameraDepth;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanHideObjectsBehind;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanRead;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanWrite;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanProceduralViewDelete;
@@ -2442,6 +2445,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDepthValue;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthValue;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetBoundsMargin;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetBoundsMargin;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDependencies;
@@ -2523,6 +2528,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetDepthProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasGetDepthValue;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetDepthValue;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasGetBoundsMargin;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetBoundsMargin;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionUniformMemberTypeName;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionUniformMemberFloatCount;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionReflectSpirv;
@@ -4312,6 +4319,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetPick;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetRadianceCapture;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetRadianceCapture;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetOcclusionCulling;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetOcclusionCulling;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineGetObject;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineSetObject;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineGetColor;
@@ -4520,7 +4529,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xeadbfce6b201a50c;
+	internal const ulong LAYOUT_HASH = 0x48087eefa27b5c50;
 
 	internal static SltBindings table;
 

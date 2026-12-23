@@ -275,6 +275,13 @@ namespace Shalltear {
 						SLT_LOG_WARN("Graphics", "'{}': depth_bias wants 2 numbers (constant slope), got '{}'",
 									 sourcePath.ToString(), str(value));
 					}
+				} else if (key == "bounds_margin") {
+					f32 margin = 0.0f;
+					if (ParseFloat(value, margin) && margin >= 0.0f) {
+						pragmas.boundsMargin = margin;
+					} else {
+						SLT_LOG_WARN("Graphics", "'{}': shalltear_bounds_margin wants meters (0 or more), got '{}'", sourcePath.ToString(), str(value));
+					}
 				} else if (key == "default") {
 					ShaderMemberDefault parsed;
 					ShaderTextureDefault parsedTexture;
@@ -707,16 +714,16 @@ namespace Shalltear {
 			Vector<u8> pixel{GetMemoryResource(MemTag::Asset)};
 		};
 
-		bool ObtainCasterStages(const ShaderCompileInput& input, const Path& assetPath, std::span<const str> defines, bool clips,
-								std::span<const str> clipDefines, Vector<ShaderAsset::Dependency>& dependencies, CasterStages& out) {
+		bool ObtainCasterStages(const ShaderCompileInput& input, const Path& assetPath, std::span<const str> vertexDefines,
+								std::span<const str> pixelDefines, Vector<ShaderAsset::Dependency>& dependencies, CasterStages& out) {
 			str repeated;
 			ShaderCompiler::ScopedMessages messages(repeated);
 			SpirvReflection reflection;
 			// unoptimized code loads all the damn inputs
-			return ObtainStage(input, assetPath, ShaderStageKind::Vertex, defines, ShaderCompileMode::Optimized, ShaderTarget::Spirv, dependencies,
+			return ObtainStage(input, assetPath, ShaderStageKind::Vertex, vertexDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv, dependencies,
 							   out.vertex, reflection, false) &&
-				   (!clips || ObtainStage(input, assetPath, ShaderStageKind::Pixel, clipDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
-										  dependencies, out.pixel, reflection, false));
+				   ObtainStage(input, assetPath, ShaderStageKind::Pixel, pixelDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv, dependencies,
+							   out.pixel, reflection, false);
 		}
 
 		ShaderCasterInputs ObtainCasterInputs(const Path& assetPath, std::span<const str> keywordDefines,
@@ -729,10 +736,10 @@ namespace Shalltear {
 			const str clip = str(ShaderAlphaClipKeyword) + "=1";
 			const bool clips = std::find(keywordDefines.begin(), keywordDefines.end(), clip) != keywordDefines.end();
 			CasterStages stages;
-			if (!ObtainCasterStages(input, assetPath, keywordDefines, clips, keywordDefines, dependencies, stages)) {
+			if (!ObtainCasterStages(input, assetPath, keywordDefines, keywordDefines, dependencies, stages)) {
 				return UNKNOWN_CASTER_INPUTS;
 			}
-			return ReadCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()});
+			return ReadCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()}, clips);
 		}
 
 		ShaderCasterInputs ObtainRawCasterInputs(const ShaderCompileInput& input, const Path& assetPath, std::span<const str> keywordDefines, bool clips,
@@ -743,10 +750,10 @@ namespace Shalltear {
 			defines.push_back(str(DEPTH_NO_COLOR_DEFINE));
 			const std::span<const str> clipDefines{defines.data(), defines.size()};
 			CasterStages stages;
-			if (!ObtainCasterStages(input, assetPath, clipDefines.first(defines.size() - 1), clips, clipDefines, dependencies, stages)) {
+			if (!ObtainCasterStages(input, assetPath, clipDefines.first(defines.size() - 1), clips ? clipDefines : keywordDefines, dependencies, stages)) {
 				return UNKNOWN_CASTER_INPUTS;
 			}
-			return ReadRawCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()});
+			return ReadRawCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()}, clips);
 		}
 
 		void ObtainDepthProgram(const Path& assetPath, ShaderTemplate integrator, ShaderDepthProgram rawDepth, bool rawValue,
@@ -980,6 +987,7 @@ namespace Shalltear {
 		skipOptimizations = pragmas.skipOptimizations;
 		depthProgram = integrator == ShaderTemplate::None && !pragmas.kernel ? pragmas.depthProgram : ShaderDepthProgram::None;
 		depthValue = depthProgram != ShaderDepthProgram::None && pragmas.depthValue;
+		boundsMargin = pragmas.boundsMargin;
 		if (pragmas.kernel && pragmas.depthProgram != ShaderDepthProgram::None) {
 			SLT_LOG_WARN("Graphics", "'{}': a kernel has no depth program (shalltear_depth_program ignored)", sourcePath.ToString());
 		}

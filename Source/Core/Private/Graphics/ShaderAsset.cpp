@@ -189,6 +189,7 @@ namespace Shalltear {
 		skipOptimizations = imported.skipOptimizations;
 		depthProgram = imported.depthProgram;
 		depthValue = imported.depthValue;
+		boundsMargin = imported.boundsMargin;
 		target = imported.target;
 		memberDefaults = std::move(imported.memberDefaults);
 		textureDefaults = std::move(imported.textureDefaults);
@@ -269,6 +270,7 @@ namespace Shalltear {
 		descriptor.Write(renderState.depthBiasConstant);
 		descriptor.Write(renderState.depthBiasSlope);
 		descriptor.Write(static_cast<u8>(renderState.depthCompare));
+		descriptor.Write(boundsMargin);
 
 		descriptor.Write(static_cast<u32>(bindings.size()));
 		for (const RHI::DescriptorBindingDesc& binding : bindings) {
@@ -397,6 +399,8 @@ namespace Shalltear {
 		descriptor.Read(state.depthBiasSlope);
 		u8 depthCompare = 0;
 		descriptor.Read(depthCompare);
+		f32 margin = -1.0f;
+		descriptor.Read(margin);
 		state.blend = static_cast<RHI::BlendMode>(blend);
 		state.depth = static_cast<RHI::DepthMode>(depth);
 		state.cull = static_cast<RHI::CullMode>(cull);
@@ -533,6 +537,7 @@ namespace Shalltear {
 		memberDefaults = std::move(readDefaults);
 		target = readTarget <= static_cast<u8>(ShaderTarget::WGSL) ? static_cast<ShaderTarget>(readTarget) : ShaderTarget::Spirv;
 		renderState = state;
+		boundsMargin = margin;
 		bindings = std::move(readBindings);
 		uniformBlocks = std::move(readBlocks);
 		resources = std::move(readResources);

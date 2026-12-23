@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xeadbfce6b201a50cull
-#define SLT_BINDINGS_INPUT_DIGEST 0x76c39f2a5795b579ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x48087eefa27b5c50ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xd925d86fb712d65bull
 
 typedef struct SltString SltString;
 
@@ -249,6 +249,8 @@ typedef struct SltBindings {
 	int32_t (*cameraSetClearColor)(uint64_t self, float clearColorR, float clearColorG, float clearColorB, float clearColorA);
 	int32_t (*cameraGetCullingMask)(uint64_t self, uint32_t* outResult);
 	int32_t (*cameraSetCullingMask)(uint64_t self, uint32_t cullingMask);
+	int32_t (*cameraGetOcclusionCulling)(uint64_t self, uint8_t* outResult);
+	int32_t (*cameraSetOcclusionCulling)(uint64_t self, uint8_t enabled);
 	int32_t (*cameraGetViewportVector)(uint64_t self, SltVec4* outResult);
 	int32_t (*cameraSetViewportVector)(uint64_t self, float valueX, float valueY, float valueZ, float valueW);
 	int32_t (*cameraGetIso)(uint64_t self, int32_t* outResult);
@@ -1785,6 +1787,7 @@ typedef struct SltBindings {
 	int32_t (*proceduralPlanAddItem)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddViewStep)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanKeepInCameraDepth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralPlanHideObjectsBehind)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanRead)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanWrite)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanProceduralViewDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2494,6 +2497,8 @@ typedef struct SltBindings {
 	int32_t (*shaderAssetSetDepthProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDepthValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetDepthValue)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetGetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetSetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDependencies)(const uint64_t* arguments, uint64_t* results);
@@ -2575,6 +2580,8 @@ typedef struct SltBindings {
 	int32_t (*shaderPragmasSetDepthProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderPragmasGetDepthValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderPragmasSetDepthValue)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderPragmasGetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderPragmasSetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionUniformMemberTypeName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionUniformMemberFloatCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionReflectSpirv)(const uint64_t* arguments, uint64_t* results);
@@ -4364,6 +4371,8 @@ typedef struct SltBindings {
 	int32_t (*viewDescSetPick)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetRadianceCapture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetRadianceCapture)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescGetOcclusionCulling)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescSetOcclusionCulling)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineGetObject)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineSetObject)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineGetColor)(const uint64_t* arguments, uint64_t* results);

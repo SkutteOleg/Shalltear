@@ -367,6 +367,16 @@ TEST(RenderGraphMechanismTest, ExtraBuffersBarriered) {
 	}
 }
 
+TEST(RenderGraphMechanismTest, AddedUsageJoinsTheTexture) {
+	RenderGraph graph;
+	graph.Begin(nullptr);
+	RHI::TextureDesc desc;
+	desc.usage = RHI::TextureUsage::DepthStencil;
+	const GraphResourceId depth = graph.CreateTransient(desc);
+	graph.AddUsage(depth, RHI::TextureUsage::Sampled);
+	EXPECT_EQ(graph.GetResource(depth).desc.usage, RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled);
+}
+
 TEST(RenderGraphMechanismTest, BeginClearsFrameItDoesNotAccumulate) {
 	RenderGraph graph;
 	for (u32 frame = 0; frame < 3; ++frame) {

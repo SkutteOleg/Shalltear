@@ -511,6 +511,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	original.renderState.depthBiasConstant = 1.5f;
 	original.renderState.depthBiasSlope = -2.25f;
 	original.renderState.depthCompare = RHI::DepthCompare::Farther;
+	original.boundsMargin = 0.25f;
 
 	original.bindings.push_back({0, 0, RHI::DescriptorType::UniformBuffer, RHI::ShaderStage::Vertex});
 	original.bindings.push_back({1, 0, RHI::DescriptorType::UniformBuffer,
@@ -581,6 +582,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	EXPECT_EQ(restored.renderState.depthBiasConstant, original.renderState.depthBiasConstant);
 	EXPECT_EQ(restored.renderState.depthBiasSlope, original.renderState.depthBiasSlope);
 	EXPECT_EQ(restored.renderState.depthCompare, original.renderState.depthCompare);
+	EXPECT_EQ(restored.boundsMargin, original.boundsMargin);
 
 	ASSERT_EQ(restored.bindings.size(), original.bindings.size());
 	for (size_t i = 0; i < original.bindings.size(); ++i) {

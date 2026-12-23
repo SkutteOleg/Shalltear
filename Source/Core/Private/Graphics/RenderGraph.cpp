@@ -116,6 +116,12 @@ namespace Shalltear::GraphicsInternal {
 		return static_cast<GraphResourceId>(_resources.size() - 1);
 	}
 
+	void RenderGraph::AddUsage(GraphResourceId transient, RHI::TextureUsage usage) {
+		SLT_CORE_ASSERT_MSG(transient < _resources.size() && _resources[transient].kind == GraphResourceKind::Transient,
+							"a usage added to a texture the graph doesn't create");
+		_resources[transient].desc.usage = _resources[transient].desc.usage | usage;
+	}
+
 	void RenderGraph::DestroyPool() {
 		if (_device) {
 			for (PoolEntry& entry : _pool) {

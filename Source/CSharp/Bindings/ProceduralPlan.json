@@ -65,6 +65,14 @@
 			"csharp": { "member": "KeepInCameraDepth", "kind": "method" }
 		},
 		{
+			"id": "HideObjectsBehind",
+			"cpp": "self->HideObjectsBehind(revision)",
+			"returns": "void",
+			"params": [{ "name": "revision", "type": "u64" }],
+			"csharp": { "member": "HideObjectsBehind", "kind": "method" },
+			"doc": "Skip renderers hidden behind the last item. Revision like GetCasterRevision's (LOD viewpoint excluded)."
+		},
+		{
 			"id": "Read",
 			"cpp": "self->Read(buffer, state)",
 			"returns": "void",

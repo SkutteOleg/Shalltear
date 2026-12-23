@@ -133,6 +133,22 @@
 			"csharp": { "member": "CullingMask", "kind": "setter" }
 		},
 		{
+			"id": "GetOcclusionCulling",
+			"cpp": "self->GetOcclusionCulling()",
+			"returns": "bool",
+			"params": [],
+			"leaf": true,
+			"csharp": { "member": "OcclusionCulling", "kind": "getter" },
+			"doc": "Skip renderers hidden behind others."
+		},
+		{
+			"id": "SetOcclusionCulling",
+			"cpp": "self->SetOcclusionCulling(enabled)",
+			"returns": "void",
+			"params": [{ "name": "enabled", "type": "bool" }],
+			"csharp": { "member": "OcclusionCulling", "kind": "setter" }
+		},
+		{
 			"id": "GetViewportVector",
 			"cpp": "::Shalltear::CSharpImpl::RenderingBindings::GetViewport(*self)",
 			"returns": "Vec4",

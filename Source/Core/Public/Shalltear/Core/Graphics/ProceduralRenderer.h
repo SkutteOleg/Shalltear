@@ -44,6 +44,9 @@ namespace Shalltear {
 		// last item, drawn into camera depth read by later frames
 		void KeepInCameraDepth();
 
+		// last item, revision like GetCasterRevision's (LOD viewpoint excluded)
+		void HideObjectsBehind(u64 revision);
+
 		void Read(RHI::BufferHandle buffer, RHI::ResourceState state);
 		void Write(RHI::BufferHandle buffer, RHI::ResourceState state);
 	private:

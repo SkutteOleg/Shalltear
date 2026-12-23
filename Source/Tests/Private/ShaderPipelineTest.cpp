@@ -118,6 +118,19 @@ TEST(ShaderPragmaTest, AMalformedDepthBiasKeepsBothDefaults) {
 	}
 }
 
+TEST(ShaderPragmaTest, ParsesBoundsMargin) {
+	const auto parse = [](std::string_view value) {
+		ShaderPragmas pragmas;
+		ShaderAsset::ParsePragmas(str("#pragma shalltear_bounds_margin ") + str(value) + "\n", Path("Margin.hlsl"), pragmas);
+		return pragmas.boundsMargin;
+	};
+	EXPECT_FLOAT_EQ(parse("0.5"), 0.5f);
+	EXPECT_FLOAT_EQ(parse("0"), 0.0f);
+	for (std::string_view bad : {"-0.5", "wide", "1.0 2.0"}) {
+		EXPECT_FLOAT_EQ(parse(bad), -1.0f) << bad;
+	}
+}
+
 TEST(ShaderPragmaTest, AdditiveAndFrontCull) {
 	RHI::ShaderRenderState seed;
 	seed.topology = RHI::PrimitiveTopology::LineList;

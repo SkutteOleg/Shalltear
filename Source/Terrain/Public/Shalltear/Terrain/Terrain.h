@@ -178,6 +178,7 @@ namespace Shalltear {
 		void PublishRegionChanges();
 		void DropRuntime(bool publish);
 		MaterialAsset* ResolveMaterial();
+		u64 HashGround() const;
 		void TickDetails();
 		bool FinishDetails(f64 timeoutSeconds);
 		void DeclareDetails(ProceduralPlan& plan, const AABB& bounds);

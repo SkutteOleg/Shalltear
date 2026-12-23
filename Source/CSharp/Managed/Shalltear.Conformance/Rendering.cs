@@ -35,6 +35,7 @@ static class RenderingProbe {
 				drawer.SetDeclare(plan => {
 					plan.AddItem(patch, Vec3.Zero, ShadowCasting.Off);
 					plan.KeepInCameraDepth();
+					plan.HideObjectsBehind(7ul);
 				});
 				drawer.SetRecord(context => {
 					ProceduralLODView view = context.LODView;
@@ -251,6 +252,10 @@ static class RenderingTests {
 		Check.Equal(ShaderCasterInputs.Frame | ShaderCasterInputs.MovedVertices, variant.CasterInputs);
 		variant.CasterInputs = ShaderCasterInputs.Material;
 		Check.Equal(ShaderCasterInputs.Material, variant.CasterInputs);
+		using ShaderPragmas pragmas = new();
+		Check.Equal(-1f, pragmas.BoundsMargin);
+		pragmas.BoundsMargin = 0.5f;
+		Check.Equal(0.5f, pragmas.BoundsMargin);
 	}
 
 	[ConformanceTest]
@@ -261,6 +266,7 @@ static class RenderingTests {
 		Check.Equal(60f, camera.FieldOfViewDeg);
 		Check.Equal(BackgroundType.Sky, camera.BackgroundType);
 		Check.Equal(new RectF(0f, 0f, 1f, 1f), camera.ViewportRect);
+		Check.True(camera.OcclusionCulling, "culls by default");
 		camera.FieldOfViewDeg = 75f;
 		camera.NearPlane = 0.5f;
 		camera.FarPlane = 200f;
@@ -268,6 +274,7 @@ static class RenderingTests {
 		camera.BackgroundType = BackgroundType.SolidColor;
 		camera.ClearColor = new Color(0.1f, 0.2f, 0.3f, 1f);
 		camera.CullingMask = 5u;
+		camera.OcclusionCulling = false;
 		camera.ViewportRect = new RectF(0.25f, 0f, 0.5f, 1f);
 		camera.Iso = 400;
 		camera.ShutterSpeed = 0.01f;
@@ -279,6 +286,7 @@ static class RenderingTests {
 		Check.Equal(BackgroundType.SolidColor, camera.BackgroundType);
 		Check.Equal(new Color(0.1f, 0.2f, 0.3f, 1f), camera.ClearColor);
 		Check.Equal(5u, camera.CullingMask);
+		Check.True(!camera.OcclusionCulling, "culling off");
 		Check.Equal(new RectF(new Vec2(0.25f, 0f), new Vec2(0.5f, 1f)), camera.ViewportRect);
 		Check.Equal(400, camera.Iso);
 		Check.Equal(0.01f, camera.ShutterSpeed);
@@ -293,6 +301,14 @@ static class RenderingTests {
 		List<Camera> cameras = new();
 		RenderSystem.GetCameras(cameras);
 		Retire(eye);
+	}
+
+	[ConformanceTest]
+	internal static void ViewTurnsOcclusionCullingOff() {
+		using ViewDesc view = new();
+		Check.True(view.OcclusionCulling, "culls by default");
+		view.OcclusionCulling = false;
+		Check.True(!view.OcclusionCulling, "culling off");
 	}
 
 	[ConformanceTest]

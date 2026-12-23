@@ -585,4 +585,25 @@ public unsafe partial class ViewDesc {
 			}
 		}
 	}
+
+	public bool OcclusionCulling {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.viewDescGetOcclusionCulling(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ViewDesc.OcclusionCulling");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = Bindings.table.viewDescSetOcclusionCulling(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ViewDesc.OcclusionCulling");
+			}
+		}
+	}
 }

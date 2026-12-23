@@ -703,6 +703,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ShaderAssetGetBoundsMargin(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->boundsMargin);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ShaderAssetSetBoundsMargin(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->boundsMargin = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ShaderAssetGetTarget(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
 			if (!self) {
@@ -835,6 +860,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderAssetSetDepthProgram = &ShaderAssetSetDepthProgram;
 		table.shaderAssetGetDepthValue = &ShaderAssetGetDepthValue;
 		table.shaderAssetSetDepthValue = &ShaderAssetSetDepthValue;
+		table.shaderAssetGetBoundsMargin = &ShaderAssetGetBoundsMargin;
+		table.shaderAssetSetBoundsMargin = &ShaderAssetSetBoundsMargin;
 		table.shaderAssetGetTarget = &ShaderAssetGetTarget;
 		table.shaderAssetSetTarget = &ShaderAssetSetTarget;
 		table.shaderAssetGetDependencies = &ShaderAssetGetDependencies;

@@ -46,6 +46,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::GraphicsStats, drawCallsSaved) == 72);
 	static_assert(offsetof(::Shalltear::GraphicsStats, extractionLanes) == 76);
 	static_assert(offsetof(::Shalltear::GraphicsStats, shadowMapsReused) == 80);
+	static_assert(offsetof(::Shalltear::GraphicsStats, renderersOccluded) == 84);
 
 	static_assert(sizeof(::Shalltear::DebugLine) == 28 && std::is_trivially_copyable_v<::Shalltear::DebugLine>);
 	static_assert(offsetof(::Shalltear::DebugLine, a) == 0);

@@ -408,6 +408,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ViewDescGetOcclusionCulling(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->occlusionCulling) ? 1 : 0;
+			});
+		}
+
+		int32_t ViewDescSetOcclusionCulling(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->occlusionCulling = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillViewDescBindings(SltBindings& table) {
@@ -461,6 +476,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.viewDescSetPick = &ViewDescSetPick;
 		table.viewDescGetRadianceCapture = &ViewDescGetRadianceCapture;
 		table.viewDescSetRadianceCapture = &ViewDescSetRadianceCapture;
+		table.viewDescGetOcclusionCulling = &ViewDescGetOcclusionCulling;
+		table.viewDescSetOcclusionCulling = &ViewDescSetOcclusionCulling;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

@@ -52,7 +52,12 @@ namespace TerrainTest {
 												 "\treturn output;\n"
 												 "}\n"
 												 "#if !defined(SHALLTEAR_DEPTH_PROGRAM) && !defined(SHALLTEAR_DEPTH_NO_COLOR) && !defined(SHALLTEAR_DEPTH_VALUE)\n"
-												 "float4 PSMain(TerrainVaryings input) : SV_Target0 { return baseColor; }\n"
+												 "float4 PSMain(TerrainVaryings input) : SV_Target0 {\n"
+												 "#ifdef HOLES\n"
+												 "\tclip(input.positionRWS.y + 1000.0);\n"
+												 "#endif\n"
+												 "\treturn baseColor;\n"
+												 "}\n"
 												 "#endif\n";
 
 	class Reference : public ProceduralRenderer {

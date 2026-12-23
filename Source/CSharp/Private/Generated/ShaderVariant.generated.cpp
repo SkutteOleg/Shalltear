@@ -28,6 +28,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::Material) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::Frame) == 2);
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::MovedVertices) == 4);
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::DiscardedPixels) == 8);
 
 	namespace {
 

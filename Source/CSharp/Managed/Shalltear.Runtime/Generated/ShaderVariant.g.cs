@@ -34,6 +34,7 @@ public enum ShaderCasterInputs : byte {
 	Material = 1,
 	Frame = 2,
 	MovedVertices = 4,
+	DiscardedPixels = 8,
 }
 
 [EngineType(ENGINE_TYPE)]

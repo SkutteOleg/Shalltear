@@ -101,6 +101,7 @@ TEST_F(CasterInputsFixture, SurfaceReadsSetCasterInputs) {
 		{"interpolated time", "#define SHALLTEAR_INTERPOLATORS_LINEAR 1\n" + material,
 		 "\tvertex.interpolators[0] = ShalltearTimeParameters();\n", "\tsurface.alpha = input.interpolators[0].x;\n", ShaderCasterInputs::None,
 		 ShaderCasterInputs::Frame},
+		{"discarded pixels", material, "", "\tclip(input.uv.x - 0.5);\n", ShaderCasterInputs::DiscardedPixels, ShaderCasterInputs::None},
 		{"turned normal", material, "\tvertex.normalOS = -input.normalOS * tint.x;\n", "", ShaderCasterInputs::None, ShaderCasterInputs::None},
 		{"opposite offsets", material, "\tvertex.positionOS = input.positionOS + float3(tint.x, -tint.x, 0.0);\n", "",
 		 ShaderCasterInputs::Material | moved, ShaderCasterInputs::Material | moved},
@@ -134,7 +135,8 @@ TEST_F(CasterInputsFixture, RawDepthProgramsSetCasterInputs) {
 		{"camera position", "", "\toutput.positionCS = ShalltearClipFromRWS(sltCameraPosition * 0.5);\n", "", ShaderCasterInputs::Frame | loose},
 		{"global", "", "\toutput.positionCS = ShalltearClipFromRWS(wind.xyz);\n", "", ShaderCasterInputs::Frame | loose},
 		{"material", "", "\toutput.positionCS = ShalltearClipFromRWS(tint.xyz);\n", "", ShaderCasterInputs::Material | loose},
-		{"time in pixels", "", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(ShalltearTimeParameters().x);\n", loose},
+		{"clip in color only", "", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(ShalltearTimeParameters().x);\n",
+		 ShaderCasterInputs::DiscardedPixels | loose},
 		{"clipped by time", " clip", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(ShalltearTimeParameters().x);\n",
 		 ShaderCasterInputs::Frame | loose},
 		{"clipped by material", " clip", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(tint.a - 0.5);\n",
@@ -168,8 +170,8 @@ TEST_F(CasterInputsFixture, RawDepthProgramsSetCasterInputs) {
 TEST_F(CasterInputsFixture, UnreadableCodeCountsAsUnknown) {
 	const u8 junk[8] = {1, 2, 3, 4, 5, 6, 7, 8};
 	constexpr ShaderCasterInputs unknown = ShaderCasterInputs::Frame | ShaderCasterInputs::MovedVertices;
-	EXPECT_EQ(ReadCasterInputs({}, {}), unknown);
-	EXPECT_EQ(ReadCasterInputs(junk, {}), unknown);
-	EXPECT_EQ(ReadRawCasterInputs(junk, {}), unknown);
+	EXPECT_EQ(ReadCasterInputs({}, {}, false), unknown);
+	EXPECT_EQ(ReadCasterInputs(junk, {}, true), unknown);
+	EXPECT_EQ(ReadRawCasterInputs(junk, {}, false), unknown);
 	EXPECT_EQ(ShaderVariant{}.casterInputs, unknown);
 }
