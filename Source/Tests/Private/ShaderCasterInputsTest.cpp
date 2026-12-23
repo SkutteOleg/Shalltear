@@ -99,8 +99,11 @@ TEST_F(CasterInputsFixture, SurfaceReadsSetCasterInputs) {
 		{"global alpha", "[[vk::binding(SHALLTEAR_GLOBALS_BINDING, 0)]] cbuffer ShalltearGlobals { float4 fade; };\n", "", "\tsurface.alpha = fade.x;\n",
 		 ShaderCasterInputs::None, ShaderCasterInputs::Frame},
 		{"interpolated time", "#define SHALLTEAR_INTERPOLATORS_LINEAR 1\n" + material,
-		 "\tvertex.interpolators[0] = ShalltearTimeParameters();\n", "\tsurface.alpha = input.interpolators[0].x;\n", moved,
-		 ShaderCasterInputs::Frame | moved},
+		 "\tvertex.interpolators[0] = ShalltearTimeParameters();\n", "\tsurface.alpha = input.interpolators[0].x;\n", ShaderCasterInputs::None,
+		 ShaderCasterInputs::Frame},
+		{"turned normal", material, "\tvertex.normalOS = -input.normalOS * tint.x;\n", "", ShaderCasterInputs::None, ShaderCasterInputs::None},
+		{"opposite offsets", material, "\tvertex.positionOS = input.positionOS + float3(tint.x, -tint.x, 0.0);\n", "",
+		 ShaderCasterInputs::Material | moved, ShaderCasterInputs::Material | moved},
 		{"material address", "[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { uint2 table; };\n",
 		 "\tvertex.positionOS = input.positionOS + SHALLTEAR_LOAD(float3, ShalltearAddressFromWords(table.x, table.y), 4);\n", "",
 		 ShaderCasterInputs::Material | ShaderCasterInputs::Frame | moved, ShaderCasterInputs::Material | ShaderCasterInputs::Frame | moved},
@@ -113,10 +116,60 @@ TEST_F(CasterInputsFixture, SurfaceReadsSetCasterInputs) {
 	}
 }
 
+TEST_F(CasterInputsFixture, RawDepthProgramsSetCasterInputs) {
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	constexpr ShaderCasterInputs loose = ShaderCasterInputs::MovedVertices;
+	struct Row {
+		const char* name;
+		const char* program;
+		const char* vertex;
+		const char* pixel;
+		ShaderCasterInputs inputs;
+	};
+	const Row rows[] = {
+		{"own positions", "", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz * float(vertexId));\n", "", loose},
+		{"time", "", "\toutput.positionCS = ShalltearClipFromRWS(ShalltearTimeParameters().xyz);\n", "", ShaderCasterInputs::Frame | loose},
+		{"camera position", "", "\toutput.positionCS = ShalltearClipFromRWS(sltCameraPosition * 0.5);\n", "", ShaderCasterInputs::Frame | loose},
+		{"global", "", "\toutput.positionCS = ShalltearClipFromRWS(wind.xyz);\n", "", ShaderCasterInputs::Frame | loose},
+		{"material", "", "\toutput.positionCS = ShalltearClipFromRWS(tint.xyz);\n", "", ShaderCasterInputs::Material | loose},
+		{"time in pixels", "", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(ShalltearTimeParameters().x);\n", loose},
+		{"clipped by time", " clip", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(ShalltearTimeParameters().x);\n",
+		 ShaderCasterInputs::Frame | loose},
+		{"clipped by material", " clip", "\toutput.positionCS = ShalltearClipFromRWS(gPush.color.xyz);\n", "\tclip(tint.a - 0.5);\n",
+		 ShaderCasterInputs::Material | loose},
+	};
+	for (const Row& row : rows) {
+		SCOPED_TRACE(row.name);
+		const std::string source = std::string("#pragma shalltear_depth_program") + row.program + "\n#include \"ShalltearCommon.hlsli\"\n" + MATERIAL +
+								   "struct Push { float4 color; };\n"
+								   "SHALLTEAR_PUSH_BLOCK(Push, gPush)\n"
+								   "[[vk::binding(SHALLTEAR_GLOBALS_BINDING, 0)]] cbuffer ShalltearGlobals { float4 wind; };\n"
+								   "struct Varyings { float4 positionCS : SV_Position; };\n"
+								   "Varyings VSMain(uint vertexId : SV_VertexID) {\n\tVaryings output;\n" +
+								   row.vertex + "\treturn output;\n}\n" +
+								   "#ifdef SHALLTEAR_DEPTH_NO_COLOR\nvoid PSMain(Varyings input) {\n" + row.pixel + "}\n#else\n" +
+								   "float4 PSMain(Varyings input) : SV_Target0 {\n" + row.pixel + "\treturn tint;\n}\n#endif\n";
+		const str name = "Raw" + str(std::to_string(&row - rows)) + ".hlsl";
+		WriteProjectFile(name.c_str(), str(source));
+		auto* shader = static_cast<ShaderAsset*>(AssetDatabase::LoadAsset(Path("project://" + name)));
+		ASSERT_NE(shader, nullptr);
+		ASSERT_TRUE(shader->variants[SHADER_BASE_VARIANT].HasProgram(ShaderProgramKind::Depth));
+		EXPECT_EQ(static_cast<u32>(shader->variants[SHADER_BASE_VARIANT].casterInputs), static_cast<u32>(row.inputs));
+		AssetDatabase::UnloadAsset(shader);
+	}
+	auto* ground = static_cast<ShaderAsset*>(AssetDatabase::LoadAsset(Path("engine://Shaders/Terrain/Terrain.hlsl")));
+	ASSERT_NE(ground, nullptr);
+	EXPECT_EQ(static_cast<u32>(ground->variants[SHADER_BASE_VARIANT].casterInputs), static_cast<u32>(ShaderCasterInputs::Material | loose));
+	AssetDatabase::UnloadAsset(ground);
+}
+
 TEST_F(CasterInputsFixture, UnreadableCodeCountsAsUnknown) {
 	const u8 junk[8] = {1, 2, 3, 4, 5, 6, 7, 8};
 	constexpr ShaderCasterInputs unknown = ShaderCasterInputs::Frame | ShaderCasterInputs::MovedVertices;
 	EXPECT_EQ(ReadCasterInputs({}, {}), unknown);
 	EXPECT_EQ(ReadCasterInputs(junk, {}), unknown);
+	EXPECT_EQ(ReadRawCasterInputs(junk, {}), unknown);
 	EXPECT_EQ(ShaderVariant{}.casterInputs, unknown);
 }

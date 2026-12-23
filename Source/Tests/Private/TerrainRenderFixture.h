@@ -36,6 +36,25 @@ namespace TerrainTest {
 
 	inline constexpr const char* LIT_SHADER_ID = "5d0eee565c0eb506-d813bbcaa86ba3a8";
 
+	inline constexpr const char* GROUND_SHADER = "#pragma shalltear_blend opaque\n"
+												 "#pragma shalltear_depth test_write\n"
+												 "#pragma shalltear_cull back\n"
+												 "#pragma shalltear_depth_program clip value\n"
+												 "#include \"Terrain/TerrainVertex.hlsli\"\n"
+												 "#include \"Terrain/TerrainData.hlsli\"\n"
+												 "#include \"Terrain/TerrainDepth.hlsli\"\n"
+												 "[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 baseColor; };\n"
+												 "TerrainVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceID) {\n"
+												 "\tTerrainVaryings output = TerrainVertex(vertexId, instance);\n"
+												 "#ifdef SWAYS\n"
+												 "\toutput.positionCS.y += 0.001 * sin(ShalltearTimeParameters().x);\n"
+												 "#endif\n"
+												 "\treturn output;\n"
+												 "}\n"
+												 "#if !defined(SHALLTEAR_DEPTH_PROGRAM) && !defined(SHALLTEAR_DEPTH_NO_COLOR) && !defined(SHALLTEAR_DEPTH_VALUE)\n"
+												 "float4 PSMain(TerrainVaryings input) : SV_Target0 { return baseColor; }\n"
+												 "#endif\n";
+
 	class Reference : public ProceduralRenderer {
 	public:
 		SLT_REFLECT_COMPONENT(Reference, ProceduralRenderer)

@@ -61,6 +61,10 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 	ShalltearVertexInput vertexInput = ShalltearBuildVertexInput(draw, vertex, vertexId);
 	ShalltearVertexOutput displaced = ShalltearDefaultVertexOutput(vertexInput);
 	ShalltearVertexFunction(vertexInput, displaced);
+#ifdef SHALLTEAR_CASTER_INPUTS
+	// opposite offsets should not cancel
+	sltMoved = dot(displaced.positionOS - vertex.position, float3(1.0, 1.7320508, 2.2360680)) * sltMovedVertices;
+#endif
 	vertex.position = displaced.positionOS;
 	vertex.normal = displaced.normalOS;
 	vertex.tangent.xyz = displaced.tangentOS;

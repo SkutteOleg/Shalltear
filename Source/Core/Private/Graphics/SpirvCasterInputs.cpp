@@ -2,7 +2,9 @@
 
 #include "Shalltear/Core/Containers.h"
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace Shalltear {
 
@@ -14,9 +16,14 @@ namespace Shalltear {
 		constexpr u32 NO_SET = ~0u;
 		// must match CasterInputs.hlsli
 		constexpr u32 MOVED_VERTICES_SET = 3;
+		constexpr u32 VIEW_SET = 0;
+		constexpr u32 VIEW_BINDING = 0;
+		// sltViewProjection/sltCameraClipPosition, must match ShalltearView in ShalltearCommon.hlsli
+		constexpr u32 VIEW_TRANSFORM_MEMBERS[] = {0, 28};
 		constexpr u32 STORAGE_INPUT = 1;
 		constexpr u32 STORAGE_PUSH_CONSTANT = 9;
 		constexpr u32 STORAGE_PHYSICAL_BUFFER = 5349;
+		constexpr u32 DECORATION_BINDING = 33;
 		constexpr u32 DECORATION_DESCRIPTOR_SET = 34;
 
 		enum SpvOp : u16 {
@@ -51,6 +58,8 @@ namespace Shalltear {
 
 		class CasterReads {
 		public:
+			explicit CasterReads(bool raw) : _raw(raw) {}
+
 			bool Scan(std::span<const u8> spirv) {
 				if (spirv.size() % 4 != 0 || spirv.size() / 4 <= HEADER_WORDS) {
 					return false;
@@ -62,6 +71,7 @@ namespace Shalltear {
 					return false;
 				}
 				_sets.assign(bound, NO_SET);
+				_bindings.assign(bound, 0);
 				_definitions.assign(bound, 0);
 				_bufferPointers.assign(bound, 0);
 				for (size_t at = HEADER_WORDS; at < _words.size();) {
@@ -88,12 +98,29 @@ namespace Shalltear {
 			u32 OpAt(u32 at) const { return _words[at] & 0xFFFFu; }
 			bool ValidId(u32 id) const { return id < _definitions.size(); }
 
+			bool ReadsViewTransform(u32 at, u32 length) const {
+				const u32 op = OpAt(at);
+				const u32 variable = _words[at + 3];
+				if (!_raw || (op != OpAccessChain && op != OpInBoundsAccessChain) || length < 5 || _sets[variable] != VIEW_SET ||
+					_bindings[variable] != VIEW_BINDING || !ValidId(_words[at + 4])) {
+					return false;
+				}
+				const u32 index = _definitions[_words[at + 4]];
+				return index != 0 && OpAt(index) == OpConstant &&
+					   std::find(std::begin(VIEW_TRANSFORM_MEMBERS), std::end(VIEW_TRANSFORM_MEMBERS), _words[index + 3]) != std::end(VIEW_TRANSFORM_MEMBERS);
+			}
+
 			bool Record(u32 at, u32 length) {
 				const u32 op = OpAt(at);
 				switch (op) {
 				case OpDecorate:
-					if (length >= 4 && _words[at + 2] == DECORATION_DESCRIPTOR_SET && ValidId(_words[at + 1])) {
-						_sets[_words[at + 1]] = _words[at + 3];
+					if (length >= 4 && ValidId(_words[at + 1])) {
+						const u32 decoration = _words[at + 2];
+						if (decoration == DECORATION_DESCRIPTOR_SET) {
+							_sets[_words[at + 1]] = _words[at + 3];
+						} else if (decoration == DECORATION_BINDING) {
+							_bindings[_words[at + 1]] = _words[at + 3];
+						}
 					}
 					return true;
 				case OpTypePointer:
@@ -115,7 +142,7 @@ namespace Shalltear {
 						return false;
 					}
 					_definitions[_words[at + 2]] = at;
-					if (const u32 set = _sets[_words[at + 3]]; set != NO_SET) {
+					if (const u32 set = _sets[_words[at + 3]]; set != NO_SET && !ReadsViewTransform(at, length)) {
 						_inputs |= set == MATERIAL_DESCRIPTOR_SET ? ShaderCasterInputs::Material
 								   : set == MOVED_VERTICES_SET	  ? ShaderCasterInputs::MovedVertices
 																  : ShaderCasterInputs::Frame;
@@ -132,6 +159,10 @@ namespace Shalltear {
 					}
 					return true;
 				case OpConstant:
+					if (length < 4) {
+						return false;
+					}
+					[[fallthrough]];
 				case OpConstantComposite:
 				case OpVariable:
 				case OpCompositeConstruct:
@@ -211,30 +242,40 @@ namespace Shalltear {
 
 			Vector<u32> _words{GetMemoryResource(MemTag::Asset)};
 			Vector<u32> _sets{GetMemoryResource(MemTag::Asset)};
+			Vector<u32> _bindings{GetMemoryResource(MemTag::Asset)};
 			Vector<u32> _definitions{GetMemoryResource(MemTag::Asset)};
 			Vector<u8> _bufferPointers{GetMemoryResource(MemTag::Asset)};
 			Vector<u8> _visited{GetMemoryResource(MemTag::Asset)};
 			Vector<u32> _addresses{GetMemoryResource(MemTag::Asset)};
 			Vector<u32> _pending{GetMemoryResource(MemTag::Asset)};
+			bool _raw = false;
 			ShaderCasterInputs _inputs = ShaderCasterInputs::None;
 		};
+
+		ShaderCasterInputs ReadStages(std::span<const u8> vertex, std::span<const u8> pixel, bool raw) {
+			CasterReads vertexReads(raw);
+			if (!vertexReads.Scan(vertex)) {
+				return UNKNOWN_CASTER_INPUTS;
+			}
+			ShaderCasterInputs inputs = vertexReads.Inputs();
+			if (!pixel.empty()) {
+				CasterReads pixelReads(raw);
+				if (!pixelReads.Scan(pixel)) {
+					return UNKNOWN_CASTER_INPUTS;
+				}
+				inputs |= pixelReads.Inputs();
+			}
+			return inputs;
+		}
 
 	} // anonymous namespace
 
 	ShaderCasterInputs ReadCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel) {
-		CasterReads vertexReads;
-		if (!vertexReads.Scan(vertex)) {
-			return UNKNOWN_CASTER_INPUTS;
-		}
-		ShaderCasterInputs inputs = vertexReads.Inputs();
-		if (!pixel.empty()) {
-			CasterReads pixelReads;
-			if (!pixelReads.Scan(pixel)) {
-				return UNKNOWN_CASTER_INPUTS;
-			}
-			inputs |= pixelReads.Inputs();
-		}
-		return inputs;
+		return ReadStages(vertex, pixel, false);
+	}
+
+	ShaderCasterInputs ReadRawCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel) {
+		return ReadStages(vertex, pixel, true) | ShaderCasterInputs::MovedVertices;
 	}
 
 } // namespace Shalltear

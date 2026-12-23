@@ -66,7 +66,7 @@ public unsafe partial class ProceduralRenderer {
 		}
 	}
 
-	/// <summary>Must change with the shadow depth drawn in bounds (materials/buffers included), 0 = unknown.</summary>
+	/// <summary>Must change with the shadow depth drawn in bounds (buffers included, materials excluded), 0 = unknown.</summary>
 	public ulong GetCasterRevision(in ProceduralLODView lod, float texelMeters) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ProceduralRenderer.GetCasterRevision");

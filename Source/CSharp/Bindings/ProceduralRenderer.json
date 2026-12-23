@@ -59,7 +59,7 @@
 				{ "name": "texelMeters", "type": "f32" }
 			],
 			"csharp": { "member": "GetCasterRevision", "kind": "method" },
-			"doc": "Must change with the shadow depth drawn in bounds (materials/buffers included), 0 = unknown."
+			"doc": "Must change with the shadow depth drawn in bounds (buffers included, materials excluded), 0 = unknown."
 		},
 		{
 			"id": "IsCulled",

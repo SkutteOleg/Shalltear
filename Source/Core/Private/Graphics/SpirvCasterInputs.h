@@ -13,4 +13,7 @@ namespace Shalltear {
 	// optimized stages of Templates/CasterInputs.hlsli, pixel may be empty
 	SHALLTEAR_CORE_API ShaderCasterInputs ReadCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel);
 
+	// optimized stages of a raw shader's depth program, pixel may be empty
+	SHALLTEAR_CORE_API ShaderCasterInputs ReadRawCasterInputs(std::span<const u8> vertex, std::span<const u8> pixel);
+
 } // namespace Shalltear

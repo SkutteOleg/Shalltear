@@ -163,7 +163,7 @@ namespace Shalltear {
 
 		virtual void RecordView(ComputeContext& context, const ProceduralView& view);
 
-		// must change with shadow depth drawn in bounds (materials/buffers included), 0 = unknown
+		// must change with shadow depth drawn in bounds (materials excluded), 0 = unknown
 		virtual u64 GetCasterRevision(const ProceduralLODView&, [[maybe_unused]] f32 texelMeters) { return 0; }
 
 		bool IsCulled() const { return _tested && !_drawn; }

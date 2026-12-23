@@ -702,6 +702,23 @@ namespace Shalltear {
 			dependencies.push_back({input.physicalPath.ToString(), input.sourceHash});
 		}
 
+		struct CasterStages {
+			Vector<u8> vertex{GetMemoryResource(MemTag::Asset)};
+			Vector<u8> pixel{GetMemoryResource(MemTag::Asset)};
+		};
+
+		bool ObtainCasterStages(const ShaderCompileInput& input, const Path& assetPath, std::span<const str> defines, bool clips,
+								std::span<const str> clipDefines, Vector<ShaderAsset::Dependency>& dependencies, CasterStages& out) {
+			str repeated;
+			ShaderCompiler::ScopedMessages messages(repeated);
+			SpirvReflection reflection;
+			// unoptimized code loads all the damn inputs
+			return ObtainStage(input, assetPath, ShaderStageKind::Vertex, defines, ShaderCompileMode::Optimized, ShaderTarget::Spirv, dependencies,
+							   out.vertex, reflection, false) &&
+				   (!clips || ObtainStage(input, assetPath, ShaderStageKind::Pixel, clipDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
+										  dependencies, out.pixel, reflection, false));
+		}
+
 		ShaderCasterInputs ObtainCasterInputs(const Path& assetPath, std::span<const str> keywordDefines,
 											  Vector<ShaderAsset::Dependency>& dependencies) {
 			ShaderCompileInput input;
@@ -709,21 +726,27 @@ namespace Shalltear {
 				return UNKNOWN_CASTER_INPUTS;
 			}
 			AddTemplateDependency(input, dependencies);
-			str repeated;
-			ShaderCompiler::ScopedMessages messages(repeated);
-			Vector<u8> vertex{GetMemoryResource(MemTag::Asset)};
-			Vector<u8> pixel{GetMemoryResource(MemTag::Asset)};
-			SpirvReflection reflection;
 			const str clip = str(ShaderAlphaClipKeyword) + "=1";
 			const bool clips = std::find(keywordDefines.begin(), keywordDefines.end(), clip) != keywordDefines.end();
-			// unoptimized code loads all the damn inputs
-			if (!ObtainStage(input, assetPath, ShaderStageKind::Vertex, keywordDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
-							 dependencies, vertex, reflection, false) ||
-				(clips && !ObtainStage(input, assetPath, ShaderStageKind::Pixel, keywordDefines, ShaderCompileMode::Optimized, ShaderTarget::Spirv,
-									   dependencies, pixel, reflection, false))) {
+			CasterStages stages;
+			if (!ObtainCasterStages(input, assetPath, keywordDefines, clips, keywordDefines, dependencies, stages)) {
 				return UNKNOWN_CASTER_INPUTS;
 			}
-			return ReadCasterInputs({vertex.data(), vertex.size()}, {pixel.data(), pixel.size()});
+			return ReadCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()});
+		}
+
+		ShaderCasterInputs ObtainRawCasterInputs(const ShaderCompileInput& input, const Path& assetPath, std::span<const str> keywordDefines, bool clips,
+												 Vector<ShaderAsset::Dependency>& dependencies) {
+			Vector<str> defines{GetMemoryResource(MemTag::Asset)};
+			defines.assign(keywordDefines.begin(), keywordDefines.end());
+			defines.push_back(str(DEPTH_PROGRAM_DEFINE));
+			defines.push_back(str(DEPTH_NO_COLOR_DEFINE));
+			const std::span<const str> clipDefines{defines.data(), defines.size()};
+			CasterStages stages;
+			if (!ObtainCasterStages(input, assetPath, clipDefines.first(defines.size() - 1), clips, clipDefines, dependencies, stages)) {
+				return UNKNOWN_CASTER_INPUTS;
+			}
+			return ReadRawCasterInputs({stages.vertex.data(), stages.vertex.size()}, {stages.pixel.data(), stages.pixel.size()});
 		}
 
 		void ObtainDepthProgram(const Path& assetPath, ShaderTemplate integrator, ShaderDepthProgram rawDepth, bool rawValue,
@@ -758,6 +781,7 @@ namespace Shalltear {
 					variant.depthClipPixelCode.clear();
 					return;
 				}
+				variant.casterInputs = ObtainRawCasterInputs(forward, assetPath, keywordDefines, rawDepth == ShaderDepthProgram::Clipping, dependencies);
 				if (rawValue) {
 					Vector<str> valueDefines{GetMemoryResource(MemTag::Asset)};
 					valueDefines.assign(keywordDefines.begin(), keywordDefines.end());

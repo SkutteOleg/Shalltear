@@ -214,8 +214,38 @@ TEST_F(TerrainShadowTest, StillGroundReusesShadowMaps) {
 	EXPECT_EQ(revisionAt(0.5f, 0.05f), finer);
 	terrain->GetOwner()->SetLocalPosition(Vec3(5.0f, 0.0f, 0.0f));
 	EXPECT_NE(revisionAt(0.0f, 0.05f), finer);
-	terrain->SetMaterial(Handle<MaterialAsset>(LoadUnlitColor("Ground.mat", Color::White())));
-	EXPECT_EQ(revisionAt(0.0f, 0.05f), 0u);
+	RenderSystem::DestroyViewTarget(target);
+}
+
+TEST_F(TerrainShadowTest, ProjectGroundReusesWhenStill) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or engine shaders didn't import";
+	}
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	WriteProjectFile("Ground.hlsl", GROUND_SHADER);
+	WriteProjectFile("Swaying.hlsl", str("#define SWAYS\n") + GROUND_SHADER);
+	Handle<Scene> scene = SceneSystem::CreateScene("Ground");
+	AddSun(scene, Vec3(25.0f, 90.0f, 0.0f), true, 4.0f);
+	Handle<Terrain> terrain = MakeTerrain(scene, Shape::Ridge, 1);
+	const Vec3 eye(0.0f, 50.0f, 0.0f);
+	ASSERT_TRUE(Settle(eye));
+	const ViewTargetId target = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(target, INVALID_VIEW_TARGET);
+	for (const bool sways : {false, true}) {
+		SCOPED_TRACE(sways);
+		const Asset* shader = AssetDatabase::LoadAsset(Path(sways ? "project://Swaying.hlsl" : "project://Ground.hlsl"));
+		ASSERT_NE(shader, nullptr);
+		terrain->SetMaterial(Handle<MaterialAsset>(LoadMaterial(sways ? "Swaying.mat" : "Ground.mat", shader->assetId, "")));
+		u32 drawn = 0;
+		for (u32 frame = 0; frame < 24; ++frame) {
+			RenderSystem::SubmitView(target, LookingDown(eye, 128.0f));
+			RenderSystem::RenderAll();
+			drawn += frame >= 16 ? RenderSystem::GetStats().shadowMapsRendered : 0u;
+		}
+		EXPECT_EQ(drawn > 0, sways) << drawn << " maps drawn";
+	}
 	RenderSystem::DestroyViewTarget(target);
 }
 

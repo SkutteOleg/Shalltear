@@ -625,9 +625,7 @@ namespace Shalltear {
 
 	u64 Terrain::GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) {
 		const TerrainImpl::TerrainPools* pools = _runtime ? _runtime->GetPools() : nullptr;
-		const MaterialAsset* material = ResolveMaterial();
-		const MaterialAsset* ground = LoadEngineMaterial(_defaultMaterial);
-		if (!pools || !material || !ground || material->shaderGuid != ground->shaderGuid || CastsDetails()) {
+		if (!pools || CastsDetails()) {
 			return 0;
 		}
 		const GraphicsProfile* profile = RenderSystem::GetActiveProfile();

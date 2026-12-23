@@ -3624,7 +3624,23 @@ namespace Shalltear {
 			return item.castShadows != ShadowCasting::Off && shader && DrawsProceduralItem(*shader, *material) && HasDepthProgram(*shader, *material);
 		}
 
-		void TrackProceduralCasters(const RenderState& state, GraphicsInternal::CasterTracker& tracker, std::span<const u32> procedural,
+		u64 ProceduralDepthKey(RenderState& state, const GraphicsInternal::ProceduralFrame::Item& item) {
+			const MaterialAsset* material = item.material.Get();
+			ShaderAsset* shader = material ? material->shader.Get() : nullptr;
+			if (!shader) {
+				return 0;
+			}
+			DrawMaterial drawn;
+			drawn.shader = shader;
+			drawn.variant = shader->FindVariant(material->keywordHash);
+			drawn.renderState = material->ResolveRenderState(shader->renderState);
+			drawn.alphaClipThreshold = material->alphaClipThreshold;
+			PackMaterialBlock(drawn, *state.extractionArena, shader, material);
+			ResolveMaterialTextures(drawn, *state.extractionArena, shader, material);
+			return CasterMaterialKey(drawn, *state.device, state.renderedFrames);
+		}
+
+		void TrackProceduralCasters(RenderState& state, GraphicsInternal::CasterTracker& tracker, std::span<const u32> procedural,
 									const ProceduralLODView& lod, std::span<const ProceduralMaps> kinds) {
 			const u32 kindCount = static_cast<u32>(kinds.size());
 			tracker.Begin(GraphicsInternal::CasterList::Procedural, static_cast<u32>(procedural.size()) * kindCount);
@@ -3651,7 +3667,7 @@ namespace Shalltear {
 				key.Add(caster.layers);
 				key.AddValue(caster.bounds);
 				for (u32 item = declared.firstItem; item < declared.firstItem + declared.itemCount; ++item) {
-					key.Add(state.procedural.items[item].material.GetInstanceId());
+					key.Add(revision != 0 ? ProceduralDepthKey(state, state.procedural.items[item]) : 0);
 					key.Add(static_cast<u64>(state.procedural.items[item].castShadows));
 				}
 				caster.key = key.Get();
