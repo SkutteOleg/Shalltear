@@ -137,6 +137,8 @@ namespace Shalltear::TerrainImpl {
 		void GenerateUnderEdits(std::span<const DetailRule> rules, RHI::Device* device);
 		void StartReads();
 		void FinishReads();
+		void ListHeldRoom();
+		u32 RoomAt(f32 distance) const;
 		void StartGenerations(std::span<const DetailRule> rules);
 		void FinishGenerations(RHI::Device* device);
 		bool Commit(DetailPatch& patch, std::span<const GPUDetailInstance> instances, RHI::Device* device);
@@ -155,6 +157,8 @@ namespace Shalltear::TerrainImpl {
 		Vector<u32> _free{GetMemoryResource(MemTag::Scene)};
 		Vector<PageEdit> _edits{GetMemoryResource(MemTag::Scene)};
 		Vector<u64> _order{GetMemoryResource(MemTag::Scene)};
+		// distance bits << 32 | chunks free after evicting this patch + farther ones
+		Vector<u64> _heldRoom{GetMemoryResource(MemTag::Scene)};
 		Vector<GPUDetailInstance> _scratch{GetMemoryResource(MemTag::Scene)};
 		Vector<u64> _ruleKeys{GetMemoryResource(MemTag::Scene)};
 		RHI::BufferHandle _pool;

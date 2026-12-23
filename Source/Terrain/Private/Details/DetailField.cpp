@@ -219,19 +219,20 @@ namespace Shalltear::TerrainImpl {
 			patch.rejected = false;
 			return true;
 		}
-		while (_free.size() < needed) {
+		size_t room = _free.size();
+		for (const auto& [id, other] : _patches) {
+			room += other.distance > patch.distance ? other.chunks.size() : 0;
+		}
+		while (room >= needed && _free.size() < needed) {
 			DetailPatch* farthest = nullptr;
 			for (auto& [id, other] : _patches) {
-				if (&other != &patch && !other.chunks.empty() && other.distance > patch.distance && (!farthest || other.distance > farthest->distance)) {
+				if (!other.chunks.empty() && (!farthest || other.distance > farthest->distance)) {
 					farthest = &other;
 				}
 			}
-			if (!farthest) {
-				break;
-			}
 			Release(*farthest);
 			farthest->ready = false;
-			farthest->rejected = true;
+			farthest->rejected = !farthest->stale;
 			++_counters.dropped;
 		}
 		if (_free.size() < needed) {
@@ -304,6 +305,7 @@ namespace Shalltear::TerrainImpl {
 			for (auto& [id, patch] : _patches) {
 				if (patch.kind == kind) {
 					patch.stale = patch.stale || patch.ready || patch.busy;
+					patch.rejected = false;
 				}
 			}
 		}
@@ -520,6 +522,7 @@ namespace Shalltear::TerrainImpl {
 					for (auto& [id, patch] : _patches) {
 						if (patch.page.x == slot.key.x && patch.page.z == slot.key.z) {
 							patch.stale = patch.stale || patch.ready;
+							patch.rejected = false;
 						}
 					}
 				}
@@ -529,15 +532,34 @@ namespace Shalltear::TerrainImpl {
 		}
 	}
 
-	void DetailField::StartGenerations(std::span<const DetailRule> rules) {
-		f32 farthest = 0.0f;
+	void DetailField::ListHeldRoom() {
+		_heldRoom.clear();
 		for (const auto& [id, patch] : _patches) {
-			farthest = !patch.chunks.empty() ? std::max(farthest, patch.distance) : farthest;
+			if (!patch.chunks.empty()) {
+				_heldRoom.push_back((u64{std::bit_cast<u32>(patch.distance)} << 32) | patch.chunks.size());
+			}
+		}
+		std::sort(_heldRoom.begin(), _heldRoom.end());
+		u64 room = _free.size();
+		for (auto held = _heldRoom.rbegin(); held != _heldRoom.rend(); ++held) {
+			room += *held & 0xFFFFFFFFu;
+			*held = (*held & ~u64{0xFFFFFFFFu}) | room;
+		}
+	}
+
+	u32 DetailField::RoomAt(f32 distance) const {
+		const auto farther = std::upper_bound(_heldRoom.begin(), _heldRoom.end(), (u64{std::bit_cast<u32>(distance)} << 32) | 0xFFFFFFFFu);
+		return static_cast<u32>(farther == _heldRoom.end() ? _free.size() : *farther);
+	}
+
+	void DetailField::StartGenerations(std::span<const DetailRule> rules) {
+		if (std::any_of(_patches.begin(), _patches.end(), [](const auto& entry) { return entry.second.rejected; })) {
+			ListHeldRoom();
 		}
 		_order.clear();
 		for (const auto& [id, patch] : _patches) {
 			const bool waiting = !patch.ready || patch.stale;
-			const bool roomy = !patch.rejected || _free.size() >= patch.needed || patch.distance < farthest;
+			const bool roomy = !patch.rejected || RoomAt(patch.distance) >= patch.needed;
 			const auto page = _pages.find(PackPage(patch.page));
 			if (waiting && roomy && !patch.busy && patch.wanted == _frame && page != _pages.end() && page->second.inputs) {
 				_order.push_back(id);

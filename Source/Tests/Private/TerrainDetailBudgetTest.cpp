@@ -8,8 +8,13 @@
 #include "Details/DetailField.h"
 #include "Store/PageStore.h"
 
+#include "Shalltear/Core/Jobs/JobSystem.h"
+
 #include <algorithm>
+#include <functional>
 #include <limits>
+#include <optional>
+#include <set>
 #include <thread>
 
 using namespace Shalltear;
@@ -32,6 +37,44 @@ namespace {
 		return rule;
 	}
 
+	class MeadowSource : public FunctionSource {
+	public:
+		using FunctionSource::FunctionSource;
+
+		u64 GetEditSerial() const override { return _serial; }
+		bool ListEdits(u64, Vector<PageEdit>& out) const override {
+			out.clear();
+			if (_edit) {
+				out.push_back(*_edit);
+			}
+			return _edit.has_value();
+		}
+		bool ReadDetails(PageKey key, Vector<PageDetailPlane>& out) override {
+			return _failingThread.load() != std::this_thread::get_id() && FunctionSource::ReadDetails(key, out);
+		}
+
+		void Replace(std::function<u8(u16, i64, i64)> density, std::optional<PageEdit> edit = std::nullopt) {
+			SetDetails(std::move(density), 1);
+			_edit = edit;
+			++_serial;
+		}
+		void FailOnThread(std::thread::id thread) { _failingThread.store(thread); }
+	private:
+		u64 _serial = 0;
+		std::optional<PageEdit> _edit;
+		std::atomic<std::thread::id> _failingThread{std::thread::id{}};
+	};
+
+	struct Workers {
+		Workers() { JobSystem::Initialize(); }
+		~Workers() { JobSystem::Terminate(); }
+	};
+
+	u8 UnevenDensity(u16, i64 x, i64 z) {
+		const u64 patch = static_cast<u64>(x >> 5) * 7u + static_cast<u64>(z >> 5) * 13u;
+		return static_cast<u8>(60 + patch % 4 * 65);
+	}
+
 	struct Spread {
 		u32 held = 0;
 		u32 rejected = 0;
@@ -41,8 +84,9 @@ namespace {
 
 	class Meadow {
 	public:
-		Meadow() : _source(ModelGrid(), HALF_TILES), _store(_source, StoreSettings{}), _field(_source, _store) {
-			_source.SetDetails([](u16, i64, i64) { return u8{255}; }, 1);
+		explicit Meadow(std::function<u8(u16, i64, i64)> density = [](u16, i64, i64) { return u8{255}; })
+			: _source(ModelGrid(), HALF_TILES), _store(_source, StoreSettings{}), _field(_source, _store) {
+			_source.SetDetails(std::move(density), 1);
 		}
 
 		bool Initialize() { return _store.Initialize(); }
@@ -66,9 +110,44 @@ namespace {
 			return spread;
 		}
 
+		std::set<u64> Held() const {
+			std::set<u64> held;
+			for (const auto& [id, patch] : _field.GetPatches()) {
+				if (!patch.chunks.empty()) {
+					held.insert(id);
+				}
+			}
+			return held;
+		}
+
+		u32 CountFitting() const {
+			u32 fitting = 0;
+			for (const auto& [id, patch] : _field.GetPatches()) {
+				if (!patch.rejected) {
+					continue;
+				}
+				u32 room = _field.GetChunkCapacity();
+				for (const auto& [otherId, other] : _field.GetPatches()) {
+					room -= other.distance <= patch.distance ? static_cast<u32>(other.chunks.size()) : 0u;
+				}
+				fitting += room >= patch.needed;
+			}
+			return fitting;
+		}
+
+		u64 CountGenerations(const Vec3& view, std::span<const DetailRule> rules, const DetailSettings& settings, u32 ticks) {
+			const u64 before = _field.GetCounters().generations;
+			for (u32 tick = 0; tick < ticks; ++tick) {
+				_field.Tick({&view, 1}, rules, settings, nullptr);
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			return _field.GetCounters().generations - before;
+		}
+
 		DetailField& GetField() { return _field; }
+		MeadowSource& GetSource() { return _source; }
 	private:
-		FunctionSource _source;
+		MeadowSource _source;
 		PageStore _store;
 		DetailField _field;
 	};
@@ -100,6 +179,104 @@ TEST(TerrainDetailBudgetTest, FarthestPatchGoesFirst) {
 	EXPECT_GT(meadow.GetField().GetCounters().dropped, dropped);
 	EXPECT_GT(moved.rejected, 0u);
 	EXPECT_LE(moved.farthestHeld, moved.nearestRejected);
+}
+
+TEST(TerrainDetailBudgetTest, UnevenMeadowSettles) {
+	const Workers workers;
+	const DetailRule rules[] = {Grass(3)};
+	for (const Vec3& eye : {Eye(700.3, 300.7), Eye(688.0, 304.0)}) {
+		Meadow meadow(UnevenDensity);
+		ASSERT_TRUE(meadow.Initialize());
+		ASSERT_TRUE(meadow.Settle(eye, rules, DetailSettings{}));
+		const u32 chunks = meadow.GetField().GetCounters().chunks;
+		const size_t roomy = meadow.Held().size();
+		for (const u32 percent : {90u, 75u, 50u, 33u, 20u, 7u}) {
+			DetailSettings tight;
+			tight.budget = chunks * percent / 100 * DETAIL_CHUNK;
+			ASSERT_TRUE(meadow.Settle(eye, rules, tight)) << eye.x << " " << percent;
+			EXPECT_GT(meadow.Held().size(), 0u) << eye.x << " " << percent;
+			EXPECT_LT(meadow.Held().size(), roomy) << eye.x << " " << percent;
+			EXPECT_EQ(meadow.CountFitting(), 0u) << eye.x << " " << percent;
+			EXPECT_EQ(meadow.CountGenerations(eye, rules, tight, 10), 0u) << eye.x << " " << percent;
+		}
+	}
+}
+
+TEST(TerrainDetailBudgetTest, HugePatchEvictsNothing) {
+	const Workers workers;
+	Meadow meadow([](u16, i64, i64) { return u8{30}; });
+	ASSERT_TRUE(meadow.Initialize());
+	const DetailRule rules[] = {Grass(3)};
+	const Vec3 eye = Eye(690.3, 300.7);
+	DetailSettings tiny;
+	tiny.budget = 10 * DETAIL_CHUNK;
+	ASSERT_TRUE(meadow.Settle(eye, rules, tiny));
+	const u64 huge = PackDetailPatch(PageKey{2, 1, 0}, 5, 1, 0);
+	std::set<u64> held = meadow.Held();
+	ASSERT_GT(held.size(), 1u);
+	ASSERT_EQ(held.erase(huge), 1u);
+
+	meadow.GetSource().Replace([](u16, i64 x, i64 z) { return x > 672 && x < 704 && z > 288 && z < 320 ? u8{255} : u8{30}; },
+							   PageEdit{673, 289, 703, 319});
+	const u64 dropped = meadow.GetField().GetCounters().dropped;
+	meadow.GetField().Tick({&eye, 1}, rules, tiny, nullptr);
+	EXPECT_GT(meadow.GetField().GetPatches().at(huge).needed, tiny.budget / DETAIL_CHUNK);
+	EXPECT_EQ(meadow.GetField().GetCounters().dropped, dropped);
+	EXPECT_EQ(meadow.Held(), held);
+	ASSERT_TRUE(meadow.Settle(eye, rules, tiny));
+	const std::set<u64> after = meadow.Held();
+	EXPECT_TRUE(std::includes(after.begin(), after.end(), held.begin(), held.end()));
+}
+
+TEST(TerrainDetailBudgetTest, HeldPatchesIgnoreHistory) {
+	const Workers workers;
+	Meadow walked(UnevenDensity);
+	ASSERT_TRUE(walked.Initialize());
+	const DetailRule rules[] = {Grass(3)};
+	ASSERT_TRUE(walked.Settle(Eye(700.3, 300.7), rules, DetailSettings{}));
+	DetailSettings tight;
+	tight.budget = walked.GetField().GetCounters().chunks * 45 / 100 * DETAIL_CHUNK;
+	for (const f64 step : {0.0, 9.0, 31.0, 58.0, 120.0}) {
+		ASSERT_TRUE(walked.Settle(Eye(700.3 + step, 300.7), rules, tight)) << step;
+	}
+	DetailRule thinned = Grass(3);
+	for (const f32 density : {3.8f, 3.4f, 2.9f, 3.3f}) {
+		thinned.density = density;
+		const Vec3 eye = Eye(820.3, 300.7);
+		ASSERT_TRUE(walked.Settle(eye, {&thinned, 1}, tight)) << density;
+
+		Meadow fresh(UnevenDensity);
+		ASSERT_TRUE(fresh.Initialize());
+		ASSERT_TRUE(fresh.Settle(eye, {&thinned, 1}, tight)) << density;
+		EXPECT_GT(fresh.Measure().rejected, 0u) << density;
+		EXPECT_EQ(walked.Held(), fresh.Held()) << density;
+	}
+}
+
+TEST(TerrainDetailBudgetTest, RereadPagesRefitPatches) {
+	const Workers workers;
+	const DetailRule rules[] = {Grass(3)};
+	const Vec3 eye = Eye(700.3, 300.7);
+	Meadow edited(UnevenDensity);
+	ASSERT_TRUE(edited.Initialize());
+	ASSERT_TRUE(edited.Settle(eye, rules, DetailSettings{}));
+	DetailSettings tight;
+	tight.budget = edited.GetField().GetCounters().chunks * 45 / 100 * DETAIL_CHUNK;
+	ASSERT_TRUE(edited.Settle(eye, rules, tight));
+	for (const u32 percent : {95u, 85u, 72u, 82u}) {
+		const auto thinned = [percent](u16 kind, i64 x, i64 z) { return static_cast<u8>(UnevenDensity(kind, x, z) * percent / 100); };
+		edited.GetSource().FailOnThread(std::this_thread::get_id());
+		edited.GetSource().Replace(thinned);
+		edited.GetField().Tick({&eye, 1}, rules, tight, nullptr);
+		edited.GetSource().FailOnThread({});
+		ASSERT_TRUE(edited.Settle(eye, rules, tight)) << percent;
+
+		Meadow fresh(thinned);
+		ASSERT_TRUE(fresh.Initialize());
+		ASSERT_TRUE(fresh.Settle(eye, rules, tight)) << percent;
+		EXPECT_GT(fresh.Measure().rejected, 0u) << percent;
+		EXPECT_EQ(edited.Held(), fresh.Held()) << percent;
+	}
 }
 
 TEST(TerrainDetailBudgetTest, SteadyFrameAllocatesNothing) {
