@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/RHIDevice.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
+#include "Shalltear/Core/Log.h"
 
 #include "Store/PageStore.h"
 
@@ -513,7 +514,12 @@ namespace Shalltear::TerrainImpl {
 			if (found != _pages.end()) {
 				PageState& page = found->second;
 				page.reading = false;
-				std::shared_ptr<const DetailPageInputs> inputs = slot.ok ? MakeInputs(slot.key, std::move(slot.planes)) : nullptr;
+				if (!slot.ok) {
+					SLT_LOG_WARN("Terrain", "details of page ({}, {}) couldn't be read (retried when its tile changes)", slot.key.x, slot.key.z);
+					slot.planes.clear();
+				}
+				std::shared_ptr<const DetailPageInputs> inputs =
+					slot.ok || !page.inputs ? MakeInputs(slot.key, std::move(slot.planes)) : page.inputs;
 				if (inputs && slot.serial == _editSerial) {
 					page.inputs = std::move(inputs);
 					page.stale = false;

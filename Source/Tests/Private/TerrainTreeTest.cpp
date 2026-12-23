@@ -8,6 +8,7 @@
 
 #include "Shalltear/Core/BuildInfo.h"
 #include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Terrain/TerrainEvents.h"
 
 #include <algorithm>
@@ -61,7 +62,49 @@ namespace {
 		std::vector<TerrainRegionEvent> loaded;
 	};
 
+	class BrokenTreeSource : public FunctionSource {
+	public:
+		using FunctionSource::FunctionSource;
+
+		u64 GetEditSerial() const override { return _serial; }
+		bool ListEdits(u64, Vector<TerrainImpl::PageEdit>&) const override { return false; }
+		bool ReadTrees(TerrainImpl::PageKey key, Vector<TerrainImpl::PageTree>& out) override {
+			return !_failing.load() && FunctionSource::ReadTrees(key, out);
+		}
+
+		void Replace(bool failing) {
+			_failing.store(failing);
+			++_serial;
+		}
+	private:
+		u64 _serial = 0;
+		std::atomic<bool> _failing{true};
+	};
+
 } // anonymous namespace
+
+TEST(TerrainTreeFieldTest, UnreadableTreesSettle) {
+	JobSystem::Initialize();
+	{
+		BrokenTreeSource source(ModelGrid(), 1);
+		source.SetTrees({FixtureTree{0, 20.0, 30.0}});
+		TerrainImpl::TreeField field(source);
+		const TerrainImpl::TreeView view{Vec3{10.0f, 0.0f, 10.0f}};
+		const TerrainTreeKind kinds[1];
+		TerrainImpl::TreeSettings settings;
+		settings.distance = 100.0f;
+		EXPECT_TRUE(field.Finish({&view, 1}, kinds, {}, settings, SETTLE_SECONDS));
+		EXPECT_GT(field.GetCounters().cells, 0u);
+		EXPECT_EQ(field.GetCounters().trees, 0u);
+
+		for (const bool failing : {false, true}) {
+			source.Replace(failing);
+			EXPECT_TRUE(field.Finish({&view, 1}, kinds, {}, settings, SETTLE_SECONDS)) << failing;
+			EXPECT_EQ(field.GetCounters().trees, 1u) << failing;
+		}
+	}
+	JobSystem::Terminate();
+}
 
 class TerrainTreeTest : public TerrainRenderFixture {
 protected:

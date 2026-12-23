@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Jobs/JobSystem.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Math/Color.h"
 #include "Shalltear/Core/Math/MathUtil.h"
 #include "Shalltear/Core/Math/Quat.h"
@@ -400,7 +401,11 @@ namespace Shalltear::TerrainImpl {
 			if (found != _cells.end()) {
 				TreeCell& cell = found->second;
 				cell.reading = false;
-				if (slot.ok && !cell.stale) {
+				if (!slot.ok) {
+					SLT_LOG_WARN("Terrain", "trees of page ({}, {}) couldn't be read (retried when its tile changes)", slot.key.x, slot.key.z);
+					slot.trees.clear();
+				}
+				if (!cell.stale && (slot.ok || !cell.ready)) {
 					cell.trees = std::move(slot.trees);
 					cell.hidden.assign(cell.trees.size(), u8{0});
 					Build(cell, owner);

@@ -50,7 +50,7 @@ namespace {
 			return _edit.has_value();
 		}
 		bool ReadDetails(PageKey key, Vector<PageDetailPlane>& out) override {
-			return _failingThread.load() != std::this_thread::get_id() && FunctionSource::ReadDetails(key, out);
+			return !_failing.load() && _failingThread.load() != std::this_thread::get_id() && FunctionSource::ReadDetails(key, out);
 		}
 
 		void Replace(std::function<u8(u16, i64, i64)> density, std::optional<PageEdit> edit = std::nullopt) {
@@ -58,10 +58,12 @@ namespace {
 			_edit = edit;
 			++_serial;
 		}
+		void SetFailing(bool failing) { _failing.store(failing); }
 		void FailOnThread(std::thread::id thread) { _failingThread.store(thread); }
 	private:
 		u64 _serial = 0;
 		std::optional<PageEdit> _edit;
+		std::atomic<bool> _failing{false};
 		std::atomic<std::thread::id> _failingThread{std::thread::id{}};
 	};
 
@@ -251,6 +253,28 @@ TEST(TerrainDetailBudgetTest, HeldPatchesIgnoreHistory) {
 		EXPECT_GT(fresh.Measure().rejected, 0u) << density;
 		EXPECT_EQ(walked.Held(), fresh.Held()) << density;
 	}
+}
+
+TEST(TerrainDetailBudgetTest, UnreadableDetailsSettle) {
+	const Workers workers;
+	Meadow meadow;
+	ASSERT_TRUE(meadow.Initialize());
+	const DetailRule rules[] = {Grass(3)};
+	const Vec3 eye = Eye(700.0, 300.0);
+	meadow.GetSource().SetFailing(true);
+	ASSERT_TRUE(meadow.Settle(eye, rules, DetailSettings{}));
+	EXPECT_EQ(meadow.GetField().GetCounters().instances, 0u);
+
+	meadow.GetSource().SetFailing(false);
+	meadow.GetSource().Replace(UnevenDensity);
+	ASSERT_TRUE(meadow.Settle(eye, rules, DetailSettings{}));
+	const u32 instances = meadow.GetField().GetCounters().instances;
+	EXPECT_GT(instances, 0u);
+
+	meadow.GetSource().SetFailing(true);
+	meadow.GetSource().Replace(UnevenDensity);
+	ASSERT_TRUE(meadow.Settle(eye, rules, DetailSettings{}));
+	EXPECT_EQ(meadow.GetField().GetCounters().instances, instances);
 }
 
 TEST(TerrainDetailBudgetTest, RereadPagesRefitPatches) {
