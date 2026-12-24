@@ -65,6 +65,14 @@
 			"csharp": { "member": "IsRenderingAvailable", "kind": "getter" }
 		},
 		{
+			"id": "GetUnavailableReason",
+			"cpp": "::Shalltear::RenderSystem::GetUnavailableReason()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "UnavailableReason", "kind": "getter" },
+			"doc": "Rejected adapters + reasons (1 per line), or what failed. Empty while rendering is available."
+		},
+		{
 			"id": "GetDevice",
 			"cpp": "::Shalltear::RenderSystem::GetDevice()",
 			"returns": "RHIDevice",

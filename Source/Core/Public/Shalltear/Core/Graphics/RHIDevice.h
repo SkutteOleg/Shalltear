@@ -41,7 +41,7 @@ namespace Shalltear::RHI {
 
 	class SHALLTEAR_CORE_API Device {
 	public:
-		static Device* Create(const DeviceDesc& desc);
+		static Device* Create(const DeviceDesc& desc, str* outError = nullptr);
 		static void Destroy(Device* device);
 
 		std::span<const AdapterInfo> GetAdapters() const;

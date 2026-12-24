@@ -73,6 +73,14 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RenderSystemGetUnavailableReason([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Text(results, ::Shalltear::RenderSystem::GetUnavailableReason());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RenderSystemGetDevice([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Pointer<::Shalltear::RHI::Device>(::Shalltear::RenderSystem::GetDevice());
@@ -480,6 +488,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.renderSystemSetPipelineCacheFile = &RenderSystemSetPipelineCacheFile;
 		table.renderSystemSetValidationDefault = &RenderSystemSetValidationDefault;
 		table.renderSystemIsRenderingAvailable = &RenderSystemIsRenderingAvailable;
+		table.renderSystemGetUnavailableReason = &RenderSystemGetUnavailableReason;
 		table.renderSystemGetDevice = &RenderSystemGetDevice;
 		table.renderSystemSetWindowOverlay = &RenderSystemSetWindowOverlay;
 		table.renderSystemGetStats = &RenderSystemGetStats;

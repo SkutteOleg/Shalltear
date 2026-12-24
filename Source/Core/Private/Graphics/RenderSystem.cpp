@@ -580,6 +580,7 @@ namespace Shalltear {
 		public:
 			RHI::Device* device = nullptr;
 			bool renderingAvailable = false;
+			str unavailableReason;
 
 			struct WindowContext {
 				RHI::SwapChain* swapChain = nullptr;
@@ -11761,7 +11762,7 @@ namespace Shalltear {
 
 		state.vsyncOverride = ResolveVSyncOverride(state);
 
-		state.device = RHI::Device::Create(desc);
+		state.device = RHI::Device::Create(desc, &state.unavailableReason);
 		state.renderingAvailable = state.device != nullptr;
 
 		Handle<RenderState> self(&state);
@@ -12068,6 +12069,10 @@ namespace Shalltear {
 
 	bool RenderSystem::IsRenderingAvailable() {
 		return _state && _state->renderingAvailable;
+	}
+
+	str RenderSystem::GetUnavailableReason() {
+		return _state ? _state->unavailableReason : str();
 	}
 
 	GraphicsInternal::PresentCounts GraphicsInternal::GetLastFramePresents() {

@@ -175,6 +175,7 @@ namespace Shalltear {
 		static void SetValidationDefault(bool enabled);
 
 		static bool IsRenderingAvailable();
+		static str GetUnavailableReason();
 
 		static void RenderAll();
 

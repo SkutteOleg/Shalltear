@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "DeviceLossHarness.h"
 #include "ProductLookup.h"
 #include "TestPlatform.h"
 
@@ -104,6 +105,44 @@ TEST(RenderSystemHeadlessTest, ValidationDefaultLastsUntilTerminate) {
 	EXPECT_EQ(ValidationNoticesOverOneRenderSystem(true), 1u);
 #endif
 	EXPECT_EQ(ValidationNoticesOverOneRenderSystem(false), 0u);
+}
+
+TEST(RenderSystemHeadlessTest, MissingDriverLeavesAReason) {
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "no Vulkan loader on this platform";
+	}
+	EXPECT_EQ(RenderSystem::GetUnavailableReason(), "");
+	DeviceLossTest::ScopedMissingDriver missing;
+	RenderSystem::Initialize();
+	const bool available = RenderSystem::IsRenderingAvailable();
+	const str reason = RenderSystem::GetUnavailableReason();
+	RenderSystem::Terminate();
+	EXPECT_EQ(available, reason.empty()) << reason;
+	EXPECT_EQ(RenderSystem::GetUnavailableReason(), "");
+	if (available) {
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+	EXPECT_NE(reason.find("Vulkan"), str::npos) << reason;
+}
+
+TEST(RenderSystemHeadlessTest, RejectedAdapterGivesItsReason) {
+	std::filesystem::path driver = RepoDir("External/Prebuilt/lavapipe/x64/dzn_icd.x86_64.json");
+	if (driver.empty()) {
+		GTEST_SKIP() << "no driver older than Vulkan 1.3 in this checkout";
+	}
+	DeviceLossTest::ScopedEnvironment drivers("VK_DRIVER_FILES", driver.make_preferred().string().c_str());
+	DeviceLossTest::ScopedEnvironment layers("VK_LOADER_LAYERS_DISABLE", "~all~");
+	RHI::DeviceDesc desc;
+	desc.headless = true;
+	str reason;
+	RHI::Device* device = RHI::Device::Create(desc, &reason);
+	if (device) {
+		RHI::Device::Destroy(device);
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+	const size_t rejected = reason.find(": Vulkan 1.3 not supported (driver has 1.");
+	EXPECT_TRUE(rejected != str::npos && rejected > 0) << reason;
+	EXPECT_NE(reason.back(), '\n');
 }
 
 TEST(RenderSystemHeadlessTest, CameraBuildsReverseZProjection) {

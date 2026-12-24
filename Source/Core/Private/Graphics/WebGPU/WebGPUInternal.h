@@ -392,7 +392,7 @@ namespace Shalltear::RHI {
 		bool deadPipelineWarned = false;
 		bool heapFullWarned = false;
 		str lostMessage;
-		str rebuildFailure;
+		str failure;
 		u32 failedRebuilds = 0;
 		u32 simulatedFailures = 0;
 		LossHistory losses;

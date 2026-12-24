@@ -291,7 +291,7 @@ namespace Shalltear::RHI {
 		bool lost = false;
 		bool lossSimulated = false;
 		bool deadPipelineWarned = false;
-		str rebuildFailure;
+		str failure;
 		u32 failedRebuilds = 0;
 		u32 simulatedFailures = 0;
 		LossHistory losses;

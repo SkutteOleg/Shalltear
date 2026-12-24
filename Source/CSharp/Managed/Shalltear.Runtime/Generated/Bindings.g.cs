@@ -2129,6 +2129,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetPipelineCacheFile;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetValidationDefault;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsRenderingAvailable;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetUnavailableReason;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetDevice;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetWindowOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetStats;
@@ -4530,7 +4531,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x272c2685e46c5f37;
+	internal const ulong LAYOUT_HASH = 0x94fcd481fdf6c5c7;
 
 	internal static SltBindings table;
 

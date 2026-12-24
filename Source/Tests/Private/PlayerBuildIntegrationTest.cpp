@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "DeviceLossHarness.h"
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -1479,6 +1480,16 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	EXPECT_NE(exitCode, 0) << missingLog;
 }
 
+namespace {
+
+	bool CreatesDevice(str& outReason) {
+		RHI::Device* device = RHI::Device::Create({}, &outReason);
+		RHI::Device::Destroy(device);
+		return device != nullptr;
+	}
+
+} // anonymous namespace
+
 TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 	std::filesystem::path project = _root / "CloseProject";
 	std::filesystem::create_directories(project / "Assets");
@@ -1504,6 +1515,9 @@ TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 	std::filesystem::path playerExe = project / "Builds" / "Windows" / "CloseProbe" SLT_TEST_PLAYER_SUFFIX;
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
+	if (str reason; !CreatesDevice(reason)) {
+		GTEST_SKIP() << "no Vulkan device (" << reason << ")";
+	}
 	struct Game {
 		TestPlatform::LaunchedProcess* process = nullptr;
 		~Game() { TestPlatform::Terminate(process); }
@@ -1523,6 +1537,89 @@ TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 
 	ASSERT_TRUE(TestPlatform::WaitForExit(game.process, 60000, gameExitCode));
 	EXPECT_EQ(gameExitCode, 0);
+}
+
+TEST_F(PlayerBuildIntegrationTest, PlayerSaysWhyItCannotStart) {
+	if (!TestPlatform::ShowsErrorDialogs()) {
+		GTEST_SKIP() << "no error dialogs on this host";
+	}
+	std::filesystem::path project = _root / "BlindProject";
+	std::filesystem::create_directories(project / "Assets");
+	{
+		Config projectFile;
+		projectFile.SetString("Project", "name", "BlindProbe");
+		ASSERT_TRUE(projectFile.Save(Path(project.generic_string() + "/Project.ini")));
+	}
+	{
+		BuildProfile profile;
+		profile.name = "Windows";
+		profile.target = SLT_TEST_HOST_TARGET;
+		profile.SetList("scenes", Vector<str>{});
+		profile.SetString("configuration", _config);
+		ASSERT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(project.generic_string(), "Windows"), profile));
+	}
+	int exitCode = 0;
+	const str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
+	ASSERT_EQ(exitCode, 0) << buildLog;
+	const std::filesystem::path folder = project / "Builds" / "Windows";
+	const str player = "\"" + (folder / "BlindProbe" SLT_TEST_PLAYER_SUFFIX).generic_string() + "\"";
+
+	bool blind = false;
+	{
+		DeviceLossTest::ScopedMissingDriver missing;
+		str reason;
+		blind = !CreatesDevice(reason);
+		if (blind) {
+			const TestPlatform::DialogRun run = TestPlatform::RunUntilErrorDialog(player, 60000);
+			ASSERT_TRUE(run.exited);
+			EXPECT_EQ(run.exitCode, 1);
+			EXPECT_EQ(run.dialogs, 1u);
+			EXPECT_EQ(run.title, "BlindProbe");
+			EXPECT_EQ(run.text, "The graphics driver can't run this game. Update the graphics driver.\n\n" + reason);
+			EXPECT_EQ(run.windows, "");
+
+			const TestPlatform::DialogRun testRun = TestPlatform::RunUntilErrorDialog(player + " --frames 4", 60000);
+			ASSERT_TRUE(testRun.exited);
+			EXPECT_EQ(testRun.exitCode, 0);
+			EXPECT_EQ(testRun.dialogs, 0u) << testRun.text;
+		}
+	}
+
+	ASSERT_TRUE(std::filesystem::remove(folder / "Data" / "Content.slpak"));
+	const TestPlatform::DialogRun broken = TestPlatform::RunUntilErrorDialog(player, 60000);
+	ASSERT_TRUE(broken.exited);
+	EXPECT_EQ(broken.exitCode, 1);
+	EXPECT_EQ(broken.dialogs, 1u);
+	EXPECT_EQ(broken.title, "BlindProbe" SLT_TEST_PLAYER_SUFFIX);
+	EXPECT_EQ(broken.text.find("The game's files are missing/damaged. Install the game again.\n\n"), 0u) << broken.text;
+	EXPECT_NE(broken.text.find("Data/Content.slpak"), str::npos) << broken.text;
+	EXPECT_EQ(broken.windows, "");
+
+	const TestPlatform::DialogRun brokenTestRun = TestPlatform::RunUntilErrorDialog(player + " --frames 4", 60000);
+	ASSERT_TRUE(brokenTestRun.exited);
+	EXPECT_EQ(brokenTestRun.exitCode, 1);
+	EXPECT_EQ(brokenTestRun.dialogs, 0u) << brokenTestRun.text;
+	if (!blind) {
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+}
+
+TEST_F(PlayerBuildIntegrationTest, EditorSaysWhyItCannotStart) {
+	if (!TestPlatform::ShowsErrorDialogs()) {
+		GTEST_SKIP() << "no error dialogs on this host";
+	}
+	DeviceLossTest::ScopedMissingDriver missing;
+	str reason;
+	if (CreatesDevice(reason)) {
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+	const TestPlatform::DialogRun run = TestPlatform::RunUntilErrorDialog("\"" + EditorExecutable() + "\"", 60000);
+	ASSERT_TRUE(run.exited);
+	EXPECT_EQ(run.exitCode, 1);
+	EXPECT_EQ(run.dialogs, 1u);
+	EXPECT_EQ(run.title, "Shalltear");
+	EXPECT_EQ(run.text, "The graphics driver can't run the editor. Update the graphics driver.\n\n" + reason);
+	EXPECT_EQ(run.windows, "");
 }
 
 TEST_F(PlayerBuildIntegrationTest, LinkMatchesEnabledPackages) {
@@ -2301,6 +2398,9 @@ TEST_F(PlayerBuildIntegrationTest, BuiltGameShowsIcon) {
 		EXPECT_EQ(packaged, std::string_view(name) == "Iconic" && !TestPlatform::ExecutablesCarryIcons()) << name;
 	}
 
+	if (str reason; !CreatesDevice(reason)) {
+		GTEST_SKIP() << "no Vulkan device (" << reason << ")";
+	}
 	struct Game {
 		TestPlatform::LaunchedProcess* process = nullptr;
 		~Game() { TestPlatform::Terminate(process); }

@@ -4,6 +4,7 @@
 
 #include "Game/BuildStamp.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/PakFormat.h"
 #include "Shalltear/Core/Event.h"
@@ -47,7 +48,21 @@ namespace Shalltear {
 			bool deviceReport = false;
 			bool logFile = false;
 			ScreenLaunch screen;
+
+			bool IsTestRun() const { return frames >= 0; }
 		};
+
+		struct Failure {
+			str title;
+			str text;
+
+			void Explain(std::string_view what, std::string_view reason) {
+				text = what;
+				text.append("\n\n").append(reason);
+			}
+		};
+
+		constexpr std::string_view BrokenInstall = "The game's files are missing/damaged. Install the game again.";
 
 		PlayerOptions ParseOptions(int argc, char* argv[]) {
 			PlayerOptions options;
@@ -131,12 +146,16 @@ namespace Shalltear {
 
 	} // anonymous namespace
 
-	static int RunGame(const PlayerOptions& options) {
+	static int RunGame(const PlayerOptions& options, Failure& outFailure) {
 		BootManifest manifest;
 		str error;
 		if (!ReadBootManifest(manifest, error)) {
 			SLT_LOG_FATAL("Player", "{}", error);
+			outFailure.Explain(BrokenInstall, error);
 			return 1;
+		}
+		if (!manifest.productName.empty()) {
+			outFailure.title = manifest.productName;
 		}
 
 		SettingsPaths paths = Settings::GetDefaultPaths();
@@ -157,6 +176,11 @@ namespace Shalltear {
 
 		WindowSystem::Initialize();
 		RenderSystem::Initialize();
+		if (!RenderSystem::IsRenderingAvailable() && !options.IsTestRun()) {
+			SLT_LOG_FATAL("Player", "no usable GPU. Exiting");
+			outFailure.Explain("The graphics driver can't run this game. Update the graphics driver.", RenderSystem::GetUnavailableReason());
+			return 1;
+		}
 		UISystem::Initialize();
 		SceneSystem::Initialize();
 		if (options.deviceReport) {
@@ -182,6 +206,7 @@ namespace Shalltear {
 		Handle<Window> window = Screen::CreateGameWindow(launch);
 		if (!window.IsValid()) {
 			SLT_LOG_FATAL("Player", "main window creation failed");
+			outFailure.text = "The game's window couldn't be opened.";
 			return 1;
 		}
 		ApplyPackagedIcon(*window.Get());
@@ -195,6 +220,7 @@ namespace Shalltear {
 			str what;
 			if (!LoadBootScene(manifest.scenes[0], what)) {
 				SLT_LOG_FATAL("Player", "the boot scene didn't load: {}", what);
+				outFailure.Explain(BrokenInstall, what);
 				return 1;
 			}
 		}
@@ -281,21 +307,26 @@ namespace Shalltear {
 		}
 
 		int exitCode = 0;
+		Failure failure;
+		failure.title = FileSystem::GetExecutablePath().GetFilename();
 		try {
 			AssetDatabase::Initialize();
 
 			str mountError;
 			if (!MountStagedContent(mountError)) {
 				SLT_LOG_FATAL("Player", "{}", mountError);
+				failure.Explain(BrokenInstall, mountError);
 				exitCode = 1;
 			} else {
-				exitCode = RunGame(options);
+				exitCode = RunGame(options, failure);
 			}
 		} catch (const std::exception& e) {
 			SLT_LOG_FATAL("Core", "Exception caught: {}", e.what());
+			failure.Explain("The game stopped with an error.", e.what());
 			exitCode = -1;
 		} catch (...) {
 			SLT_LOG_FATAL("Core", "Unknown exception caught");
+			failure.text = "The game stopped with an unknown error.";
 			exitCode = -1;
 		}
 
@@ -314,6 +345,9 @@ namespace Shalltear {
 
 		LogManager::Terminate();
 		JobSystem::Terminate();
+		if (!options.IsTestRun()) {
+			Application::ShowErrorDialog(failure.title, failure.text);
+		}
 		return exitCode;
 	}
 

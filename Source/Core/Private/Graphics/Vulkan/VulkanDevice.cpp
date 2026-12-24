@@ -313,7 +313,7 @@ namespace Shalltear::RHI {
 			}
 
 			if (props.properties.apiVersion < VK_API_VERSION_1_3) {
-				candidate.rejection = "Vulkan 1.3 not supported";
+				candidate.rejection = "Vulkan 1.3 not supported (driver has 1." + std::to_string(VK_API_VERSION_MINOR(props.properties.apiVersion)) + ")";
 				return candidate;
 			}
 
@@ -507,9 +507,8 @@ namespace Shalltear::RHI {
 		impl->headless = desc.headless;
 
 		auto fail = [&](const char* reason) {
-			if (rebuild) {
-				rebuildFailure = reason;
-			} else {
+			failure = reason;
+			if (!rebuild) {
 				SLT_LOG_ERROR("Graphics", "Device::Create failed: {}", reason);
 			}
 			DestroyCore();
@@ -554,12 +553,12 @@ namespace Shalltear::RHI {
 									 !windowExtensions.empty();
 		if (!desc.headless && !haveSurfaceExtensions) {
 			static const str unavailable = [] {
-				str text = VK_KHR_SURFACE_EXTENSION_NAME;
+				str text = "no Vulkan driver with window support (" VK_KHR_SURFACE_EXTENSION_NAME;
 				for (const char* extension : VulkanPlatform::GetSurfaceExtensions()) {
 					text += " / ";
 					text += extension;
 				}
-				return text + " unavailable";
+				return text + " unavailable)";
 			}();
 			return fail(unavailable.c_str());
 		}
@@ -655,10 +654,14 @@ namespace Shalltear::RHI {
 			}
 		}
 		if (selected < 0) {
+			str rejections;
 			for (size_t i = 0; i < candidates.size(); ++i) {
 				SLT_LOG_ERROR("Graphics", "  adapter {}: '{}' rejected: {}", i, candidates[i].info.name, candidates[i].rejection);
+				rejections.append(i > 0 ? "\n" : "").append(candidates[i].info.name).append(": ").append(candidates[i].rejection);
 			}
-			return fail("no adapter satisfies the Vulkan 1.3 feature contract");
+			fail("no adapter satisfies the Vulkan 1.3 feature contract");
+			failure = std::move(rejections);
+			return false;
 		}
 
 		impl->selectedAdapter = selected;
@@ -1044,24 +1047,24 @@ namespace Shalltear::RHI {
 	bool DeviceImpl::RestoreObjects() {
 		const bool hadTable = tableSupported;
 		if (!CreateObjects() || (hadTable && !tableSupported)) {
-			rebuildFailure = "object creation failed";
+			failure = "object creation failed";
 			return false;
 		}
 		for (u32 binding = 0; binding < TABLE_BINDING_COUNT; ++binding) {
 			if (table.used[binding] > table.capacity[binding]) {
-				rebuildFailure = "texture table shrank";
+				failure = "texture table shrank";
 				return false;
 			}
 		}
 		for (auto& slot : buffers.slots) {
 			if (slot.alive && !CreateBufferObject(slot.resource, nullptr)) {
-				rebuildFailure = "buffer creation failed";
+				failure = "buffer creation failed";
 				return false;
 			}
 		}
 		for (auto& slot : textures.slots) {
 			if (slot.alive && !CreateTextureObjects(slot.resource, nullptr)) {
-				rebuildFailure = "texture creation failed";
+				failure = "texture creation failed";
 				return false;
 			}
 			if (slot.alive && slot.resource.tableIndex != TABLE_NONE) {
@@ -1070,7 +1073,7 @@ namespace Shalltear::RHI {
 		}
 		for (auto& slot : samplers.slots) {
 			if (slot.alive && !CreateSamplerObject(slot.resource)) {
-				rebuildFailure = "sampler creation failed";
+				failure = "sampler creation failed";
 				return false;
 			}
 			if (slot.alive && slot.resource.tableIndex != TABLE_NONE) {
@@ -1087,7 +1090,7 @@ namespace Shalltear::RHI {
 			}
 		});
 		if (lost) {
-			rebuildFailure = "lost again";
+			failure = "lost again";
 			return false;
 		}
 
@@ -1097,9 +1100,12 @@ namespace Shalltear::RHI {
 		return true;
 	}
 
-	Device* Device::Create(const DeviceDesc& desc) {
+	Device* Device::Create(const DeviceDesc& desc, str* outError) {
 		if (!VulkanLoader::EnsureLoaded()) {
 			SLT_LOG_INFO("Graphics", "Device::Create failed: Vulkan loader unavailable");
+			if (outError) {
+				*outError = str(VulkanPlatform::GetLoaderLibraryName()) + " is missing/too old";
+			}
 			return nullptr;
 		}
 
@@ -1107,11 +1113,17 @@ namespace Shalltear::RHI {
 		impl->desc = desc;
 		impl->mainThread = std::this_thread::get_id();
 		if (!impl->CreateCore(false)) {
+			if (outError) {
+				*outError = std::move(impl->failure);
+			}
 			Delete(impl);
 			return nullptr;
 		}
 		if (!impl->CreateObjects()) {
 			SLT_LOG_ERROR("Graphics", "Device::Create failed: object creation failed");
+			if (outError) {
+				*outError = "object creation failed";
+			}
 			impl->ReleaseObjects();
 			impl->DestroyCore();
 			Delete(impl);
@@ -1193,7 +1205,7 @@ namespace Shalltear::RHI {
 		bool rebuilt = false;
 		if (impl->simulatedFailures > 0) {
 			--impl->simulatedFailures;
-			impl->rebuildFailure = "simulated";
+			impl->failure = "simulated";
 		} else {
 			rebuilt = impl->CreateCore(true) && impl->RestoreObjects();
 		}
@@ -1208,7 +1220,7 @@ namespace Shalltear::RHI {
 			}
 			++impl->failedRebuilds;
 			if (LogsFailedRebuild(impl->failedRebuilds)) {
-				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->rebuildFailure, impl->failedRebuilds,
+				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->failure, impl->failedRebuilds,
 							 std::chrono::duration_cast<std::chrono::seconds>(started - lostAt).count());
 			}
 			return false;

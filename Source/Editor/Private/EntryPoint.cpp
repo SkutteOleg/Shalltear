@@ -1,5 +1,6 @@
 #include "Shalltear/Editor/EntryPoint.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Asset.h"
 #include "Shalltear/Core/Asset/ImportTier.h"
 #include "Shalltear/Core/FileSystem.h"
@@ -38,6 +39,7 @@
 
 #include <cstring>
 #include <exception>
+#include <format>
 
 namespace Shalltear {
 
@@ -53,9 +55,9 @@ namespace Shalltear {
 			SLT_LOG_INFO("Editor", "engine:// -> {}", folder);
 		}
 
-		bool WantsConsole(int argc, char* argv[]) {
+		bool HasOption(int argc, char* argv[], const char* name) {
 			for (int i = 1; i < argc; ++i) {
-				if (std::strcmp(argv[i], "--console") == 0) {
+				if (std::strcmp(argv[i], name) == 0) {
 					return true;
 				}
 			}
@@ -78,14 +80,16 @@ namespace Shalltear {
 
 		Shalltear::JobSystem::Initialize();
 		Shalltear::LogInitConfig logConfig;
-		logConfig.createConsole = WantsConsole(argc, argv);
+		logConfig.createConsole = HasOption(argc, argv, "--console");
 		Shalltear::LogManager::Initialize(logConfig);
 		Shalltear::TypeRegistry::InitializePrimitives();
 		Shalltear::MountEngineAssets();
 		Shalltear::AssetDatabase::Initialize();
 		Shalltear::WindowSystem::Initialize();
 
+		const bool smoke = HasOption(argc, argv, "--smoke");
 		int exitCode = 0;
+		str failure;
 		str relaunchCommandLine;
 		try {
 			EditorApplication app(argc, argv);
@@ -108,7 +112,11 @@ namespace Shalltear {
 			Shalltear::SceneSystem::SetPlaying(false);
 			Shalltear::ModuleSystem::Initialize();
 
-			if (app.Initialize()) {
+			if (!RenderSystem::IsRenderingAvailable() && !smoke) {
+				SLT_LOG_FATAL("Editor", "no usable GPU. Exiting");
+				failure = std::format("The graphics driver can't run the editor. Update the graphics driver.\n\n{}", RenderSystem::GetUnavailableReason());
+				exitCode = 1;
+			} else if (app.Initialize()) {
 				app.ArmShaderHotReload();
 				app.Run();
 				app.Terminate();
@@ -116,9 +124,11 @@ namespace Shalltear {
 			relaunchCommandLine = app.GetRelaunchCommandLine();
 		} catch (const std::exception& e) {
 			SLT_LOG_FATAL("Core", "Exception caught: {}", e.what());
+			failure = std::format("The editor stopped with an error.\n\n{}", e.what());
 			exitCode = -1;
 		} catch (...) {
 			SLT_LOG_FATAL("Core", "Unknown exception caught");
+			failure = "The editor stopped with an unknown error.";
 			exitCode = -1;
 		}
 
@@ -159,6 +169,9 @@ namespace Shalltear {
 
 		Shalltear::LogManager::Terminate();
 		Shalltear::JobSystem::Terminate();
+		if (!smoke) {
+			Shalltear::Application::ShowErrorDialog("Shalltear", failure);
+		}
 		return exitCode;
 	}
 

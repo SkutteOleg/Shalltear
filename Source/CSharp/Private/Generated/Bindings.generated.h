@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x272c2685e46c5f37ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xe9b9b777a79c4a9dull
+#define SLT_BRIDGE_LAYOUT_HASH 0x94fcd481fdf6c5c7ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x5cb59d7a5f578449ull
 
 typedef struct SltString SltString;
 
@@ -2181,6 +2181,7 @@ typedef struct SltBindings {
 	int32_t (*renderSystemSetPipelineCacheFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemSetValidationDefault)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemIsRenderingAvailable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemGetUnavailableReason)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetDevice)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemSetWindowOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetStats)(const uint64_t* arguments, uint64_t* results);
