@@ -139,6 +139,23 @@ TEST(AndroidBridgeTest, NoVMReportsNotAvailable) {
 	Application::Quit();
 }
 
+TEST(AndroidBridgeTest, ErrorDialogReachesItsHook) {
+	static str shown;
+	const Android::JavaHooks before = Android::GetBridge().GetHooks();
+	Android::JavaHooks hooks = before;
+	hooks.showErrorDialog = [](std::string_view title, std::string_view text) {
+		shown = str(title) + "|" + str(text);
+		return true;
+	};
+	Android::GetBridge().SetHooks(hooks);
+	EXPECT_TRUE(Application::ShowErrorDialog("Game", "No driver"));
+	EXPECT_EQ(shown, "Game|No driver");
+	hooks.showErrorDialog = nullptr;
+	Android::GetBridge().SetHooks(hooks);
+	EXPECT_FALSE(Application::ShowErrorDialog("Game", "No driver"));
+	Android::GetBridge().SetHooks(before);
+}
+
 TEST(AndroidBridgeTest, SecondStartSwapsTheActivity) {
 	_entries.store(0);
 	int first = 0;

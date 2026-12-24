@@ -249,6 +249,7 @@ namespace Shalltear::Linux {
 			XIEventMask mask{XIAllMasterDevices, static_cast<int>(sizeof(bits)), bits};
 			x.XISelectEvents(display, root, &mask, 1);
 		}
+		x.XFlush(display);
 		InputInternal::SetRawDeltaActive(false);
 	}
 

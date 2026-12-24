@@ -63,4 +63,24 @@ public static unsafe partial class Application {
 		}
 		return slots[2] != 0;
 	}
+
+	/// <summary>Shows the system's error dialog until closed (returns at once on Android/Web, false when none).</summary>
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool ShowErrorDialog(string title, string text) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("Application.ShowErrorDialog");
+		}
+		using UTF8Scratch titleText = new(title, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch textText = new(text, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[5];
+		slots[0] = (ulong)titleText.Text.ptr;
+		slots[1] = (ulong)titleText.Text.length;
+		slots[2] = (ulong)textText.Text.ptr;
+		slots[3] = (ulong)textText.Text.length;
+		int status = Bindings.table.applicationShowErrorDialog(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "Application.ShowErrorDialog");
+		}
+		return slots[4] != 0;
+	}
 }

@@ -3,6 +3,7 @@
 #include "Platform/Services.h"
 #include "Platform/XDGUserDirs.h"
 
+#include <cerrno>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -17,6 +18,32 @@
 extern char** environ;
 
 namespace Shalltear::Platform {
+
+	namespace {
+
+		bool HasValue(const char* name) {
+			const char* value = std::getenv(name);
+			return value && *value;
+		}
+
+		bool RunDialogTool(std::vector<str> arguments) {
+			std::vector<char*> argv;
+			for (str& argument : arguments) {
+				argv.push_back(argument.data());
+			}
+			argv.push_back(nullptr);
+			pid_t child = 0;
+			if (::posix_spawnp(&child, argv[0], nullptr, nullptr, argv.data(), environ) != 0) {
+				return false;
+			}
+			int status = 0;
+			while (::waitpid(child, &status, 0) < 0 && errno == EINTR) {
+			}
+			// zenity/kdialog exit code is 1 if closed without OK
+			return WIFEXITED(status) && WEXITSTATUS(status) <= 1;
+		}
+
+	} // anonymous namespace
 
 	str GetExecutablePath() {
 		std::vector<char> buffer(1024);
@@ -103,6 +130,17 @@ namespace Shalltear::Platform {
 		}
 		int status = 0;
 		return ::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+	}
+
+	bool Services::ShowErrorDialog(std::string_view title, std::string_view text) {
+		if (!HasValue("DISPLAY") && !HasValue("WAYLAND_DISPLAY")) {
+			return false;
+		}
+		const str caption(title);
+		const str message(text);
+		return RunDialogTool({"zenity", "--error", "--no-markup", "--title=" + caption, "--text=" + message}) ||
+			   RunDialogTool({"kdialog", "--title", caption, "--error", message}) ||
+			   RunDialogTool({"xmessage", "-center", "-title", caption, message});
 	}
 
 } // namespace Shalltear::Platform

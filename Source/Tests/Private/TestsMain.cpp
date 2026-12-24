@@ -7,6 +7,7 @@
 #include "Graphics/PrebuiltShaders.h"
 #include "Input/TextInputInternal.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Asset/ImportTier.h"
 #include "Shalltear/Core/FileSystem.h"
 
@@ -87,6 +88,9 @@ int Shalltear::TestHelpers::RunTestBinary(int argc, char** argv) {
 				command += (command.empty() ? "" : " ") + Shalltear::QuoteCommandArgument(argv[part]);
 			}
 			return Shalltear::StartDetachedProcess(command, {}) ? 0 : 1;
+		}
+		if (std::strcmp(argv[arg], Shalltear::TestHelpers::SHOW_ERROR_FLAG) == 0 && arg + 2 < argc) {
+			return Shalltear::Application::ShowErrorDialog(argv[arg + 1], argv[arg + 2]) ? 0 : 3;
 		}
 		if (std::strcmp(argv[arg], Shalltear::TestHelpers::REFLECTION_STARTUP_FLAG) == 0) {
 			return Shalltear::TestHelpers::RunReflectionStartupProbe();

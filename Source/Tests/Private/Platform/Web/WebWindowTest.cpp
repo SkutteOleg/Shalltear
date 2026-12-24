@@ -6,6 +6,7 @@
 #include "Graphics/PresentPolicy.h"
 #include "Platform/Web/WebBridge.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Graphics/RHICommandList.h"
 #include "Shalltear/Core/Graphics/RHIDevice.h"
@@ -38,6 +39,7 @@ void ShalltearTestsPressKey();
 void ShalltearTestsClick();
 void ShalltearTestsPaste(const char* text);
 void ShalltearTestsReleaseLock();
+void ShalltearTestsCloseDialog();
 void ShalltearTestsLeaveFullscreen();
 i32 ShalltearTestsCanvasCursor(char* buffer, i32 size);
 i32 ShalltearTestsPageTitle(char* buffer, i32 size);
@@ -339,6 +341,30 @@ TEST_F(WebWindowTest, FullscreenRecordChangesState) {
 	_window->SetPlacement(placement);
 	ASSERT_TRUE(PumpUntil([&] { return _window->GetPlacement().state == WindowState::Fullscreen; })) << StandInCalls();
 	EXPECT_EQ(StandInCalls(), "requestFullscreen,requestFullscreen");
+}
+
+TEST_F(WebWindowTest, LockWaitsForTheErrorDialog) {
+	ASSERT_TRUE(_window.IsValid());
+	ShalltearTestsInstallStandIns(0, 0);
+	ShalltearTestsPostRecord(static_cast<u32>(Web::RecordKind::Focus), 1, 0);
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(_window->IsFocused());
+	_window->SetCursorMode(CursorMode::Locked);
+	ASSERT_TRUE(PumpUntil([&] { return StandInCalls() == "requestPointerLock"; })) << StandInCalls();
+	WindowSystem::PumpEvents();
+	ASSERT_TRUE(_window->IsFocused());
+
+	EXPECT_TRUE(Application::ShowErrorDialog("Game", "No driver"));
+	EXPECT_EQ(_window->GetCursorMode(), CursorMode::Locked);
+	ShalltearTestsClick();
+	ShalltearTestsClick();
+	EXPECT_EQ(StandInCalls(), "requestPointerLock,exitPointerLock");
+
+	ShalltearTestsCloseDialog();
+	EXPECT_TRUE(PumpUntil([&] {
+		ShalltearTestsClick();
+		return StandInCalls() == "requestPointerLock,exitPointerLock,requestPointerLock";
+	})) << StandInCalls();
 }
 
 TEST_F(WebWindowTest, LockLostRestoresTheCursorMode) {

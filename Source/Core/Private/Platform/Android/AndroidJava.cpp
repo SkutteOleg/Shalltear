@@ -46,6 +46,7 @@ namespace Shalltear::Android {
 		jmethodID _permissionStatus = nullptr;
 		jmethodID _requestPermission = nullptr;
 		jmethodID _openURL = nullptr;
+		jmethodID _showErrorDialog = nullptr;
 		jobject _assets = nullptr;
 
 		JNIEnv* CurrentEnv() {
@@ -190,6 +191,19 @@ namespace Shalltear::Android {
 				env->DeleteLocalRef(value);
 			});
 			return opened;
+		}
+
+		bool ShowErrorDialog(std::string_view title, std::string_view text) {
+			bool shown = false;
+			WithActivity([&](JNIEnv* env, jobject activity) {
+				jstring caption = ToJavaString(env, title);
+				jstring message = ToJavaString(env, text);
+				env->CallStaticVoidMethod(_playerBridge, _showErrorDialog, activity, caption, message);
+				env->DeleteLocalRef(message);
+				env->DeleteLocalRef(caption);
+				shown = true;
+			});
+			return shown;
 		}
 
 		void CapturePointer(bool captured) {
@@ -455,9 +469,10 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	_permissionStatus = env->GetStaticMethodID(_playerBridge, "permissionStatus", "(Landroid/app/Activity;Ljava/lang/String;)I");
 	_requestPermission = env->GetStaticMethodID(_playerBridge, "requestPermission", "(Landroid/app/Activity;Ljava/lang/String;)V");
 	_openURL = env->GetStaticMethodID(_playerBridge, "openURL", "(Landroid/app/Activity;Ljava/lang/String;)Z");
+	_showErrorDialog = env->GetStaticMethodID(_playerBridge, "showErrorDialog", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;)V");
 	if (!_finish || !_gameExited || !_refreshRate || !_textBegin || !_textSetState || !_textEnd || !_orientation || !_setOrientation ||
 		!_setKeepAwake || !_hasVibrator || !_vibrate || !_cancelVibration || !_permissionStatus || !_requestPermission || !_openURL ||
-		!_capturePointer ||
+		!_capturePointer || !_showErrorDialog ||
 		!_setClipboardText || !_clipboardText) {
 		return Refuse(env, std::format("{} lacks a method this engine calls. Package this engine's classes.dex", BRIDGE_CLASS));
 	}
@@ -493,6 +508,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* vm, void*) {
 	hooks.permissionStatus = &PermissionStatus;
 	hooks.requestPermission = &RequestPermission;
 	hooks.openURL = &OpenURL;
+	hooks.showErrorDialog = &ShowErrorDialog;
 	GetBridge().SetHooks(hooks);
 	return JNI_VERSION_1_6;
 }

@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x48087eefa27b5c50ull
-#define SLT_BINDINGS_INPUT_DIGEST 0xd925d86fb712d65bull
+#define SLT_BRIDGE_LAYOUT_HASH 0x272c2685e46c5f37ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xe9b9b777a79c4a9dull
 
 typedef struct SltString SltString;
 
@@ -108,6 +108,7 @@ typedef struct SltBindings {
 	int32_t (*applicationQuit)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationGetNativeHandle)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationOpenURL)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationShowErrorDialog)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeSuspending)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeResumed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeMemoryLow)(const uint64_t* arguments, uint64_t* results);

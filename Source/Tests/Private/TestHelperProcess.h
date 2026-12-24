@@ -56,6 +56,8 @@ namespace Shalltear::TestHelpers {
 
 	inline constexpr const char* START_DETACHED_FLAG = "--shalltear-start-detached";
 
+	inline constexpr const char* SHOW_ERROR_FLAG = "--shalltear-show-error";
+
 	inline constexpr const char* REFLECTION_STARTUP_FLAG = "--shalltear-reflection-startup";
 	inline constexpr const char* COOK_TEST_SHADERS_FLAG = "--shalltear-cook-test-shaders";
 

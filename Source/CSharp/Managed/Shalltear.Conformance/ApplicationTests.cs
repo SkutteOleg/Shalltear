@@ -74,5 +74,6 @@ static class ServiceTests {
 		Screen.SetKeepAwake(false);
 		Haptics.Cancel();
 		Check.True(!Application.OpenURL(""), "an empty URL opened");
+		Check.True(!Application.ShowErrorDialog("Conformance", ""), "an empty dialog opened");
 	}
 }

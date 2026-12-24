@@ -17,7 +17,9 @@
 #include <tlhelp32.h>
 #include <winternl.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <cwchar>
 
 namespace TestPlatform {
 
@@ -827,6 +829,90 @@ namespace TestPlatform {
 
 	bool CloseWindow(LaunchedProcess* process) {
 		return process && process->window && ::PostMessageW(process->window, WM_CLOSE, 0, 0) != 0;
+	}
+
+	namespace {
+
+		str TextOf(HWND window) {
+			wchar_t text[2048] = {};
+			DWORD_PTR copied = 0;
+			::SendMessageTimeoutW(window, WM_GETTEXT, std::size(text), reinterpret_cast<LPARAM>(text), SMTO_ABORTIFHUNG, 2000, &copied);
+			return StringUtil::WideToUTF8(text);
+		}
+
+		BOOL CALLBACK ReadDialogText(HWND part, LPARAM parameter) {
+			wchar_t kind[64] = {};
+			::GetClassNameW(part, kind, static_cast<int>(std::size(kind)));
+			if (std::wcscmp(kind, L"Static") == 0) {
+				reinterpret_cast<DialogRun*>(parameter)->text += TextOf(part);
+			}
+			return TRUE;
+		}
+
+		struct DesktopScan {
+			DialogRun* run = nullptr;
+			std::vector<HWND> seen;
+		};
+
+		BOOL CALLBACK ScanDesktop(HWND window, LPARAM parameter) {
+			DesktopScan& scan = *reinterpret_cast<DesktopScan*>(parameter);
+			if (!::IsWindowVisible(window) || std::find(scan.seen.begin(), scan.seen.end(), window) != scan.seen.end()) {
+				return TRUE;
+			}
+			scan.seen.push_back(window);
+			wchar_t kind[64] = {};
+			::GetClassNameW(window, kind, static_cast<int>(std::size(kind)));
+			if (std::wcscmp(kind, L"#32770") == 0) {
+				++scan.run->dialogs;
+				scan.run->title = TextOf(window);
+				::EnumChildWindows(window, &ReadDialogText, reinterpret_cast<LPARAM>(scan.run));
+				::PostMessageW(::FindWindowExW(window, nullptr, L"Button", nullptr), BM_CLICK, 0, 0);
+			} else if (std::wcsncmp(kind, L"Shalltear", 9) == 0) {
+				scan.run->windows += TextOf(window) + "\n";
+			}
+			return TRUE;
+		}
+
+	} // anonymous namespace
+
+	bool ShowsErrorDialogs() {
+		USEROBJECTFLAGS station{};
+		return ::GetUserObjectInformationW(::GetProcessWindowStation(), UOI_FLAGS, &station, sizeof(station), nullptr) &&
+			   (station.dwFlags & WSF_VISIBLE) != 0;
+	}
+
+	DialogRun RunUntilErrorDialog(const str& commandLine, u32 timeoutMs) {
+		DialogRun run;
+		std::wstring name = L"ShalltearDialogRun" + std::to_wstring(::GetCurrentProcessId());
+		HDESK desktop = ::CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, nullptr);
+		if (!desktop) {
+			return run;
+		}
+		str line = commandLine;
+		str desktopName = StringUtil::WideToUTF8(name);
+		STARTUPINFOA startup{};
+		startup.cb = sizeof(startup);
+		startup.lpDesktop = desktopName.data();
+		PROCESS_INFORMATION info{};
+		if (::CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &info)) {
+			DesktopScan scan{&run, {}};
+			for (const DWORD start = ::GetTickCount(); !run.exited && ::GetTickCount() - start < timeoutMs;) {
+				run.exited = ::WaitForSingleObject(info.hProcess, 50) == WAIT_OBJECT_0;
+				::EnumDesktopWindows(desktop, &ScanDesktop, reinterpret_cast<LPARAM>(&scan));
+			}
+			if (run.exited) {
+				DWORD exitCode = 0;
+				::GetExitCodeProcess(info.hProcess, &exitCode);
+				run.exitCode = static_cast<i32>(exitCode);
+			} else {
+				::TerminateProcess(info.hProcess, 1);
+				::WaitForSingleObject(info.hProcess, 5000);
+			}
+			::CloseHandle(info.hThread);
+			::CloseHandle(info.hProcess);
+		}
+		::CloseDesktop(desktop);
+		return run;
 	}
 
 	namespace {

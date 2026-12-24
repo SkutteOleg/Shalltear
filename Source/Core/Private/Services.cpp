@@ -133,4 +133,21 @@ namespace Shalltear {
 		return !url.empty() && Platform::Services::OpenURL(url);
 	}
 
+	bool Application::ShowErrorDialog(std::string_view title, std::string_view text) {
+		if (text.empty()) {
+			return false;
+		}
+		// locked mouse can't reach dialog
+		const Handle<Window> focused = WindowSystem::GetFocusedWindow();
+		const CursorMode mode = focused.IsValid() ? focused->GetCursorMode() : CursorMode::Normal;
+		if (focused.IsValid()) {
+			focused->SetCursorMode(CursorMode::Normal);
+		}
+		const bool shown = Platform::Services::ShowErrorDialog(title, text);
+		if (focused.IsValid()) {
+			focused->SetCursorMode(mode);
+		}
+		return shown;
+	}
+
 } // namespace Shalltear

@@ -322,6 +322,17 @@ addToLibrary({
 		}));
 	},
 
+	ShalltearTestsReadDialog__proxy: "sync",
+	ShalltearTestsReadDialog__deps: ["$stringToUTF8"],
+	ShalltearTestsReadDialog: (buffer, size) => {
+		const parts = [...(document.querySelector("dialog[open]")?.children ?? [])];
+		stringToUTF8(parts.map((part) => part.textContent).join("|"), buffer, size);
+		return document.querySelectorAll("dialog").length;
+	},
+
+	ShalltearTestsCloseDialog__proxy: "sync",
+	ShalltearTestsCloseDialog: () => document.querySelector("dialog[open] button")?.click(),
+
 	ShalltearTestsDispatchWheel__proxy: "sync",
 	ShalltearTestsDispatchWheel: (mode, deltaY) => {
 		document.querySelector("#canvas").dispatchEvent(new WheelEvent("wheel", { deltaMode: mode, deltaY, bubbles: true, cancelable: true }));

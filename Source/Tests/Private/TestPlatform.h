@@ -152,6 +152,17 @@ namespace TestPlatform {
 	bool WaitForWindow(LaunchedProcess* process, std::string_view title, u32 timeoutMs, str& outSeen);
 	bool CloseWindow(LaunchedProcess* process);
 
+	bool ShowsErrorDialogs();
+	struct DialogRun {
+		bool exited = false;
+		i32 exitCode = -1;
+		u32 dialogs = 0;
+		str title;
+		str text;
+		str windows;
+	};
+	DialogRun RunUntilErrorDialog(const str& commandLine, u32 timeoutMs);
+
 	struct IconImage {
 		Vec2I size;
 		std::vector<Shalltear::u8> rgba;

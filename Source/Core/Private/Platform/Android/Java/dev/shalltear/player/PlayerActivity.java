@@ -85,6 +85,7 @@ public class PlayerActivity extends Activity {
 		getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
 		getSystemService(InputManager.class).unregisterInputDeviceListener(devices);
 		PlayerBridge.nativeLifecycle(PlayerBridge.DESTROY, isFinishing() ? 1 : 0);
+		PlayerBridge.onActivityDestroyed();
 		super.onDestroy();
 	}
 
