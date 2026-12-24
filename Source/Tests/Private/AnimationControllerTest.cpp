@@ -138,6 +138,18 @@ namespace {
 			const std::span<const BoneTransform> pose = rig->GetComponent<Skeleton>()->GetLocalPose();
 			return bone < pose.size() ? pose[bone].position.x : 0.0f;
 		}
+
+		f32 LargestStep(Handle<SceneObject> rig, u32 bone, i32 frames) {
+			f32 largest = 0.0f;
+			f32 previous = BoneAngle(rig, bone);
+			for (i32 frame = 0; frame < frames; ++frame) {
+				RunUpdate(0.05f);
+				const f32 angle = BoneAngle(rig, bone);
+				largest = Math::Max(largest, Math::Abs(angle - previous));
+				previous = angle;
+			}
+			return largest;
+		}
 	};
 
 	void AddConstantRotation(AnimationClip& clip, std::initializer_list<const char*> bones, f32 degrees) {
@@ -425,6 +437,92 @@ TEST_F(AnimatorControllerFixture, ScriptParameterCrossFadesClips) {
 	EXPECT_NEAR(BoneAngle(rig, 3), 90.0f, 1e-2f);
 
 	EXPECT_FALSE(driver->SetFloat("Wav", 1.0f));
+}
+
+TEST_F(AnimatorControllerFixture, FinishedStateFadesAtExitTime) {
+	AnimationClip* swing = MakeClip("project://swing.clip");
+	AddConstantRotation(*swing, {"Chest"}, 90.0f);
+	swing->length = 0.5f;
+	swing->loop = AnimationLoopMode::None;
+	AnimationClip* idle = MakeClip("project://idle.clip");
+	AddConstantRotation(*idle, {"Chest"}, 0.0f);
+
+	AnimatorController* controller = MakeController();
+	const i32 swingState = AddState(*controller, "Swing", AddLeaf(*controller, swing));
+	const i32 idleState = AddState(*controller, "Idle", AddLeaf(*controller, idle));
+	controller->machines[0].defaultState = swingState;
+	AnimatorController::Transition leave;
+	leave.destination = idleState;
+	leave.duration = 0.4f;
+	leave.exitTime = 1.0f;
+	controller->states[static_cast<size_t>(swingState)].transitions.push_back(std::move(leave));
+
+	Handle<SceneObject> rig = MakeRig(MakeSpine());
+	Handle<Animator> animator = rig->AddComponent<Animator>();
+	animator->SetApplyRootMotion(false);
+	Handle<AnimatorStateMachine> driver = rig->AddComponent<AnimatorStateMachine>();
+	driver->SetController(Handle<AnimatorController>(controller));
+
+	RunUpdate(0.05f);
+	ASSERT_NEAR(BoneAngle(rig, 3), 90.0f, 1e-2f);
+	EXPECT_LT(LargestStep(rig, 3, 30), 30.0f);
+	EXPECT_EQ(driver->GetCurrentState(0), idleState);
+	EXPECT_NEAR(BoneAngle(rig, 3), 0.0f, 1e-2f);
+}
+
+TEST_F(AnimatorControllerFixture, EmptyStatesFadeBothWays) {
+	AnimationClip* still = MakeClip("project://still.clip");
+	AddConstantRotation(*still, {"Chest"}, 0.0f);
+	AnimationClip* wave = MakeClip("project://wave.clip");
+	AddConstantRotation(*wave, {"Chest"}, 90.0f);
+
+	for (const bool onUpperLayer : {false, true}) {
+		AnimatorController* controller = MakeController();
+		AddParameter(*controller, "Wave", AnimatorParameterKind::Float);
+		if (onUpperLayer) {
+			controller->machines[0].defaultState = AddState(*controller, "Still", AddLeaf(*controller, still));
+			AnimatorController::StateMachine machine;
+			machine.name = "Upper";
+			controller->machines.push_back(std::move(machine));
+			AnimatorController::Layer upper;
+			upper.name = "Upper";
+			upper.machine = 1;
+			controller->layers.push_back(std::move(upper));
+		}
+		const i32 layer = onUpperLayer ? 1 : 0;
+		const i32 empty = AddState(*controller, "Empty", -1, layer);
+		const i32 waving = AddState(*controller, "Waving", AddLeaf(*controller, wave), layer);
+		controller->machines[static_cast<size_t>(layer)].defaultState = empty;
+		AnimatorController::Transition enter;
+		enter.destination = waving;
+		enter.duration = 0.4f;
+		enter.conditions.push_back(Greater("Wave", 0.5f));
+		controller->states[static_cast<size_t>(empty)].transitions.push_back(enter);
+		AnimatorController::Transition leave;
+		leave.destination = empty;
+		leave.duration = 0.4f;
+		AnimatorController::Condition done = Greater("Wave", 0.5f);
+		done.mode = AnimatorConditionMode::Less;
+		leave.conditions.push_back(std::move(done));
+		controller->states[static_cast<size_t>(waving)].transitions.push_back(std::move(leave));
+
+		Handle<SceneObject> rig = MakeRig(MakeSpine());
+		Handle<Animator> animator = rig->AddComponent<Animator>();
+		animator->SetApplyRootMotion(false);
+		Handle<AnimatorStateMachine> driver = rig->AddComponent<AnimatorStateMachine>();
+		driver->SetController(Handle<AnimatorController>(controller));
+		RunUpdate(0.05f);
+		ASSERT_EQ(driver->GetCurrentState(layer), empty);
+
+		ASSERT_TRUE(driver->SetFloat("Wave", 1.0f));
+		EXPECT_LT(LargestStep(rig, 3, 20), 30.0f) << layer;
+		EXPECT_NEAR(BoneAngle(rig, 3), 90.0f, 1e-2f) << layer;
+
+		ASSERT_TRUE(driver->SetFloat("Wave", 0.0f));
+		EXPECT_LT(LargestStep(rig, 3, 20), 30.0f) << layer;
+		EXPECT_EQ(driver->GetCurrentState(layer), empty);
+		EXPECT_NEAR(BoneAngle(rig, 3), 0.0f, 1e-2f) << layer;
+	}
 }
 
 TEST_F(AnimatorControllerFixture, ExitTimeGatesThenConditions) {

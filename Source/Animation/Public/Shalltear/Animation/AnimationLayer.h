@@ -128,6 +128,14 @@ namespace Shalltear {
 
 		static const BoneBinding* FindRow(const Vector<BoneBinding>& rows, i16 bone);
 
+		f32 MaskWeight(f32 value, i32 bone) const;
+
+		bool Moves(i16 bone) const;
+
+		void MarkShown(f32 animatorSpeed);
+
+		void ClearShown();
+
 		Vector<MotionSlot> _motions{GetMemoryResource(MemTag::Scene)};
 
 		Vector<PropertyBinding> _properties{GetMemoryResource(MemTag::Scene)};
@@ -145,8 +153,13 @@ namespace Shalltear {
 
 		bool _intervalWarned = false;
 
+		bool _shown = false;
+		f32 _shownNormalized = 0.0f;
+		f32 _shownRate = 0.0f;
+		f32 _shownWeight = 0.0f;
+
 		Vector<MotionSlot> _fadeMotions{GetMemoryResource(MemTag::Scene)};
-		f32 _fadeNormalized = 0.0f;
+		f32 _fadeDuration = 0.0f;
 		bool _fadeValid = false;
 	};
 

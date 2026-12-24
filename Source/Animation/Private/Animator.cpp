@@ -85,6 +85,14 @@ namespace Shalltear {
 		Vector<AnimationImpl::InertialBone> offsets{GetMemoryResource(MemTag::Scene)};
 		f32 elapsed = 0.0f;
 		f32 duration = 0.0f;
+
+		// bones must ascend between calls sharing a cursor
+		const AnimationImpl::InertialBone* Find(i16 bone, size_t& cursor) const {
+			while (cursor < offsets.size() && offsets[cursor].bone < bone) {
+				++cursor;
+			}
+			return cursor < offsets.size() && offsets[cursor].bone == bone ? &offsets[cursor] : nullptr;
+		}
 	};
 
 	struct Animator::Retargeting {
@@ -125,10 +133,9 @@ namespace Shalltear {
 		for (AnimationLayer* layer : _layers) {
 			layer->ReleaseBindings();
 			layer->_active = false;
-			layer->_fadeValid = false;
-			layer->_fadeMotions.clear();
+			layer->ClearShown();
 		}
-		_foldBones.clear();
+		_foldStale = true;
 		EndTransition();
 
 		_rootAnchored = false;
@@ -163,7 +170,7 @@ namespace Shalltear {
 		}
 		Delete(_layers[static_cast<size_t>(index)]);
 		_layers.erase(_layers.begin() + index);
-		RebuildFoldSet();
+		_foldStale = true;
 		return true;
 	}
 
@@ -184,12 +191,11 @@ namespace Shalltear {
 
 		const AnimationSettings& settings = AnimationImpl::GetSettings();
 		const f32 duration = fade < 0.0f ? settings.defaultTransitionDuration : fade;
-		if (duration > 0.0f && layer.IsPlaying()) {
-			layer._fadeMotions = layer._motions;
-			layer._fadeNormalized = layer._normalized;
-			layer._fadeValid = true;
-			_pendingFade = Math::Max(_pendingFade, duration);
+		if (layer._shown && !layer._fadeValid) {
+			layer._fadeMotions = std::move(layer._motions);
 		}
+		layer._fadeValid = true;
+		layer._fadeDuration = duration > 0.0f && ShowsPose() ? duration : 0.0f;
 
 		layer.SetMotions(motions, count);
 		layer._normalized = 0.0f;
@@ -246,6 +252,7 @@ namespace Shalltear {
 	void Animator::DropPoseSpace() {
 		for (AnimationLayer* layer : _layers) {
 			layer->ReleaseBindings();
+			layer->ClearShown();
 		}
 		_foldBones.clear();
 		EndTransition();
@@ -354,21 +361,20 @@ namespace Shalltear {
 		motion.clip = _clip;
 		base.SetMotions(&motion, 1);
 		base.ReleaseBindings();
+		_foldStale = true;
 	}
 
-	void Animator::RebuildFoldSet() {
-		_foldBones.clear();
+	bool Animator::ShowsPose() const {
+		return std::any_of(_layers.begin(), _layers.end(), [](const AnimationLayer* layer) { return layer->_shown; });
+	}
+
+	void Animator::CollectFoldBones() {
 		for (const AnimationLayer* layer : _layers) {
 			if (layer->_active) {
 				for (const AnimationLayer::MotionSlot& slot : layer->_motions) {
 					for (const AnimationLayer::BoneBinding& row : slot.bones) {
 						_foldBones.push_back(row.bone);
 					}
-				}
-			}
-			for (const AnimationLayer::MotionSlot& slot : layer->_fadeMotions) {
-				for (const AnimationLayer::BoneBinding& row : slot.bones) {
-					_foldBones.push_back(row.bone);
 				}
 			}
 		}
@@ -388,6 +394,26 @@ namespace Shalltear {
 		}
 	}
 
+	f32 Animator::LayerShare(size_t index, i16 bone) const {
+		f32 share = 0.0f;
+		for (size_t at = index; at < _layers.size(); ++at) {
+			const AnimationLayer& layer = *_layers[at];
+			const bool covers = layer.blend == AnimationBlendMode::Override && layer.Moves(bone);
+			const f32 weight = covers ? layer.WeightForBone(bone) : 0.0f;
+			share = at == index ? weight : share * (1.0f - weight);
+		}
+		return share;
+	}
+
+	void Animator::SnapTransition(size_t layerIndex) {
+		if (!_transition) {
+			return;
+		}
+		for (AnimationImpl::InertialBone& offset : _transition->offsets) {
+			AnimationImpl::ScaleInertialBone(offset, 1.0f - LayerShare(layerIndex, offset.bone));
+		}
+	}
+
 	void Animator::Evaluate(f32 deltaTime) {
 		AdoptAuthoredClip();
 
@@ -398,7 +424,13 @@ namespace Shalltear {
 		const bool retargeting = EnsureRetargetMap(rigSkeleton);
 		const SkeletonAsset* skeleton = PoseSkeleton(rigSkeleton);
 
-		bool rebound = false;
+		const bool ticking = Math::IsFinite(deltaTime);
+		if (_transition && ticking) {
+			_transition->elapsed += deltaTime;
+		}
+
+		bool reshaped = _foldStale;
+		_foldStale = false;
 		for (size_t index = 0; index < _layers.size(); ++index) {
 			AnimationLayer& layer = *_layers[index];
 
@@ -408,7 +440,7 @@ namespace Shalltear {
 
 			if (layer.NeedsRebind()) {
 				layer.Rebind(self, skeleton, static_cast<i32>(index));
-				rebound = true;
+				reshaped = true;
 			}
 
 			layer._prevNormalized = layer._normalized;
@@ -423,14 +455,8 @@ namespace Shalltear {
 			}
 			const f32 rate = _speed * layer.speed;
 			const f32 cycle = AnimationLayer::CycleOf(layer._motions);
-			if (Math::IsFinite(deltaTime)) {
-				if (cycle > 0.0f) {
-					layer._normalized += deltaTime * rate / cycle;
-				}
-				const f32 fadeCycle = layer._fadeValid ? AnimationLayer::CycleOf(layer._fadeMotions) : 0.0f;
-				if (fadeCycle > 0.0f) {
-					layer._fadeNormalized += deltaTime * rate / fadeCycle;
-				}
+			if (ticking && cycle > 0.0f) {
+				layer._normalized += deltaTime * rate / cycle;
 			}
 			if (asset->loop == AnimationLoopMode::None && cycle > 0.0f) {
 				if (layer._normalized >= 1.0f) {
@@ -443,22 +469,10 @@ namespace Shalltear {
 			}
 		}
 
-		if (_pendingFade > 0.0f) {
-			CaptureTransition(skeleton, deltaTime);
-			_pendingFade = 0.0f;
-			for (AnimationLayer* layer : _layers) {
-				layer->_fadeValid = false;
-				layer->_fadeMotions.clear();
-			}
-			RebuildFoldSet();
-		} else if (rebound) {
-			RebuildFoldSet();
+		ShownRoot shownRoot;
+		if (_rootAnchored) {
+			shownRoot = {_rootBone, _rootAnchor};
 		}
-		if (_transition && _transition->elapsed >= _transition->duration) {
-			EndTransition();
-			RebuildFoldSet();
-		}
-
 		const i16 rootBone = RootMotionBone(skeleton);
 		if (rootBone < 0) {
 			_rootAnchored = false;
@@ -466,12 +480,39 @@ namespace Shalltear {
 			_rootDelta = {};
 		} else {
 			if (!_rootAnchored || _rootBone != rootBone) {
-				const f32 back = Math::IsFinite(deltaTime) ? deltaTime : 0.0f;
-				_rootAnchor = FoldBone(PoseSeed(*skeleton, rootBone), rootBone, false, back);
+				_rootAnchor = PoseSeed(*skeleton, rootBone);
+				FoldBone(_rootAnchor, rootBone, false, ticking ? deltaTime : 0.0f);
 				_rootAnchored = true;
 				_rootBone = rootBone;
 			}
 			AccumulateRootMotion(rootBone);
+		}
+
+		f32 fade = 0.0f;
+		for (size_t index = 0; index < _layers.size(); ++index) {
+			AnimationLayer& layer = *_layers[index];
+			if (!layer._fadeValid) {
+				continue;
+			}
+			reshaped = true;
+			fade = Math::Max(fade, layer._fadeDuration);
+			if (!(layer._fadeDuration > 0.0f)) {
+				layer._fadeValid = false;
+				SnapTransition(index);
+			}
+		}
+		if (reshaped) {
+			CollectFoldBones();
+		}
+		if (fade > 0.0f) {
+			CaptureTransition(skeleton, retargeting ? nullptr : rig, shownRoot, fade, deltaTime);
+		}
+		for (AnimationLayer* layer : _layers) {
+			layer->MarkShown(_speed);
+		}
+		if (_transition && _transition->elapsed >= _transition->duration) {
+			EndTransition();
+			reshaped = true;
 		}
 
 		if (retargeting) {
@@ -481,20 +522,10 @@ namespace Shalltear {
 		}
 		if (skeleton && (rig || retargeting)) {
 			size_t offsetCursor = 0;
-			const size_t offsetCount = _transition ? _transition->offsets.size() : 0;
 			for (i16 bone : _foldBones) {
-				BoneTransform folded;
-				if (bone == rootBone && _rootAnchored) {
-					folded = _rootAnchor;
-				} else {
-					folded = FoldBone(PoseSeed(*skeleton, bone), bone, false, 0.0f);
-
-					while (offsetCursor < offsetCount && _transition->offsets[offsetCursor].bone < bone) {
-						++offsetCursor;
-					}
-					if (offsetCursor < offsetCount && _transition->offsets[offsetCursor].bone == bone) {
-						folded = AnimationImpl::ApplyInertialBone(folded, _transition->offsets[offsetCursor], _transition->elapsed);
-					}
+				BoneTransform folded = PoseBone(*skeleton, bone, 0.0f);
+				if (const AnimationImpl::InertialBone* offset = _transition ? _transition->Find(bone, offsetCursor) : nullptr) {
+					folded = AnimationImpl::ApplyInertialBone(folded, *offset, _transition->elapsed);
 				}
 				if (retargeting) {
 					_retarget->sourcePose[static_cast<size_t>(bone)] = folded;
@@ -502,6 +533,11 @@ namespace Shalltear {
 					rig->SetBoneLocalPose(static_cast<u32>(bone), folded);
 				}
 			}
+		}
+		if (reshaped) {
+			// after write loop (or released bones freeze in a crappy mid-pose)
+			_foldBones.clear();
+			CollectFoldBones();
 		}
 		if (retargeting && rig) {
 			AnimationImpl::SolveRetargetPose(_retarget->map, *_retarget->source.Get(), *_retarget->target.Get(),
@@ -512,9 +548,6 @@ namespace Shalltear {
 					rig->SetBoneLocalPose(static_cast<u32>(bone), _retarget->targetPose[bone]);
 				}
 			}
-		}
-		if (_transition && Math::IsFinite(deltaTime)) {
-			_transition->elapsed += deltaTime;
 		}
 
 		if (_applyRootMotion && _rootAnchored) {
@@ -584,41 +617,34 @@ namespace Shalltear {
 		}
 	}
 
-	BoneTransform Animator::FoldBone(const BoneTransform& seed, i16 bone, bool outgoing, f32 back) const {
-		BoneTransform accumulated = seed;
+	bool Animator::FoldBone(BoneTransform& pose, i16 bone, bool shown, f32 back) const {
+		bool moved = false;
 		for (const AnimationLayer* layerPtr : _layers) {
 			const AnimationLayer& layer = *layerPtr;
 
-			const Vector<AnimationLayer::MotionSlot>* slots = nullptr;
-			f32 normalized = 0.0f;
-			if (outgoing && layer._fadeValid) {
-				slots = &layer._fadeMotions;
-				normalized = layer._fadeNormalized;
-			} else if (layer._active) {
-				slots = &layer._motions;
-				normalized = layer._normalized;
-			}
-			if (!slots || slots->empty()) {
+			const bool outgoing = shown && layer._fadeValid;
+			const Vector<AnimationLayer::MotionSlot>& slots = outgoing ? layer._fadeMotions : layer._motions;
+			if (slots.empty() || (!outgoing && !layer._active)) {
 				continue;
 			}
-			const f32 weight = layer.WeightForBone(bone);
+			const f32 weight = layer.MaskWeight(outgoing ? layer._shownWeight : layer.weight, bone);
 			if (!(weight > 0.0f)) {
 				continue;
 			}
+			f32 normalized = outgoing ? layer._shownNormalized : layer._normalized;
 			if (back != 0.0f) {
-				const f32 cycle = AnimationLayer::CycleOf(*slots);
+				const f32 cycle = AnimationLayer::CycleOf(slots);
 				if (cycle > 0.0f) {
-					normalized -= back * _speed * layer.speed / cycle;
+					normalized -= back * (outgoing ? layer._shownRate : _speed * layer.speed) / cycle;
 				}
 			}
 			const bool additive = layer.blend == AnimationBlendMode::Additive;
 
-			BoneTransform motionPose = accumulated;
-			BoneTransform motionReference = accumulated;
+			BoneTransform motionPose = pose;
+			BoneTransform motionReference = pose;
 			f32 running = 0.0f;
 			bool touched = false;
-			for (size_t motionIndex = 0; motionIndex < slots->size(); ++motionIndex) {
-				const AnimationLayer::MotionSlot& slot = (*slots)[motionIndex];
+			for (const AnimationLayer::MotionSlot& slot : slots) {
 				const AnimationClip* asset = slot.motion.clip.Get();
 				if (!asset) {
 					continue;
@@ -633,8 +659,8 @@ namespace Shalltear {
 				}
 				running += share;
 
-				BoneTransform sampled = accumulated;
-				BoneTransform reference = accumulated;
+				BoneTransform sampled = pose;
+				BoneTransform reference = pose;
 				const f32 at = SampleAt(*asset, slot.motion.speed, normalized);
 				const i32 channels[3] = {row->position, row->rotation, row->scale};
 				const f32 referenceAt =
@@ -665,36 +691,66 @@ namespace Shalltear {
 			if (!touched) {
 				continue;
 			}
-			accumulated = additive ? AnimationImpl::AddBone(accumulated, motionPose, motionReference, weight)
-								   : AnimationImpl::BlendBone(accumulated, motionPose, weight);
+			pose = additive ? AnimationImpl::AddBone(pose, motionPose, motionReference, weight)
+							: AnimationImpl::BlendBone(pose, motionPose, weight);
+			moved = true;
 		}
-		return accumulated;
+		return moved;
 	}
 
-	void Animator::CaptureTransition(const SkeletonAsset* skeleton, f32 deltaTime) {
-		EndTransition();
-		RebuildFoldSet();
+	BoneTransform Animator::PoseBone(const SkeletonAsset& skeleton, i16 bone, f32 back) const {
+		if (_rootAnchored && bone == _rootBone) {
+			return _rootAnchor;
+		}
+		BoneTransform pose = PoseSeed(skeleton, bone);
+		FoldBone(pose, bone, false, back);
+		return pose;
+	}
+
+	void Animator::CaptureTransition(const SkeletonAsset* skeleton, const Skeleton* rig, const ShownRoot& shownRoot, f32 duration,
+									 f32 deltaTime) {
 		if (!skeleton || _foldBones.empty()) {
+			EndTransition();
 			return;
 		}
 		const f32 step = deltaTime > 0.0f && Math::IsFinite(deltaTime) ? deltaTime : CAPTURE_FALLBACK_STEP;
+		for (AnimationLayer* layer : _layers) {
+			const f32 cycle = layer->_fadeValid ? AnimationLayer::CycleOf(layer->_fadeMotions) : 0.0f;
+			if (cycle > 0.0f && Math::IsFinite(deltaTime)) {
+				layer->_shownNormalized += deltaTime * layer->_shownRate / cycle;
+			}
+		}
 
+		const std::span<const BoneTransform> posed = rig ? rig->GetLocalPose() : std::span<const BoneTransform>();
 		Transition* transition = New<Transition>(MemTag::Scene);
-		transition->duration = _pendingFade;
+		transition->duration = duration;
+		size_t cursor = 0;
 		for (i16 bone : _foldBones) {
-			const BoneTransform seed = PoseSeed(*skeleton, bone);
+			const AnimationImpl::InertialBone* running = _transition ? _transition->Find(bone, cursor) : nullptr;
+			BoneTransform source = PoseSeed(*skeleton, bone);
+			BoneTransform sourcePrev = source;
+			if (bone == shownRoot.bone) {
+				source = sourcePrev = shownRoot.pose;
+			} else if (FoldBone(source, bone, true, 0.0f)) {
+				FoldBone(sourcePrev, bone, true, step);
+			} else if (!running && static_cast<size_t>(bone) < posed.size()) {
+				source = sourcePrev = posed[static_cast<size_t>(bone)];
+			}
+			if (running) {
+				source = AnimationImpl::ApplyInertialBone(source, *running, _transition->elapsed);
+				sourcePrev = AnimationImpl::ApplyInertialBone(sourcePrev, *running, _transition->elapsed - step);
+			}
 
-			const BoneTransform source = FoldBone(seed, bone, true, 0.0f);
-			const BoneTransform sourcePrev = FoldBone(seed, bone, true, step);
-			const BoneTransform target = FoldBone(seed, bone, false, 0.0f);
-			const BoneTransform targetPrev = FoldBone(seed, bone, false, step);
+			const BoneTransform target = PoseBone(*skeleton, bone, 0.0f);
+			const BoneTransform targetPrev = PoseBone(*skeleton, bone, step);
 
 			AnimationImpl::InertialBone offset;
 			offset.bone = bone;
-			if (AnimationImpl::CaptureInertialBone(source, target, sourcePrev, targetPrev, step, _pendingFade, offset)) {
+			if (AnimationImpl::CaptureInertialBone(source, target, sourcePrev, targetPrev, step, duration, offset)) {
 				transition->offsets.push_back(offset);
 			}
 		}
+		EndTransition();
 		if (transition->offsets.empty()) {
 			Delete(transition);
 			return;

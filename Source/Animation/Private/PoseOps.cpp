@@ -133,6 +133,13 @@ namespace Shalltear {
 			return !out.position.IsInert() || !out.rotation.IsInert() || !out.scale.IsInert();
 		}
 
+		void ScaleInertialBone(InertialBone& offset, f32 scale) {
+			for (InertialChannel* channel : {&offset.position, &offset.rotation, &offset.scale}) {
+				channel->x0 *= scale;
+				channel->v0 *= scale;
+			}
+		}
+
 		BoneTransform ApplyInertialBone(const BoneTransform& target, const InertialBone& offset, f32 elapsed) {
 			BoneTransform out = target;
 			out.position = target.position + offset.position.direction * InertialDecay(offset.position, elapsed);

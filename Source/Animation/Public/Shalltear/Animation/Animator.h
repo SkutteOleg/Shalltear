@@ -126,12 +126,24 @@ namespace Shalltear {
 
 		struct Retargeting;
 
+		struct ShownRoot {
+			i16 bone = -1;
+			BoneTransform pose;
+		};
+
 		AnimationLayer& EnsureBaseLayer();
 		void AdoptAuthoredClip();
-		void RebuildFoldSet();
+		bool ShowsPose() const;
+		void CollectFoldBones();
 		void EndTransition();
 
-		BoneTransform FoldBone(const BoneTransform& seed, i16 bone, bool outgoing, f32 back) const;
+		f32 LayerShare(size_t index, i16 bone) const;
+
+		void SnapTransition(size_t layerIndex);
+
+		bool FoldBone(BoneTransform& pose, i16 bone, bool shown, f32 back) const;
+
+		BoneTransform PoseBone(const SkeletonAsset& skeleton, i16 bone, f32 back) const;
 
 		const SkeletonAsset* PoseSkeleton(const SkeletonAsset* rig) const;
 
@@ -141,7 +153,8 @@ namespace Shalltear {
 
 		void DropPoseSpace();
 
-		void CaptureTransition(const SkeletonAsset* skeleton, f32 deltaTime);
+		void CaptureTransition(const SkeletonAsset* skeleton, const Skeleton* rig, const ShownRoot& shownRoot, f32 duration,
+							   f32 deltaTime);
 
 		void WriteProperties(AnimationLayer& layer);
 
@@ -169,12 +182,11 @@ namespace Shalltear {
 		Vector<AnimationLayer*> _layers{GetMemoryResource(MemTag::Scene)};
 
 		Vector<i16> _foldBones{GetMemoryResource(MemTag::Scene)};
+		bool _foldStale = false;
 
 		Transition* _transition = nullptr;
 
 		Retargeting* _retarget = nullptr;
-
-		f32 _pendingFade = 0.0f;
 
 		struct EventSubscriber {
 			u32 token = 0;
