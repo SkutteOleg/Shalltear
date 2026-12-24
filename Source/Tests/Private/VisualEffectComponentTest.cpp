@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "DeviceLossHarness.h"
 #include "ShadingHarness.h"
 
 #include "GraphEffect.h"
@@ -472,7 +473,59 @@ namespace {
 		}
 	};
 
+	class VisualEffectHeadlessFixture : public VisualEffectComponentFixture {
+	protected:
+		void SetUp() override {
+			{
+				DeviceLossTest::ScopedMissingDriver missing;
+				MaterialReadbackFixture::SetUp();
+			}
+			if (RenderSystem::IsRenderingAvailable()) {
+				GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+			}
+			SLT_CALL_LINKED_PACKAGE(VisualEffects, &_token);
+			_fixtures = RepoDir("Source/Tests/Fixtures/VisualEffects");
+			_scene = SceneSystem::CreateScene("Effects");
+			ASSERT_TRUE(!_fixtures.empty() && _scene.IsValid());
+		}
+	};
+
 } // anonymous namespace
+
+TEST_F(VisualEffectHeadlessFixture, FramesBuildAndLogNothing) {
+	VisualEffectAsset* asset = MakeAsset(EffectSpawnKind::SingleBurst, Burst(4.0f));
+	if (!asset) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	Handle<VisualEffect> effect = AddEffect(asset);
+	DeviceLossTest::ScopedLog log;
+	for (int frame = 0; frame < 3; ++frame) {
+		AdvanceEffects(Exactly(0.1f));
+	}
+	const DeviceLossTest::LogSink& seen = log.Delivered();
+	EXPECT_EQ(seen.CountAtLeast(LogLevel::Warn), 0u) << seen.Joined();
+	EXPECT_EQ(GetEffectFrameCounts().effects, 0u);
+	EXPECT_FALSE(EffectComponentAccess::Instance(*effect.Get())->IsBuiltFrom(*asset));
+}
+
+TEST_F(VisualEffectHeadlessFixture, EventsWithoutParticlesReachScripts) {
+	VisualEffectAsset* asset = MakeAsset(EffectSpawnKind::SingleBurst, Burst(4.0f), "AgeInitialize.hlsl", 2u, false, {"OnPlay"}, {}, [](EffectDescription& description) {
+		description.systems.clear();
+		description.spawners[0].outputEvents.push_back("Burst");
+	});
+	if (!asset) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	EffectEventRecorder::GetReflectType();
+	Handle<VisualEffect> effect = AddEffect(asset);
+	Handle<EffectEventRecorder> recorder = effect->GetOwner()->AddComponent<EffectEventRecorder>();
+	ASSERT_TRUE(recorder.IsValid());
+	SceneSystem::EndFrame();
+	AdvanceEffects(Exactly(0.1f));
+	DeliverEffectEvents();
+	ASSERT_EQ(recorder->heard.size(), 1u);
+	EXPECT_EQ(recorder->heard[0].name, "Burst");
+}
 
 TEST_F(VisualEffectComponentFixture, AnOverrideChangesTheReadback) {
 	if (!_ready) {
