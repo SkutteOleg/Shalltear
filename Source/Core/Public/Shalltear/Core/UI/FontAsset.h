@@ -13,6 +13,11 @@ namespace Shalltear {
 		Regular,
 	};
 
+	enum class ColorGlyphs : u8 {
+		Color,
+		Outline,
+	};
+
 	class SHALLTEAR_CORE_API FontAsset : public Asset {
 	public:
 		SLT_REFLECT_CLASS(FontAsset)
@@ -33,6 +38,9 @@ namespace Shalltear {
 		Vector<Guid> fallbacks{GetMemoryResource(MemTag::Asset)};
 
 		SyntheticBoldSpacing syntheticBoldSpacing = SyntheticBoldSpacing::Widened;
+
+		// Outline: COLR glyphs drawn as outlines in text color (not bitmaps)
+		ColorGlyphs colorGlyphs = ColorGlyphs::Color;
 
 		u32 version = 0;
 
@@ -69,7 +77,7 @@ namespace Shalltear {
 		Asset* ImportWithSettings(const Path& sourcePath, const Path& virtualPath, const JSONValue& settings) override;
 		void SerializeSettings(const Path& sourcePath, JSONValue& out) const override;
 		// bump when cooked record changes shape
-		u32 GetImporterVersion() const override { return 4; }
+		u32 GetImporterVersion() const override { return 5; }
 	};
 
 } // namespace Shalltear

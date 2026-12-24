@@ -41,7 +41,7 @@ The `.NET` SDK, Android NDK/JDK, and Emscripten Web tools are downloaded on dema
 - Vulkan 1.3 renderer (and WebGPU on Web) with HLSL shaders, post-processing + node-based shader editor
 - GPU particle effects (also built from nodes)
 - 3D physics, skeletal animation, audio, networking
-- glTF/FBX import
+- glTF/FBX/.blend import
 - UI toolkit with layout, styling/docking + visual UI builder
 - Building pipeline for Windows, Linux, Android, and Web
 

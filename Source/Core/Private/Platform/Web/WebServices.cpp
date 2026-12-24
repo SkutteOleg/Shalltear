@@ -15,6 +15,7 @@ void ShalltearHostKeepAwake(Shalltear::i32 on);
 void ShalltearHostVibrate(Shalltear::i32 milliseconds);
 void ShalltearHostSensors(Shalltear::i32 on, void* slots);
 Shalltear::i32 ShalltearHostRequestText(Shalltear::i32 kind, const char* text);
+Shalltear::i32 ShalltearHostShowErrorDialog(const char* title, const char* text);
 Shalltear::i32 ShalltearHostTracing();
 void ShalltearHostTraceBegin(const char* name);
 void ShalltearHostTraceEnd();
@@ -121,6 +122,10 @@ namespace Shalltear::Platform::Services {
 	bool OpenURL(std::string_view url) {
 		const str text(url);
 		return ShalltearHostRequestText(static_cast<i32>(Web::PageRequest::OpenURL), text.c_str()) != 0;
+	}
+
+	bool ShowErrorDialog(std::string_view title, std::string_view text) {
+		return ShalltearHostShowErrorDialog(str(title).c_str(), str(text).c_str()) != 0;
 	}
 
 	void ReportFrameWork(f64, f64) {

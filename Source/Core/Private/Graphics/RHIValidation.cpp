@@ -160,9 +160,14 @@ namespace Shalltear::RHI {
 		return FormatLevelBytes(texture.format, Vec2I(width, height)) * texture.depth;
 	}
 
-	bool CheckUploadBuffer(u64 bufferSize, std::span<const u8> data, u64 offset) {
+	bool CheckUploadBuffer(u64 bufferSize, MemoryAccess access, std::span<const u8> data, u64 offset) {
 		if (offset + data.size() > bufferSize) {
 			SLT_LOG_ERROR("Graphics", "UploadBuffer: range {}..{} exceeds buffer size {}", offset, offset + data.size(), bufferSize);
+			return false;
+		}
+		const bool tail = data.size() % 4 != 0;
+		if (access == MemoryAccess::GPUOnly && (offset % 4 != 0 || (tail && offset + data.size() != bufferSize))) {
+			SLT_LOG_ERROR("Graphics", "UploadBuffer: {} bytes at {} aren't whole 4-byte words (WebGPU writes words)", data.size(), offset);
 			return false;
 		}
 		return true;
@@ -185,9 +190,13 @@ namespace Shalltear::RHI {
 		return true;
 	}
 
-	bool CheckUploadTextureRegion(const TextureFacts& texture, std::span<const u8> data, RectI region, u32 mipLevel) {
+	bool CheckUploadTextureRegion(const TextureFacts& texture, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		if (mipLevel >= texture.mipLevels) {
 			SLT_LOG_ERROR("Graphics", "UploadTextureRegion: mip {} out of range ({})", mipLevel, texture.mipLevels);
+			return false;
+		}
+		if (layer >= texture.arrayLayers) {
+			SLT_LOG_ERROR("Graphics", "UploadTextureRegion: layer {} out of range ({})", layer, texture.arrayLayers);
 			return false;
 		}
 		if (texture.depth > 1) {

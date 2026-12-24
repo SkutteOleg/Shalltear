@@ -1,0 +1,44 @@
+{
+	"area": "TerrainTileAsset",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainTileAsset.h"
+	],
+	"class": "Shalltear.TerrainTileAsset",
+	"instance": "TerrainTileAsset",
+	"types": [
+		{
+			"name": "TerrainTileAsset",
+			"cpp": "::Shalltear::TerrainTileAsset",
+			"engine": "TerrainTileAsset",
+			"base": "Asset",
+			"doc": "Heights + painted layers of 1 terrain tile."
+		}
+	],
+	"functions": [
+		{
+			"id": "GetTileX",
+			"cpp": "self->GetTileX()",
+			"returns": "i32",
+			"params": [],
+			"csharp": { "member": "TileX", "kind": "getter" },
+			"doc": "Tile column."
+		},
+		{
+			"id": "GetTileZ",
+			"cpp": "self->GetTileZ()",
+			"returns": "i32",
+			"params": [],
+			"csharp": { "member": "TileZ", "kind": "getter" },
+			"doc": "Tile row."
+		},
+		{
+			"id": "GetTilePages",
+			"cpp": "self->GetTilePages()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "TilePages", "kind": "getter" },
+			"doc": "Level 0 pages a side."
+		}
+	]
+}

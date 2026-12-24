@@ -130,6 +130,26 @@ public unsafe partial class UIFontSystemProxy {
 		};
 	}
 
+	public void SetGetColorAtlasPage(Func<Ref<UIAtlasPage>, bool>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIFontSystemProxy.SetGetColorAtlasPage");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetGetColorAtlasPageHandlerCallback(handler));
+		int status = Bindings.table.uiFontSystemProxySetGetColorAtlasPage(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "UIFontSystemProxy.SetGetColorAtlasPage");
+		}
+	}
+
+	static SlotCallback SetGetColorAtlasPageHandlerCallback(Func<Ref<UIAtlasPage>, bool> handler) {
+		return (slots, results) => {
+			results[0] = handler(new Ref<UIAtlasPage>(slots[0])) ? 1UL : 0UL;
+		};
+	}
+
 	public void SetGetAtlasGeneration(Func<uint>? handler) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("UIFontSystemProxy.SetGetAtlasGeneration");
@@ -147,6 +167,26 @@ public unsafe partial class UIFontSystemProxy {
 	static SlotCallback SetGetAtlasGenerationHandlerCallback(Func<uint> handler) {
 		return (slots, results) => {
 			results[0] = (ulong)handler();
+		};
+	}
+
+	public void SetTouchRun(Func<UIShapedRun, bool>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIFontSystemProxy.SetTouchRun");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetTouchRunHandlerCallback(handler));
+		int status = Bindings.table.uiFontSystemProxySetTouchRun(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "UIFontSystemProxy.SetTouchRun");
+		}
+	}
+
+	static SlotCallback SetTouchRunHandlerCallback(Func<UIShapedRun, bool> handler) {
+		return (slots, results) => {
+			results[0] = handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new UIShapedRun(pointer, owned), null)!) ? 1UL : 0UL;
 		};
 	}
 

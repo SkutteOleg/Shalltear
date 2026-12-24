@@ -70,6 +70,26 @@ public unsafe partial class UIAtlasBackendProxy {
 		};
 	}
 
+	public void SetDestroyAtlas(Action<RHITextureHandle>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIAtlasBackendProxy.SetDestroyAtlas");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetDestroyAtlasHandlerCallback(handler));
+		int status = Bindings.table.uiAtlasBackendProxySetDestroyAtlas(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "UIAtlasBackendProxy.SetDestroyAtlas");
+		}
+	}
+
+	static SlotCallback SetDestroyAtlasHandlerCallback(Action<RHITextureHandle> handler) {
+		return (slots, results) => {
+			handler((slots[0] == 0 ? default : *(RHITextureHandle*)slots[0]));
+		};
+	}
+
 	public UIAtlasBackend Base {
 		get {
 			if (Bridge.OffMainThread) {

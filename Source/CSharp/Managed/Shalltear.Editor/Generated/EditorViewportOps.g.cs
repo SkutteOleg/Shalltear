@@ -324,6 +324,38 @@ public static unsafe partial class EditorViewportOps {
 		return slots[1] != 0;
 	}
 
+	public static bool RegisterPlacementSurface(Func<Ray, Ref<float>, bool>? surface) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorViewportOps.RegisterPlacementSurface");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(surface is null ? null : RegisterPlacementSurfaceSurfaceCallback(surface));
+		int status = EditorBindings.table.editorViewportOpsRegisterPlacementSurface(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "EditorViewportOps.RegisterPlacementSurface");
+		}
+		return slots[1] != 0;
+	}
+
+	static SlotCallback RegisterPlacementSurfaceSurfaceCallback(Func<Ray, Ref<float>, bool> handler) {
+		return (slots, results) => {
+			results[0] = handler((slots[0] == 0 ? default : *(Ray*)slots[0]), new Ref<float>(slots[1])) ? 1UL : 0UL;
+		};
+	}
+
+	public static uint UnregisterPlacementSurfacesOwnedBy() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorViewportOps.UnregisterPlacementSurfacesOwnedBy");
+		}
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.editorViewportOpsUnregisterPlacementSurfacesOwnedBy(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "EditorViewportOps.UnregisterPlacementSurfacesOwnedBy");
+		}
+		return (uint)slots[0];
+	}
+
 	public static bool FindNearestVertexIn(ReadOnlySpan<SceneObject> roots, Mat4 viewProjection, Vec2 sizePx, Vec2 cursorPx, out Vec3 outWorld) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("EditorViewportOps.FindNearestVertexIn");

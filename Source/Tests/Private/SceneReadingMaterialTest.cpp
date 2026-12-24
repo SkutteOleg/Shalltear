@@ -4,6 +4,7 @@
 #include "ZoneProbe.h"
 
 #include "Graphics/GraphicsSettings.h"
+#include "Graphics/ShadowReuse.h"
 
 #include "Shalltear/Core/Graphics.h"
 #include "Shalltear/Core/Math/HalfFloat.h"
@@ -132,7 +133,9 @@ namespace {
 		}
 
 		u32 DrawCalls(const ShadingStage& stage) {
+			GraphicsInternal::SetShadowMapReuse(false);
 			Center(stage);
+			GraphicsInternal::SetShadowMapReuse(true);
 			const GraphicsStats stats = RenderSystem::GetStats();
 			return stats.drawCalls + stats.drawCallsSaved;
 		}

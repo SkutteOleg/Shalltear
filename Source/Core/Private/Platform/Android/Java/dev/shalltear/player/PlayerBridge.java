@@ -1,6 +1,7 @@
 package dev.shalltear.player;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -60,6 +61,8 @@ final class PlayerBridge {
 	static final int PERMISSION_REQUEST = 0x534c;
 	private static final String ASKED_PERMISSIONS = "dev.shalltear.permissions";
 	private static String pendingPermission;
+	private static int openDialogs;
+	private static Runnable exit;
 
 	private PlayerBridge() {
 	}
@@ -303,11 +306,44 @@ final class PlayerBridge {
 		return text != null ? text.toString() : "";
 	}
 
+	static void showErrorDialog(Activity activity, String title, String text) {
+		activity.runOnUiThread(() -> {
+			if (activity.isFinishing() || activity.isDestroyed()) {
+				return;
+			}
+			++openDialogs;
+			new AlertDialog.Builder(activity)
+				.setTitle(title)
+				.setMessage(text)
+				.setPositiveButton(android.R.string.ok, null)
+				.setOnDismissListener((dialog) -> {
+					--openDialogs;
+					exitOnceRead();
+				})
+				.show();
+		});
+	}
+
+	private static void exitOnceRead() {
+		if (exit != null && openDialogs == 0) {
+			exit.run();
+		}
+	}
+
+	// no onDismiss for dialogs of a destroyed activity
+	static void onActivityDestroyed() {
+		openDialogs = 0;
+		exitOnceRead();
+	}
+
 	static void onGameExited(Activity activity, int code) {
 		Log.i("Shalltear", "[Application] game exited with code " + code);
 		activity.runOnUiThread(() -> {
-			activity.finishAndRemoveTask();
-			new Handler(Looper.getMainLooper()).post(() -> Process.killProcess(Process.myPid()));
+			exit = () -> {
+				activity.finishAndRemoveTask();
+				new Handler(Looper.getMainLooper()).post(() -> Process.killProcess(Process.myPid()));
+			};
+			exitOnceRead();
 		});
 	}
 }

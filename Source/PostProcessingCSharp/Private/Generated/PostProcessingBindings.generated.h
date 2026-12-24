@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_POSTPROCESSING_LAYOUT_HASH 0x9c1a122290015e78ull
+#define SLT_POSTPROCESSING_LAYOUT_HASH 0xc3b69da61dd32858ull
 
 typedef struct SltPostProcessingBindings {
 	int32_t (*ambientOcclusionPassGetIntensity)(const uint64_t* arguments, uint64_t* results);
@@ -200,8 +200,12 @@ typedef struct SltPostProcessingBindings {
 	int32_t (*postProcessProfileSetBloomTint)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessProfileGetBloomClamp)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessProfileSetBloomClamp)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*postProcessProfileGetBloomFilter)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*postProcessProfileSetBloomFilter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessProfileGetBloomMaxIterations)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessProfileSetBloomMaxIterations)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*postProcessProfileGetBloomSkipIterations)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*postProcessProfileSetBloomSkipIterations)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessVolumeGetEnabledCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessVolumeGetEnabled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*postProcessVolumeGetIsGlobal)(const uint64_t* arguments, uint64_t* results);

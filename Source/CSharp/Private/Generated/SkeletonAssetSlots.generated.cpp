@@ -77,7 +77,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				return SLT_ERR_DESTROYED;
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
-				const std::span<const ::Shalltear::BoneTransform> value(reinterpret_cast<const ::Shalltear::BoneTransform*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				Slots::Aligned<const ::Shalltear::BoneTransform> valueAligned(arguments[1], arguments[2]);
+				const std::span<const ::Shalltear::BoneTransform> value = valueAligned.View();
 				self->restPose = Slots::ToVector<::Shalltear::BoneTransform>(value);
 			});
 			ManagedTypes::FlushDirty();

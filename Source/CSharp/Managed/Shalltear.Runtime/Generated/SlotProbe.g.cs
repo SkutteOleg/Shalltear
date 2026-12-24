@@ -522,6 +522,38 @@ internal static unsafe partial class SlotProbe {
 		}
 	}
 
+	internal static double Weigh(ReadOnlySpan<ProbeWide> wides) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("SlotProbe.Weigh");
+		}
+		ulong* slots = stackalloc ulong[3];
+		fixed (ProbeWide* widesData = wides) {
+			slots[0] = (ulong)widesData;
+			slots[1] = (ulong)wides.Length;
+			int status = Bindings.table.slotProbeWeigh(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "SlotProbe.Weigh");
+			}
+			return BitConverter.UInt64BitsToDouble(slots[2]);
+		}
+	}
+
+	internal static void Stretch(Span<ProbeWide> wides, double by) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("SlotProbe.Stretch");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[2] = BitConverter.DoubleToUInt64Bits(by);
+		fixed (ProbeWide* widesData = wides) {
+			slots[0] = (ulong)widesData;
+			slots[1] = (ulong)wides.Length;
+			int status = Bindings.table.slotProbeStretch(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "SlotProbe.Stretch");
+			}
+		}
+	}
+
 	internal static ProbeCounter Counter {
 		get {
 			if (Bridge.OffMainThread) {
@@ -984,6 +1016,26 @@ internal static unsafe partial class SlotProbe {
 	static SlotCallback GatherRecipesCallback(Func<ProbeRecipe[]?> handler) {
 		return (slots, results) => {
 			SlotCallbacks.KeepNatives(results, handler());
+		};
+	}
+
+	internal static double Collect(Func<ProbeWide[]?>? make) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("SlotProbe.Collect");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(make is null ? null : CollectMakeCallback(make));
+		int status = Bindings.table.slotProbeCollect(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "SlotProbe.Collect");
+		}
+		return BitConverter.UInt64BitsToDouble(slots[1]);
+	}
+
+	static SlotCallback CollectMakeCallback(Func<ProbeWide[]?> handler) {
+		return (slots, results) => {
+			SlotCallbacks.KeepArray(results, handler());
 		};
 	}
 }

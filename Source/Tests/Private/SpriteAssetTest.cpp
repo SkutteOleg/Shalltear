@@ -20,6 +20,7 @@ namespace {
 		const char* name;
 		RectI rect;
 		SpriteBorder border{};
+		const char* code = "";
 	};
 
 	class SpriteAssetFixture : public ::testing::Test {
@@ -67,6 +68,9 @@ namespace {
 					border.Push(JSONValue::MakeNumber(value));
 				}
 				entry.AddMember("border", border);
+				if (row.code[0] != '\0') {
+					entry.AddMember("code", JSONValue::MakeString(row.code));
+				}
 				list.Push(entry);
 			}
 			JSONValue settings = JSONValue::MakeObject();
@@ -223,6 +227,21 @@ TEST_F(SpriteAssetFixture, SpriteHoldsTextureResident) {
 	AssetDatabase::CollectGarbage();
 	EXPECT_EQ(AssetDatabase::FindLoadedByGuid(spriteGuid), nullptr);
 	EXPECT_EQ(AssetDatabase::FindLoadedByGuid(AtlasGuid()), nullptr);
+}
+
+TEST_F(SpriteAssetFixture, DuplicateAndControlCodesIgnored) {
+	WriteSprites({{"a1", "Heart", RectI(0, 0, 4, 4), {}, ":heart:"},
+				  {"a2", "Star", RectI(4, 0, 4, 4), {}, ":heart:"},
+				  {"a3", "Tab", RectI(8, 0, 4, 4), {}, "a\tb"},
+				  {"a4", "Smile", RectI(12, 0, 4, 4), {}, "\xF0\x9F\x98\x80"}});
+	TextureAsset* atlas = ImportAtlas();
+	ASSERT_NE(atlas, nullptr);
+	ASSERT_EQ(atlas->sprites.size(), 4u);
+	EXPECT_EQ(atlas->sprites[0].code, ":heart:");
+	EXPECT_EQ(atlas->sprites[1].code, "");
+	EXPECT_EQ(atlas->sprites[2].code, "");
+	EXPECT_EQ(atlas->sprites[3].code, "\xF0\x9F\x98\x80");
+	AssetDatabase::UnloadAsset(atlas);
 }
 
 TEST_F(SpriteAssetFixture, TextureWithoutSpritesHasNoProducts) {

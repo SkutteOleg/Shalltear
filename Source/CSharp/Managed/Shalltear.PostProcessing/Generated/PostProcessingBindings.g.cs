@@ -203,8 +203,12 @@ internal unsafe struct SltPostProcessingBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileSetBloomTint;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileGetBloomClamp;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileSetBloomClamp;
+	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileGetBloomFilter;
+	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileSetBloomFilter;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileGetBloomMaxIterations;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileSetBloomMaxIterations;
+	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileGetBloomSkipIterations;
+	public delegate* unmanaged<ulong*, ulong*, int> postProcessProfileSetBloomSkipIterations;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessVolumeGetEnabledCount;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessVolumeGetEnabled;
 	public delegate* unmanaged<ulong*, ulong*, int> postProcessVolumeGetIsGlobal;
@@ -224,7 +228,7 @@ internal unsafe struct SltPostProcessingBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class PostProcessingBindings {
-	internal const ulong LAYOUT_HASH = 0x9c1a122290015e78;
+	internal const ulong LAYOUT_HASH = 0xc3b69da61dd32858;
 
 	internal static SltPostProcessingBindings table;
 

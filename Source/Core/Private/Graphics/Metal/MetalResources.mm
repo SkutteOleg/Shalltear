@@ -301,6 +301,16 @@ namespace Shalltear::RHI {
 		return resource ? resource->state : ResourceState::Undefined;
 	}
 
+	u32 Device::GetContentVersion(BufferHandle buffer) const {
+		BufferResource* resource = _impl->buffers.Resolve(buffer);
+		return resource && !resource->mapped ? resource->contentVersion : 0;
+	}
+
+	u32 Device::GetContentVersion(TextureHandle texture) const {
+		TextureResource* resource = _impl->textures.Resolve(texture);
+		return resource ? resource->contentVersion : 0;
+	}
+
 	bool DeviceImpl::CreateSamplerObject(SamplerResource& resource) {
 		@autoreleasepool {
 			const SamplerDesc& desc = resource.desc;
@@ -422,7 +432,7 @@ namespace Shalltear::RHI {
 				sourceBytesPerImage:bytesPerImage
 						 sourceSize:MTLSizeMake(static_cast<NSUInteger>(upload.region.size.x), static_cast<NSUInteger>(upload.region.size.y), 1)
 						  toTexture:resource->texture
-				   destinationSlice:0
+				   destinationSlice:upload.layer
 				   destinationLevel:upload.mipLevel
 				  destinationOrigin:MTLOriginMake(static_cast<NSUInteger>(upload.region.position.x), static_cast<NSUInteger>(upload.region.position.y), 0)];
 		}
@@ -458,7 +468,11 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "UploadBuffer: invalid handle or empty data");
 			return;
 		}
-		if (!CheckUploadBuffer(resource->size, data, offset) || impl->lost) {
+		if (!CheckUploadBuffer(resource->size, resource->access, data, offset)) {
+			return;
+		}
+		++resource->contentVersion;
+		if (impl->lost) {
 			return;
 		}
 		if (resource->mapped) {
@@ -498,6 +512,7 @@ namespace Shalltear::RHI {
 		if (!CheckUploadTexture({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 		if (impl->lost) {
 			resource->state = ResourceState::ShaderResource;
 			return;
@@ -539,7 +554,7 @@ namespace Shalltear::RHI {
 		resource->state = ResourceState::ShaderResource;
 	}
 
-	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel) {
+	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		DeviceImpl* impl = _impl;
 		SLT_MTL_ASSERT_MAIN_THREAD(impl);
 		TextureResource* resource = impl->textures.Resolve(target);
@@ -548,9 +563,10 @@ namespace Shalltear::RHI {
 			return;
 		}
 		if (!CheckUploadTextureRegion({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, region,
-									  mipLevel)) {
+									  mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 		if (impl->lost) {
 			resource->state = ResourceState::ShaderResource;
 			return;
@@ -560,7 +576,7 @@ namespace Shalltear::RHI {
 			const u64 srcOffset = (block.used + 15) & ~u64(15);
 			block.used = srcOffset + data.size();
 			std::memcpy(block.mapped + srcOffset, data.data(), data.size());
-			impl->pendingTextureUploads.push_back({block.buffer, srcOffset, target, region, mipLevel, false});
+			impl->pendingTextureUploads.push_back({block.buffer, srcOffset, target, region, mipLevel, layer, false});
 			resource->state = ResourceState::ShaderResource;
 			return;
 		}
@@ -572,7 +588,7 @@ namespace Shalltear::RHI {
 				SLT_LOG_ERROR("Graphics", "UploadTextureRegion: staging allocation failed");
 				return;
 			}
-			impl->pendingTextureUploads.push_back({staging, 0, target, region, mipLevel, true});
+			impl->pendingTextureUploads.push_back({staging, 0, target, region, mipLevel, layer, true});
 		}
 		resource->state = ResourceState::ShaderResource;
 	}
@@ -595,6 +611,7 @@ namespace Shalltear::RHI {
 		}
 		if (impl->lost) {
 			resource->state = ResourceState::ShaderResource;
+			++resource->contentVersion;
 			return;
 		}
 		@autoreleasepool {
@@ -610,6 +627,7 @@ namespace Shalltear::RHI {
 			impl->FlushDeletionQueue(temp);
 		}
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void Device::ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel, u32 layer) {

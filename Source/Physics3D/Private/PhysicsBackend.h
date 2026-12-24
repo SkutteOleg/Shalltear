@@ -20,7 +20,14 @@ namespace Shalltear {
 
 		// static bodies only
 		TriangleMesh,
+
+		// static bodies only, at body origin
+		HeightField,
 	};
+
+	namespace PhysicsBackend {
+		struct HeightFieldData;
+	}
 
 	struct PhysicsSurface {
 		f32 friction = 0.6f;
@@ -54,6 +61,11 @@ namespace Shalltear {
 
 		Vector<Vec3>* pointScratch = nullptr;
 		Vector<i32>* indexScratch = nullptr;
+
+		// must outlive shape
+		const PhysicsBackend::HeightFieldData* heightField = nullptr;
+		const PhysicsSurface* cellSurfaces = nullptr;
+		u32 cellSurfaceCount = 0;
 
 		PhysicsSurface surface;
 
@@ -258,6 +270,26 @@ namespace Shalltear {
 
 		bool SupportsTriangleMeshOn(BodyKind kind);
 
+		struct HeightFieldDef {
+			// samplesZ rows of samplesX, heights from 0 to maxHeight
+			const f32* heights = nullptr;
+			const u8* cells = nullptr;
+			u32 samplesX = 0;
+			u32 samplesZ = 0;
+			f32 spacing = 1.0f;
+			f32 maxHeight = 0.0f;
+		};
+
+		// null without backend support
+		HeightFieldData* CreateHeightField(const HeightFieldDef& def);
+		void DestroyHeightField(HeightFieldData* field);
+		f32 GetHeightFieldHeight(const HeightFieldData* field, u32 sampleX, u32 sampleZ);
+
+		// count fixed when shape is made
+		void SetShapeCellSurfaces(ShapeHandle shape, const PhysicsSurface* surfaces, u32 count);
+
+		bool TouchesOwner(ShapeHandle shape, u64 owner);
+
 		struct MassParams {
 			f32 mass = 1.0f;
 			Vec3 centerOfMass{};
@@ -431,6 +463,8 @@ namespace Shalltear {
 		};
 
 		bool GetContactGeometry(ShapeHandle self, ShapeHandle other, ContactGeometry& out);
+
+		bool GetContactGeometryWithOwner(ShapeHandle self, u64 otherOwner, ContactGeometry& out);
 
 		enum class JointKind : u8 {
 			Revolute,

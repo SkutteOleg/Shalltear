@@ -84,6 +84,21 @@ public static unsafe partial class RenderSystem {
 		}
 	}
 
+	/// <summary>Rejected adapters + reasons (1 per line), or what failed. Empty while rendering is available.</summary>
+	public static string UnavailableReason {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("RenderSystem.UnavailableReason");
+			}
+			ulong* slots = stackalloc ulong[2];
+			int status = Bindings.table.renderSystemGetUnavailableReason(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "RenderSystem.UnavailableReason");
+			}
+			return SlotValues.Text(slots);
+		}
+	}
+
 	public static RHIDevice? Device {
 		get {
 			if (Bridge.OffMainThread) {
@@ -138,6 +153,20 @@ public static unsafe partial class RenderSystem {
 			}
 			return (uint)slots[0];
 		}
+	}
+
+	public static bool IsMeshSurface(Material material) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RenderSystem.IsMeshSurface");
+		}
+		ArgumentNullException.ThrowIfNull(material);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = material._id;
+		int status = Bindings.table.renderSystemIsMeshSurface(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RenderSystem.IsMeshSurface");
+		}
+		return slots[1] != 0;
 	}
 
 	public static GraphicsProfile? ActiveProfile {

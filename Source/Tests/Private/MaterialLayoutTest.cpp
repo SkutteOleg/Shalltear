@@ -757,6 +757,32 @@ float4 PSMain(VSOutput input) : SV_Target {
 	EXPECT_EQ(asset.memberHints.size(), 3u);
 }
 
+TEST_F(ShaderInterfaceFixture, HiddenHintTakesAKeyword) {
+	ShaderAsset asset;
+	str source = str(
+		"#pragma shalltear_keyword FAST_PATH\n"
+		"#pragma shalltear_hint FAST_PATH hidden\n"
+		"#pragma shalltear_hint MISSING hidden\n"
+		R"(
+[[vk::binding(0, 0)]] cbuffer ViewData { float4x4 viewProjection; };
+[[vk::binding(0, 1)]] cbuffer ShalltearMaterial { float4 baseColor; };
+struct VSOutput { float4 positionCS : SV_Position; };
+VSOutput VSMain(uint vertexId : SV_VertexID) {
+	VSOutput output;
+	output.positionCS = mul(viewProjection, float4(float(vertexId), 0, 0, 1));
+	return output;
+}
+float4 PSMain(VSOutput input) : SV_Target {
+	return baseColor;
+}
+)");
+	if (!asset.Import(Write("hidden.hlsl", source))) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	EXPECT_EQ(asset.FindMemberHint("FAST_PATH"), ShaderHint::Hidden);
+	EXPECT_EQ(asset.FindMemberHint("MISSING"), ShaderHint::None);
+}
+
 TEST(ShaderAdoptTest, AdoptCarriesImportedFields) {
 	ShaderAsset scratch;
 	ShaderVariant& base = scratch.variants.emplace_back();

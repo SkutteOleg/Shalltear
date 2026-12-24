@@ -53,6 +53,8 @@ namespace Shalltear {
 		RectI rect;
 		// texels inside rect, unscaled by 9-slicing
 		SpriteBorder border;
+		// text drawn as this sprite where texture is text-sprites
+		str code;
 
 		[[nodiscard]] std::string_view Identity() const { return id.empty() ? std::string_view(name) : std::string_view(id); }
 		bool operator==(const TextureSprite&) const = default;
@@ -140,7 +142,7 @@ namespace Shalltear {
 		Asset* ImportWithSettings(const Path& sourcePath, const Path& virtualPath, const JSONValue& settings, AssetImportContext& context) override;
 		void SerializeSettings(const Path& sourcePath, JSONValue& out) const override;
 		// bump when the cooked record changes shape
-		u32 GetImporterVersion() const override { return 9; }
+		u32 GetImporterVersion() const override { return 10; }
 
 		// field untouched for a missing/unknown key
 		static void ReadSettings(const JSONValue& settings, TextureAsset::Settings& out);

@@ -4,6 +4,7 @@
 
 #include "UITestUtil.h"
 
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Window.h"
 
 #include <algorithm>
@@ -48,11 +49,20 @@ namespace {
 		event.mods = mods;
 		return event;
 	}
-	InputEvent TextChar(char32_t codepoint) {
+	InputEvent TextChar(char32_t codepoint, KeyMod mods = KeyMod::None) {
 		InputEvent event{};
 		event.type = InputEventType::Text;
 		event.codepoint = codepoint;
+		event.mods = mods;
 		return event;
+	}
+
+	void TypeWithAltGr(UI::Context& ctx, Key key, char32_t typed) {
+		ctx.InjectInput(KeyPress(Key::LeftCtrl));
+		ctx.InjectInput(KeyPress(Key::RightAlt, KeyMod::Ctrl));
+		ctx.InjectInput(KeyPress(key, KeyMod::Ctrl | KeyMod::Alt));
+		ctx.InjectInput(TextChar(typed, KeyMod::Ctrl | KeyMod::Alt));
+		ctx.Update();
 	}
 
 	void Click(UI::Context& ctx, i32 x, i32 y) {
@@ -299,6 +309,54 @@ TEST(UIInputTest, TypingEditsTextAndFiresCallbacks) {
 	EXPECT_EQ(ctx.GetTextString(input), "hi7");
 }
 
+TEST(UIInputTest, SpriteCodeIsOneCaretStep) {
+	TextureAsset sheet;
+	sheet.size = {32, 16};
+	TextureSprite smile;
+	smile.name = "smile";
+	smile.rect = RectI(0, 0, 16, 16);
+	smile.code = ":smile:";
+	sheet.sprites.push_back(smile);
+	MockFontSystem fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::ElementHandle input = MakeFocusedInput(ctx, "a:smile:b");
+	UI::Style style = ctx.GetStyle(input);
+	style.textSprites = Handle<TextureAsset>(&sheet);
+	ctx.SetStyle(input, style);
+	ctx.Update();
+
+	ctx.InjectInput(KeyPress(Key::End));
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(TextChar(U'X'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aX:smile:b");
+
+	ctx.InjectInput(KeyPress(Key::Right));
+	ctx.InjectInput(TextChar(U'Y'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aX:smile:Yb");
+
+	ctx.InjectInput(KeyPress(Key::Left));
+	ctx.InjectInput(KeyPress(Key::Backspace));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "aXYb");
+
+	ctx.SetTextString(input, ":smile:z");
+	ctx.Update();
+	ctx.InjectInput(KeyPress(Key::Home));
+	ctx.InjectInput(KeyPress(Key::Delete));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "z");
+
+	ctx.SetTextString(input, ":smile");
+	ctx.Update();
+	ctx.InjectInput(KeyPress(Key::End));
+	ctx.InjectInput(KeyPress(Key::Backspace));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), ":smil");
+}
+
 TEST(UIInputTest, EditingNavigationAndDeletion) {
 	MockFontSystem fonts;
 	UI::Context ctx(Desc(), &fonts);
@@ -465,6 +523,54 @@ TEST(UIInputTest, PasswordFieldCopiesNothing) {
 		ctx.InjectInput(KeyPress(Key::V, KeyMod::Ctrl));
 		ctx.Update();
 		EXPECT_EQ(ctx.GetTextString(input), "before");
+	}
+	WindowSystem::SetClipboardText(kept);
+	WindowSystem::Terminate();
+}
+
+TEST(UIInputTest, AltGrLetterTypesIntoField) {
+	MockFontSystem fonts;
+	UI::Context ctx(Desc(), &fonts);
+	UI::ElementHandle input = MakeFocusedInput(ctx, "abc");
+	ASSERT_EQ(ctx.GetFocused(), input);
+
+	ctx.InjectInput(KeyPress(Key::End));
+	TypeWithAltGr(ctx, Key::A, U'ą');
+	EXPECT_EQ(ctx.GetTextString(input), "abc\xC4\x85");
+
+	ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+	ctx.InjectInput(TextChar(U'x'));
+	ctx.Update();
+	EXPECT_EQ(ctx.GetTextString(input), "x");
+}
+
+TEST(UIInputTest, AltGrSymbolsCutCopyPasteNothing) {
+	if (!TestPlatform::HasDisplay()) {
+		GTEST_SKIP() << "no display in this process";
+	}
+	if (!WindowSystem::IsInitialized()) {
+		WindowSystem::Initialize();
+	}
+	const str kept = WindowSystem::GetClipboardText();
+	{
+		MockFontSystem fonts;
+		UI::Context ctx(Desc(), &fonts);
+		UI::ElementHandle input = MakeFocusedInput(ctx, "me");
+		ASSERT_EQ(ctx.GetFocused(), input);
+		WindowSystem::SetClipboardText("clip");
+
+		ctx.InjectInput(KeyPress(Key::End));
+		TypeWithAltGr(ctx, Key::V, U'@');
+		EXPECT_EQ(ctx.GetTextString(input), "me@");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+		TypeWithAltGr(ctx, Key::C, U'&');
+		EXPECT_EQ(ctx.GetTextString(input), "&");
+
+		ctx.InjectInput(KeyPress(Key::A, KeyMod::Ctrl));
+		TypeWithAltGr(ctx, Key::X, U'#');
+		EXPECT_EQ(ctx.GetTextString(input), "#");
+		EXPECT_EQ(WindowSystem::GetClipboardText(), "clip");
 	}
 	WindowSystem::SetClipboardText(kept);
 	WindowSystem::Terminate();

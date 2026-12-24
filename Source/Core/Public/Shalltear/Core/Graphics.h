@@ -15,6 +15,7 @@
 #include "Shalltear/Core/Graphics/Light.h"
 #include "Shalltear/Core/Graphics/Decal.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/Environment.h"
 #include "Shalltear/Core/Graphics/GraphicsProfile.h"
 #include "Shalltear/Core/Graphics/Graphics.h"

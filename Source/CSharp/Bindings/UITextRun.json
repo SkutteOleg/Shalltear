@@ -232,6 +232,34 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "NoBreak", "kind": "setter" }
+		},
+		{
+			"id": "GetImageAspect",
+			"cpp": "self->imageAspect",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "ImageAspect", "kind": "getter" }
+		},
+		{
+			"id": "SetImageAspect",
+			"cpp": "self->imageAspect = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "ImageAspect", "kind": "setter" }
+		},
+		{
+			"id": "GetImage",
+			"cpp": "self->image",
+			"returns": "u16",
+			"params": [],
+			"csharp": { "member": "Image", "kind": "getter" }
+		},
+		{
+			"id": "SetImage",
+			"cpp": "self->image = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u16" }],
+			"csharp": { "member": "Image", "kind": "setter" }
 		}
 	]
 }

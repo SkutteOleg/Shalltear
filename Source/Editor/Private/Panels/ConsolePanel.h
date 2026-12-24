@@ -21,6 +21,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(showMessages)
 		SLT_REFLECT_FIELD(showWarnings)
 		SLT_REFLECT_FIELD(showErrors)
+		SLT_REFLECT_FIELD(showEngine)
 		SLT_REFLECT_FIELD(textFilter)
 		SLT_REFLECT_FIELD(autoscroll, SLT_TRANSIENT)
 		SLT_END_REFLECT()
@@ -36,6 +37,7 @@ namespace Shalltear {
 		bool showMessages = true;
 		bool showWarnings = true;
 		bool showErrors = true;
+		bool showEngine = true;
 		str textFilter;
 		bool autoscroll = true;
 	private:
@@ -47,10 +49,24 @@ namespace Shalltear {
 			Count
 		};
 		static constexpr u32 KIND_COUNT = static_cast<u32>(LogKind::Count);
+		struct KindSwitch {
+			UI::ElementHandle button;
+			UI::ElementHandle icon;
+			UI::ElementHandle count;
+			u32 drawnCount = 0xFFFFFFFFu;
+			bool drawnShown = false;
+		};
 		static LogKind KindOf(LogLevel level);
+		static bool IsEngineMessage(const ConsoleEntry& entry);
 		bool& ShownFlag(LogKind kind);
 		bool IsShown(LogKind kind) const;
 		void ToggleKind(LogKind kind);
+		void ToggleEngine();
+		void OpenClearMenu(UI::Context& context);
+		KindSwitch BuildSwitch(UI::Context& context, UI::ElementHandle well, const char* tooltip,
+							   std::function<void()> onClick, bool first);
+		void DrawSwitch(UI::Context& context, KindSwitch& parts, EditorIcons::Icon icon, const char* tag,
+						Color color, u32 count, bool shown);
 
 		bool PassesFilter(const ConsoleEntry& entry) const;
 		bool DrainStream();
@@ -71,6 +87,7 @@ namespace Shalltear {
 
 		Vector<ConsoleEntry> _entries{GetMemoryResource(MemTag::Editor)};
 		u64 _lastSequence = 0;
+		u64 _clearCount = 0;
 		Vector<u64> _expanded{GetMemoryResource(MemTag::Editor)};
 		bool _rowsDirty = false;
 
@@ -80,20 +97,15 @@ namespace Shalltear {
 		u64 _realizedThrough = 0;
 
 		u32 _counts[KIND_COUNT] = {};
+		u32 _engineCount = 0;
 
 		UI::ElementHandle _viewport;
 		UI::ElementHandle _scrollRoot;
 		UI::ElementHandle _emptyState;
 		UI::ElementHandle _droppedLabel;
 		UI::Widgets::CheckboxParts _autoscrollBox;
-		struct KindSwitch {
-			UI::ElementHandle button;
-			UI::ElementHandle icon;
-			UI::ElementHandle count;
-			u32 drawnCount = 0xFFFFFFFFu;
-			bool drawnShown = false;
-		};
 		KindSwitch _switches[KIND_COUNT];
+		KindSwitch _engineSwitch;
 
 		f32 _pinnedScrollY = -1.0f;
 		f32 _lastScrollY = -1.0f;

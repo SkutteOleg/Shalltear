@@ -5,6 +5,7 @@
 #include "Platform/Services.h"
 #include "Platform/Web/WebBridge.h"
 
+#include "Shalltear/Core/Application.h"
 #include "Shalltear/Core/Window/WindowSystem.h"
 
 #include <chrono>
@@ -17,6 +18,8 @@ void ShalltearTestsInstallStandIns(i32 refusals, i32 missing);
 void ShalltearTestsRemoveStandIns();
 void ShalltearTestsPostValues(u32 kind, i32 first, i32 second, i32 third, i32 fourth);
 i32 ShalltearTestsStandInCalls(char* buffer, i32 size);
+i32 ShalltearTestsReadDialog(char* buffer, i32 size);
+void ShalltearTestsCloseDialog();
 }
 
 namespace {
@@ -63,6 +66,20 @@ TEST(WebServicesTest, MissingAPIReportsNotHere) {
 	std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	EXPECT_EQ(StandInCalls(), "");
 	ShalltearTestsRemoveStandIns();
+}
+
+TEST(WebServicesTest, ErrorDialogOpensOverThePage) {
+	char text[256] = {};
+	EXPECT_EQ(ShalltearTestsReadDialog(text, static_cast<i32>(sizeof(text))), 0);
+	EXPECT_TRUE(Application::ShowErrorDialog("Caf\xC3\xA9", "No <b>driver</b>\nUpdate it"));
+	EXPECT_EQ(ShalltearTestsReadDialog(text, static_cast<i32>(sizeof(text))), 1);
+	EXPECT_STREQ(text, "Caf\xC3\xA9|No <b>driver</b>\nUpdate it|OK");
+	ShalltearTestsCloseDialog();
+	const auto start = std::chrono::steady_clock::now();
+	while (ShalltearTestsReadDialog(text, static_cast<i32>(sizeof(text))) != 0 && std::chrono::steady_clock::now() - start < std::chrono::seconds(3)) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	EXPECT_EQ(ShalltearTestsReadDialog(text, static_cast<i32>(sizeof(text))), 0);
 }
 
 TEST(WebServicesTest, InsetsReachTheSafeArea) {

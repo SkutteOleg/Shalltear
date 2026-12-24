@@ -297,7 +297,7 @@ TEST_F(AssetCookFixture, TextureSpritesRoundTrip) {
 	original.size = Vec2I(8, 4);
 	original.format = RHI::Format::RGBA8SRGB;
 	original.pixels.resize(8 * 4 * 4, 200);
-	original.sprites.push_back(TextureSprite{"a1", "Heart", RectI(0, 0, 4, 4), SpriteBorder{1, 1, 1, 1}});
+	original.sprites.push_back(TextureSprite{"a1", "Heart", RectI(0, 0, 4, 4), SpriteBorder{1, 1, 1, 1}, ":heart:"});
 	original.sprites.push_back(TextureSprite{"", "Star", RectI(4, 1, 4, 3), {}});
 
 	TextureAsset restored;
@@ -339,7 +339,7 @@ TEST_F(AssetCookFixture, FontAssetRoundTripsItsBytesVerbatim) {
 
 	ASSERT_EQ(restored.data.size(), original.data.size());
 	EXPECT_EQ(std::memcmp(restored.data.data(), original.data.data(), original.data.size()), 0);
-	EXPECT_EQ(cooked.source.descriptor.size(), 2 * sizeof(u32) + sizeof(u8));
+	EXPECT_EQ(cooked.source.descriptor.size(), 2 * sizeof(u32) + 2 * sizeof(u8));
 	EXPECT_TRUE(cooked.source.dependencies.empty());
 	EXPECT_EQ(cooked.source.payload.size(), original.data.size());
 }
@@ -499,6 +499,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	for (u32 i = 0; i < 36; ++i) {
 		featured.depthValuePixelCode.push_back(static_cast<u8>(i * 7 + 3));
 	}
+	featured.casterInputs = ShaderCasterInputs::Material;
 	original.variants.push_back(std::move(featured));
 
 	original.pushConstantSize = 64;
@@ -510,6 +511,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	original.renderState.depthBiasConstant = 1.5f;
 	original.renderState.depthBiasSlope = -2.25f;
 	original.renderState.depthCompare = RHI::DepthCompare::Farther;
+	original.boundsMargin = 0.25f;
 
 	original.bindings.push_back({0, 0, RHI::DescriptorType::UniformBuffer, RHI::ShaderStage::Vertex});
 	original.bindings.push_back({1, 0, RHI::DescriptorType::UniformBuffer,
@@ -559,6 +561,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 		EXPECT_EQ(actual.depthPixelCode, expected.depthPixelCode) << "variant " << v;
 		EXPECT_EQ(actual.depthClipPixelCode, expected.depthClipPixelCode) << "variant " << v;
 		EXPECT_EQ(actual.depthValuePixelCode, expected.depthValuePixelCode) << "variant " << v;
+		EXPECT_EQ(actual.casterInputs, expected.casterInputs) << "variant " << v;
 		EXPECT_TRUE(actual.computeCode.empty()) << "variant " << v;
 		payloadBytes += expected.vertexCode.size() + expected.pixelCode.size() +
 						expected.depthVertexCode.size() + expected.depthPixelCode.size() + expected.depthClipPixelCode.size() +
@@ -579,6 +582,7 @@ TEST_F(AssetCookFixture, ShaderAssetRoundTripsSpirvAndInterface) {
 	EXPECT_EQ(restored.renderState.depthBiasConstant, original.renderState.depthBiasConstant);
 	EXPECT_EQ(restored.renderState.depthBiasSlope, original.renderState.depthBiasSlope);
 	EXPECT_EQ(restored.renderState.depthCompare, original.renderState.depthCompare);
+	EXPECT_EQ(restored.boundsMargin, original.boundsMargin);
 
 	ASSERT_EQ(restored.bindings.size(), original.bindings.size());
 	for (size_t i = 0; i < original.bindings.size(); ++i) {

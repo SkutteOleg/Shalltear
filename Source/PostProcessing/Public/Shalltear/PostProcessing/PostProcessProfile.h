@@ -9,6 +9,20 @@
 
 namespace Shalltear {
 
+	enum class BloomFilter : u8 {
+		Tent = 0,
+		Gaussian = 1
+	};
+
+} // namespace Shalltear
+
+SLT_REFLECT_ENUM(::Shalltear::BloomFilter)
+SLT_ENUM_VALUE(Tent)
+SLT_ENUM_VALUE(Gaussian)
+SLT_END_ENUM()
+
+namespace Shalltear {
+
 	class SHALLTEAR_POSTPROCESSING_API PostProcessProfile : public DataAsset {
 	public:
 		SLT_REFLECT_CLASS(PostProcessProfile)
@@ -50,7 +64,9 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(bloomScatter, SLT_RANGE(0.0f, 1.0f))
 		SLT_REFLECT_FIELD(bloomTint)
 		SLT_REFLECT_FIELD(bloomClamp)
+		SLT_REFLECT_FIELD(bloomFilter)
 		SLT_REFLECT_FIELD(bloomMaxIterations, SLT_RANGE(1.0f, 10.0f))
+		SLT_REFLECT_FIELD(bloomSkipIterations, SLT_RANGE(0.0f, 10.0f))
 		SLT_END_REFLECT()
 
 		PostProcessProfile() = default;
@@ -123,7 +139,11 @@ namespace Shalltear {
 
 		f32 bloomClamp = 65472.0f;
 
+		BloomFilter bloomFilter = BloomFilter::Tent;
+
 		i32 bloomMaxIterations = 6;
+
+		i32 bloomSkipIterations = 0;
 	};
 
 } // namespace Shalltear

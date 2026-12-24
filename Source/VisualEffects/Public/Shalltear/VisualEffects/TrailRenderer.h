@@ -71,6 +71,7 @@ namespace Shalltear {
 
 		void Declare(ProceduralPlan& plan) override;
 		void Record(ProceduralContext& context) override;
+		u64 GetCasterRevision(const ProceduralLODView& lod, f32 texelMeters) override;
 	protected:
 		void OnEnable() override;
 		void OnDisable() override;

@@ -710,6 +710,62 @@ public static unsafe partial class EditorIconsGlyph {
 		}
 	}
 
+	public static EditorIconsIcon AssetTerrain {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.AssetTerrain");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetAssetTerrain(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.AssetTerrain");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon AssetTerrainTile {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.AssetTerrainTile");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetAssetTerrainTile(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.AssetTerrainTile");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon AssetTerrainLayer {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.AssetTerrainLayer");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetAssetTerrainLayer(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.AssetTerrainLayer");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon AssetTerrainBrush {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.AssetTerrainBrush");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetAssetTerrainBrush(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.AssetTerrainBrush");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
 	public static EditorIconsIcon SceneObject {
 		get {
 			if (Bridge.OffMainThread) {
@@ -775,6 +831,146 @@ public static unsafe partial class EditorIconsGlyph {
 			int status = EditorBindings.table.editorIconsGlyphGetToolScale(slots, slots);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "EditorIconsGlyph.ToolScale");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon ToolTerrain {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.ToolTerrain");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetToolTerrain(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.ToolTerrain");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainRaiseLower {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainRaiseLower");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainRaiseLower(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainRaiseLower");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainSetHeight {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainSetHeight");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainSetHeight(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainSetHeight");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainSmoothHeight {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainSmoothHeight");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainSmoothHeight(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainSmoothHeight");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainStamp {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainStamp");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainStamp(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainStamp");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainPaintHoles {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainPaintHoles");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainPaintHoles(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainPaintHoles");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainPaintTexture {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainPaintTexture");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainPaintTexture(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainPaintTexture");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainPaintDetails {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainPaintDetails");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainPaintDetails(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainPaintDetails");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainPaintTrees {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainPaintTrees");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainPaintTrees(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainPaintTrees");
+			}
+			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
+		}
+	}
+
+	public static EditorIconsIcon TerrainTiles {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorIconsGlyph.TerrainTiles");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorIconsGlyphGetTerrainTiles(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorIconsGlyph.TerrainTiles");
 			}
 			return NativeObject.Wrap(slots[0], true, static (pointer, owned) => new EditorIconsIcon(pointer, owned), null)!;
 		}

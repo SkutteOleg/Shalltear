@@ -233,42 +233,44 @@ public static unsafe partial class CookOps {
 	}
 
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static bool CookAsset(Asset asset, PakStringPool strings, CookOpsPakAssetSource outValue, out string outError) {
+	public static bool CookAsset(Asset asset, PakStringPool strings, CookOpsPakAssetSource outValue, out string outError, TextureFamily family = TextureFamily.Desktop) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("CookOps.CookAsset");
 		}
 		ArgumentNullException.ThrowIfNull(asset);
 		ArgumentNullException.ThrowIfNull(strings);
 		ArgumentNullException.ThrowIfNull(outValue);
-		ulong* slots = stackalloc ulong[6];
+		ulong* slots = stackalloc ulong[7];
 		slots[0] = asset._id;
 		slots[1] = strings.Pointer;
 		slots[2] = outValue.Pointer;
-		int status = EditorBindings.table.cookOpsCookAsset(slots, slots + 3);
+		slots[3] = (ulong)(byte)family;
+		int status = EditorBindings.table.cookOpsCookAsset(slots, slots + 4);
 		if (status != Bridge.OK) {
 			throw Bridge.Failure(status, "CookOps.CookAsset");
 		}
-		outError = SlotValues.Text(slots + 4);
-		return slots[3] != 0;
+		outError = SlotValues.Text(slots + 5);
+		return slots[4] != 0;
 	}
 
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static bool ComputeClosure(ReadOnlySpan<EngineGuid> sceneRoots, CookOpsCookClosure outValue, out string outError) {
+	public static bool ComputeClosure(ReadOnlySpan<EngineGuid> sceneRoots, CookOpsCookClosure outValue, out string outError, TextureFamily family = TextureFamily.Desktop) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("CookOps.ComputeClosure");
 		}
 		ArgumentNullException.ThrowIfNull(outValue);
-		ulong* slots = stackalloc ulong[6];
+		ulong* slots = stackalloc ulong[7];
 		slots[2] = outValue.Pointer;
+		slots[3] = (ulong)(byte)family;
 		fixed (EngineGuid* sceneRootsData = sceneRoots) {
 			slots[0] = (ulong)sceneRootsData;
 			slots[1] = (ulong)sceneRoots.Length;
-			int status = EditorBindings.table.cookOpsComputeClosure(slots, slots + 3);
+			int status = EditorBindings.table.cookOpsComputeClosure(slots, slots + 4);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "CookOps.ComputeClosure");
 			}
-			outError = SlotValues.Text(slots + 4);
-			return slots[3] != 0;
+			outError = SlotValues.Text(slots + 5);
+			return slots[4] != 0;
 		}
 	}
 

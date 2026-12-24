@@ -123,19 +123,19 @@ TEST(NodeShaderSurfaceTest, EachPropertyDeclaresMemberAndPragmas) {
 	EXPECT_TRUE(g.Has("float strength;"));
 }
 
-TEST(NodeShaderSurfaceTest, EighthTextureIsRefusedNamingBlackboard) {
+TEST(NodeShaderSurfaceTest, SixteenthTextureIsRefusedNamingBlackboard) {
 	GraphBuilder b = LitStack();
-	for (u32 i = 0; i < 7; ++i) {
+	for (u32 i = 0; i < 15; ++i) {
 		b.Blackboard(20 + i, "Map", "map" + std::to_string(i), "Texture2D");
 	}
 	b.Blackboard(40, "Tint", "tint", "Color");
-	Generated seven = Generate(b.document);
-	EXPECT_TRUE(seven.ok) << seven.Report();
+	Generated fitting = Generate(b.document);
+	EXPECT_TRUE(fitting.ok) << fitting.Report();
 
-	b.Blackboard(27, "Map", "map7", "Texture2D");
-	Generated eight = Generate(b.document);
-	EXPECT_FALSE(eight.ok);
-	EXPECT_TRUE(eight.Names(0, "the blackboard declares 8 textures (a material binds at most 7)")) << eight.Report();
+	b.Blackboard(35, "Map", "map15", "Texture2D");
+	Generated refused = Generate(b.document);
+	EXPECT_FALSE(refused.ok);
+	EXPECT_TRUE(refused.Names(0, "the blackboard declares 16 textures (a material binds at most 15)")) << refused.Report();
 }
 
 TEST(NodeShaderSurfaceTest, OnlyTargetsActiveBlocksWriteSurface) {

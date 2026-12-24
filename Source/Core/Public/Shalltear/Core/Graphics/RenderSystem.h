@@ -20,6 +20,7 @@ namespace Shalltear {
 	class Environment;
 	class GraphicsProfile;
 	class Light;
+	class MaterialAsset;
 	class MeshRenderer;
 	class ReflectionProbe;
 	class RenderPass;
@@ -120,6 +121,8 @@ namespace Shalltear {
 		bool retainCascadeFit = false;
 		const Mat4* shadowFitView = nullptr;
 		const Mat4* shadowFitProjection = nullptr;
+		// directional shadow maps reused while camera is drawn this frame
+		Handle<Camera> shadowCamera;
 		DebugOverlay debugOverlay = DebugOverlay::None;
 		const f64* time = nullptr;
 		bool tonemap = true;
@@ -130,6 +133,7 @@ namespace Shalltear {
 		f32 outlineHiddenOpacity = 0.3f;
 		const ViewPick* pick = nullptr;
 		bool radianceCapture = false;
+		bool occlusionCulling = true;
 	};
 
 	inline constexpr u32 MAX_SHADOW_CASCADES = 4;
@@ -159,6 +163,8 @@ namespace Shalltear {
 		u32 proceduralCulled = 0;
 		u32 drawCallsSaved = 0;
 		u32 extractionLanes = 0;
+		u32 shadowMapsReused = 0;
+		u32 renderersOccluded = 0;
 	};
 
 	class SHALLTEAR_CORE_API RenderSystem {
@@ -174,6 +180,7 @@ namespace Shalltear {
 		static void SetValidationDefault(bool enabled);
 
 		static bool IsRenderingAvailable();
+		static str GetUnavailableReason();
 
 		static void RenderAll();
 
@@ -185,6 +192,8 @@ namespace Shalltear {
 		static GraphicsStats GetStats();
 
 		static u32 GetSampleCount();
+
+		static bool IsMeshSurface(const MaterialAsset& material);
 
 		static const GraphicsProfile* GetActiveProfile();
 

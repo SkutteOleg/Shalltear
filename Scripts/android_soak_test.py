@@ -161,7 +161,7 @@ class SoakTest(unittest.TestCase):
 		adb.shell = starts
 		code, _ = quiet_soak(adb, 1)
 		self.assertEqual(code, 0)
-		self.assertEqual(adb.calls[1], "am start -W -n dev.shalltear.game/dev.shalltear.player.PlayerActivity")
+		self.assertEqual(adb.calls[1], "am start -W -n dev.shalltear.game/dev.shalltear.player.PlayerActivity --es args '--frames 10000000'")
 
 	def test_the_log_is_written_when_asked(self):
 		with tempfile.TemporaryDirectory() as folder:

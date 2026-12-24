@@ -1,0 +1,83 @@
+{
+	"area": "TerrainViewer",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainViewer.h"
+	],
+	"class": "Shalltear.TerrainViewer",
+	"instance": "TerrainViewer",
+	"types": [
+		{
+			"name": "TerrainViewer",
+			"cpp": "::Shalltear::TerrainViewer",
+			"engine": "TerrainViewer",
+			"base": "Component",
+			"doc": "Point followed by terrain pages + collision."
+		}
+	],
+	"functions": [
+		{
+			"id": "GetEnabledCount",
+			"cpp": "::Shalltear::TerrainViewer::GetEnabledCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "EnabledCount", "kind": "getter" },
+			"static": true,
+			"doc": "Number of enabled viewers."
+		},
+		{
+			"id": "GetEnabled",
+			"cpp": "::Shalltear::TerrainViewer::GetEnabled(index)",
+			"returns": "TerrainViewer",
+			"params": [{ "name": "index", "type": "u32" }],
+			"csharp": { "member": "GetEnabled", "kind": "method" },
+			"static": true,
+			"doc": "Enabled viewer at index (null past the count)."
+		},
+		{
+			"id": "GetPages",
+			"cpp": "self->pages",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Pages", "kind": "getter" },
+			"doc": "Pages loaded around this object."
+		},
+		{
+			"id": "SetPages",
+			"cpp": "self->pages = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Pages", "kind": "setter" }
+		},
+		{
+			"id": "GetCollision",
+			"cpp": "self->collision",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Collision", "kind": "getter" },
+			"doc": "Collision fields made around this object."
+		},
+		{
+			"id": "SetCollision",
+			"cpp": "self->collision = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Collision", "kind": "setter" }
+		},
+		{
+			"id": "GetRadiusScale",
+			"cpp": "self->radiusScale",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "RadiusScale", "kind": "getter" },
+			"doc": "Scale of page + collision distances (0-4)."
+		},
+		{
+			"id": "SetRadiusScale",
+			"cpp": "self->radiusScale = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "RadiusScale", "kind": "setter" }
+		}
+	]
+}

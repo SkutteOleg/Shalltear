@@ -10,6 +10,10 @@
 #define SHALLTEAR_SHADOW_MOMENTS_CONSTANT 101
 [[vk::constant_id(SHALLTEAR_SHADOW_MOMENTS_CONSTANT)]] const bool gShalltearShadowMoments = false;
 
+// must match ShaderReflection.h's SHADER_SHADOW_PCF_TAPS_CONSTANT_ID
+#define SHALLTEAR_SHADOW_PCF_TAPS_CONSTANT 103
+[[vk::constant_id(SHALLTEAR_SHADOW_PCF_TAPS_CONSTANT)]] const uint gShalltearShadowPcfTaps = 5;
+
 // only declared by a shader that shadows
 // moments under gShalltearShadowMoments, depth otherwise
 [[vk::binding(1, 0)]] Texture2D<float4> sltShadowAtlas;
@@ -113,7 +117,7 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 	float2 rise = 0.5 * slopeTexel;
 	float4 cellOffsets = float4(rise.y - rise.x, rise.x + rise.y, rise.x - rise.y, -rise.x - rise.y);
 
-	uint width = min((uint)max(sltShadowPcfTaps, 1.0), 7u);
+	uint width = min(max(gShalltearShadowPcfTaps, 1u), 7u);
 	if (width <= 1) {
 		return ShalltearShadowCompareTexel(atlas, clamp(uvTexel, uvBoundsTexel.xy, uvBoundsTexel.zw), uvTexel, reference, slopeTexel, cellOffsets);
 	}
@@ -123,14 +127,14 @@ float ShalltearShadowTent(Texture2D<float4> atlas, float2 uv, float reference, f
 	float halfWidth = 0.5 * float(width);
 
 	float2 cols[4];
-	for (uint x = 0; x < pairs; ++x) {
+	[unroll] for (uint x = 0; x < pairs; ++x) {
 		cols[x] = ShalltearShadowTentFetch(x, pairs, offset.x, halfWidth);
 	}
 
 	float sum = 0.0;
-	for (uint y = 0; y < pairs; ++y) {
+	[unroll] for (uint y = 0; y < pairs; ++y) {
 		float2 row = ShalltearShadowTentFetch(y, pairs, offset.y, halfWidth);
-		for (uint x = 0; x < pairs; ++x) {
+		[unroll] for (uint x = 0; x < pairs; ++x) {
 			float2 col = cols[x];
 			float2 tapTexel = clamp(uvTexel + ((corner + float2(col.x, row.x)) - uvTexel) * reach, uvBoundsTexel.xy, uvBoundsTexel.zw);
 			sum += col.y * row.y * ShalltearShadowCompareTexel(atlas, tapTexel, uvTexel, reference, slopeTexel, cellOffsets);
@@ -170,12 +174,12 @@ float ShalltearMomentBound(float2 moments, float warped, float minimumVariance) 
 	return warped <= moments.x ? 1.0 : saturate((bound - bleed) / max(1.0 - bleed, 1e-4));
 }
 
-float4 ShalltearLoadMoments(float2 uv) {
-	float2 texel = uv / sltShadowAtlasTexel - 0.5;
+float4 ShalltearLoadMoments(float2 uv, float4 uvBounds) {
+	float2 texel = clamp(uv, uvBounds.xy, uvBounds.zw) / sltShadowAtlasTexel - 0.5;
 	int2 corner = int2(floor(texel));
 	float2 weight = texel - float2(corner);
-	int last = int(1.0 / sltShadowAtlasTexel + 0.5) - 1;
-	int2 next = min(corner + 1, int2(last, last));
+	// texels past bounds = stale crap (0 * NaN is NaN)
+	int2 next = min(corner + 1, int2(uvBounds.zw / sltShadowAtlasTexel));
 	float4 top = lerp(sltShadowAtlas.Load(int3(corner, 0)), sltShadowAtlas.Load(int3(next.x, corner.y, 0)), weight.x);
 	float4 bottom = lerp(sltShadowAtlas.Load(int3(corner.x, next.y, 0)), sltShadowAtlas.Load(int3(next, 0)), weight.x);
 	return lerp(top, bottom, weight.y);
@@ -188,7 +192,7 @@ float ShalltearSampleCascadeMoments(uint index, float3 positionRWS, float3 norma
 	if (projected.z <= 0.0 || projected.z >= 1.0) {
 		return 1.0;
 	}
-	float4 moments = ShalltearLoadMoments(clamp(projected.xy, map.uvBounds.xy, map.uvBounds.zw));
+	float4 moments = ShalltearLoadMoments(projected.xy, map.uvBounds);
 	// must match MomentResolve.hlsl
 	float depth = 1.0 - 2.0 * projected.z;
 	float2 warped = float2(exp(sltShadowMoments.x * depth), -exp(-sltShadowMoments.y * depth));
@@ -209,6 +213,14 @@ float ShalltearSampleCascade(uint index, float3 positionRWS, float3 positionDdx,
 
 float ShalltearObjectShadow(uint index, float3 positionRWS, float3 positionDdx, float3 positionDdy,
 							float3 normalWS, float3 lightDirection) {
+	float4 column = SHALLTEAR_LOAD(float4,
+		ShalltearAddressAdd(ShalltearAddressAdd(sltShadowMapAddress, ShalltearAddressOffset(index) * SHALLTEAR_SHADOW_MAP_STRIDE),
+							SHALLTEAR_SHADOW_MAP_COLUMN_OFFSET),
+		16);
+	float3 across = cross(positionRWS - column.xyz, lightDirection);
+	if (dot(across, across) > column.w) {
+		return 1.0;
+	}
 	ShalltearShadowMap map = ShalltearLoadShadowMap(index);
 	return ShalltearSampleShadowMap(sltPunctualShadowAtlas, map, map.worldTexelSize, positionRWS, positionDdx, positionDdy, normalWS,
 									lightDirection, true);

@@ -16,6 +16,7 @@ using namespace UITest;
 namespace {
 
 	constexpr u32 ROWS_BELOW_CAP = 400;
+	constexpr u32 FIRST_LEVEL_SWITCH = 2;
 
 	class ConsoleCostTest : public ::testing::Test {
 	protected:
@@ -247,7 +248,7 @@ namespace {
 		UI::ElementHandle Toolbar() { return NthChildOf(ctx, root, 0); }
 
 		void ToggleKind(u32 kindIndex) {
-			UI::ElementHandle button = FindByClass(ctx, root, StringHash("ed-tool-button"), kindIndex);
+			UI::ElementHandle button = FindByClass(ctx, root, StringHash("ed-tool-button"), FIRST_LEVEL_SWITCH + kindIndex);
 			ASSERT_TRUE(ctx.IsAlive(button));
 			ClickElement(ctx, button);
 			ctx.Update();

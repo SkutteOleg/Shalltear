@@ -23,6 +23,7 @@
 #include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/EditorViewportOps.h"
 #include "Shalltear/Editor/PanelManager.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/UndoSystem.h"
 
 #include "EditorConfig.h"
@@ -31,6 +32,8 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <string_view>
+#include <vector>
 
 using namespace Shalltear;
 using namespace UITest;
@@ -1307,6 +1310,74 @@ TEST_F(SceneViewLatencyFixture, ClickingMeshSelectsItWhenViewAnswers) {
 		_driver.Frame();
 	}
 	EXPECT_FALSE(selected());
+}
+
+TEST_F(SceneViewLatencyFixture, ActiveToolTakesTheViewsPointer) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(OpenSceneView());
+
+	struct EndTools {
+		~EndTools() { SceneViewTools::Terminate(); }
+	};
+	std::vector<str> kinds;
+	Vec2 lastView{};
+	EndTools endTools;
+	char owner = 0;
+	SceneViewTools::ToolDesc tool;
+	tool.name = "Probe Tool";
+	tool.component = StringHash("Light");
+	tool.modes.push_back({"Only", "", {}, false});
+	tool.pointer = [&kinds, &lastView](const SceneViewTools::PointerEvent& event) {
+		static constexpr std::string_view Kinds[] = {"hover", "press", "drag", "release", "cancel", "leave"};
+		const str kind(Kinds[static_cast<u32>(event.kind)]);
+		if (kinds.empty() || kinds.back() != kind) {
+			kinds.push_back(kind);
+		}
+		lastView = event.viewPosition;
+		return true;
+	};
+	ASSERT_TRUE(SceneViewTools::Register(std::move(tool), &owner));
+
+	_object = SceneSystem::CreateObject("Lamp", _scene);
+	ASSERT_TRUE(_object.IsValid());
+	_object.Get()->AddComponent<Light>();
+	EditorSelection::Select(Handle<Object>(_object.Get()));
+	ASSERT_TRUE(SceneViewTools::Activate("Probe Tool"));
+	_driver.Frame();
+	_driver.Frame();
+
+	Vec2 grab{};
+	ASSERT_TRUE(GizmoShaftPoint(grab));
+	const Vec3 start = _object.Get()->GetWorldPosition();
+	_driver.Stamp(MouseMove(grab.x, grab.y));
+	_driver.Frame();
+	_driver.Stamp(MouseDown(grab.x, grab.y));
+	_driver.Frame();
+	_driver.Stamp(MouseMove(grab.x + 40.0f, grab.y));
+	_driver.Frame();
+	_driver.Stamp(MouseUp(grab.x + 40.0f, grab.y));
+	_driver.Frame();
+	_driver.Frame();
+	EXPECT_EQ(kinds, (std::vector<str>{"hover", "press", "drag", "release", "hover"}));
+	const UI::Rect viewport = ViewportRect();
+	EXPECT_NEAR(lastView.x, grab.x + 40.0f - viewport.x, 1.0f);
+	EXPECT_NEAR(lastView.y, grab.y - viewport.y, 1.0f);
+	EXPECT_EQ(_object.Get()->GetWorldPosition(), start);
+
+	Vec2 emptyPx{};
+	Vec2 localPx{};
+	ASSERT_TRUE(ViewportPointFor(Vec3(2.5f, 1.5f, 0.0f), emptyPx, localPx));
+	_driver.Stamp(MouseMove(emptyPx.x, emptyPx.y));
+	_driver.Frame();
+	_driver.Stamp(MouseDown(emptyPx.x, emptyPx.y));
+	_driver.Frame();
+	_driver.Stamp(MouseUp(emptyPx.x, emptyPx.y));
+	for (u32 frame = 0; frame < RHI::FRAMES_IN_FLIGHT + 2; ++frame) {
+		_driver.Frame();
+	}
+	EXPECT_TRUE(EditorSelection::IsSelected(Handle<Object>(_object.Get())));
 }
 
 TEST_F(SceneViewLatencyFixture, IconlessClickSelectsNothing) {

@@ -65,6 +65,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "Vec2I" }],
 			"csharp": { "member": "Extent", "kind": "setter" }
+		},
+		{
+			"id": "GetTime",
+			"cpp": "self->time",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Time", "kind": "getter" }
+		},
+		{
+			"id": "SetTime",
+			"cpp": "self->time = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Time", "kind": "setter" }
 		}
 	]
 }

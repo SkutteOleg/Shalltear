@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <format>
 
 namespace Shalltear::RHI {
@@ -182,6 +183,31 @@ namespace Shalltear::RHI {
 			}
 			outError = std::format("a {} resource at group {} binding {}", type, out.group, out.binding);
 			return false;
+		}
+
+		PipelineBinding ReadOf(const ShaderBinding& binding) {
+			PipelineBinding read;
+			read.set = binding.group;
+			read.binding = binding.binding;
+			switch (binding.kind) {
+			case BindingKind::UniformBuffer:
+				read.type = DescriptorType::UniformBuffer;
+				break;
+			case BindingKind::StorageBuffer:
+			case BindingKind::ReadOnlyStorageBuffer:
+				read.type = DescriptorType::StorageBuffer;
+				break;
+			case BindingKind::Texture:
+				read.type = DescriptorType::SampledTexture;
+				break;
+			case BindingKind::Sampler:
+				read.type = DescriptorType::Sampler;
+				break;
+			}
+			read.stages |= (binding.visibility & WGPUShaderStage_Vertex) != 0 ? ShaderStage::Vertex : ShaderStage::None;
+			read.stages |= (binding.visibility & WGPUShaderStage_Fragment) != 0 ? ShaderStage::Pixel : ShaderStage::None;
+			read.stages |= (binding.visibility & WGPUShaderStage_Compute) != 0 ? ShaderStage::Compute : ShaderStage::None;
+			return read;
 		}
 
 	} // anonymous namespace
@@ -486,10 +512,20 @@ namespace Shalltear::RHI {
 			}
 			dynamicUniforms += binding.dynamicOffset ? 1 : 0;
 			groups[binding.group].push_back(binding);
+			out.bindings.Add(ReadOf(binding));
 		}
-		if (dynamicUniforms > limits.maxDynamicUniformBuffersPerPipelineLayout) {
-			SLT_LOG_ERROR("Graphics", "{}: '{}' binds {} uniform blocks (the device takes {} per pipeline)", call, name, dynamicUniforms,
-						  limits.maxDynamicUniformBuffersPerPipelineLayout);
+		const u32 maxUniforms = std::min(limits.maxDynamicUniformBuffersPerPipelineLayout, MAX_DYNAMIC_OFFSETS);
+		if (dynamicUniforms > maxUniforms) {
+			SLT_LOG_ERROR("Graphics", "{}: '{}' binds {} uniform blocks (the device takes {} per pipeline)", call, name, dynamicUniforms, maxUniforms);
+			return false;
+		}
+		StageLimits stageLimits;
+		stageLimits.uniformBuffers = limits.maxUniformBuffersPerShaderStage;
+		// kernel buffers are heap ranges
+		stageLimits.storageBuffers = compute ? ~0u : limits.maxStorageBuffersPerShaderStage;
+		stageLimits.textures = limits.maxSampledTexturesPerShaderStage;
+		stageLimits.samplers = limits.maxSamplersPerShaderStage;
+		if (!out.bindings.Index(call, name) || !CheckStageLimits(out.bindings, stageLimits, call, name)) {
 			return false;
 		}
 
@@ -597,25 +633,23 @@ namespace Shalltear::RHI {
 
 	bool DeviceImpl::UnwrittenEntry(const ShaderBinding& binding, WGPUBindGroupEntry& entry) {
 		switch (binding.kind) {
-		case BindingKind::UniformBuffer:
-		case BindingKind::StorageBuffer:
-		case BindingKind::ReadOnlyStorageBuffer: {
+		case BindingKind::UniformBuffer: {
 			constexpr u64 UNWRITTEN_BUFFER_SIZE = 64ull << 10;
 			if (!unwrittenBuffer) {
 				WGPUBufferDescriptor desc = WGPU_BUFFER_DESCRIPTOR_INIT;
 				desc.label = ToStringView("UnwrittenBinding");
 				desc.size = UNWRITTEN_BUFFER_SIZE;
-				desc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_Storage;
+				desc.usage = WGPUBufferUsage_Uniform;
 				unwrittenBuffer = wgpuDeviceCreateBuffer(device, &desc);
 			}
 			entry.buffer = unwrittenBuffer;
 			entry.offset = 0;
-			entry.size = UNWRITTEN_BUFFER_SIZE;
-			if (binding.kind == BindingKind::UniformBuffer) {
-				entry.size = std::min<u64>(entry.size, limits.maxUniformBufferBindingSize);
-			}
+			entry.size = std::min<u64>(UNWRITTEN_BUFFER_SIZE, limits.maxUniformBufferBindingSize);
 			return unwrittenBuffer != nullptr;
 		}
+		case BindingKind::StorageBuffer:
+		case BindingKind::ReadOnlyStorageBuffer:
+			return false;
 		case BindingKind::Sampler: {
 			u32 index = 0;
 			if (binding.samplerType == WGPUSamplerBindingType_Comparison) {
@@ -736,35 +770,13 @@ namespace Shalltear::RHI {
 		writer._device = impl;
 		writer._pipelineIndex = pipeline.index;
 		writer._setIndex = setIndex;
+		static_assert(sizeof(writer._slots) == SLOT_TABLE_SIZE);
+		std::memcpy(writer._slots, resource->bindings.SlotsOf(setIndex), SLOT_TABLE_SIZE);
 		return writer;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteUniformBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::UniformBuffer, offset, range, buffer.index, buffer.generation};
-		}
-		return *this;
-	}
-
-	TransientSetWriter& TransientSetWriter::WriteStorageBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::StorageBuffer, offset, range, buffer.index, buffer.generation};
-		}
-		return *this;
-	}
-
-	TransientSetWriter& TransientSetWriter::WriteTexture(u32 binding, TextureHandle texture) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::SampledTexture, 0, 0, texture.index, texture.generation};
-		}
-		return *this;
-	}
-
-	TransientSetWriter& TransientSetWriter::WriteSampler(u32 binding, SamplerHandle sampler) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::Sampler, 0, 0, sampler.index, sampler.generation};
-		}
-		return *this;
+	u32 TransientSetWriter::SearchSlot(u32 binding) const {
+		return _device->pipelines.slots[_pipelineIndex].resource.bindings.SlotOf(_setIndex, binding);
 	}
 
 	namespace {
@@ -796,12 +808,6 @@ namespace Shalltear::RHI {
 			}
 		}
 
-		struct ResolvedEntry {
-			WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
-			u32 dynamicOffset = 0;
-			bool heap = false;
-		};
-
 		u64 ObjectOf(const WGPUBindGroupEntry& entry) {
 			if (entry.buffer) {
 				return reinterpret_cast<u64>(entry.buffer);
@@ -817,18 +823,20 @@ namespace Shalltear::RHI {
 			hash ^= value;
 			hash *= 1099511628211ull;
 		};
-		Vector<GroupKeyEntry> key{GetMemoryResource(MemTag::Graphics)};
-		for (const WGPUBindGroupEntry& entry : entries) {
-			const GroupKeyEntry entryKey{entry.binding, ObjectOf(entry), entry.offset, entry.size};
-			mix(entryKey.binding);
-			mix(entryKey.object);
-			mix(entryKey.offset);
-			mix(entryKey.size);
-			key.push_back(entryKey);
+		GroupKeyEntry key[TransientSetWriter::MAX_WRITES];
+		const size_t count = entries.size();
+		SLT_CORE_ASSERT(count <= std::size(key));
+		for (size_t at = 0; at < count; ++at) {
+			const WGPUBindGroupEntry& entry = entries[at];
+			key[at] = GroupKeyEntry{entry.binding, ObjectOf(entry), entry.offset, entry.size};
+			mix(key[at].binding);
+			mix(key[at].object);
+			mix(key[at].offset);
+			mix(key[at].size);
 		}
 		auto cached = groupCache.find(hash);
-		if (cached != groupCache.end() && cached->second.layoutIndex == layoutIndex && cached->second.entries.size() == key.size() &&
-			std::equal(key.begin(), key.end(), cached->second.entries.begin(), [](const GroupKeyEntry& a, const GroupKeyEntry& b) {
+		if (cached != groupCache.end() && cached->second.layoutIndex == layoutIndex && cached->second.entries.size() == count &&
+			std::equal(key, key + count, cached->second.entries.begin(), [](const GroupKeyEntry& a, const GroupKeyEntry& b) {
 				return a.binding == b.binding && a.object == b.object && a.offset == b.offset && a.size == b.size;
 			})) {
 			cached->second.lastUsedFrame = frameNumber;
@@ -852,23 +860,24 @@ namespace Shalltear::RHI {
 		}
 		CachedGroup entry;
 		entry.layoutIndex = layoutIndex;
-		entry.entries = std::move(key);
+		entry.entries.assign(key, key + count);
 		entry.group = group;
 		entry.lastUsedFrame = frameNumber;
 		groupCache.emplace(hash, std::move(entry));
 		return group;
 	}
 
-	bool DeviceImpl::RefreshRecord(TransientRecord& record, std::string_view name) {
+	bool DeviceImpl::RefreshRecord(FrameContext& frame, TransientRecord& record, std::string_view name) {
 		if (record.heapEntries == 0 || record.heapGeneration == heapGeneration || record.layoutIndex == NO_LAYOUT) {
 			return record.group != nullptr;
 		}
+		const std::span<WGPUBindGroupEntry> entries{frame.entries.data() + record.firstEntry, record.entryCount};
 		for (u32 i = 0; i < record.entryCount; ++i) {
 			if (record.heapEntries & (1u << i)) {
-				record.entries[i].buffer = heap;
+				entries[i].buffer = heap;
 			}
 		}
-		WGPUBindGroup group = FindOrCreateGroup(record.layoutIndex, {record.entries, record.entryCount}, name);
+		WGPUBindGroup group = FindOrCreateGroup(record.layoutIndex, entries, name);
 		if (!group) {
 			return false;
 		}
@@ -888,7 +897,10 @@ namespace Shalltear::RHI {
 			}
 		}
 		frame.records.clear();
-		frame.recordByKey.clear();
+		frame.bases.clear();
+		frame.entries.clear();
+		frame.recordKeys.clear();
+		std::fill(std::begin(frame.recordSlots), std::end(frame.recordSlots), 0u);
 	}
 
 	TransientSet TransientSetWriter::Commit() {
@@ -907,147 +919,141 @@ namespace Shalltear::RHI {
 		record.layoutIndex = _setIndex < pipeline.groupCount ? pipeline.groupLayouts[_setIndex] : NO_LAYOUT;
 		record.heapGeneration = impl.heapGeneration;
 		const GroupLayout* layout = record.layoutIndex != NO_LAYOUT ? &impl.groupLayouts[record.layoutIndex] : nullptr;
-		auto declared = [layout](u32 binding) -> const ShaderBinding* {
-			if (!layout) {
+
+		auto resolveBuffer = [&](const StagedWrite& staged, u32 binding) -> BufferResource* {
+			BufferResource* buffer = impl.buffers.Resolve(BufferHandle{staged.resourceIndex, staged.resourceGeneration});
+			if (!buffer) {
+				SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer at binding {}", binding);
 				return nullptr;
 			}
-			for (const ShaderBinding& entry : layout->entries) {
-				if (entry.binding == binding) {
-					return &entry;
-				}
+			if (staged.type == DescriptorType::StorageBuffer && !HasFlag(buffer->usage, BufferUsage::Storage) &&
+				!HasFlag(buffer->usage, BufferUsage::Vertex)) {
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: the buffer at binding {} wasn't created with Storage usage", binding);
+				return nullptr;
 			}
-			return nullptr;
+			if (staged.offset % BINDING_OFFSET_ALIGNMENT != 0) {
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {} (allocate with default alignment)",
+							  staged.offset, binding, BINDING_OFFSET_ALIGNMENT);
+				return nullptr;
+			}
+			return buffer;
 		};
 
-		ResolvedEntry resolved[MAX_WRITES];
-		u32 count = 0;
-		for (u32 i = 0; i < _writeCount; ++i) {
-			const StagedWrite& staged = _writes[i];
-			const ShaderBinding* slot = declared(staged.binding);
-			ResolvedEntry& out = resolved[count];
-			out = ResolvedEntry{};
-			out.entry.binding = staged.binding;
+		struct ResolvedEntry {
+			WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
+			u32 dynamicOffset = 0;
+			bool heap = false;
+		};
+		auto resolve = [&](const StagedWrite& staged, const ShaderBinding& declared, ResolvedEntry& out) {
 			switch (staged.type) {
 			case DescriptorType::UniformBuffer:
 			case DescriptorType::StorageBuffer: {
-				BufferResource* buffer = impl.buffers.Resolve(BufferHandle{staged.resourceIndex, staged.resourceGeneration});
+				BufferResource* buffer = resolveBuffer(staged, declared.binding);
 				if (!buffer) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer at binding {}", staged.binding);
-					continue;
-				}
-				if (staged.type == DescriptorType::StorageBuffer && !HasFlag(buffer->usage, BufferUsage::Storage) &&
-					!HasFlag(buffer->usage, BufferUsage::Vertex)) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: the buffer at binding {} wasn't created with Storage usage", staged.binding);
-					continue;
-				}
-				if (staged.a % BINDING_OFFSET_ALIGNMENT != 0) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {} (allocate with default alignment)",
-								  staged.a, staged.binding, BINDING_OFFSET_ALIGNMENT);
-					continue;
-				}
-				if (pipeline.compute && staged.type == DescriptorType::UniformBuffer) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: a kernel's set {} binds a uniform buffer at binding {} (a WebGPU kernel takes none)",
-								  _setIndex, staged.binding);
-					continue;
+					return false;
 				}
 				if (pipeline.compute) {
-					if (!buffer->inHeap || staged.binding >= BASES_PER_SET) {
-						SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} has no heap base (needs a heap buffer, binding under {})",
-									  staged.binding, _setIndex, BASES_PER_SET);
-						continue;
-					}
-					if (record.baseCount < MAX_WRITES) {
-						record.bases[record.baseCount++] = {_setIndex * BASES_PER_SET + staged.binding, static_cast<u32>(buffer->range.offset + staged.a)};
-					}
-					continue;
-				}
-				if (!slot) {
-					continue;
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: a kernel's set {} binds a uniform buffer at binding {} (a WebGPU kernel takes none)",
+								  _setIndex, declared.binding);
+					return false;
 				}
 				u64 base = 0;
 				WGPUBuffer gpu = impl.GPUBufferOf(*buffer, base);
 				if (!gpu) {
-					continue;
+					return false;
 				}
-				u64 size = staged.b == WHOLE_BUFFER ? buffer->size - std::min(buffer->size, staged.a) : staged.b;
-				if (slot->kind == BindingKind::UniformBuffer) {
+				u64 size = staged.range == WHOLE_BUFFER ? buffer->size - std::min(buffer->size, staged.offset) : staged.range;
+				if (declared.kind == BindingKind::UniformBuffer) {
 					// binding must cover WGSL's uniform struct, rounded up to 16 B
 					size = std::min<u64>(AlignUp(size, 16), impl.limits.maxUniformBufferBindingSize);
 					out.entry.offset = 0;
-					out.dynamicOffset = static_cast<u32>(base + staged.a);
+					out.dynamicOffset = static_cast<u32>(base + staged.offset);
 				} else {
-					out.entry.offset = base + staged.a;
+					out.entry.offset = base + staged.offset;
 				}
 				out.entry.buffer = gpu;
 				out.entry.size = AlignUp(size, 4);
 				out.heap = buffer->inHeap;
-				break;
+				return true;
 			}
 			case DescriptorType::SampledTexture: {
 				TextureResource* texture = impl.textures.Resolve(TextureHandle{staged.resourceIndex, staged.resourceGeneration});
 				if (!texture) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture at binding {}", staged.binding);
-					continue;
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture at binding {}", declared.binding);
+					return false;
 				}
 				if (texture->state != ResourceState::ShaderResource) {
 					SLT_LOG_ERROR("Graphics", "TransientSetWriter: texture at binding {} is in state {}, not ShaderResource (missing TransitionTexture)",
-								  staged.binding, ResourceStateName(texture->state));
-				}
-				if (!slot || !texture->view) {
-					continue;
+								  declared.binding, ResourceStateName(texture->state));
 				}
 				out.entry.textureView = texture->view;
-				break;
+				return texture->view != nullptr;
 			}
 			case DescriptorType::Sampler: {
 				SamplerResource* sampler = impl.samplers.Resolve(SamplerHandle{staged.resourceIndex, staged.resourceGeneration});
 				if (!sampler) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler at binding {}", staged.binding);
-					continue;
-				}
-				if (!slot || !sampler->sampler) {
-					continue;
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler at binding {}", declared.binding);
+					return false;
 				}
 				out.entry.sampler = sampler->sampler;
+				return sampler->sampler != nullptr;
+			}
+			case DescriptorType::Count:
 				break;
 			}
-			default:
+			return false;
+		};
+
+		HeapBase bases[MAX_WRITES];
+		WGPUBindGroupEntry entries[MAX_WRITES];
+		const std::span<const PipelineBinding> bindings = pipeline.bindings.OfSet(_setIndex);
+		for (u32 slot = 0; slot < bindings.size(); ++slot) {
+			const PipelineBinding& binding = bindings[slot];
+			const u32 bit = 1u << slot;
+			const bool written = (_written & bit) != 0;
+			const bool usable = written && _writes[slot].type == binding.type;
+			if (!usable && (pipeline.unwrittenReported[_setIndex] & bit) == 0) {
+				pipeline.unwrittenReported[_setIndex] |= bit;
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} {} ('{}')", binding.binding, _setIndex,
+							  written ? "is written as another type" : "isn't written", pipeline.debugName);
+			}
+			if (pipeline.compute && binding.type == DescriptorType::StorageBuffer) {
+				const BufferResource* buffer = usable ? resolveBuffer(_writes[slot], binding.binding) : nullptr;
+				if (!buffer) {
+					return {};
+				}
+				if (!buffer->inHeap) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} has no heap base (needs a heap buffer)", binding.binding, _setIndex);
+					return {};
+				}
+				bases[record.baseCount++] = {_setIndex * BASES_PER_SET + binding.binding, static_cast<u32>(buffer->range.offset + _writes[slot].offset)};
 				continue;
 			}
-			++count;
+			const ShaderBinding* declared = nullptr;
+			for (const ShaderBinding& entry : layout->entries) {
+				declared = entry.binding == binding.binding ? &entry : declared;
+			}
+			ResolvedEntry resolved;
+			if (!usable || !resolve(_writes[slot], *declared, resolved)) {
+				resolved = ResolvedEntry{};
+				if (!impl.UnwrittenEntry(*declared, resolved.entry)) {
+					return {};
+				}
+			}
+			resolved.entry.binding = binding.binding;
+			if (declared->dynamicOffset) {
+				record.dynamicOffsets[record.dynamicCount++] = resolved.dynamicOffset;
+			}
+			if (resolved.heap) {
+				record.heapEntries |= 1u << record.entryCount;
+			}
+			entries[record.entryCount++] = resolved.entry;
 		}
 
 		if (!layout) {
 			record.group = _setIndex < pipeline.groupCount ? impl.emptyGroup : nullptr;
 		} else {
-			for (const ShaderBinding& binding : layout->entries) {
-				const ResolvedEntry* match = nullptr;
-				for (u32 i = 0; i < count && !match; ++i) {
-					match = resolved[i].entry.binding == binding.binding ? &resolved[i] : nullptr;
-				}
-				if (!match) {
-					WGPUBindGroupEntry unwritten = WGPU_BIND_GROUP_ENTRY_INIT;
-					unwritten.binding = binding.binding;
-					if (!impl.UnwrittenEntry(binding, unwritten)) {
-						SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} isn't written ('{}')", binding.binding, _setIndex,
-									  pipeline.debugName);
-						return {};
-					}
-					record.entries[record.entryCount++] = unwritten;
-					if (binding.dynamicOffset && record.dynamicCount < MAX_DYNAMIC_OFFSETS) {
-						record.dynamicOffsets[record.dynamicCount++] = 0;
-					}
-					continue;
-				}
-				if (match->heap) {
-					record.heapEntries |= 1u << record.entryCount;
-				}
-				record.entries[record.entryCount++] = match->entry;
-				if (binding.dynamicOffset && record.dynamicCount < MAX_DYNAMIC_OFFSETS) {
-					record.dynamicOffsets[record.dynamicCount++] = match->dynamicOffset;
-				}
-			}
-			record.group = impl.FindOrCreateGroup(record.layoutIndex, {record.entries, record.entryCount}, pipeline.debugName);
+			record.group = impl.FindOrCreateGroup(record.layoutIndex, {entries, record.entryCount}, pipeline.debugName);
 			if (!record.group) {
 				return {};
 			}
@@ -1073,24 +1079,41 @@ namespace Shalltear::RHI {
 			mix(record.dynamicOffsets[i]);
 		}
 		for (u32 i = 0; i < record.baseCount; ++i) {
-			mix((static_cast<u64>(record.bases[i].word) << 32) | record.bases[i].offset);
+			mix((static_cast<u64>(bases[i].word) << 32) | bases[i].offset);
 		}
-		if (auto found = frame.recordByKey.find(key); found != frame.recordByKey.end()) {
-			const TransientRecord& earlier = frame.records[found->second];
+		u32 free = FrameContext::RECORD_SLOTS;
+		for (u32 probe = 0; probe < FrameContext::RECORD_PROBES; ++probe) {
+			const u32 slot = (static_cast<u32>(key) + probe) & (FrameContext::RECORD_SLOTS - 1);
+			if (frame.recordSlots[slot] == 0) {
+				free = slot;
+				break;
+			}
+			const u32 index = frame.recordSlots[slot] - 1;
+			if (frame.recordKeys[index] != key) {
+				continue;
+			}
+			const TransientRecord& earlier = frame.records[index];
 			const bool same = earlier.setIndex == record.setIndex && earlier.layoutIndex == record.layoutIndex && earlier.group == record.group &&
 							  earlier.dynamicCount == record.dynamicCount && earlier.baseCount == record.baseCount &&
 							  std::equal(record.dynamicOffsets, record.dynamicOffsets + record.dynamicCount, earlier.dynamicOffsets) &&
-							  std::equal(record.bases, record.bases + record.baseCount, earlier.bases,
-										 [](const TransientRecord::Base& a, const TransientRecord::Base& b) { return a.word == b.word && a.offset == b.offset; });
+							  std::equal(bases, bases + record.baseCount, frame.bases.begin() + earlier.firstBase,
+										 [](const HeapBase& a, const HeapBase& b) { return a.word == b.word && a.offset == b.offset; });
 			if (same) {
-				return TransientSet{static_cast<u64>(found->second) + 1};
+				return TransientSet{static_cast<u64>(index) + 1};
 			}
 		}
 		if (record.group) {
 			wgpuBindGroupAddRef(record.group);
 		}
-		frame.recordByKey.emplace(key, static_cast<u32>(frame.records.size()));
+		record.firstBase = static_cast<u32>(frame.bases.size());
+		record.firstEntry = static_cast<u32>(frame.entries.size());
+		frame.bases.insert(frame.bases.end(), bases, bases + record.baseCount);
+		frame.entries.insert(frame.entries.end(), entries, entries + record.entryCount);
 		frame.records.push_back(record);
+		frame.recordKeys.push_back(key);
+		if (free != FrameContext::RECORD_SLOTS) {
+			frame.recordSlots[free] = static_cast<u32>(frame.records.size());
+		}
 		return TransientSet{static_cast<u64>(frame.records.size())};
 	}
 

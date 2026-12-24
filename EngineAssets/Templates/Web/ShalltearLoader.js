@@ -5,6 +5,8 @@
 	const folder = new URL(".", loader.src);
 	const ELEMENTS = ["shalltear-progress", "shalltear-error", "shalltear-not-supported", "shalltear-ended"];
 	const RELOADED = "shalltear-isolation-reload";
+	const STORE = "shalltear-content";
+	const STALL_MILLISECONDS = 20000;
 
 	function show(id, text) {
 		for (const name of ELEMENTS) {
@@ -86,27 +88,119 @@
 		packageName = `Content.${readable[0]}.slpak`;
 	}
 
+	const files = new Map((config.files ?? "").split(" ").filter((entry) => entry).map((entry) => {
+		const [name, size, hash] = entry.split(":");
+		return [name, { size: Number(size), hash }];
+	}));
+	const packageFile = files.get(packageName);
+	// Cache Storage keys only, never fetched
+	const storedFolder = new URL("../content/", folder).href;
+	const storedKey = `${storedFolder}${packageFile.hash}/${packageName}`;
+	const caching = config.caching === "1" && "caches" in self;
+
+	async function prune(cache, kept) {
+		for (const request of await cache.keys()) {
+			if (request.url.startsWith(storedFolder) && request.url !== kept) {
+				await cache.delete(request);
+			}
+		}
+	}
+
+	async function readStored() {
+		try {
+			const cache = await caches.open(STORE);
+			const response = await cache.match(storedKey);
+			const blob = response ? await response.blob() : null;
+			if (blob?.size === packageFile.size) {
+				return blob;
+			}
+			if (blob) {
+				await cache.delete(storedKey);
+			}
+		} catch (error) {
+			console.info(`couldn't read stored content (${error})`);
+		}
+		return null;
+	}
+
+	async function store(blob) {
+		try {
+			const cache = await caches.open(STORE);
+			await prune(cache, storedKey);
+			await cache.put(storedKey, new Response(blob));
+		} catch (error) {
+			console.info(`couldn't store content (${error})`);
+		}
+	}
+
+	async function forgetStored() {
+		try {
+			if (await caches.has(STORE)) {
+				await prune(await caches.open(STORE), null);
+			}
+		} catch (error) {
+			console.info(`couldn't remove stored content (${error})`);
+		}
+	}
+
+	let failed = false;
 	let expected = 0;
 	let received = 0;
+	let open = 0;
+	let stall = 0;
+	function watch() {
+		clearTimeout(stall);
+		if (!failed && open > 0) {
+			stall = setTimeout(() => retry("The download stalled."), STALL_MILLISECONDS);
+		}
+	}
+
+	function fail(message) {
+		failed = true;
+		clearTimeout(stall);
+		retry(message);
+	}
+
+	function download(name) {
+		open += 1;
+		expected += files.get(name).size;
+		return fetch(new URL(name, folder)).then((response) => {
+			watch();
+			return response;
+		}, () => null);
+	}
+
 	function counted(response) {
 		const progress = new TransformStream({
 			transform(chunk, controller) {
 				received += chunk.byteLength;
-				show("shalltear-progress", expected > 0 ? `${Math.min(100, Math.floor((100 * received) / expected))}%` : "");
+				if (!failed) {
+					show("shalltear-progress", expected > 0 ? `${Math.min(100, Math.floor((100 * received) / expected))}%` : "");
+				}
+				watch();
 				controller.enqueue(chunk);
+			},
+			flush() {
+				open -= 1;
+				watch();
 			},
 		});
 		return response.body.pipeThrough(progress);
 	}
 
-	const [moduleResponse, contentResponse] = await Promise.all([fetch(new URL(`${config.module}.wasm`, folder)),
-		fetch(new URL(packageName, folder))].map((request) => request.catch(() => null)));
-	for (const response of [moduleResponse, contentResponse]) {
+	if (!caching && "caches" in self) {
+		forgetStored();
+	}
+	const lookup = caching ? readStored() : null;
+	const moduleDownload = download(`${config.module}.wasm`);
+	watch();
+	const stored = await lookup;
+	const [moduleResponse, contentResponse] = await Promise.all([moduleDownload, stored ? null : download(packageName)]);
+	for (const response of stored ? [moduleResponse] : [moduleResponse, contentResponse]) {
 		if (!response?.ok) {
-			retry(`The download failed (${response ? response.status : "no answer"}).`);
+			fail(`The download failed (${response ? response.status : "no answer"}).`);
 			return;
 		}
-		expected += Number(response.headers.get("Content-Length") ?? 0);
 	}
 	const type = moduleResponse.headers.get("Content-Type") ?? "";
 	if (!type.startsWith("application/wasm")) {
@@ -117,11 +211,18 @@
 	try {
 		[compiled, blob] = await Promise.all([
 			WebAssembly.compileStreaming(new Response(counted(moduleResponse), { headers: { "Content-Type": "application/wasm" } })),
-			new Response(counted(contentResponse)).blob(),
+			stored ?? new Response(counted(contentResponse)).blob(),
 		]);
 	} catch (error) {
-		retry(`The download failed (${error}).`);
+		fail(`The download failed (${error}).`);
 		return;
+	}
+	if (blob.size !== packageFile.size) {
+		fail(`The download failed (${blob.size} of ${packageFile.size} B).`);
+		return;
+	}
+	if (caching && !stored && !/no-store/i.test(contentResponse.headers.get("Cache-Control") ?? "")) {
+		store(blob);
 	}
 
 	const content = { "Data/Content.slpak": { url: URL.createObjectURL(blob), size: blob.size } };

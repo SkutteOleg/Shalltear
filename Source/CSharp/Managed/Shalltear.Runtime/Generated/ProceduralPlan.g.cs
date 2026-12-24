@@ -111,6 +111,32 @@ public unsafe partial class ProceduralPlan {
 		return (uint)slots[1];
 	}
 
+	public void KeepInCameraDepth() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralPlan.KeepInCameraDepth");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = Pointer;
+		int status = Bindings.table.proceduralPlanKeepInCameraDepth(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ProceduralPlan.KeepInCameraDepth");
+		}
+	}
+
+	/// <summary>Skip renderers hidden behind the last item. Revision like GetCasterRevision's (LOD viewpoint excluded).</summary>
+	public void HideObjectsBehind(ulong revision) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralPlan.HideObjectsBehind");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = (ulong)revision;
+		int status = Bindings.table.proceduralPlanHideObjectsBehind(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ProceduralPlan.HideObjectsBehind");
+		}
+	}
+
 	public void Read(in RHIBufferHandle buffer, RHIResourceState state) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ProceduralPlan.Read");

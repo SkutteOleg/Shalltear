@@ -450,6 +450,25 @@ namespace Shalltear {
 			};
 			Grow(context, Widgets::TextField(context, name, field));
 
+			Widgets::TextFieldDesc code;
+			code.text = sprite->code;
+			code.font = UISystem::GetDefaultFont();
+			code.fontSizePx = BodyPx();
+			code.onCommit = [rebuild](std::string_view text) {
+				if (!_draft || !Selected(*_draft) || text == Selected(*_draft)->code) {
+					return;
+				}
+				for (const TextureSprite& other : _draft->sprites) {
+					if (!text.empty() && other.code == text) {
+						SLT_LOG_WARN("Editor", "sprite '{}' already has the code '{}'", other.name, text);
+						rebuild();
+						return;
+					}
+				}
+				Selected(*_draft)->code = str(text);
+			};
+			Grow(context, Widgets::TextField(context, AddLabeledRow(context, parent, "Code"), code));
+
 			Context* const contextPtr = &context;
 			auto editRect = [contextPtr](u32 component, i32 value) {
 				TextureSprite* edited = _draft ? Selected(*_draft) : nullptr;

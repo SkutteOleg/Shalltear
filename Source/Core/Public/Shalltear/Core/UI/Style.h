@@ -15,7 +15,8 @@
 
 namespace Shalltear {
 	class FontAsset;
-}
+	class TextureAsset;
+} //namespace Shalltear
 
 namespace Shalltear::UI {
 
@@ -140,6 +141,7 @@ namespace Shalltear::UI {
 
 		// unset = parent's value (never unset in a computed style)
 		StyleValue<Handle<FontAsset>> font;
+		StyleValue<Handle<TextureAsset>> textSprites;
 		// Percent = fraction of parent's font size. Computed = Pixel
 		StyleValue<Length> fontSize;
 		StyleValue<Color> color;
@@ -208,6 +210,9 @@ namespace Shalltear::UI {
 
 		void SetFont(std::string_view name, Handle<FontAsset> font);
 		[[nodiscard]] bool FindFont(std::string_view name, Handle<FontAsset>& out) const;
+
+		void SetSprites(std::string_view name, Handle<TextureAsset> sheet);
+		[[nodiscard]] bool FindSprites(std::string_view name, Handle<TextureAsset>& out) const;
 	private:
 		struct Entry {
 			StringHash name;
@@ -217,9 +222,14 @@ namespace Shalltear::UI {
 			StringHash name;
 			Handle<FontAsset> font;
 		};
+		struct SpritesEntry {
+			StringHash name;
+			Handle<TextureAsset> sheet;
+		};
 
 		Vector<Entry> _entries{GetMemoryResource(MemTag::UI)};
 		Vector<FontEntry> _fonts{GetMemoryResource(MemTag::UI)};
+		Vector<SpritesEntry> _sprites{GetMemoryResource(MemTag::UI)};
 
 		void ExpandInto(std::string_view value, char* buffer, size_t capacity, size_t& length, bool& overflow, u32 depth) const;
 	};

@@ -120,6 +120,12 @@ namespace Shalltear::GraphicsInternal {
 		return static_cast<GraphResourceId>(_resources.size() - 1);
 	}
 
+	void RenderGraph::AddUsage(GraphResourceId transient, RHI::TextureUsage usage) {
+		SLT_CORE_ASSERT_MSG(transient < _resources.size() && _resources[transient].kind == GraphResourceKind::Transient,
+							"a usage added to a texture the graph doesn't create");
+		_resources[transient].desc.usage = _resources[transient].desc.usage | usage;
+	}
+
 	void RenderGraph::DestroyPool() {
 		if (_device) {
 			for (PoolEntry& entry : _pool) {
@@ -190,7 +196,7 @@ namespace Shalltear::GraphicsInternal {
 		SLT_CORE_ASSERT_MSG(!IsWriteOnlyState(state), "a read declared in a write-only state");
 		GraphPass& pass = _passes.back();
 		SLT_CORE_ASSERT_MSG(pass.accessCount < MAX_PASS_ACCESSES || _resources[resource].kind == GraphResourceKind::Buffer,
-							"a pass declared more non-buffer resources than MAX_PASS_ACCESSES");
+							"a pass declared a non-buffer resource past its {} slots. Declare textures before buffers", MAX_PASS_ACCESSES);
 		_accesses.push_back(GraphAccess{resource, state, false});
 		++pass.accessCount;
 	}
@@ -202,7 +208,7 @@ namespace Shalltear::GraphicsInternal {
 							"a write declared in a state no writer can produce");
 		GraphPass& pass = _passes.back();
 		SLT_CORE_ASSERT_MSG(pass.accessCount < MAX_PASS_ACCESSES || _resources[resource].kind == GraphResourceKind::Buffer,
-							"a pass declared more non-buffer resources than MAX_PASS_ACCESSES");
+							"a pass declared a non-buffer resource past its {} slots. Declare textures before buffers", MAX_PASS_ACCESSES);
 		_accesses.push_back(GraphAccess{resource, state, true});
 		++pass.accessCount;
 		++pass.liveOutputs;

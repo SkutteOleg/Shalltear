@@ -204,6 +204,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "DepthValue", "kind": "setter" }
+		},
+		{
+			"id": "GetBoundsMargin",
+			"cpp": "self->boundsMargin",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "BoundsMargin", "kind": "getter" }
+		},
+		{
+			"id": "SetBoundsMargin",
+			"cpp": "self->boundsMargin = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "BoundsMargin", "kind": "setter" }
 		}
 	]
 }

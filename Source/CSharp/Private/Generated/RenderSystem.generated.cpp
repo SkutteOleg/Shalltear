@@ -73,6 +73,14 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RenderSystemGetUnavailableReason([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::Text(results, ::Shalltear::RenderSystem::GetUnavailableReason());
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RenderSystemGetDevice([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Pointer<::Shalltear::RHI::Device>(::Shalltear::RenderSystem::GetDevice());
@@ -101,6 +109,18 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t RenderSystemGetSampleCount([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = static_cast<uint64_t>((static_cast<uint32_t>(::Shalltear::RenderSystem::GetSampleCount())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t RenderSystemIsMeshSurface(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::MaterialAsset* const material = ResolveObject<::Shalltear::MaterialAsset>(arguments[0]);
+			if (!material) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = (::Shalltear::RenderSystem::IsMeshSurface(*material)) ? 1 : 0;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -468,10 +488,12 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.renderSystemSetPipelineCacheFile = &RenderSystemSetPipelineCacheFile;
 		table.renderSystemSetValidationDefault = &RenderSystemSetValidationDefault;
 		table.renderSystemIsRenderingAvailable = &RenderSystemIsRenderingAvailable;
+		table.renderSystemGetUnavailableReason = &RenderSystemGetUnavailableReason;
 		table.renderSystemGetDevice = &RenderSystemGetDevice;
 		table.renderSystemSetWindowOverlay = &RenderSystemSetWindowOverlay;
 		table.renderSystemGetStats = &RenderSystemGetStats;
 		table.renderSystemGetSampleCount = &RenderSystemGetSampleCount;
+		table.renderSystemIsMeshSurface = &RenderSystemIsMeshSurface;
 		table.renderSystemGetActiveProfile = &RenderSystemGetActiveProfile;
 		table.renderSystemGetReflectionProbeResolution = &RenderSystemGetReflectionProbeResolution;
 		table.renderSystemGetColorSpace = &RenderSystemGetColorSpace;

@@ -866,9 +866,14 @@ namespace Shalltear::UIDebugOps {
 
 	void BuildAtlasPages(Vector<AtlasPageRow>& out) {
 		out.clear();
+		UI::IFontSystem* fonts = UISystem::GetFontSystem();
 		AtlasPageRow glyphs{"Glyphs", {}};
-		if (UI::IFontSystem* fonts = UISystem::GetFontSystem(); fonts && fonts->GetAtlasPage(glyphs.page)) {
+		if (fonts && fonts->GetAtlasPage(glyphs.page)) {
 			out.push_back(glyphs);
+		}
+		AtlasPageRow colorGlyphs{"Color Glyphs", {}};
+		if (fonts && fonts->GetColorAtlasPage(colorGlyphs.page)) {
+			out.push_back(colorGlyphs);
 		}
 		AtlasPageRow icons{"Icons", {}};
 		if (UI::IVectorIconSystem* iconSystem = UISystem::GetVectorIconSystem();

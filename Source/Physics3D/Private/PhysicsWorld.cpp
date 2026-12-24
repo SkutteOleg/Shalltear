@@ -1,5 +1,6 @@
 #include "PhysicsWorld.h"
 
+#include "HeightFields.h"
 #include "PhysicsSettings.h"
 #include "PhysicsJointMath.h"
 
@@ -14,6 +15,7 @@
 
 #include "Shalltear/Physics3D/CharacterController.h"
 #include "Shalltear/Physics3D/Colliders.h"
+#include "Shalltear/Physics3D/HeightFieldCollider.h"
 #include "Shalltear/Physics3D/Joints.h"
 #include "Shalltear/Physics3D/PhysicsListener.h"
 #include "Shalltear/Physics3D/Rigidbody.h"
@@ -261,6 +263,20 @@ namespace Shalltear {
 		}
 		_islandCount = 0;
 		_settings = nullptr;
+		for (const Handle<HeightFieldCollider>& handle : _fieldColliders) {
+			HeightFieldCollider* fields = handle.Get();
+			if (!fields || !fields->_set) {
+				continue;
+			}
+			for (Physics3DImpl::HeightFieldRecord* record : fields->_set->records) {
+				record->body = {};
+				record->shape = {};
+			}
+			fields->_set->shapes = 0;
+			fields->_set->inWorld = false;
+		}
+		_fieldColliders.clear();
+		_fieldBuildsPending = false;
 		_bodies.clear();
 		_colliders.clear();
 		_controllers.clear();
@@ -407,6 +423,10 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::AttachCollider(Collider& collider) {
+		if (HeightFieldCollider* fields = AsFields(&collider)) {
+			AttachFields(*fields);
+			return;
+		}
 		if (collider._shapeBits != 0 || _islandCount == 0) {
 			return;
 		}
@@ -494,6 +514,7 @@ namespace Shalltear {
 
 		collider._shapeBits = shape.bits;
 		collider._ownerBodyBits = body.bits;
+		++_shapesMade;
 		TrackSurface(collider, request.surface);
 
 		PhysicsBackend::SetShapeEvents(shape, rigidbody != nullptr && !rigidbody->IsKinematic(), true);
@@ -504,6 +525,13 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::DetachCollider(Collider& collider) {
+		if (HeightFieldCollider* fields = AsFields(&collider)) {
+			DetachFields(*fields);
+			if (fields->_set) {
+				fields->_set->refused = false;
+			}
+			return;
+		}
 		if (collider._shapeBits == 0) {
 			collider._ownerBodyBits = 0;
 			return;
@@ -530,9 +558,16 @@ namespace Shalltear {
 			if (!collider) {
 				continue;
 			}
+			if (HeightFieldCollider* fields = AsFields(collider)) {
+				if (FindOwningBody(*fields)) {
+					DetachFields(*fields);
+				}
+				AttachFields(*fields);
+				continue;
+			}
 			Rigidbody* wanted = FindOwningBody(*collider);
-			const u64 wantedBits = wanted ? wanted->_bodyBits : 0;
-			if (collider->_shapeBits != 0 && collider->_ownerBodyBits == wantedBits) {
+			const bool settled = wanted ? collider->_ownerBodyBits == wanted->_bodyBits : IsStaticBody(collider->_ownerBodyBits);
+			if (collider->_shapeBits != 0 && settled) {
 				continue;
 			}
 			DetachCollider(*collider);
@@ -592,6 +627,11 @@ namespace Shalltear {
 			PhysicsBackend::SetShapeFilter(PhysicsBackend::ShapeHandle{collider->_shapeBits},
 										   filter.categoryBits, filter.maskBits, filter.groupIndex);
 		}
+		for (const Handle<HeightFieldCollider>& handle : _fieldColliders) {
+			if (HeightFieldCollider* fields = handle.Get()) {
+				PushFieldFilter(*fields);
+			}
+		}
 		for (const Handle<CharacterController>& handle : _controllers) {
 			CharacterController* controller = handle.Get();
 			if (controller && controller->_bodyBits != 0) {
@@ -630,6 +670,16 @@ namespace Shalltear {
 					continue;
 				}
 				PhysicsBackend::SetShapeSurface(PhysicsBackend::ShapeHandle{controller->_shapeBits}, wanted);
+			}
+			for (const Handle<HeightFieldCollider>& handle : _fieldColliders) {
+				HeightFieldCollider* fields = handle.Get();
+				if (!fields) {
+					continue;
+				}
+				const Vector<Handle<PhysicsMaterial>>& cells = fields->_cellMaterials;
+				if (fields->GetMaterial() == watch.material || std::find(cells.begin(), cells.end(), watch.material) != cells.end()) {
+					ApplyFieldSurfaces(*fields);
+				}
 			}
 			++index;
 		}
@@ -829,7 +879,11 @@ namespace Shalltear {
 		}
 
 		if (TouchPair* pair = world.FindTouch(event.shapeOwnerA, event.shapeOwnerB, sensor)) {
-			pair->ended = true;
+			if (!sensor && (IsFieldsOwner(event.shapeOwnerA) || IsFieldsOwner(event.shapeOwnerB))) {
+				pair->recheck = true;
+			} else {
+				pair->ended = true;
+			}
 		}
 	}
 
@@ -1004,6 +1058,8 @@ namespace Shalltear {
 			return;
 		}
 
+		RecheckPairs();
+
 		// only the drain adds to _touching
 		for (size_t index = 0; index < _touching.size();) {
 			TouchPair pair = _touching[index];
@@ -1013,8 +1069,10 @@ namespace Shalltear {
 			Collider* colliderA = handleA.Get();
 			Collider* colliderB = handleB.Get();
 
-			const bool goneA = !colliderA || colliderA->_shapeBits == 0;
-			const bool goneB = !colliderB || colliderB->_shapeBits == 0;
+			HeightFieldCollider* fieldsA = AsFields(colliderA);
+			HeightFieldCollider* fieldsB = AsFields(colliderB);
+			const bool goneA = !colliderA || (fieldsA ? !fieldsA->_set || fieldsA->_set->shapes == 0 : colliderA->_shapeBits == 0);
+			const bool goneB = !colliderB || (fieldsB ? !fieldsB->_set || fieldsB->_set->shapes == 0 : colliderB->_shapeBits == 0);
 			const bool leaving = pair.ended || goneA || goneB;
 
 			Rigidbody* bodyA = colliderA ? FindOwningBody(*colliderA) : nullptr;
@@ -1041,9 +1099,18 @@ namespace Shalltear {
 				PhysicsBackend::ContactGeometry geometry;
 				bool haveGeometry = false;
 				if (!pair.sensor && !goneA && !goneB) {
-					haveGeometry = PhysicsBackend::GetContactGeometry(
-						PhysicsBackend::ShapeHandle{colliderA->_shapeBits},
-						PhysicsBackend::ShapeHandle{colliderB->_shapeBits}, geometry);
+					if (fieldsA) {
+						haveGeometry = PhysicsBackend::GetContactGeometryWithOwner(
+							PhysicsBackend::ShapeHandle{colliderB->_shapeBits}, pair.ownerA, geometry);
+						geometry.normal = Vec3{-geometry.normal.x, -geometry.normal.y, -geometry.normal.z};
+					} else if (fieldsB) {
+						haveGeometry = PhysicsBackend::GetContactGeometryWithOwner(
+							PhysicsBackend::ShapeHandle{colliderA->_shapeBits}, pair.ownerB, geometry);
+					} else {
+						haveGeometry = PhysicsBackend::GetContactGeometry(
+							PhysicsBackend::ShapeHandle{colliderA->_shapeBits},
+							PhysicsBackend::ShapeHandle{colliderB->_shapeBits}, geometry);
+					}
 				}
 
 				if (wantEnter || wantStay) {
@@ -1127,6 +1194,7 @@ namespace Shalltear {
 		if (_islandCount == 0 || !(maxDistance > 0.0f)) {
 			return false;
 		}
+		FlushFields();
 		SyncCategoryVocabulary();
 
 		PhysicsBackend::QueryHit found;
@@ -1143,6 +1211,7 @@ namespace Shalltear {
 		if (_islandCount == 0 || !(maxDistance > 0.0f) || !(radius > 0.0f)) {
 			return false;
 		}
+		FlushFields();
 		SyncCategoryVocabulary();
 
 		PhysicsBackend::QueryHit found;
@@ -1159,6 +1228,7 @@ namespace Shalltear {
 		if (_islandCount == 0 || !(radius > 0.0f)) {
 			return 0;
 		}
+		FlushFields();
 		SyncCategoryVocabulary();
 
 		struct Sink {
@@ -1169,8 +1239,9 @@ namespace Shalltear {
 			_islands[PHYSICS_DEFAULT_ISLAND].world, points, pointCount, radius, ResolveQueryFilterFor(filter),
 			[](void* user, u64 shapeOwner) {
 				Handle<Collider> collider = ResolveShapeCollider(shapeOwner);
-				if (collider.IsValid()) {
-					static_cast<Sink*>(user)->results->push_back(collider);
+				Vector<Handle<Collider>>& found = *static_cast<Sink*>(user)->results;
+				if (collider.IsValid() && std::find(found.begin(), found.end(), collider) == found.end()) {
+					found.push_back(collider);
 				}
 			},
 			&sink);
@@ -1212,6 +1283,429 @@ namespace Shalltear {
 		entry.syncedRotation = rotation;
 		_staticBodies.push_back(entry);
 		return body;
+	}
+
+	bool PhysicsWorld::IsStaticBody(u64 bodyBits) const {
+		for (const StaticBody& entry : _staticBodies) {
+			if (entry.body.bits == bodyBits) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	HeightFieldCollider* PhysicsWorld::AsFields(Collider* collider) {
+		return collider ? dynamic_cast<HeightFieldCollider*>(collider) : nullptr;
+	}
+
+	bool PhysicsWorld::IsFieldsOwner(u64 shapeOwner) {
+		return AsFields(ResolveShapeCollider(shapeOwner).Get()) != nullptr;
+	}
+
+	void PhysicsWorld::NoteFieldBuild(HeightFieldCollider& collider) {
+		if (collider._set && collider._set->inWorld) {
+			_fieldBuildsPending = true;
+		}
+	}
+
+	void PhysicsWorld::FlushFields() {
+		if (!_fieldBuildsPending) {
+			return;
+		}
+		_fieldBuildsPending = false;
+		for (size_t index = 0; index < _fieldColliders.size(); ++index) {
+			if (HeightFieldCollider* fields = _fieldColliders[index].Get()) {
+				AdoptBuilds(*fields);
+			}
+		}
+	}
+
+	void PhysicsWorld::FlushFields(HeightFieldCollider& collider) {
+		AdoptBuilds(collider);
+	}
+
+	void PhysicsWorld::AdoptBuilds(HeightFieldCollider& collider) {
+		Physics3DImpl::HeightFieldSet* set = collider._set;
+		if (!set || set->builds == 0) {
+			return;
+		}
+		SceneObject* owner = collider.GetOwner().Get();
+		const bool attach = set->inWorld && _islandCount > 0 && owner;
+		PhysicsCategoryFilter filter;
+		if (attach) {
+			SyncCategoryVocabulary();
+			filter = ResolveFilterFor(collider);
+		}
+
+		bool replaced = false;
+		for (Physics3DImpl::HeightFieldRecord* record : set->records) {
+			Physics3DImpl::HeightFieldBuild* build = record->build;
+			if (!build) {
+				continue;
+			}
+			Physics3DImpl::FinishBuild(*build);
+			const PhysicsBackend::BodyHandle oldBody = record->body;
+			const PhysicsBackend::ShapeHandle oldShape = record->shape;
+			PhysicsBackend::HeightFieldData* oldData = record->data;
+
+			record->layout = build->layout;
+			record->data = build->data;
+			record->surfaceCount = build->surfaceCount;
+			record->body = {};
+			record->shape = {};
+			build->data = nullptr;
+			if (!oldShape.IsNull()) {
+				--set->shapes;
+			}
+			if (attach) {
+				AttachField(collider, *record, set->syncedPosition, filter);
+			}
+			if (!oldShape.IsNull()) {
+				PhysicsBackend::DestroyShape(oldShape);
+				replaced = true;
+			}
+			if (!oldBody.IsNull()) {
+				PhysicsBackend::DestroyBody(oldBody);
+			}
+			PhysicsBackend::DestroyHeightField(oldData);
+			Physics3DImpl::FreeBuild(build);
+			record->build = nullptr;
+			--set->builds;
+		}
+		if (attach) {
+			TrackFieldSurfaces(collider);
+		}
+		if (replaced) {
+			RecheckTouches(Handle<Collider>(&collider).GetInstanceId());
+		}
+	}
+
+	void PhysicsWorld::AttachFields(HeightFieldCollider& collider) {
+		if (_islandCount == 0) {
+			return;
+		}
+		SceneObject* owner = collider.GetOwner().Get();
+		if (!owner) {
+			return;
+		}
+		if (!collider._set) {
+			collider._set = New<Physics3DImpl::HeightFieldSet>(MemTag::Physics);
+		}
+		Physics3DImpl::HeightFieldSet& set = *collider._set;
+		if (set.inWorld) {
+			return;
+		}
+		if (FindOwningBody(collider)) {
+			if (!set.refused) {
+				SLT_LOG_WARN("Physics", "'{}' has a HeightFieldCollider under a Rigidbody (height fields are static only). Remove the Rigidbody",
+							 owner->name);
+				set.refused = true;
+			}
+			return;
+		}
+		set.refused = false;
+		if (collider.IsTrigger()) {
+			SLT_LOG_WARN("Physics", "'{}' has a HeightFieldCollider set as a trigger (height fields always collide)", owner->name);
+		}
+
+		set.inWorld = true;
+		set.syncedPosition = owner->GetWorldPosition();
+		const Handle<HeightFieldCollider> handle(&collider);
+		if (std::find(_fieldColliders.begin(), _fieldColliders.end(), handle) == _fieldColliders.end()) {
+			_fieldColliders.push_back(handle);
+		}
+
+		SyncCategoryVocabulary();
+		const PhysicsCategoryFilter filter = ResolveFilterFor(collider);
+		for (Physics3DImpl::HeightFieldRecord* record : set.records) {
+			if (record->prototyped) {
+				AttachPrototype(collider, *record, set.syncedPosition, filter);
+			} else if (record->shape.IsNull()) {
+				AttachField(collider, *record, set.syncedPosition, filter);
+			}
+		}
+		TrackFieldSurfaces(collider);
+		if (set.builds > 0) {
+			_fieldBuildsPending = true;
+		}
+	}
+
+	void PhysicsWorld::DetachFields(HeightFieldCollider& collider) {
+		Physics3DImpl::HeightFieldSet* set = collider._set;
+		if (!set || !set->inWorld) {
+			return;
+		}
+		for (Physics3DImpl::HeightFieldRecord* record : set->records) {
+			DestroyFieldShape(collider, *record);
+		}
+		set->inWorld = false;
+		const Handle<HeightFieldCollider> handle(&collider);
+		_fieldColliders.erase(std::remove(_fieldColliders.begin(), _fieldColliders.end(), handle), _fieldColliders.end());
+		RecheckTouches(Handle<Collider>(&collider).GetInstanceId());
+	}
+
+	void PhysicsWorld::DetachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
+		if (record.shape.IsNull() && record.body.IsNull() && record.parts.empty()) {
+			return;
+		}
+		DestroyFieldShape(collider, record);
+		RecheckTouches(Handle<Collider>(&collider).GetInstanceId());
+	}
+
+	void PhysicsWorld::DestroyFieldShape(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
+		for (const PhysicsBackend::ShapeHandle shape : record.parts) {
+			PhysicsBackend::DestroyShape(shape);
+			--collider._set->shapes;
+		}
+		record.parts.clear();
+		if (!record.shape.IsNull()) {
+			PhysicsBackend::DestroyShape(record.shape);
+			record.shape = {};
+			--collider._set->shapes;
+		}
+		if (!record.body.IsNull()) {
+			PhysicsBackend::DestroyBody(record.body);
+			record.body = {};
+		}
+	}
+
+	void PhysicsWorld::AttachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+								   const PhysicsCategoryFilter& filter) {
+		if (!record.data) {
+			return;
+		}
+		SceneObject* owner = collider.GetOwner().Get();
+		PhysicsBackend::BodyParams params;
+		params.kind = PhysicsBackend::BodyKind::Static;
+		params.position = objectPosition + Physics3DImpl::FieldOrigin(record.layout);
+		params.owner = collider.GetOwner().GetInstanceId();
+
+		PhysicsBackend::BodyHandle body;
+		if (!PhysicsBackend::CreateBody(_islands[0].world, params, body)) {
+			SLT_LOG_ERROR("Physics", "the {} backend couldn't create a static body for '{}'", PhysicsBackend::Name(), owner ? owner->name : str("<destroyed>"));
+			return;
+		}
+
+		FillCellSurfaces(collider, record.surfaceCount);
+		PhysicsShapeRequest request;
+		request.kind = PhysicsShapeKind::HeightField;
+		request.heightField = record.data;
+		request.cellSurfaces = _cellSurfaces.data();
+		request.cellSurfaceCount = static_cast<u32>(_cellSurfaces.size());
+		request.surface = SurfaceOf(collider);
+		request.categoryBits = filter.categoryBits;
+		request.maskBits = filter.maskBits;
+		request.groupIndex = filter.groupIndex;
+		request.owner = Handle<Collider>(&collider).GetInstanceId();
+
+		PhysicsBackend::ShapeHandle shape;
+		if (!PhysicsBackend::CreateShape(body, request, shape)) {
+			PhysicsBackend::DestroyBody(body);
+			SLT_LOG_ERROR("Physics", "the {} backend couldn't create a height field for '{}'", PhysicsBackend::Name(), owner ? owner->name : str("<destroyed>"));
+			return;
+		}
+		PhysicsBackend::SetShapeEvents(shape, false, true);
+		record.body = body;
+		record.shape = shape;
+		++collider._set->shapes;
+		++_shapesMade;
+	}
+
+	void PhysicsWorld::AttachPrototypeShapes(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record) {
+		Physics3DImpl::HeightFieldSet* set = collider._set;
+		SceneObject* owner = collider.GetOwner().Get();
+		if (!set || !set->inWorld || _islandCount == 0 || !owner) {
+			return;
+		}
+		SyncCategoryVocabulary();
+		AttachPrototype(collider, record, set->syncedPosition, ResolveFilterFor(collider));
+	}
+
+	void PhysicsWorld::AttachPrototype(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+									   const PhysicsCategoryFilter& filter) {
+		SceneObject* root = record.prototype.Get();
+		if (!root || !record.body.IsNull()) {
+			return;
+		}
+		PhysicsBackend::BodyParams params;
+		params.kind = PhysicsBackend::BodyKind::Static;
+		params.position = objectPosition + record.position;
+		params.rotation = record.rotation;
+		params.owner = collider.GetOwner().GetInstanceId();
+		PhysicsBackend::BodyHandle body;
+		if (!PhysicsBackend::CreateBody(_islands[0].world, params, body)) {
+			SLT_LOG_ERROR("Physics", "the {} backend couldn't create a static body for '{}'", PhysicsBackend::Name(), root->name);
+			return;
+		}
+		AttachPrototypePart(collider, record, *root, *root, body, filter);
+		if (record.parts.empty()) {
+			PhysicsBackend::DestroyBody(body);
+			return;
+		}
+		record.body = body;
+	}
+
+	void PhysicsWorld::AttachPrototypePart(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, SceneObject& root, SceneObject& node,
+										   PhysicsBackend::BodyHandle body, const PhysicsCategoryFilter& filter) {
+		Vector<Handle<Collider>> colliders{GetMemoryResource(MemTag::Physics)};
+		node.GetComponents(colliders);
+		const Quat relativeRotation = root.GetWorldRotation().Inverse() * node.GetWorldRotation();
+		const Vec3 offset = root.InverseTransformPoint(node.GetWorldPosition());
+		const Vec3 relativeOffset(offset.x * record.scale.x, offset.y * record.scale.y, offset.z * record.scale.z);
+		const Vec3 rootScale = root.GetLossyScale();
+		const Vec3 nodeScale = node.GetLossyScale();
+		const Vec3 scale(record.scale.x * nodeScale.x / Math::Max(rootScale.x, 1e-6f), record.scale.y * nodeScale.y / Math::Max(rootScale.y, 1e-6f),
+						 record.scale.z * nodeScale.z / Math::Max(rootScale.z, 1e-6f));
+		for (const Handle<Collider>& handle : colliders) {
+			const Collider* part = handle.Get();
+			if (!part || AsFields(const_cast<Collider*>(part))) {
+				continue;
+			}
+			PhysicsShapeRequest request;
+			request.isTrigger = part->IsTrigger();
+			request.surface = SurfaceOf(*part);
+			request.categoryBits = filter.categoryBits;
+			request.maskBits = filter.maskBits;
+			request.groupIndex = filter.groupIndex;
+			request.owner = Handle<Collider>(&collider).GetInstanceId();
+			request.pointScratch = &_shapePoints;
+			request.indexScratch = &_shapeIndices;
+			if (!part->DescribeShape(scale, request)) {
+				continue;
+			}
+			request.localRotation = relativeRotation;
+			request.localPosition = relativeOffset + relativeRotation * request.localPosition;
+			request.capsulePoint0 = relativeOffset + relativeRotation * request.capsulePoint0;
+			request.capsulePoint1 = relativeOffset + relativeRotation * request.capsulePoint1;
+			PhysicsBackend::ShapeHandle shape;
+			if (!PhysicsBackend::CreateShape(body, request, shape)) {
+				continue;
+			}
+			PhysicsBackend::SetShapeEvents(shape, false, true);
+			record.parts.push_back(shape);
+			++collider._set->shapes;
+			++_shapesMade;
+		}
+		for (u32 child = 0; child < node.GetChildCount(); ++child) {
+			if (SceneObject* next = node.GetChild(child).Get()) {
+				AttachPrototypePart(collider, record, root, *next, body, filter);
+			}
+		}
+	}
+
+	void PhysicsWorld::FillCellSurfaces(const HeightFieldCollider& collider, u32 count) {
+		const PhysicsSurface base = SurfaceOf(collider);
+		_cellSurfaces.assign(std::max(count, 1u), base);
+		const Vector<Handle<PhysicsMaterial>>& cells = collider._cellMaterials;
+		for (size_t index = 0; index < cells.size() && index < _cellSurfaces.size(); ++index) {
+			if (const PhysicsMaterial* material = cells[index].Get()) {
+				_cellSurfaces[index] = SurfaceFrom(*material);
+			}
+		}
+	}
+
+	void PhysicsWorld::ApplyFieldSurfaces(HeightFieldCollider& collider) {
+		if (!collider._set) {
+			return;
+		}
+		for (Physics3DImpl::HeightFieldRecord* record : collider._set->records) {
+			if (record->shape.IsNull() || record->prototyped) {
+				continue;
+			}
+			FillCellSurfaces(collider, record->surfaceCount);
+			PhysicsBackend::SetShapeCellSurfaces(record->shape, _cellSurfaces.data(), static_cast<u32>(_cellSurfaces.size()));
+		}
+	}
+
+	void PhysicsWorld::PushFieldSurfaces(HeightFieldCollider& collider) {
+		if (!collider._set || !collider._set->inWorld) {
+			return;
+		}
+		ApplyFieldSurfaces(collider);
+		TrackFieldSurfaces(collider);
+	}
+
+	void PhysicsWorld::PushFieldFilter(HeightFieldCollider& collider) {
+		if (!collider._set || collider._set->shapes == 0) {
+			return;
+		}
+		const PhysicsCategoryFilter filter = ResolveFilterFor(collider);
+		for (Physics3DImpl::HeightFieldRecord* record : collider._set->records) {
+			if (!record->shape.IsNull()) {
+				PhysicsBackend::SetShapeFilter(record->shape, filter.categoryBits, filter.maskBits, filter.groupIndex);
+			}
+			for (const PhysicsBackend::ShapeHandle shape : record->parts) {
+				PhysicsBackend::SetShapeFilter(shape, filter.categoryBits, filter.maskBits, filter.groupIndex);
+			}
+		}
+	}
+
+	void PhysicsWorld::TrackFieldSurfaces(const HeightFieldCollider& collider) {
+		TrackMaterial(collider.GetMaterial());
+		for (const Handle<PhysicsMaterial>& material : collider._cellMaterials) {
+			TrackMaterial(material);
+		}
+	}
+
+	void PhysicsWorld::TrackMaterial(const Handle<PhysicsMaterial>& material) {
+		const PhysicsMaterial* resolved = material.Get();
+		if (!resolved) {
+			return;
+		}
+		for (const SurfaceWatch& watch : _surfaces) {
+			if (watch.material == material) {
+				return;
+			}
+		}
+		_surfaces.push_back(SurfaceWatch{material, SurfaceFrom(*resolved)});
+	}
+
+	void PhysicsWorld::SyncFields() {
+		for (const Handle<HeightFieldCollider>& handle : _fieldColliders) {
+			HeightFieldCollider* fields = handle.Get();
+			SceneObject* owner = fields ? fields->GetOwner().Get() : nullptr;
+			if (!owner || !fields->_set) {
+				continue;
+			}
+			const Vec3 position = owner->GetWorldPosition();
+			if (position == fields->_set->syncedPosition) {
+				continue;
+			}
+			for (Physics3DImpl::HeightFieldRecord* record : fields->_set->records) {
+				if (!record->body.IsNull() && record->prototyped) {
+					PhysicsBackend::SetBodyTransform(record->body, position + record->position, record->rotation);
+				} else if (!record->body.IsNull()) {
+					PhysicsBackend::SetBodyTransform(record->body, position + Physics3DImpl::FieldOrigin(record->layout), Quat::Identity());
+				}
+			}
+			fields->_set->syncedPosition = position;
+		}
+	}
+
+	void PhysicsWorld::RecheckTouches(u64 owner) {
+		for (TouchPair& pair : _touching) {
+			if (pair.ownerA == owner || pair.ownerB == owner) {
+				pair.recheck = true;
+			}
+		}
+	}
+
+	void PhysicsWorld::RecheckPairs() {
+		for (TouchPair& pair : _touching) {
+			if (!pair.recheck) {
+				continue;
+			}
+			pair.recheck = false;
+			Collider* colliderA = ResolveShapeCollider(pair.ownerA).Get();
+			Collider* colliderB = ResolveShapeCollider(pair.ownerB).Get();
+			const bool fieldsA = AsFields(colliderA) != nullptr;
+			Collider* single = fieldsA ? colliderB : colliderA;
+			const u64 fieldsOwner = fieldsA ? pair.ownerA : pair.ownerB;
+			if (!single || single->_shapeBits == 0 ||
+				!PhysicsBackend::TouchesOwner(PhysicsBackend::ShapeHandle{single->_shapeBits}, fieldsOwner)) {
+				pair.ended = true;
+			}
+		}
 	}
 
 	void PhysicsWorld::ReleaseStaticBody(PhysicsBackend::BodyHandle body) {
@@ -1670,6 +2164,13 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::RebuildShape(Collider& collider) {
+		if (HeightFieldCollider* fields = AsFields(&collider)) {
+			if (fields->_set && fields->_set->inWorld) {
+				DetachFields(*fields);
+				AttachFields(*fields);
+			}
+			return;
+		}
 		if (auto* controller = dynamic_cast<CharacterController*>(&collider)) {
 			if (controller->_shapeBits != 0) {
 				PhysicsBackend::DestroyShape(PhysicsBackend::ShapeHandle{controller->_shapeBits});
@@ -1687,6 +2188,10 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::PushColliderSurface(Collider& collider) {
+		if (HeightFieldCollider* fields = AsFields(&collider)) {
+			PushFieldSurfaces(*fields);
+			return;
+		}
 		if (collider._shapeBits == 0) {
 			return;
 		}
@@ -1696,6 +2201,11 @@ namespace Shalltear {
 	}
 
 	void PhysicsWorld::PushColliderFilter(Collider& collider) {
+		if (HeightFieldCollider* fields = AsFields(&collider)) {
+			SyncCategoryVocabulary();
+			PushFieldFilter(*fields);
+			return;
+		}
 		if (auto* controller = dynamic_cast<CharacterController*>(&collider)) {
 			if (controller->_bodyBits != 0) {
 				SyncCategoryVocabulary();
@@ -1881,6 +2391,8 @@ namespace Shalltear {
 
 		ReconcileSurfaces();
 
+		FlushFields();
+
 		PushTransforms(deltaSeconds);
 
 		CarryRiders();
@@ -1904,6 +2416,8 @@ namespace Shalltear {
 	void PhysicsWorld::PushTransforms(f32 deltaSeconds) {
 		_interpolatingCount = 0;
 		_carrierCount = 0;
+
+		SyncFields();
 
 		for (StaticBody& entry : _staticBodies) {
 			SceneObject* owner = entry.object.Get();
@@ -2163,6 +2677,7 @@ namespace Shalltear {
 		if (_islandCount == 0 || capacity == 0) {
 			return 0;
 		}
+		FlushFields();
 		SyncCategoryVocabulary();
 
 		PhysicsBackend::QueryFilter filter;
@@ -2194,6 +2709,7 @@ namespace Shalltear {
 		if (_islandCount == 0) {
 			return 1.0f;
 		}
+		FlushFields();
 
 		PhysicsBackend::QueryFilter filter;
 		filter.categoryBits = controller._queryCategoryBits;
@@ -2209,6 +2725,7 @@ namespace Shalltear {
 		if (_islandCount == 0) {
 			return false;
 		}
+		FlushFields();
 
 		PhysicsBackend::QueryFilter filter;
 		filter.categoryBits = controller._queryCategoryBits;

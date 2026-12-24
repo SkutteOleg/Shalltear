@@ -47,6 +47,8 @@ namespace Shalltear {
 								 const BoneTransform& sourcePrev, const BoneTransform& targetPrev,
 								 f32 step, f32 duration, InertialBone& out);
 
+		void ScaleInertialBone(InertialBone& offset, f32 scale);
+
 		BoneTransform ApplyInertialBone(const BoneTransform& target, const InertialBone& offset, f32 elapsed);
 
 		BoneTransform DeltaBetween(const BoneTransform& from, const BoneTransform& to);

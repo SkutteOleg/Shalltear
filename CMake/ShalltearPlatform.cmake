@@ -58,6 +58,9 @@ endfunction()
 
 function(shalltear_add_executable_manifest TARGET_NAME)
 	if(WIN32)
-		target_sources(${TARGET_NAME} PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ShalltearExecutable.rc")
+		set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ShalltearExecutable.rc")
+		# damn windres won't write a dep file
+		set_property(SOURCE "${script}" PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ShalltearExecutable.manifest")
+		target_sources(${TARGET_NAME} PRIVATE "${script}")
 	endif()
 endfunction()

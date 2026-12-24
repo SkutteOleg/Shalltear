@@ -1,0 +1,223 @@
+{
+	"area": "TerrainAsset",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainAsset.h"
+	],
+	"class": "Shalltear.TerrainAsset",
+	"instance": "TerrainAsset",
+	"types": [
+		{
+			"name": "TerrainAsset",
+			"cpp": "::Shalltear::TerrainAsset",
+			"engine": "TerrainAsset",
+			"base": "Asset",
+			"doc": "Grid, layers + tile list of a terrain."
+		}
+	],
+	"enums": [
+		{
+			"name": "TerrainDetailMode",
+			"cpp": "::Shalltear::TerrainDetailMode",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Grass", "value": 0 },
+				{ "name": "Mesh", "value": 1 }
+			]
+		}
+	],
+	"natives": [
+		{ "name": "TerrainDetail", "cpp": "::Shalltear::TerrainDetail", "owned": true, "create": true },
+		{ "name": "TerrainTreeKind", "cpp": "::Shalltear::TerrainTreeKind", "owned": true, "create": true }
+	],
+	"structs": [
+		{
+			"name": "TerrainTileRef",
+			"cpp": "::Shalltear::TerrainTileRef",
+			"size": 24,
+			"align": 8,
+			"doc": "Tile of a terrain asset.",
+			"fields": [
+				{ "name": "x", "type": "i32", "offset": 0, "doc": "Tile column." },
+				{ "name": "z", "type": "i32", "offset": 4, "doc": "Tile row." },
+				{ "name": "tile", "type": "EngineGuid", "offset": 8, "doc": "Tile asset id." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "GetSpacing",
+			"cpp": "self->spacing",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Spacing", "kind": "getter" },
+			"doc": "Distance between samples in m."
+		},
+		{
+			"id": "SetSpacing",
+			"cpp": "self->spacing = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Spacing", "kind": "setter" }
+		},
+		{
+			"id": "GetHeightBase",
+			"cpp": "self->heightBase",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "HeightBase", "kind": "getter" },
+			"doc": "Height of sample value 0 in m."
+		},
+		{
+			"id": "SetHeightBase",
+			"cpp": "self->heightBase = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "HeightBase", "kind": "setter" }
+		},
+		{
+			"id": "GetHeightStep",
+			"cpp": "self->heightStep",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "HeightStep", "kind": "getter" },
+			"doc": "Height of 1 sample step in m (power of 2)."
+		},
+		{
+			"id": "SetHeightStep",
+			"cpp": "self->heightStep = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "HeightStep", "kind": "setter" }
+		},
+		{
+			"id": "GetTilePages",
+			"cpp": "self->tilePages",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "TilePages", "kind": "getter" },
+			"doc": "Level 0 pages a side per tile (1/2/4)."
+		},
+		{
+			"id": "SetTilePages",
+			"cpp": "self->tilePages = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "u32" }],
+			"csharp": { "member": "TilePages", "kind": "setter" }
+		},
+		{
+			"id": "GetLayers",
+			"cpp": "self->layers",
+			"returns": "list<TerrainLayer>",
+			"params": [],
+			"csharp": { "member": "Layers", "kind": "getter" },
+			"doc": "Layers painted on the terrain."
+		},
+		{
+			"id": "SetLayers",
+			"cpp": "self->layers = Slots::ToVector<::Shalltear::Handle<::Shalltear::TerrainLayer>>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<TerrainLayer>" }],
+			"csharp": { "member": "Layers", "kind": "setter" }
+		},
+		{
+			"id": "GetDetails",
+			"cpp": "self->details",
+			"returns": "list<TerrainDetail>",
+			"params": [],
+			"csharp": { "member": "Details", "kind": "getter" },
+			"doc": "Detail kinds by index (a removed kind left as a free place)."
+		},
+		{
+			"id": "SetDetails",
+			"cpp": "self->details = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainDetail>>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<TerrainDetail>" }],
+			"csharp": { "member": "Details", "kind": "setter" }
+		},
+		{
+			"id": "GetTrees",
+			"cpp": "self->trees",
+			"returns": "list<TerrainTreeKind>",
+			"params": [],
+			"csharp": { "member": "Trees", "kind": "getter" },
+			"doc": "Tree kinds by index (a removed kind left as a free place)."
+		},
+		{
+			"id": "SetTrees",
+			"cpp": "self->trees = Slots::Copies<::Shalltear::Vector<::Shalltear::TerrainTreeKind>>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<TerrainTreeKind>" }],
+			"csharp": { "member": "Trees", "kind": "setter" }
+		},
+		{
+			"id": "GetTiles",
+			"cpp": "self->tiles",
+			"returns": "list<string>",
+			"params": [],
+			"csharp": { "member": "Tiles", "kind": "getter" },
+			"doc": "Tile lines (x z guid, sorted by z then x)."
+		},
+		{
+			"id": "SetTiles",
+			"cpp": "self->tiles = Slots::ToVector<str>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<string>" }],
+			"csharp": { "member": "Tiles", "kind": "setter" }
+		},
+		{
+			"id": "GetTileCount",
+			"cpp": "self->GetTileCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "TileCount", "kind": "getter" },
+			"doc": "Number of tiles."
+		},
+		{
+			"id": "GetTile",
+			"cpp": "self->GetTile(index, tile)",
+			"returns": "bool",
+			"params": [
+				{ "name": "index", "type": "u32" },
+				{ "name": "tile", "type": "TerrainTileRef", "out": true }
+			],
+			"csharp": { "member": "GetTile", "kind": "method" },
+			"doc": "Tile at index (false past the count)."
+		},
+		{
+			"id": "FindTile",
+			"cpp": "self->FindTile(x, z, tile)",
+			"returns": "bool",
+			"params": [
+				{ "name": "x", "type": "i32" },
+				{ "name": "z", "type": "i32" },
+				{ "name": "tile", "type": "EngineGuid", "out": true }
+			],
+			"csharp": { "member": "FindTile", "kind": "method" },
+			"doc": "Tile asset at a tile place (false when none)."
+		},
+		{
+			"id": "SetTile",
+			"cpp": "self->SetTile(x, z, tile)",
+			"returns": "bool",
+			"params": [
+				{ "name": "x", "type": "i32" },
+				{ "name": "z", "type": "i32" },
+				{ "name": "tile", "type": "EngineGuid" }
+			],
+			"csharp": { "member": "SetTile", "kind": "method" },
+			"doc": "Add/replace the tile at a place (false for an invalid id)."
+		},
+		{
+			"id": "RemoveTile",
+			"cpp": "self->RemoveTile(x, z)",
+			"returns": "bool",
+			"params": [
+				{ "name": "x", "type": "i32" },
+				{ "name": "z", "type": "i32" }
+			],
+			"csharp": { "member": "RemoveTile", "kind": "method" },
+			"doc": "Remove the tile at a place (false when none)."
+		}
+	]
+}

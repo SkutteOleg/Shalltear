@@ -1,0 +1,167 @@
+{
+	"area": "HeightFieldCollider",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Scene/SceneObject.h",
+		"Shalltear/Physics3D/HeightFieldCollider.h"
+	],
+	"class": "Shalltear.HeightFieldCollider",
+	"instance": "HeightFieldCollider",
+	"types": [
+		{
+			"name": "HeightFieldCollider",
+			"cpp": "::Shalltear::HeightFieldCollider",
+			"engine": "HeightFieldCollider",
+			"base": "Collider",
+			"doc": "Static collider made of height fields.",
+			"abstract": true
+		}
+	],
+	"constants": [
+		{ "name": "HEIGHT_FIELD_OPEN_CELL", "cpp": "::Shalltear::HEIGHT_FIELD_OPEN_CELL", "type": "u8", "value": 255 }
+	],
+	"structs": [
+		{
+			"name": "HeightFieldLayout",
+			"cpp": "::Shalltear::HeightFieldLayout",
+			"size": 32,
+			"align": 4,
+			"doc": "Grid of a height field.",
+			"fields": [
+				{ "name": "position", "type": "Vec3", "offset": 0, "doc": "Collider-local position of sample (0, 0)." },
+				{ "name": "samplesX", "type": "u32", "offset": 12, "doc": "Samples per row (2-4097)." },
+				{ "name": "samplesZ", "type": "u32", "offset": 16, "doc": "Rows of samples (2-4097)." },
+				{ "name": "spacing", "type": "f32", "offset": 20, "doc": "Distance between samples in m." },
+				{ "name": "heightBase", "type": "f32", "offset": 24, "doc": "Height of value 0 in m." },
+				{ "name": "heightStep", "type": "f32", "offset": 28, "doc": "Height of 1 value step in m." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "AddField",
+			"cpp": "self->AddField(layout, heights, cells)",
+			"returns": "u32",
+			"params": [
+				{ "name": "layout", "type": "HeightFieldLayout" },
+				{ "name": "heights", "type": "span<u16>" },
+				{ "name": "cells", "type": "span<u8>" }
+			],
+			"csharp": { "member": "AddField", "kind": "method" },
+			"doc": "Add a field (heights row by row, cells row by row as material indices or HEIGHT_FIELD_OPEN_CELL, empty for index 0). 0 when not added."
+		},
+		{
+			"id": "ReplaceField",
+			"cpp": "self->ReplaceField(field, layout, heights, cells)",
+			"returns": "bool",
+			"params": [
+				{ "name": "field", "type": "u32" },
+				{ "name": "layout", "type": "HeightFieldLayout" },
+				{ "name": "heights", "type": "span<u16>" },
+				{ "name": "cells", "type": "span<u8>" }
+			],
+			"csharp": { "member": "ReplaceField", "kind": "method" },
+			"doc": "Replace a field (old one in simulation until new one is built)."
+		},
+		{
+			"id": "RemoveField",
+			"cpp": "self->RemoveField(field)",
+			"returns": "bool",
+			"params": [{ "name": "field", "type": "u32" }],
+			"csharp": { "member": "RemoveField", "kind": "method" },
+			"doc": "Remove a field (false when none)."
+		},
+		{
+			"id": "ClearFields",
+			"cpp": "self->ClearFields()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "ClearFields", "kind": "method" },
+			"doc": "Remove each field."
+		},
+		{
+			"id": "GetFieldCount",
+			"cpp": "self->GetFieldCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "FieldCount", "kind": "getter" },
+			"doc": "Fields added + not removed."
+		},
+		{
+			"id": "HasField",
+			"cpp": "self->HasField(field)",
+			"returns": "bool",
+			"params": [{ "name": "field", "type": "u32" }],
+			"csharp": { "member": "HasField", "kind": "method" },
+			"doc": "Field id is in use."
+		},
+		{
+			"id": "GetFieldLayout",
+			"cpp": "self->GetFieldLayout(field, layout)",
+			"returns": "bool",
+			"params": [
+				{ "name": "field", "type": "u32" },
+				{ "name": "layout", "type": "HeightFieldLayout", "out": true }
+			],
+			"csharp": { "member": "GetFieldLayout", "kind": "method" },
+			"doc": "Grid of a field (false when none)."
+		},
+		{
+			"id": "GetFieldHeight",
+			"cpp": "self->GetFieldHeight(field, sampleX, sampleZ, height)",
+			"returns": "bool",
+			"params": [
+				{ "name": "field", "type": "u32" },
+				{ "name": "sampleX", "type": "u32" },
+				{ "name": "sampleZ", "type": "u32" },
+				{ "name": "height", "type": "f32", "out": true }
+			],
+			"csharp": { "member": "GetFieldHeight", "kind": "method" },
+			"doc": "Collider-local height of a sample as simulated."
+		},
+		{
+			"id": "GetCellMaterials",
+			"cpp": "self->GetCellMaterials()",
+			"returns": "list<PhysicsMaterial>",
+			"params": [],
+			"csharp": { "member": "CellMaterials", "kind": "getter" },
+			"doc": "Physics material per cell index (Material where null or past the end)."
+		},
+		{
+			"id": "SetCellMaterials",
+			"cpp": "self->SetCellMaterials(Slots::ToVector<::Shalltear::Handle<::Shalltear::PhysicsMaterial>>(value))",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<PhysicsMaterial>" }],
+			"csharp": { "member": "CellMaterials", "kind": "setter" }
+		},
+		{
+			"id": "AddPrototypeShapes",
+			"cpp": "self->AddPrototypeShapes(::Shalltear::Handle<::Shalltear::SceneObject>(prototype), position, rotation, scale)",
+			"returns": "u32",
+			"params": [
+				{ "name": "prototype", "type": "SceneObject" },
+				{ "name": "position", "type": "Vec3" },
+				{ "name": "rotation", "type": "Quat" },
+				{ "name": "scale", "type": "Vec3" }
+			],
+			"csharp": { "member": "AddPrototypeShapes", "kind": "method" },
+			"doc": "Copy the colliders of prototype and its children to a collider-local placement on a static body. 0 when none."
+		},
+		{
+			"id": "RemovePrototypeShapes",
+			"cpp": "self->RemovePrototypeShapes(shapes)",
+			"returns": "bool",
+			"params": [{ "name": "shapes", "type": "u32" }],
+			"csharp": { "member": "RemovePrototypeShapes", "kind": "method" },
+			"doc": "Remove shapes added by AddPrototypeShapes (false when none)."
+		},
+		{
+			"id": "GetPrototypeShapesCount",
+			"cpp": "self->GetPrototypeShapesCount()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "PrototypeShapesCount", "kind": "getter" },
+			"doc": "Placements added + not removed."
+		}
+	]
+}

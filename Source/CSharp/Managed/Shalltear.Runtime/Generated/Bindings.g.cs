@@ -56,6 +56,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> applicationQuit;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationGetNativeHandle;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationOpenURL;
+	public delegate* unmanaged<ulong*, ulong*, int> applicationShowErrorDialog;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeSuspending;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeResumed;
 	public delegate* unmanaged<ulong*, ulong*, int> applicationEventsSubscribeMemoryLow;
@@ -197,6 +198,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong, float, float, float, float, int> cameraSetClearColor;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, uint*, int> cameraGetCullingMask;
 	public delegate* unmanaged<ulong, uint, int> cameraSetCullingMask;
+	public delegate* unmanaged[SuppressGCTransition]<ulong, byte*, int> cameraGetOcclusionCulling;
+	public delegate* unmanaged<ulong, byte, int> cameraSetOcclusionCulling;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, Vec4*, int> cameraGetViewportVector;
 	public delegate* unmanaged<ulong, float, float, float, float, int> cameraSetViewportVector;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, int*, int> cameraGetIso;
@@ -303,6 +306,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetReferences;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetResidency;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetResidency;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetTextureFamily;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSetReferencesNotedOnly;
+	public delegate* unmanaged<ulong*, ulong*, int> cookWriterGetReferencesNotedOnly;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterSize;
 	public delegate* unmanaged<ulong*, ulong*, int> cookWriterCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> cubeFaceCubeFaceView;
@@ -634,6 +641,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> fontAssetSetFallbacks;
 	public delegate* unmanaged<ulong*, ulong*, int> fontAssetGetSyntheticBoldSpacing;
 	public delegate* unmanaged<ulong*, ulong*, int> fontAssetSetSyntheticBoldSpacing;
+	public delegate* unmanaged<ulong*, ulong*, int> fontAssetGetColorGlyphs;
+	public delegate* unmanaged<ulong*, ulong*, int> fontAssetSetColorGlyphs;
 	public delegate* unmanaged<ulong*, ulong*, int> fontAssetGetVersion;
 	public delegate* unmanaged<ulong*, ulong*, int> fontAssetSetVersion;
 	public delegate* unmanaged<ulong*, ulong*, int> frameImageIsValid;
@@ -798,6 +807,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iWindowOverlayViewOutlineDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> iWindowOverlayViewOutlineNew;
 	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingEncodePNG;
+	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingEncodePNGFormat;
+	public delegate* unmanaged<ulong*, ulong*, int> imageEncodingDecodePNG;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventGetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventSetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> imageUnloadingEventImageUnloadingEventDelete;
@@ -842,6 +853,57 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsGetMousePosition;
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsSetGameplayInputRouted;
 	public delegate* unmanaged<ulong*, ulong*, int> inputSlotsSetGameplayPointerRouted;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetOwner;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetOwner;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMeshMatrix;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMeshMatrix;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMaterialCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetMaterials;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstanceCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetInstanceRange;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchResizeInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetBounds;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetDrawn;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetDrawn;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchSetLODFade;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchGetLODFade;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchIsLODFadeAbove;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchInstanceBatchDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> instanceBatchInstanceBatchNew;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetMesh;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMaterialCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetMaterial;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetCastShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetReceiveShadows;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstanceCount;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererAddInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererRemoveInstance;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererSetInstanceRange;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererClearInstances;
+	public delegate* unmanaged<ulong*, ulong*, int> instancedMeshRendererGetBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonJSONParse;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonJSONSerialize;
 	public delegate* unmanaged<ulong*, ulong*, int> jsonValueIsNull;
@@ -1194,6 +1256,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameSetPositionDeltas;
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameGetNormalDeltas;
 	public delegate* unmanaged<ulong*, ulong*, int> meshBlendShapeFrameSetNormalDeltas;
+	public delegate* unmanaged<ulong*, ulong*, int> meshInstanceToMatrix;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, ulong*, int> meshRendererGetMesh;
 	public delegate* unmanaged<ulong, ulong, int> meshRendererSetMesh;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, uint*, int> meshRendererGetMaterialCount;
@@ -1668,14 +1731,19 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetValue;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDraw;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndirect;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawIndexed;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawTriangles;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextDrawInstances;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetView;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetProjection;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetCameraPosition;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetExtent;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralContextGetLODView;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanSetBounds;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddItem;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanAddViewStep;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanKeepInCameraDepth;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanHideObjectsBehind;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanRead;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanWrite;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralPlanProceduralViewDelete;
@@ -1683,12 +1751,15 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererDeclare;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererRecord;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererRecordView;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetCasterRevision;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererIsCulled;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetRenderingLayerMask;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererSetRenderingLayerMask;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererGetInstanceDrawInfo;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetDeclare;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecord;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetRecordView;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxySetGetCasterRevision;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralRendererProxyRegister;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetView;
@@ -1699,6 +1770,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetCameraPosition;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetExtent;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewGetTime;
+	public delegate* unmanaged<ulong*, ulong*, int> proceduralViewSetTime;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerRegisterSite;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerEnter;
 	public delegate* unmanaged<ulong*, ulong*, int> profilerLeave;
@@ -1783,6 +1856,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetDepthBias;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetViewportScissor;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListSetScissor;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListClearDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListBindTransientSet;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListPushConstants;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiCommandListBindIndexBuffer;
@@ -1832,6 +1906,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureFormat;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureUsage;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetTextureState;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetContentVersion;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceGetContentVersion2;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiDeviceUploadTextureRegion;
@@ -1982,6 +2058,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationGetCPU;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationSetCPU;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetIsValid;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterReads;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteUniformBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteStorageBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteTexture;
@@ -2060,10 +2137,12 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetPipelineCacheFile;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetValidationDefault;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsRenderingAvailable;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetUnavailableReason;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetDevice;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemSetWindowOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetStats;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetSampleCount;
+	public delegate* unmanaged<ulong*, ulong*, int> renderSystemIsMeshSurface;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetActiveProfile;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetReflectionProbeResolution;
 	public delegate* unmanaged<ulong*, ulong*, int> renderSystemGetColorSpace;
@@ -2376,6 +2455,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDepthValue;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetDepthValue;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetBoundsMargin;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetBoundsMargin;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetSetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderAssetGetDependencies;
@@ -2457,6 +2538,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetDepthProgram;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasGetDepthValue;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetDepthValue;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasGetBoundsMargin;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderPragmasSetBoundsMargin;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionUniformMemberTypeName;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionUniformMemberFloatCount;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderReflectionReflectSpirv;
@@ -2520,6 +2603,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetDepthValuePixelCode;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetComputeCode;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetComputeCode;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantGetCasterInputs;
+	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantSetCasterInputs;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderVariantNew;
 	public delegate* unmanaged<ulong*, ulong*, int> shaderVariantShaderPragmasDelete;
@@ -2627,6 +2712,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCountNamed;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeTones;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeHalves;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeWeigh;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeStretch;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeGetCounter;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCounters;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeTotalOf;
@@ -2654,6 +2741,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeShareRecipe;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCountShared;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeGather;
+	public delegate* unmanaged<ulong*, ulong*, int> slotProbeCollect;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeRecipeDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeRecipeNew;
 	public delegate* unmanaged<ulong*, ulong*, int> slotProbeProbeKitchenDelete;
@@ -2679,6 +2767,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetStage;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetBindingsField;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetBindingsField;
+	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetReads;
+	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetReads;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetPushConstantSize;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetPushConstantSize;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetThreadGroupSize;
@@ -2714,16 +2804,16 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetParse;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetSource;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetSource;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetFonts;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetFonts;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetAssets;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetAssets;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetGetVersion;
 	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetSetVersion;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetFontDelete;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetFontNew;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontGetSrc;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontSetSrc;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontGetFont;
-	public delegate* unmanaged<ulong*, ulong*, int> styleSheetFontSetFont;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetAssetRefDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetStyleSheetAssetRefNew;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefGetSrc;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefSetSrc;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefGetAsset;
+	public delegate* unmanaged<ulong*, ulong*, int> styleSheetAssetRefSetAsset;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceGetTag;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceCreate;
 	public delegate* unmanaged<ulong*, ulong*, int> taggedMemoryResourceTaggedMemoryResourceDelete;
@@ -2825,6 +2915,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetRect;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteGetBorder;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetBorder;
+	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteGetCode;
+	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteSetCode;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteTextureSpriteDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> textureSpriteTextureSpriteNew;
 	public delegate* unmanaged[SuppressGCTransition]<float> timeGetDeltaTime;
@@ -2933,8 +3025,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> u8ListToArray;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendCreateAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendUpdateAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendDestroyAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetCreateAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetUpdateAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxySetDestroyAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyUIAtlasBackendProxyDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> uiAtlasBackendProxyUIAtlasBackendProxyNew;
@@ -2966,6 +3060,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleVar;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleVars;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiContextSetStyleSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVars;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVarColor;
 	public delegate* unmanaged<ulong*, ulong*, int> uiContextGetStyleVarFloat;
@@ -3281,7 +3376,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetLineHeight;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemDescribeFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetAtlasPage;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetColorAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetAtlasGeneration;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemTouchRun;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetMetricsGeneration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemGetTextStats;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemResetTextStats;
@@ -3290,7 +3387,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetLineHeight;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetDescribeFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetAtlasPage;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetColorAtlasPage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetAtlasGeneration;
+	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetTouchRun;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetMetricsGeneration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetGetTextStats;
 	public delegate* unmanaged<ulong*, ulong*, int> uiFontSystemProxySetResetTextStats;
@@ -3438,6 +3537,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetSpans;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetDecorations;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetDecorations;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetImages;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetImages;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetColorGlyphs;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetColorGlyphs;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetExtent;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetLineHeight;
@@ -3450,6 +3553,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetTruncated;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunGetColorAtlas;
+	public delegate* unmanaged<ulong*, ulong*, int> uiShapedRunSetColorAtlas;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSlotsHasFlag;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSlotsHasAnyFlag;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSlotsHasFlag2;
@@ -3590,6 +3695,9 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetTextSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearTextSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetTextSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleTryGetFontSize;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleClearFontSize;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleSetFontSize;
@@ -3675,6 +3783,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsGetFloat;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsSetFont;
 	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsFindFont;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsSetSprites;
+	public delegate* unmanaged<ulong*, ulong*, int> uiStyleVarsFindSprites;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoGetCommandList;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoSetCommandList;
 	public delegate* unmanaged<ulong*, ulong*, int> uiSubmitInfoGetTarget;
@@ -3789,6 +3899,10 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetDecoration;
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetNoBreak;
 	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetNoBreak;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetImageAspect;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetImageAspect;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunGetImage;
+	public delegate* unmanaged<ulong*, ulong*, int> uiTextRunSetImage;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemGetIcon;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemMeasureIcon;
 	public delegate* unmanaged<ulong*, ulong*, int> uiVectorIconSystemEndFrame;
@@ -4197,6 +4311,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowFitView;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetShadowFitProjection;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowFitProjection;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetShadowCamera;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetShadowCamera;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetDebugOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetDebugOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetTime;
@@ -4215,6 +4331,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetPick;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetRadianceCapture;
 	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetRadianceCapture;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescGetOcclusionCulling;
+	public delegate* unmanaged<ulong*, ulong*, int> viewDescSetOcclusionCulling;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineGetObject;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineSetObject;
 	public delegate* unmanaged<ulong*, ulong*, int> viewOutlineGetColor;
@@ -4423,7 +4541,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0xbf92408a857402e0;
+	internal const ulong LAYOUT_HASH = 0x912296d19146dca7;
 
 	internal static SltBindings table;
 
@@ -4548,8 +4666,8 @@ internal static unsafe class Bindings {
 		if (sizeof(GradientAlphaKey) != 8) {
 			return "GradientAlphaKey size " + sizeof(GradientAlphaKey) + " (engine 8)";
 		}
-		if (sizeof(GraphicsStats) != 80) {
-			return "GraphicsStats size " + sizeof(GraphicsStats) + " (engine 80)";
+		if (sizeof(GraphicsStats) != 88) {
+			return "GraphicsStats size " + sizeof(GraphicsStats) + " (engine 88)";
 		}
 		if (sizeof(DebugLine) != 28) {
 			return "DebugLine size " + sizeof(DebugLine) + " (engine 28)";
@@ -4577,6 +4695,9 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(HermiteWeights) != 16) {
 			return "HermiteWeights size " + sizeof(HermiteWeights) + " (engine 16)";
+		}
+		if (sizeof(MeshInstance) != 64) {
+			return "MeshInstance size " + sizeof(MeshInstance) + " (engine 64)";
 		}
 		if (sizeof(MeshVertex) != 52) {
 			return "MeshVertex size " + sizeof(MeshVertex) + " (engine 52)";
@@ -4616,6 +4737,15 @@ internal static unsafe class Bindings {
 		}
 		if (sizeof(AttrRangeData) != 8) {
 			return "AttrRangeData size " + sizeof(AttrRangeData) + " (engine 8)";
+		}
+		if (sizeof(ProceduralLODView) != 20) {
+			return "ProceduralLODView size " + sizeof(ProceduralLODView) + " (engine 20)";
+		}
+		if (sizeof(InstanceRange) != 8) {
+			return "InstanceRange size " + sizeof(InstanceRange) + " (engine 8)";
+		}
+		if (sizeof(InstanceDrawInfo) != 16) {
+			return "InstanceDrawInfo size " + sizeof(InstanceDrawInfo) + " (engine 16)";
 		}
 		if (sizeof(RHIBufferHandle) != 8) {
 			return "RHIBufferHandle size " + sizeof(RHIBufferHandle) + " (engine 8)";
@@ -4737,8 +4867,8 @@ internal static unsafe class Bindings {
 		if (sizeof(UIFontFaceInfo) != 6) {
 			return "UIFontFaceInfo size " + sizeof(UIFontFaceInfo) + " (engine 6)";
 		}
-		if (sizeof(UIAtlasPage) != 28) {
-			return "UIAtlasPage size " + sizeof(UIAtlasPage) + " (engine 28)";
+		if (sizeof(UIAtlasPage) != 32) {
+			return "UIAtlasPage size " + sizeof(UIAtlasPage) + " (engine 32)";
 		}
 		if (sizeof(UITextStats) != 24) {
 			return "UITextStats size " + sizeof(UITextStats) + " (engine 24)";
@@ -4767,11 +4897,14 @@ internal static unsafe class Bindings {
 		if (sizeof(UIShapedGlyph) != 32) {
 			return "UIShapedGlyph size " + sizeof(UIShapedGlyph) + " (engine 32)";
 		}
-		if (sizeof(UIShapedSpan) != 12) {
-			return "UIShapedSpan size " + sizeof(UIShapedSpan) + " (engine 12)";
+		if (sizeof(UIShapedSpan) != 16) {
+			return "UIShapedSpan size " + sizeof(UIShapedSpan) + " (engine 16)";
 		}
 		if (sizeof(UIShapedDecoration) != 20) {
 			return "UIShapedDecoration size " + sizeof(UIShapedDecoration) + " (engine 20)";
+		}
+		if (sizeof(UIShapedImage) != 20) {
+			return "UIShapedImage size " + sizeof(UIShapedImage) + " (engine 20)";
 		}
 		if (sizeof(UIQuad) != 128) {
 			return "UIQuad size " + sizeof(UIQuad) + " (engine 128)";

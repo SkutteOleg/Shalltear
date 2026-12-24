@@ -70,6 +70,11 @@ namespace Shalltear::InputInternal {
 
 	KeyMod CurrentMods();
 
+	// Ctrl+Alt = AltGr on Windows
+	inline bool IsCtrlChord(KeyMod mods) {
+		return HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt);
+	}
+
 	void SetMouseScreenPosition(Vec2I screenPx);
 	void ShiftMouseOrigin(Vec2I shiftPx);
 	void AddRawMouseDelta(Vec2 deltaPx);

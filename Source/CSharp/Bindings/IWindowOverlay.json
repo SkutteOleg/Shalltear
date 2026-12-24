@@ -46,7 +46,7 @@
 		{
 			"name": "GraphicsStats",
 			"cpp": "::Shalltear::GraphicsStats",
-			"size": 80,
+			"size": 88,
 			"align": 8,
 			"fields": [
 				{ "name": "vramUsedBytes", "type": "u64", "offset": 0 },
@@ -66,7 +66,9 @@
 				{ "name": "proceduralDrawn", "type": "u32", "offset": 64 },
 				{ "name": "proceduralCulled", "type": "u32", "offset": 68 },
 				{ "name": "drawCallsSaved", "type": "u32", "offset": 72 },
-				{ "name": "extractionLanes", "type": "u32", "offset": 76 }
+				{ "name": "extractionLanes", "type": "u32", "offset": 76 },
+				{ "name": "shadowMapsReused", "type": "u32", "offset": 80 },
+				{ "name": "renderersOccluded", "type": "u32", "offset": 84 }
 			]
 		},
 		{

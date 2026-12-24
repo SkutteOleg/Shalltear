@@ -724,7 +724,7 @@ namespace {
 		for (const char* skipped : {"nested", "map", "bare", "ignored"}) {
 			EXPECT_FALSE(Holds(texts, skipped)) << skipped;
 		}
-		for (const char* value : {"changed \xC3\xA9", "noted", "moved", "Host", "loot.txt", "boss", "bow", "t1", "t2", "z\xC3\xA9", "one", "two",
+		for (const char* value : {"changed \xC3\xA9", "noted", "moved", "Host", "loot", "boss", "bow", "t1", "t2", "z\xC3\xA9", "one", "two",
 								  "axe", "2.5"}) {
 			EXPECT_TRUE(Holds(texts, value)) << value;
 		}
@@ -818,7 +818,7 @@ namespace {
 		view.Settle();
 		view.Settle();
 		EXPECT_TRUE(Holds(view.Texts(view.RowOf("target")), "Other"));
-		EXPECT_TRUE(Holds(view.Texts(view.RowOf("carrier")), "Carrier"));
+		EXPECT_TRUE(Holds(view.Texts(view.RowOf("carrier")), "Host (Carrier)"));
 
 		ASSERT_TRUE(UndoSystem::Undo());
 		ASSERT_TRUE(UndoSystem::Undo());

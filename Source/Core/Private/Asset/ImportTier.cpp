@@ -1,5 +1,7 @@
 #include "Shalltear/Core/Asset/ImportTier.h"
 
+#include "Graphics/ImageDecoding.h"
+#include "Graphics/ShaderCompiler.h"
 #include "ImportTierInternal.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
@@ -22,7 +24,7 @@ namespace Shalltear {
 
 		void Install() {
 			static const ImportTierTable table{&ImportTierBuilder::ImportShader, &ImportTierBuilder::CompileVariant,
-											   &ImportTierBuilder::ImportTexture};
+											   &ImportTierBuilder::ImportTexture, &ImageDecoding::DecodePNG, &ShaderCompiler::GetCompilerStamp};
 			ImportTierInternal::Set(&table);
 		}
 

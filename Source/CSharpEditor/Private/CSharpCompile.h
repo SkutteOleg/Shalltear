@@ -79,6 +79,7 @@ namespace Shalltear::CSharpEditor {
 		u32 _restoreCount = 0;
 		u32 _compileCount = 0;
 		u64 _startTicks = 0;
+		u64 _consoleRun = 0;
 		f64 _lastDurationSeconds = 0.0;
 		str _pendingStamp;
 		i64 _outputTimeBefore = 0;

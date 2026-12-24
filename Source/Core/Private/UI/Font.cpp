@@ -131,7 +131,7 @@ namespace Shalltear {
 	void FontAsset::AdoptReimport(Asset& fresh) {
 		FontAsset& imported = static_cast<FontAsset&>(fresh);
 		if (imported.data == data && imported.faces == faces && imported.fallbacks == fallbacks &&
-			imported.syntheticBoldSpacing == syntheticBoldSpacing) {
+			imported.syntheticBoldSpacing == syntheticBoldSpacing && imported.colorGlyphs == colorGlyphs) {
 			return;
 		}
 		OnUnload();
@@ -139,6 +139,7 @@ namespace Shalltear {
 		faces = std::move(imported.faces);
 		fallbacks = std::move(imported.fallbacks);
 		syntheticBoldSpacing = imported.syntheticBoldSpacing;
+		colorGlyphs = imported.colorGlyphs;
 		++version;
 	}
 
@@ -189,17 +190,21 @@ namespace Shalltear {
 		CookList(descriptor, faces);
 		CookList(descriptor, fallbacks);
 		descriptor.Write(static_cast<u8>(syntheticBoldSpacing));
+		descriptor.Write(static_cast<u8>(colorGlyphs));
 		payload.WriteBytes(data.data(), data.size());
 		return true;
 	}
 
 	bool FontAsset::LoadCooked(CookReader& descriptor, CookReader& payload) {
 		u8 spacing = 0;
+		u8 color = 0;
 		if (!LoadCookedList(descriptor, faces) || !LoadCookedList(descriptor, fallbacks) || !descriptor.Read(spacing) ||
-			spacing > static_cast<u8>(SyntheticBoldSpacing::Regular)) {
+			spacing > static_cast<u8>(SyntheticBoldSpacing::Regular) || !descriptor.Read(color) ||
+			color > static_cast<u8>(ColorGlyphs::Outline)) {
 			return false;
 		}
 		syntheticBoldSpacing = static_cast<SyntheticBoldSpacing>(spacing);
+		colorGlyphs = static_cast<ColorGlyphs>(color);
 		return payload.ReadInto(data, payload.Remaining()) && !data.empty();
 	}
 
@@ -221,6 +226,9 @@ namespace Shalltear {
 		ReadIdList(settings["fallbacks"], "fallback", virtualPath, asset->fallbacks);
 		if (settings["syntheticBoldSpacing"].AsString() == "regular") {
 			asset->syntheticBoldSpacing = SyntheticBoldSpacing::Regular;
+		}
+		if (settings["colorGlyphs"].AsString() == "outline") {
+			asset->colorGlyphs = ColorGlyphs::Outline;
 		}
 		return asset;
 	}

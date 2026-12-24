@@ -67,17 +67,8 @@ namespace Shalltear {
 		using GraphEffectTarget::HeldMesh;
 		using GraphEffectTarget::HeldTexture;
 
-		str TextureCaption(const Guid& texture, RHI::TextureDimension dimension) {
-			const Path path = texture.IsValid() ? AssetDatabase::LookupPath(texture) : Path();
-			if (!path.ToString().empty()) {
-				return str(path.GetFilename());
-			}
-			return dimension == RHI::TextureDimension::Texture2D ? str("None (White)") : str("None (Gray)");
-		}
-
-		str MeshCaption(const Guid& mesh) {
-			const Path path = mesh.IsValid() ? AssetDatabase::LookupPath(mesh) : Path();
-			return path.ToString().empty() ? str("None (Mesh)") : str(path.GetFilename());
+		std::string_view NoTexture(RHI::TextureDimension dimension) {
+			return dimension == RHI::TextureDimension::Texture2D ? "None (White)" : "None (Gray)";
 		}
 
 		bool TakesMesh(const UI::DragPayload& payload) {
@@ -369,10 +360,11 @@ namespace Shalltear {
 			const RHI::TextureDimension dimension = PortDimension(input.type);
 			if (dimension != RHI::TextureDimension::Count && !port.connected) {
 				port.inlineValue.kind = GraphInlineKind::Label;
-				port.inlineValue.text = TextureCaption(HeldTexture(node, input.name), dimension);
+				port.inlineValue.text =
+					ObjectField::GetCaption({.asset = HeldTexture(node, input.name)}, StringHash("TextureAsset"), NoTexture(dimension));
 			} else if (input.type == GraphPortType::Mesh && !port.connected) {
 				port.inlineValue.kind = GraphInlineKind::Label;
-				port.inlineValue.text = MeshCaption(HeldMesh(node, input.name));
+				port.inlineValue.text = ObjectField::GetCaption({.asset = HeldMesh(node, input.name)}, StringHash("MeshAsset"));
 			}
 			if (input.space != GraphPortSpace::None) {
 				port.space = fed && fed->space == GraphSpaceWorld ? "W" : "L";
@@ -1839,9 +1831,9 @@ namespace Shalltear {
 				continue;
 			}
 			const str port(input.name);
-			const str caption = TextureCaption(HeldTexture(*node, port), dimension);
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = StringHash("TextureAsset");
+			field.placeholder = NoTexture(dimension);
 			field.accepts = [dimension](const UI::DragPayload& payload) { return ObjectField::TakesTexture(payload, dimension); };
 			field.onDrop = [this, id, port, dimension](const UI::DragPayload& payload, Vec2) {
 				if (!ObjectField::TakesTexture(payload, dimension)) {
@@ -1865,9 +1857,8 @@ namespace Shalltear {
 				continue;
 			}
 			const str port(input.name);
-			const str caption = MeshCaption(HeldMesh(*node, port));
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = StringHash("MeshAsset");
 			field.accepts = [](const UI::DragPayload& payload) { return TakesMesh(payload); };
 			field.onDrop = [this, id, port](const UI::DragPayload& payload, Vec2) {
 				if (!TakesMesh(payload)) {

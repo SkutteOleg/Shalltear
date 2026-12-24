@@ -1,0 +1,37 @@
+{
+	"area": "MeshInstance",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Graphics/InstancedMeshRenderer.h",
+		"Shalltear/Core/Math/Matrix.h"
+	],
+	"class": "Shalltear.MeshInstance",
+	"instance": "MeshInstance",
+	"structs": [
+		{
+			"name": "MeshInstance",
+			"cpp": "::Shalltear::MeshInstance",
+			"size": 64,
+			"align": 16,
+			"doc": "Place, size and tint of 1 instance.",
+			"fields": [
+				{ "name": "position", "type": "Vec3", "offset": 0, "doc": "Position relative to the object." },
+				{ "name": "rotation", "type": "Quat", "offset": 16, "doc": "Rotation relative to the object." },
+				{ "name": "scale", "type": "Vec3", "offset": 32, "doc": "Scale relative to the object." },
+				{ "name": "color", "type": "Color", "offset": 44, "doc": "Tint multiplied into the vertex color." }
+			]
+		}
+	],
+	"functions": [
+		{
+			"id": "ToMatrix",
+			"cpp": "self->ToMatrix()",
+			"returns": "Mat4",
+			"params": [],
+			"csharp": { "member": "ToMatrix", "kind": "method" },
+			"owns": true,
+			"nullable": false,
+			"doc": "Placement relative to the object (scale -> rotation -> position)."
+		}
+	]
+}

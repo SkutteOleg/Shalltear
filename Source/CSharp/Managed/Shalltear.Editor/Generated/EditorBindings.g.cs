@@ -619,6 +619,11 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorFnGetIsSet;
 	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorFnInvoke;
 	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorFnCreate;
+	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorSectionDescGetLabel;
+	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorSectionDescSetLabel;
+	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorSectionDescGetOrder;
+	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorSectionDescSetOrder;
+	public delegate* unmanaged<ulong*, ulong*, int> componentInspectorSectionDescSetDraw;
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuRegisterBuiltIns;
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuRegister;
 	public delegate* unmanaged<ulong*, ulong*, int> componentMenuUnregisterOwnedBy;
@@ -648,6 +653,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetSequence;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntryGetClickable;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetClickable;
+	public delegate* unmanaged<ulong*, ulong*, int> consoleEntryGetFromEngine;
+	public delegate* unmanaged<ulong*, ulong*, int> consoleEntrySetFromEngine;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginGetFile;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginSetFile;
 	public delegate* unmanaged<ulong*, ulong*, int> consoleOriginGetLine;
@@ -773,6 +780,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetPayloadAlignment;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetResidency;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetResidency;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetReferencesNotedOnly;
+	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetReferencesNotedOnly;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetFlags;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceSetFlags;
 	public delegate* unmanaged<ulong*, ulong*, int> cookOpsPakAssetSourceGetDependencies;
@@ -917,6 +926,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetAsPropertySet;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetAsFieldState;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetGetAffectedScene;
+	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxySetGetMemoryBytes;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyGetBase;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyEditorCommandProxyDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandProxyEditorCommandProxyNew;
@@ -948,10 +958,13 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorCommandsSetComponentIndexCommandDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleIsInitialized;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsolePush;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleBeginRun;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleEndRunsOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleReadSince;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleMarkSeenThrough;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetSummary;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleClear;
+	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetClearCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetBufferedCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleGetDroppedCount;
 	public delegate* unmanaged<ulong*, ulong*, int> editorConsoleConsoleSummaryDelete;
@@ -1292,11 +1305,25 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetAudioRandomContainer;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetAudioLayeredContainer;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetAudioInteractiveContainer;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrain;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainTile;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainLayer;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetAssetTerrainBrush;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetSceneObject;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetUIElement;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetToolMove;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetToolRotate;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetToolScale;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetToolTerrain;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainRaiseLower;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainSetHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainSmoothHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainStamp;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainPaintHoles;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainPaintTexture;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainPaintDetails;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainPaintTrees;
+	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetTerrainTiles;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetGrid;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetEffects;
 	public delegate* unmanaged<ulong*, ulong*, int> editorIconsGlyphGetGizmos;
@@ -1576,6 +1603,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsBuildCreateMenu;
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsBuildCreateSubmenu;
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsRegisterCreateEntry;
+	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsRegisterCreateAction;
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsUnregisterCreateEntriesOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsBindDefaultMaterials;
 	public delegate* unmanaged<ulong*, ulong*, int> editorSceneOpsOpenPrefab;
@@ -1725,6 +1753,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetSceneOrientationCube;
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetSceneOverlay;
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetSceneOverlayCard;
+	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetSceneToolStrip;
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetPlayTint;
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetUIDebugBand;
 	public delegate* unmanaged<ulong*, ulong*, int> editorThemeClassGetUIDebugValue;
@@ -1756,6 +1785,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsProjectToViewport2;
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsPickObject;
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsFindPlacementPoint;
+	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsRegisterPlacementSurface;
+	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsUnregisterPlacementSurfacesOwnedBy;
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsFindNearestVertexIn;
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsFindNearestVertexUnderCursor;
 	public delegate* unmanaged<ulong*, ulong*, int> editorViewportOpsGetObjectWorldBounds;
@@ -2384,6 +2415,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandAsPropertySet;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandAsFieldState;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandGetAffectedScene;
+	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandGetMemoryBytes;
 	public delegate* unmanaged<ulong*, ulong*, int> iEditorCommandPropertySetCommandDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> instantiatePrefabCommandGetCreated;
 	public delegate* unmanaged<ulong*, ulong*, int> instantiatePrefabCommandGetAsIEditorCommand;
@@ -2492,10 +2524,16 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> materialInspectorOpsShaderChoiceSetEngine;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldTakesTexture;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldBuild;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldGetCaption;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldSetTarget;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldObjectFieldDescDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldObjectFieldDescNew;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetCaption;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetCaption;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetType;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetType;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescGetPlaceholder;
+	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetPlaceholder;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetAccepts;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetOnDrop;
 	public delegate* unmanaged<ulong*, ulong*, int> objectFieldDescSetOnPick;
@@ -2723,6 +2761,10 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersFindAssetInspector;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersRegisterAssetInspectorSection;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersGetAssetInspectorSections;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersRegisterComponentInspectorSection;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersGetComponentInspectorSections;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersRegisterTransformNote;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersGetTransformNotes;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersGetInspectorRebuilder;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersSetRowRefresh;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersRefreshRows;
@@ -2735,6 +2777,8 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersAssetInspectorSectionDescNew;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersAssetInspectorSectionDelete;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersAssetInspectorSectionNew;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersComponentInspectorSectionDescDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> propertyDrawersComponentInspectorSectionDescNew;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyRowsNameIs;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyRowsIsNumeric;
 	public delegate* unmanaged<ulong*, ulong*, int> propertyRowsIsIntegral;
@@ -2956,6 +3000,78 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysRefresh;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysRelease;
 	public delegate* unmanaged<ulong*, ulong*, int> sceneViewOverlaysActionUIContextFnDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsRegister;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsUnregisterOwnedBy;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsActivate;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsActivateMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsDeactivate;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsGetActive;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsGetActiveMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSetMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSetStatus;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsGetStatus;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsRequestFrame;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsTakeFrameRequest;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsFindTool;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsGetOffered;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSyncSelection;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsRoutePointer;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsRouteKey;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsIsStroking;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsTick;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsDraw;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsGetGeneration;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsBuildPanel;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsRefreshPanel;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsReleasePanel;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsToolDescDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsToolDescNew;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsModeDescDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsModeDescNew;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsPointerEventDelete;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsSceneViewToolsPointerEventNew;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescGetName;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescSetName;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescGetTooltip;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescSetTooltip;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescGetIcon;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescSetIcon;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescGetSeparatorBefore;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsModeDescSetSeparatorBefore;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetKind;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetKind;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetRay;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetRay;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetViewPosition;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetViewPosition;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetTime;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetTime;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetShift;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetShift;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetControl;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetControl;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventGetAlt;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsPointerEventSetAlt;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetName;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetName;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetTooltip;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetTooltip;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetIcon;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetIcon;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetComponent;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetComponent;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescAddMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetModeCount;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescGetMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescClearModes;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetActivate;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetDeactivate;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetSetMode;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetPointer;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetKey;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetTick;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetDraw;
+	public delegate* unmanaged<ulong*, ulong*, int> sceneViewToolsToolDescSetPanel;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsListLanguages;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsListChoices;
 	public delegate* unmanaged<ulong*, ulong*, int> scriptLanguageOpsDescribeChoice;
@@ -3447,6 +3563,7 @@ internal unsafe struct SltEditorBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetUndoLabel;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetRedoLabel;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemClear;
+	public delegate* unmanaged<ulong*, ulong*, int> undoSystemForget;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetUndoDepth;
 	public delegate* unmanaged<ulong*, ulong*, int> undoSystemGetRedoDepth;
 }
@@ -3454,7 +3571,7 @@ internal unsafe struct SltEditorBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class EditorBindings {
-	internal const ulong LAYOUT_HASH = 0x014b52e9c0c22051;
+	internal const ulong LAYOUT_HASH = 0xde1b4efa3ad314b7;
 
 	internal static SltEditorBindings table;
 
@@ -3581,8 +3698,8 @@ public static unsafe partial class EditorBindings {
 		if (sizeof(GraphCanvasDesc) != 12) {
 			throw new EngineException("GraphCanvasDesc size " + sizeof(GraphCanvasDesc) + " (engine 12)");
 		}
-		if (sizeof(ObjectFieldParts) != 48) {
-			throw new EngineException("ObjectFieldParts size " + sizeof(ObjectFieldParts) + " (engine 48)");
+		if (sizeof(ObjectFieldParts) != 60) {
+			throw new EngineException("ObjectFieldParts size " + sizeof(ObjectFieldParts) + " (engine 60)");
 		}
 		if (sizeof(SceneRowKey) != 24) {
 			throw new EngineException("SceneRowKey size " + sizeof(SceneRowKey) + " (engine 24)");

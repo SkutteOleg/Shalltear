@@ -70,6 +70,13 @@ ShalltearPerDraw ShalltearLoadPerDraw(ShalltearAddress drawAddress) {
 	return SHALLTEAR_LOAD(ShalltearPerDraw, drawAddress, 16);
 }
 
+// inverted tint in w's as half pairs (0 bits = white)
+float4 ShalltearInstanceColor(ShalltearPerDraw draw) {
+	uint low = asuint(draw.normalMatrix0.w);
+	uint high = asuint(draw.normalMatrix1.w);
+	return 1.0 - float4(f16tof32(low), f16tof32(low >> 16), f16tof32(high), f16tof32(high >> 16));
+}
+
 ShalltearAddress ShalltearInstanceDrawAddress(ShalltearAddress drawAddress, uint instance) {
 	return ShalltearAddressAdd(drawAddress, ShalltearAddressOffset(instance) * SHALLTEAR_PER_DRAW_STRIDE);
 }

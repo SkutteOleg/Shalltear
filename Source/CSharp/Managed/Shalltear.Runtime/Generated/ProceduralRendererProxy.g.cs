@@ -79,6 +79,26 @@ public unsafe partial class ProceduralRendererProxy {
 		};
 	}
 
+	public void SetGetCasterRevision(Func<ProceduralLODView, float, ulong>? handler) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralRendererProxy.SetGetCasterRevision");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = SlotCallbacks.Keep(handler is null ? null : SetGetCasterRevisionHandlerCallback(handler));
+		int status = Bindings.table.proceduralRendererProxySetGetCasterRevision(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "ProceduralRendererProxy.SetGetCasterRevision");
+		}
+	}
+
+	static SlotCallback SetGetCasterRevisionHandlerCallback(Func<ProceduralLODView, float, ulong> handler) {
+		return (slots, results) => {
+			results[0] = (ulong)handler((slots[0] == 0 ? default : *(ProceduralLODView*)slots[0]), BitConverter.UInt32BitsToSingle((uint)slots[1]));
+		};
+	}
+
 	public ProceduralRenderer Base {
 		get {
 			if (Bridge.OffMainThread) {

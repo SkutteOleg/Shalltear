@@ -21,15 +21,30 @@
 		},
 		{
 			"id": "Push",
-			"cpp": "::Shalltear::EditorConsole::Push(level, category, message, *origin)",
+			"cpp": "::Shalltear::EditorConsole::Push(level, category, message, *origin, run)",
 			"returns": "void",
 			"params": [
 				{ "name": "level", "type": "LogLevel" },
 				{ "name": "category", "type": "string" },
 				{ "name": "message", "type": "string" },
-				{ "name": "origin", "type": "ConsoleOrigin" }
+				{ "name": "origin", "type": "ConsoleOrigin" },
+				{ "name": "run", "type": "u64", "default": 0 }
 			],
 			"csharp": { "member": "Push", "kind": "method" }
+		},
+		{
+			"id": "BeginRun",
+			"cpp": "::Shalltear::EditorConsole::BeginRun(ScriptRuntime::GetScriptsOwner())",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "BeginRun", "kind": "method" }
+		},
+		{
+			"id": "EndRunsOwnedBy",
+			"cpp": "::Shalltear::EditorConsole::EndRunsOwnedBy(ScriptRuntime::GetScriptsOwner())",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "EndRunsOwnedBy", "kind": "method" }
 		},
 		{
 			"id": "ReadSince",
@@ -63,6 +78,13 @@
 			"returns": "void",
 			"params": [],
 			"csharp": { "member": "Clear", "kind": "method" }
+		},
+		{
+			"id": "GetClearCount",
+			"cpp": "::Shalltear::EditorConsole::GetClearCount()",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "ClearCount", "kind": "getter" }
 		},
 		{
 			"id": "GetBufferedCount",

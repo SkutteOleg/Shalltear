@@ -42,6 +42,11 @@ struct ShalltearPostGrade {
 #define SHALLTEAR_POST_STEP_DOWNSAMPLE 1
 #define SHALLTEAR_POST_STEP_UPSAMPLE 2
 #define SHALLTEAR_POST_STEP_COMPOSITE 3
+#define SHALLTEAR_POST_STEP_PREFILTER_BILINEAR 4
+#define SHALLTEAR_POST_STEP_BLUR_HORIZONTAL 5
+#define SHALLTEAR_POST_STEP_BLUR_VERTICAL 6
+#define SHALLTEAR_POST_STEP_UPSAMPLE_BILINEAR 7
+#define SHALLTEAR_POST_STEP_COMPOSITE_BILINEAR 8
 
 #define SHALLTEAR_POST_CONTRAST_PIVOT 0.18
 
@@ -102,8 +107,12 @@ float3 ShalltearPostGradeColor(float3 color, ShalltearPostGrade grade) {
 	return max(color, 0.0);
 }
 
+float2 ShalltearBloomTargetTexel() {
+	return 1.0 / max(gPost.extentAndStep.xy, 1.0);
+}
+
 float2 ShalltearBloomSourceTexel(uint step) {
-	float2 texel = 1.0 / max(gPost.extentAndStep.xy, 1.0);
+	float2 texel = ShalltearBloomTargetTexel();
 	return step == SHALLTEAR_POST_STEP_UPSAMPLE || step == SHALLTEAR_POST_STEP_COMPOSITE
 			   ? texel * 2.0
 			   : texel * 0.5;
@@ -174,6 +183,29 @@ float3 ShalltearBloomUpsample(Texture2D source, float2 uv, float2 texel) {
 	return result * 0.0625;
 }
 
+static const float SHALLTEAR_BLOOM_GAUSSIAN[5] = {924.0 / 4070.0, 792.0 / 4070.0, 495.0 / 4070.0, 220.0 / 4070.0, 66.0 / 4070.0};
+
+// texel is target's, source twice as large
+float3 ShalltearBloomBlurHorizontal(float2 uv, float2 texel) {
+	float3 result = ShalltearBloomTap(sltPassInput0, uv, true) * SHALLTEAR_BLOOM_GAUSSIAN[0];
+	[unroll] for (uint tap = 1; tap < 5; ++tap) {
+		float2 offset = float2(texel.x * (float)tap, 0.0);
+		result += (ShalltearBloomTap(sltPassInput0, uv - offset, true) + ShalltearBloomTap(sltPassInput0, uv + offset, true)) * SHALLTEAR_BLOOM_GAUSSIAN[tap];
+	}
+	return result;
+}
+
+float3 ShalltearBloomBlurVertical(float2 uv, float2 texel) {
+	float nearWeight = SHALLTEAR_BLOOM_GAUSSIAN[1] + SHALLTEAR_BLOOM_GAUSSIAN[2];
+	float farWeight = SHALLTEAR_BLOOM_GAUSSIAN[3] + SHALLTEAR_BLOOM_GAUSSIAN[4];
+	float2 nearOffset = float2(0.0, texel.y * (SHALLTEAR_BLOOM_GAUSSIAN[1] + 2.0 * SHALLTEAR_BLOOM_GAUSSIAN[2]) / nearWeight);
+	float2 farOffset = float2(0.0, texel.y * (3.0 * SHALLTEAR_BLOOM_GAUSSIAN[3] + 4.0 * SHALLTEAR_BLOOM_GAUSSIAN[4]) / farWeight);
+	float3 result = ShalltearBloomTap(sltPassInput0, uv, true) * SHALLTEAR_BLOOM_GAUSSIAN[0];
+	result += (ShalltearBloomTap(sltPassInput0, uv - nearOffset, true) + ShalltearBloomTap(sltPassInput0, uv + nearOffset, true)) * nearWeight;
+	result += (ShalltearBloomTap(sltPassInput0, uv - farOffset, true) + ShalltearBloomTap(sltPassInput0, uv + farOffset, true)) * farWeight;
+	return result;
+}
+
 float3 ShalltearBloomThreshold(float3 color) {
 	float threshold = gPost.bloomParams.x;
 	float knee = gPost.bloomParams.y;
@@ -204,6 +236,21 @@ float4 PSMain(VSOutput input) : SV_Target {
 		float3 here = ShalltearBloomTap(sltPassInput1, input.uv, true);
 		return float4(ShalltearBloomEncode(lerp(here, lower, gPost.bloomParams.z)), 1.0);
 	}
+	if (step == SHALLTEAR_POST_STEP_PREFILTER_BILINEAR) {
+		float3 bright = ShalltearBloomThreshold(ShalltearBloomTap(sltSceneColor, input.uv, false));
+		return float4(ShalltearBloomEncode(bright), 1.0);
+	}
+	if (step == SHALLTEAR_POST_STEP_BLUR_HORIZONTAL) {
+		return float4(ShalltearBloomEncode(ShalltearBloomBlurHorizontal(input.uv, ShalltearBloomTargetTexel())), 1.0);
+	}
+	if (step == SHALLTEAR_POST_STEP_BLUR_VERTICAL) {
+		return float4(ShalltearBloomEncode(ShalltearBloomBlurVertical(input.uv, ShalltearBloomTargetTexel())), 1.0);
+	}
+	if (step == SHALLTEAR_POST_STEP_UPSAMPLE_BILINEAR) {
+		float3 lower = ShalltearBloomTap(sltPassInput0, input.uv, true);
+		float3 here = ShalltearBloomTap(sltPassInput1, input.uv, true);
+		return float4(ShalltearBloomEncode(lerp(here, lower, gPost.bloomParams.z)), 1.0);
+	}
 
 	float3 color = sltSceneColor.Sample(sltSceneSampler, input.uv).rgb;
 
@@ -215,7 +262,12 @@ float4 PSMain(VSOutput input) : SV_Target {
 
 	// bloom added before grade (filters should tint it too)
 	if (gPost.bloomTintAndIntensity.w > 0.0) {
-		float3 bloom = ShalltearBloomUpsample(sltPassInput0, input.uv, sourceTexel);
+		float3 bloom;
+		[branch] if (step == SHALLTEAR_POST_STEP_COMPOSITE_BILINEAR) {
+			bloom = ShalltearBloomTap(sltPassInput0, input.uv, true);
+		} else {
+			bloom = ShalltearBloomUpsample(sltPassInput0, input.uv, sourceTexel);
+		}
 		color += bloom * gPost.bloomTintAndIntensity.rgb * gPost.bloomTintAndIntensity.w;
 	}
 

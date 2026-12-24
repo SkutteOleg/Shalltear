@@ -249,6 +249,7 @@ namespace Shalltear::Linux {
 			XIEventMask mask{XIAllMasterDevices, static_cast<int>(sizeof(bits)), bits};
 			x.XISelectEvents(display, root, &mask, 1);
 		}
+		x.XFlush(display);
 		InputInternal::SetRawDeltaActive(false);
 	}
 
@@ -340,8 +341,7 @@ namespace Shalltear::Linux {
 		} else {
 			length = x.XLookupString(&event, text, sizeof(text), nullptr, nullptr);
 		}
-		const KeyMod mods = InputInternal::CurrentMods();
-		if (HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt)) {
+		if (InputInternal::IsCtrlChord(InputInternal::CurrentMods())) {
 			return;
 		}
 		for (size_t at = 0; at < static_cast<size_t>(length);) {

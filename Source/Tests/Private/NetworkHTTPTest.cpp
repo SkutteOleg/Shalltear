@@ -1,6 +1,7 @@
 #include "TestsPCH.h"
 
 #include "Checkout.h"
+#include "KeptHTTPServer.h"
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Frame/FrameStages.h"
@@ -18,6 +19,10 @@
 #include <fstream>
 #include <iterator>
 #include <thread>
+
+#if !defined(SHALLTEAR_SHARED)
+#include "NetworkInternal.h"
+#endif
 
 using namespace Shalltear;
 using namespace Shalltear::Net;
@@ -417,6 +422,199 @@ TEST_F(NetworkHTTPFixture, UnreachableAndUntrustedServersFail) {
 	EXPECT_EQ(untrusted.status, 0u);
 	EXPECT_FALSE(untrusted.error.empty());
 }
+
+TEST_F(NetworkHTTPFixture, SequentialRequestsShareOneConnection) {
+	KeptHTTPServer server;
+	const HTTP::Method methods[] = {HTTP::Method::Post, HTTP::Method::Get, HTTP::Method::Head, HTTP::Method::Get,
+									HTTP::Method::Put, HTTP::Method::Get, HTTP::Method::Patch, HTTP::Method::Delete};
+	for (u32 i = 0; i < std::size(methods); ++i) {
+		HTTP::Request request = Get(server.URL("/echo"));
+		request.method = methods[i];
+		const bool sendsBody = methods[i] == HTTP::Method::Post || methods[i] == HTTP::Method::Put || methods[i] == HTTP::Method::Patch;
+		const str payload = std::format("payload {}", i);
+		if (sendsBody) {
+			request.body.assign(payload.begin(), payload.end());
+		}
+		const HTTP::Response response = Fetch(std::move(request));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << HTTP::GetMethodName(methods[i]) << ": " << response.error;
+		EXPECT_EQ(response.status, 200u);
+		EXPECT_EQ(response.FindHeader("X-Method"), HTTP::GetMethodName(methods[i]));
+		EXPECT_EQ(Text(response.body), sendsBody ? payload : str());
+	}
+	EXPECT_EQ(server.served, std::size(methods));
+	EXPECT_EQ(server.accepted, 1u);
+	EXPECT_EQ(server.ended, 0u);
+}
+
+TEST_F(NetworkHTTPFixture, TwoServersEachReuseOneConnection) {
+	KeptHTTPServer first;
+	KeptHTTPServer second;
+	for (u32 i = 0; i < 6; ++i) {
+		KeptHTTPServer& server = i % 2 == 0 ? first : second;
+		const HTTP::Response response = Fetch(Get(server.URL("/port")));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << response.error;
+		EXPECT_EQ(Text(response.body), std::to_string(server.Port()));
+	}
+	EXPECT_EQ(first.accepted, 1u);
+	EXPECT_EQ(second.accepted, 1u);
+	EXPECT_EQ(first.served, 3u);
+	EXPECT_EQ(second.served, 3u);
+}
+
+TEST_F(NetworkHTTPFixture, RedirectHopsShareOneConnection) {
+	KeptHTTPServer server;
+	for (u32 i = 0; i < 3; ++i) {
+		const HTTP::Response response = Fetch(Get(server.URL("/redirect")));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << response.error;
+		EXPECT_EQ(response.status, 200u);
+		EXPECT_EQ(Text(response.body), "hello");
+		EXPECT_EQ(response.url, server.URL("/hello"));
+	}
+	EXPECT_EQ(server.served, 6u);
+	EXPECT_EQ(server.accepted, 1u);
+}
+
+TEST_F(NetworkHTTPFixture, ConcurrentWavesReuseConnections) {
+	KeptHTTPServer server(4);
+	for (u32 wave = 0; wave < 2; ++wave) {
+		u32 done = 0;
+		u32 good = 0;
+		for (u32 i = 0; i < 4; ++i) {
+			HTTP::Send(Get(server.URL("/hello")), [&](const HTTP::Response& response) {
+				good += response.result == HTTP::Result::Ok && Text(response.body) == "hello" ? 1u : 0u;
+				++done;
+			});
+		}
+		ASSERT_TRUE(WaitFor([&] { return done == 4; }));
+		EXPECT_EQ(good, 4u);
+	}
+	EXPECT_EQ(server.served, 8u);
+	EXPECT_EQ(server.accepted, 4u);
+}
+
+TEST_F(NetworkHTTPFixture, ClosedIdleConnectionIsReplaced) {
+	KeptHTTPServer server;
+	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);
+	for (HTTP::Method method : {HTTP::Method::Post, HTTP::Method::Get}) {
+		const u32 dropped = server.dropped;
+		server.DropIdle();
+		ASSERT_TRUE(WaitFor([&] { return server.dropped == dropped + 1; }));
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		HTTP::Request request = Get(server.URL("/echo"));
+		request.method = method;
+		const str payload = std::format("after drop {}", HTTP::GetMethodName(method));
+		if (method == HTTP::Method::Post) {
+			request.body.assign(payload.begin(), payload.end());
+		}
+		const HTTP::Response response = Fetch(std::move(request));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << response.error;
+		EXPECT_EQ(response.FindHeader("X-Method"), HTTP::GetMethodName(method));
+		EXPECT_EQ(Text(response.body), method == HTTP::Method::Post ? payload : str());
+	}
+	EXPECT_EQ(server.accepted, 3u);
+	EXPECT_EQ(server.served, 3u);
+}
+
+TEST_F(NetworkHTTPFixture, ConnectionDroppedOnReuseIsRetried) {
+	KeptHTTPServer server(1, KeptHTTPServer::Drop::OnReuse);
+	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);
+	for (HTTP::Method method : {HTTP::Method::Get, HTTP::Method::Post}) {
+		HTTP::Request request = Get(server.URL("/echo"));
+		request.method = method;
+		const str payload = std::format("retried {}", HTTP::GetMethodName(method));
+		if (method == HTTP::Method::Post) {
+			request.body.assign(payload.begin(), payload.end());
+		}
+		const HTTP::Response response = Fetch(std::move(request));
+		ASSERT_EQ(response.result, HTTP::Result::Ok) << HTTP::GetMethodName(method) << ": " << response.error;
+		EXPECT_EQ(response.FindHeader("X-Method"), HTTP::GetMethodName(method));
+		EXPECT_EQ(Text(response.body), method == HTTP::Method::Post ? payload : str());
+	}
+	EXPECT_EQ(server.dropped, 2u);
+	EXPECT_EQ(server.accepted, 3u);
+	EXPECT_EQ(server.served, 3u);
+}
+
+TEST_F(NetworkHTTPFixture, DropOnFreshConnectionFails) {
+	KeptHTTPServer server(1, KeptHTTPServer::Drop::Always);
+	HTTP::Request request = Get(server.URL("/echo"));
+	request.method = HTTP::Method::Post;
+	const str payload = "sent once";
+	request.body.assign(payload.begin(), payload.end());
+	const HTTP::Response response = Fetch(std::move(request));
+	EXPECT_EQ(response.result, HTTP::Result::Failed);
+	EXPECT_EQ(response.status, 0u);
+	EXPECT_EQ(server.accepted, 1u);
+	EXPECT_EQ(server.dropped, 1u);
+	EXPECT_EQ(server.served, 0u);
+}
+
+TEST_F(NetworkHTTPFixture, AbortedTransfersCloseTheirConnections) {
+	KeptHTTPServer server;
+	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);
+	HTTP::Response cancelled;
+	bool done = false;
+	const HTTP::RequestId id = HTTP::Send(Get(server.URL("/stall")), [&](const HTTP::Response& response) {
+		cancelled = response;
+		done = true;
+	});
+	ASSERT_TRUE(WaitFor([&] { return server.stalled == 1; }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	HTTP::Cancel(id);
+	ASSERT_TRUE(WaitFor([&] { return done; }));
+	EXPECT_EQ(cancelled.result, HTTP::Result::Cancelled) << cancelled.error;
+	EXPECT_TRUE(WaitFor([&] { return server.ended == 1; }));
+
+	HTTP::Request slow = Get(server.URL("/stall"));
+	slow.timeoutSeconds = 0.5f;
+	const HTTP::Response timedOut = Fetch(std::move(slow));
+	EXPECT_EQ(timedOut.result, HTTP::Result::TimedOut) << timedOut.error;
+	EXPECT_TRUE(WaitFor([&] { return server.ended == 2; }));
+
+	const HTTP::Response after = Fetch(Get(server.URL("/hello")));
+	ASSERT_EQ(after.result, HTTP::Result::Ok) << after.error;
+	EXPECT_EQ(Text(after.body), "hello");
+	EXPECT_EQ(server.accepted, 3u);
+	EXPECT_EQ(server.stalled, 2u);
+}
+
+#if !defined(SHALLTEAR_SHARED)
+
+TEST_F(NetworkHTTPFixture, RequestAfterShutdownSucceeds) {
+	KeptHTTPServer server;
+	ASSERT_EQ(Fetch(Get(server.URL("/hello"))).result, HTTP::Result::Ok);
+	Net::Workers::Shutdown();
+	const HTTP::Response after = Fetch(Get(server.URL("/hello")));
+	ASSERT_EQ(after.result, HTTP::Result::Ok) << after.error;
+	EXPECT_EQ(Text(after.body), "hello");
+	EXPECT_EQ(server.served, 2u);
+}
+
+TEST(NetworkWorkersTest, BurstStartsOneThreadPerJob) {
+	Net::Workers::Shutdown();
+	std::atomic<bool> warmed{false};
+	Net::Workers::Run(Net::Workers::Pool::HTTP, [&warmed] { warmed = true; });
+	ASSERT_TRUE(WaitFor([&] { return warmed.load(); }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	constexpr u32 JOB_COUNT = 6;
+	std::atomic<u32> arrived{0};
+	std::atomic<u32> together{0};
+	for (u32 i = 0; i < JOB_COUNT; ++i) {
+		Net::Workers::Run(Net::Workers::Pool::HTTP, [&arrived, &together] {
+			++arrived;
+			const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+			while (arrived < JOB_COUNT && std::chrono::steady_clock::now() < until) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			}
+			together += arrived == JOB_COUNT ? 1u : 0u;
+		});
+	}
+	EXPECT_TRUE(WaitFor([&] { return together == JOB_COUNT; }, 10.0));
+	Net::Workers::Shutdown();
+	EXPECT_EQ(together, JOB_COUNT);
+}
+
+#endif
 
 TEST_F(NetworkHTTPFixture, PublicHTTPSWhenOnlineTestsAreAsked) {
 	if (!std::getenv("SHALLTEAR_TEST_ONLINE")) {

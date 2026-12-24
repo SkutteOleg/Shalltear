@@ -221,6 +221,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ShaderPragmasGetBoundsMargin(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderPragmas* const self = reinterpret_cast<::Shalltear::ShaderPragmas*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = Slots::OfF32(self->boundsMargin);
+			});
+		}
+
+		int32_t ShaderPragmasSetBoundsMargin(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderPragmas* const self = reinterpret_cast<::Shalltear::ShaderPragmas*>(static_cast<uintptr_t>(arguments[0]));
+				const float value = Slots::ToF32(arguments[1]);
+				self->boundsMargin = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillShaderPragmasBindings(SltBindings& table) {
@@ -252,6 +267,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderPragmasSetDepthProgram = &ShaderPragmasSetDepthProgram;
 		table.shaderPragmasGetDepthValue = &ShaderPragmasGetDepthValue;
 		table.shaderPragmasSetDepthValue = &ShaderPragmasSetDepthValue;
+		table.shaderPragmasGetBoundsMargin = &ShaderPragmasGetBoundsMargin;
+		table.shaderPragmasSetBoundsMargin = &ShaderPragmasSetBoundsMargin;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

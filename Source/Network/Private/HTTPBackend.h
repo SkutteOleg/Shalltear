@@ -26,5 +26,7 @@ namespace Shalltear::Net::HTTPBackend {
 	bool IsAvailable();
 	// body streamed to control.write, everything else into response
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control);
+	// no Perform may be running
+	void Shutdown();
 
 } // namespace Shalltear::Net::HTTPBackend

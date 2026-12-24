@@ -591,7 +591,7 @@ namespace Shalltear::UI {
 				: name(propertyName), hash(propertyName), resolving(propertySetter), reader(propertyReader) {}
 		};
 
-		constexpr size_t PROPERTY_COUNT = 50;
+		constexpr size_t PROPERTY_COUNT = 51;
 
 		Align ParseAlign(std::string_view value, Align fallback) {
 			if (value == "center") {
@@ -843,6 +843,26 @@ namespace Shalltear::UI {
 						 o.Put("none");
 					 }
 				 }},
+				{"text-sprites", [](Style& s, std::string_view v, const StyleVars* vars) {
+					 if (ApplyKeyword(s.textSprites, v, Handle<TextureAsset>{})) {
+						 return;
+					 }
+					 Handle<TextureAsset> sheet;
+					 if (v == "none") {
+						 s.textSprites = sheet;
+					 } else if (ResolveSpritesName(v, vars, sheet)) {
+						 s.textSprites = sheet;
+					 } },
+				 [](const Style& s, Sink& o) {
+					 const TextureAsset* sheet = s.textSprites.value_or(Handle<TextureAsset>{}).Get();
+					 if (sheet && !sheet->virtualPath.empty()) {
+						 o.Put("url(\"");
+						 o.Put(std::string_view(sheet->virtualPath));
+						 o.Put("\")");
+					 } else {
+						 o.Put("none");
+					 }
+				 }},
 
 				{"cursor", [](Style& s, std::string_view v) {
 					 if (v == "hand" || v == "pointer") {
@@ -1034,7 +1054,7 @@ namespace Shalltear::UI {
 		return Color::TryParseHex(value, out);
 	}
 
-	std::string_view FontNameOf(std::string_view value) {
+	std::string_view AssetNameOf(std::string_view value) {
 		std::string_view name = Trim(value);
 		if (name.starts_with("url(") && name.ends_with(')')) {
 			name = Trim(name.substr(4, name.size() - 5));
@@ -1046,7 +1066,7 @@ namespace Shalltear::UI {
 	}
 
 	bool ResolveFontName(std::string_view value, const StyleVars* vars, Handle<FontAsset>& out) {
-		const std::string_view name = FontNameOf(value);
+		const std::string_view name = AssetNameOf(value);
 		if (vars && !name.empty() && vars->FindFont(name, out)) {
 			return true;
 		}
@@ -1056,6 +1076,21 @@ namespace Shalltear::UI {
 		if (std::find(std::begin(warned), std::end(warned), key) == std::end(warned)) {
 			warned[next++ % std::size(warned)] = key;
 			SLT_LOG_WARN("UI", "font '{}' isn't registered. Load a sheet/document using it (or call SetStyleFont)", str(name));
+		}
+		return false;
+	}
+
+	bool ResolveSpritesName(std::string_view value, const StyleVars* vars, Handle<TextureAsset>& out) {
+		const std::string_view name = AssetNameOf(value);
+		if (vars && !name.empty() && vars->FindSprites(name, out)) {
+			return true;
+		}
+		static u64 warned[32] = {};
+		static u32 next = 0;
+		const u64 key = StringHash(name).GetValue();
+		if (std::find(std::begin(warned), std::end(warned), key) == std::end(warned)) {
+			warned[next++ % std::size(warned)] = key;
+			SLT_LOG_WARN("UI", "sprite sheet '{}' isn't registered. Load a style sheet/document using it (or call SetStyleSprites)", name);
 		}
 		return false;
 	}
@@ -1076,6 +1111,28 @@ namespace Shalltear::UI {
 		for (const FontEntry& entry : _fonts) {
 			if (entry.name == key) {
 				out = entry.font;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void StyleVars::SetSprites(std::string_view name, Handle<TextureAsset> sheet) {
+		const StringHash key(name);
+		for (SpritesEntry& entry : _sprites) {
+			if (entry.name == key) {
+				entry.sheet = sheet;
+				return;
+			}
+		}
+		_sprites.push_back({key, sheet});
+	}
+
+	bool StyleVars::FindSprites(std::string_view name, Handle<TextureAsset>& out) const {
+		const StringHash key(name);
+		for (const SpritesEntry& entry : _sprites) {
+			if (entry.name == key) {
+				out = entry.sheet;
 				return true;
 			}
 		}
@@ -1250,7 +1307,7 @@ namespace Shalltear::UI {
 
 	bool IsInheritedStyleProperty(StringHash name) {
 		static constexpr StringHash Inherited[] = {"font-family", "font-size", "color", "font-style", "text-outline-width",
-												   "text-outline-color", "letter-spacing", "line-height", "font-weight"};
+												   "text-outline-color", "letter-spacing", "line-height", "font-weight", "text-sprites"};
 		return std::find(std::begin(Inherited), std::end(Inherited), name) != std::end(Inherited);
 	}
 

@@ -320,6 +320,24 @@ TEST_F(ModuleSystemTest, AcceptsSameModuleWithHostAbiHash) {
 	ModuleSystem::Unload(handle);
 }
 
+TEST_F(ModuleSystemTest, LongRunningThreadsOutliveTheirModule) {
+	JobSystem::Initialize();
+	const ModuleHandle handle = ModuleSystem::Load(Path("ShalltearHotReloadModuleV1" SLT_TEST_DLL_SUFFIX));
+	ASSERT_TRUE(ModuleSystem::IsLoaded(handle));
+	const auto submit = Resolve<void (*)(JobHandle*)>(handle, "HotReloadModuleSubmitLongRunning");
+	ASSERT_NE(submit, nullptr);
+	JobHandle job;
+	submit(&job);
+	JobSystem::WaitFor(job);
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	ModuleSystem::Unload(handle);
+
+	std::atomic<u32> ran{0};
+	JobSystem::WaitFor(JobSystem::Submit([&ran]() { ran.fetch_add(1); }, JobType::LongRunning));
+	EXPECT_EQ(ran.load(), 1u);
+	JobSystem::Terminate();
+}
+
 TEST_F(ModuleSystemTest, TerminateUnloadsEverything) {
 	ModuleHandle handle = ModuleSystem::Load(Path(SAMPLE_MODULE_DLL));
 	ASSERT_TRUE(ModuleSystem::IsLoaded(handle));

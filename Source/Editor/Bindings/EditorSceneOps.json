@@ -284,6 +284,22 @@
 			"csharp": { "member": "RegisterCreateEntry", "kind": "method" }
 		},
 		{
+			"id": "RegisterCreateAction",
+			"cpp": "::Shalltear::EditorSceneOps::RegisterCreateAction(group, label, action, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "group", "type": "string" },
+				{ "name": "label", "type": "string" },
+				{
+					"name": "action",
+					"type": "fn<SceneObject;Scene;SceneObject>",
+					"optional": true,
+					"cpp": "std::function<Shalltear::Handle<Shalltear::SceneObject> (Shalltear::Handle<Shalltear::Scene>, Shalltear::Handle<Shalltear::SceneObject>)>"
+				}
+			],
+			"csharp": { "member": "RegisterCreateAction", "kind": "method" }
+		},
+		{
 			"id": "UnregisterCreateEntriesOwnedBy",
 			"cpp": "::Shalltear::EditorSceneOps::UnregisterCreateEntriesOwnedBy(ScriptRuntime::GetScriptsOwner())",
 			"returns": "u32",

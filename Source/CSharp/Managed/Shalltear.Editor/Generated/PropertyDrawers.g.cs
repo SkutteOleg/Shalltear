@@ -76,6 +76,26 @@ public sealed unsafe partial class AssetInspectorSection : NativeObject {
 	}
 }
 
+public sealed unsafe partial class ComponentInspectorSectionDesc : NativeObject {
+	internal ComponentInspectorSectionDesc(nint pointer, bool owned) : base(pointer, owned ? EditorBindings.table.propertyDrawersComponentInspectorSectionDescDelete : null) {}
+
+	/// <summary>Wrapper of the C++ object at an address (not owned, null at 0).</summary>
+	public static ComponentInspectorSectionDesc? FromAddress(ulong address) {
+		return address == 0 ? null : new ComponentInspectorSectionDesc((nint)address, false);
+	}
+
+	public ComponentInspectorSectionDesc() : this(Create(), true) {}
+
+	static nint Create() {
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.propertyDrawersComponentInspectorSectionDescNew(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ComponentInspectorSectionDesc");
+		}
+		return (nint)slots[0];
+	}
+}
+
 public static unsafe partial class PropertyDrawers {
 	public static bool RegisterFieldDrawer(in StringHash fieldTypeName, Action<UIContext, UIElementHandle, FieldRef, EditTarget>? drawer) {
 		if (Bridge.OffMainThread) {
@@ -253,6 +273,71 @@ public static unsafe partial class PropertyDrawers {
 			throw Bridge.Failure(status, "PropertyDrawers.GetAssetInspectorSections");
 		}
 		outValue = SlotValues.Natives(slots + 1, static (pointer, owned) => new AssetInspectorSection(pointer, owned), true, null);
+	}
+
+	public static bool RegisterComponentInspectorSection(in StringHash componentTypeName, ComponentInspectorSectionDesc desc) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("PropertyDrawers.RegisterComponentInspectorSection");
+		}
+		StringHash componentTypeNameCopy = componentTypeName;
+		ArgumentNullException.ThrowIfNull(desc);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)&componentTypeNameCopy;
+		slots[1] = desc.Pointer;
+		int status = EditorBindings.table.propertyDrawersRegisterComponentInspectorSection(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "PropertyDrawers.RegisterComponentInspectorSection");
+		}
+		return slots[2] != 0;
+	}
+
+	public static void GetComponentInspectorSections(in StringHash componentTypeName, out ComponentInspectorSectionDesc[] outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("PropertyDrawers.GetComponentInspectorSections");
+		}
+		StringHash componentTypeNameCopy = componentTypeName;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)&componentTypeNameCopy;
+		int status = EditorBindings.table.propertyDrawersGetComponentInspectorSections(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "PropertyDrawers.GetComponentInspectorSections");
+		}
+		outValue = SlotValues.Natives(slots + 1, static (pointer, owned) => new ComponentInspectorSectionDesc(pointer, owned), true, null);
+	}
+
+	public static bool RegisterTransformNote(in StringHash componentTypeName, Func<Component, string>? note) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("PropertyDrawers.RegisterTransformNote");
+		}
+		StringHash componentTypeNameCopy = componentTypeName;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = (ulong)&componentTypeNameCopy;
+		slots[1] = SlotCallbacks.Keep(note is null ? null : RegisterTransformNoteNoteCallback(note));
+		int status = EditorBindings.table.propertyDrawersRegisterTransformNote(slots, slots + 2);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[1]);
+			throw Bridge.Failure(status, "PropertyDrawers.RegisterTransformNote");
+		}
+		return slots[2] != 0;
+	}
+
+	static SlotCallback RegisterTransformNoteNoteCallback(Func<Component, string> handler) {
+		return (slots, results) => {
+			SlotCallbacks.KeepText(results, handler(ObjectCache.Find<Component>(slots[0])!));
+		};
+	}
+
+	public static void GetTransformNotes(SceneObject? sceneObject, out string[] outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("PropertyDrawers.GetTransformNotes");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = sceneObject is null ? 0UL : sceneObject._id;
+		int status = EditorBindings.table.propertyDrawersGetTransformNotes(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "PropertyDrawers.GetTransformNotes");
+		}
+		outValue = SlotValues.Texts(slots + 1);
 	}
 
 	public static ActionFn InspectorRebuilder {

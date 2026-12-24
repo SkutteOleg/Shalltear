@@ -248,6 +248,25 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ViewDescGetShadowCamera(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = IdOf(self->shadowCamera);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ViewDescSetShadowCamera(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::Camera* const value = ResolveObject<::Shalltear::Camera>(arguments[1]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				self->shadowCamera = ::Shalltear::Handle<::Shalltear::Camera>(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ViewDescGetDebugOverlay(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
@@ -389,6 +408,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ViewDescGetOcclusionCulling(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->occlusionCulling) ? 1 : 0;
+			});
+		}
+
+		int32_t ViewDescSetOcclusionCulling(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ViewDesc* const self = reinterpret_cast<::Shalltear::ViewDesc*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->occlusionCulling = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillViewDescBindings(SltBindings& table) {
@@ -422,6 +456,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.viewDescSetShadowFitView = &ViewDescSetShadowFitView;
 		table.viewDescGetShadowFitProjection = &ViewDescGetShadowFitProjection;
 		table.viewDescSetShadowFitProjection = &ViewDescSetShadowFitProjection;
+		table.viewDescGetShadowCamera = &ViewDescGetShadowCamera;
+		table.viewDescSetShadowCamera = &ViewDescSetShadowCamera;
 		table.viewDescGetDebugOverlay = &ViewDescGetDebugOverlay;
 		table.viewDescSetDebugOverlay = &ViewDescSetDebugOverlay;
 		table.viewDescGetTime = &ViewDescGetTime;
@@ -440,6 +476,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.viewDescSetPick = &ViewDescSetPick;
 		table.viewDescGetRadianceCapture = &ViewDescGetRadianceCapture;
 		table.viewDescSetRadianceCapture = &ViewDescSetRadianceCapture;
+		table.viewDescGetOcclusionCulling = &ViewDescGetOcclusionCulling;
+		table.viewDescSetOcclusionCulling = &ViewDescSetOcclusionCulling;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

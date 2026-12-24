@@ -13,6 +13,7 @@
 #include "Shalltear/Editor/EditorInsertStrips.h"
 #include "Shalltear/Editor/EditorPanel.h"
 #include "Shalltear/Editor/EditTarget.h"
+#include "Shalltear/Editor/ObjectField.h"
 #include "Shalltear/Editor/PropertyRows.h"
 
 #include "PreviewPane.h"
@@ -122,7 +123,7 @@ namespace Shalltear {
 				VectorField,
 				EulerField,
 				ColorField,
-				HandleLabel,
+				Reference,
 				NumberElement,
 			};
 			Kind kind = Kind::Scalar;
@@ -135,6 +136,8 @@ namespace Shalltear {
 			UI::Widgets::ToggleParts toggle;
 			UI::Widgets::VectorFieldParts vector;
 			UI::Widgets::ColorFieldParts color;
+			ObjectField::Parts reference;
+			StringHash pointee;
 			UI::ElementHandle element;
 			u32 componentCount = 3;
 			i32 elementIndex = -1;
@@ -144,6 +147,7 @@ namespace Shalltear {
 		Handle<Object> ResolveTarget() const;
 		Guid ShownAsset() const;
 		Handle<SceneObject> ResolveDropTarget() const;
+		void BuildTransformNotes(UI::Context& context, UI::ElementHandle parent, Handle<SceneObject> object);
 		void BuildComponentInsertStrip(UI::Context& context, Handle<SceneObject> owner, u32 index);
 		void FillHeader(UI::Context& context);
 		u64 ComputeVersion() const;

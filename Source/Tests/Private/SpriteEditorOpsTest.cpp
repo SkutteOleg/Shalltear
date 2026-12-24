@@ -226,6 +226,7 @@ TEST_F(SpriteApplyFixture, ApplyWritesSpritesKeepingOtherSettings) {
 	Vector<TextureSprite> sprites{GetMemoryResource(MemTag::Debug)};
 	sprites.push_back(Sprite("a1", "Hero", RectI(0, 0, 8, 8)));
 	sprites.back().border = SpriteBorder{2, 2, 2, 2};
+	sprites.back().code = ":hero:";
 	ASSERT_TRUE(Ops::ApplySprites(Path("project://Atlas.tga"), sprites));
 
 	Asset* loaded = AssetDatabase::LoadAsset(Path("project://Atlas.tga"));

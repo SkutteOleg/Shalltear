@@ -77,7 +77,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(shadowCascades, SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))
 		SLT_REFLECT_FIELD(shadowFirstCascadeDistance, SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))
 		SLT_REFLECT_FIELD(shadowCascadeFit, SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))
-		SLT_REFLECT_FIELD(shadowPcfTaps, SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))
+		SLT_REFLECT_FIELD(shadowPcfTaps, SLT_MUTABILITY(::Shalltear::MutabilityClass::FrameBoundary))
 		SLT_REFLECT_FIELD(shadowFilter, SLT_MUTABILITY(::Shalltear::MutabilityClass::FrameBoundary))
 		SLT_REFLECT_FIELD(shadowMomentBlur, SLT_RANGE(0, 2), SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))
 		SLT_REFLECT_FIELD(shadowMomentPositiveExponent, SLT_RANGE(1.0f, 40.0f), SLT_MUTABILITY(::Shalltear::MutabilityClass::Hot))

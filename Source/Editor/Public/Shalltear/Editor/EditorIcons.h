@@ -88,6 +88,10 @@ namespace Shalltear::EditorIcons {
 		inline constexpr Icon AssetAudioRandomContainer{"\ue905"};
 		inline constexpr Icon AssetAudioLayeredContainer{"\ue906"};
 		inline constexpr Icon AssetAudioInteractiveContainer{"\ue907"};
+		inline constexpr Icon AssetTerrain{"\ue52f"};
+		inline constexpr Icon AssetTerrainTile{"\uf84c"};
+		inline constexpr Icon AssetTerrainLayer{"\uf5c3"};
+		inline constexpr Icon AssetTerrainBrush{"\uf5bd"};
 
 		inline constexpr Icon SceneObject{"\uf1b2", Face::Regular};
 
@@ -101,6 +105,17 @@ namespace Shalltear::EditorIcons {
 		inline constexpr Icon Gizmos{"\uf5cb"};
 		inline constexpr Icon SpaceWorld{"\uf0ac"};
 		inline constexpr Icon SpaceLocal{"\uf05b"};
+
+		inline constexpr Icon ToolTerrain{"\uf6fc"};
+		inline constexpr Icon TerrainRaiseLower{"\uf07d"};
+		inline constexpr Icon TerrainSetHeight{"\uf548"};
+		inline constexpr Icon TerrainSmoothHeight{"\uf773"};
+		inline constexpr Icon TerrainStamp{"\uf5bf"};
+		inline constexpr Icon TerrainPaintHoles{"\uf12d"};
+		inline constexpr Icon TerrainPaintTexture{"\uf55d"};
+		inline constexpr Icon TerrainPaintDetails{"\uf4d8"};
+		inline constexpr Icon TerrainPaintTrees{"\uf1bb"};
+		inline constexpr Icon TerrainTiles{"\uf009"};
 
 		inline constexpr Icon Back{"\uf053"};
 		inline constexpr Icon Forward{"\uf054"};
@@ -222,6 +237,7 @@ namespace Shalltear::EditorIcons {
 		inline constexpr std::string_view Light = "engine://Icons/Components/Light.svg";
 		inline constexpr std::string_view Decal = "engine://Icons/Components/Decal.svg";
 		inline constexpr std::string_view MeshRenderer = "engine://Icons/Components/MeshRenderer.svg";
+		inline constexpr std::string_view InstancedMeshRenderer = "engine://Icons/Components/InstancedMeshRenderer.svg";
 		inline constexpr std::string_view SkinnedMeshRenderer = "engine://Icons/Components/SkinnedMeshRenderer.svg";
 		inline constexpr std::string_view Skeleton = "engine://Icons/Components/Skeleton.svg";
 		inline constexpr std::string_view Environment = "engine://Icons/Components/Environment.svg";

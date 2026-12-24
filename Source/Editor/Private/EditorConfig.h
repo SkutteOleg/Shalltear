@@ -142,10 +142,16 @@ namespace Shalltear {
 			SLT_REFLECT_CONSTRUCTIBLE()
 			SLT_REFLECT_FIELD(interactionMode)
 			SLT_REFLECT_FIELD(showSelectionOutline, SLT_HIDDEN)
+			SLT_REFLECT_FIELD(undoMemoryMegabytes, SLT_RANGE(UNDO_MEMORY_MIN, UNDO_MEMORY_MAX))
+			SLT_REFLECT_FIELD(clearConsoleOnPlay, SLT_HIDDEN)
 			SLT_END_REFLECT()
 
+			static constexpr u32 UNDO_MEMORY_MIN = 16;
+			static constexpr u32 UNDO_MEMORY_MAX = 65536;
 			InteractionMode interactionMode = InteractionMode::Default;
 			bool showSelectionOutline = true;
+			u32 undoMemoryMegabytes = 256;
+			bool clearConsoleOnPlay = false;
 		};
 
 		static GeneralPreferences ReadGeneralPreferences();

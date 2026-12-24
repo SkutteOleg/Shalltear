@@ -16,7 +16,13 @@
 #include "NodeShaderImporter.h"
 #include "Web/WebShaderTranslator.h"
 
+#ifndef SHALLTEAR_SHARED
+#include "Graphics/ShaderCompiler.h"
+#include "Graphics/SpirvFloatChecks.h"
+#endif
+
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -231,6 +237,33 @@ namespace {
 		return count;
 	}
 
+	constexpr u16 OP_TYPE_FLOAT = 22;
+	constexpr u16 OP_IS_NAN = 156;
+	constexpr u16 OP_IS_INF = 157;
+
+	u32 CountOps(std::span<const u8> blob, u16 op) {
+		if (blob.size() < 20 || blob.size() % 4 != 0) {
+			return 0;
+		}
+		std::vector<u32> words(blob.size() / 4);
+		std::memcpy(words.data(), blob.data(), blob.size());
+		u32 found = 0;
+		for (size_t at = 5; at < words.size();) {
+			const u32 length = words[at] >> 16;
+			if (length == 0) {
+				break;
+			}
+			found += (words[at] & 0xFFFF) == op ? 1u : 0u;
+			at += length;
+		}
+		return found;
+	}
+
+	str FixtureText(const char* name) {
+		const fs::path fixtures = Checkout::Find("Source/Tests/Fixtures/Graphics");
+		return fixtures.empty() ? str() : FileSystem::ReadTextFile(Path((fixtures / name).generic_string()), MemTag::Graphics);
+	}
+
 	class ShaderTargetFixture : public ::testing::Test {
 	protected:
 		DeviceLossTest::ScopedLog _log;
@@ -350,6 +383,29 @@ namespace {
 											  "\tresult.Store<PROBE_TYPE>(0, loaded);\n"
 											  "\tresult.Store<PROBE_TYPE>(1024, read);\n"
 											  "}\n";
+
+	constexpr std::string_view NaNCheckGraph = R"({"_type":"NodeShader","version":1,"nextId":20,"settings":{"target":"unlit"},
+"nodes":[
+	{"id":10,"def":"Input/Time"},
+	{"id":11,"def":"Utility/IsNaN","in":{"In":{"from":[10,"Time"]}}},
+	{"id":12,"def":"Utility/IsInfinite","in":{"In":{"from":[10,"Sine Time"]}}},
+	{"id":13,"def":"Utility/Branch","in":{"Predicate":{"from":[11,"Out"]},"True":{"value":[1,0,0,1]},"False":{"value":[0,1,0,1]}}},
+	{"id":14,"def":"Utility/Branch","in":{"Predicate":{"from":[12,"Out"]},"True":{"value":[0,0,1,1]},"False":{"from":[13,"Out"]}}}
+],
+"contexts":[
+	{"id":2,"def":"Context/Fragment","blocks":[{"id":3,"def":"Block/BaseColor","in":{"Value":{"from":[14,"Out"]}}},{"id":4,"def":"Block/Alpha"}]},
+	{"id":5,"def":"Context/Vertex","blocks":[]}
+],
+"groups":[],"notes":[]})";
+
+	constexpr std::string_view WideNaNKernel = "#pragma shalltear_kernel\n"
+											   "#include \"ShalltearAddress.hlsli\"\n"
+											   "SHALLTEAR_RW_BUFFER(values, 0, 0)\n"
+											   "[numthreads(1, 1, 1)]\n"
+											   "void CSMain() {\n"
+											   "\tdouble wide = asdouble(values.Load(0), values.Load(4));\n"
+											   "\tvalues.Store(8, isnan(wide) ? 1u : 0u);\n"
+											   "}\n";
 
 } // namespace
 
@@ -560,6 +616,31 @@ TEST_F(PortableShaderTest, PushConstantFailsTheWGSLImport) {
 	EXPECT_NE(said.find("Pushed.hlsl' uses a form the Web target can't translate (a [[vk::push_constant]] block)."), str::npos) << said;
 }
 
+TEST_F(PortableShaderTest, StagePastABrowsersRoomWarns) {
+	UseTranslator(&PassThrough, PASS_THROUGH_STAMP);
+	for (const u32 pairs : {16u, 17u}) {
+		str declared;
+		str sum;
+		for (u32 i = 0; i < pairs; ++i) {
+			declared += std::format("[[vk::binding({0}, 0)]] Texture2D ramp{0};\n[[vk::binding({0}, 2)]] SamplerState ramp{0}Sampler;\n", i);
+			sum += std::format("\tsum += ramp{0}.SampleLevel(ramp{0}Sampler, float2(0.5, 0.5), 0.0);\n", i);
+		}
+		const str name = std::format("Room{}.hlsl", pairs);
+		const Guid guid = WriteShader(name.c_str(), declared +
+														"float4 VSMain(uint vertexId : SV_VertexID) : SV_Position { return float4(float(vertexId), 0.0, 0.0, 1.0); }\n"
+														"float4 PSMain() : SV_Target {\n\tfloat4 sum = 0.0;\n" +
+														sum + "\treturn sum;\n}\n");
+		if (!Load("project://" + name)) {
+			GTEST_SKIP() << "dxcompiler.dll unavailable";
+		}
+		EXPECT_NE(ImportWGSL(guid), nullptr) << _log.Delivered().Joined();
+	}
+	const DeviceLossTest::LogSink& said = _log.Delivered();
+	EXPECT_EQ(said.Count("Room17.hlsl' reads 17 textures in 1 stage (16 allowed in some browsers)"), 1u) << said.Joined();
+	EXPECT_EQ(said.Count("Room17.hlsl' reads 17 samplers in 1 stage (16 allowed in some browsers)"), 1u) << said.Joined();
+	EXPECT_EQ(said.Count("allowed in some browsers"), 2u) << said.Joined();
+}
+
 TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	if (!UseTint()) {
 		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
@@ -589,6 +670,7 @@ TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	}
 	EXPECT_TRUE(seen.contains(SHADER_LOD_FADE_CONSTANT_ID));
 	EXPECT_TRUE(seen.contains(SHADER_SHADOW_MOMENTS_CONSTANT_ID));
+	EXPECT_TRUE(seen.contains(SHADER_SHADOW_PCF_TAPS_CONSTANT_ID));
 	Delete(wgsl);
 	if (spirvOwned) {
 		Delete(spirvOwned);
@@ -643,6 +725,65 @@ TEST_F(PortableShaderTest, NodeShaderImportsForWGSL) {
 	EXPECT_EQ(wgsl->target, ShaderTarget::WGSL);
 	EXPECT_NE(Text(wgsl->variants[SHADER_BASE_VARIANT].pixelCode).find("@fragment"), str::npos);
 	EXPECT_EQ(BindingsOutsideTheTable(*wgsl), BindingsOutsideTheTable(*spirv));
+	Delete(wgsl);
+}
+
+TEST_F(PortableShaderTest, NaNChecksReachTranslatorAsBits) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
+	UseTranslator(&PassThrough, PASS_THROUGH_STAMP);
+	const Guid guid = WriteShader("Checks.hlsl", FixtureText("FloatCheckFixture.hlsl"));
+	ASSERT_TRUE(guid.IsValid());
+	ShaderAsset* spirv = Load("project://Checks.hlsl");
+	if (!spirv) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	const Vector<u8>& vulkan = spirv->variants[SHADER_BASE_VARIANT].computeCode;
+	EXPECT_GT(CountOps({vulkan.data(), vulkan.size()}, OP_IS_NAN), 0u);
+	EXPECT_GT(CountOps({vulkan.data(), vulkan.size()}, OP_IS_INF), 0u);
+	ShaderAsset* wgsl = ImportWGSL(guid);
+	ASSERT_NE(wgsl, nullptr) << _log.Delivered().Joined();
+	const Vector<u8>& given = wgsl->variants[SHADER_BASE_VARIANT].computeCode;
+	EXPECT_EQ(CountOps({given.data(), given.size()}, OP_IS_NAN), 0u);
+	EXPECT_EQ(CountOps({given.data(), given.size()}, OP_IS_INF), 0u);
+	EXPECT_GT(CountOps({given.data(), given.size()}, OP_TYPE_FLOAT), 0u);
+	Delete(wgsl);
+}
+
+TEST_F(PortableShaderTest, NaNChecksTranslateForWeb) {
+	if (!UseTint()) {
+		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
+	}
+	const Guid guid = WriteShader("Checks.hlsl", FixtureText("FloatCheckFixture.hlsl"));
+	ASSERT_TRUE(guid.IsValid());
+	ShaderAsset* spirv = Load("project://Checks.hlsl");
+	if (!spirv) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	ShaderAsset* wgsl = ImportWGSL(guid);
+	ASSERT_NE(wgsl, nullptr) << _log.Delivered().Joined();
+	const str text = Text(wgsl->variants[SHADER_BASE_VARIANT].computeCode);
+	EXPECT_NE(text.find("@compute"), str::npos) << text;
+	EXPECT_NE(text.find("2139095040u"), str::npos) << text;
+	Delete(wgsl);
+}
+
+TEST_F(PortableShaderTest, NaNNodesTranslateForWeb) {
+	if (!UseTint()) {
+		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
+	}
+	const Guid guid = WriteShader("Checks.slshader", NaNCheckGraph);
+	ASSERT_TRUE(guid.IsValid());
+	ShaderAsset* spirv = Load("project://Checks.slshader");
+	if (!spirv) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	const Vector<u8>& vulkan = spirv->variants[SHADER_BASE_VARIANT].pixelCode;
+	EXPECT_GT(CountOps({vulkan.data(), vulkan.size()}, OP_IS_NAN), 0u);
+	ShaderAsset* wgsl = ImportWGSL(guid);
+	ASSERT_NE(wgsl, nullptr) << _log.Delivered().Joined();
+	EXPECT_NE(Text(wgsl->variants[SHADER_BASE_VARIANT].pixelCode).find("@fragment"), str::npos);
 	Delete(wgsl);
 }
 
@@ -781,3 +922,59 @@ TEST_F(ShaderTargetCookTest, CookAsksTheTargetsShaders) {
 	EXPECT_FALSE(contains({reinterpret_cast<const u8*>(CookMarker.data()), CookMarker.size()}));
 	EXPECT_TRUE(contains({desktop.data() + 20, 44}));
 }
+
+#ifndef SHALLTEAR_SHARED
+
+TEST_F(PortableShaderTest, OnlyWGSLCompilesCheckBits) {
+	if (!ShaderCompiler::IsAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	const str source = FixtureText("FloatCheckFixture.hlsl");
+	ASSERT_FALSE(source.empty());
+	const Path path((Checkout::Find("Source/Tests/Fixtures/Graphics") / "FloatCheckFixture.hlsl").generic_string());
+	for (ShaderCompileMode mode : {ShaderCompileMode::Optimized, ShaderCompileMode::Debug, ShaderCompileMode::Unoptimized}) {
+		ShaderCompileResult vulkan = ShaderCompiler::Compile(source, path, ShaderStageKind::Compute, {}, mode, ShaderTarget::Spirv);
+		ShaderCompileResult web = ShaderCompiler::Compile(source, path, ShaderStageKind::Compute, {}, mode, ShaderTarget::WGSL);
+		ASSERT_TRUE(vulkan.success) << vulkan.errors;
+		ASSERT_TRUE(web.success) << web.errors;
+		EXPECT_GT(CountOps(vulkan.spirv, OP_IS_NAN) + CountOps(vulkan.spirv, OP_IS_INF), 0u) << static_cast<u32>(mode);
+		EXPECT_EQ(CountOps(web.spirv, OP_IS_NAN) + CountOps(web.spirv, OP_IS_INF), 0u) << static_cast<u32>(mode);
+		EXPECT_GT(CountOps(web.spirv, OP_TYPE_FLOAT), 0u) << static_cast<u32>(mode);
+		const Vector<u8> once = web.spirv;
+		EXPECT_EQ(CheckFloatsByBits(web.spirv), 0u) << static_cast<u32>(mode);
+		EXPECT_TRUE(web.spirv == once) << static_cast<u32>(mode);
+	}
+}
+
+TEST_F(PortableShaderTest, WideFloatChecksLeftAlone) {
+	if (!ShaderCompiler::IsAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	ShaderCompileResult web = ShaderCompiler::Compile(WideNaNKernel, Path((_root / "Wide.hlsl").generic_string()), ShaderStageKind::Compute, {},
+													  ShaderCompileMode::Optimized, ShaderTarget::WGSL);
+	ASSERT_TRUE(web.success) << web.errors;
+	EXPECT_GT(CountOps(web.spirv, OP_IS_NAN), 0u);
+	const Vector<u8> once = web.spirv;
+	EXPECT_EQ(CheckFloatsByBits(web.spirv), 0u);
+	EXPECT_TRUE(web.spirv == once);
+}
+
+TEST(FloatCheckTest, MalformedModulesLeftAlone) {
+	const std::array<u32, 7> truncated{0x07230203, 0x00010300, 0, 100, 0, (0xFFFFu << 16) | 156, 0};
+	const std::array<u32, 5> wrongMagic{0x03022307, 0x00010300, 0, 100, 0};
+	const std::array<u32, 9> outsideFunction{0x07230203, 0x00010300, 0, 100, 0, (2u << 16) | 20, 3, (4u << 16) | 156, 3};
+	for (std::span<const u32> words : {std::span<const u32>(truncated), std::span<const u32>(wrongMagic), std::span<const u32>(outsideFunction)}) {
+		Vector<u8> spirv{GetMemoryResource(MemTag::Asset)};
+		spirv.resize(words.size_bytes());
+		std::memcpy(spirv.data(), words.data(), spirv.size());
+		const Vector<u8> before = spirv;
+		EXPECT_EQ(CheckFloatsByBits(spirv), 0u);
+		EXPECT_TRUE(spirv == before);
+	}
+	Vector<u8> odd{GetMemoryResource(MemTag::Asset)};
+	odd.assign(22, 7);
+	EXPECT_EQ(CheckFloatsByBits(odd), 0u);
+	EXPECT_EQ(odd.size(), 22u);
+}
+
+#endif

@@ -6,6 +6,7 @@
 		"Shalltear/Editor/EditorAssetOps.h",
 		"Shalltear/Core/Asset/Asset.h",
 		"Shalltear/Core/Scene/Component.h",
+		"Shalltear/Core/Scene/SceneObject.h",
 		"Shalltear/Editor/EditTarget.h",
 		"Shalltear/Core/Types.h",
 		"Shalltear/Core/Reflection/TypeRegistry.h",
@@ -31,7 +32,8 @@
 			"owned": true
 		},
 		{ "name": "AssetInspectorSectionDesc", "cpp": "::Shalltear::AssetInspectorSectionDesc", "owned": true, "create": true },
-		{ "name": "AssetInspectorSection", "cpp": "::Shalltear::AssetInspectorSection", "owned": true, "create": true }
+		{ "name": "AssetInspectorSection", "cpp": "::Shalltear::AssetInspectorSection", "owned": true, "create": true },
+		{ "name": "ComponentInspectorSectionDesc", "cpp": "::Shalltear::ComponentInspectorSectionDesc", "owned": true, "create": true }
 	],
 	"functions": [
 		{
@@ -145,6 +147,46 @@
 				{ "name": "outValue", "type": "list<AssetInspectorSection>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::AssetInspectorSection>" }
 			],
 			"csharp": { "member": "GetAssetInspectorSections", "kind": "method" }
+		},
+		{
+			"id": "RegisterComponentInspectorSection",
+			"cpp": "::Shalltear::PropertyDrawers::RegisterComponentInspectorSection(componentTypeName, *desc, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "componentTypeName", "type": "StringHash" },
+				{ "name": "desc", "type": "ComponentInspectorSectionDesc" }
+			],
+			"csharp": { "member": "RegisterComponentInspectorSection", "kind": "method" }
+		},
+		{
+			"id": "GetComponentInspectorSections",
+			"cpp": "::Shalltear::PropertyDrawers::GetComponentInspectorSections(componentTypeName, outValue)",
+			"returns": "void",
+			"params": [
+				{ "name": "componentTypeName", "type": "StringHash" },
+				{ "name": "outValue", "type": "list<ComponentInspectorSectionDesc>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::ComponentInspectorSectionDesc>" }
+			],
+			"csharp": { "member": "GetComponentInspectorSections", "kind": "method" }
+		},
+		{
+			"id": "RegisterTransformNote",
+			"cpp": "::Shalltear::PropertyDrawers::RegisterTransformNote(componentTypeName, note, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "componentTypeName", "type": "StringHash" },
+				{ "name": "note", "type": "fn<string;Component>", "optional": true, "cpp": "std::function<std::string (Shalltear::Handle<Shalltear::Component>)>" }
+			],
+			"csharp": { "member": "RegisterTransformNote", "kind": "method" }
+		},
+		{
+			"id": "GetTransformNotes",
+			"cpp": "::Shalltear::PropertyDrawers::GetTransformNotes(::Shalltear::Handle<::Shalltear::SceneObject>(sceneObject), outValue)",
+			"returns": "void",
+			"params": [
+				{ "name": "sceneObject", "type": "SceneObject", "optional": true },
+				{ "name": "outValue", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }
+			],
+			"csharp": { "member": "GetTransformNotes", "kind": "method" }
 		},
 		{
 			"id": "GetInspectorRebuilder",

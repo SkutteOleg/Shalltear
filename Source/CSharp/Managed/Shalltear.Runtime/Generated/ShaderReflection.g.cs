@@ -259,6 +259,7 @@ public static unsafe partial class ShaderReflection {
 	public const uint SHADER_LOD_FADE_CONSTANT_ID = 100;
 	public const uint SHADER_SHADOW_MOMENTS_CONSTANT_ID = 101;
 	public const uint SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID = 102;
+	public const uint SHADER_SHADOW_PCF_TAPS_CONSTANT_ID = 103;
 
 	public static string UniformMemberTypeName(UniformMemberType type) {
 		if (Bridge.OffMainThread) {

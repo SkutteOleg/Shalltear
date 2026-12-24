@@ -37,6 +37,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_LOD_FADE_CONSTANT_ID) == 100ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_SHADOW_MOMENTS_CONSTANT_ID) == 101ull);
 	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID) == 102ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_SHADOW_PCF_TAPS_CONSTANT_ID) == 103ull);
 
 	namespace {
 

@@ -75,24 +75,26 @@
 		},
 		{
 			"id": "CookAsset",
-			"cpp": "::Shalltear::CookOps::CookAsset(*asset, *strings, *outValue, outError)",
+			"cpp": "::Shalltear::CookOps::CookAsset(*asset, *strings, *outValue, outError, family)",
 			"returns": "bool",
 			"params": [
 				{ "name": "asset", "type": "Asset" },
 				{ "name": "strings", "type": "PakStringPool" },
 				{ "name": "outValue", "type": "CookOpsPakAssetSource" },
-				{ "name": "outError", "type": "string", "out": true }
+				{ "name": "outError", "type": "string", "out": true },
+				{ "name": "family", "type": "TextureFamily", "default": "Desktop" }
 			],
 			"csharp": { "member": "CookAsset", "kind": "method" }
 		},
 		{
 			"id": "ComputeClosure",
-			"cpp": "::Shalltear::CookOps::ComputeClosure(Slots::ToVector<::Shalltear::Guid>(sceneRoots), *outValue, outError)",
+			"cpp": "::Shalltear::CookOps::ComputeClosure(Slots::ToVector<::Shalltear::Guid>(sceneRoots), *outValue, outError, family)",
 			"returns": "bool",
 			"params": [
 				{ "name": "sceneRoots", "type": "list<EngineGuid>" },
 				{ "name": "outValue", "type": "CookOpsCookClosure" },
-				{ "name": "outError", "type": "string", "out": true }
+				{ "name": "outError", "type": "string", "out": true },
+				{ "name": "family", "type": "TextureFamily", "default": "Desktop" }
 			],
 			"csharp": { "member": "ComputeClosure", "kind": "method" }
 		},

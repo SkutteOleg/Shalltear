@@ -118,6 +118,19 @@ TEST(ShaderPragmaTest, AMalformedDepthBiasKeepsBothDefaults) {
 	}
 }
 
+TEST(ShaderPragmaTest, ParsesBoundsMargin) {
+	const auto parse = [](std::string_view value) {
+		ShaderPragmas pragmas;
+		ShaderAsset::ParsePragmas(str("#pragma shalltear_bounds_margin ") + str(value) + "\n", Path("Margin.hlsl"), pragmas);
+		return pragmas.boundsMargin;
+	};
+	EXPECT_FLOAT_EQ(parse("0.5"), 0.5f);
+	EXPECT_FLOAT_EQ(parse("0"), 0.0f);
+	for (std::string_view bad : {"-0.5", "wide", "1.0 2.0"}) {
+		EXPECT_FLOAT_EQ(parse(bad), -1.0f) << bad;
+	}
+}
+
 TEST(ShaderPragmaTest, AdditiveAndFrontCull) {
 	RHI::ShaderRenderState seed;
 	seed.topology = RHI::PrimitiveTopology::LineList;
@@ -342,7 +355,8 @@ TEST_F(ShaderCompileFixture, OnlyEngineSpecializationsImport) {
 	EXPECT_TRUE(withConstant(SHADER_LOD_FADE_CONSTANT_ID));
 	EXPECT_TRUE(withConstant(SHADER_SHADOW_MOMENTS_CONSTANT_ID));
 	EXPECT_TRUE(withConstant(SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID));
-	EXPECT_FALSE(withConstant(SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID + 1));
+	EXPECT_TRUE(withConstant(SHADER_SHADOW_PCF_TAPS_CONSTANT_ID));
+	EXPECT_FALSE(withConstant(SHADER_SHADOW_PCF_TAPS_CONSTANT_ID + 1));
 }
 
 TEST_F(ShaderCompileFixture, ImportCompilesReflectsAndParsesState) {

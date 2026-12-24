@@ -8,6 +8,10 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
+	static_assert(sizeof(::Shalltear::BloomFilter) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::BloomFilter::Tent) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::BloomFilter::Gaussian) == 1);
+
 	namespace {
 
 		int32_t PostProcessProfileGetColorGrading(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -810,6 +814,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t PostProcessProfileGetBloomFilter(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::PostProcessProfile* const self = ResolveObject<::Shalltear::PostProcessProfile>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->bloomFilter)));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PostProcessProfileSetBloomFilter(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::PostProcessProfile* const self = ResolveObject<::Shalltear::PostProcessProfile>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const ::Shalltear::BloomFilter value = static_cast<::Shalltear::BloomFilter>(static_cast<uint8_t>(arguments[1]));
+				self->bloomFilter = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t PostProcessProfileGetBloomMaxIterations(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::PostProcessProfile* const self = ResolveObject<::Shalltear::PostProcessProfile>(arguments[0]);
 			if (!self) {
@@ -830,6 +859,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				const int32_t value = static_cast<int32_t>(arguments[1]);
 				self->bloomMaxIterations = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PostProcessProfileGetBloomSkipIterations(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::PostProcessProfile* const self = ResolveObject<::Shalltear::PostProcessProfile>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(self->bloomSkipIterations)));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t PostProcessProfileSetBloomSkipIterations(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::PostProcessProfile* const self = ResolveObject<::Shalltear::PostProcessProfile>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const int32_t value = static_cast<int32_t>(arguments[1]);
+				self->bloomSkipIterations = value;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -902,8 +956,12 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.postProcessProfileSetBloomTint = &PostProcessProfileSetBloomTint;
 		table.postProcessProfileGetBloomClamp = &PostProcessProfileGetBloomClamp;
 		table.postProcessProfileSetBloomClamp = &PostProcessProfileSetBloomClamp;
+		table.postProcessProfileGetBloomFilter = &PostProcessProfileGetBloomFilter;
+		table.postProcessProfileSetBloomFilter = &PostProcessProfileSetBloomFilter;
 		table.postProcessProfileGetBloomMaxIterations = &PostProcessProfileGetBloomMaxIterations;
 		table.postProcessProfileSetBloomMaxIterations = &PostProcessProfileSetBloomMaxIterations;
+		table.postProcessProfileGetBloomSkipIterations = &PostProcessProfileGetBloomSkipIterations;
+		table.postProcessProfileSetBloomSkipIterations = &PostProcessProfileSetBloomSkipIterations;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

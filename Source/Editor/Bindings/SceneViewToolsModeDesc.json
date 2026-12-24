@@ -1,0 +1,68 @@
+{
+	"area": "SceneViewToolsModeDesc",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/SceneViewTools.h"
+	],
+	"class": "Shalltear.Editor.SceneViewToolsModeDesc",
+	"instance": "SceneViewToolsModeDesc",
+	"functions": [
+		{
+			"id": "GetName",
+			"cpp": "self->name",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Name", "kind": "getter" }
+		},
+		{
+			"id": "SetName",
+			"cpp": "self->name = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Name", "kind": "setter" }
+		},
+		{
+			"id": "GetTooltip",
+			"cpp": "self->tooltip",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Tooltip", "kind": "getter" }
+		},
+		{
+			"id": "SetTooltip",
+			"cpp": "self->tooltip = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Tooltip", "kind": "setter" }
+		},
+		{
+			"id": "GetIcon",
+			"cpp": "&self->icon",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "Icon", "kind": "getter" },
+			"nullable": false
+		},
+		{
+			"id": "SetIcon",
+			"cpp": "self->icon = *value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "EditorIconsIcon" }],
+			"csharp": { "member": "Icon", "kind": "setter" }
+		},
+		{
+			"id": "GetSeparatorBefore",
+			"cpp": "self->separatorBefore",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "SeparatorBefore", "kind": "getter" }
+		},
+		{
+			"id": "SetSeparatorBefore",
+			"cpp": "self->separatorBefore = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "SeparatorBefore", "kind": "setter" }
+		}
+	]
+}

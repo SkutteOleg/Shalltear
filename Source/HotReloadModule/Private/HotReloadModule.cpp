@@ -7,6 +7,7 @@
 #include "Shalltear/Core/Frame/FrameStages.h"
 #include "Shalltear/Core/Graphics/FramePass.h"
 #include "Shalltear/Core/Graphics/ShaderTranslators.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Serialization/TextSerializer.h"
 #include "Shalltear/Core/Handle.h"
@@ -476,6 +477,10 @@ extern "C" SLT_API_EXPORT Shalltear::u64 HotReloadModuleGetClockFrameCount() {
 
 extern "C" SLT_API_EXPORT void HotReloadModuleSetTimeScale(float scale) {
 	Shalltear::Time::SetTimeScale(scale);
+}
+
+extern "C" SLT_API_EXPORT void HotReloadModuleSubmitLongRunning(Shalltear::JobHandle* job) {
+	*job = Shalltear::JobSystem::Submit([]() {}, Shalltear::JobType::LongRunning);
 }
 #ifdef SLT_WITH_EDITOR
 SLT_REGISTER_TYPE(HotReloadModuleImpl::HotReloadEditorPanel)

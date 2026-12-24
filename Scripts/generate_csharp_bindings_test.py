@@ -855,6 +855,26 @@ class BindingsTest(unittest.TestCase):
 		self.assertNotEqual(bindings.layout_hash([area]),
 							bindings.layout_hash([bindings.parse_area(self.write([dict(share, shared=False), adopt, keep, found, points], slots=True, natives=[recipe]))]))
 
+	def test_wide_items_cross_through_an_aligned_copy(self):
+		pose = {"name": "Pose", "cpp": "::Game::Pose", "size": 32, "align": 16,
+				"fields": [{"name": "turn", "type": "Quat", "offset": 0}, {"name": "weight", "type": "f64", "offset": 16}]}
+		weigh = {"id": "Weigh", "cpp": "::Game::Weigh(poses, turns, offsets)", "returns": "void",
+				 "params": [{"name": "poses", "type": "list<Pose>"}, {"name": "turns", "type": "span<Quat>", "out": True},
+							{"name": "offsets", "type": "list<Vec3>"}],
+				 "csharp": {"member": "Weigh", "kind": "method"}}
+		collect = {"id": "Collect", "cpp": "::Game::Collect(make)", "returns": "void",
+				   "params": [{"name": "make", "type": "fn<list<Pose>>", "optional": True, "cpp": "std::function<std::vector<::Game::Pose>()>"}],
+				   "csharp": {"member": "Collect", "kind": "method"}}
+		native = bindings.render_native_area(bindings.parse_area(self.write([weigh, collect], slots=True, structs=[pose])))
+		self.assertIn("Slots::Aligned<const ::Game::Pose> posesAligned(arguments[0], arguments[1]);\n"
+					  "\t\t\t\tconst std::span<const ::Game::Pose> poses = posesAligned.View();\n"
+					  "\t\t\t\tSlots::Aligned<::Shalltear::Quat> turnsAligned(arguments[2], arguments[3]);\n"
+					  "\t\t\t\tconst std::span<::Shalltear::Quat> turns = turnsAligned.View();\n"
+					  "\t\t\t\tconst std::span<const ::Shalltear::Vec3> offsets(reinterpret_cast<const ::Shalltear::Vec3*>(static_cast<uintptr_t>(arguments[4])), "
+					  "static_cast<size_t>(arguments[5]));\n", native)
+		self.assertIn("Slots::Aligned<const ::Game::Pose> kept(callResults[0], callResults[1]);\n", native)
+		self.assertIn("return Slots::ResultOf<std::function<std::vector<::Game::Pose>()>>(items.begin(), items.end());\n", native)
+
 	def test_callback_constant_and_out_list_rules(self):
 		recipe = {"name": "Recipe", "cpp": "::Game::Recipe"}
 		walk = {"id": "Walk", "cpp": "::Game::Walk(step)", "returns": "void", "params": [{"name": "step", "type": "fn<void;i32>", "cpp": "std::function<void(int)>"}],

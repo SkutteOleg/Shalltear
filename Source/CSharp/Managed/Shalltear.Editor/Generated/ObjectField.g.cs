@@ -9,15 +9,17 @@ using Shalltear.Interop;
 
 namespace Shalltear.Editor;
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 48)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 60)]
 public partial struct ObjectFieldParts {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public UIElementHandle root;
 	[System.Runtime.InteropServices.FieldOffset(12)]
-	public UIElementHandle caption;
+	public UIElementHandle icon;
 	[System.Runtime.InteropServices.FieldOffset(24)]
-	public UIElementHandle picker;
+	public UIElementHandle caption;
 	[System.Runtime.InteropServices.FieldOffset(36)]
+	public UIElementHandle picker;
+	[System.Runtime.InteropServices.FieldOffset(48)]
 	public UIElementHandle clear;
 }
 
@@ -75,5 +77,48 @@ public static unsafe partial class ObjectField {
 			throw Bridge.Failure(status, "ObjectField.Build");
 		}
 		return result;
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static string GetCaption(in EditorPingTarget target, in StringHash type, string placeholder) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ObjectField.GetCaption");
+		}
+		EditorPingTarget targetCopy = target;
+		StringHash typeCopy = type;
+		using UTF8Scratch placeholderText = new(placeholder, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = (ulong)&targetCopy;
+		slots[1] = (ulong)&typeCopy;
+		slots[2] = (ulong)placeholderText.Text.ptr;
+		slots[3] = (ulong)placeholderText.Text.length;
+		int status = EditorBindings.table.objectFieldGetCaption(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ObjectField.GetCaption");
+		}
+		return SlotValues.Text(slots + 4);
+	}
+
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static void SetTarget(UIContext context, in ObjectFieldParts parts, in EditorPingTarget target, in StringHash type, string placeholder) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ObjectField.SetTarget");
+		}
+		ArgumentNullException.ThrowIfNull(context);
+		ObjectFieldParts partsCopy = parts;
+		EditorPingTarget targetCopy = target;
+		StringHash typeCopy = type;
+		using UTF8Scratch placeholderText = new(placeholder, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = context.Pointer;
+		slots[1] = (ulong)&partsCopy;
+		slots[2] = (ulong)&targetCopy;
+		slots[3] = (ulong)&typeCopy;
+		slots[4] = (ulong)placeholderText.Text.ptr;
+		slots[5] = (ulong)placeholderText.Text.length;
+		int status = EditorBindings.table.objectFieldSetTarget(slots, slots + 6);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "ObjectField.SetTarget");
+		}
 	}
 }

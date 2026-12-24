@@ -3,6 +3,7 @@
 	"slots": true,
 	"include": [
 		"Shalltear/Editor/ObjectField.h",
+		"Shalltear/Editor/EditorEvents.h",
 		"Shalltear/Core/Graphics/RHITypes.h",
 		"Shalltear/Core/UI/Context.h",
 		"Shalltear/Core/UI/DragDrop.h",
@@ -13,13 +14,14 @@
 		{
 			"name": "ObjectFieldParts",
 			"cpp": "::Shalltear::ObjectField::Parts",
-			"size": 48,
+			"size": 60,
 			"align": 4,
 			"fields": [
 				{ "name": "root", "type": "UIElementHandle", "offset": 0 },
-				{ "name": "caption", "type": "UIElementHandle", "offset": 12 },
-				{ "name": "picker", "type": "UIElementHandle", "offset": 24 },
-				{ "name": "clear", "type": "UIElementHandle", "offset": 36 }
+				{ "name": "icon", "type": "UIElementHandle", "offset": 12 },
+				{ "name": "caption", "type": "UIElementHandle", "offset": 24 },
+				{ "name": "picker", "type": "UIElementHandle", "offset": 36 },
+				{ "name": "clear", "type": "UIElementHandle", "offset": 48 }
 			]
 		}
 	],
@@ -45,6 +47,30 @@
 				{ "name": "desc", "type": "ObjectFieldDesc" }
 			],
 			"csharp": { "member": "Build", "kind": "method" }
+		},
+		{
+			"id": "GetCaption",
+			"cpp": "::Shalltear::ObjectField::GetCaption(target, type, placeholder)",
+			"returns": "string",
+			"params": [
+				{ "name": "target", "type": "EditorPingTarget" },
+				{ "name": "type", "type": "StringHash" },
+				{ "name": "placeholder", "type": "string" }
+			],
+			"csharp": { "member": "GetCaption", "kind": "method" }
+		},
+		{
+			"id": "SetTarget",
+			"cpp": "::Shalltear::ObjectField::SetTarget(*context, parts, target, type, placeholder)",
+			"returns": "void",
+			"params": [
+				{ "name": "context", "type": "UIContext" },
+				{ "name": "parts", "type": "ObjectFieldParts" },
+				{ "name": "target", "type": "EditorPingTarget" },
+				{ "name": "type", "type": "StringHash" },
+				{ "name": "placeholder", "type": "string" }
+			],
+			"csharp": { "member": "SetTarget", "kind": "method" }
 		}
 	]
 }

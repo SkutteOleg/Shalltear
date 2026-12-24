@@ -74,5 +74,12 @@ static class ServiceTests {
 		Screen.SetKeepAwake(false);
 		Haptics.Cancel();
 		Check.True(!Application.OpenURL(""), "an empty URL opened");
+		Check.True(!Application.ShowErrorDialog("Conformance", ""), "an empty dialog opened");
+	}
+
+	[ConformanceTest]
+	internal static void UnavailableReasonFollowsTheDevice() {
+		bool refused = RenderSystem.IsInitialized && !RenderSystem.IsRenderingAvailable;
+		Check.Equal(refused, RenderSystem.UnavailableReason.Length > 0);
 	}
 }

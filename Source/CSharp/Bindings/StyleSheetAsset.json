@@ -9,7 +9,7 @@
 	"types": [
 		{ "name": "StyleSheetAsset", "cpp": "::Shalltear::StyleSheetAsset", "engine": "StyleSheetAsset", "base": "Asset" }
 	],
-	"natives": [{ "name": "StyleSheetFont", "cpp": "::Shalltear::StyleSheetFont", "owned": true, "create": true }],
+	"natives": [{ "name": "StyleSheetAssetRef", "cpp": "::Shalltear::StyleSheetAssetRef", "owned": true, "create": true }],
 	"functions": [
 		{
 			"id": "Parse",
@@ -36,18 +36,18 @@
 			"csharp": { "member": "Source", "kind": "setter" }
 		},
 		{
-			"id": "GetFonts",
-			"cpp": "self->fonts",
-			"returns": "list<StyleSheetFont>",
+			"id": "GetAssets",
+			"cpp": "self->assets",
+			"returns": "list<StyleSheetAssetRef>",
 			"params": [],
-			"csharp": { "member": "Fonts", "kind": "getter" }
+			"csharp": { "member": "Assets", "kind": "getter" }
 		},
 		{
-			"id": "SetFonts",
-			"cpp": "self->fonts = Slots::Copies<::Shalltear::Vector<::Shalltear::StyleSheetFont>>(value)",
+			"id": "SetAssets",
+			"cpp": "self->assets = Slots::Copies<::Shalltear::Vector<::Shalltear::StyleSheetAssetRef>>(value)",
 			"returns": "void",
-			"params": [{ "name": "value", "type": "list<StyleSheetFont>" }],
-			"csharp": { "member": "Fonts", "kind": "setter" }
+			"params": [{ "name": "value", "type": "list<StyleSheetAssetRef>" }],
+			"csharp": { "member": "Assets", "kind": "setter" }
 		},
 		{
 			"id": "GetVersion",

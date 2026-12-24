@@ -187,6 +187,28 @@ namespace {
 		"\tsurface.reflectance = 0.0;\n"
 		"}\n";
 
+	constexpr const char* INDEXED_SHADER =
+		"#pragma shalltear_blend opaque\n"
+		"#pragma shalltear_depth test_write\n"
+		"#pragma shalltear_cull off\n"
+		"#include \"ViewData.hlsli\"\n"
+		"[[vk::binding(0, 2)]] cbuffer sltViewRecord { ShalltearViewData sltPassView; };\n"
+		"struct SpritePush { float3 center; float halfSize; float4 color; };\n"
+		"[[vk::push_constant]] SpritePush gSprite;\n"
+		"struct VSOutput { float4 positionCS : SV_Position; };\n"
+		"VSOutput VSMain(uint vertexId : SV_VertexID) {\n"
+		"\tfloat x = (vertexId & 1u) != 0u ? 1.0 : -1.0;\n"
+		"\tfloat y = (vertexId & 2u) != 0u ? 1.0 : -1.0;\n"
+		"\tfloat4x4 view = ShalltearViewDataMatrix(sltPassView.view[0], sltPassView.view[1], sltPassView.view[2], sltPassView.view[3]);\n"
+		"\tfloat4x4 projection = ShalltearViewDataMatrix(sltPassView.projection[0], sltPassView.projection[1],\n"
+		"\t\tsltPassView.projection[2], sltPassView.projection[3]);\n"
+		"\tfloat3 world = gSprite.center + float3(x, y, 0.0) * gSprite.halfSize;\n"
+		"\tVSOutput output;\n"
+		"\toutput.positionCS = mul(projection, mul(view, float4(world, 1.0)));\n"
+		"\treturn output;\n"
+		"}\n"
+		"float4 PSMain(VSOutput input) : SV_Target { return gSprite.color; }\n";
+
 	constexpr u32 SPRITE_LAYER = 1u << 3;
 
 	struct SpritePush {
@@ -229,6 +251,13 @@ namespace {
 		u32 prepassRecorded = 0;
 		u32 shadowRecorded = 0;
 		Mat4 shadowView = Mat4::Identity();
+		Vec3 shadowCamera{};
+		ProceduralLODView sceneLOD;
+		ProceduralLODView shadowLOD;
+		ProceduralLODView prepassLOD;
+		RHI::BufferHandle indices;
+		u32 indexCount = 0;
+		bool keepDepth = false;
 
 		Vec3 Center() const {
 			const SceneObject* owner = GetOwner().Get();
@@ -247,6 +276,9 @@ namespace {
 				}
 			}
 			plan.AddItem(material, Center(), castShadows ? ShadowCasting::On : ShadowCasting::Off);
+			if (keepDepth) {
+				plan.KeepInCameraDepth();
+			}
 			if (arguments.IsValid()) {
 				plan.Read(arguments, RHI::ResourceState::IndirectArgument);
 			}
@@ -265,17 +297,23 @@ namespace {
 			if (context.GetPass() == ProceduralPass::Shadow) {
 				++shadowRecorded;
 				shadowView = context.GetView();
+				shadowCamera = context.GetCameraPosition();
+				shadowLOD = context.GetLODView();
 			} else if (context.GetPass() == ProceduralPass::Prepass) {
 				++prepassRecorded;
+				prepassLOD = context.GetLODView();
 			} else {
 				++recorded;
+				sceneLOD = context.GetLODView();
 			}
 			SpritePush push;
 			push.center = Center();
 			push.halfSize = halfSize;
 			push.color = color;
 			const std::span<const u8> bytes{reinterpret_cast<const u8*>(&push), sizeof(push)};
-			if (stray.IsValid()) {
+			if (indexCount > 0) {
+				drew = context.DrawIndexed(bytes, indices, indexCount);
+			} else if (stray.IsValid()) {
 				drew = context.DrawIndirect(bytes, stray);
 			} else {
 				drew = arguments.IsValid() ? context.DrawIndirect(bytes, arguments) : context.Draw(bytes, vertices);
@@ -1165,6 +1203,60 @@ TEST_F(ProceduralRendererFixture, ViewStepsShareBuffer) {
 	device.DestroyResource(arguments);
 }
 
+TEST_F(ProceduralRendererFixture, ViewStepsRerunAfterNestedView) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	ShaderAsset* kernel = LoadComputeFixture();
+	ASSERT_NE(kernel, nullptr);
+	MaterialAsset* hidden = LoadUnlit("Hidden.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* item = LoadShaderMaterial("Sprite.mat", "Sprite.hlsl", SPRITE_SHADER, "");
+	ASSERT_NE(hidden, nullptr);
+	ASSERT_NE(item, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(hidden, stage));
+	stage.quad->SetActive(false);
+
+	RHI::Device& device = *RenderSystem::GetDevice();
+	const RHI::BufferHandle arguments = CreateArguments(device);
+	Handle<TestSprite> sprite = AddSprite(stage.scene, item, Vec3(0.0f, 0.0f, 0.5f), Color::Green());
+	sprite->arguments = arguments;
+	sprite->viewKernel = Handle<ShaderAsset>(kernel);
+	sprite->nearEye = 2.75f;
+	Handle<SceneObject> eye = SceneSystem::CreateObject("Eye", stage.scene);
+	eye->SetLocalPosition(Eye);
+	eye->SetLocalRotation(Quat::LookRotation((Vec3::Zero() - Eye).Normalized()));
+	const Handle<Camera> camera = eye->AddComponent<Camera>();
+	SceneSystem::EndFrame();
+	RenderSystem::SetSceneCamerasRenderToWindows(false);
+
+	const ViewTargetId nearTarget = RenderSystem::CreateViewTarget({64, 64});
+	ASSERT_NE(nearTarget, INVALID_VIEW_TARGET);
+	ViewDesc nearView = QuadView();
+	nearView.cameraPosition = Vec3(0.0f, 0.0f, 2.5f);
+	nearView.view = Mat4::LookAt(nearView.cameraPosition, Vec3(0.0f, 0.0f, 0.0f));
+	nearView.shadowCamera = camera;
+
+	const u32 before = sprite->viewRecorded;
+	const Handle<Camera> cameras[] = {camera};
+	RenderSystem::SubmitCameras(stage.target, cameras);
+	RenderSystem::SubmitView(nearTarget, nearView);
+	RenderSystem::RenderAll();
+	EXPECT_EQ(sprite->viewRecorded - before, 3u);
+	EXPECT_TRUE(sprite->viewDispatched);
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.target, pixels, size));
+	EXPECT_GT(CenterTexel(pixels, size).y, 150.0f);
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(nearTarget, pixels, size));
+	EXPECT_LT(CenterTexel(pixels, size).y, 20.0f);
+
+	RenderSystem::DestroyViewTarget(nearTarget);
+	RenderSystem::SetSceneCamerasRenderToWindows(true);
+	TearDownStage(stage);
+	device.DestroyResource(arguments);
+}
+
 TEST_F(ProceduralRendererFixture, ViewStepRunsWhereDrawn) {
 	if (!Ready()) {
 		GTEST_SKIP() << "no Vulkan device or no shader compiler";
@@ -1497,6 +1589,72 @@ TEST_F(ProceduralRendererFixture, OpaqueItemInPrepassOnly) {
 	SceneSystem::EndFrame();
 	ASSERT_TRUE(RenderStage(stage, pixels, size));
 	EXPECT_LT(CenterTexel(pixels, size).x, 235.0f);
+
+	TearDownStage(stage);
+	device.DestroyResource(keep->values);
+}
+
+TEST_F(ProceduralRendererFixture, KeptItemInCameraDepth) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	ShaderAsset* kernel = LoadKernelFixture("ComputeDepthFixture.hlsl");
+	ASSERT_NE(kernel, nullptr);
+	MaterialAsset* wall = LoadUnlit("Wall.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* caster = LoadShaderMaterial("Caster.mat", "Caster.hlsl", CASTER_SPRITE_SHADER, "");
+	MaterialAsset* reader = LoadShaderMaterial("Depth.mat", "Depth.hlsl", DEPTH_READING_SHADER, "");
+	ASSERT_NE(wall, nullptr);
+	ASSERT_NE(caster, nullptr);
+	ASSERT_NE(reader, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(wall, stage));
+	stage.quad->SetLocalScale(Vec3(8.0f, 8.0f, 1.0f));
+	SceneSystem::EndFrame();
+	Handle<TestSprite> kept = AddSprite(stage.scene, caster, Vec3(0.0f, 0.0f, 2.0f), Color::Black());
+	kept->halfSize = 0.3f;
+	kept->keepDepth = true;
+	Handle<TestSprite> reading = AddSprite(stage.scene, reader, Vec3(0.0f, 0.0f, 2.5f), Color::White());
+	reading->halfSize = 0.05f;
+
+	const ViewDesc quadView = QuadView();
+	const auto depthAt = [&](f32 z) {
+		const Vec4 clip = quadView.projection * (quadView.view * Vec4(0.0f, 0.0f, z, 1.0f));
+		return clip.z / clip.w;
+	};
+	Handle<SceneObject> cameraObject = SceneSystem::CreateObject("Camera", stage.scene);
+	Handle<Camera> camera = cameraObject->AddComponent<Camera>();
+	SceneSystem::EndFrame();
+	RHI::Device& device = *RenderSystem::GetDevice();
+	RHI::BufferDesc valuesDesc;
+	valuesDesc.size = 16;
+	valuesDesc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferSrc;
+	auto keep = std::make_unique<DepthKeepPass>();
+	keep->kernel = Handle<ShaderAsset>(kernel);
+	keep->camera = camera;
+	keep->values = device.CreateBufferResource(valuesDesc);
+	ASSERT_TRUE(FramePasses::Register(*keep, &argumentsPassOwner));
+	ViewDesc keeping = QuadView();
+	keeping.camera = camera;
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	const auto keptDepth = [&] {
+		for (u32 frame = 0; frame < 2; ++frame) {
+			RenderSystem::SubmitView(stage.target, keeping);
+			RenderSystem::RenderAll();
+			EXPECT_TRUE(RenderSystem::ReadbackViewTarget(stage.target, pixels, size));
+		}
+		device.WaitIdle();
+		f32 value = -1.0f;
+		device.ReadbackBuffer(keep->values, {reinterpret_cast<u8*>(&value), sizeof(value)});
+		return value;
+	};
+	EXPECT_NEAR(keptDepth(), depthAt(2.0f), 1.0e-4f);
+	reading->GetOwner()->SetActive(false);
+	SceneSystem::EndFrame();
+	EXPECT_NEAR(keptDepth(), depthAt(2.0f), 1.0e-4f);
+	kept->keepDepth = false;
+	EXPECT_NEAR(keptDepth(), depthAt(0.0f), 1.0e-4f);
+	FramePasses::UnregisterOwnedBy(&argumentsPassOwner);
 
 	TearDownStage(stage);
 	device.DestroyResource(keep->values);
@@ -1836,4 +1994,124 @@ TEST_F(ProceduralRendererFixture, LODHiddenCasterCastsNoShadow) {
 	EXPECT_EQ(sprite->recorded, drawn);
 
 	TearDownStage(stage);
+}
+
+class ProceduralLODViewTest : public ProceduralRendererFixture {};
+
+TEST_F(ProceduralLODViewTest, ShadowPassHasTheViewsViewpoint) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	WriteProjectFile("Tally.hlsl", SHADOW_TALLY_SHADER);
+	Asset* tallyShader = AssetDatabase::LoadAsset(Path("project://Tally.hlsl"));
+	ASSERT_NE(tallyShader, nullptr);
+	MaterialAsset* ground = LoadMaterial("Tally.mat", tallyShader->assetId, "");
+	MaterialAsset* caster = LoadShaderMaterial("Caster.mat", "Caster.hlsl", CASTER_SPRITE_SHADER, "");
+	ASSERT_NE(ground, nullptr);
+	ASSERT_NE(caster, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(ground, stage));
+	stage.quad->SetLocalScale(Vec3(8.0f, 8.0f, 1.0f));
+	SceneSystem::EndFrame();
+	Handle<TestSprite> sprite = AddSprite(stage.scene, caster, Vec3(0.0f, 0.0f, 1.0f), Color::White());
+	sprite->halfSize = 0.2f;
+	sprite->castShadows = true;
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderStage(stage, pixels, size));
+	ASSERT_GT(sprite->shadowRecorded, 0u);
+	ASSERT_GT(sprite->recorded, 0u);
+	const ViewDesc view = QuadView();
+	const f32 scale = static_cast<f32>(size.y) * std::abs(view.projection(1, 1)) * 0.5f;
+	EXPECT_EQ(sprite->sceneLOD.origin, Eye);
+	EXPECT_NEAR(sprite->sceneLOD.scale, scale, scale * 1e-5f);
+	EXPECT_TRUE(sprite->sceneLOD.perspective);
+	EXPECT_EQ(sprite->shadowLOD.origin, Eye);
+	EXPECT_EQ(sprite->shadowLOD.scale, sprite->sceneLOD.scale);
+	EXPECT_TRUE(sprite->shadowLOD.perspective);
+	EXPECT_NE(sprite->shadowCamera, Eye);
+
+	TearDownStage(stage);
+}
+
+TEST_F(ProceduralLODViewTest, OrthographicViewReportsItsScale) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	MaterialAsset* wall = LoadUnlit("Wall.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* item = LoadShaderMaterial("Sprite.mat", "Sprite.hlsl", SPRITE_SHADER, "");
+	ASSERT_NE(wall, nullptr);
+	ASSERT_NE(item, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(wall, stage));
+	SceneSystem::EndFrame();
+	Handle<TestSprite> sprite = AddSprite(stage.scene, item, Vec3(0.0f, 0.0f, 1.0f), Color::White());
+
+	ViewDesc view = QuadView();
+	view.projection = Mat4::OrthographicReverseZ(-4.0f, 4.0f, -2.0f, 2.0f, 0.1f, 100.0f);
+	RenderSystem::SubmitView(stage.target, view);
+	RenderSystem::RenderAll();
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(RenderSystem::ReadbackViewTarget(stage.target, pixels, size));
+	ASSERT_GT(sprite->recorded, 0u);
+	EXPECT_FALSE(sprite->sceneLOD.perspective);
+	EXPECT_NEAR(sprite->sceneLOD.scale, static_cast<f32>(size.y) / 4.0f, 1e-3f);
+	EXPECT_EQ(sprite->sceneLOD.origin, Eye);
+
+	TearDownStage(stage);
+}
+
+class ProceduralDrawTest : public ProceduralRendererFixture {};
+
+TEST_F(ProceduralDrawTest, IndexedGridDraws) {
+	if (!Ready()) {
+		GTEST_SKIP() << "no Vulkan device or no shader compiler";
+	}
+	MaterialAsset* wall = LoadUnlit("Wall.mat", Color(0.0f, 0.0f, 0.0f, 1.0f), false);
+	MaterialAsset* item = LoadShaderMaterial("Indexed.mat", "Indexed.hlsl", INDEXED_SHADER, "");
+	ASSERT_NE(wall, nullptr);
+	ASSERT_NE(item, nullptr);
+	ShadingStage stage;
+	ASSERT_TRUE(BuildStage(wall, stage));
+	SceneSystem::EndFrame();
+	Handle<TestSprite> sprite = AddSprite(stage.scene, item, Vec3(0.0f, 0.0f, 1.0f), Color(0.0f, 1.0f, 0.0f, 1.0f));
+	sprite->halfSize = 0.4f;
+
+	RHI::Device& device = *RenderSystem::GetDevice();
+	RHI::BufferDesc desc;
+	desc.size = 12;
+	desc.usage = RHI::BufferUsage::Index | RHI::BufferUsage::TransferDst;
+	const u16 corners[6] = {0, 1, 2, 2, 1, 3};
+	sprite->indices = device.CreateBufferResource(desc);
+	ASSERT_TRUE(sprite->indices.IsValid());
+	device.UploadBuffer(sprite->indices, {reinterpret_cast<const u8*>(corners), sizeof(corners)});
+
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	sprite->indexCount = 6;
+	ASSERT_TRUE(RenderStage(stage, pixels, size));
+	EXPECT_TRUE(sprite->drew);
+	const Color32 center = TexelAt(pixels, size, size.x / 2, size.y / 2);
+	EXPECT_GT(center.g, 200u);
+	EXPECT_LT(center.r, 40u);
+
+	sprite->indexCount = 3;
+	ASSERT_TRUE(RenderStage(stage, pixels, size));
+	EXPECT_TRUE(sprite->drew);
+	const Color32 left = TexelAt(pixels, size, size.x / 2 - 10, size.y / 2);
+	const Color32 right = TexelAt(pixels, size, size.x / 2 + 10, size.y / 2);
+	EXPECT_NE(left.g > 200u, right.g > 200u);
+	EXPECT_TRUE(left.g > 200u || left.g < 40u);
+	EXPECT_TRUE(right.g > 200u || right.g < 40u);
+
+	const RHI::BufferHandle drawn = sprite->indices;
+	sprite->indices = RHI::BufferHandle{};
+	ASSERT_TRUE(RenderStage(stage, pixels, size));
+	EXPECT_FALSE(sprite->drew);
+	EXPECT_LT(TexelAt(pixels, size, size.x / 2, size.y / 2).g, 40u);
+
+	TearDownStage(stage);
+	device.DestroyResource(drawn);
 }

@@ -296,6 +296,23 @@
 			"csharp": { "member": "Halves", "kind": "method" }
 		},
 		{
+			"id": "Weigh",
+			"cpp": "::Shalltear::CSharpImpl::SlotProbe::Weigh(wides)",
+			"returns": "f64",
+			"params": [{ "name": "wides", "type": "list<ProbeWide>" }],
+			"csharp": { "member": "Weigh", "kind": "method" }
+		},
+		{
+			"id": "Stretch",
+			"cpp": "::Shalltear::CSharpImpl::SlotProbe::Stretch(wides, by)",
+			"returns": "void",
+			"params": [
+				{ "name": "wides", "type": "span<ProbeWide>", "out": true },
+				{ "name": "by", "type": "f64" }
+			],
+			"csharp": { "member": "Stretch", "kind": "method" }
+		},
+		{
 			"id": "GetCounter",
 			"cpp": "::Shalltear::CSharpImpl::SlotProbe::GetCounter()",
 			"returns": "ProbeCounter",
@@ -571,6 +588,20 @@
 				}
 			],
 			"csharp": { "member": "Gather", "kind": "method" }
+		},
+		{
+			"id": "Collect",
+			"cpp": "::Shalltear::CSharpImpl::SlotProbe::Collect(make)",
+			"returns": "f64",
+			"params": [
+				{
+					"name": "make",
+					"type": "fn<list<ProbeWide>>",
+					"optional": true,
+					"cpp": "std::function<::Shalltear::Vector<::Shalltear::CSharpImpl::SlotProbe::Wide>()>"
+				}
+			],
+			"csharp": { "member": "Collect", "kind": "method" }
 		}
 	]
 }

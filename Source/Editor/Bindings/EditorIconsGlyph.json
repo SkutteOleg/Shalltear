@@ -457,6 +457,42 @@
 			"nullable": false
 		},
 		{
+			"id": "GetAssetTerrain",
+			"cpp": "::Shalltear::EditorIcons::Glyph::AssetTerrain",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "AssetTerrain", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetAssetTerrainTile",
+			"cpp": "::Shalltear::EditorIcons::Glyph::AssetTerrainTile",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "AssetTerrainTile", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetAssetTerrainLayer",
+			"cpp": "::Shalltear::EditorIcons::Glyph::AssetTerrainLayer",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "AssetTerrainLayer", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetAssetTerrainBrush",
+			"cpp": "::Shalltear::EditorIcons::Glyph::AssetTerrainBrush",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "AssetTerrainBrush", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
 			"id": "GetSceneObject",
 			"cpp": "::Shalltear::EditorIcons::Glyph::SceneObject",
 			"returns": "EditorIconsIcon",
@@ -498,6 +534,96 @@
 			"returns": "EditorIconsIcon",
 			"params": [],
 			"csharp": { "member": "ToolScale", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetToolTerrain",
+			"cpp": "::Shalltear::EditorIcons::Glyph::ToolTerrain",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "ToolTerrain", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainRaiseLower",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainRaiseLower",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainRaiseLower", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainSetHeight",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainSetHeight",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainSetHeight", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainSmoothHeight",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainSmoothHeight",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainSmoothHeight", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainStamp",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainStamp",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainStamp", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainPaintHoles",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainPaintHoles",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainPaintHoles", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainPaintTexture",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainPaintTexture",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainPaintTexture", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainPaintDetails",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainPaintDetails",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainPaintDetails", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainPaintTrees",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainPaintTrees",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainPaintTrees", "kind": "getter" },
+			"owns": true,
+			"nullable": false
+		},
+		{
+			"id": "GetTerrainTiles",
+			"cpp": "::Shalltear::EditorIcons::Glyph::TerrainTiles",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "TerrainTiles", "kind": "getter" },
 			"owns": true,
 			"nullable": false
 		},

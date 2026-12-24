@@ -11,6 +11,7 @@
 #include "UITestUtil.h"
 
 #include "Shalltear/Core/Event.h"
+#include "Shalltear/Core/Graphics/Light.h"
 #include "Shalltear/Core/FileSystem.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Module/ScriptFunctions.h"
@@ -29,7 +30,9 @@
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorMenus.h"
 #include "Shalltear/Editor/EditorPanel.h"
+#include "Shalltear/Editor/EditorSelection.h"
 #include "Shalltear/Editor/PanelManager.h"
+#include "Shalltear/Editor/SceneViewTools.h"
 #include "Shalltear/Editor/SettingsPresentation.h"
 #include "Shalltear/Editor/TypeNameOps.h"
 #include "Shalltear/Editor/UndoSystem.h"
@@ -148,6 +151,8 @@ namespace {
 		fs::path _root;
 		fs::path _live;
 		Handle<Scene> _world;
+
+		bool LoadPackages() override { return CSharpConformance::StandUpEditorPackages(); }
 
 		static void TearDownTestSuite() {
 			std::error_code ec;
@@ -1087,6 +1092,75 @@ TEST_F(CSharpReloadTest, EditorRegistrationsEndAtUnload) {
 	EditorMenus::Terminate();
 }
 
+TEST_F(CSharpReloadTest, ScriptConsoleRunEndsAtUnload) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
+	str message;
+	ASSERT_EQ(Run("EditorProbe.PushesUnderARun", message), SLT_OK) << message;
+
+	auto shows = [](std::string_view text) {
+		Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+		EditorConsole::ReadSince(0, entries);
+		return std::any_of(entries.begin(), entries.end(), [text](const ConsoleEntry& entry) { return entry.message == text; });
+	};
+	EditorConsole::Clear();
+	EXPECT_TRUE(shows("probe error"));
+
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
+	EXPECT_TRUE(shows("probe error"));
+	EditorConsole::Clear();
+	EXPECT_FALSE(shows("probe error"));
+}
+
+TEST_F(CSharpReloadTest, SceneViewToolsEndAtUnload) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
+	str message;
+	ASSERT_EQ(Run("EditorProbe.RegistersASceneViewTool", message), SLT_OK) << message;
+
+	const SceneViewTools::ToolDesc* tool = SceneViewTools::FindTool("Probe Tool");
+	ASSERT_NE(tool, nullptr);
+	ASSERT_EQ(tool->modes.size(), 2u);
+	EXPECT_EQ(tool->modes[0].tooltip, "First mode");
+	EXPECT_TRUE(tool->modes[1].separatorBefore);
+	EditorSelection::Initialize();
+	Handle<SceneObject> lamp = SceneSystem::CreateObject("Lamp", _world);
+	lamp->AddComponent<Light>();
+	EditorSelection::Select(Handle<Object>(static_cast<Object*>(lamp.Get())));
+	ASSERT_TRUE(SceneViewTools::Activate("Probe Tool"));
+	SceneViewTools::PointerEvent press;
+	press.kind = SceneViewTools::PointerKind::Press;
+	EXPECT_TRUE(SceneViewTools::RoutePointer(press));
+	EXPECT_TRUE(SceneViewTools::RouteKey(Key::F, false, false));
+	EXPECT_FALSE(SceneViewTools::RouteKey(Key::G, false, false));
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"activate 1 0", "pointer Press", "key F", "key G"}));
+
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"pointer Cancel", "editor load"}));
+	EXPECT_EQ(SceneViewTools::FindTool("Probe Tool"), nullptr);
+	EXPECT_TRUE(SceneViewTools::GetActive().empty());
+	EXPECT_EQ(_log.Delivered().Count("still referenced after unload"), 0u);
+	SceneViewTools::Terminate();
+	EditorSelection::Terminate();
+}
+
 TEST_F(CSharpReloadTest, BuildContextCompilerChoiceCrosses) {
 	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
 	ASSERT_TRUE(fs::is_regular_file(conformance));
@@ -1098,6 +1172,44 @@ TEST_F(CSharpReloadTest, BuildContextCompilerChoiceCrosses) {
 	str message;
 	EXPECT_EQ(Run("EditorProbe.BuildContextTakesToolchainCompiler", message), SLT_OK) << message;
 	EXPECT_EQ(Run("EditorProbe.BuildContextTakesDefaultCompression", message), SLT_OK) << message;
+}
+
+TEST_F(CSharpReloadTest, CommandMemoryCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.CommandReportsMemory", message), SLT_OK) << message;
+}
+
+TEST_F(CSharpReloadTest, UndoForgetCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	UndoSystem::Initialize();
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.ForgetDropsMatchingCommands", message), SLT_OK) << message;
+	UndoSystem::Terminate();
+}
+
+TEST_F(CSharpReloadTest, CookSourceReferenceRuleCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.CookSourceTakesItsReferenceRule", message), SLT_OK) << message;
 }
 
 TEST_F(CSharpReloadTest, PanelTypesEndAtUnload) {
@@ -1134,6 +1246,27 @@ TEST_F(CSharpReloadTest, PanelTypesEndAtUnload) {
 	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"editor load"}));
 	EXPECT_EQ(TypeRegistry::FindType(StringHash("Conformance.ProbePanel")), nullptr);
 	EXPECT_EQ(_log.Delivered().Count("still referenced after unload"), 0u);
+}
+
+TEST_F(CSharpReloadTest, FieldTargetCrosses) {
+	const fs::path conformance = fs::path(ScriptProjectOps::GetEditorExecutablePath()).parent_path() / "CSharp" / "Shalltear.Conformance.Editor.dll";
+	ASSERT_TRUE(fs::is_regular_file(conformance));
+	_editor->registerEditorBindings();
+	fs::copy_file(conformance, _live, fs::copy_options::overwrite_existing);
+	_editor->requestReload();
+	_editor->pumpReload();
+	ASSERT_EQ(_editor->getReloadOutcome(), CSharpReload::Outcome::Loaded);
+	str message;
+	EXPECT_EQ(Run("EditorProbe.FieldNamesItsType", message), SLT_OK) << message;
+	ASSERT_EQ(Run("EditorProbe.RegistersAFieldPanel", message), SLT_OK) << message;
+	Object* const made = TypeRegistry::CreateObjectInstance(TypeRegistry::FindType(StringHash("Conformance.FieldPanel")), MemTag::Editor);
+	ASSERT_NE(made, nullptr);
+	_hooks->takeRecords();
+	UITest::MockFontSystem fonts;
+	UI::Context context(UI::ContextDesc{}, &fonts);
+	static_cast<EditorPanel*>(made)->BuildContent(context, context.GetRoot());
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"None (sun)", "Missing (Light)"}));
+	TypeRegistry::DestroyObjectInstance(made);
 }
 
 TEST_F(CSharpReloadTest, InputMapsEndAtUnload) {

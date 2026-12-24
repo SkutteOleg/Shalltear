@@ -31,6 +31,7 @@ namespace Shalltear {
 		virtual const PropertySetCommand* AsPropertySet() const { return nullptr; }
 		virtual const SetFieldStateCommand* AsFieldState() const { return nullptr; }
 		virtual Handle<Scene> GetAffectedScene() const { return {}; }
+		virtual u64 GetMemoryBytes() const { return 0; }
 	};
 
 	class SHALLTEAR_EDITOR_API PropertySetCommand final : public IEditorCommand {
@@ -72,6 +73,8 @@ namespace Shalltear {
 		static str GetRedoLabel();
 
 		static void Clear();
+		// entries with a matching command dropped from undo/redo
+		static u32 Forget(const std::function<bool(const IEditorCommand&)>& matches);
 		static u32 GetUndoDepth();
 		static u32 GetRedoDepth();
 	};

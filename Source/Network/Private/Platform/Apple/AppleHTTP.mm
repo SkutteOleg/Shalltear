@@ -287,4 +287,7 @@ namespace Shalltear::Net::HTTPBackend {
 		}
 	}
 
+	void Shutdown() {
+	}
+
 } // namespace Shalltear::Net::HTTPBackend

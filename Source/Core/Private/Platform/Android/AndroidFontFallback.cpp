@@ -17,6 +17,7 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_COLOR_H
 
 namespace Shalltear::UI {
 
@@ -32,6 +33,7 @@ namespace Shalltear::UI {
 	struct SystemFontFallback::Impl {
 		AFontMatcher* matcher = nullptr;
 		FT_Library freetype = nullptr;
+		str locales;
 		HashMap<u64, const SystemFontFile*> matches{GetMemoryResource(MemTag::UI)};
 		HashMap<str, MappedFile*> files{GetMemoryResource(MemTag::UI)};
 		HashMap<str, SystemFontFile*> faces{GetMemoryResource(MemTag::UI)};
@@ -65,9 +67,9 @@ namespace Shalltear::UI {
 				Delete(impl);
 				return nullptr;
 			}
-			const str language = Platform::GetUserLanguage();
-			if (!language.empty()) {
-				::AFontMatcher_setLocales(impl->matcher, language.c_str());
+			impl->locales = Platform::GetUserLanguage();
+			if (!impl->locales.empty()) {
+				::AFontMatcher_setLocales(impl->matcher, impl->locales.c_str());
 			}
 			return impl;
 		}
@@ -106,8 +108,24 @@ namespace Shalltear::UI {
 			return covered;
 		}
 
-		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic) {
-			uint16_t text[2] = {};
+		bool DrawsColor(const MappedFile& file, u32 faceIndex, u32 codepoint) {
+			FT_Face face = nullptr;
+			if (FT_New_Memory_Face(freetype, static_cast<const FT_Byte*>(file.data), static_cast<FT_Long>(file.size), static_cast<FT_Long>(faceIndex),
+								   &face) != 0) {
+				return false;
+			}
+			FT_LayerIterator iterator{};
+			FT_UInt layer = 0;
+			FT_UInt color = 0;
+			const FT_UInt glyph = FT_Get_Char_Index(face, codepoint);
+			const bool drawn = glyph != 0 && FT_HAS_COLOR(face) &&
+							   (face->num_fixed_sizes > 0 || FT_Get_Color_Glyph_Layer(face, glyph, &layer, &color, &iterator));
+			FT_Done_Face(face);
+			return drawn;
+		}
+
+		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic, u32 selector) {
+			uint16_t text[3] = {};
 			uint32_t length = 1;
 			if (codepoint >= 0x10000) {
 				text[0] = static_cast<uint16_t>(0xD800 + ((codepoint - 0x10000) >> 10));
@@ -116,9 +134,18 @@ namespace Shalltear::UI {
 			} else {
 				text[0] = static_cast<uint16_t>(codepoint);
 			}
+			if (selector != 0) {
+				text[length++] = static_cast<uint16_t>(selector);
+			}
 			::AFontMatcher_setStyle(matcher, weight, italic);
+			if (selector == 0xFE0F) {
+				::AFontMatcher_setLocales(matcher, "und-Zsye");
+			}
 			uint32_t run = 0;
 			AFont* font = ::AFontMatcher_match(matcher, "sans-serif", text, length, &run);
+			if (selector == 0xFE0F) {
+				::AFontMatcher_setLocales(matcher, locales.empty() ? "" : locales.c_str());
+			}
 			if (!font) {
 				return nullptr;
 			}
@@ -128,6 +155,14 @@ namespace Shalltear::UI {
 			const MappedFile* mapped = Map(path);
 			if (!mapped || !Covers(*mapped, faceIndex, codepoint)) {
 				return nullptr;
+			}
+			if (selector == 0xFE0F && !DrawsColor(*mapped, faceIndex, codepoint)) {
+				// emoji with COLR v1 only (Android 13+) -> AOSP's sibling bitmap font
+				const size_t dot = path.rfind('.');
+				const str legacy = dot == str::npos ? path + "Legacy" : path.substr(0, dot) + "Legacy" + path.substr(dot);
+				if (const MappedFile* bitmaps = Map(legacy); bitmaps && DrawsColor(*bitmaps, 0, codepoint)) {
+					return FaceOf(legacy, 0, *bitmaps);
+				}
 			}
 			return FaceOf(path, faceIndex, *mapped);
 		}
@@ -152,7 +187,7 @@ namespace Shalltear::UI {
 		}
 	}
 
-	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic) {
+	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic, u32 presentationSelector) {
 		if (!_attempted) {
 			_attempted = true;
 			_impl = Impl::Create();
@@ -160,11 +195,12 @@ namespace Shalltear::UI {
 		if (!_impl) {
 			return nullptr;
 		}
-		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48);
+		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48) |
+						(static_cast<u64>(presentationSelector & 0xFFu) << 49);
 		if (auto known = _impl->matches.find(key); known != _impl->matches.end()) {
 			return known->second;
 		}
-		const SystemFontFile* found = _impl->Match(codepoint, weight, italic);
+		const SystemFontFile* found = _impl->Match(codepoint, weight, italic, presentationSelector);
 		_impl->matches.emplace(key, found);
 		return found;
 	}

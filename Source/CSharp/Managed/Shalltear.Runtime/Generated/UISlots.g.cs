@@ -324,7 +324,7 @@ public partial struct UIFontFaceInfo {
 	public bool variableItalic;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 28)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 32)]
 public partial struct UIAtlasPage {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public RHITextureHandle texture;
@@ -336,6 +336,8 @@ public partial struct UIAtlasPage {
 	public uint entries;
 	[System.Runtime.InteropServices.FieldOffset(24)]
 	public bool full;
+	[System.Runtime.InteropServices.FieldOffset(28)]
+	public uint livePages;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 24)]
@@ -411,7 +413,7 @@ public partial struct UIVectorIconSystemStats {
 	[System.Runtime.InteropServices.FieldOffset(4)]
 	public uint rasterizations;
 	[System.Runtime.InteropServices.FieldOffset(8)]
-	public uint compactions;
+	public uint pageTurns;
 	[System.Runtime.InteropServices.FieldOffset(12)]
 	public uint atlasBytes;
 }
@@ -444,7 +446,7 @@ public partial struct UIShapedGlyph {
 	public UIRect uv;
 }
 
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 12)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
 public partial struct UIShapedSpan {
 	[System.Runtime.InteropServices.FieldOffset(0)]
 	public uint glyph;
@@ -452,6 +454,8 @@ public partial struct UIShapedSpan {
 	public uint outlineGlyph;
 	[System.Runtime.InteropServices.FieldOffset(8)]
 	public ushort paint;
+	[System.Runtime.InteropServices.FieldOffset(12)]
+	public uint colorGlyph;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]
@@ -462,6 +466,16 @@ public partial struct UIShapedDecoration {
 	public ushort paint;
 	[System.Runtime.InteropServices.FieldOffset(18)]
 	public UITextDecoration kind;
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]
+public partial struct UIShapedImage {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public UIRect rect;
+	[System.Runtime.InteropServices.FieldOffset(16)]
+	public ushort image;
+	[System.Runtime.InteropServices.FieldOffset(18)]
+	public ushort paint;
 }
 
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 128)]

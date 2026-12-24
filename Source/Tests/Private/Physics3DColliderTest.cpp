@@ -385,6 +385,25 @@ TEST_F(Physics3DColliderFixture, CollidersComposeOneBody) {
 	EXPECT_EQ(world.GetShapeCountOnBodyOf(*box), 3u);
 }
 
+TEST_F(Physics3DColliderFixture, StaticShapesOutliveBodyChanges) {
+	PhysicsWorld& world = GetPhysicsWorld();
+	ASSERT_TRUE(world.IsUp());
+
+	for (u32 index = 0; index < 3; ++index) {
+		Handle<SceneObject> wall = MakeObject("wall", Vec3{static_cast<f32>(index) * 4.0f, 0.0f, 0.0f});
+		wall->AddComponent(_boxType);
+	}
+	const u64 before = world.GetShapesMade();
+
+	Handle<SceneObject> ball = MakeObject("ball", Vec3{0.0f, 5.0f, 0.0f});
+	ball->AddComponent(_rigidbodyType);
+	ball->AddComponent(_sphereType);
+	EXPECT_EQ(world.GetShapesMade() - before, 1u);
+
+	ball->GetComponent<Rigidbody>()->SetEnabled(false);
+	EXPECT_EQ(world.GetShapesMade() - before, 2u);
+}
+
 TEST_F(Physics3DColliderFixture, StaticBodyPerObject) {
 	PhysicsWorld& world = GetPhysicsWorld();
 

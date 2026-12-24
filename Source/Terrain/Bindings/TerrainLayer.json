@@ -1,0 +1,200 @@
+{
+	"area": "TerrainLayer",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainLayer.h"
+	],
+	"class": "Shalltear.TerrainLayer",
+	"instance": "TerrainLayer",
+	"types": [
+		{
+			"name": "TerrainLayer",
+			"cpp": "::Shalltear::TerrainLayer",
+			"engine": "TerrainLayer",
+			"base": "Asset",
+			"doc": "Textures + surface values of 1 painted layer."
+		}
+	],
+	"functions": [
+		{
+			"id": "GetColorTexture",
+			"cpp": "self->color",
+			"returns": "Texture",
+			"params": [],
+			"csharp": { "member": "ColorTexture", "kind": "getter" },
+			"doc": "Base color texture."
+		},
+		{
+			"id": "SetColorTexture",
+			"cpp": "self->color = ::Shalltear::Handle<::Shalltear::TextureAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Texture", "optional": true }],
+			"csharp": { "member": "ColorTexture", "kind": "setter" }
+		},
+		{
+			"id": "GetNormalTexture",
+			"cpp": "self->normal",
+			"returns": "Texture",
+			"params": [],
+			"csharp": { "member": "NormalTexture", "kind": "getter" },
+			"doc": "Normal map."
+		},
+		{
+			"id": "SetNormalTexture",
+			"cpp": "self->normal = ::Shalltear::Handle<::Shalltear::TextureAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Texture", "optional": true }],
+			"csharp": { "member": "NormalTexture", "kind": "setter" }
+		},
+		{
+			"id": "GetMaskTexture",
+			"cpp": "self->mask",
+			"returns": "Texture",
+			"params": [],
+			"csharp": { "member": "MaskTexture", "kind": "getter" },
+			"doc": "Mask (R metallic, G occlusion, B height, A smoothness)."
+		},
+		{
+			"id": "SetMaskTexture",
+			"cpp": "self->mask = ::Shalltear::Handle<::Shalltear::TextureAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Texture", "optional": true }],
+			"csharp": { "member": "MaskTexture", "kind": "setter" }
+		},
+		{
+			"id": "GetTint",
+			"cpp": "self->tint",
+			"returns": "Color",
+			"params": [],
+			"csharp": { "member": "Tint", "kind": "getter" },
+			"doc": "Color multiplied with ColorTexture."
+		},
+		{
+			"id": "SetTint",
+			"cpp": "self->tint = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Color" }],
+			"csharp": { "member": "Tint", "kind": "setter" }
+		},
+		{
+			"id": "GetNormalScale",
+			"cpp": "self->normalScale",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "NormalScale", "kind": "getter" },
+			"doc": "Normal map strength (0-4)."
+		},
+		{
+			"id": "SetNormalScale",
+			"cpp": "self->normalScale = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "NormalScale", "kind": "setter" }
+		},
+		{
+			"id": "GetMetallic",
+			"cpp": "self->metallic",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Metallic", "kind": "getter" },
+			"doc": "Metallic (0-1, times mask R)."
+		},
+		{
+			"id": "SetMetallic",
+			"cpp": "self->metallic = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Metallic", "kind": "setter" }
+		},
+		{
+			"id": "GetSmoothness",
+			"cpp": "self->smoothness",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "Smoothness", "kind": "getter" },
+			"doc": "Smoothness (0-1, times mask A)."
+		},
+		{
+			"id": "SetSmoothness",
+			"cpp": "self->smoothness = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "Smoothness", "kind": "setter" }
+		},
+		{
+			"id": "GetSize",
+			"cpp": "self->size",
+			"returns": "Vec2",
+			"params": [],
+			"csharp": { "member": "Size", "kind": "getter" },
+			"doc": "Meters per texture repeat."
+		},
+		{
+			"id": "SetSize",
+			"cpp": "self->size = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Vec2" }],
+			"csharp": { "member": "Size", "kind": "setter" }
+		},
+		{
+			"id": "GetOffset",
+			"cpp": "self->offset",
+			"returns": "Vec2",
+			"params": [],
+			"csharp": { "member": "Offset", "kind": "getter" },
+			"doc": "Texture offset in m."
+		},
+		{
+			"id": "SetOffset",
+			"cpp": "self->offset = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Vec2" }],
+			"csharp": { "member": "Offset", "kind": "setter" }
+		},
+		{
+			"id": "GetTriplanar",
+			"cpp": "self->triplanar",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Triplanar", "kind": "getter" },
+			"doc": "Textures projected on 3 axes (steep slopes)."
+		},
+		{
+			"id": "SetTriplanar",
+			"cpp": "self->triplanar = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Triplanar", "kind": "setter" }
+		},
+		{
+			"id": "GetHeightBias",
+			"cpp": "self->heightBias",
+			"returns": "f32",
+			"params": [],
+			"csharp": { "member": "HeightBias", "kind": "getter" },
+			"doc": "Added to mask height when layers blend (-1 to 1)."
+		},
+		{
+			"id": "SetHeightBias",
+			"cpp": "self->heightBias = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f32" }],
+			"csharp": { "member": "HeightBias", "kind": "setter" }
+		},
+		{
+			"id": "GetSurface",
+			"cpp": "self->surface",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Surface", "kind": "getter" },
+			"doc": "Surface name for footsteps + effects."
+		},
+		{
+			"id": "SetSurface",
+			"cpp": "self->surface = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Surface", "kind": "setter" }
+		}
+	]
+}

@@ -244,12 +244,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::FontFaceInfo, italic) == 4);
 	static_assert(offsetof(::Shalltear::UI::FontFaceInfo, variableItalic) == 5);
 
-	static_assert(sizeof(::Shalltear::UI::AtlasPage) == 28 && std::is_trivially_copyable_v<::Shalltear::UI::AtlasPage>);
+	static_assert(sizeof(::Shalltear::UI::AtlasPage) == 32 && std::is_trivially_copyable_v<::Shalltear::UI::AtlasPage>);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, texture) == 0);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, size) == 8);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, format) == 16);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, entries) == 20);
 	static_assert(offsetof(::Shalltear::UI::AtlasPage, full) == 24);
+	static_assert(offsetof(::Shalltear::UI::AtlasPage, livePages) == 28);
 
 	static_assert(sizeof(::Shalltear::UI::TextStats) == 24 && std::is_trivially_copyable_v<::Shalltear::UI::TextStats>);
 	static_assert(offsetof(::Shalltear::UI::TextStats, walks) == 0);
@@ -287,7 +288,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(sizeof(::Shalltear::UI::IVectorIconSystem::Stats) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::IVectorIconSystem::Stats>);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, entries) == 0);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, rasterizations) == 4);
-	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, compactions) == 8);
+	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, pageTurns) == 8);
 	static_assert(offsetof(::Shalltear::UI::IVectorIconSystem::Stats, atlasBytes) == 12);
 
 	static_assert(sizeof(::Shalltear::UI::ScrollBand) == 24 && std::is_trivially_copyable_v<::Shalltear::UI::ScrollBand>);
@@ -304,15 +305,21 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(offsetof(::Shalltear::UI::ShapedGlyph, rect) == 0);
 	static_assert(offsetof(::Shalltear::UI::ShapedGlyph, uv) == 16);
 
-	static_assert(sizeof(::Shalltear::UI::ShapedSpan) == 12 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedSpan>);
+	static_assert(sizeof(::Shalltear::UI::ShapedSpan) == 16 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedSpan>);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, glyph) == 0);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, outlineGlyph) == 4);
 	static_assert(offsetof(::Shalltear::UI::ShapedSpan, paint) == 8);
+	static_assert(offsetof(::Shalltear::UI::ShapedSpan, colorGlyph) == 12);
 
 	static_assert(sizeof(::Shalltear::UI::ShapedDecoration) == 20 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedDecoration>);
 	static_assert(offsetof(::Shalltear::UI::ShapedDecoration, rect) == 0);
 	static_assert(offsetof(::Shalltear::UI::ShapedDecoration, paint) == 16);
 	static_assert(offsetof(::Shalltear::UI::ShapedDecoration, kind) == 18);
+
+	static_assert(sizeof(::Shalltear::UI::ShapedImage) == 20 && std::is_trivially_copyable_v<::Shalltear::UI::ShapedImage>);
+	static_assert(offsetof(::Shalltear::UI::ShapedImage, rect) == 0);
+	static_assert(offsetof(::Shalltear::UI::ShapedImage, image) == 16);
+	static_assert(offsetof(::Shalltear::UI::ShapedImage, paint) == 18);
 
 	static_assert(sizeof(::Shalltear::UI::UIQuad) == 128 && std::is_trivially_copyable_v<::Shalltear::UI::UIQuad>);
 	static_assert(offsetof(::Shalltear::UI::UIQuad, rect) == 0);

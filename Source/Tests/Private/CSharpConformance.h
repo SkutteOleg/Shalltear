@@ -41,9 +41,9 @@ namespace Shalltear::CSharpConformance {
 															   "ContentTests.PackageMountTakesTheReader"};
 
 #ifdef SHALLTEAR_PHYSICS_BACKEND_STUB
-	inline constexpr int32_t PASS_SET_SIZE = 146 - (ON_ANDROID ? 3 : 0);
+	inline constexpr int32_t PASS_SET_SIZE = 163 - (ON_ANDROID ? 3 : 0);
 #else
-	inline constexpr int32_t PASS_SET_SIZE = 159 - (ON_ANDROID ? 3 : 0);
+	inline constexpr int32_t PASS_SET_SIZE = 180 - (ON_ANDROID ? 3 : 0);
 #endif
 
 	inline bool IsInPassSet(std::string_view caseName) {
@@ -59,6 +59,9 @@ namespace Shalltear::CSharpConformance {
 	}
 
 	bool StandUpPackages(const void* owner);
+#ifdef SHALLTEAR_SHARED
+	bool StandUpEditorPackages();
+#endif
 	bool UnloadBridge(std::string_view name);
 
 	class StagedAssets {

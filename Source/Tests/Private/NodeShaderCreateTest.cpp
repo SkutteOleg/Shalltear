@@ -86,6 +86,21 @@ TEST(NodeShaderCreateTest, EachTemplateIsGraphThatGeneratesTarget) {
 	EXPECT_EQ(unlit.contexts[1].blocks.size(), 2u);
 }
 
+TEST_F(NodeShaderCreateFixture, TemplatesCastFromMeshDataOnly) {
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	for (u32 index = 0; index < 3; ++index) {
+		SCOPED_TRACE(index);
+		const Guid guid = AssetBrowserOps::CreateAsset(Path("project://"), StringHash("ShaderAsset"), "New Node Shader.slshader", nullptr, index);
+		auto* shader = static_cast<ShaderAsset*>(AssetDatabase::LoadAssetByGuid(guid));
+		ASSERT_NE(shader, nullptr);
+		ASSERT_FALSE(shader->variants.empty());
+		EXPECT_EQ(shader->variants[SHADER_BASE_VARIANT].casterInputs, ShaderCasterInputs::None);
+		AssetDatabase::UnloadAsset(shader);
+	}
+}
+
 TEST_F(NodeShaderCreateFixture, CreatingGraphWritesTemplateAndImportsShader) {
 	if (!CompilerAvailable()) {
 		GTEST_SKIP() << "dxcompiler.dll unavailable";

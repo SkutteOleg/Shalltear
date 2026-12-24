@@ -12,6 +12,7 @@ internal static partial class ObjectCache {
 		Wrap(EngineEnvironment.ENGINE_TYPE, static id => new EngineEnvironment(id));
 		Wrap(FullScreenPass.ENGINE_TYPE, static id => new FullScreenPass(id));
 		Wrap(GraphicsProfile.ENGINE_TYPE, static id => new GraphicsProfile(id));
+		Wrap(InstancedMeshRenderer.ENGINE_TYPE, static id => new InstancedMeshRenderer(id));
 		Wrap(LODGroup.ENGINE_TYPE, static id => new LODGroup(id));
 		Wrap(Light.ENGINE_TYPE, static id => new Light(id));
 		Wrap(MeshRenderer.ENGINE_TYPE, static id => new MeshRenderer(id));

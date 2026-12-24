@@ -246,6 +246,11 @@ namespace Shalltear::VisualEffectsImpl {
 		return bounds;
 	}
 
+	u64 NewRibbonRevision() {
+		static u64 revision = 0;
+		return ++revision;
+	}
+
 	void DeclareRibbon(ProceduralPlan& plan, std::span<const RibbonPoint> points, std::span<const Handle<MaterialAsset>> materials,
 					   ShadowCasting castShadows) {
 		if (points.size() < 2) {

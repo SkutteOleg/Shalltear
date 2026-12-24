@@ -168,6 +168,29 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t CameraGetOcclusionCulling(uint64_t selfId, uint8_t* outResult) noexcept {
+			::Shalltear::Camera* const self = ResolveObject<::Shalltear::Camera>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			return ScriptRuntime::Guard([&] {
+				*outResult = static_cast<uint8_t>((self->GetOcclusionCulling()) ? 1 : 0);
+			});
+		}
+
+		int32_t CameraSetOcclusionCulling(uint64_t selfId, uint8_t enabledIn) noexcept {
+			::Shalltear::Camera* const self = ResolveObject<::Shalltear::Camera>(selfId);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const bool enabled = enabledIn != 0;
+				self->SetOcclusionCulling(enabled);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t CameraGetViewportVector(uint64_t selfId, SltVec4* outResult) noexcept {
 			::Shalltear::Camera* const self = ResolveObject<::Shalltear::Camera>(selfId);
 			if (!self) {
@@ -309,6 +332,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.cameraSetClearColor = &CameraSetClearColor;
 		table.cameraGetCullingMask = &CameraGetCullingMask;
 		table.cameraSetCullingMask = &CameraSetCullingMask;
+		table.cameraGetOcclusionCulling = &CameraGetOcclusionCulling;
+		table.cameraSetOcclusionCulling = &CameraSetOcclusionCulling;
 		table.cameraGetViewportVector = &CameraGetViewportVector;
 		table.cameraSetViewportVector = &CameraSetViewportVector;
 		table.cameraGetIso = &CameraGetIso;

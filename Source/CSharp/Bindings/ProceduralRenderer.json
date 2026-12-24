@@ -3,10 +3,28 @@
 	"slots": true,
 	"include": [
 		"Shalltear/Core/Graphics/ProceduralRenderer.h",
-		"Shalltear/Core/Graphics/FramePass.h"
+		"Shalltear/Core/Graphics/FramePass.h",
+		"Shalltear/Core/Graphics/MaterialAsset.h",
+		"Shalltear/Core/Graphics/MeshAsset.h"
 	],
 	"class": "Shalltear.ProceduralRenderer",
 	"instance": "ProceduralRenderer",
+	"constants": [
+		{ "name": "INSTANCE_DRAW_STRIDE", "cpp": "::Shalltear::INSTANCE_DRAW_STRIDE", "type": "u32", "value": 128 }
+	],
+	"structs": [
+		{
+			"name": "InstanceDrawInfo",
+			"cpp": "::Shalltear::InstanceDrawInfo",
+			"size": 16,
+			"align": 8,
+			"fields": [
+				{ "name": "vertexAddress", "type": "u64", "offset": 0 },
+				{ "name": "alphaClipThreshold", "type": "f32", "offset": 8 },
+				{ "name": "flags", "type": "u32", "offset": 12 }
+			]
+		}
+	],
 	"functions": [
 		{
 			"id": "Declare",
@@ -33,6 +51,17 @@
 			"csharp": { "member": "RecordView", "kind": "method" }
 		},
 		{
+			"id": "GetCasterRevision",
+			"cpp": "self->GetCasterRevision(lod, texelMeters)",
+			"returns": "u64",
+			"params": [
+				{ "name": "lod", "type": "ProceduralLODView" },
+				{ "name": "texelMeters", "type": "f32" }
+			],
+			"csharp": { "member": "GetCasterRevision", "kind": "method" },
+			"doc": "Must change with the shadow depth drawn in bounds (buffers included, materials excluded), 0 = unknown."
+		},
+		{
 			"id": "IsCulled",
 			"cpp": "self->IsCulled()",
 			"returns": "bool",
@@ -52,6 +81,17 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "u32" }],
 			"csharp": { "member": "RenderingLayerMask", "kind": "setter" }
+		},
+		{
+			"id": "GetInstanceDrawInfo",
+			"cpp": "self->GetInstanceDrawInfo(*mesh, *material, receiveShadows)",
+			"returns": "InstanceDrawInfo",
+			"params": [
+				{ "name": "mesh", "type": "Mesh" },
+				{ "name": "material", "type": "Material" },
+				{ "name": "receiveShadows", "type": "bool" }
+			],
+			"csharp": { "member": "GetInstanceDrawInfo", "kind": "method" }
 		}
 	]
 }

@@ -1,0 +1,220 @@
+{
+	"area": "SceneViewTools",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/SceneViewTools.h",
+		"Shalltear/Core/Scene/Component.h",
+		"Shalltear/Core/Object.h",
+		"Shalltear/Core/StringHash.h",
+		"Shalltear/Core/UI/Context.h",
+		"Shalltear/Core/UI/UITypes.h"
+	],
+	"class": "Shalltear.Editor.SceneViewTools",
+	"enums": [
+		{
+			"name": "SceneViewToolsPointerKind",
+			"cpp": "::Shalltear::SceneViewTools::PointerKind",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Hover", "value": 0 },
+				{ "name": "Press", "value": 1 },
+				{ "name": "Drag", "value": 2 },
+				{ "name": "Release", "value": 3 },
+				{ "name": "Cancel", "value": 4 },
+				{ "name": "Leave", "value": 5 }
+			]
+		}
+	],
+	"natives": [
+		{ "name": "SceneViewToolsToolDesc", "cpp": "::Shalltear::SceneViewTools::ToolDesc", "owned": true, "create": true },
+		{ "name": "SceneViewToolsModeDesc", "cpp": "::Shalltear::SceneViewTools::ModeDesc", "owned": true, "create": true },
+		{ "name": "SceneViewToolsPointerEvent", "cpp": "::Shalltear::SceneViewTools::PointerEvent", "owned": true, "create": true }
+	],
+	"functions": [
+		{
+			"id": "Register",
+			"cpp": "::Shalltear::SceneViewTools::Register(*desc, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [{ "name": "desc", "type": "SceneViewToolsToolDesc" }],
+			"csharp": { "member": "Register", "kind": "method" }
+		},
+		{
+			"id": "UnregisterOwnedBy",
+			"cpp": "::Shalltear::SceneViewTools::UnregisterOwnedBy(ScriptRuntime::GetScriptsOwner())",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "UnregisterOwnedBy", "kind": "method" }
+		},
+		{
+			"id": "Activate",
+			"cpp": "::Shalltear::SceneViewTools::Activate(name)",
+			"returns": "bool",
+			"params": [{ "name": "name", "type": "string" }],
+			"csharp": { "member": "Activate", "kind": "method" }
+		},
+		{
+			"id": "ActivateMode",
+			"cpp": "::Shalltear::SceneViewTools::Activate(name, mode)",
+			"returns": "bool",
+			"params": [
+				{ "name": "name", "type": "string" },
+				{ "name": "mode", "type": "u32" }
+			],
+			"csharp": { "member": "Activate", "kind": "method" }
+		},
+		{
+			"id": "Deactivate",
+			"cpp": "::Shalltear::SceneViewTools::Deactivate()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "Deactivate", "kind": "method" }
+		},
+		{
+			"id": "GetActive",
+			"cpp": "::Shalltear::SceneViewTools::GetActive()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Active", "kind": "getter" }
+		},
+		{
+			"id": "GetActiveMode",
+			"cpp": "::Shalltear::SceneViewTools::GetActiveMode()",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "ActiveMode", "kind": "getter" }
+		},
+		{
+			"id": "SetMode",
+			"cpp": "::Shalltear::SceneViewTools::SetMode(mode)",
+			"returns": "bool",
+			"params": [{ "name": "mode", "type": "u32" }],
+			"csharp": { "member": "SetMode", "kind": "method" }
+		},
+		{
+			"id": "SetStatus",
+			"cpp": "::Shalltear::SceneViewTools::SetStatus(text)",
+			"returns": "void",
+			"params": [{ "name": "text", "type": "string" }],
+			"csharp": { "member": "SetStatus", "kind": "method" }
+		},
+		{
+			"id": "GetStatus",
+			"cpp": "::Shalltear::SceneViewTools::GetStatus()",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Status", "kind": "getter" }
+		},
+		{
+			"id": "RequestFrame",
+			"cpp": "::Shalltear::SceneViewTools::RequestFrame(bounds)",
+			"returns": "void",
+			"params": [{ "name": "bounds", "type": "AABB" }],
+			"csharp": { "member": "RequestFrame", "kind": "method" }
+		},
+		{
+			"id": "TakeFrameRequest",
+			"cpp": "::Shalltear::SceneViewTools::TakeFrameRequest(outBounds)",
+			"returns": "bool",
+			"params": [{ "name": "outBounds", "type": "AABB", "out": true }],
+			"csharp": { "member": "TakeFrameRequest", "kind": "method" }
+		},
+		{
+			"id": "FindTool",
+			"cpp": "const_cast<::Shalltear::SceneViewTools::ToolDesc*>(::Shalltear::SceneViewTools::FindTool(name))",
+			"returns": "SceneViewToolsToolDesc",
+			"params": [{ "name": "name", "type": "string" }],
+			"csharp": { "member": "FindTool", "kind": "method" }
+		},
+		{
+			"id": "GetOffered",
+			"cpp": "::Shalltear::SceneViewTools::GetOffered(std::span<const ::Shalltear::Handle<::Shalltear::Object>>(Slots::ToVector<::Shalltear::Handle<::Shalltear::Object>>(selection)), outNames)",
+			"returns": "void",
+			"params": [
+				{ "name": "selection", "type": "list<EngineObject>" },
+				{ "name": "outNames", "type": "list<string>", "out": true, "cpp": "::Shalltear::Vector<::Shalltear::str>" }
+			],
+			"csharp": { "member": "GetOffered", "kind": "method" }
+		},
+		{
+			"id": "SyncSelection",
+			"cpp": "::Shalltear::SceneViewTools::SyncSelection(std::span<const ::Shalltear::Handle<::Shalltear::Object>>(Slots::ToVector<::Shalltear::Handle<::Shalltear::Object>>(selection)))",
+			"returns": "void",
+			"params": [{ "name": "selection", "type": "list<EngineObject>" }],
+			"csharp": { "member": "SyncSelection", "kind": "method" }
+		},
+		{
+			"id": "RoutePointer",
+			"cpp": "::Shalltear::SceneViewTools::RoutePointer(*pointerEvent)",
+			"returns": "bool",
+			"params": [{ "name": "pointerEvent", "type": "SceneViewToolsPointerEvent" }],
+			"csharp": { "member": "RoutePointer", "kind": "method" }
+		},
+		{
+			"id": "RouteKey",
+			"cpp": "::Shalltear::SceneViewTools::RouteKey(key, shift, control)",
+			"returns": "bool",
+			"params": [
+				{ "name": "key", "type": "Key" },
+				{ "name": "shift", "type": "bool" },
+				{ "name": "control", "type": "bool" }
+			],
+			"csharp": { "member": "RouteKey", "kind": "method" }
+		},
+		{
+			"id": "IsStroking",
+			"cpp": "::Shalltear::SceneViewTools::IsStroking()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsStroking", "kind": "getter" }
+		},
+		{
+			"id": "Tick",
+			"cpp": "::Shalltear::SceneViewTools::Tick(deltaSeconds)",
+			"returns": "void",
+			"params": [{ "name": "deltaSeconds", "type": "f32" }],
+			"csharp": { "member": "Tick", "kind": "method" }
+		},
+		{
+			"id": "Draw",
+			"cpp": "::Shalltear::SceneViewTools::Draw(*context)",
+			"returns": "void",
+			"params": [{ "name": "context", "type": "GizmoDrawContext" }],
+			"csharp": { "member": "Draw", "kind": "method" }
+		},
+		{
+			"id": "GetGeneration",
+			"cpp": "::Shalltear::SceneViewTools::GetGeneration()",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "Generation", "kind": "getter" }
+		},
+		{
+			"id": "BuildPanel",
+			"cpp": "::Shalltear::SceneViewTools::BuildPanel(*context, parent, reinterpret_cast<const void*>(static_cast<uintptr_t>(view)))",
+			"returns": "bool",
+			"params": [
+				{ "name": "context", "type": "UIContext" },
+				{ "name": "parent", "type": "UIElementHandle" },
+				{ "name": "view", "type": "u64" }
+			],
+			"csharp": { "member": "BuildPanel", "kind": "method" }
+		},
+		{
+			"id": "RefreshPanel",
+			"cpp": "::Shalltear::SceneViewTools::RefreshPanel(*context, reinterpret_cast<const void*>(static_cast<uintptr_t>(view)))",
+			"returns": "void",
+			"params": [
+				{ "name": "context", "type": "UIContext" },
+				{ "name": "view", "type": "u64" }
+			],
+			"csharp": { "member": "RefreshPanel", "kind": "method" }
+		},
+		{
+			"id": "ReleasePanel",
+			"cpp": "::Shalltear::SceneViewTools::ReleasePanel(reinterpret_cast<const void*>(static_cast<uintptr_t>(view)))",
+			"returns": "void",
+			"params": [{ "name": "view", "type": "u64" }],
+			"csharp": { "member": "ReleasePanel", "kind": "method" }
+		}
+	]
+}

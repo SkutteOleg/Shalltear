@@ -62,7 +62,9 @@ namespace Shalltear::PostProcessOps {
 			into.bloomScatter = Lerp(into.bloomScatter, from.bloomScatter, t);
 			into.bloomTint = Lerp(into.bloomTint, from.bloomTint, t);
 			into.bloomClamp = Lerp(into.bloomClamp, from.bloomClamp, t);
+			into.bloomFilter = t >= 0.5f ? from.bloomFilter : into.bloomFilter;
 			into.bloomMaxIterations = t >= 0.5f ? from.bloomMaxIterations : into.bloomMaxIterations;
+			into.bloomSkipIterations = t >= 0.5f ? from.bloomSkipIterations : into.bloomSkipIterations;
 			into.bloom = true;
 		}
 

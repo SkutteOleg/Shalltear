@@ -374,3 +374,83 @@ TEST_F(ConsoleSinkTest, LogRowFromProjectFileIsClickable) {
 	EXPECT_FALSE(entries[3].clickable);
 	EXPECT_FALSE(entries[4].clickable);
 }
+
+TEST_F(ConsoleSinkTest, OnlyEngineLogLinesAreFromEngine) {
+	FileSystem::Mount("project", Path("C:/Games/MyGame"));
+	LogManager::Dispatch(LogLevel::Info, "Game", "C:/Games/MyGame/Source/Spinner.cpp", 7, "", "{}", "game");
+	LogManager::Dispatch(LogLevel::Info, "Render", "C:/Engine/Source/Core/Private/Render.cpp", 3, "", "{}", "engine");
+	LogManager::Dispatch(LogLevel::Info, "C#", "", 0, "", "{}", "runtime");
+	const bool buffered = WaitForBuffered(3);
+	FileSystem::Unmount("project");
+	ASSERT_TRUE(buffered);
+	EditorConsole::Push(LogLevel::Info, "Compile", "pushed", ConsoleOrigin{});
+
+	Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+	EditorConsole::ReadSince(0, entries);
+	ASSERT_EQ(entries.size(), 4u);
+	EXPECT_EQ(entries[0].message, "game");
+	EXPECT_FALSE(entries[0].fromEngine);
+	EXPECT_TRUE(entries[1].fromEngine);
+	EXPECT_TRUE(entries[2].fromEngine);
+	EXPECT_EQ(entries[3].message, "pushed");
+	EXPECT_FALSE(entries[3].fromEngine);
+}
+
+TEST_F(ConsoleSinkTest, ClearKeepsLatestRunErrors) {
+	char compiler = 0;
+	char scripts = 0;
+	const u64 stale = EditorConsole::BeginRun(&compiler);
+	EditorConsole::Push(LogLevel::Error, "Compile", "stale error", ConsoleOrigin{}, stale);
+	const u64 latest = EditorConsole::BeginRun(&compiler);
+	ASSERT_NE(latest, stale);
+	EditorConsole::Push(LogLevel::Warn, "Compile", "latest warning", ConsoleOrigin{}, latest);
+	EditorConsole::Push(LogLevel::Error, "Compile", "latest error", ConsoleOrigin{}, latest);
+	EditorConsole::Push(LogLevel::Info, "Game", "a message", ConsoleOrigin{});
+	EditorConsole::Push(LogLevel::Fatal, "Compile", "latest fatal", ConsoleOrigin{}, latest);
+	EditorConsole::Push(LogLevel::Error, "C#", "script error", ConsoleOrigin{}, EditorConsole::BeginRun(&scripts));
+	EditorConsole::Push(LogLevel::Error, "Build", "no run", ConsoleOrigin{});
+	EXPECT_EQ(EditorConsole::BeginRun(nullptr), 0u);
+
+	Vector<ConsoleEntry> before{GetMemoryResource(MemTag::Editor)};
+	EditorConsole::ReadSince(0, before);
+	ASSERT_EQ(before.size(), 7u);
+
+	EditorConsole::Clear();
+	Vector<ConsoleEntry> kept{GetMemoryResource(MemTag::Editor)};
+	EXPECT_EQ(EditorConsole::ReadSince(0, kept), before[5].sequence);
+	ASSERT_EQ(kept.size(), 3u);
+	EXPECT_EQ(kept[0].message, "latest error");
+	EXPECT_EQ(kept[0].sequence, before[2].sequence);
+	EXPECT_EQ(kept[1].message, "latest fatal");
+	EXPECT_EQ(kept[2].message, "script error");
+	EXPECT_EQ(EditorConsole::GetBufferedCount(), 3u);
+
+	Vector<ConsoleEntry> after{GetMemoryResource(MemTag::Editor)};
+	EditorConsole::ReadSince(kept[0].sequence, after);
+	ASSERT_EQ(after.size(), 2u);
+	EXPECT_EQ(after[0].message, "latest fatal");
+
+	EXPECT_EQ(EditorConsole::EndRunsOwnedBy(&scripts), 1u);
+	EXPECT_EQ(EditorConsole::EndRunsOwnedBy(&scripts), 0u);
+	EditorConsole::Clear();
+	kept.clear();
+	EditorConsole::ReadSince(0, kept);
+	ASSERT_EQ(kept.size(), 2u);
+	EXPECT_EQ(kept[0].message, "latest error");
+	EXPECT_EQ(kept[1].message, "latest fatal");
+
+	EditorConsole::BeginRun(&compiler);
+	EditorConsole::Clear();
+	EXPECT_EQ(EditorConsole::GetBufferedCount(), 0u);
+}
+
+TEST_F(ConsoleSinkTest, ClearsAndNewStoresMoveClearCount) {
+	const u64 first = EditorConsole::GetClearCount();
+	EditorConsole::Clear();
+	EXPECT_EQ(EditorConsole::GetClearCount(), first + 1);
+	EditorConsole::Terminate();
+	EditorConsole::Clear();
+	EXPECT_EQ(EditorConsole::GetClearCount(), first + 1);
+	EditorConsole::Initialize();
+	EXPECT_EQ(EditorConsole::GetClearCount(), first + 2);
+}

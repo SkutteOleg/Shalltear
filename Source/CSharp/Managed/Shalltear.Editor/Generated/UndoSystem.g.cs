@@ -153,6 +153,28 @@ public static unsafe partial class UndoSystem {
 		}
 	}
 
+	/// <summary>Drop history entries with a command accepted by matches (undo/redo).</summary>
+	public static uint Forget(Func<IEditorCommand, bool> matches) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UndoSystem.Forget");
+		}
+		ArgumentNullException.ThrowIfNull(matches);
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = SlotCallbacks.Keep(ForgetMatchesCallback(matches));
+		int status = EditorBindings.table.undoSystemForget(slots, slots + 1);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[0]);
+			throw Bridge.Failure(status, "UndoSystem.Forget");
+		}
+		return (uint)slots[1];
+	}
+
+	static SlotCallback ForgetMatchesCallback(Func<IEditorCommand, bool> handler) {
+		return (slots, results) => {
+			results[0] = handler(NativeObject.Wrap(slots[0], false, static (pointer, owned) => new IEditorCommand(pointer, owned), null)!) ? 1UL : 0UL;
+		};
+	}
+
 	public static uint UndoDepth {
 		get {
 			if (Bridge.OffMainThread) {

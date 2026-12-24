@@ -189,6 +189,7 @@ namespace Shalltear {
 		skipOptimizations = imported.skipOptimizations;
 		depthProgram = imported.depthProgram;
 		depthValue = imported.depthValue;
+		boundsMargin = imported.boundsMargin;
 		target = imported.target;
 		memberDefaults = std::move(imported.memberDefaults);
 		textureDefaults = std::move(imported.textureDefaults);
@@ -253,6 +254,7 @@ namespace Shalltear {
 			descriptor.Write(static_cast<u32>(variant.depthClipPixelCode.size()));
 			descriptor.Write(static_cast<u32>(variant.depthValuePixelCode.size()));
 			descriptor.Write(static_cast<u32>(variant.computeCode.size()));
+			descriptor.Write(static_cast<u8>(variant.casterInputs));
 		}
 		descriptor.Write(static_cast<u32>(keywords.size()));
 		for (const str& keyword : keywords) {
@@ -268,6 +270,7 @@ namespace Shalltear {
 		descriptor.Write(renderState.depthBiasConstant);
 		descriptor.Write(renderState.depthBiasSlope);
 		descriptor.Write(static_cast<u8>(renderState.depthCompare));
+		descriptor.Write(boundsMargin);
 
 		descriptor.Write(static_cast<u32>(bindings.size()));
 		for (const RHI::DescriptorBindingDesc& binding : bindings) {
@@ -347,6 +350,7 @@ namespace Shalltear {
 			u32 depthClipPixelSize = 0;
 			u32 depthValuePixelSize = 0;
 			u32 computeSize = 0;
+			u8 casterInputs = 0;
 		};
 		Vector<VariantRecord> variantRecords{GetMemoryResource(MemTag::Asset)};
 		u32 variantCount = 0;
@@ -366,6 +370,7 @@ namespace Shalltear {
 			descriptor.Read(record.depthClipPixelSize);
 			descriptor.Read(record.depthValuePixelSize);
 			descriptor.Read(record.computeSize);
+			descriptor.Read(record.casterInputs);
 			variantRecords.push_back(std::move(record));
 		}
 
@@ -394,6 +399,8 @@ namespace Shalltear {
 		descriptor.Read(state.depthBiasSlope);
 		u8 depthCompare = 0;
 		descriptor.Read(depthCompare);
+		f32 margin = -1.0f;
+		descriptor.Read(margin);
 		state.blend = static_cast<RHI::BlendMode>(blend);
 		state.depth = static_cast<RHI::DepthMode>(depth);
 		state.cull = static_cast<RHI::CullMode>(cull);
@@ -516,6 +523,7 @@ namespace Shalltear {
 			payload.ReadInto(variant.depthClipPixelCode, record.depthClipPixelSize);
 			payload.ReadInto(variant.depthValuePixelCode, record.depthValuePixelSize);
 			payload.ReadInto(variant.computeCode, record.computeSize);
+			variant.casterInputs = static_cast<ShaderCasterInputs>(record.casterInputs);
 			readVariants.push_back(std::move(variant));
 		}
 		if (descriptor.Failed() || payload.Failed()) {
@@ -529,6 +537,7 @@ namespace Shalltear {
 		memberDefaults = std::move(readDefaults);
 		target = readTarget <= static_cast<u8>(ShaderTarget::MSL) ? static_cast<ShaderTarget>(readTarget) : ShaderTarget::Spirv;
 		renderState = state;
+		boundsMargin = margin;
 		bindings = std::move(readBindings);
 		uniformBlocks = std::move(readBlocks);
 		resources = std::move(readResources);

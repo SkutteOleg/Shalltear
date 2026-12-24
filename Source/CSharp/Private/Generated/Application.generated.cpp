@@ -39,12 +39,23 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ApplicationShowErrorDialog(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const std::string_view title = Slots::View(arguments);
+				const std::string_view text = Slots::View(arguments + 2);
+				results[0] = (::Shalltear::Application::ShowErrorDialog(title, text)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillApplicationBindings(SltBindings& table) {
 		table.applicationQuit = &ApplicationQuit;
 		table.applicationGetNativeHandle = &ApplicationGetNativeHandle;
 		table.applicationOpenURL = &ApplicationOpenURL;
+		table.applicationShowErrorDialog = &ApplicationShowErrorDialog;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

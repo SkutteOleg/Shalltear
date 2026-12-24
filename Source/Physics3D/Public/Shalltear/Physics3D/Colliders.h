@@ -58,7 +58,7 @@ namespace Shalltear {
 		const str& GetCollidesWith() const { return _collidesWith; }
 		void SetCollidesWith(const str& collidesWith);
 
-		bool IsInSimulation() const { return _shapeBits != 0; }
+		bool IsInSimulation() const;
 
 		virtual bool DescribeShape(const Vec3& lossyScale, PhysicsShapeRequest& out) const = 0;
 	protected:

@@ -23,6 +23,13 @@ namespace Shalltear::CSharpImpl::Generated {
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderDepthProgram::Declared) == 1);
 	static_assert(static_cast<int64_t>(::Shalltear::ShaderDepthProgram::Clipping) == 2);
 
+	static_assert(sizeof(::Shalltear::ShaderCasterInputs) == sizeof(uint8_t));
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::None) == 0);
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::Material) == 1);
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::Frame) == 2);
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::MovedVertices) == 4);
+	static_assert(static_cast<int64_t>(::Shalltear::ShaderCasterInputs::DiscardedPixels) == 8);
+
 	namespace {
 
 		int32_t ShaderVariantHasProgram(const uint64_t* arguments, uint64_t* results) noexcept {
@@ -170,6 +177,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ShaderVariantGetCasterInputs(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint8_t>(self->casterInputs)));
+			});
+		}
+
+		int32_t ShaderVariantSetCasterInputs(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ShaderVariant* const self = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::ShaderCasterInputs value = static_cast<::Shalltear::ShaderCasterInputs>(static_cast<uint8_t>(arguments[1]));
+				self->casterInputs = value;
+			});
+		}
+
 		int32_t ShaderVariantShaderVariantDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::ShaderVariant* const target = reinterpret_cast<::Shalltear::ShaderVariant*>(static_cast<uintptr_t>(arguments[0]));
@@ -243,6 +265,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderVariantSetDepthValuePixelCode = &ShaderVariantSetDepthValuePixelCode;
 		table.shaderVariantGetComputeCode = &ShaderVariantGetComputeCode;
 		table.shaderVariantSetComputeCode = &ShaderVariantSetComputeCode;
+		table.shaderVariantGetCasterInputs = &ShaderVariantGetCasterInputs;
+		table.shaderVariantSetCasterInputs = &ShaderVariantSetCasterInputs;
 		table.shaderVariantShaderVariantDelete = &ShaderVariantShaderVariantDelete;
 		table.shaderVariantShaderVariantNew = &ShaderVariantShaderVariantNew;
 		table.shaderVariantShaderPragmasDelete = &ShaderVariantShaderPragmasDelete;

@@ -1,0 +1,154 @@
+{
+	"area": "SceneViewToolsToolDesc",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/SceneViewTools.h",
+		"Shalltear/Core/UI/Context.h",
+		"Shalltear/Core/Scene/Component.h"
+	],
+	"class": "Shalltear.Editor.SceneViewToolsToolDesc",
+	"instance": "SceneViewToolsToolDesc",
+	"functions": [
+		{
+			"id": "GetName",
+			"cpp": "self->name",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Name", "kind": "getter" }
+		},
+		{
+			"id": "SetName",
+			"cpp": "self->name = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Name", "kind": "setter" }
+		},
+		{
+			"id": "GetTooltip",
+			"cpp": "self->tooltip",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Tooltip", "kind": "getter" }
+		},
+		{
+			"id": "SetTooltip",
+			"cpp": "self->tooltip = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Tooltip", "kind": "setter" }
+		},
+		{
+			"id": "GetIcon",
+			"cpp": "&self->icon",
+			"returns": "EditorIconsIcon",
+			"params": [],
+			"csharp": { "member": "Icon", "kind": "getter" },
+			"nullable": false
+		},
+		{
+			"id": "SetIcon",
+			"cpp": "self->icon = *value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "EditorIconsIcon" }],
+			"csharp": { "member": "Icon", "kind": "setter" }
+		},
+		{
+			"id": "GetComponent",
+			"cpp": "self->component",
+			"returns": "StringHash",
+			"params": [],
+			"csharp": { "member": "Component", "kind": "getter" }
+		},
+		{
+			"id": "SetComponent",
+			"cpp": "self->component = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "StringHash" }],
+			"csharp": { "member": "Component", "kind": "setter" }
+		},
+		{
+			"id": "AddMode",
+			"cpp": "self->modes.push_back(*mode)",
+			"returns": "void",
+			"params": [{ "name": "mode", "type": "SceneViewToolsModeDesc" }],
+			"csharp": { "member": "AddMode", "kind": "method" }
+		},
+		{
+			"id": "GetModeCount",
+			"cpp": "static_cast<u32>(self->modes.size())",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "ModeCount", "kind": "getter" }
+		},
+		{
+			"id": "GetMode",
+			"cpp": "index < self->modes.size() ? &self->modes[index] : nullptr",
+			"returns": "SceneViewToolsModeDesc",
+			"params": [{ "name": "index", "type": "u32" }],
+			"csharp": { "member": "GetMode", "kind": "method" }
+		},
+		{
+			"id": "ClearModes",
+			"cpp": "self->modes.clear()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "ClearModes", "kind": "method" }
+		},
+		{
+			"id": "SetActivate",
+			"cpp": "self->activate = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<void;list<Component>;u32>", "optional": true, "cpp": "std::function<void (std::span<const Shalltear::Handle<Shalltear::Component>>, u32)>" }],
+			"csharp": { "member": "SetActivate", "kind": "method" }
+		},
+		{
+			"id": "SetDeactivate",
+			"cpp": "self->deactivate = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<void>", "optional": true, "cpp": "std::function<void ()>" }],
+			"csharp": { "member": "SetDeactivate", "kind": "method" }
+		},
+		{
+			"id": "SetSetMode",
+			"cpp": "self->setMode = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<void;u32>", "optional": true, "cpp": "std::function<void (u32)>" }],
+			"csharp": { "member": "SetSetMode", "kind": "method" }
+		},
+		{
+			"id": "SetPointer",
+			"cpp": "self->pointer = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<bool;SceneViewToolsPointerEvent>", "optional": true, "cpp": "std::function<bool (const Shalltear::SceneViewTools::PointerEvent &)>" }],
+			"csharp": { "member": "SetPointer", "kind": "method" }
+		},
+		{
+			"id": "SetKey",
+			"cpp": "self->key = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<bool;Key;bool;bool>", "optional": true, "cpp": "std::function<bool (Shalltear::Key, bool, bool)>" }],
+			"csharp": { "member": "SetKey", "kind": "method" }
+		},
+		{
+			"id": "SetTick",
+			"cpp": "self->tick = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<void;f32>", "optional": true, "cpp": "std::function<void (f32)>" }],
+			"csharp": { "member": "SetTick", "kind": "method" }
+		},
+		{
+			"id": "SetDraw",
+			"cpp": "self->draw = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<void;GizmoDrawContext>", "optional": true, "cpp": "std::function<void (Shalltear::GizmoDrawContext &)>" }],
+			"csharp": { "member": "SetDraw", "kind": "method" }
+		},
+		{
+			"id": "SetPanel",
+			"cpp": "self->panel = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "fn<copy:ActionUIContextFn;UIContext;UIElementHandle;u32>", "optional": true, "cpp": "std::function<std::function<void (Shalltear::UI::Context &)> (Shalltear::UI::Context &, Shalltear::UI::ElementHandle, u32)>" }],
+			"csharp": { "member": "SetPanel", "kind": "method" }
+		}
+	]
+}

@@ -10,6 +10,7 @@
 #include "Shalltear/Core/Graphics/Environment.h"
 #include "Shalltear/Core/Graphics/Light.h"
 #include "Shalltear/Core/Graphics/LODGroup.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Graphics/ObjectShadow.h"
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
@@ -466,6 +467,7 @@ namespace Shalltear::EditorIcons {
 				Plant(Light::GetReflectType()->name, Mark::Light, onlyAbsent);
 				Plant(Decal::GetReflectType()->name, Mark::Decal, onlyAbsent);
 				Plant(MeshRenderer::GetReflectType()->name, Mark::MeshRenderer, onlyAbsent);
+				Plant(InstancedMeshRenderer::GetReflectType()->name, Mark::InstancedMeshRenderer, onlyAbsent);
 				Plant(SkinnedMeshRenderer::GetReflectType()->name, Mark::SkinnedMeshRenderer, onlyAbsent);
 				Plant(Skeleton::GetReflectType()->name, Mark::Skeleton, onlyAbsent);
 				Plant(Environment::GetReflectType()->name, Mark::Environment, onlyAbsent);

@@ -1,0 +1,260 @@
+{
+	"_type": "Prefab",
+	"formatVersion": 1,
+	"engineHash": "ba8a219fbcb7ef20",
+	"name": "Tree",
+	"nextLocalId": 10,
+	"prefab": {
+		"base": "0000000000000000-0000000000000000",
+		"overrides": {}
+	},
+	"objects": [
+		{
+			"id": 1,
+			"parent": 0,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Tree",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					0,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					1,
+					1,
+					1
+				]
+			},
+			"components": [
+				{
+					"id": 2,
+					"type": "83479c81ceecd5fb",
+					"fields": {
+						"_type": "LODGroup",
+						"_enabledSelf": true,
+						"_fadeMode": "AnimatedCrossFade",
+						"_crossFadeDuration": 0.5,
+						"_levels": [
+							{
+								"_type": "LODLevel",
+								"screenRelativeHeight": 0.1,
+								"fadeTransitionWidth": 0,
+								"objects": [
+									{
+										"_handle": true,
+										"pointeeType": "SceneObject",
+										"assetId": "0000000000000003-534c544c4f43414c"
+									},
+									{
+										"_handle": true,
+										"pointeeType": "SceneObject",
+										"assetId": "0000000000000006-534c544c4f43414c"
+									}
+								]
+							},
+							{
+								"_type": "LODLevel",
+								"screenRelativeHeight": 0.008,
+								"fadeTransitionWidth": 0,
+								"objects": [
+									{
+										"_handle": true,
+										"pointeeType": "SceneObject",
+										"assetId": "0000000000000008-534c544c4f43414c"
+									}
+								]
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"id": 3,
+			"parent": 1,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Trunk",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					1.6,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					0.45,
+					1.6,
+					0.45
+				]
+			},
+			"components": [
+				{
+					"id": 4,
+					"type": "8587f37ce75aebfb",
+					"fields": {
+						"_type": "MeshRenderer",
+						"_enabledSelf": true,
+						"_mesh": {
+							"_handle": true,
+							"pointeeType": "MeshAsset",
+							"assetId": "9e31e1b713e68569-7cc67ca3a1785992"
+						},
+						"_materials": [
+							{
+								"_handle": true,
+								"pointeeType": "MaterialAsset",
+								"assetId": "74545fa07ef2fa29-1a4edd7f658bc077"
+							}
+						],
+						"_castShadows": "On",
+						"_receiveShadows": true,
+						"_renderingLayerMask": 1
+					}
+				},
+				{
+					"id": 5,
+					"type": "006fa23500222b78",
+					"fields": {
+						"_type": "CapsuleCollider",
+						"_enabledSelf": true,
+						"_isTrigger": false,
+						"_material": {
+							"_handle": true,
+							"pointeeType": "0000000000000000",
+							"assetId": "0000000000000000-0000000000000000"
+						},
+						"_categories": "Default",
+						"_collidesWithMode": "AllExcept",
+						"_collidesWith": "",
+						"_center": [
+							0,
+							0,
+							0
+						],
+						"_radius": 0.5,
+						"_height": 2,
+						"_direction": "YAxis"
+					}
+				}
+			]
+		},
+		{
+			"id": 6,
+			"parent": 1,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Crown",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					4.3,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					3.2,
+					3.6,
+					3.2
+				]
+			},
+			"components": [
+				{
+					"id": 7,
+					"type": "8587f37ce75aebfb",
+					"fields": {
+						"_type": "MeshRenderer",
+						"_enabledSelf": true,
+						"_mesh": {
+							"_handle": true,
+							"pointeeType": "MeshAsset",
+							"assetId": "976a41c4371ec622-85c1f3f33afb5558"
+						},
+						"_materials": [
+							{
+								"_handle": true,
+								"pointeeType": "MaterialAsset",
+								"assetId": "9b7c95ba813a4b99-3b995d8864fad163"
+							}
+						],
+						"_castShadows": "On",
+						"_receiveShadows": true,
+						"_renderingLayerMask": 1
+					}
+				}
+			]
+		},
+		{
+			"id": 8,
+			"parent": 1,
+			"type": "17ce5e12f0f23588",
+			"fields": {
+				"_type": "SceneObject",
+				"name": "Far",
+				"_activeSelf": true,
+				"_localPosition": [
+					0,
+					3.1,
+					0
+				],
+				"_localRotation": [
+					0,
+					0,
+					0,
+					1
+				],
+				"_localScale": [
+					2.6,
+					3.1,
+					2.6
+				]
+			},
+			"components": [
+				{
+					"id": 9,
+					"type": "8587f37ce75aebfb",
+					"fields": {
+						"_type": "MeshRenderer",
+						"_enabledSelf": true,
+						"_mesh": {
+							"_handle": true,
+							"pointeeType": "MeshAsset",
+							"assetId": "9e31e1b713e68569-7cc67ca3a1785992"
+						},
+						"_materials": [
+							{
+								"_handle": true,
+								"pointeeType": "MaterialAsset",
+								"assetId": "84893965b5b45b31-ba5ed96adbb16af7"
+							}
+						],
+						"_castShadows": "On",
+						"_receiveShadows": true,
+						"_renderingLayerMask": 1
+					}
+				}
+			]
+		}
+	]
+}

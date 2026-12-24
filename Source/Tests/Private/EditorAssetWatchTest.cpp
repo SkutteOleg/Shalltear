@@ -284,6 +284,21 @@ namespace {
 		AssetDatabase::UnloadAsset(sheet);
 	}
 
+	TEST_F(AssetReloadTest, CleanSaveReleasesNothing) {
+		Write(".a { width: 1px; }");
+		StyleSheetAsset* sheet = Hold();
+		ASSERT_NE(sheet, nullptr);
+		const auto held = sheet->GetRefCount();
+		EditorAssetOps::SaveAsset(Handle<Asset>(sheet));
+		EXPECT_EQ(sheet->GetRefCount(), held);
+		EditorAssetOps::MarkDirty(Handle<Asset>(sheet));
+		EXPECT_EQ(sheet->GetRefCount(), held + 1);
+		EditorAssetOps::SaveAsset(Handle<Asset>(sheet));
+		EXPECT_EQ(sheet->GetRefCount(), held);
+		EXPECT_FALSE(EditorAssetOps::IsDirty(Handle<Asset>(sheet)));
+		AssetDatabase::UnloadAsset(sheet);
+	}
+
 } // namespace
 
 TEST(EditorReimportTest, OnlyEditorAssetOpsReimports) {

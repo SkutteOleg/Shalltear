@@ -25,6 +25,7 @@ namespace Shalltear::UI {
 		AtlasFormat format = AtlasFormat::R8;
 		u32 entries = 0;
 		bool full = false;
+		u32 livePages = 1;
 	};
 
 	class SHALLTEAR_CORE_API IAtlasBackend {
@@ -35,6 +36,8 @@ namespace Shalltear::UI {
 
 		// tightly packed (no row padding)
 		virtual void UpdateAtlas(RHI::TextureHandle atlas, RectI region, std::span<const u8> pixels) = 0;
+
+		virtual void DestroyAtlas(RHI::TextureHandle atlas) { (void)atlas; }
 	};
 
 } // namespace Shalltear::UI

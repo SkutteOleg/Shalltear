@@ -43,6 +43,7 @@ namespace Shalltear::Platform::Services {
 	void RequestPermission(std::string_view name);
 
 	bool OpenURL(std::string_view url);
+	bool ShowErrorDialog(std::string_view title, std::string_view text);
 
 	void ReportFrameWork(f64 workSeconds, f64 targetSeconds);
 

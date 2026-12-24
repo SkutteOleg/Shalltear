@@ -76,7 +76,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				::Shalltear::PakStringPool* const strings = reinterpret_cast<::Shalltear::PakStringPool*>(static_cast<uintptr_t>(arguments[1]));
 				::Shalltear::CookOps::PakAssetSource* const outValue = reinterpret_cast<::Shalltear::CookOps::PakAssetSource*>(static_cast<uintptr_t>(arguments[2]));
 				str outError{};
-				results[0] = (::Shalltear::CookOps::CookAsset(*asset, *strings, *outValue, outError)) ? 1 : 0;
+				const ::Shalltear::TextureFamily family = static_cast<::Shalltear::TextureFamily>(static_cast<uint8_t>(arguments[3]));
+				results[0] = (::Shalltear::CookOps::CookAsset(*asset, *strings, *outValue, outError, family)) ? 1 : 0;
 				Slots::Text(results + 1, outError);
 			});
 			ManagedTypes::FlushDirty();
@@ -88,7 +89,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				const std::span<const ::Shalltear::Guid> sceneRoots(reinterpret_cast<const ::Shalltear::Guid*>(static_cast<uintptr_t>(arguments[0])), static_cast<size_t>(arguments[1]));
 				::Shalltear::CookOps::CookClosure* const outValue = reinterpret_cast<::Shalltear::CookOps::CookClosure*>(static_cast<uintptr_t>(arguments[2]));
 				str outError{};
-				results[0] = (::Shalltear::CookOps::ComputeClosure(Slots::ToVector<::Shalltear::Guid>(sceneRoots), *outValue, outError)) ? 1 : 0;
+				const ::Shalltear::TextureFamily family = static_cast<::Shalltear::TextureFamily>(static_cast<uint8_t>(arguments[3]));
+				results[0] = (::Shalltear::CookOps::ComputeClosure(Slots::ToVector<::Shalltear::Guid>(sceneRoots), *outValue, outError, family)) ? 1 : 0;
 				Slots::Text(results + 1, outError);
 			});
 			ManagedTypes::FlushDirty();

@@ -37,8 +37,35 @@ namespace Shalltear::Net::HTTPBackend {
 			return std::format("{} ({})", text.empty() ? "HTTP error" : text, code);
 		}
 
+		constexpr u32 REUSED_CONNECTION_RETRIES = 5;
+
+		struct SessionState {
+			std::mutex lock;
+			HINTERNET handle = nullptr;
+		};
+
+		SessionState& Session() {
+			[[clang::no_destroy]] static SessionState session;
+			return session;
+		}
+
+		HINTERNET AcquireSession() {
+			SessionState& session = Session();
+			std::lock_guard<std::mutex> guard(session.lock);
+			if (!session.handle) {
+				session.handle = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+				if (!session.handle) {
+					session.handle = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+				}
+				if (session.handle) {
+					DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
+					WinHttpSetOption(session.handle, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
+				}
+			}
+			return session.handle;
+		}
+
 		struct Handles {
-			HINTERNET session = nullptr;
 			HINTERNET connection = nullptr;
 			HINTERNET request = nullptr;
 
@@ -49,11 +76,15 @@ namespace Shalltear::Net::HTTPBackend {
 				if (connection) {
 					WinHttpCloseHandle(connection);
 				}
-				if (session) {
-					WinHttpCloseHandle(session);
-				}
 			}
 		};
+
+		bool SentOnReusedConnection(HINTERNET request) {
+			WINHTTP_REQUEST_STATS stats{};
+			stats.cStats = WinHttpRequestStatLast;
+			DWORD size = sizeof(stats);
+			return WinHttpQueryOption(request, WINHTTP_OPTION_REQUEST_STATS, &stats, &size) && (stats.ullFlags & WINHTTP_REQUEST_STAT_FLAG_FIRST_REQUEST) == 0;
+		}
 
 		std::wstring QueryString(HINTERNET request, DWORD info) {
 			DWORD bytes = 0;
@@ -104,6 +135,15 @@ namespace Shalltear::Net::HTTPBackend {
 		return true;
 	}
 
+	void Shutdown() {
+		SessionState& session = Session();
+		std::lock_guard<std::mutex> guard(session.lock);
+		if (session.handle) {
+			WinHttpCloseHandle(session.handle);
+			session.handle = nullptr;
+		}
+	}
+
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control) {
 		const std::wstring url = StringUtil::UTF8ToWide(request.url);
 		URL_COMPONENTS parts{};
@@ -123,55 +163,28 @@ namespace Shalltear::Net::HTTPBackend {
 			path = L"/";
 		}
 
-		Handles handles;
-		handles.session = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-		if (!handles.session) {
-			handles.session = WinHttpOpen(L"Shalltear", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-		}
-		if (!handles.session) {
+		const HINTERNET session = AcquireSession();
+		if (!session) {
 			Fail(response, control, GetLastError());
 			return;
 		}
-		const int timeout = request.timeoutSeconds > 0.0f ? static_cast<int>(request.timeoutSeconds * 1000.0f) : 0;
-		WinHttpSetTimeouts(handles.session, timeout, timeout, timeout, timeout);
-		DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
-		WinHttpSetOption(handles.session, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
-
-		handles.connection = WinHttpConnect(handles.session, host.c_str(), parts.nPort, 0);
+		Handles handles;
+		handles.connection = WinHttpConnect(session, host.c_str(), parts.nPort, 0);
 		if (!handles.connection) {
 			Fail(response, control, GetLastError());
 			return;
 		}
+		const int timeout = request.timeoutSeconds > 0.0f ? static_cast<int>(request.timeoutSeconds * 1000.0f) : 0;
 		const std::wstring verb = StringUtil::UTF8ToWide(HTTP::GetMethodName(request.method));
 		const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-		handles.request = WinHttpOpenRequest(handles.connection, verb.c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER,
-											 WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-		if (!handles.request) {
-			Fail(response, control, GetLastError());
-			return;
+		std::wstring headers;
+		for (const HTTP::Header& header : request.headers) {
+			headers += StringUtil::UTF8ToWide(header.name) + L": " + StringUtil::UTF8ToWide(header.value) + L"\r\n";
 		}
-		WinHttpSetTimeouts(handles.request, timeout, timeout, timeout, timeout);
-		if (request.maxRedirects == 0) {
-			DWORD disable = WINHTTP_DISABLE_REDIRECTS;
-			WinHttpSetOption(handles.request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
-		} else {
-			DWORD redirects = request.maxRedirects;
-			WinHttpSetOption(handles.request, WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, &redirects, sizeof(redirects));
-		}
+		LPVOID body = request.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<u8*>(request.body.data());
+		const DWORD bodySize = static_cast<DWORD>(request.body.size());
 
 		bool aborted = false;
-		{
-			std::lock_guard<std::mutex> guard(control.abortLock);
-			if (control.cancelled) {
-				Fail(response, control, ERROR_WINHTTP_OPERATION_CANCELLED);
-				return;
-			}
-			HINTERNET target = handles.request;
-			control.abort = [target, &aborted] {
-				aborted = true;
-				WinHttpCloseHandle(target);
-			};
-		}
 		auto finish = [&] {
 			std::lock_guard<std::mutex> guard(control.abortLock);
 			control.abort = nullptr;
@@ -179,20 +192,51 @@ namespace Shalltear::Net::HTTPBackend {
 				handles.request = nullptr;
 			}
 		};
-
-		std::wstring headers;
-		for (const HTTP::Header& header : request.headers) {
-			headers += StringUtil::UTF8ToWide(header.name) + L": " + StringUtil::UTF8ToWide(header.value) + L"\r\n";
-		}
-		LPVOID body = request.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<u8*>(request.body.data());
-		const DWORD bodySize = static_cast<DWORD>(request.body.size());
-		if (!WinHttpSendRequest(handles.request, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), static_cast<DWORD>(-1L), body,
-								bodySize, bodySize, 0) ||
-			!WinHttpReceiveResponse(handles.request, nullptr)) {
+		for (u32 attempt = 0;; ++attempt) {
+			handles.request = WinHttpOpenRequest(handles.connection, verb.c_str(), path.c_str(), nullptr, WINHTTP_NO_REFERER,
+												 WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+			if (!handles.request) {
+				Fail(response, control, GetLastError());
+				return;
+			}
+			WinHttpSetTimeouts(handles.request, timeout, timeout, timeout, timeout);
+			if (request.maxRedirects == 0) {
+				DWORD disable = WINHTTP_DISABLE_REDIRECTS;
+				WinHttpSetOption(handles.request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
+			} else {
+				DWORD redirects = request.maxRedirects;
+				WinHttpSetOption(handles.request, WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, &redirects, sizeof(redirects));
+			}
+			{
+				std::lock_guard<std::mutex> guard(control.abortLock);
+				if (control.cancelled) {
+					Fail(response, control, ERROR_WINHTTP_OPERATION_CANCELLED);
+					return;
+				}
+				HINTERNET target = handles.request;
+				control.abort = [target, &aborted] {
+					aborted = true;
+					WinHttpCloseHandle(target);
+				};
+			}
+			const bool sent = WinHttpSendRequest(handles.request, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), static_cast<DWORD>(-1L),
+												 body, bodySize, bodySize, 0);
+			// stats unreadable once receive fails
+			const bool reused = sent && SentOnReusedConnection(handles.request);
+			if (sent && WinHttpReceiveResponse(handles.request, nullptr)) {
+				break;
+			}
 			const DWORD code = GetLastError();
 			finish();
-			Fail(response, control, code);
-			return;
+			const bool dropped = code == ERROR_WINHTTP_CONNECTION_ERROR || code == ERROR_WINHTTP_INVALID_SERVER_RESPONSE;
+			// fresh connection: server may have processed request
+			const bool retry = reused && dropped && !aborted && !control.cancelled && attempt < REUSED_CONNECTION_RETRIES;
+			if (!retry) {
+				Fail(response, control, code);
+				return;
+			}
+			WinHttpCloseHandle(handles.request);
+			handles.request = nullptr;
 		}
 
 		DWORD status = 0;

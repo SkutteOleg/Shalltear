@@ -155,3 +155,25 @@ TEST_F(CookFamiliesTest, SecondCookReadsTheCache) {
 		EXPECT_EQ(ReadBytes(_root / "Second" / name), ReadBytes(_root / "First" / name)) << name;
 	}
 }
+
+TEST_F(CookFamiliesTest, PackagesMatchMemoryCooks) {
+	const Guid guid = StageTexture();
+	ASSERT_TRUE(guid.IsValid());
+	Vector<Guid> assets{GetMemoryResource(MemTag::Editor)};
+	assets.push_back(guid);
+	const CookOps::CookClosure closure = CookOps::CookClosure::Of(assets);
+	const TextureFamily families[] = {TextureFamily::Desktop, TextureFamily::Mobile};
+	Vector<CookFamilies::Package> packages{GetMemoryResource(MemTag::Editor)};
+	str error;
+	ASSERT_TRUE(CookFamilies::Write(closure, CookOps::PakWriteDesc{}, families, (_root / "Data").generic_string(), packages, error)) << error;
+	ASSERT_EQ(packages.size(), 2u);
+	for (const CookFamilies::Package& package : packages) {
+		CookOps::PakWriteDesc desc;
+		desc.textureFamily = package.family;
+		Vector<u8> bytes{GetMemoryResource(MemTag::Editor)};
+		ASSERT_TRUE(CookOps::CookPackage(closure, desc, bytes, error, nullptr)) << error;
+		const str written = ReadBytes(fs::path(package.path));
+		EXPECT_EQ(package.bytes, bytes.size());
+		EXPECT_TRUE(written == str(bytes.begin(), bytes.end())) << CookFamilies::NameOf(package.family);
+	}
+}

@@ -37,6 +37,7 @@ namespace Shalltear {
 		SLT_REFLECT_FIELD(_backgroundType)
 		SLT_REFLECT_FIELD(_clearColor)
 		SLT_REFLECT_FIELD(_cullingMask)
+		SLT_REFLECT_FIELD(_occlusionCulling)
 		SLT_REFLECT_FIELD(_viewportRect)
 		SLT_REFLECT_FIELD(_iso)
 		SLT_REFLECT_FIELD(_shutterSpeed)
@@ -67,6 +68,9 @@ namespace Shalltear {
 
 		u32 GetCullingMask() const { return _cullingMask; }
 		void SetCullingMask(u32 mask) { _cullingMask = mask; }
+
+		bool GetOcclusionCulling() const { return _occlusionCulling; }
+		void SetOcclusionCulling(bool enabled) { _occlusionCulling = enabled; }
 
 		// normalized to target, (0, 0) at bottom left
 		RectF GetViewportRect() const { return _viewportRect; }
@@ -109,6 +113,7 @@ namespace Shalltear {
 		BackgroundType _backgroundType = BackgroundType::Sky;
 		Color _clearColor = Color::Black();
 		u32 _cullingMask = ~0u;
+		bool _occlusionCulling = true;
 		RectF _viewportRect{0.0f, 0.0f, 1.0f, 1.0f};
 		i32 _iso = 200;
 		f32 _shutterSpeed = 1.0f / 200.0f;

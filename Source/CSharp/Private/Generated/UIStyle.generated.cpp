@@ -5,6 +5,7 @@
 
 #include "Shalltear/Core/UI/Style.h"
 #include "Shalltear/Core/UI/FontAsset.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/Window/Window.h"
 #include "Shalltear/Core/UI/UITypes.h"
 
@@ -597,6 +598,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIStyleTryGetTextSprites(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Style* const self = reinterpret_cast<::Shalltear::UI::Style*>(static_cast<uintptr_t>(arguments[0]));
+				::Shalltear::TextureAsset* found{};
+				results[0] = (Slots::Take(self->textSprites, found)) ? 1 : 0;
+				results[1] = IdOf(found);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t UIStyleClearTextSprites(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Style* const self = reinterpret_cast<::Shalltear::UI::Style*>(static_cast<uintptr_t>(arguments[0]));
+				self->textSprites.reset();
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t UIStyleSetTextSprites(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::TextureAsset* const value = ResolveObject<::Shalltear::TextureAsset>(arguments[1]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Style* const self = reinterpret_cast<::Shalltear::UI::Style*>(static_cast<uintptr_t>(arguments[0]));
+				self->textSprites = ::Shalltear::Handle<::Shalltear::TextureAsset>(value);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIStyleTryGetFontSize(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::UI::Style* const self = reinterpret_cast<::Shalltear::UI::Style*>(static_cast<uintptr_t>(arguments[0]));
@@ -987,6 +1018,9 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiStyleTryGetFont = &UIStyleTryGetFont;
 		table.uiStyleClearFont = &UIStyleClearFont;
 		table.uiStyleSetFont = &UIStyleSetFont;
+		table.uiStyleTryGetTextSprites = &UIStyleTryGetTextSprites;
+		table.uiStyleClearTextSprites = &UIStyleClearTextSprites;
+		table.uiStyleSetTextSprites = &UIStyleSetTextSprites;
 		table.uiStyleTryGetFontSize = &UIStyleTryGetFontSize;
 		table.uiStyleClearFontSize = &UIStyleClearFontSize;
 		table.uiStyleSetFontSize = &UIStyleSetFontSize;

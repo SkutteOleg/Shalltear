@@ -248,6 +248,22 @@
 			"csharp": { "member": "FindPlacementPoint", "kind": "method" }
 		},
 		{
+			"id": "RegisterPlacementSurface",
+			"cpp": "::Shalltear::EditorViewportOps::RegisterPlacementSurface(surface, ScriptRuntime::GetScriptsOwner())",
+			"returns": "bool",
+			"params": [
+				{ "name": "surface", "type": "fn<bool;Ray;ref:f32>", "optional": true, "cpp": "std::function<bool (const Shalltear::Ray &, f32 &)>" }
+			],
+			"csharp": { "member": "RegisterPlacementSurface", "kind": "method" }
+		},
+		{
+			"id": "UnregisterPlacementSurfacesOwnedBy",
+			"cpp": "::Shalltear::EditorViewportOps::UnregisterPlacementSurfacesOwnedBy(ScriptRuntime::GetScriptsOwner())",
+			"returns": "u32",
+			"params": [],
+			"csharp": { "member": "UnregisterPlacementSurfacesOwnedBy", "kind": "method" }
+		},
+		{
 			"id": "FindNearestVertexIn",
 			"cpp": "::Shalltear::EditorViewportOps::FindNearestVertexIn(std::span<const ::Shalltear::Handle<::Shalltear::SceneObject>>(Slots::ToVector<::Shalltear::Handle<::Shalltear::SceneObject>>(roots)), *viewProjection, sizePx, cursorPx, outWorld)",
 			"returns": "bool",

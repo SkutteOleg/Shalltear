@@ -9,9 +9,12 @@
 #include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/Time.h"
 
+#include "Shalltear/Editor/EditorConsole.h"
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorSceneOps.h"
 #include "Shalltear/Editor/EditorSelection.h"
+
+#include "EditorConfig.h"
 
 namespace Shalltear {
 
@@ -81,6 +84,9 @@ namespace Shalltear {
 	}
 
 	void PlayModeController::EnterPlay() {
+		if (EditorConfig::ReadGeneralPreferences().clearConsoleOnPlay) {
+			EditorConsole::Clear();
+		}
 		EditorEvents::PlayStarting.Publish(EventBus::GetGlobal(), {});
 		_snapshots.clear();
 		_paused = false;

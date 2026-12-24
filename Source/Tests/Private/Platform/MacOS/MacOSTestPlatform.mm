@@ -456,4 +456,12 @@ namespace TestPlatform {
 		}
 	}
 
+	bool ShowsErrorDialogs() {
+		return false;
+	}
+
+	DialogRun RunUntilErrorDialog(const str&, u32) {
+		return {};
+	}
+
 } // namespace TestPlatform

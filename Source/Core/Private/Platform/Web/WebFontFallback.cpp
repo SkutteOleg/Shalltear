@@ -7,7 +7,7 @@ namespace Shalltear::UI {
 	SystemFontFallback::~SystemFontFallback() {
 	}
 
-	const SystemFontFile* SystemFontFallback::Find(u32, u16, bool) {
+	const SystemFontFile* SystemFontFallback::Find(u32, u16, bool, u32) {
 		return nullptr;
 	}
 

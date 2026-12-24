@@ -47,7 +47,11 @@ ShalltearAddress ShalltearVaryingsDrawAddress(ShalltearVaryings input) {
 	return ShalltearInstanceDrawAddress(gDraw.drawAddress, input.instance);
 }
 
+#ifdef SHALLTEAR_CASTER_INPUTS
+ShalltearVaryings ShalltearCasterVaryings(uint vertexId, uint instance) {
+#else
 ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_InstanceID) {
+#endif
 	ShalltearPerDraw draw = ShalltearLoadPerDraw(ShalltearInstanceDrawAddress(gDraw.drawAddress, instance));
 	ShalltearVertex vertex = ShalltearLoadVertex(draw.vertexAddress, vertexId);
 
@@ -57,6 +61,10 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 	ShalltearVertexInput vertexInput = ShalltearBuildVertexInput(draw, vertex, vertexId);
 	ShalltearVertexOutput displaced = ShalltearDefaultVertexOutput(vertexInput);
 	ShalltearVertexFunction(vertexInput, displaced);
+#ifdef SHALLTEAR_CASTER_INPUTS
+	// opposite offsets should not cancel
+	sltMoved = dot(displaced.positionOS - vertex.position, float3(1.0, 1.7320508, 2.2360680)) * sltMovedVertices;
+#endif
 	vertex.position = displaced.positionOS;
 	vertex.normal = displaced.normalOS;
 	vertex.tangent.xyz = displaced.tangentOS;
@@ -77,14 +85,19 @@ ShalltearVaryings VSMain(uint vertexId : SV_VertexID, uint instance : SV_Instanc
 #endif
 #endif
 
+#ifdef SHALLTEAR_CASTER_INPUTS
+	output.positionRWS = ShalltearTransformPosition(draw, vertex.position).xyz;
+	output.positionCS = float4(output.positionRWS, 1.0);
+#else
 	output.positionRWS = ShalltearTransformPositionRWS(draw, vertex.position);
 	output.positionCS = ShalltearClipFromRWS(output.positionRWS);
+#endif
 	output.normalWS = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.normal);
 	// w = sign, flipped when the draw mirrors
 	output.tangentWS.xyz = ShalltearTransformNormal(draw.normalMatrix0, draw.normalMatrix1, draw.normalMatrix2, vertex.tangent.xyz);
 	output.tangentWS.w = vertex.tangent.w * ShalltearDrawHandedness(draw);
 	output.uv = float2(vertex.u, vertex.v);
-	output.color = ShalltearUnpackColor(vertex.color);
+	output.color = ShalltearUnpackColor(vertex.color) * ShalltearInstanceColor(draw);
 	return output;
 }
 

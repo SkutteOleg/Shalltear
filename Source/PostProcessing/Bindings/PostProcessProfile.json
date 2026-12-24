@@ -9,6 +9,17 @@
 	"types": [
 		{ "name": "PostProcessProfile", "cpp": "::Shalltear::PostProcessProfile", "engine": "PostProcessProfile", "base": "Asset" }
 	],
+	"enums": [
+		{
+			"name": "BloomFilter",
+			"cpp": "::Shalltear::BloomFilter",
+			"underlying": "u8",
+			"values": [
+				{ "name": "Tent", "value": 0 },
+				{ "name": "Gaussian", "value": 1 }
+			]
+		}
+	],
 	"functions": [
 		{
 			"id": "GetColorGrading",
@@ -459,6 +470,20 @@
 			"csharp": { "member": "BloomClamp", "kind": "setter" }
 		},
 		{
+			"id": "GetBloomFilter",
+			"cpp": "self->bloomFilter",
+			"returns": "BloomFilter",
+			"params": [],
+			"csharp": { "member": "BloomFilter", "kind": "getter" }
+		},
+		{
+			"id": "SetBloomFilter",
+			"cpp": "self->bloomFilter = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "BloomFilter" }],
+			"csharp": { "member": "BloomFilter", "kind": "setter" }
+		},
+		{
 			"id": "GetBloomMaxIterations",
 			"cpp": "self->bloomMaxIterations",
 			"returns": "i32",
@@ -471,6 +496,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "i32" }],
 			"csharp": { "member": "BloomMaxIterations", "kind": "setter" }
+		},
+		{
+			"id": "GetBloomSkipIterations",
+			"cpp": "self->bloomSkipIterations",
+			"returns": "i32",
+			"params": [],
+			"csharp": { "member": "BloomSkipIterations", "kind": "getter" }
+		},
+		{
+			"id": "SetBloomSkipIterations",
+			"cpp": "self->bloomSkipIterations = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "i32" }],
+			"csharp": { "member": "BloomSkipIterations", "kind": "setter" }
 		}
 	]
 }

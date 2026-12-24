@@ -143,4 +143,18 @@ namespace Shalltear::Platform {
 		return result > 32;
 	}
 
+	bool Services::ShowErrorDialog(std::string_view title, std::string_view text) {
+		// nobody can close dialogs on a service's desktop
+		USEROBJECTFLAGS station{};
+		if (!::GetUserObjectInformationW(::GetProcessWindowStation(), UOI_FLAGS, &station, sizeof(station), nullptr) || (station.dwFlags & WSF_VISIBLE) == 0) {
+			return false;
+		}
+		const std::wstring wideTitle = StringUtil::UTF8ToWide(title);
+		const std::wstring wideText = StringUtil::UTF8ToWide(text);
+		const DPI_AWARENESS_CONTEXT previous = ::SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+		const int pressed = ::MessageBoxW(::GetActiveWindow(), wideText.c_str(), wideTitle.c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+		::SetThreadDpiAwarenessContext(previous);
+		return pressed != 0;
+	}
+
 } // namespace Shalltear::Platform

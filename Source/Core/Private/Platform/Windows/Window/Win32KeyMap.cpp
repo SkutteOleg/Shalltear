@@ -258,8 +258,7 @@ namespace Shalltear::Win32 {
 			if (codepoint < 0x20 || codepoint == 0x7F) {
 				return true;
 			}
-			KeyMod mods = InputInternal::CurrentMods();
-			if (HasFlag(mods, KeyMod::Ctrl) && !HasFlag(mods, KeyMod::Alt)) {
+			if (InputInternal::IsCtrlChord(InputInternal::CurrentMods())) {
 				return true;
 			}
 			InputEvent event = MakeEvent(impl, InputEventType::Text);

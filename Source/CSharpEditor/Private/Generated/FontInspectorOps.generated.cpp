@@ -19,7 +19,8 @@ namespace Shalltear::CSharpImpl::Generated {
 				const std::span<const ::Shalltear::Guid> faces(reinterpret_cast<const ::Shalltear::Guid*>(static_cast<uintptr_t>(arguments[2])), static_cast<size_t>(arguments[3]));
 				const std::span<const ::Shalltear::Guid> fallbacks(reinterpret_cast<const ::Shalltear::Guid*>(static_cast<uintptr_t>(arguments[4])), static_cast<size_t>(arguments[5]));
 				const ::Shalltear::SyntheticBoldSpacing boldSpacing = static_cast<::Shalltear::SyntheticBoldSpacing>(static_cast<uint8_t>(arguments[6]));
-				results[0] = (::Shalltear::FontInspectorOps::Apply(::Shalltear::Path(str(fontPath)), faces, fallbacks, boldSpacing)) ? 1 : 0;
+				const ::Shalltear::ColorGlyphs colorGlyphs = static_cast<::Shalltear::ColorGlyphs>(static_cast<uint8_t>(arguments[7]));
+				results[0] = (::Shalltear::FontInspectorOps::Apply(::Shalltear::Path(str(fontPath)), faces, fallbacks, boldSpacing, colorGlyphs)) ? 1 : 0;
 			});
 			ManagedTypes::FlushDirty();
 			return status;

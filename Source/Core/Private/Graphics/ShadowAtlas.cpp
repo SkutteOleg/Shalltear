@@ -84,6 +84,32 @@ namespace Shalltear::GraphicsInternal {
 		}
 	}
 
+	bool ShadowAtlasAllocator::Claim(const RectI& rect) {
+		for (size_t i = 0; i < _free.size(); ++i) {
+			RectI node = _free[i];
+			if (rect.Left() < node.Left() || rect.Top() < node.Top() || rect.Right() > node.Right() || rect.Bottom() > node.Bottom()) {
+				continue;
+			}
+			_free.erase(_free.begin() + static_cast<ptrdiff_t>(i));
+			while (node.size.x > rect.size.x) {
+				const i32 half = node.size.x / 2;
+				RectI inside;
+				for (i32 quadrant = 0; quadrant < 4; ++quadrant) {
+					const RectI part(node.position.x + (quadrant & 1) * half, node.position.y + (quadrant >> 1) * half, half, half);
+					if (rect.Left() >= part.Left() && rect.Top() >= part.Top() && rect.Right() <= part.Right() && rect.Bottom() <= part.Bottom()) {
+						inside = part;
+					} else {
+						_free.push_back(part);
+					}
+				}
+				node = inside;
+			}
+			++_allocated;
+			return true;
+		}
+		return false;
+	}
+
 	f32 ShadowScreenCoverage(const Mat4& projection, const Vec3& cameraPosition,
 							 const Vec3& lightPosition, f32 range) {
 		if (range <= 0.0f) {
@@ -130,6 +156,24 @@ namespace Shalltear::GraphicsInternal {
 				request.importance *= SHADOW_KEEP_MARGIN;
 			}
 		}
+	}
+
+	void SortObjectShadows(std::span<ObjectShadowCandidate> candidates, std::span<const u64> keptLastFrame) {
+		for (ObjectShadowCandidate& candidate : candidates) {
+			candidate.kept = std::binary_search(keptLastFrame.begin(), keptLastFrame.end(), candidate.id);
+			if (candidate.kept) {
+				candidate.distanceSquared /= SHADOW_KEEP_MARGIN;
+			}
+		}
+		std::sort(candidates.begin(), candidates.end(), [](const ObjectShadowCandidate& a, const ObjectShadowCandidate& b) {
+			if (a.priority != b.priority) {
+				return a.priority > b.priority;
+			}
+			if (a.distanceSquared != b.distanceSquared) {
+				return a.distanceSquared < b.distanceSquared;
+			}
+			return a.id < b.id;
+		});
 	}
 
 	u32 FitShadowRequests(std::span<ShadowRequest> requests, u32 atlasSize, u32 freeMaps, u64 reservedArea) {

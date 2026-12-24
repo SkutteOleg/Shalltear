@@ -18,6 +18,7 @@ using Shalltear::GraphicsInternal::MAX_OBJECT_SHADOWS;
 using Shalltear::GraphicsInternal::MAX_PUNCTUAL_TILE;
 using Shalltear::GraphicsInternal::MAX_SHADOW_MAPS;
 using Shalltear::GraphicsInternal::MIN_PUNCTUAL_TILE;
+using Shalltear::GraphicsInternal::ObjectShadowCandidate;
 using Shalltear::GraphicsInternal::ObjectShadowTileSize;
 using Shalltear::GraphicsInternal::POINT_SHADOW_FACES;
 using Shalltear::GraphicsInternal::PointFaceOf;
@@ -28,6 +29,7 @@ using Shalltear::GraphicsInternal::ShadowAtlasAllocator;
 using Shalltear::GraphicsInternal::ShadowImportance;
 using Shalltear::GraphicsInternal::ShadowRequest;
 using Shalltear::GraphicsInternal::ShadowScreenCoverage;
+using Shalltear::GraphicsInternal::SortObjectShadows;
 using Shalltear::GraphicsInternal::SortShadowRequests;
 
 namespace {
@@ -134,6 +136,25 @@ TEST(ShadowAtlasTest, RefusalKeepsAtlasUsable) {
 	EXPECT_TRUE(IsEmpty(allocator.Allocate(1024)));
 	EXPECT_FALSE(IsEmpty(allocator.Allocate(512)));
 	EXPECT_TRUE(IsEmpty(allocator.Allocate(512)));
+}
+
+TEST(ShadowAtlasTest, ClaimTakesOnlyFreeTiles) {
+	ShadowAtlasAllocator atlas(1024);
+	const RectI claimed(768, 256, 256, 256);
+	EXPECT_TRUE(atlas.Claim(claimed));
+	EXPECT_FALSE(atlas.Claim(claimed));
+	EXPECT_FALSE(atlas.Claim(RectI(512, 0, 512, 512)));
+	EXPECT_TRUE(atlas.Claim(RectI(0, 512, 512, 512)));
+	std::vector<RectI> tiles{claimed, RectI(0, 512, 512, 512)};
+	for (RectI tile = atlas.Allocate(256); !IsEmpty(tile); tile = atlas.Allocate(256)) {
+		for (const RectI& taken : tiles) {
+			EXPECT_FALSE(tile.Intersects(taken));
+		}
+		tiles.push_back(tile);
+	}
+	EXPECT_EQ(tiles.size(), 2u + 16u - 1u - 4u);
+	EXPECT_EQ(atlas.AllocatedCount(), tiles.size());
+	EXPECT_FALSE(atlas.Claim(claimed));
 }
 
 TEST(ShadowAtlasTest, TilingIsDeterministic) {
@@ -298,6 +319,19 @@ namespace {
 		std::array<u64, 2> keys{requests[0].stableKey, requests[1].stableKey};
 		std::sort(keys.begin(), keys.end());
 		return keys;
+	}
+
+	ObjectShadowCandidate Candidate(u64 id, i32 priority, f32 distance) {
+		ObjectShadowCandidate candidate;
+		candidate.id = id;
+		candidate.priority = priority;
+		candidate.distanceSquared = distance * distance;
+		return candidate;
+	}
+
+	u64 FirstObjectShadow(std::array<ObjectShadowCandidate, 2> candidates, std::span<const u64> keptLastFrame) {
+		SortObjectShadows({candidates.data(), candidates.size()}, keptLastFrame);
+		return candidates[0].id;
 	}
 
 } // namespace
@@ -498,6 +532,39 @@ TEST(ShadowAtlasTest, KeptShadowSurvivesSmallImportanceSwap) {
 
 	kept = KeptPair(1.0f, 1.1f * SHADOW_KEEP_MARGIN, {kept.data(), kept.size()});
 	EXPECT_EQ(kept, (std::array<u64, 2>{1, 3}));
+}
+
+TEST(ShadowAtlasTest, ObjectShadowsSortByPriorityThenDistance) {
+	std::array<ObjectShadowCandidate, 5> candidates{Candidate(5, 0, 3.0f), Candidate(4, 1, 9.0f), Candidate(3, 0, 2.0f),
+													Candidate(2, 0, 3.0f), Candidate(1, -1, 1.0f)};
+	SortObjectShadows({candidates.data(), candidates.size()}, {});
+	std::array<u64, 5> order{};
+	for (u32 i = 0; i < 5; ++i) {
+		order[i] = candidates[i].id;
+		EXPECT_FALSE(candidates[i].kept);
+	}
+	EXPECT_EQ(order, (std::array<u64, 5>{4, 3, 2, 5, 1}));
+}
+
+TEST(ShadowAtlasTest, KeptObjectShadowSurvivesSmallDistanceSwap) {
+	const std::array<u64, 1> keptTwo{2};
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 0, 4.0f), Candidate(2, 0, 4.1f)}, {}), 1u);
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 0, 4.0f), Candidate(2, 0, 4.1f)}, keptTwo), 2u);
+
+	const f32 edge = 4.0f * std::sqrt(SHADOW_KEEP_MARGIN);
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 0, 4.0f), Candidate(2, 0, edge * 0.99f)}, keptTwo), 2u);
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 0, 4.0f), Candidate(2, 0, edge * 1.01f)}, keptTwo), 1u);
+
+	std::array<ObjectShadowCandidate, 2> marked{Candidate(1, 0, 4.0f), Candidate(2, 0, 4.1f)};
+	SortObjectShadows({marked.data(), marked.size()}, keptTwo);
+	EXPECT_TRUE(marked[0].kept);
+	EXPECT_FALSE(marked[1].kept);
+}
+
+TEST(ShadowAtlasTest, KeptObjectShadowYieldsToPriority) {
+	const std::array<u64, 1> keptTwo{2};
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 1, 40.0f), Candidate(2, 0, 1.0f)}, keptTwo), 1u);
+	EXPECT_EQ(FirstObjectShadow({Candidate(1, 0, 1.0f), Candidate(2, 1, 40.0f)}, keptTwo), 2u);
 }
 
 TEST(ShadowAtlasTest, SpotMapEnclosesCone) {

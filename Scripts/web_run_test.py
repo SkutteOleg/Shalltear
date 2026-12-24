@@ -1,4 +1,5 @@
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -59,6 +61,7 @@ def flush():
 
 
 say("headers " + json.dumps(headers, sort_keys=True))
+say("cache " + str(page.headers.get("Cache-Control")))
 say("visits " + str(len(open(os.path.join(profile, "visits.txt")).read().split())))
 if spec.get("page") == "exits":
 	sys.stderr.write("starting\nFATAL: No usable sandbox!\n")
@@ -181,6 +184,14 @@ def verdicts(results):
 	return {name: result.verdict for name, result in results.items()}
 
 
+def setUpModule():
+	environment = mock.patch.dict(os.environ)
+	environment.start()
+	unittest.addModuleCleanup(environment.stop)
+	for name in [name for name in os.environ if name.startswith("GITHUB_")]:
+		del os.environ[name]
+
+
 class PageTest(unittest.TestCase):
 
 	def test_the_posted_exit_code_passes_through(self):
@@ -258,6 +269,44 @@ class PageTest(unittest.TestCase):
 		self.assertIn("reload=1", second["url"])
 		self.assertEqual(first["url"].split("/")[2], second["url"].split("/")[2])
 		self.assertIn(b"visits 2", stand_in.log.read_bytes())
+
+	def test_pages_open_in_turn_on_one_profile(self):
+		stand_in = StandIn(page=0, script=None)
+		(stand_in.folder / "other.html").write_text(PAGE, encoding="utf-8")
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--page", "game.html", "--then", "other.html", "--reload", "--timeout", "30",
+								 "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		visits = stand_in.visits()
+		self.assertEqual([urllib.parse.urlsplit(visit["url"]).path for visit in visits], ["/game.html", "/other.html", "/game.html"])
+		self.assertEqual(len({visit["profile"] for visit in visits}), 1)
+		self.assertEqual(len({urllib.parse.urlsplit(visit["url"]).netloc for visit in visits}), 1)
+		self.assertEqual(["reload=1" in visit["url"] for visit in visits], [False, True, True])
+		logged = stand_in.log.read_bytes()
+		self.assertEqual(logged.count(b"[web_run] open "), 3)
+		self.assertLess(logged.index(b"[web_run] open other.html"), logged.index(b"visits 2"))
+		self.assertFalse(Path(visits[0]["profile"]).exists())
+
+	def test_a_page_folder_comes_with_no_cache_unless_asked(self):
+		for extra, expected in (([], b"cache no-cache"), (["--no-store"], b"cache no-store")):
+			stand_in = StandIn(page=0, script=None)
+			with stand_in.as_browser():
+				code = web_run.main([str(stand_in.tree), "--page", "game.html", "--timeout", "30", "--log", str(stand_in.log)] + extra)
+			self.assertEqual(code, 0)
+			self.assertIn(expected, stand_in.log.read_bytes())
+		stand_in = StandIn([["A", [["Passes", "ok"]]]])
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--timeout", "30", "--log", str(stand_in.log)])
+		self.assertEqual(code, 0)
+		self.assertIn(b"cache no-store", stand_in.log.read_bytes())
+
+	def test_a_missing_next_page_opens_nothing(self):
+		stand_in = StandIn(page=0, script=None)
+		with stand_in.as_browser():
+			code = web_run.main([str(stand_in.tree), "--page", "game.html", "--then", "missing.html", "--timeout", "30",
+								 "--log", str(stand_in.log)])
+		self.assertEqual(code, 1)
+		self.assertEqual(stand_in.visits(), [])
 
 	def test_a_page_folder_gets_no_file_from_a_run(self):
 		stand_in = StandIn(page=0, script=None)
@@ -374,15 +423,72 @@ class LaunchTest(unittest.TestCase):
 
 class ServerTest(unittest.TestCase):
 
-	def origin(self, options):
+	def origin(self, options, sink=None):
 		root = Path(tempfile.mkdtemp())
 		(root / "index.html").write_text(PAGE, encoding="utf-8")
 		(root / "Game.wasm").write_bytes(b"\0asm\1\0\0\0")
 		(root / "Content.slpak").write_bytes(b"pak")
-		server = web_run.serve(root, web_run.Sink(), options=options)
+		server = web_run.serve(root, sink or web_run.Sink(), options=options)
 		self.addCleanup(server.server_close)
 		self.addCleanup(server.shutdown)
 		return f"http://127.0.0.1:{server.server_address[1]}/"
+
+	def test_a_path_stalls_once_after_its_first_bytes(self):
+		origin = self.origin(web_run.ServerOptions(stall=(".slpak", 1, 0.5)))
+		started = time.monotonic()
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+		self.assertGreaterEqual(time.monotonic() - started, 0.5)
+		started = time.monotonic()
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+		self.assertLess(time.monotonic() - started, 0.5)
+
+	def test_a_cut_path_ends_early_once_with_no_length(self):
+		origin = self.origin(web_run.ServerOptions(cut=(".slpak", 2)))
+		response = urllib.request.urlopen(origin + "Content.slpak")
+		self.assertIsNone(response.headers.get("Content-Length"))
+		self.assertEqual(response.read(), b"pa")
+		self.assertEqual(urllib.request.urlopen(origin + "Content.slpak").read(), b"pak")
+
+	def test_an_encoded_path_comes_gzipped_with_no_length(self):
+		origin = self.origin(web_run.ServerOptions(encode=".wasm"))
+		response = urllib.request.urlopen(origin + "Game.wasm")
+		self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
+		self.assertIsNone(response.headers.get("Content-Length"))
+		self.assertEqual(gzip.decompress(response.read()), b"\0asm\1\0\0\0")
+		self.assertIsNone(urllib.request.urlopen(origin + "Content.slpak").headers.get("Content-Encoding"))
+
+	def test_each_request_is_logged_with_its_status(self):
+		sink = web_run.Sink()
+		origin = self.origin(web_run.ServerOptions(fail_once=".slpak", log_requests=True), sink)
+		for name in ("Content.slpak", "Content.slpak", "Missing.slpak"):
+			with contextlib.suppress(urllib.error.HTTPError):
+				urllib.request.urlopen(origin + name).read()
+		self.assertEqual([sink.events.get(timeout=5) for _ in range(3)],
+						 [("lines", "[web_run] GET Content.slpak 503"), ("lines", "[web_run] GET Content.slpak 200"),
+						  ("lines", "[web_run] GET Missing.slpak 404")])
+		self.assertTrue(sink.events.empty())
+
+	def test_the_cache_header_comes_from_the_options(self):
+		for options, expected in ((web_run.ServerOptions(), "no-store"), (web_run.ServerOptions(cache_control="no-cache"), "no-cache")):
+			origin = self.origin(options)
+			for name in ("index.html", "Content.slpak"):
+				self.assertEqual(urllib.request.urlopen(origin + name).headers.get("Cache-Control"), expected, name)
+
+	def test_requests_are_not_logged_unless_asked(self):
+		sink = web_run.Sink()
+		origin = self.origin(web_run.ServerOptions(), sink)
+		urllib.request.urlopen(origin + "Content.slpak").read()
+		self.assertTrue(sink.events.empty())
+
+	def test_a_stall_value_parses(self):
+		self.assertEqual(web_run.stall_option(".slpak:65536:25"), (".slpak", 65536, 25.0))
+		with self.assertRaises(ValueError):
+			web_run.stall_option(".slpak:65536")
+
+	def test_a_cut_value_parses(self):
+		self.assertEqual(web_run.cut_option(".slpak:65536"), (".slpak", 65536))
+		with self.assertRaises(ValueError):
+			web_run.cut_option(".slpak")
 
 	def test_a_plain_server_sends_no_isolation_header(self):
 		origin = self.origin(web_run.ServerOptions(isolation=False))

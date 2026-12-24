@@ -458,6 +458,34 @@ public static unsafe partial class EditorSceneOps {
 		return slots[5] != 0;
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public static bool RegisterCreateAction(string group, string label, Func<Scene, SceneObject, SceneObject>? action) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorSceneOps.RegisterCreateAction");
+		}
+		using UTF8Scratch groupText = new(group, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		using UTF8Scratch labelText = new(label, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[6];
+		slots[0] = (ulong)groupText.Text.ptr;
+		slots[1] = (ulong)groupText.Text.length;
+		slots[2] = (ulong)labelText.Text.ptr;
+		slots[3] = (ulong)labelText.Text.length;
+		slots[4] = SlotCallbacks.Keep(action is null ? null : RegisterCreateActionActionCallback(action));
+		int status = EditorBindings.table.editorSceneOpsRegisterCreateAction(slots, slots + 5);
+		if (status != Bridge.OK) {
+			SlotCallbacks.Drop(slots[4]);
+			throw Bridge.Failure(status, "EditorSceneOps.RegisterCreateAction");
+		}
+		return slots[5] != 0;
+	}
+
+	static SlotCallback RegisterCreateActionActionCallback(Func<Scene, SceneObject, SceneObject> handler) {
+		return (slots, results) => {
+			SceneObject? made = handler(ObjectCache.Find<Scene>(slots[0])!, ObjectCache.SceneObject(slots[1])!);
+			results[0] = made is null ? 0UL : made._id;
+		};
+	}
+
 	public static uint UnregisterCreateEntriesOwnedBy() {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("EditorSceneOps.UnregisterCreateEntriesOwnedBy");

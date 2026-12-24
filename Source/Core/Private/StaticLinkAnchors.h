@@ -33,6 +33,7 @@
 	X(Decal)                         \
 	X(Light)                         \
 	X(MeshRenderer)                  \
+	X(InstancedMeshRenderer)         \
 	X(Environment)                   \
 	X(ReflectionProbe)               \
 	X(Skeleton)                      \

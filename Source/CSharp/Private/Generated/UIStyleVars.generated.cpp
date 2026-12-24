@@ -5,6 +5,7 @@
 
 #include "Shalltear/Core/UI/Style.h"
 #include "Shalltear/Core/UI/FontAsset.h"
+#include "Shalltear/Core/Graphics/TextureAsset.h"
 #include "Shalltear/Core/StringHash.h"
 
 #include <limits>
@@ -133,6 +134,29 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIStyleVarsSetSprites(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::TextureAsset* const sheet = ResolveObject<::Shalltear::TextureAsset>(arguments[3]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::StyleVars* const self = reinterpret_cast<::Shalltear::UI::StyleVars*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view name = Slots::View(arguments + 1);
+				self->SetSprites(name, ::Shalltear::Handle<::Shalltear::TextureAsset>(sheet));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t UIStyleVarsFindSprites(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::StyleVars* const self = reinterpret_cast<::Shalltear::UI::StyleVars*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view name = Slots::View(arguments + 1);
+				::Shalltear::TextureAsset* outValue{};
+				results[0] = (self->FindSprites(name, Slots::HandleOut<::Shalltear::TextureAsset>(outValue))) ? 1 : 0;
+				results[1] = IdOf(outValue);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 	} // anonymous namespace
 
 	void FillUIStyleVarsBindings(SltBindings& table) {
@@ -147,6 +171,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiStyleVarsGetFloat = &UIStyleVarsGetFloat;
 		table.uiStyleVarsSetFont = &UIStyleVarsSetFont;
 		table.uiStyleVarsFindFont = &UIStyleVarsFindFont;
+		table.uiStyleVarsSetSprites = &UIStyleVarsSetSprites;
+		table.uiStyleVarsFindSprites = &UIStyleVarsFindSprites;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated
