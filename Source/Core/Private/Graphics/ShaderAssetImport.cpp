@@ -582,6 +582,22 @@ namespace Shalltear {
 						  assetPath.ToString());
 		}
 
+		void WarnPastBrowserRoom(const Path& assetPath, const SpirvReflection& reflection) {
+			constexpr u32 STAGE_ROOM = 16;
+			constexpr std::pair<RHI::DescriptorType, const char*> Kinds[] = {{RHI::DescriptorType::SampledTexture, "textures"},
+																			 {RHI::DescriptorType::Sampler, "samplers"}};
+			for (const auto& [type, plural] : Kinds) {
+				u32 count = 0;
+				for (const RHI::DescriptorBindingDesc& read : reflection.reads) {
+					count += read.type == type ? 1 : 0;
+				}
+				if (count > STAGE_ROOM) {
+					SLT_LOG_WARN("Graphics", "shader '{}' reads {} {} in 1 stage ({} allowed in some browsers)", assetPath.ToString(), count, plural,
+								 STAGE_ROOM);
+				}
+			}
+		}
+
 		bool ObtainStage(const ShaderCompileInput& input, const Path& assetPath,
 						 ShaderStageKind stage, std::span<const str> keywordDefines, ShaderCompileMode mode, ShaderTarget target,
 						 Vector<ShaderAsset::Dependency>& dependencies, Vector<u8>& outCode, SpirvReflection& outReflection,
@@ -655,6 +671,9 @@ namespace Shalltear {
 				ReportUntranslatable(assetPath, outReflection.error);
 				return false;
 			}
+			if (reportWarnings) {
+				WarnPastBrowserRoom(assetPath, outReflection);
+			}
 			const u64 stamp = ShaderTranslators::GetStamp(target);
 			if (ShaderCache::TryLoadTranslated(entryKey, {manifest.data(), manifest.size()}, stamp, outCode)) {
 				return true;
@@ -689,6 +708,24 @@ namespace Shalltear {
 			for (const str& keyword : keywords) {
 				out.push_back(keyword + "=1");
 			}
+		}
+
+		bool ReadsFitSets(const SpirvReflection& vertex, const SpirvReflection& pixel, str& outDifference) {
+			for (u32 set = 0; set < RHI::TABLE_SET; ++set) {
+				auto inSet = [set](const RHI::DescriptorBindingDesc& read) { return read.set == set; };
+				auto count = std::count_if(vertex.reads.begin(), vertex.reads.end(), inSet);
+				for (const RHI::DescriptorBindingDesc& read : pixel.reads) {
+					const bool shared = std::any_of(vertex.reads.begin(), vertex.reads.end(), [&read](const RHI::DescriptorBindingDesc& other) {
+						return other.set == read.set && other.binding == read.binding;
+					});
+					count += inSet(read) && !shared ? 1 : 0;
+				}
+				if (count > static_cast<std::ptrdiff_t>(RHI::TransientSetWriter::MAX_WRITES)) {
+					outDifference = std::format("reads {} set-{} resources, {} allowed", count, set, RHI::TransientSetWriter::MAX_WRITES);
+					return false;
+				}
+			}
+			return true;
 		}
 
 		constexpr const char* DEPTH_PROGRAM_DEFINE = "SHALLTEAR_DEPTH_PROGRAM=1";
@@ -871,7 +908,7 @@ namespace Shalltear {
 						return false;
 					}
 				}
-				return true;
+				return ReadsFitSets(reflections.vertex, pixelReflection, outDifference);
 			};
 			if (!fits(reflections.pixel)) {
 				return false;
@@ -1029,6 +1066,10 @@ namespace Shalltear {
 					return false;
 				}
 			}
+			if (str problem; !ReadsFitSets(kernelReflection, SpirvReflection{}, problem)) {
+				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' {}", sourcePath.ToString(), problem);
+				return false;
+			}
 			bindings = kernelReflection.bindings;
 			pushConstantSize = kernelReflection.pushConstantSize;
 			threadGroupSize = kernelReflection.threadGroupSize;
@@ -1049,6 +1090,10 @@ namespace Shalltear {
 				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' reflection rejected: {}", sourcePath.ToString(), mergeError);
 				return false;
 			}
+			if (str problem; !ReadsFitSets(vertexReflection, pixelReflection, problem)) {
+				SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' {}", sourcePath.ToString(), problem);
+				return false;
+			}
 			threadGroupSize = {};
 
 			MergeMaterialInterfaces(vertexReflection, pixelReflection, uniformBlocks, resources);
@@ -1056,12 +1101,10 @@ namespace Shalltear {
 
 		u32 materialTextures = 0;
 		u32 materialSamplers = 0;
-		u32 materialResources = 0;
 		for (const ShaderResourceInfo& resource : resources) {
 			if (pragmas.kernel || resource.set != MATERIAL_DESCRIPTOR_SET) {
 				continue;
 			}
-			++materialResources;
 			if (resource.type == RHI::DescriptorType::SampledTexture) {
 				++materialTextures;
 			} else if (resource.type == RHI::DescriptorType::Sampler) {
@@ -1071,11 +1114,6 @@ namespace Shalltear {
 		if (materialTextures != materialSamplers) {
 			SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' declares {} set-{} texture(s) and {} sampler(s). Each texture needs a sampler, paired in binding order",
 						  sourcePath.ToString(), materialTextures, MATERIAL_DESCRIPTOR_SET, materialSamplers);
-			return false;
-		}
-		if (materialResources > MAX_MATERIAL_SET_RESOURCES) {
-			SLT_LOG_ERROR("Graphics", "ShaderAsset: '{}' declares {} set-{} resources (transient set writer takes {})",
-						  sourcePath.ToString(), materialResources, MATERIAL_DESCRIPTOR_SET, MAX_MATERIAL_SET_RESOURCES);
 			return false;
 		}
 
@@ -1333,11 +1371,15 @@ namespace Shalltear {
 			return SHADER_BASE_VARIANT;
 		}
 		MergeMaterialInterfaces(vertexReflection, pixelReflection, variantBlocks, variantResources);
+		str names;
+		for (const str& keyword : wanted) {
+			names += (names.empty() ? "" : " ") + keyword;
+		}
+		if (!ReadsFitSets(vertexReflection, pixelReflection, error)) {
+			SLT_LOG_ERROR("Graphics", "shader '{}': keyword set '{}' {}. Drawing the base variant", virtualPath, names, error);
+			return SHADER_BASE_VARIANT;
+		}
 		if (!ShaderInterfacesMatch(*this, variantBindings, variantPushConstantSize, variantBlocks, variantResources, error)) {
-			str names;
-			for (const str& keyword : wanted) {
-				names += (names.empty() ? "" : " ") + keyword;
-			}
 			SLT_LOG_ERROR("Graphics", "shader '{}': keyword set '{}' changes the shader's interface ({}). Drawing the base variant",
 						  virtualPath, names, error);
 			return SHADER_BASE_VARIANT;

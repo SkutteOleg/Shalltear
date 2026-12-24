@@ -690,6 +690,11 @@ namespace Shalltear::RHI {
 										 : 0.0;
 			impl->framebufferColorSamples = static_cast<u32>(props.properties.limits.framebufferColorSampleCounts);
 			impl->framebufferDepthSamples = static_cast<u32>(props.properties.limits.framebufferDepthSampleCounts);
+			impl->stageLimits.uniformBuffers = props.properties.limits.maxPerStageDescriptorUniformBuffers;
+			impl->stageLimits.storageBuffers = props.properties.limits.maxPerStageDescriptorStorageBuffers;
+			impl->stageLimits.textures = props.properties.limits.maxPerStageDescriptorSampledImages;
+			impl->stageLimits.samplers = props.properties.limits.maxPerStageDescriptorSamplers;
+			impl->maxUniformRange = props.properties.limits.maxUniformBufferRange;
 		}
 
 		f32 queuePriority = 1.0f;
@@ -973,18 +978,21 @@ namespace Shalltear::RHI {
 			resource.mapped = nullptr;
 			resource.deviceAddress = 0;
 		}
+		auto destroyTexture = [this](TextureResource& resource) {
+			for (VkImageView layerView : resource.layerViews) {
+				fd.vkDestroyImageView(device, layerView, nullptr);
+			}
+			if (resource.view) {
+				fd.vkDestroyImageView(device, resource.view, nullptr);
+			}
+			if (resource.allocation) {
+				vmaDestroyImage(allocator, resource.image, resource.allocation);
+			}
+		};
 		for (auto& slot : textures.slots) {
 			TextureResource& resource = slot.resource;
 			if (slot.alive) {
-				for (VkImageView layerView : resource.layerViews) {
-					fd.vkDestroyImageView(device, layerView, nullptr);
-				}
-				if (resource.view) {
-					fd.vkDestroyImageView(device, resource.view, nullptr);
-				}
-				if (resource.allocation) {
-					vmaDestroyImage(allocator, resource.image, resource.allocation);
-				}
+				destroyTexture(resource);
 			}
 			resource.layerViews.clear();
 			resource.view = VK_NULL_HANDLE;
@@ -1011,6 +1019,19 @@ namespace Shalltear::RHI {
 				setLayout = VK_NULL_HANDLE;
 			}
 		}
+
+		for (UnwrittenTexture& made : unwrittenTextures) {
+			destroyTexture(made.resource);
+		}
+		unwrittenTextures.clear();
+		if (unwrittenSampler.sampler) {
+			fd.vkDestroySampler(device, unwrittenSampler.sampler, nullptr);
+		}
+		unwrittenSampler = {};
+		if (unwrittenBuffer.buffer) {
+			vmaDestroyBuffer(allocator, unwrittenBuffer.buffer, unwrittenBuffer.allocation);
+		}
+		unwrittenBuffer = {};
 
 		for (auto& [hash, layout] : setLayoutCache) {
 			fd.vkDestroyDescriptorSetLayout(device, layout, nullptr);
@@ -1618,6 +1639,10 @@ namespace Shalltear::RHI {
 		frame.commandListImpl.inRenderPass = false;
 		frame.commandListImpl.pipelineRefused = false;
 		frame.commandListImpl.frontFaceSet = false;
+		for (auto& sets : frame.commandListImpl.boundSets) {
+			std::fill(std::begin(sets), std::end(sets), BoundSet{});
+		}
+		frame.commandListImpl.setsChecked = false;
 
 		impl->inFrame = true;
 		return &frame.commandList;

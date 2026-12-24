@@ -2051,6 +2051,7 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationGetCPU;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientAllocationSetCPU;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetIsValid;
+	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterReads;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteUniformBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteStorageBuffer;
 	public delegate* unmanaged<ulong*, ulong*, int> rhiTransientSetWriterWriteTexture;
@@ -2759,6 +2760,8 @@ internal unsafe struct SltBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetStage;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetBindingsField;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetBindingsField;
+	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetReads;
+	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetReads;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetPushConstantSize;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionSetPushConstantSize;
 	public delegate* unmanaged<ulong*, ulong*, int> spirvReflectionGetThreadGroupSize;
@@ -4531,7 +4534,7 @@ internal unsafe struct SltBindings {
 }
 
 internal static unsafe class Bindings {
-	internal const ulong LAYOUT_HASH = 0x94fcd481fdf6c5c7;
+	internal const ulong LAYOUT_HASH = 0xc2f3a5d8694ac4c0;
 
 	internal static SltBindings table;
 

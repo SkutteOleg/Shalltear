@@ -1,9 +1,11 @@
 #include "Graphics/RHIValidation.h"
+#include "Graphics/SpirvReads.h"
 #include "Graphics/Vulkan/VulkanInternal.h"
 
 #include "Shalltear/Core/StringHash.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace Shalltear::RHI {
 
@@ -65,18 +67,36 @@ namespace Shalltear::RHI {
 			return flags ? flags : VK_SHADER_STAGE_ALL_GRAPHICS;
 		}
 
-		bool BuildPipelineLayout(DeviceImpl& impl, std::span<const DescriptorBindingDesc> bindings, u32 pushConstantSize,
-								 VkShaderStageFlags pushStages, VkDescriptorSetLayout (&setLayouts)[MAX_DESCRIPTOR_SETS],
-								 u32& setCount, VkPipelineLayout& layout) {
-			setCount = 0;
-			for (const DescriptorBindingDesc& binding : bindings) {
-				setCount = std::max(setCount, binding.set + 1);
-			}
-			if (setCount > MAX_DESCRIPTOR_SETS) {
-				return false;
-			}
+		struct StageCode {
+			ShaderStage stage = ShaderStage::None;
+			std::span<const u8> code;
+		};
 
-			Vector<DescriptorBindingDesc> sorted{GetMemoryResource(MemTag::Graphics)};
+		bool CollectBindings(const DeviceImpl& impl, std::span<const DescriptorBindingDesc> declared, std::span<const StageCode> stages,
+							 const char* call, const char* name, PipelineBindings& out) {
+			Vector<SpirvRead> reads{GetMemoryResource(MemTag::Graphics)};
+			for (const StageCode& stage : stages) {
+				if (!FindSpirvReads(stage.code, reads)) {
+					SLT_LOG_ERROR("Graphics", "{}: '{}' has a stage that isn't SPIR-V", call, name);
+					return false;
+				}
+				for (const SpirvRead& read : reads) {
+					const auto desc = std::find_if(declared.begin(), declared.end(), [&read](const DescriptorBindingDesc& candidate) {
+						return candidate.set == read.set && candidate.binding == read.binding;
+					});
+					if (desc == declared.end()) {
+						SLT_LOG_ERROR("Graphics", "{}: '{}' reads set {} binding {} (not in its bindings)", call, name, read.set, read.binding);
+						return false;
+					}
+					out.Add({read.set, read.binding, desc->type, stage.stage, read.dimension, read.integer, read.multisampled});
+				}
+			}
+			return out.Index(call, name) && CheckStageLimits(out, impl.stageLimits, call, name);
+		}
+
+		bool BuildPipelineLayout(DeviceImpl& impl, const PipelineBindings& bindings, u32 pushConstantSize, VkShaderStageFlags pushStages,
+								 VkDescriptorSetLayout (&setLayouts)[MAX_DESCRIPTOR_SETS], VkPipelineLayout& layout) {
+			const u32 setCount = bindings.CountSets();
 			for (u32 set = 0; set < setCount; ++set) {
 				if (set == TABLE_SET) {
 					if (!impl.table.layout) {
@@ -85,16 +105,7 @@ namespace Shalltear::RHI {
 					setLayouts[set] = impl.table.layout;
 					continue;
 				}
-				sorted.clear();
-				for (const DescriptorBindingDesc& binding : bindings) {
-					if (binding.set == set) {
-						sorted.push_back(binding);
-					}
-				}
-				std::sort(sorted.begin(), sorted.end(), [](const DescriptorBindingDesc& a, const DescriptorBindingDesc& b) {
-					return a.binding < b.binding;
-				});
-				setLayouts[set] = impl.GetOrCreateSetLayout({sorted.data(), sorted.size()});
+				setLayouts[set] = impl.GetOrCreateSetLayout(bindings.OfSet(set));
 			}
 
 			VkPushConstantRange pushRange{};
@@ -110,6 +121,16 @@ namespace Shalltear::RHI {
 			}
 			SLT_VK_CHECK(impl, impl.fd.vkCreatePipelineLayout(impl.device, &layoutInfo, nullptr, &layout));
 			return true;
+		}
+
+		void AdoptBindings(PipelineResource& pipeline, std::span<const DescriptorBindingDesc> declared, PipelineBindings&& bindings,
+						   const VkDescriptorSetLayout (&setLayouts)[MAX_DESCRIPTOR_SETS], const char* name) {
+			pipeline.setCount = bindings.CountSets();
+			pipeline.declaredSets = CountDeclaredSets(declared);
+			pipeline.bindsTable = pipeline.setCount > TABLE_SET;
+			std::copy(std::begin(setLayouts), std::end(setLayouts), pipeline.setLayouts);
+			pipeline.bindings = std::move(bindings);
+			pipeline.debugName = name;
 		}
 
 		VkDescriptorPool CreateGrowablePool(DeviceImpl& impl, u32 sets) {
@@ -130,13 +151,13 @@ namespace Shalltear::RHI {
 
 	} // anonymous namespace
 
-	VkDescriptorSetLayout DeviceImpl::GetOrCreateSetLayout(std::span<const DescriptorBindingDesc> setBindings) {
+	VkDescriptorSetLayout DeviceImpl::GetOrCreateSetLayout(std::span<const PipelineBinding> setBindings) {
 		u64 hash = 1469598103934665603ull;
 		auto mix = [&hash](u64 value) {
 			hash ^= value;
 			hash *= 1099511628211ull;
 		};
-		for (const DescriptorBindingDesc& binding : setBindings) {
+		for (const PipelineBinding& binding : setBindings) {
 			mix(binding.binding);
 			mix(static_cast<u64>(binding.type) << 8);
 			mix(static_cast<u64>(binding.stages) << 16);
@@ -148,7 +169,7 @@ namespace Shalltear::RHI {
 		}
 
 		Vector<VkDescriptorSetLayoutBinding> vkBindings{GetMemoryResource(MemTag::Graphics)};
-		for (const DescriptorBindingDesc& binding : setBindings) {
+		for (const PipelineBinding& binding : setBindings) {
 			VkDescriptorSetLayoutBinding vkBinding{};
 			vkBinding.binding = binding.binding;
 			vkBinding.descriptorType = ToVkDescriptorType(binding.type);
@@ -438,35 +459,78 @@ namespace Shalltear::RHI {
 		writer._device = impl;
 		writer._pipelineIndex = pipeline.index;
 		writer._setIndex = setIndex;
+		static_assert(sizeof(writer._slots) == SLOT_TABLE_SIZE);
+		std::memcpy(writer._slots, resource->bindings.SlotsOf(setIndex), SLOT_TABLE_SIZE);
 		return writer;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteUniformBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::UniformBuffer, offset, range, buffer.index, buffer.generation};
+	VkImageView DeviceImpl::GetUnwrittenView(const PipelineBinding& binding) {
+		const u32 key = static_cast<u32>(binding.dimension) << 2 | (binding.integer ? 2u : 0u) | (binding.multisampled ? 1u : 0u);
+		for (const UnwrittenTexture& made : unwrittenTextures) {
+			if (made.key == key) {
+				return made.resource.view;
+			}
 		}
-		return *this;
+		const bool cube = binding.dimension == TextureDimension::Cube || binding.dimension == TextureDimension::CubeArray;
+		UnwrittenTexture made;
+		made.key = key;
+		TextureResource& texture = made.resource;
+		texture.size = {1, 1};
+		texture.format = binding.integer ? Format::R32Uint : Format::RGBA8Unorm;
+		texture.usage = TextureUsage::Sampled | TextureUsage::TransferDst;
+		texture.samples = binding.multisampled ? 4 : 1;
+		texture.arrayLayers = cube ? 6 : 1;
+		texture.dimension = binding.dimension;
+		if (CreateTextureObjects(texture, "UnwrittenBinding")) {
+			ImmediateSubmit([&](VkCommandBuffer cmd) {
+				CmdTransitionImage(*this, cmd, texture.image, ResourceState::Undefined, ResourceState::TransferDst, false);
+				const VkClearColorValue zero{};
+				const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, texture.arrayLayers};
+				fd.vkCmdClearColorImage(cmd, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
+				CmdTransitionImage(*this, cmd, texture.image, ResourceState::TransferDst, ResourceState::ShaderResource, false);
+			});
+		}
+		unwrittenTextures.push_back(std::move(made));
+		return unwrittenTextures.back().resource.view;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteStorageBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::StorageBuffer, offset, range, buffer.index, buffer.generation};
+	bool DeviceImpl::ResolveUnwritten(const PipelineBinding& binding, ResolvedWrite& out) {
+		constexpr u64 UNWRITTEN_BUFFER_SIZE = 64ull << 10;
+		switch (binding.type) {
+		case DescriptorType::UniformBuffer:
+			if (!unwrittenBuffer.buffer) {
+				unwrittenBuffer.size = UNWRITTEN_BUFFER_SIZE;
+				unwrittenBuffer.usage = BufferUsage::Uniform;
+				unwrittenBuffer.access = MemoryAccess::CPUToGPU;
+				if (!CreateBufferObject(unwrittenBuffer, "UnwrittenBinding")) {
+					return false;
+				}
+				std::memset(unwrittenBuffer.mapped, 0, UNWRITTEN_BUFFER_SIZE);
+				vmaFlushAllocation(allocator, unwrittenBuffer.allocation, 0, VK_WHOLE_SIZE);
+			}
+			out.object = reinterpret_cast<u64>(unwrittenBuffer.buffer);
+			out.range = std::min(UNWRITTEN_BUFFER_SIZE, maxUniformRange);
+			return true;
+		case DescriptorType::SampledTexture:
+			out.object = reinterpret_cast<u64>(GetUnwrittenView(binding));
+			out.imageLayout = ToStateMasks(ResourceState::ShaderResource, false).layout;
+			return out.object != 0;
+		case DescriptorType::Sampler:
+			if (!unwrittenSampler.sampler && !CreateSamplerObject(unwrittenSampler)) {
+				return false;
+			}
+			out.object = reinterpret_cast<u64>(unwrittenSampler.sampler);
+			return true;
+		// no stand-in for storage buffers (idx may run past it)
+		case DescriptorType::StorageBuffer:
+		case DescriptorType::Count:
+			break;
 		}
-		return *this;
+		return false;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteTexture(u32 binding, TextureHandle texture) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::SampledTexture, 0, 0, texture.index, texture.generation};
-		}
-		return *this;
-	}
-
-	TransientSetWriter& TransientSetWriter::WriteSampler(u32 binding, SamplerHandle sampler) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::Sampler, 0, 0, sampler.index, sampler.generation};
-		}
-		return *this;
+	u32 TransientSetWriter::SearchSlot(u32 binding) const {
+		return _device->pipelines.slots[_pipelineIndex].resource.bindings.SlotOf(_setIndex, binding);
 	}
 
 	TransientSet TransientSetWriter::Commit() {
@@ -475,81 +539,99 @@ namespace Shalltear::RHI {
 		}
 		DeviceImpl& impl = *_device;
 		PipelineResource& pipeline = impl.pipelines.slots[_pipelineIndex].resource;
-		if (_setIndex >= pipeline.setCount) {
+		if (_setIndex >= pipeline.declaredSets) {
 			SLT_LOG_WARN("Graphics", "TransientSetWriter: set {} not present on the pipeline", _setIndex);
+			return {};
+		}
+		const std::span<const PipelineBinding> bindings = pipeline.bindings.OfSet(_setIndex);
+		if (bindings.empty()) {
 			return {};
 		}
 
 		VkDescriptorSetLayout layout = pipeline.setLayouts[_setIndex];
 
+		auto resolve = [&](const StagedWrite& staged, ResolvedWrite& out) {
+			switch (staged.type) {
+			case DescriptorType::UniformBuffer:
+			case DescriptorType::StorageBuffer: {
+				BufferResource* buffer = impl.buffers.Resolve(BufferHandle{staged.resourceIndex, staged.resourceGeneration});
+				if (!buffer) {
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer at binding {}", out.binding);
+					return false;
+				}
+				if (staged.type == DescriptorType::StorageBuffer &&
+					!HasFlag(buffer->usage, BufferUsage::Storage) && !HasFlag(buffer->usage, BufferUsage::Vertex)) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: the buffer at binding {} wasn't created with Storage usage", out.binding);
+					return false;
+				}
+				if (staged.offset % BINDING_OFFSET_ALIGNMENT != 0) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {} (allocate with default alignment)",
+								  staged.offset, out.binding, BINDING_OFFSET_ALIGNMENT);
+					return false;
+				}
+				out.object = reinterpret_cast<u64>(buffer->buffer);
+				out.offset = staged.offset;
+				out.range = staged.range;
+				return true;
+			}
+			case DescriptorType::SampledTexture: {
+				TextureResource* texture = impl.textures.Resolve(TextureHandle{staged.resourceIndex, staged.resourceGeneration});
+				if (!texture) {
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture at binding {}", out.binding);
+					return false;
+				}
+				if (texture->state != ResourceState::ShaderResource) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: texture at binding {} is in state {}, not ShaderResource (missing TransitionTexture)",
+								  out.binding, ResourceStateName(texture->state));
+				}
+				out.object = reinterpret_cast<u64>(texture->view);
+				out.imageLayout = ToStateMasks(ResourceState::ShaderResource, IsDepthFormat(texture->format)).layout;
+				return true;
+			}
+			case DescriptorType::Sampler: {
+				SamplerResource* sampler = impl.samplers.Resolve(SamplerHandle{staged.resourceIndex, staged.resourceGeneration});
+				if (!sampler) {
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler at binding {}", out.binding);
+					return false;
+				}
+				out.object = reinterpret_cast<u64>(sampler->sampler);
+				return true;
+			}
+			case DescriptorType::Count:
+				break;
+			}
+			return false;
+		};
+
 		ResolvedWrite resolved[MAX_WRITES];
-		u32 count = 0;
+		const u32 count = static_cast<u32>(bindings.size());
 		u64 hash = 1469598103934665603ull;
 		auto mix = [&hash](u64 value) {
 			hash ^= value;
 			hash *= 1099511628211ull;
 		};
 		mix(reinterpret_cast<u64>(layout));
-		for (u32 i = 0; i < _writeCount; ++i) {
-			const StagedWrite& staged = _writes[i];
-			ResolvedWrite& out = resolved[count];
+		for (u32 slot = 0; slot < count; ++slot) {
+			const PipelineBinding& binding = bindings[slot];
+			ResolvedWrite& out = resolved[slot];
 			out = ResolvedWrite{};
-			out.binding = staged.binding;
-			out.type = staged.type;
+			out.binding = binding.binding;
+			out.type = binding.type;
 
-			switch (staged.type) {
-			case DescriptorType::UniformBuffer:
-			case DescriptorType::StorageBuffer: {
-				BufferResource* buffer = impl.buffers.Resolve(BufferHandle{staged.resourceIndex, staged.resourceGeneration});
-				if (!buffer) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer at binding {}", staged.binding);
-					continue;
-				}
-				if (staged.type == DescriptorType::StorageBuffer &&
-					!HasFlag(buffer->usage, BufferUsage::Storage) && !HasFlag(buffer->usage, BufferUsage::Vertex)) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: the buffer at binding {} wasn't created with Storage usage", staged.binding);
-					continue;
-				}
-				if (staged.a % BINDING_OFFSET_ALIGNMENT != 0) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {} (allocate with default alignment)",
-								  staged.a, staged.binding, BINDING_OFFSET_ALIGNMENT);
-					continue;
-				}
-				out.object = reinterpret_cast<u64>(buffer->buffer);
-				out.offset = staged.a;
-				out.range = staged.b;
-				break;
+			const u32 bit = 1u << slot;
+			const bool written = (_written & bit) != 0;
+			const bool usable = written && _writes[slot].type == binding.type;
+			if (!usable && (pipeline.unwrittenReported[_setIndex] & bit) == 0) {
+				pipeline.unwrittenReported[_setIndex] |= bit;
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} {} ('{}')", binding.binding, _setIndex,
+							  written ? "is written as another type" : "isn't written", pipeline.debugName);
 			}
-			case DescriptorType::SampledTexture: {
-				TextureResource* texture = impl.textures.Resolve(TextureHandle{staged.resourceIndex, staged.resourceGeneration});
-				if (!texture) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture at binding {}", staged.binding);
-					continue;
-				}
-				if (texture->state != ResourceState::ShaderResource) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: texture at binding {} is in state {}, not ShaderResource (missing TransitionTexture)",
-								  staged.binding, ResourceStateName(texture->state));
-				}
-				out.object = reinterpret_cast<u64>(texture->view);
-				out.imageLayout = ToStateMasks(ResourceState::ShaderResource, IsDepthFormat(texture->format)).layout;
-				break;
-			}
-			case DescriptorType::Sampler: {
-				SamplerResource* sampler = impl.samplers.Resolve(SamplerHandle{staged.resourceIndex, staged.resourceGeneration});
-				if (!sampler) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler at binding {}", staged.binding);
-					continue;
-				}
-				out.object = reinterpret_cast<u64>(sampler->sampler);
-				break;
-			}
-			default:
-				continue;
+			if ((!usable || !resolve(_writes[slot], out)) && !impl.ResolveUnwritten(binding, out)) {
+				return {};
 			}
 			mix(out.object);
 			mix(out.offset ^ (out.range << 1));
 			mix(static_cast<u64>(out.binding) | (static_cast<u64>(out.type) << 32));
-			++count;
 		}
 		mix(count);
 
@@ -557,13 +639,13 @@ namespace Shalltear::RHI {
 		if (!set) {
 			set = impl.AllocateTransientDescriptorSet(layout);
 
-			VkWriteDescriptorSet writes[MAX_WRITES]{};
-			VkDescriptorBufferInfo bufferInfos[MAX_WRITES]{};
-			VkDescriptorImageInfo imageInfos[MAX_WRITES]{};
+			VkWriteDescriptorSet writes[MAX_WRITES];
+			VkDescriptorBufferInfo bufferInfos[MAX_WRITES];
+			VkDescriptorImageInfo imageInfos[MAX_WRITES];
 			for (u32 i = 0; i < count; ++i) {
 				const ResolvedWrite& item = resolved[i];
 				VkWriteDescriptorSet& write = writes[i];
-				write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				write = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
 				write.dstSet = set;
 				write.dstBinding = item.binding;
 				write.descriptorCount = 1;
@@ -583,9 +665,7 @@ namespace Shalltear::RHI {
 					break;
 				}
 			}
-			if (count > 0) {
-				impl.fd.vkUpdateDescriptorSets(impl.device, count, writes, 0, nullptr);
-			}
+			impl.fd.vkUpdateDescriptorSets(impl.device, count, writes, 0, nullptr);
 			if (set) {
 				impl.RememberTransientSetContent(layout, hash, resolved, count, set);
 			}
@@ -606,11 +686,14 @@ namespace Shalltear::RHI {
 		if (impl->lost) {
 			return {};
 		}
+		const char* name = DebugNameOf(desc.debugName);
+		const StageCode codes[] = {{ShaderStage::Vertex, desc.vertexCode}, {ShaderStage::Pixel, desc.pixelCode}};
+		PipelineBindings bindings;
+		if (!CollectBindings(*impl, desc.bindings, {codes, depthOnly ? 1u : 2u}, "CreateGraphicsPipeline", name, bindings)) {
+			return {};
+		}
 
 		auto createModule = [&](std::span<const u8> spirv) -> VkShaderModule {
-			if (spirv.size() % 4 != 0) {
-				return VK_NULL_HANDLE;
-			}
 			VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
 			info.codeSize = spirv.size();
 			info.pCode = reinterpret_cast<const u32*>(spirv.data());
@@ -629,18 +712,17 @@ namespace Shalltear::RHI {
 			if (pixelModule) {
 				impl->fd.vkDestroyShaderModule(impl->device, pixelModule, nullptr);
 			}
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: shader module creation failed ('{}')", desc.debugName ? desc.debugName : "<unnamed>");
+			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: shader module creation failed ('{}')", name);
 			return {};
 		}
 
 		VkDescriptorSetLayout setLayouts[MAX_DESCRIPTOR_SETS]{};
-		u32 setCount = 0;
 		VkPipelineLayout layout = VK_NULL_HANDLE;
-		if (!BuildPipelineLayout(*impl, desc.bindings, desc.pushConstantSize, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-								 setLayouts, setCount, layout)) {
+		if (!BuildPipelineLayout(*impl, bindings, desc.pushConstantSize, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, setLayouts,
+								 layout)) {
 			impl->fd.vkDestroyShaderModule(impl->device, vertexModule, nullptr);
 			impl->fd.vkDestroyShaderModule(impl->device, pixelModule, nullptr);
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: set idx exceeds the set-{} convention", MAX_DESCRIPTOR_SETS - 1);
+			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline: '{}' reads the texture table (the device has none)", name);
 			return {};
 		}
 
@@ -841,7 +923,7 @@ namespace Shalltear::RHI {
 
 		if (result != VK_SUCCESS) {
 			impl->fd.vkDestroyPipelineLayout(impl->device, layout, nullptr);
-			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline failed ({}): {}", desc.debugName ? desc.debugName : "<unnamed>", VkResultName(result));
+			SLT_LOG_ERROR("Graphics", "CreateGraphicsPipeline failed ({}): {}", name, VkResultName(result));
 			return {};
 		}
 
@@ -849,12 +931,7 @@ namespace Shalltear::RHI {
 		PipelineResource& resource = impl->pipelines.slots[index].resource;
 		resource.pipeline = pipeline;
 		resource.layout = layout;
-		for (u32 set = 0; set < setCount; ++set) {
-			resource.setLayouts[set] = setLayouts[set];
-		}
-		resource.setCount = setCount;
-		resource.bindsTable = setCount > TABLE_SET;
-		resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+		AdoptBindings(resource, desc.bindings, std::move(bindings), setLayouts, name);
 		resource.pushConstantSize = desc.pushConstantSize;
 		for (u32 i = 0; i < desc.colorFormatCount; ++i) {
 			resource.colorFormats[i] = desc.colorFormats[i];
@@ -872,14 +949,15 @@ namespace Shalltear::RHI {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		const char* name = DebugNameOf(desc.debugName);
-		if (desc.code.size() % 4 != 0) {
-			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: no kernel stage ('{}')", name);
-			return {};
-		}
 		if (!CheckComputePipelineDesc(desc)) {
 			return {};
 		}
 		if (impl->lost) {
+			return {};
+		}
+		const StageCode code{ShaderStage::Compute, desc.code};
+		PipelineBindings bindings;
+		if (!CollectBindings(*impl, desc.bindings, {&code, 1}, "CreateComputePipeline", name, bindings)) {
 			return {};
 		}
 
@@ -893,11 +971,10 @@ namespace Shalltear::RHI {
 		}
 
 		VkDescriptorSetLayout setLayouts[MAX_DESCRIPTOR_SETS]{};
-		u32 setCount = 0;
 		VkPipelineLayout layout = VK_NULL_HANDLE;
-		if (!BuildPipelineLayout(*impl, desc.bindings, desc.pushConstantSize, VK_SHADER_STAGE_COMPUTE_BIT, setLayouts, setCount, layout)) {
+		if (!BuildPipelineLayout(*impl, bindings, desc.pushConstantSize, VK_SHADER_STAGE_COMPUTE_BIT, setLayouts, layout)) {
 			impl->fd.vkDestroyShaderModule(impl->device, module, nullptr);
-			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: set idx exceeds the set-{} convention ('{}')", MAX_DESCRIPTOR_SETS - 1, name);
+			SLT_LOG_ERROR("Graphics", "CreateComputePipeline: '{}' reads the texture table (the device has none)", name);
 			return {};
 		}
 
@@ -922,12 +999,7 @@ namespace Shalltear::RHI {
 		resource.layout = layout;
 		resource.bindPoint = VK_PIPELINE_BIND_POINT_COMPUTE;
 		resource.pushStages = VK_SHADER_STAGE_COMPUTE_BIT;
-		for (u32 set = 0; set < setCount; ++set) {
-			resource.setLayouts[set] = setLayouts[set];
-		}
-		resource.setCount = setCount;
-		resource.bindsTable = setCount > TABLE_SET;
-		resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+		AdoptBindings(resource, desc.bindings, std::move(bindings), setLayouts, name);
 		resource.pushConstantSize = desc.pushConstantSize;
 
 		impl->SetDebugName(reinterpret_cast<u64>(pipeline), VK_OBJECT_TYPE_PIPELINE, desc.debugName);

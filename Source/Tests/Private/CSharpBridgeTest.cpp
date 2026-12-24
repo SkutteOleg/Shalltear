@@ -595,6 +595,24 @@ TEST_F(CSharpRuntimeFixture, RegionUploadsCross) {
 	WindowSystem::Terminate();
 }
 
+TEST_F(CSharpRuntimeFixture, PipelineReadsCross) {
+	WindowSystem::Initialize();
+	RenderSystem::Initialize();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		RenderSystem::Terminate();
+		WindowSystem::Terminate();
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	EXPECT_EQ(Run("RenderingProbe.AsksWhatAPipelineReads", message), SLT_OK) << message;
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"reads True False of 32"}));
+	RenderSystem::Terminate();
+	WindowSystem::Terminate();
+}
+
 TEST_F(CSharpRuntimeFixture, DepthClearsCross) {
 	WindowSystem::Initialize();
 	RenderSystem::Initialize();

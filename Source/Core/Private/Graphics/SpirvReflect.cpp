@@ -1,5 +1,7 @@
 #include "Shalltear/Core/Graphics/ShaderReflection.h"
 
+#include "Graphics/SpirvReads.h"
+
 #include "Shalltear/Core/Log.h"
 
 #include <algorithm>
@@ -541,6 +543,22 @@ namespace Shalltear {
 				  [](const RHI::DescriptorBindingDesc& a, const RHI::DescriptorBindingDesc& b) {
 					  return a.set != b.set ? a.set < b.set : a.binding < b.binding;
 				  });
+
+		Vector<RHI::SpirvRead> used{GetMemoryResource(MemTag::Asset)};
+		if (!RHI::FindSpirvReads(blob, used)) {
+			reflection.error = "malformed SPIR-V (unreadable functions)";
+			return reflection;
+		}
+		for (const RHI::DescriptorBindingDesc& binding : reflection.bindings) {
+			// must match SHALLTEAR_RW_BUFFER's WGSL column in ShalltearAddress.hlsli
+			const bool heapRange = target == ShaderTarget::WGSL && binding.stages == RHI::ShaderStage::Compute &&
+								   binding.type == RHI::DescriptorType::StorageBuffer;
+			if (heapRange || std::any_of(used.begin(), used.end(), [&binding](const RHI::SpirvRead& read) {
+					return read.set == binding.set && read.binding == binding.binding;
+				})) {
+				reflection.reads.push_back(binding);
+			}
+		}
 
 		reflection.valid = true;
 		return reflection;

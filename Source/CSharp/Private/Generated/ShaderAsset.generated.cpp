@@ -14,7 +14,7 @@
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(static_cast<uint64_t>(::Shalltear::MATERIAL_DESCRIPTOR_SET) == 1ull);
-	static_assert(static_cast<uint64_t>(::Shalltear::MAX_MATERIAL_SET_RESOURCES) == 15ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::MAX_MATERIAL_SET_RESOURCES) == 31ull);
 	static_assert(std::string_view(::Shalltear::ShaderAlphaClipKeyword) == std::string_view("SHALLTEAR_ALPHA_CLIP"));
 	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_BASE_VARIANT) == 0ull);
 

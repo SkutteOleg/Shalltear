@@ -1709,7 +1709,7 @@ namespace Shalltear {
 				return it->second.pipeline;
 			}
 			auto remember = [&](RHI::PipelineHandle pipeline, bool instanced = false) {
-				if (pipeline.IsValid()) {
+				if (pipeline.IsValid() || !state.device->IsLost()) {
 					SweepDeadPipelines();
 					state.pipelineCache.emplace(key, RenderState::PipelineEntry{pipeline, shaderId, shader->version, instanced});
 					state.shaderRegistry.emplace(shaderId, Handle<ShaderAsset>(shader));
@@ -1787,43 +1787,25 @@ namespace Shalltear {
 										RHI::TextureHandle punctualAtlas, RHI::TextureHandle environmentCube = {},
 										RHI::TextureHandle ambientOcclusion = {}, RHI::TextureHandle environmentCube2 = {}) {
 			RenderState& state = *_state;
+			auto orDefault = [](RHI::TextureHandle texture, RHI::TextureHandle fallback) { return texture.IsValid() ? texture : fallback; };
+			const std::pair<u32, RHI::TextureHandle> textures[] = {
+				{SHADOW_ATLAS_BINDING, atlas},
+				{PUNCTUAL_ATLAS_BINDING, punctualAtlas},
+				{ENVIRONMENT_CUBE_BINDING, orDefault(environmentCube, state.defaultEnvironmentCube)},
+				{ENVIRONMENT_CUBE2_BINDING, orDefault(environmentCube2, state.defaultEnvironmentCube)},
+				{REFLECTION_PROBE_BINDING, orDefault(state.reflectionProbeArray, state.defaultReflectionProbeArray)},
+				{AMBIENT_OCCLUSION_BINDING, orDefault(ambientOcclusion, state.defaultAmbientOcclusion)},
+			};
 			RHI::TransientSetWriter writer = device.CreateTransientSet(pipeline, 0);
 			writer.WriteUniformBuffer(0, viewAllocation.buffer, viewAllocation.offset, sizeof(GPUViewUniforms));
-			bool wroteAtlas = false;
-			if (atlas.IsValid() && ShaderDeclaresBinding(shader, 0, SHADOW_ATLAS_BINDING)) {
-				writer.WriteTexture(SHADOW_ATLAS_BINDING, atlas);
-				wroteAtlas = true;
-			}
-			if (punctualAtlas.IsValid() && ShaderDeclaresBinding(shader, 0, PUNCTUAL_ATLAS_BINDING)) {
-				writer.WriteTexture(PUNCTUAL_ATLAS_BINDING, punctualAtlas);
-				wroteAtlas = true;
-			}
-			if (wroteAtlas && state.shadowSampler.IsValid() && ShaderDeclaresBinding(shader, 0, SHADOW_SAMPLER_BINDING)) {
-				writer.WriteSampler(SHADOW_SAMPLER_BINDING, state.shadowSampler);
-			}
-			RHI::TextureHandle cube = environmentCube.IsValid() ? environmentCube : state.defaultEnvironmentCube;
-			if (cube.IsValid() && ShaderDeclaresBinding(shader, 0, ENVIRONMENT_CUBE_BINDING)) {
-				writer.WriteTexture(ENVIRONMENT_CUBE_BINDING, cube);
-				if (state.linearClampSampler.IsValid() && ShaderDeclaresBinding(shader, 0, ENVIRONMENT_SAMPLER_BINDING)) {
-					writer.WriteSampler(ENVIRONMENT_SAMPLER_BINDING, state.linearClampSampler);
+			for (const auto& [binding, texture] : textures) {
+				if (texture.IsValid()) {
+					writer.WriteTexture(binding, texture);
 				}
 			}
-			RHI::TextureHandle cube2 = environmentCube2.IsValid() ? environmentCube2 : state.defaultEnvironmentCube;
-			if (cube2.IsValid() && ShaderDeclaresBinding(shader, 0, ENVIRONMENT_CUBE2_BINDING)) {
-				writer.WriteTexture(ENVIRONMENT_CUBE2_BINDING, cube2);
-			}
-			RHI::TextureHandle probes = state.reflectionProbeArray.IsValid() ? state.reflectionProbeArray
-																			 : state.defaultReflectionProbeArray;
-			if (probes.IsValid() && ShaderDeclaresBinding(shader, 0, REFLECTION_PROBE_BINDING)) {
-				writer.WriteTexture(REFLECTION_PROBE_BINDING, probes);
-			}
-			RHI::TextureHandle occlusion = ambientOcclusion.IsValid() ? ambientOcclusion : state.defaultAmbientOcclusion;
-			if (occlusion.IsValid() && ShaderDeclaresBinding(shader, 0, AMBIENT_OCCLUSION_BINDING)) {
-				writer.WriteTexture(AMBIENT_OCCLUSION_BINDING, occlusion);
-				if (state.linearClampSampler.IsValid() && ShaderDeclaresBinding(shader, 0, AMBIENT_OCCLUSION_SAMPLER_BINDING)) {
-					writer.WriteSampler(AMBIENT_OCCLUSION_SAMPLER_BINDING, state.linearClampSampler);
-				}
-			}
+			writer.WriteSampler(SHADOW_SAMPLER_BINDING, state.shadowSampler);
+			writer.WriteSampler(ENVIRONMENT_SAMPLER_BINDING, state.linearClampSampler);
+			writer.WriteSampler(AMBIENT_OCCLUSION_SAMPLER_BINDING, state.linearClampSampler);
 			WriteShaderGlobals(state, device, writer, shader);
 			return writer.Commit();
 		}
@@ -2170,9 +2152,33 @@ namespace Shalltear {
 
 		RHI::SamplerHandle TextureSampler(RenderState& state, const TextureAsset& texture);
 
+		const TextureAsset* FindGlobalTexture(const RenderState& state, const ShaderResourceInfo& slot) {
+			const StringHash name(std::string_view{slot.name});
+			for (const RenderState::GlobalTexture& global : state.globalTextures) {
+				if (global.hash == name) {
+					const TextureAsset* texture = global.texture.Get();
+					return texture && texture->texture.IsValid() && texture->GetDimension() == slot.dimension ? texture : nullptr;
+				}
+			}
+			return nullptr;
+		}
+
+		const ShaderResourceInfo* FindGlobalTextureSlot(const ShaderAsset& shader, u32 index) {
+			for (const ShaderResourceInfo& resource : shader.resources) {
+				if (resource.set != 0 || resource.binding < SHADER_GLOBAL_RESOURCE_BINDING || resource.type != RHI::DescriptorType::SampledTexture) {
+					continue;
+				}
+				if (index == 0) {
+					return &resource;
+				}
+				--index;
+			}
+			return nullptr;
+		}
+
 		void WriteShaderGlobals(RenderState& state, RHI::Device& device, RHI::TransientSetWriter& writer, const ShaderAsset& shader) {
 			for (const UniformBlockLayout& block : shader.uniformBlocks) {
-				if (block.set != 0 || block.binding != SHADER_GLOBALS_BINDING || block.sizeBytes == 0) {
+				if (block.set != 0 || block.binding != SHADER_GLOBALS_BINDING || block.sizeBytes == 0 || !writer.Reads(block.binding)) {
 					continue;
 				}
 				RHI::TransientAllocation allocation = device.AllocateTransient(block.sizeBytes);
@@ -2193,38 +2199,25 @@ namespace Shalltear {
 				writer.WriteUniformBuffer(block.binding, allocation.buffer, allocation.offset, block.sizeBytes);
 			}
 
-			const TextureAsset* paired[16] = {};
-			u32 textures = 0;
-			for (const ShaderResourceInfo& resource : shader.resources) {
-				if (resource.set != 0 || resource.binding < SHADER_GLOBAL_RESOURCE_BINDING || resource.type != RHI::DescriptorType::SampledTexture) {
-					continue;
-				}
-				const StringHash name(std::string_view{resource.name});
-				const TextureAsset* texture = nullptr;
-				for (const RenderState::GlobalTexture& global : state.globalTextures) {
-					if (global.hash == name) {
-						texture = global.texture.Get();
-						break;
-					}
-				}
-				if (texture && (!texture->texture.IsValid() || texture->GetDimension() != resource.dimension)) {
-					texture = nullptr;
-				}
-				writer.WriteTexture(resource.binding, texture ? texture->texture
-															  : FallbackTexture(state, resource.dimension, ShaderTextureFallback::White));
-				if (textures < std::size(paired)) {
-					paired[textures] = texture;
-				}
-				++textures;
-			}
 			u32 samplers = 0;
 			for (const ShaderResourceInfo& resource : shader.resources) {
-				if (resource.set != 0 || resource.binding < SHADER_GLOBAL_RESOURCE_BINDING || resource.type != RHI::DescriptorType::Sampler) {
+				if (resource.set != 0 || resource.binding < SHADER_GLOBAL_RESOURCE_BINDING) {
 					continue;
 				}
-				const TextureAsset* texture = samplers < std::size(paired) && samplers < textures ? paired[samplers] : nullptr;
-				writer.WriteSampler(resource.binding, texture ? TextureSampler(state, *texture) : state.linearClampSampler);
-				++samplers;
+				const u32 pair = samplers;
+				samplers += resource.type == RHI::DescriptorType::Sampler ? 1 : 0;
+				if (!writer.Reads(resource.binding)) {
+					continue;
+				}
+				if (resource.type == RHI::DescriptorType::SampledTexture) {
+					const TextureAsset* texture = FindGlobalTexture(state, resource);
+					writer.WriteTexture(resource.binding, texture ? texture->texture
+																  : FallbackTexture(state, resource.dimension, ShaderTextureFallback::White));
+				} else if (resource.type == RHI::DescriptorType::Sampler) {
+					const ShaderResourceInfo* slot = FindGlobalTextureSlot(shader, pair);
+					const TextureAsset* texture = slot ? FindGlobalTexture(state, *slot) : nullptr;
+					writer.WriteSampler(resource.binding, texture ? TextureSampler(state, *texture) : state.linearClampSampler);
+				}
 			}
 		}
 
@@ -2238,10 +2231,15 @@ namespace Shalltear {
 		}
 
 		void BindGlobalsOnlyViewSet(RHI::CommandList& cmd, RHI::Device& device, RHI::PipelineHandle pipeline, const ShaderAsset& shader) {
-			if (!SceneRequests::DeclaresViewSet(shader) || !DeclaresOnlyGlobalViewResources(shader)) {
+			if (!SceneRequests::DeclaresViewSet(shader)) {
 				return;
 			}
 			RHI::TransientSetWriter writer = device.CreateTransientSet(pipeline, 0);
+			for (u32 binding = 0; binding < SHADER_GLOBALS_BINDING; ++binding) {
+				if (writer.Reads(binding)) {
+					return;
+				}
+			}
 			WriteShaderGlobals(*_state, device, writer, shader);
 			cmd.BindTransientSet(0, writer.Commit());
 		}
@@ -2344,13 +2342,12 @@ namespace Shalltear {
 			entry.textureCount = written;
 		}
 
-		RHI::TransientSet BindMaterialSet(RHI::CommandList& cmd, RHI::Device& device,
-										  RHI::PipelineHandle pipeline, const DrawMaterial& entry) {
+		void BindMaterialSet(RHI::CommandList& cmd, RHI::Device& device, RHI::PipelineHandle pipeline, const DrawMaterial& entry) {
 			if (entry.materialBlockSize == 0 && entry.textureCount == 0) {
-				return {};
+				return;
 			}
 			RHI::TransientSetWriter writer = device.CreateTransientSet(pipeline, 1);
-			if (entry.materialBlockSize > 0) {
+			if (entry.materialBlockSize > 0 && writer.Reads(0)) {
 				RHI::TransientAllocation materialAllocation = device.AllocateTransient(entry.materialBlockSize);
 				std::memcpy(materialAllocation.cpu, entry.materialBlock, entry.materialBlockSize);
 				writer.WriteUniformBuffer(0, materialAllocation.buffer, materialAllocation.offset, entry.materialBlockSize);
@@ -2360,9 +2357,7 @@ namespace Shalltear {
 				writer.WriteTexture(resolved.textureBinding, resolved.texture);
 				writer.WriteSampler(resolved.samplerBinding, resolved.sampler);
 			}
-			RHI::TransientSet set = writer.Commit();
-			cmd.BindTransientSet(1, set);
-			return set;
+			cmd.BindTransientSet(1, writer.Commit());
 		}
 
 		inline constexpr u32 SCENE_DESCRIPTOR_SET = SceneRequests::SET;
@@ -5245,7 +5240,6 @@ namespace Shalltear {
 		struct DepthDrawBinding {
 			RHI::PipelineHandle pipeline{};
 			u64 material = ~0ull;
-			RHI::TransientSet materialSet{};
 			bool biasSet = false;
 			Vec2 bias{};
 		};
@@ -5270,10 +5264,8 @@ namespace Shalltear {
 					BindSceneTextureSet(cmd, device, pipeline, *entry.shader, SceneRequestTextures{}, PassView{});
 				}
 			}
-			if (entry.materialId != bound.material || !bound.materialSet.IsValid()) {
-				if (RHI::TransientSet set = BindMaterialSet(cmd, device, pipeline, entry); set.IsValid()) {
-					bound.materialSet = set;
-				}
+			if (entry.materialId != bound.material) {
+				BindMaterialSet(cmd, device, pipeline, entry);
 				bound.material = entry.materialId;
 			}
 			const Vec2 bias(drawState.depthBiasConstant, drawState.depthBiasSlope);
@@ -7243,8 +7235,6 @@ namespace Shalltear {
 			u32 drawCalls = 0;
 			RHI::PipelineHandle boundPipeline{};
 			u64 boundMaterial = ~0ull;
-			RHI::TransientSet viewSet{};
-			RHI::TransientSet materialSet{};
 
 			const u32 shadedDrawCount = fill == ViewFill::Wireframe ? 0 : drawCount;
 			auto bindShaded = [&](const DrawEntry& entry, u64 drawAddress, bool& instanced) {
@@ -7258,19 +7248,16 @@ namespace Shalltear {
 					cmd.SetPipeline(pipeline);
 					boundPipeline = pipeline;
 					boundMaterial = ~0ull;
-					viewSet = CreateViewSet(device, pipeline, *entry.shader, viewAllocation, state.DirectionalShadowTexture(),
-											state.punctualShadowAtlas, environment.cube[0], entry.alpha ? RHI::TextureHandle{} : ambientOcclusion,
-											environment.cube[1]);
-					cmd.BindTransientSet(0, viewSet);
+					cmd.BindTransientSet(0, CreateViewSet(device, pipeline, *entry.shader, viewAllocation, state.DirectionalShadowTexture(),
+														  state.punctualShadowAtlas, environment.cube[0],
+														  entry.alpha ? RHI::TextureHandle{} : ambientOcclusion, environment.cube[1]));
 					if (SceneRequests::DeclaresSceneSet(*entry.shader)) {
 						BindSceneTextureSet(cmd, device, pipeline, *entry.shader, bound, passView);
 					}
 				}
 
-				if (entry.materialId != boundMaterial || !materialSet.IsValid()) {
-					if (RHI::TransientSet set = BindMaterialSet(cmd, device, pipeline, entry); set.IsValid()) {
-						materialSet = set;
-					}
+				if (entry.materialId != boundMaterial) {
+					BindMaterialSet(cmd, device, pipeline, entry);
 					boundMaterial = entry.materialId;
 				}
 

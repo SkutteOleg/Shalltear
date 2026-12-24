@@ -608,6 +608,31 @@ TEST_F(PortableShaderTest, PushConstantFailsTheWGSLImport) {
 	EXPECT_NE(said.find("Pushed.hlsl' uses a form the Web target can't translate (a [[vk::push_constant]] block)."), str::npos) << said;
 }
 
+TEST_F(PortableShaderTest, StagePastABrowsersRoomWarns) {
+	UseTranslator(&PassThrough, PASS_THROUGH_STAMP);
+	for (const u32 pairs : {16u, 17u}) {
+		str declared;
+		str sum;
+		for (u32 i = 0; i < pairs; ++i) {
+			declared += std::format("[[vk::binding({0}, 0)]] Texture2D ramp{0};\n[[vk::binding({0}, 2)]] SamplerState ramp{0}Sampler;\n", i);
+			sum += std::format("\tsum += ramp{0}.SampleLevel(ramp{0}Sampler, float2(0.5, 0.5), 0.0);\n", i);
+		}
+		const str name = std::format("Room{}.hlsl", pairs);
+		const Guid guid = WriteShader(name.c_str(), declared +
+														"float4 VSMain(uint vertexId : SV_VertexID) : SV_Position { return float4(float(vertexId), 0.0, 0.0, 1.0); }\n"
+														"float4 PSMain() : SV_Target {\n\tfloat4 sum = 0.0;\n" +
+														sum + "\treturn sum;\n}\n");
+		if (!Load("project://" + name)) {
+			GTEST_SKIP() << "dxcompiler.dll unavailable";
+		}
+		EXPECT_NE(ImportWGSL(guid), nullptr) << _log.Delivered().Joined();
+	}
+	const DeviceLossTest::LogSink& said = _log.Delivered();
+	EXPECT_EQ(said.Count("Room17.hlsl' reads 17 textures in 1 stage (16 allowed in some browsers)"), 1u) << said.Joined();
+	EXPECT_EQ(said.Count("Room17.hlsl' reads 17 samplers in 1 stage (16 allowed in some browsers)"), 1u) << said.Joined();
+	EXPECT_EQ(said.Count("allowed in some browsers"), 2u) << said.Joined();
+}
+
 TEST_F(PortableShaderTest, SpecializationConstantKeepsItsId) {
 	if (!UseTint()) {
 		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";

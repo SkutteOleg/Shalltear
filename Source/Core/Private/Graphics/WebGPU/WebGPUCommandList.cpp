@@ -54,7 +54,7 @@ namespace Shalltear::RHI {
 				return false;
 			}
 			TransientRecord& record = frame.records[bound - 1];
-			if (record.layoutIndex != pipeline.groupLayouts[group] || !d.RefreshRecord(record, pipeline.debugName)) {
+			if (record.layoutIndex != pipeline.groupLayouts[group] || !d.RefreshRecord(frame, record, pipeline.debugName)) {
 				return false;
 			}
 			out = {record.group, record.dynamicOffsets, record.dynamicCount};
@@ -129,31 +129,42 @@ namespace Shalltear::RHI {
 			return ApplyGroups(d, list, pipeline, true);
 		}
 
-		void ComposeBases(DeviceImpl& d, CommandListImpl& list) {
+		bool ComposeBases(DeviceImpl& d, CommandListImpl& list, PipelineResource& pipeline) {
 			u32 words[BASES_WORDS] = {};
 			FrameContext& frame = d.frames[d.frameIndex];
-			for (u32 set = 0; set < TABLE_SET; ++set) {
-				const u32 bound = list.sets[set];
-				if (bound == 0 || bound > frame.records.size()) {
-					continue;
+			for (u32 set = 0; set < BASES_SETS; ++set) {
+				std::span<const HeapBase> bases;
+				if (const u32 bound = list.sets[set]; bound != 0 && bound <= frame.records.size()) {
+					const TransientRecord& record = frame.records[bound - 1];
+					bases = {frame.bases.data() + record.firstBase, record.baseCount};
 				}
-				const TransientRecord& record = frame.records[bound - 1];
-				for (u32 i = 0; i < record.baseCount; ++i) {
-					words[record.bases[i].word] = record.bases[i].offset;
+				for (const PipelineBinding& binding : pipeline.bindings.OfSet(set)) {
+					if (binding.type != DescriptorType::StorageBuffer) {
+						continue;
+					}
+					const u32 word = set * BASES_PER_SET + binding.binding;
+					const auto base = std::find_if(bases.begin(), bases.end(), [word](const HeapBase& candidate) { return candidate.word == word; });
+					// base 0 = another buffer's memory (holy shit)
+					if (base == bases.end()) {
+						WarnSkipped(pipeline, set);
+						return false;
+					}
+					words[word] = base->offset;
 				}
 			}
 			if (list.basesValid && std::memcmp(words, list.basesWords, sizeof(words)) == 0) {
-				return;
+				return true;
 			}
 			u8* cpu = nullptr;
 			const SlotRef slot = d.AllocateSlot(cpu);
 			if (!cpu) {
-				return;
+				return false;
 			}
 			std::memcpy(cpu, words, sizeof(words));
 			std::memcpy(list.basesWords, words, sizeof(words));
 			list.bases = slot;
 			list.basesValid = true;
+			return true;
 		}
 
 		bool EnsureComputePass(CommandListImpl& list) {
@@ -177,8 +188,8 @@ namespace Shalltear::RHI {
 				wgpuComputePassEncoderSetPipeline(list.computePass, pipeline.computePipeline);
 				list.appliedCompute = pipeline.computePipeline;
 			}
-			if (pipeline.basesBlock) {
-				ComposeBases(d, list);
+			if (pipeline.basesBlock && !ComposeBases(d, list, pipeline)) {
+				return false;
 			}
 			return ApplyGroups(d, list, pipeline, false);
 		}
@@ -467,7 +478,7 @@ namespace Shalltear::RHI {
 		if (d.lost || _impl->pipelineRefused) {
 			return;
 		}
-		if (!set.IsValid() || _impl->boundPipelineIndex == 0 || setIndex >= MAX_DESCRIPTOR_SETS || set.opaque > d.frames[d.frameIndex].records.size()) {
+		if (_impl->boundPipelineIndex == 0 || setIndex >= MAX_DESCRIPTOR_SETS || set.opaque > d.frames[d.frameIndex].records.size()) {
 			SLT_LOG_WARN("Graphics", "BindTransientSet: invalid set or no pipeline bound");
 			return;
 		}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Graphics/DeviceLossPolicy.h"
+#include "Graphics/PipelineBindings.h"
 #include "Graphics/PresentPolicy.h"
 #include "Graphics/RHIResourcePool.h"
 #include "Graphics/Vulkan/VulkanLoader.h"
@@ -75,8 +76,13 @@ namespace Shalltear::RHI {
 		VkShaderStageFlags pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 		VkDescriptorSetLayout setLayouts[MAX_DESCRIPTOR_SETS] = {};
 		u32 setCount = 0;
+		u32 declaredSets = 0;
 		bool bindsTable = false;
-		Vector<DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Graphics)};
+		PipelineBindings bindings;
+		// bit per slot
+		u32 unwrittenReported[MAX_DESCRIPTOR_SETS] = {};
+		bool skipWarned = false;
+		str debugName;
 		u32 pushConstantSize = 0;
 		Format colorFormats[MAX_COLOR_ATTACHMENTS] = {};
 		u32 colorFormatCount = 0;
@@ -141,12 +147,17 @@ namespace Shalltear::RHI {
 	};
 
 	struct ResolvedWrite {
-		u64 object = 0;
-		u64 offset = 0;
-		u64 range = 0;
-		u32 binding = 0;
-		DescriptorType type = DescriptorType::UniformBuffer;
-		VkImageLayout imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		u64 object;
+		u64 offset;
+		u64 range;
+		u32 binding;
+		DescriptorType type;
+		VkImageLayout imageLayout;
+	};
+
+	struct UnwrittenTexture {
+		u32 key = 0;
+		TextureResource resource;
 	};
 
 	struct DescriptorAllocatorGrowable {
@@ -190,10 +201,19 @@ namespace Shalltear::RHI {
 		u64 used = 0;
 	};
 
+	struct BoundSet {
+		VkDescriptorSetLayout layout = VK_NULL_HANDLE;
+		u32 pushConstantSize = 0;
+		bool bound = false;
+	};
+
 	struct CommandListImpl {
 		DeviceImpl* device = nullptr;
 		VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
 		u32 boundPipelineIndex = 0;
+		// idx = VkPipelineBindPoint
+		BoundSet boundSets[2][MAX_DESCRIPTOR_SETS] = {};
+		bool setsChecked = false;
 		bool inRenderPass = false;
 		bool pipelineRefused = false;
 		bool frontFaceSet = false;
@@ -306,6 +326,8 @@ namespace Shalltear::RHI {
 		bool textureCompressionASTC = false;
 		u32 framebufferColorSamples = 1;
 		u32 framebufferDepthSamples = 1;
+		StageLimits stageLimits;
+		u64 maxUniformRange = 0;
 
 		ResourcePool<BufferResource> buffers;
 		ResourcePool<TextureResource> textures;
@@ -314,6 +336,9 @@ namespace Shalltear::RHI {
 
 		HashMap<u64, VkDescriptorSetLayout> setLayoutCache{GetMemoryResource(MemTag::Graphics)};
 		TextureTable table;
+		BufferResource unwrittenBuffer;
+		SamplerResource unwrittenSampler;
+		Vector<UnwrittenTexture> unwrittenTextures{GetMemoryResource(MemTag::Graphics)};
 
 		VkPipelineCache pipelineCache = VK_NULL_HANDLE;
 
@@ -377,7 +402,7 @@ namespace Shalltear::RHI {
 		void DestroyDeferred(TextureResource& resource);
 		void FlushDeletionQueue(DeletionQueue& queue);
 		DeletionQueue& DeletionQueueForDestroy();
-		VkDescriptorSetLayout GetOrCreateSetLayout(std::span<const DescriptorBindingDesc> setBindings);
+		VkDescriptorSetLayout GetOrCreateSetLayout(std::span<const PipelineBinding> setBindings);
 		bool CreateTable();
 		void DestroyTable();
 		u32 AcquireTableIndex(u32 binding);
@@ -385,6 +410,8 @@ namespace Shalltear::RHI {
 		VkDescriptorSet AllocateTransientDescriptorSet(VkDescriptorSetLayout layout);
 		VkDescriptorSet FindTransientSetWithContent(VkDescriptorSetLayout layout, u64 hash, const ResolvedWrite* writes, u32 writeCount);
 		void RememberTransientSetContent(VkDescriptorSetLayout layout, u64 hash, const ResolvedWrite* writes, u32 writeCount, VkDescriptorSet set);
+		bool ResolveUnwritten(const PipelineBinding& binding, ResolvedWrite& out);
+		VkImageView GetUnwrittenView(const PipelineBinding& binding);
 		void ResetFrameDescriptors(FrameContext& frame);
 		void DestroyFrameDescriptors(FrameContext& frame);
 		UploadRingBlock& EnsureUploadSpace(u64 size, u64 alignment);

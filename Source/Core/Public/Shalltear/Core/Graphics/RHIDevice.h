@@ -15,7 +15,10 @@ namespace Shalltear::RHI {
 	// frame lifetime, never stored
 	class SHALLTEAR_CORE_API TransientSetWriter {
 	public:
-		static constexpr u32 MAX_WRITES = 16;
+		static constexpr u32 MAX_WRITES = 32;
+
+		// unread bindings need no write (ignored)
+		bool Reads(u32 binding) const;
 
 		TransientSetWriter& WriteUniformBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range);
 		TransientSetWriter& WriteStorageBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range);
@@ -25,18 +28,25 @@ namespace Shalltear::RHI {
 	private:
 		friend class Device;
 		friend struct DeviceImpl;
+		struct StagedWrite {
+			u64 offset;
+			u64 range;
+			u32 resourceIndex;
+			u32 resourceGeneration;
+			DescriptorType type;
+		};
+
+		u32 SlotOf(u32 binding) const;
+		u32 SearchSlot(u32 binding) const;
+		void Stage(u32 binding, const StagedWrite& write);
+
 		DeviceImpl* _device = nullptr;
 		u32 _pipelineIndex = 0;
 		u32 _setIndex = 0;
-		struct StagedWrite {
-			u32 binding;
-			DescriptorType type;
-			u64 a;
-			u64 b;
-			u32 resourceIndex;
-			u32 resourceGeneration;
-		} _writes[MAX_WRITES];
-		u32 _writeCount = 0;
+		u32 _written = 0;
+		// slot of each binding below 32
+		u8 _slots[32];
+		StagedWrite _writes[MAX_WRITES];
 	};
 
 	class SHALLTEAR_CORE_API Device {

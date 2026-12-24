@@ -11,7 +11,7 @@
 	"instance": "ShaderAsset",
 	"constants": [
 		{ "name": "MATERIAL_DESCRIPTOR_SET", "cpp": "::Shalltear::MATERIAL_DESCRIPTOR_SET", "type": "u32", "value": 1 },
-		{ "name": "MAX_MATERIAL_SET_RESOURCES", "cpp": "::Shalltear::MAX_MATERIAL_SET_RESOURCES", "type": "u32", "value": 15 },
+		{ "name": "MAX_MATERIAL_SET_RESOURCES", "cpp": "::Shalltear::MAX_MATERIAL_SET_RESOURCES", "type": "u32", "value": 31 },
 		{ "name": "ShaderAlphaClipKeyword", "cpp": "::Shalltear::ShaderAlphaClipKeyword", "type": "string", "value": "SHALLTEAR_ALPHA_CLIP" },
 		{ "name": "SHADER_BASE_VARIANT", "cpp": "::Shalltear::SHADER_BASE_VARIANT", "type": "u32", "value": 0 }
 	],

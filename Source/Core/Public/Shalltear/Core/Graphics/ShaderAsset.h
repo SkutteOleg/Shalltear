@@ -192,7 +192,7 @@ namespace Shalltear {
 		Asset* Import(const Path& sourcePath) override;
 
 		// bump when the cooked descriptor or import state changes
-		u32 GetImporterVersion() const override { return 26; }
+		u32 GetImporterVersion() const override { return 27; }
 
 		bool DependsOnShaderTarget() const override { return true; }
 

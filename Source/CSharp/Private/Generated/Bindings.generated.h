@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0x94fcd481fdf6c5c7ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x5cb59d7a5f578449ull
+#define SLT_BRIDGE_LAYOUT_HASH 0xc2f3a5d8694ac4c0ull
+#define SLT_BINDINGS_INPUT_DIGEST 0xcdd1b8ec090c4e91ull
 
 typedef struct SltString SltString;
 
@@ -2103,6 +2103,7 @@ typedef struct SltBindings {
 	int32_t (*rhiTransientAllocationGetCPU)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientAllocationSetCPU)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetIsValid)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiTransientSetWriterReads)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteUniformBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteStorageBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteTexture)(const uint64_t* arguments, uint64_t* results);
@@ -2811,6 +2812,8 @@ typedef struct SltBindings {
 	int32_t (*spirvReflectionSetStage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetBindingsField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionSetBindingsField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*spirvReflectionGetReads)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*spirvReflectionSetReads)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetPushConstantSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionSetPushConstantSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetThreadGroupSize)(const uint64_t* arguments, uint64_t* results);

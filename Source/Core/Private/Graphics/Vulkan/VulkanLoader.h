@@ -69,6 +69,7 @@ namespace Shalltear::RHI {
 	X(vkCmdSetViewport)             \
 	X(vkCmdSetScissor)              \
 	X(vkCmdClearAttachments)        \
+	X(vkCmdClearColorImage)         \
 	X(vkCmdSetFrontFace)            \
 	X(vkCmdSetDepthBias)            \
 	X(vkCmdBindDescriptorSets)      \

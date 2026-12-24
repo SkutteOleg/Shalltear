@@ -11,7 +11,7 @@ namespace Shalltear;
 
 public unsafe partial class ShaderAsset {
 	public const uint MATERIAL_DESCRIPTOR_SET = 1;
-	public const uint MAX_MATERIAL_SET_RESOURCES = 15;
+	public const uint MAX_MATERIAL_SET_RESOURCES = 31;
 	public const string ShaderAlphaClipKeyword = "SHALLTEAR_ALPHA_CLIP";
 	public const uint SHADER_BASE_VARIANT = 0;
 

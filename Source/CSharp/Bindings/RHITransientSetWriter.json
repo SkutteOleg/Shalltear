@@ -12,9 +12,16 @@
 		{ "name": "RHIDevice", "cpp": "::Shalltear::RHI::Device" }
 	],
 	"constants": [
-		{ "name": "MAX_WRITES", "cpp": "::Shalltear::RHI::TransientSetWriter::MAX_WRITES", "type": "u32", "value": 16 }
+		{ "name": "MAX_WRITES", "cpp": "::Shalltear::RHI::TransientSetWriter::MAX_WRITES", "type": "u32", "value": 32 }
 	],
 	"functions": [
+		{
+			"id": "Reads",
+			"cpp": "self->Reads(binding)",
+			"returns": "bool",
+			"params": [{ "name": "binding", "type": "u32" }],
+			"csharp": { "member": "Reads", "kind": "method" }
+		},
 		{
 			"id": "WriteUniformBuffer",
 			"cpp": "self->WriteUniformBuffer(binding, buffer, offset, range)",

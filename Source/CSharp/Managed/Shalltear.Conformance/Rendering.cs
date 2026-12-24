@@ -16,6 +16,12 @@ sealed class Lamp : Behavior {
 static class RenderingProbe {
 	static RHIBufferHandle _patchIndices;
 	static RHIBufferHandle _instanceDraws;
+	static readonly byte[] _samplerKernel = Convert.FromHexString(
+		"0302230700030100000000000A0000000000000011000200010000000E00030000000000010000000F000500050000000100000043534D61" +
+		"696E000010000600010000001100000001000000010000000100000047000400070000002200000000000000470004000700000021000000" +
+		"0000000047000400080000002200000000000000470004000800000021000000010000001300020002000000210003000300000002000000" +
+		"1A00020004000000200004000500000000000000040000003B0004000500000007000000000000003B000400050000000800000000000000" +
+		"3600050002000000010000000000000003000000F8000200060000003D000400040000000900000007000000FD00010038000100");
 
 	[ConformanceTest]
 	internal static void DrawsIndexedPatches() {
@@ -161,6 +167,27 @@ static class RenderingProbe {
 		device.ReadbackTexture(layers, second, 0, 1);
 		BindingProbe.Record("layer 0 red " + first[12] + " layer 1 red " + second[12]);
 		device.DestroyResource(layers);
+	}
+
+	[ConformanceTest]
+	internal static void AsksWhatAPipelineReads() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		using RHIComputePipelineDesc desc = new();
+		desc.Code = _samplerKernel;
+		desc.BindingsField = [
+			new() { binding = 0, type = RHIDescriptorType.Sampler, stages = RHIShaderStage.Compute },
+			new() { binding = 1, type = RHIDescriptorType.Sampler, stages = RHIShaderStage.Compute },
+		];
+		RHIPipelineHandle pipeline = device.CreateComputePipeline(desc);
+		device.BeginFrame();
+		using RHITransientSetWriter writer = device.CreateTransientSet(pipeline, 0);
+		BindingProbe.Record("reads " + writer.Reads(0) + " " + writer.Reads(1) + " of " + RHITransientSetWriter.MAX_WRITES);
+		device.EndFrame();
+		device.DestroyResource(pipeline);
 	}
 
 	[ConformanceTest]

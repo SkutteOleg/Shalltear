@@ -108,6 +108,8 @@ namespace Shalltear {
 
 		RHI::ShaderStage stage = RHI::ShaderStage::None;
 		Vector<RHI::DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Asset)};
+		// bindings used by the code
+		Vector<RHI::DescriptorBindingDesc> reads{GetMemoryResource(MemTag::Asset)};
 		u32 pushConstantSize = 0;
 		Vec3I threadGroupSize{};
 

@@ -66,6 +66,20 @@
 			"csharp": { "member": "BindingsField", "kind": "setter" }
 		},
 		{
+			"id": "GetReads",
+			"cpp": "self->reads",
+			"returns": "list<RHIDescriptorBindingDesc>",
+			"params": [],
+			"csharp": { "member": "Reads", "kind": "getter" }
+		},
+		{
+			"id": "SetReads",
+			"cpp": "self->reads = Slots::ToVector<::Shalltear::RHI::DescriptorBindingDesc>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "list<RHIDescriptorBindingDesc>" }],
+			"csharp": { "member": "Reads", "kind": "setter" }
+		},
+		{
 			"id": "GetPushConstantSize",
 			"cpp": "self->pushConstantSize",
 			"returns": "u32",
