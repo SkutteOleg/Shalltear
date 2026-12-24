@@ -410,6 +410,38 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorIconsGlyphGetAssetTerrain([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::AssetTerrain);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetAssetTerrainTile([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::AssetTerrainTile);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetAssetTerrainLayer([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::AssetTerrainLayer);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetAssetTerrainBrush([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::AssetTerrainBrush);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorIconsGlyphGetSceneObject([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::SceneObject);
@@ -445,6 +477,86 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t EditorIconsGlyphGetToolScale([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::ToolScale);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetToolTerrain([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::ToolTerrain);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainRaiseLower([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainRaiseLower);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainSetHeight([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainSetHeight);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainSmoothHeight([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainSmoothHeight);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainStamp([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainStamp);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainPaintHoles([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainPaintHoles);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainPaintTexture([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainPaintTexture);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainPaintDetails([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainPaintDetails);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainPaintTrees([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainPaintTrees);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t EditorIconsGlyphGetTerrainTiles([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::Box<::Shalltear::EditorIcons::Icon>(::Shalltear::EditorIcons::Glyph::TerrainTiles);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -879,11 +991,25 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorIconsGlyphGetAssetAudioRandomContainer = &EditorIconsGlyphGetAssetAudioRandomContainer;
 		table.editorIconsGlyphGetAssetAudioLayeredContainer = &EditorIconsGlyphGetAssetAudioLayeredContainer;
 		table.editorIconsGlyphGetAssetAudioInteractiveContainer = &EditorIconsGlyphGetAssetAudioInteractiveContainer;
+		table.editorIconsGlyphGetAssetTerrain = &EditorIconsGlyphGetAssetTerrain;
+		table.editorIconsGlyphGetAssetTerrainTile = &EditorIconsGlyphGetAssetTerrainTile;
+		table.editorIconsGlyphGetAssetTerrainLayer = &EditorIconsGlyphGetAssetTerrainLayer;
+		table.editorIconsGlyphGetAssetTerrainBrush = &EditorIconsGlyphGetAssetTerrainBrush;
 		table.editorIconsGlyphGetSceneObject = &EditorIconsGlyphGetSceneObject;
 		table.editorIconsGlyphGetUIElement = &EditorIconsGlyphGetUIElement;
 		table.editorIconsGlyphGetToolMove = &EditorIconsGlyphGetToolMove;
 		table.editorIconsGlyphGetToolRotate = &EditorIconsGlyphGetToolRotate;
 		table.editorIconsGlyphGetToolScale = &EditorIconsGlyphGetToolScale;
+		table.editorIconsGlyphGetToolTerrain = &EditorIconsGlyphGetToolTerrain;
+		table.editorIconsGlyphGetTerrainRaiseLower = &EditorIconsGlyphGetTerrainRaiseLower;
+		table.editorIconsGlyphGetTerrainSetHeight = &EditorIconsGlyphGetTerrainSetHeight;
+		table.editorIconsGlyphGetTerrainSmoothHeight = &EditorIconsGlyphGetTerrainSmoothHeight;
+		table.editorIconsGlyphGetTerrainStamp = &EditorIconsGlyphGetTerrainStamp;
+		table.editorIconsGlyphGetTerrainPaintHoles = &EditorIconsGlyphGetTerrainPaintHoles;
+		table.editorIconsGlyphGetTerrainPaintTexture = &EditorIconsGlyphGetTerrainPaintTexture;
+		table.editorIconsGlyphGetTerrainPaintDetails = &EditorIconsGlyphGetTerrainPaintDetails;
+		table.editorIconsGlyphGetTerrainPaintTrees = &EditorIconsGlyphGetTerrainPaintTrees;
+		table.editorIconsGlyphGetTerrainTiles = &EditorIconsGlyphGetTerrainTiles;
 		table.editorIconsGlyphGetGrid = &EditorIconsGlyphGetGrid;
 		table.editorIconsGlyphGetEffects = &EditorIconsGlyphGetEffects;
 		table.editorIconsGlyphGetGizmos = &EditorIconsGlyphGetGizmos;

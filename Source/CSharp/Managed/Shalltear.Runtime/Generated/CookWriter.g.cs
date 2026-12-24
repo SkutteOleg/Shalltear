@@ -123,6 +123,60 @@ public unsafe partial class CookWriter {
 		}
 	}
 
+	public TextureFamily TextureFamily {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CookWriter.TextureFamily");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.cookWriterGetTextureFamily(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookWriter.TextureFamily");
+			}
+			return (TextureFamily)(byte)slots[1];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CookWriter.TextureFamily");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)(byte)value;
+			int status = Bindings.table.cookWriterSetTextureFamily(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookWriter.TextureFamily");
+			}
+		}
+	}
+
+	public bool ReferencesNotedOnly {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CookWriter.ReferencesNotedOnly");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.cookWriterGetReferencesNotedOnly(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookWriter.ReferencesNotedOnly");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("CookWriter.ReferencesNotedOnly");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = Bindings.table.cookWriterSetReferencesNotedOnly(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookWriter.ReferencesNotedOnly");
+			}
+		}
+	}
+
 	public ulong Size() {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("CookWriter.Size");

@@ -36,6 +36,7 @@ namespace Shalltear::UI {
 			NoBreak,
 			Monospace,
 			Space,
+			Sprite,
 		};
 
 		struct NamedTag {
@@ -69,7 +70,7 @@ namespace Shalltear::UI {
 		};
 
 		constexpr std::string_view Ignored[] = {"a", "align", "gradient", "indent", "line-indent", "link", "margin", "margin-left",
-												"margin-right", "pos", "sprite", "style", "width"};
+												"margin-right", "pos", "style", "width"};
 
 		struct TagEntry {
 			TagKind kind = TagKind::Bold;
@@ -78,14 +79,29 @@ namespace Shalltear::UI {
 			Handle<FontAsset> font;
 			bool fontKnown = false;
 			u16 weight = 0;
+			u16 image = NO_RICH_IMAGE;
 			f32 alpha = 1.0f;
 		};
 
 		struct TagParts {
 			std::string_view name;
 			std::string_view value;
+			std::string_view body;
 			bool closing = false;
 		};
+
+		struct SpriteTag {
+			std::string_view sheet;
+			std::string_view name;
+			u32 index = 0;
+			bool byName = false;
+			bool byIndex = false;
+			bool tint = false;
+			Color color{};
+			bool hasColor = false;
+		};
+
+		constexpr u32 NO_SPRITE = ~u32{0};
 
 		std::string_view Trim(std::string_view text) {
 			const size_t begin = text.find_first_not_of(" \t\r\n");
@@ -120,6 +136,7 @@ namespace Shalltear::UI {
 				return false;
 			}
 			body = Trim(body);
+			out.body = body;
 			if (body.front() == '/') {
 				out.closing = true;
 				out.name = body.substr(1);
@@ -193,6 +210,136 @@ namespace Shalltear::UI {
 			return true;
 		}
 
+		bool ParseIndex(std::string_view text, u32& out) {
+			const char* end = text.data() + text.size();
+			const std::from_chars_result result = std::from_chars(text.data(), end, out);
+			return !text.empty() && result.ec == std::errc{} && result.ptr == end;
+		}
+
+		bool ReadAttributeValue(std::string_view body, size_t& at, std::string_view& out) {
+			if (at >= body.size()) {
+				return false;
+			}
+			const char quote = body[at];
+			if (quote == '"' || quote == '\'') {
+				const size_t close = body.find(quote, at + 1);
+				if (close == std::string_view::npos) {
+					return false;
+				}
+				out = body.substr(at + 1, close - at - 1);
+				at = close + 1;
+				return true;
+			}
+			const size_t end = std::min(body.find_first_of(" \t", at), body.size());
+			out = body.substr(at, end - at);
+			at = end;
+			return true;
+		}
+
+		bool ParseSpriteTag(std::string_view body, SpriteTag& out) {
+			constexpr std::string_view TagName = "sprite";
+			size_t at = TagName.size();
+			auto skipSpaces = [&]() {
+				while (at < body.size() && (body[at] == ' ' || body[at] == '\t')) {
+					++at;
+				}
+			};
+			std::string_view main;
+			skipSpaces();
+			if (at < body.size() && body[at] == '=') {
+				++at;
+				skipSpaces();
+				if (!ReadAttributeValue(body, at, main) || main.empty()) {
+					return false;
+				}
+			}
+			while (true) {
+				skipSpaces();
+				if (at >= body.size()) {
+					break;
+				}
+				const size_t keyEnd = std::min(body.find_first_of("= \t", at), body.size());
+				const std::string_view key = body.substr(at, keyEnd - at);
+				at = keyEnd;
+				skipSpaces();
+				if (key.empty() || at >= body.size() || body[at] != '=') {
+					return false;
+				}
+				++at;
+				skipSpaces();
+				std::string_view value;
+				if (!ReadAttributeValue(body, at, value)) {
+					return false;
+				}
+				if (SameName(key, "name") && !value.empty() && !out.byName) {
+					out.name = value;
+					out.byName = true;
+				} else if (SameName(key, "index") && ParseIndex(value, out.index) && !out.byIndex) {
+					out.byIndex = true;
+				} else if (SameName(key, "tint") && (value == "0" || value == "1")) {
+					out.tint = value == "1";
+				} else if (SameName(key, "color") && ParseStyleColor(value, out.color)) {
+					out.hasColor = true;
+				} else {
+					return false;
+				}
+			}
+			if (!main.empty()) {
+				if (!out.byName && !out.byIndex && ParseIndex(main, out.index)) {
+					out.byIndex = true;
+				} else {
+					out.sheet = main;
+				}
+			}
+			return out.byName != out.byIndex;
+		}
+
+		u32 FindSpriteIndex(const TextureAsset& sheet, const SpriteTag& tag) {
+			if (tag.byIndex) {
+				return tag.index < sheet.sprites.size() ? tag.index : NO_SPRITE;
+			}
+			for (size_t i = 0; i < sheet.sprites.size(); ++i) {
+				if (sheet.sprites[i].name == tag.name) {
+					return static_cast<u32>(i);
+				}
+			}
+			return NO_SPRITE;
+		}
+
+		void WarnSprite(std::string_view what, std::string_view sheet) {
+			static u64 warned[32] = {};
+			static u32 next = 0;
+			const u64 key = StringHash(what).GetValue() ^ (StringHash(sheet).GetValue() * 31u);
+			if (std::find(std::begin(warned), std::end(warned), key) == std::end(warned)) {
+				warned[next++ % std::size(warned)] = key;
+				if (sheet.empty()) {
+					SLT_LOG_WARN("UI", "<sprite {}> has no sprite sheet. Set text-sprites on the text (or name a sheet in the tag)", what);
+				} else {
+					SLT_LOG_WARN("UI", "<sprite {}> isn't in '{}' (shown as typed)", what, sheet);
+				}
+			}
+		}
+
+		bool SpriteShape(const TextureSprite& sprite, f32& aspect) {
+			if (sprite.rect.size.x <= 0 || sprite.rect.size.y <= 0) {
+				return false;
+			}
+			aspect = static_cast<f32>(sprite.rect.size.x) / static_cast<f32>(sprite.rect.size.y);
+			return true;
+		}
+
+		u16 AddImage(RichText& rich, const RichImage& image) {
+			const auto found = std::find(rich.images.begin(), rich.images.end(), image);
+			if (found != rich.images.end()) {
+				return static_cast<u16>(found - rich.images.begin());
+			}
+			if (rich.images.size() >= NO_RICH_IMAGE) {
+				return NO_RICH_IMAGE;
+			}
+			rich.images.push_back(image);
+			return static_cast<u16>(rich.images.size() - 1);
+		}
+
 		bool ParseEntry(TagKind kind, std::string_view value, const StyleVars& vars, TagEntry& out) {
 			out.kind = kind;
 			switch (kind) {
@@ -233,7 +380,7 @@ namespace Shalltear::UI {
 			return a.font == b.font && a.size == b.size && a.letterSpacing == b.letterSpacing && a.lineHeight == b.lineHeight &&
 				   a.baselineShift == b.baselineShift && a.advance == b.advance && a.fontWeight == b.fontWeight && a.paint == b.paint &&
 				   a.italic == b.italic && a.script == b.script && a.textCase == b.textCase && a.decoration == b.decoration &&
-				   a.noBreak == b.noBreak;
+				   a.noBreak == b.noBreak && a.image == b.image;
 		}
 
 		void WarnIgnored(size_t index) {
@@ -247,8 +394,8 @@ namespace Shalltear::UI {
 
 		class Parser {
 		public:
-			Parser(const StyleVars& vars, RichText& out)
-				: _vars(vars), _out(out) {}
+			Parser(const StyleVars& vars, Handle<TextureAsset> sprites, RichText& out)
+				: _vars(vars), _sprites(sprites), _out(out) {}
 
 			void Run(std::string_view source) {
 				size_t literal = 0;
@@ -293,6 +440,7 @@ namespace Shalltear::UI {
 			}
 		private:
 			const StyleVars& _vars;
+			Handle<TextureAsset> _sprites;
 			RichText& _out;
 			Vector<TagEntry> _stack{GetMemoryResource(MemTag::UI)};
 			bool _noParse = false;
@@ -332,6 +480,9 @@ namespace Shalltear::UI {
 					_isolate = true;
 					return true;
 				}
+				if (SameName(parts.name, "sprite")) {
+					return ApplySprite(parts.body);
+				}
 				for (const NamedTag& tag : Tags) {
 					if (!SameName(parts.name, tag.name)) {
 						continue;
@@ -348,6 +499,46 @@ namespace Shalltear::UI {
 					return true;
 				}
 				return IsIgnored(parts.name);
+			}
+
+			bool ApplySprite(std::string_view body) {
+				SpriteTag tag;
+				if (!ParseSpriteTag(body, tag)) {
+					return false;
+				}
+				const std::string_view what = Trim(body.substr(std::min<size_t>(body.size(), 6)));
+				Handle<TextureAsset> sheet = _sprites;
+				if (!tag.sheet.empty() && !ResolveSpritesName(tag.sheet, &_vars, sheet)) {
+					return false;
+				}
+				const TextureAsset* texture = sheet.Get();
+				if (!texture) {
+					WarnSprite(what, {});
+					return false;
+				}
+				const u32 sprite = FindSpriteIndex(*texture, tag);
+				RichImage image;
+				if (sprite == NO_SPRITE || !SpriteShape(texture->sprites[sprite], image.aspect)) {
+					WarnSprite(what, texture->virtualPath);
+					return false;
+				}
+				image.sheet = sheet;
+				image.sprite = sprite;
+				image.version = texture->version;
+				image.color = tag.color;
+				image.hasColor = tag.hasColor;
+				image.tint = tag.tint;
+				TagEntry entry;
+				entry.kind = TagKind::Sprite;
+				entry.image = AddImage(_out, image);
+				if (entry.image == NO_RICH_IMAGE) {
+					return false;
+				}
+				_stack.push_back(entry);
+				_dirty = true;
+				_tagText = ObjectReplacement;
+				_isolate = true;
+				return true;
 			}
 
 			bool IsIgnored(std::string_view name) {
@@ -457,6 +648,9 @@ namespace Shalltear::UI {
 						span.advance = entry.amount;
 						span.noBreak = true;
 						break;
+					case TagKind::Sprite:
+						span.image = entry.image;
+						break;
 					}
 				}
 				const auto found = std::find(_out.paints.begin(), _out.paints.end(), paint);
@@ -488,12 +682,145 @@ namespace Shalltear::UI {
 
 	} // anonymous namespace
 
-	void ParseRichText(std::string_view source, const StyleVars& vars, RichText& out) {
+	void ParseRichText(std::string_view source, const StyleVars& vars, Handle<TextureAsset> textSprites, RichText& out) {
 		out.display.clear();
 		out.spans.clear();
 		out.paints.clear();
+		out.images.clear();
 		out.paints.push_back(RichPaint{});
-		Parser(vars, out).Run(source);
+		Parser(vars, textSprites, out).Run(source);
+	}
+
+	void PlainRichText(std::string_view source, RichText& out) {
+		out.display.assign(source.begin(), source.end());
+		out.spans.clear();
+		out.paints.clear();
+		out.images.clear();
+		out.paints.push_back(RichPaint{});
+		if (!source.empty()) {
+			RichSpan span;
+			span.end = static_cast<u32>(source.size());
+			out.spans.push_back(span);
+		}
+	}
+
+	namespace {
+
+		bool MayStartCode(const SpriteCodeTable& table, char byte) {
+			const u8 lead = static_cast<u8>(byte);
+			return (table.leads[lead >> 6] & (u64{1} << (lead & 63))) != 0;
+		}
+
+		const SpriteCode* CodeAt(const SpriteCodeTable& table, std::string_view text, size_t at, size_t end) {
+			const u8 lead = static_cast<u8>(text[at]);
+			auto first = std::lower_bound(table.codes.begin(), table.codes.end(), lead,
+										  [](const SpriteCode& code, u8 byte) { return static_cast<u8>(code.code.front()) < byte; });
+			for (; first != table.codes.end() && static_cast<u8>(first->code.front()) == lead; ++first) {
+				if (first->code.size() <= end - at && text.compare(at, first->code.size(), first->code) == 0) {
+					return &*first;
+				}
+			}
+			return nullptr;
+		}
+
+	} // anonymous namespace
+
+	void BuildSpriteCodes(Handle<TextureAsset> sheet, SpriteCodeTable& out) {
+		out.sheet = sheet;
+		out.codes.clear();
+		std::fill(std::begin(out.leads), std::end(out.leads), u64{0});
+		const TextureAsset* texture = sheet.Get();
+		out.version = texture ? texture->version : 0u;
+		if (!texture) {
+			return;
+		}
+		auto before = [](const SpriteCode& a, const SpriteCode& b) {
+			if (a.code.front() != b.code.front()) {
+				return static_cast<u8>(a.code.front()) < static_cast<u8>(b.code.front());
+			}
+			return a.code.size() > b.code.size();
+		};
+		for (size_t i = 0; i < texture->sprites.size(); ++i) {
+			const TextureSprite& sprite = texture->sprites[i];
+			f32 aspect = 1.0f;
+			if (!sprite.code.empty() && SpriteShape(sprite, aspect)) {
+				SpriteCode code{sprite.code, static_cast<u32>(i), aspect};
+				const auto at = std::upper_bound(out.codes.begin(), out.codes.end(), code, before);
+				out.codes.insert(at, std::move(code));
+				const u8 lead = static_cast<u8>(sprite.code.front());
+				out.leads[lead >> 6] |= u64{1} << (lead & 63);
+			}
+		}
+	}
+
+	bool HasSpriteCode(std::string_view text, const SpriteCodeTable& codes) {
+		for (size_t at = 0; at < text.size(); ++at) {
+			if (MayStartCode(codes, text[at]) && CodeAt(codes, text, at, text.size())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void ApplySpriteCodes(const SpriteCodeTable& codes, RichText& rich) {
+		if (codes.codes.empty()) {
+			return;
+		}
+		const std::string_view text(rich.display.data(), rich.display.size());
+		Vector<RichSpan> spans{GetMemoryResource(MemTag::UI)};
+		for (const RichSpan& span : rich.spans) {
+			if (span.image != NO_RICH_IMAGE) {
+				spans.push_back(span);
+				continue;
+			}
+			u32 kept = span.begin;
+			u32 at = span.begin;
+			while (at < span.end) {
+				const SpriteCode* code = MayStartCode(codes, text[at]) ? CodeAt(codes, text, at, span.end) : nullptr;
+				if (!code) {
+					++at;
+					continue;
+				}
+				RichImage image;
+				image.sheet = codes.sheet;
+				image.sprite = code->sprite;
+				image.version = codes.version;
+				image.aspect = code->aspect;
+				const u16 index = AddImage(rich, image);
+				if (index == NO_RICH_IMAGE) {
+					break;
+				}
+				if (at > kept) {
+					RichSpan before = span;
+					before.begin = kept;
+					before.end = at;
+					spans.push_back(before);
+				}
+				RichSpan picture = span;
+				picture.begin = at;
+				picture.end = at + static_cast<u32>(code->code.size());
+				picture.image = index;
+				spans.push_back(picture);
+				at = picture.end;
+				kept = at;
+			}
+			if (kept < span.end) {
+				RichSpan after = span;
+				after.begin = kept;
+				spans.push_back(after);
+			}
+		}
+		rich.spans = std::move(spans);
+	}
+
+	bool ImagesOutdated(const RichText& rich) {
+		for (const RichImage& image : rich.images) {
+			const TextureAsset* sheet = image.sheet.Get();
+			if (!sheet || sheet->version != image.version) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	bool IsStyled(const RichText& rich) {
@@ -545,6 +872,10 @@ namespace Shalltear::UI {
 			run.textCase = span.textCase;
 			run.decoration = span.decoration;
 			run.noBreak = span.noBreak;
+			if (span.image < rich.images.size()) {
+				run.imageAspect = rich.images[span.image].aspect;
+				run.image = span.image;
+			}
 			out.push_back(run);
 		}
 	}
@@ -571,7 +902,27 @@ namespace Shalltear::UI {
 			if (SameName(parts.name, "noparse")) {
 				noParse = !parts.closing;
 			} else if (!noParse && !parts.closing && SameName(parts.name, "font") && !parts.value.empty()) {
-				out.push_back(FontNameOf(parts.value));
+				out.push_back(AssetNameOf(parts.value));
+			}
+		}
+	}
+
+	void CollectRichSprites(std::string_view source, Vector<std::string_view>& out) {
+		bool noParse = false;
+		for (size_t i = source.find('<'); i != std::string_view::npos; i = source.find('<', i + 1)) {
+			const size_t close = source.find_first_of("<>", i + 1);
+			if (close == std::string_view::npos || source[close] != '>' || close - i > MAX_TAG) {
+				continue;
+			}
+			TagParts parts;
+			if (!SplitTag(source.substr(i + 1, close - i - 1), parts)) {
+				continue;
+			}
+			SpriteTag tag;
+			if (SameName(parts.name, "noparse")) {
+				noParse = !parts.closing;
+			} else if (!noParse && !parts.closing && SameName(parts.name, "sprite") && ParseSpriteTag(parts.body, tag) && !tag.sheet.empty()) {
+				out.push_back(AssetNameOf(tag.sheet));
 			}
 		}
 	}

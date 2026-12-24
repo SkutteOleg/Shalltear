@@ -90,6 +90,17 @@
 			"csharp": { "member": "SetScissor", "kind": "method" }
 		},
 		{
+			"id": "ClearDepth",
+			"cpp": "self->ClearDepth(rect, depth)",
+			"returns": "void",
+			"params": [
+				{ "name": "rect", "type": "RectI" },
+				{ "name": "depth", "type": "f32", "default": 0 }
+			],
+			"csharp": { "member": "ClearDepth", "kind": "method" },
+			"doc": "Clears part of a depth-only pass. Set viewport + pipeline again afterwards."
+		},
+		{
 			"id": "BindTransientSet",
 			"cpp": "self->BindTransientSet(setIndex, set)",
 			"returns": "void",

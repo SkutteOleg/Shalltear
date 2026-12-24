@@ -19,6 +19,8 @@ namespace Shalltear {
 		u64 sequence = 0;
 
 		bool clickable = false;
+		// logged from a file outside project:// (never a Push)
+		bool fromEngine = false;
 	};
 
 	struct ConsoleOrigin {
@@ -41,7 +43,11 @@ namespace Shalltear {
 		static bool IsInitialized();
 
 		static void Push(LogLevel level, std::string_view category, std::string_view message,
-						 const ConsoleOrigin& origin);
+						 const ConsoleOrigin& origin, u64 run = 0);
+
+		// Clear should not drop errors a compile pushed under its latest run
+		static u64 BeginRun(const void* owner);
+		static u32 EndRunsOwnedBy(const void* owner);
 
 		static u64 ReadSince(u64 sinceSequence, Vector<ConsoleEntry>& out);
 
@@ -50,6 +56,7 @@ namespace Shalltear {
 		static ConsoleSummary GetSummary(LogLevel messageFloor);
 
 		static void Clear();
+		static u64 GetClearCount();
 		static u32 GetBufferedCount();
 		static u64 GetDroppedCount();
 	};

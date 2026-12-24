@@ -2,8 +2,10 @@
 
 #include "Shalltear/Core/Profiler.h"
 
+#include <algorithm>
 #include <cctype>
 #include <format>
+#include <iterator>
 
 namespace Shalltear::RHI {
 
@@ -201,6 +203,11 @@ namespace Shalltear::RHI {
 				frames[i].submissionId = 0;
 			}
 			DestroyTable();
+			unwrittenBuffer = nil;
+			unwrittenSampler = nil;
+			unwrittenTextures.clear();
+			depthClearPipelines.clear();
+			depthClearState = nil;
 			binaryArchive = nil;
 			binaryArchiveDirty = false;
 			binaryArchiveHasEntries = false;
@@ -226,7 +233,7 @@ namespace Shalltear::RHI {
 		}
 	}
 
-	Device* Device::Create(const DeviceDesc& desc) {
+	Device* Device::Create(const DeviceDesc& desc, str* outError) {
 		DeviceImpl* impl = New<DeviceImpl>(MemTag::Graphics);
 		impl->ownerThread = std::this_thread::get_id();
 		impl->headless = desc.headless;
@@ -234,6 +241,9 @@ namespace Shalltear::RHI {
 		impl->forceAdapterIndex = desc.forceAdapterIndex;
 
 		if (!impl->CreateCore()) {
+			if (outError) {
+				*outError = impl->rebuildFailure;
+			}
 			SLT_LOG_ERROR("Graphics", "Metal Device::Create failed: {}", impl->rebuildFailure);
 			Delete(impl);
 			return nullptr;
@@ -431,6 +441,10 @@ namespace Shalltear::RHI {
 			for (u32 s = 0; s < TABLE_SET; ++s) {
 				cl.computeSets[s] = TransientSet{};
 			}
+			for (auto& sets : cl.boundSets) {
+				std::fill(std::begin(sets), std::end(sets), BoundSet{});
+			}
+			cl.setsChecked = false;
 
 			if (!impl->lost) {
 				// do NOT enqueue yet so a prologue upload command buffer can commit ahead of it in EndFrame

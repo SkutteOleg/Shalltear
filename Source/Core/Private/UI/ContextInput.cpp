@@ -1,5 +1,6 @@
 #include "UI/UIInternal.h"
 
+#include "Input/InputInternal.h"
 #include "Input/TextInputInternal.h"
 
 #include "Shalltear/Core/Input/TextInput.h"
@@ -1097,7 +1098,7 @@ namespace Shalltear::UI {
 				}
 
 				bool shift = HasFlag(event.mods, KeyMod::Shift);
-				bool ctrl = HasFlag(event.mods, KeyMod::Ctrl);
+				bool ctrl = InputInternal::IsCtrlChord(event.mods);
 				bool superMod = HasFlag(event.mods, KeyMod::Super);
 				bool shortcut = ctrl || superMod;
 				bool changed = false;
@@ -1246,7 +1247,7 @@ namespace Shalltear::UI {
 					switch (event.key) {
 					case Key::Left:
 						if (input->cursor > 0) {
-							input->cursor = static_cast<i32>(UTF8Prev(text->utf8, static_cast<u32>(input->cursor)));
+							input->cursor = static_cast<i32>(SnapToCaretStop(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false));
 						}
 						if (!shift) {
 							input->anchor = input->cursor;
@@ -1254,7 +1255,7 @@ namespace Shalltear::UI {
 						break;
 					case Key::Right:
 						if (input->cursor < static_cast<i32>(text->utf8.size())) {
-							input->cursor = static_cast<i32>(UTF8Next(text->utf8, static_cast<u32>(input->cursor)));
+							input->cursor = static_cast<i32>(SnapToCaretStop(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true));
 						}
 						if (!shift) {
 							input->anchor = input->cursor;
@@ -1302,7 +1303,7 @@ namespace Shalltear::UI {
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor > 0) {
-							u32 previous = UTF8Prev(text->utf8, static_cast<u32>(input->cursor));
+							u32 previous = SnapToCaretStop(focused, UTF8Prev(text->utf8, static_cast<u32>(input->cursor)), false);
 							text->utf8.erase(previous, static_cast<u32>(input->cursor) - previous);
 							input->cursor = input->anchor = static_cast<i32>(previous);
 							changed = true;
@@ -1315,7 +1316,7 @@ namespace Shalltear::UI {
 						if (deleteSelection()) {
 							changed = true;
 						} else if (input->cursor < static_cast<i32>(text->utf8.size())) {
-							u32 next = UTF8Next(text->utf8, static_cast<u32>(input->cursor));
+							u32 next = SnapToCaretStop(focused, UTF8Next(text->utf8, static_cast<u32>(input->cursor)), true);
 							text->utf8.erase(static_cast<size_t>(input->cursor), next - static_cast<u32>(input->cursor));
 							changed = true;
 						}

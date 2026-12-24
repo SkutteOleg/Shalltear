@@ -8,6 +8,7 @@
 #include "Shalltear/Core/Graphics/Light.h"
 #include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Input.h"
+#include "Shalltear/Core/Jobs/JobSystem.h"
 #include "Shalltear/Core/Scene/SceneObject.h"
 #include "Shalltear/Core/Scene/SceneSystem.h"
 #include "Shalltear/Core/Serialization/TextSerializer.h"
@@ -26,6 +27,8 @@
 #include "EditorConfig.h"
 
 #include "TestPlatform.h"
+
+#include <algorithm>
 
 using namespace Shalltear;
 using namespace UITest;
@@ -1080,6 +1083,18 @@ namespace {
 		return context.HasClass(button, EditorTheme::Class::ToolButtonOn);
 	}
 
+	UI::ElementHandle ClearMenuButton(UI::Context& context, UI::ElementHandle root) {
+		return FindByClass(context, root, EditorTheme::Class::ToolButton, 0);
+	}
+
+	UI::ElementHandle EngineSwitch(UI::Context& context, UI::ElementHandle root) {
+		return FindByClass(context, root, EditorTheme::Class::ToolButton, 1);
+	}
+
+	UI::ElementHandle LevelSwitch(UI::Context& context, UI::ElementHandle root, u32 kind) {
+		return FindByClass(context, root, EditorTheme::Class::ToolButton, 2 + kind);
+	}
+
 } // anonymous namespace
 
 TEST_F(EditorPanelsTest, ConsoleSwitchesCountHidden) {
@@ -1111,10 +1126,10 @@ TEST_F(EditorPanelsTest, ConsoleSwitchesCountHidden) {
 		EXPECT_TRUE(shows(word)) << word << "'";
 	}
 
-	UI::ElementHandle trace = FindByClass(context, root, EditorTheme::Class::ToolButton, 0);
-	UI::ElementHandle messages = FindByClass(context, root, EditorTheme::Class::ToolButton, 1);
-	UI::ElementHandle warnings = FindByClass(context, root, EditorTheme::Class::ToolButton, 2);
-	UI::ElementHandle errors = FindByClass(context, root, EditorTheme::Class::ToolButton, 3);
+	UI::ElementHandle trace = LevelSwitch(context, root, 0);
+	UI::ElementHandle messages = LevelSwitch(context, root, 1);
+	UI::ElementHandle warnings = LevelSwitch(context, root, 2);
+	UI::ElementHandle errors = LevelSwitch(context, root, 3);
 	ASSERT_TRUE(context.IsAlive(errors));
 	EXPECT_EQ(SwitchCount(context, trace), "2");
 	EXPECT_EQ(SwitchCount(context, messages), "1");
@@ -1167,7 +1182,7 @@ TEST_F(EditorPanelsTest, OffConsoleSwitchStandsOnSwitchesWell) {
 	PanelManager::TickAll(0.016f);
 	context.Update();
 
-	UI::ElementHandle warnings = FindByClass(context, root, EditorTheme::Class::ToolButton, 2);
+	UI::ElementHandle warnings = LevelSwitch(context, root, 2);
 	ASSERT_TRUE(context.IsAlive(warnings));
 	ClickElement(context, warnings);
 	PanelManager::TickAll(0.016f);
@@ -1178,7 +1193,7 @@ TEST_F(EditorPanelsTest, OffConsoleSwitchStandsOnSwitchesWell) {
 	EXPECT_TRUE(context.HasClass(well, EditorTheme::Class::SwitchGroup));
 	EXPECT_GT(context.GetComputedStyle(well).background.solid.a, 0.0f);
 	for (u32 index = 0; index < 4; ++index) {
-		UI::ElementHandle button = FindByClass(context, root, EditorTheme::Class::ToolButton, index);
+		UI::ElementHandle button = LevelSwitch(context, root, index);
 		ASSERT_TRUE(context.IsAlive(button));
 		EXPECT_EQ(context.MakeHandle(context.GetElement(button)->parent), well) << "switch " << index;
 	}
@@ -1211,7 +1226,7 @@ TEST_F(EditorPanelsTest, TraceSwitchHidesTraceAndDebug) {
 	};
 	ASSERT_TRUE(shows("a trace") && shows("a debug") && shows("an info"));
 
-	UI::ElementHandle trace = FindByClass(context, root, EditorTheme::Class::ToolButton, 0);
+	UI::ElementHandle trace = LevelSwitch(context, root, 0);
 	ClickElement(context, trace);
 	PanelManager::TickAll(0.016f);
 	context.Update();
@@ -1248,7 +1263,7 @@ TEST_F(EditorPanelsTest, ConsoleCountCapsAt999Plus) {
 	}
 	PanelManager::TickAll(0.016f);
 	context.Update();
-	UI::ElementHandle messages = FindByClass(context, root, EditorTheme::Class::ToolButton, 1);
+	UI::ElementHandle messages = LevelSwitch(context, root, 1);
 	EXPECT_EQ(SwitchCount(context, messages), "999");
 
 	EditorConsole::Push(LogLevel::Info, "PanelTest", "one more", ConsoleOrigin{});
@@ -1326,15 +1341,200 @@ TEST_F(EditorPanelsTest, EmptyConsoleSaysWhichEmptyItIs) {
 	press(Key::Enter);
 	frame();
 	ASSERT_TRUE(listShown());
-	ClickElement(context, FindByClass(context, root, EditorTheme::Class::ToolButton, 1));
+	ClickElement(context, LevelSwitch(context, root, 1));
 	frame();
 	EXPECT_TRUE(says("All logs are hidden"));
 	EXPECT_FALSE(listShown());
 
-	ClickElement(context, FindByClass(context, root, EditorTheme::Class::ToolButton, 1));
+	ClickElement(context, LevelSwitch(context, root, 1));
 	frame();
 	EXPECT_TRUE(listShown());
 
+	EditorConsole::Terminate();
+}
+
+TEST_F(EditorPanelsTest, EngineSwitchHidesEngineMessages) {
+	JobSystem::Initialize();
+	LogManager::Initialize({false, false});
+	LogManager::SetGlobalLevel(LogLevel::Info);
+	EditorConsole::Initialize();
+	auto waitFor = [](auto&& arrived) {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		while (!arrived() && std::chrono::steady_clock::now() < deadline) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		}
+		return arrived();
+	};
+	SLT_LOG_INFO("Sync", "barrier");
+	ASSERT_TRUE(waitFor([]() {
+		Vector<ConsoleEntry> entries{GetMemoryResource(MemTag::Editor)};
+		EditorConsole::ReadSince(0, entries);
+		return std::any_of(entries.begin(), entries.end(), [](const ConsoleEntry& entry) { return entry.category == "Sync"; });
+	}));
+	EditorConsole::Clear();
+	FileSystem::Mount("project", Path("C:/Games/MyGame"));
+	LogManager::Dispatch(LogLevel::Info, "Game", "C:/Games/MyGame/Source/Spinner.cpp", 7, "", "{}", "game info");
+	LogManager::Dispatch(LogLevel::Trace, "Module", "C:/Engine/Source/Module.cpp", 3, "", "{}", "engine trace");
+	LogManager::Dispatch(LogLevel::Info, "Module", "C:/Engine/Source/Module.cpp", 4, "", "{}", "engine info");
+	LogManager::Dispatch(LogLevel::Warn, "Module", "C:/Engine/Source/Module.cpp", 5, "", "{}", "engine warning");
+	LogManager::Dispatch(LogLevel::Error, "Module", "C:/Engine/Source/Module.cpp", 6, "", "{}", "engine error");
+	const bool buffered = waitFor([]() { return EditorConsole::GetBufferedCount() >= 5; });
+	FileSystem::Unmount("project");
+	ASSERT_TRUE(buffered);
+	EditorConsole::Push(LogLevel::Info, "Compile", "compiler note", ConsoleOrigin{});
+
+	Handle<EditorPanel> panel = PanelManager::OpenPanel(FindPanelType("ConsolePanel"));
+	ASSERT_TRUE(panel.IsValid());
+	MockFontSystem fonts;
+	UI::ContextDesc desc;
+	desc.sizePx = {900, 600};
+	UI::Context context(desc, &fonts);
+	UI::ElementHandle root = context.CreateElement();
+	context.AppendChild(context.GetRoot(), root);
+	panel.Get()->BuildContent(context, root);
+	context.Update();
+	PanelManager::TickAll(0.016f);
+	context.Update();
+	auto shows = [&](const char* row) { return context.IsAlive(FindByText(context, root, row)); };
+
+	UI::ElementHandle engine = EngineSwitch(context, root);
+	ASSERT_TRUE(context.IsAlive(engine));
+	EXPECT_TRUE(IsLit(context, engine));
+	EXPECT_EQ(SwitchCount(context, engine), "2");
+	EXPECT_EQ(SwitchCount(context, LevelSwitch(context, root, 1)), "3");
+	EXPECT_TRUE(shows("[Module] engine trace") && shows("[Module] engine info"));
+
+	ClickElement(context, engine);
+	PanelManager::TickAll(0.016f);
+	context.Update();
+	Variant value;
+	ASSERT_TRUE(GetField(panel.Get(), panel.Get()->GetType(), "showEngine"_hash, &value));
+	EXPECT_FALSE(value.As<bool>());
+	EXPECT_FALSE(IsLit(context, engine));
+	EXPECT_FALSE(shows("[Module] engine trace"));
+	EXPECT_FALSE(shows("[Module] engine info"));
+	EXPECT_TRUE(shows("[Module] engine warning"));
+	EXPECT_TRUE(shows("[Module] engine error"));
+	EXPECT_TRUE(shows("[Game] game info"));
+	EXPECT_TRUE(shows("[Compile] compiler note"));
+	EXPECT_EQ(SwitchCount(context, engine), "2");
+	EXPECT_EQ(SwitchCount(context, LevelSwitch(context, root, 1)), "3");
+
+	ClickElement(context, engine);
+	PanelManager::TickAll(0.016f);
+	context.Update();
+	EXPECT_TRUE(shows("[Module] engine info"));
+	EXPECT_TRUE(IsLit(context, engine));
+
+	PanelManager::ClosePanel(panel);
+	PanelManager::TickAll(0.0f);
+	EditorConsole::Terminate();
+	LogManager::Terminate();
+	JobSystem::Terminate();
+}
+
+TEST_F(EditorPanelsTest, ClearMenuSwitchesClearOnPlay) {
+	const std::filesystem::path root =
+		std::filesystem::temp_directory_path() / ("shalltear_clear_menu_" + std::to_string(TestPlatform::GetProcessId()));
+	std::filesystem::create_directories(root);
+	SettingsPaths paths;
+	paths.project = Path((root / "ProjectSettings.ini").generic_string());
+	paths.user = Path((root / "UserSettings.ini").generic_string());
+	paths.userProject = Path((root / "UserProjectSettings.ini").generic_string());
+	Settings::Initialize(paths);
+	auto clearsOnPlay = []() {
+		const auto* live = Settings::DeclareCategory<EditorConfig::GeneralPreferences>("Editor/General", SettingScope::User);
+		return live && live->clearConsoleOnPlay;
+	};
+	ASSERT_FALSE(clearsOnPlay());
+	{
+		Handle<EditorPanel> panel = PanelManager::OpenPanel(FindPanelType("ConsolePanel"));
+		ASSERT_TRUE(panel.IsValid());
+		MockFontSystem fonts;
+		UI::ContextDesc desc;
+		desc.sizePx = {900, 600};
+		UI::Context context(desc, &fonts);
+		UI::ElementHandle viewRoot = context.CreateElement();
+		context.AppendChild(context.GetRoot(), viewRoot);
+		panel.Get()->BuildContent(context, viewRoot);
+		context.Update();
+
+		auto pick = [&]() {
+			ClickElement(context, ClearMenuButton(context, viewRoot));
+			context.Update();
+			UI::ElementHandle item = FindByText(context, context.GetRoot(), "Clear on Play");
+			EXPECT_TRUE(item.IsValid());
+			if (item.IsValid()) {
+				ClickElement(context, item);
+			}
+			panel.Get()->OnTick(0.0f);
+			context.Update();
+		};
+		pick();
+		EXPECT_TRUE(clearsOnPlay());
+		pick();
+		EXPECT_FALSE(clearsOnPlay());
+		pick();
+		ASSERT_TRUE(clearsOnPlay());
+		PanelManager::ClosePanel(panel);
+		PanelManager::TickAll(0.0f);
+	}
+	Settings::Terminate();
+	Settings::Initialize(paths);
+	EXPECT_TRUE(clearsOnPlay());
+	Settings::Terminate();
+	std::error_code ec;
+	std::filesystem::remove_all(root, ec);
+}
+
+TEST_F(EditorPanelsTest, ClearEmptiesEveryConsole) {
+	EditorConsole::Initialize();
+	EditorConsole::Clear();
+	Handle<EditorPanel> first = PanelManager::OpenPanel(FindPanelType("ConsolePanel"));
+	Handle<EditorPanel> second = PanelManager::OpenPanel(FindPanelType("ConsolePanel"));
+	ASSERT_TRUE(first.IsValid() && second.IsValid());
+	MockFontSystem fonts;
+	UI::ContextDesc desc;
+	desc.sizePx = {900, 600};
+	UI::Context firstContext(desc, &fonts);
+	UI::Context secondContext(desc, &fonts);
+	UI::ElementHandle firstRoot = firstContext.CreateElement();
+	firstContext.AppendChild(firstContext.GetRoot(), firstRoot);
+	UI::ElementHandle secondRoot = secondContext.CreateElement();
+	secondContext.AppendChild(secondContext.GetRoot(), secondRoot);
+
+	char compiler = 0;
+	EditorConsole::Push(LogLevel::Info, "PanelTest", "a line", ConsoleOrigin{});
+	EditorConsole::Push(LogLevel::Error, "Compile", "a compile error", ConsoleOrigin{}, EditorConsole::BeginRun(&compiler));
+	first.Get()->BuildContent(firstContext, firstRoot);
+	second.Get()->BuildContent(secondContext, secondRoot);
+	auto frame = [&]() {
+		PanelManager::TickAll(0.016f);
+		firstContext.Update();
+		secondContext.Update();
+	};
+	frame();
+	auto shows = [](UI::Context& context, UI::ElementHandle root, const char* row) {
+		return context.IsAlive(FindByText(context, root, row));
+	};
+	ASSERT_TRUE(shows(firstContext, firstRoot, "[PanelTest] a line"));
+	ASSERT_TRUE(shows(secondContext, secondRoot, "[PanelTest] a line"));
+
+	ClickElement(firstContext, FindByText(firstContext, firstRoot, "Clear"));
+	frame();
+	EXPECT_FALSE(shows(firstContext, firstRoot, "[PanelTest] a line"));
+	EXPECT_FALSE(shows(secondContext, secondRoot, "[PanelTest] a line"));
+	EXPECT_TRUE(shows(firstContext, firstRoot, "[Compile] a compile error"));
+	EXPECT_TRUE(shows(secondContext, secondRoot, "[Compile] a compile error"));
+
+	EditorConsole::Push(LogLevel::Info, "PanelTest", "after the clear", ConsoleOrigin{});
+	frame();
+	EXPECT_TRUE(shows(firstContext, firstRoot, "[PanelTest] after the clear"));
+	EXPECT_TRUE(shows(secondContext, secondRoot, "[PanelTest] after the clear"));
+
+	PanelManager::ClosePanel(first);
+	PanelManager::ClosePanel(second);
+	PanelManager::TickAll(0.0f);
 	EditorConsole::Terminate();
 }
 

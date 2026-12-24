@@ -188,6 +188,54 @@ public unsafe partial class UIShapedRun {
 		}
 	}
 
+	public UIShapedImage[] Images {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiShapedRunGetImages(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIShapedRun.Images");
+			}
+			return SlotValues.Array<UIShapedImage>(slots + 1);
+		}
+		set {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			fixed (UIShapedImage* valueData = value) {
+				slots[1] = (ulong)valueData;
+				slots[2] = (ulong)value.Length;
+				int status = Bindings.table.uiShapedRunSetImages(slots, slots + 3);
+				if (status != Bridge.OK) {
+					throw Bridge.Failure(status, "UIShapedRun.Images");
+				}
+			}
+		}
+	}
+
+	public UIShapedGlyph[] ColorGlyphs {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiShapedRunGetColorGlyphs(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIShapedRun.ColorGlyphs");
+			}
+			return SlotValues.Array<UIShapedGlyph>(slots + 1);
+		}
+		set {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			fixed (UIShapedGlyph* valueData = value) {
+				slots[1] = (ulong)valueData;
+				slots[2] = (ulong)value.Length;
+				int status = Bindings.table.uiShapedRunSetColorGlyphs(slots, slots + 3);
+				if (status != Bridge.OK) {
+					throw Bridge.Failure(status, "UIShapedRun.ColorGlyphs");
+				}
+			}
+		}
+	}
+
 	public Vec2 Extent {
 		get {
 			ulong* slots = stackalloc ulong[2];
@@ -313,6 +361,30 @@ public unsafe partial class UIShapedRun {
 			int status = Bindings.table.uiShapedRunSetAtlas(slots, slots + 2);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "UIShapedRun.Atlas");
+			}
+		}
+	}
+
+	public RHITextureHandle ColorAtlas {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			RHITextureHandle result = default;
+			slots[1] = (ulong)&result;
+			int status = Bindings.table.uiShapedRunGetColorAtlas(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIShapedRun.ColorAtlas");
+			}
+			return result;
+		}
+		set {
+			RHITextureHandle valueCopy = value;
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)&valueCopy;
+			int status = Bindings.table.uiShapedRunSetColorAtlas(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UIShapedRun.ColorAtlas");
 			}
 		}
 	}

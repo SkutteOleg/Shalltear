@@ -58,6 +58,10 @@ addToLibrary({
 	ShalltearHostRequestText__deps: ["$UTF8ToString"],
 	ShalltearHostRequestText: (kind, text) => Module["shalltearPage"]?.request(kind, UTF8ToString(text)) ?? 0,
 
+	ShalltearHostShowErrorDialog__proxy: "sync",
+	ShalltearHostShowErrorDialog__deps: ["$UTF8ToString"],
+	ShalltearHostShowErrorDialog: (title, text) => (Module["shalltearPage"]?.showErrorDialog(UTF8ToString(title), UTF8ToString(text)) ? 1 : 0),
+
 	ShalltearHostSetCursor__proxy: "async",
 	ShalltearHostSetCursor: (index) => Module["shalltearPage"]?.setCursor(index),
 

@@ -133,6 +133,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "Clickable", "kind": "setter" }
+		},
+		{
+			"id": "GetFromEngine",
+			"cpp": "self->fromEngine",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "FromEngine", "kind": "getter" }
+		},
+		{
+			"id": "SetFromEngine",
+			"cpp": "self->fromEngine = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "FromEngine", "kind": "setter" }
 		}
 	]
 }

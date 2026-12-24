@@ -9,10 +9,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <list>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace Shalltear {
@@ -20,6 +23,7 @@ namespace Shalltear {
 	constexpr u32 MAX_JOBS = 16384;
 	constexpr u32 MAX_EDGES = 65536;
 	constexpr size_t JOB_PAYLOAD_SIZE = 64;
+	constexpr std::chrono::seconds LongRunningIdleTime{10};
 
 	struct JobEdge;
 
@@ -91,6 +95,12 @@ namespace Shalltear {
 		std::deque<JobNode*> _queue;
 	};
 
+	struct LongRunningThread {
+		std::thread thread;
+		std::condition_variable wake;
+		bool woken = false;
+	};
+
 	struct JobSystemData {
 		JobNode nodes[MAX_JOBS];
 		JobEdge edges[MAX_EDGES];
@@ -105,8 +115,17 @@ namespace Shalltear {
 		std::unique_ptr<std::atomic<i32>[]> workerThreadIds;
 		std::vector<std::unique_ptr<WorkerQueue>> queues;
 
-		std::vector<std::thread> longRunningThreads;
 		std::mutex longRunningMutex;
+		std::deque<JobNode*> longRunningJobs;
+		std::list<LongRunningThread> longRunningThreads;
+		std::vector<LongRunningThread*> parkedThreads;
+		// started/woken, queue not read yet
+		size_t arrivingThreads = 0;
+		// joined by next ending thread (or Terminate)
+		std::thread endedThread;
+		std::chrono::milliseconds longRunningIdleTime = LongRunningIdleTime;
+		// host's function (parked threads must not run a module's copy)
+		void (*startLongRunning)(JobNode* node) = nullptr;
 
 		std::atomic<bool> isRunning{false};
 		std::atomic<u32> roundRobinCounter{0};
@@ -168,12 +187,55 @@ namespace Shalltear {
 	static void DispatchNode(JobNode* node);
 	static void ExecuteNode(JobNode* node);
 
+	static void RunLongRunningJobs(std::list<LongRunningThread>::iterator self) {
+		std::unique_lock lock(_data->longRunningMutex);
+		do {
+			--_data->arrivingThreads;
+			while (!_data->longRunningJobs.empty()) {
+				JobNode* job = _data->longRunningJobs.front();
+				_data->longRunningJobs.pop_front();
+				lock.unlock();
+				ExecuteNode(job);
+				lock.lock();
+			}
+			if (!_data->isRunning.load(std::memory_order_relaxed)) {
+				return;
+			}
+			self->woken = false;
+			_data->parkedThreads.push_back(&*self);
+		} while (self->wake.wait_for(lock, _data->longRunningIdleTime, [&] { return self->woken; }));
+
+		std::erase(_data->parkedThreads, &*self);
+		std::thread previous = std::exchange(_data->endedThread, std::move(self->thread));
+		_data->longRunningThreads.erase(self);
+		lock.unlock();
+		if (previous.joinable()) {
+			previous.join();
+		}
+	}
+
+	static void StartLongRunning(JobNode* node) {
+		std::lock_guard lock(_data->longRunningMutex);
+		// jobs may wait for each other, 1 arriving thread per waiting job
+		if (_data->longRunningJobs.size() >= _data->arrivingThreads) {
+			if (_data->parkedThreads.empty()) {
+				std::list<LongRunningThread> added(1);
+				added.front().thread = std::thread(RunLongRunningJobs, added.begin());
+				_data->longRunningThreads.splice(_data->longRunningThreads.end(), added);
+			} else {
+				LongRunningThread* parked = _data->parkedThreads.back();
+				_data->parkedThreads.pop_back();
+				parked->woken = true;
+				parked->wake.notify_one();
+			}
+			++_data->arrivingThreads;
+		}
+		_data->longRunningJobs.push_back(node);
+	}
+
 	static void DispatchNode(JobNode* node) {
 		if (node->type == JobType::LongRunning) {
-			std::lock_guard lock(_data->longRunningMutex);
-			_data->longRunningThreads.emplace_back([node]() {
-				ExecuteNode(node);
-			});
+			_data->startLongRunning(node);
 		} else {
 			PushToWorkerQueue(node);
 		}
@@ -227,6 +289,7 @@ namespace Shalltear {
 	void JobSystem::Initialize() {
 		SLT_CORE_ASSERT_MSG(_data == nullptr, "JobSystem double initialization detected!");
 		_data = new JobSystemData();
+		_data->startLongRunning = &StartLongRunning;
 
 		for (u32 i = 0; i < MAX_JOBS; ++i) {
 			_data->nodes[i].index = i;
@@ -294,6 +357,11 @@ namespace Shalltear {
 		}
 	}
 
+	void JobSystemInternal::SetLongRunningIdleTime(std::chrono::milliseconds time) {
+		std::lock_guard lock(_data->longRunningMutex);
+		_data->longRunningIdleTime = time;
+	}
+
 	void JobSystem::Terminate() {
 		if (!_data)
 			return;
@@ -310,12 +378,24 @@ namespace Shalltear {
 		}
 
 		{
-			std::lock_guard lock(_data->longRunningMutex);
-			for (auto& thread : _data->longRunningThreads) {
-				if (thread.joinable()) {
-					thread.join();
-				}
+			std::unique_lock lock(_data->longRunningMutex);
+			for (LongRunningThread* parked : _data->parkedThreads) {
+				parked->woken = true;
+				parked->wake.notify_one();
 			}
+			_data->arrivingThreads += _data->parkedThreads.size();
+			_data->parkedThreads.clear();
+			while (!_data->longRunningThreads.empty()) {
+				std::thread& thread = _data->longRunningThreads.front().thread;
+				// join outside lock, last jobs may start threads (damn deadlock)
+				lock.unlock();
+				thread.join();
+				lock.lock();
+				_data->longRunningThreads.pop_front();
+			}
+		}
+		if (_data->endedThread.joinable()) {
+			_data->endedThread.join();
 		}
 
 		delete _data;

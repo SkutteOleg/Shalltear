@@ -1,7 +1,9 @@
 #include "Graphics/ShaderCompiler.h"
 #include "Graphics/DxcMinimal.h"
+#include "Graphics/SpirvFloatChecks.h"
 #include "Graphics/SpirvSplitAccess.h"
 #include "Platform/Library.h"
+#include "ShaderCompilerLibrary.generated.h"
 
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/StringHash.h"
@@ -31,6 +33,33 @@ namespace Shalltear {
 
 		// bump when SplitDeviceAddressAccesses output changes
 		constexpr u64 SPLIT_ACCESS_VERSION = 1;
+		// bump when CheckFloatsByBits output changes
+		constexpr u64 FLOAT_CHECK_VERSION = 1;
+
+		void AppendArguments(std::vector<std::wstring>& args, ShaderStageKind stage, ShaderCompileMode mode, ShaderTarget target) {
+			args.push_back(L"-E");
+			args.push_back(stage == ShaderStageKind::Vertex ? L"VSMain" : stage == ShaderStageKind::Pixel ? L"PSMain"
+																										  : L"CSMain");
+			args.push_back(L"-T");
+			args.push_back(stage == ShaderStageKind::Vertex ? L"vs_6_0" : stage == ShaderStageKind::Pixel ? L"ps_6_0"
+																										  : L"cs_6_0");
+			for (const wchar_t* argument : FIXED_ARGUMENTS) {
+				args.push_back(target == ShaderTarget::WGSL && argument == SPIRV_ENVIRONMENT ? WGSL_ENVIRONMENT : argument);
+			}
+			if (target == ShaderTarget::WGSL) {
+				args.push_back(L"-DSHALLTEAR_TARGET_WGSL=1");
+				if (stage == ShaderStageKind::Compute) {
+					args.push_back(L"-DSHALLTEAR_KERNEL=1");
+				}
+			}
+			if (mode != ShaderCompileMode::Optimized) {
+				args.push_back(L"-Od");
+			}
+			// NonSemantic debug info refused by Tint; line info avoids DXC DebugSource column-end validation bugs
+			if (mode == ShaderCompileMode::Debug && target == ShaderTarget::Spirv) {
+				args.push_back(L"-fspv-debug=line");
+			}
+		}
 
 		const str& LibraryName() {
 			static const str name = Platform::GetSystemLibraryFileName("dxcompiler");
@@ -40,7 +69,6 @@ namespace Shalltear {
 		struct DxcState {
 			void* module = nullptr;
 			Dxc::DxcCreateInstanceProc createInstance = nullptr;
-			u64 stamp = 0;
 			bool loaded = false;
 		};
 
@@ -86,23 +114,6 @@ namespace Shalltear {
 					own.utils = nullptr;
 					return;
 				}
-
-				std::error_code ec;
-				std::filesystem::path dllPath;
-				dllPath = std::filesystem::current_path(ec) / LibraryName();
-				if (!std::filesystem::exists(dllPath, ec)) {
-					dllPath = LibraryName();
-				}
-				u64 size = static_cast<u64>(std::filesystem::file_size(dllPath, ec));
-				u64 time = static_cast<u64>(std::filesystem::last_write_time(dllPath, ec).time_since_epoch().count());
-				s.stamp = (size * 1099511628211ull) ^ time;
-				for (const wchar_t* argument : FIXED_ARGUMENTS) {
-					for (const wchar_t* c = argument; *c; ++c) {
-						s.stamp = (s.stamp ^ static_cast<u64>(*c)) * 1099511628211ull;
-					}
-					s.stamp = (s.stamp ^ 0x1F) * 1099511628211ull;
-				}
-				s.stamp = (s.stamp ^ SPLIT_ACCESS_VERSION) * 1099511628211ull;
 
 				s.loaded = true;
 			});
@@ -268,8 +279,28 @@ namespace Shalltear {
 	}
 
 	u64 ShaderCompiler::GetCompilerStamp() {
-		LoadDxcOnce();
-		return GetDxc().stamp;
+		static const u64 stamp = []() {
+			u64 hash = SLT_DXC_LIBRARY_HASH;
+			auto mix = [&hash](u64 value) { hash = (hash ^ value) * 1099511628211ull; };
+			std::vector<std::wstring> args;
+			for (u8 stage = 0; stage < static_cast<u8>(ShaderStageKind::Count); ++stage) {
+				for (ShaderCompileMode mode : {ShaderCompileMode::Optimized, ShaderCompileMode::Debug, ShaderCompileMode::Unoptimized}) {
+					for (ShaderTarget target : {ShaderTarget::Spirv, ShaderTarget::WGSL}) {
+						AppendArguments(args, static_cast<ShaderStageKind>(stage), mode, target);
+					}
+				}
+			}
+			for (const std::wstring& argument : args) {
+				for (wchar_t c : argument) {
+					mix(static_cast<u64>(c));
+				}
+				mix(0x1F);
+			}
+			mix(SPLIT_ACCESS_VERSION);
+			mix(FLOAT_CHECK_VERSION);
+			return hash;
+		}();
+		return stamp;
 	}
 
 	void ShaderCompiler::MarkCompileThread() {
@@ -312,28 +343,7 @@ namespace Shalltear {
 
 		std::vector<std::wstring> args;
 		args.push_back(UTF8ToWide(sourcePhysicalPath.ToString()));
-		args.push_back(L"-E");
-		args.push_back(stage == ShaderStageKind::Vertex ? L"VSMain" : stage == ShaderStageKind::Pixel ? L"PSMain"
-																									  : L"CSMain");
-		args.push_back(L"-T");
-		args.push_back(stage == ShaderStageKind::Vertex ? L"vs_6_0" : stage == ShaderStageKind::Pixel ? L"ps_6_0"
-																									  : L"cs_6_0");
-		for (const wchar_t* argument : FIXED_ARGUMENTS) {
-			args.push_back(target == ShaderTarget::WGSL && argument == SPIRV_ENVIRONMENT ? WGSL_ENVIRONMENT : argument);
-		}
-		if (target == ShaderTarget::WGSL) {
-			args.push_back(L"-DSHALLTEAR_TARGET_WGSL=1");
-			if (stage == ShaderStageKind::Compute) {
-				args.push_back(L"-DSHALLTEAR_KERNEL=1");
-			}
-		}
-		if (mode != ShaderCompileMode::Optimized) {
-			args.push_back(L"-Od");
-		}
-		// NonSemantic debug info refused by Tint; line info avoids DXC DebugSource column-end validation bugs
-		if (mode == ShaderCompileMode::Debug && target == ShaderTarget::Spirv) {
-			args.push_back(L"-fspv-debug=line");
-		}
+		AppendArguments(args, stage, mode, target);
 		for (const str& define : defines) {
 			args.push_back(L"-D" + UTF8ToWide(define));
 		}
@@ -404,6 +414,10 @@ namespace Shalltear {
 		// damn AMD compiler (pre-RDNA3) crashes on struct/matrix access through device addresses
 		if (target == ShaderTarget::Spirv) {
 			SplitDeviceAddressAccesses(result.spirv);
+		}
+		// OpIsNan/OpIsInf refused by Tint (no isnan/isinf in WGSL)
+		if (target == ShaderTarget::WGSL) {
+			CheckFloatsByBits(result.spirv);
 		}
 
 		result.success = true;

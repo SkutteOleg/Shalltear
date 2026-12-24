@@ -141,6 +141,7 @@ namespace Shalltear::Android {
 		i32 (*permissionStatus)(std::string_view name) = nullptr;
 		void (*requestPermission)(std::string_view name) = nullptr;
 		bool (*openURL)(std::string_view url) = nullptr;
+		bool (*showErrorDialog)(std::string_view title, std::string_view text) = nullptr;
 	};
 
 	struct StartInfo {

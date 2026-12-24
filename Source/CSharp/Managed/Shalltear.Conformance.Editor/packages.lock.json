@@ -16,6 +16,19 @@
       },
       "shalltear.runtime": {
         "type": "Project"
+      },
+      "shalltear.terrain": {
+        "type": "Project",
+        "dependencies": {
+          "Shalltear.Runtime": "[1.0.0, )"
+        }
+      },
+      "shalltear.terraineditor": {
+        "type": "Project",
+        "dependencies": {
+          "Shalltear.Runtime": "[1.0.0, )",
+          "Shalltear.Terrain": "[1.0.0, )"
+        }
       }
     }
   }

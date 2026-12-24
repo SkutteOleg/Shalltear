@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+	<title id="t">Terrain</title>
+	<path fill="#4f8f45" d="M4 50 L20 27 L28 37 L42 16 L60 50 Z"/>
+	<path fill="#e8eef2" d="M42 16 L49 28 L45 26 L41 30 L37 24 Z"/>
+	<path fill="#7cb86a" d="M4 50 L20 27 L24 32 L14 50 Z"/>
+	<rect fill="#8a6a43" x="4" y="50" width="56" height="9" rx="2"/>
+</svg>

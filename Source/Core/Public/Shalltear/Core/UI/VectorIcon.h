@@ -83,7 +83,7 @@ namespace Shalltear::UI {
 		struct Stats {
 			u32 entries = 0;
 			u32 rasterizations = 0;
-			u32 compactions = 0;
+			u32 pageTurns = 0;
 			u32 atlasBytes = 0;
 		};
 		[[nodiscard]] virtual Stats GetStats() const = 0;

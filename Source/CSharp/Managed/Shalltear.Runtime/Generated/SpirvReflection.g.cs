@@ -99,6 +99,30 @@ public unsafe partial class SpirvReflection {
 		}
 	}
 
+	public RHIDescriptorBindingDesc[] Reads {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = Bindings.table.spirvReflectionGetReads(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "SpirvReflection.Reads");
+			}
+			return SlotValues.Array<RHIDescriptorBindingDesc>(slots + 1);
+		}
+		set {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			fixed (RHIDescriptorBindingDesc* valueData = value) {
+				slots[1] = (ulong)valueData;
+				slots[2] = (ulong)value.Length;
+				int status = Bindings.table.spirvReflectionSetReads(slots, slots + 3);
+				if (status != Bridge.OK) {
+					throw Bridge.Failure(status, "SpirvReflection.Reads");
+				}
+			}
+		}
+	}
+
 	public uint PushConstantSize {
 		get {
 			ulong* slots = stackalloc ulong[2];

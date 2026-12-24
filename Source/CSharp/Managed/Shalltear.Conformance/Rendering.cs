@@ -14,6 +14,110 @@ sealed class Lamp : Behavior {
 }
 
 static class RenderingProbe {
+	static RHIBufferHandle _patchIndices;
+	static RHIBufferHandle _instanceDraws;
+	static readonly byte[] _samplerKernel = Convert.FromHexString(
+		"0302230700030100000000000A0000000000000011000200010000000E00030000000000010000000F000500050000000100000043534D61" +
+		"696E000010000600010000001100000001000000010000000100000047000400070000002200000000000000470004000700000021000000" +
+		"0000000047000400080000002200000000000000470004000800000021000000010000001300020002000000210003000300000002000000" +
+		"1A00020004000000200004000500000000000000040000003B0004000500000007000000000000003B000400050000000800000000000000" +
+		"3600050002000000010000000000000003000000F8000200060000003D000400040000000900000007000000FD00010038000100");
+
+	[ConformanceTest]
+	internal static void DrawsIndexedPatches() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		Material? patch = AssetDatabase.Load<Material>("project://Patch.mat");
+		RHIDevice device = RenderSystem.Device!;
+		RHIBufferHandle indices = device.CreateBufferResource(new RHIBufferDesc { Size = 12, Usage = RHIBufferUsage.Index | RHIBufferUsage.TransferDst });
+		ReadOnlySpan<ushort> corners = [0, 1, 2, 2, 1, 3];
+		device.UploadBuffer(indices, MemoryMarshal.AsBytes(corners), 0);
+		_patchIndices = indices;
+		ProceduralRendererProxy.Register(
+			"Conformance.PatchDrawer",
+			drawer => {
+				drawer.SetDeclare(plan => {
+					plan.AddItem(patch, Vec3.Zero, ShadowCasting.Off);
+					plan.KeepInCameraDepth();
+					plan.HideObjectsBehind(7ul);
+				});
+				drawer.SetRecord(context => {
+					ProceduralLODView view = context.LODView;
+					ReadOnlySpan<float> push = [0f, 0f, 0f, 0.4f, 0f, 1f, 0f, 1f];
+					bool drew = context.DrawIndexed(MemoryMarshal.AsBytes(push), indices, 6, 1);
+					BindingProbe.Record("lod " + (int)view.origin.x + " " + (int)view.origin.y + " " + (int)view.origin.z + " scale " + (int)MathF.Round(view.scale) +
+										" perspective " + view.perspective + " drew " + drew);
+				});
+				drawer.SetGetCasterRevision((lod, texelMeters) => lod.perspective && texelMeters == 0.5f ? 7ul : 8ul);
+			},
+			null);
+	}
+
+	[ConformanceTest]
+	internal static void ReleasesPatchIndices() {
+		if (RenderSystem.IsRenderingAvailable && _patchIndices.IsValid) {
+			RenderSystem.Device!.DestroyResource(_patchIndices);
+			_patchIndices = default;
+		}
+	}
+
+	[ConformanceTest]
+	internal static void DrawsInstances() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		Material flat = AssetDatabase.Load<Material>("project://Flat.mat")!;
+		Mesh cube = AssetDatabase.Load<Mesh>("engine://Meshes/Cube.primitive")!;
+		RHIDevice device = RenderSystem.Device!;
+		const int STRIDE = (int)ProceduralRenderer.INSTANCE_DRAW_STRIDE;
+		RHIBufferHandle draws = device.CreateBufferResource(new RHIBufferDesc {
+			Size = 2 * STRIDE,
+			Usage = RHIBufferUsage.Storage | RHIBufferUsage.DeviceAddress | RHIBufferUsage.TransferDst,
+		});
+		_instanceDraws = draws;
+		ulong bareId = BindingProbe.MakeAsset("MaterialAsset");
+		BindingProbe.Record("surface " + RenderSystem.IsMeshSurface(flat) + " " + RenderSystem.IsMeshSurface(ObjectCache.Find<Material>(bareId)!));
+		BindingProbe.FreeAsset(bareId);
+		ProceduralRendererProxy.Register(
+			"Conformance.InstanceDrawer",
+			drawer => {
+				drawer.SetDeclare(plan => {
+					InstanceDrawInfo info = drawer.Base.GetInstanceDrawInfo(cube, flat, false);
+					Span<byte> elements = stackalloc byte[2 * STRIDE];
+					for (int index = 0; index < 2; ++index) {
+						Span<byte> element = elements.Slice(index * STRIDE, STRIDE);
+						ReadOnlySpan<float> rows = [1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, index * 50f, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f];
+						MemoryMarshal.AsBytes(rows).CopyTo(element);
+						MemoryMarshal.Write(element.Slice(112), in info);
+					}
+					device.UploadBuffer(draws, elements, 0);
+					plan.AddItem(flat, Vec3.Zero, ShadowCasting.Off);
+					plan.Read(draws, RHIResourceState.ShaderResource);
+					plan.AddViewStep();
+					plan.Write(draws, RHIResourceState.UnorderedAccess);
+				});
+				drawer.SetRecordView((_, view) => BindingProbe.Record("time " + (int)view.Time));
+				drawer.SetRecord(context => {
+					bool far = context.DrawInstances(cube, 0, draws, [new InstanceRange { first = 1, count = 1 }]);
+					bool near = context.DrawInstances(cube, 0, draws, [new InstanceRange { first = 0, count = 1 }]);
+					bool none = context.DrawInstances(cube, 0, draws, []);
+					BindingProbe.Record("drew " + far + " " + near + " " + none);
+				});
+			},
+			null);
+	}
+
+	[ConformanceTest]
+	internal static void ReleasesInstanceDraws() {
+		if (RenderSystem.IsRenderingAvailable && _instanceDraws.IsValid) {
+			RenderSystem.Device!.DestroyResource(_instanceDraws);
+			_instanceDraws = default;
+		}
+	}
+
 	[ConformanceTest]
 	internal static void ListsCameras() {
 		SceneObject eye = SceneSystem.CreateObject("Lister");
@@ -35,6 +139,87 @@ static class RenderingProbe {
 		}
 		RHIDevice device = RenderSystem.Device!;
 		BindingProbe.Record("solid " + device.SupportsFillMode(RHIFillMode.Solid) + " wireframe " + device.SupportsFillMode(RHIFillMode.Wireframe));
+	}
+
+	[ConformanceTest]
+	internal static void UploadsARegionToALayer() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		RHITextureDesc desc = new() {
+			Size = new Vec2I(2, 2),
+			ArrayLayers = 2,
+			Format = RHIFormat.RGBA8Unorm,
+			Usage = RHITextureUsage.Sampled | RHITextureUsage.TransferDst | RHITextureUsage.TransferSrc,
+		};
+		desc.SetDimension(RHITextureDimension.Texture2DArray);
+		RHITextureHandle layers = device.CreateTextureResource(desc);
+		ReadOnlySpan<byte> clear = stackalloc byte[16];
+		device.UploadTexture(layers, clear, 0, 0);
+		device.UploadTexture(layers, clear, 0, 1);
+		ReadOnlySpan<byte> red = [255, 0, 0, 255];
+		device.UploadTextureRegion(layers, red, new RectI { position = new Vec2I(1, 1), size = new Vec2I(1, 1) }, 0, 1);
+		Span<byte> first = stackalloc byte[16];
+		Span<byte> second = stackalloc byte[16];
+		device.ReadbackTexture(layers, first, 0, 0);
+		device.ReadbackTexture(layers, second, 0, 1);
+		BindingProbe.Record("layer 0 red " + first[12] + " layer 1 red " + second[12]);
+		device.DestroyResource(layers);
+	}
+
+	[ConformanceTest]
+	internal static void AsksWhatAPipelineReads() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		using RHIComputePipelineDesc desc = new();
+		desc.Code = _samplerKernel;
+		desc.BindingsField = [
+			new() { binding = 0, type = RHIDescriptorType.Sampler, stages = RHIShaderStage.Compute },
+			new() { binding = 1, type = RHIDescriptorType.Sampler, stages = RHIShaderStage.Compute },
+		];
+		RHIPipelineHandle pipeline = device.CreateComputePipeline(desc);
+		device.BeginFrame();
+		using RHITransientSetWriter writer = device.CreateTransientSet(pipeline, 0);
+		BindingProbe.Record("reads " + writer.Reads(0) + " " + writer.Reads(1) + " of " + RHITransientSetWriter.MAX_WRITES);
+		device.EndFrame();
+		device.DestroyResource(pipeline);
+	}
+
+	[ConformanceTest]
+	internal static void ClearsDepthAndCountsWrites() {
+		if (!RenderSystem.IsRenderingAvailable) {
+			BindingProbe.Record("no device");
+			return;
+		}
+		RHIDevice device = RenderSystem.Device!;
+		RHITextureDesc desc = new() {
+			Size = new Vec2I(2, 1),
+			Format = RHIFormat.D32Float,
+			Usage = RHITextureUsage.DepthStencil | RHITextureUsage.Sampled | RHITextureUsage.TransferSrc,
+		};
+		RHITextureHandle depth = device.CreateTextureResource(desc);
+		uint created = device.GetContentVersion(depth);
+		RHICommandList commands = device.BeginFrame()!;
+		commands.TransitionTexture(depth, RHIResourceState.DepthWrite);
+		Span<RHIRenderPassDescDepthAttachment> attachment = stackalloc RHIRenderPassDescDepthAttachment[1];
+		attachment[0] = new() { texture = depth, load = RHILoadOp.Clear, store = RHIStoreOp.Store, clearDepth = 1f };
+		using RHIRenderPassDesc pass = new();
+		pass.SetDepth(attachment);
+		commands.BeginRenderPass(pass);
+		commands.ClearDepth(new RectI { position = new Vec2I(1, 0), size = new Vec2I(1, 1) }, 0.5f);
+		commands.EndRenderPass();
+		device.EndFrame();
+		bool counted = device.GetContentVersion(depth) > created;
+		Span<byte> bytes = stackalloc byte[8];
+		device.ReadbackTexture(depth, bytes, 0, 0);
+		ReadOnlySpan<float> texels = MemoryMarshal.Cast<byte, float>(bytes);
+		BindingProbe.Record("depth " + (texels[0] == 1f) + " " + (texels[1] == 0.5f) + " counted " + counted);
+		device.DestroyResource(depth);
 	}
 
 	[ConformanceTest]
@@ -89,6 +274,18 @@ static class RenderingTests {
 	}
 
 	[ConformanceTest]
+	internal static void VariantHasCasterInputs() {
+		using ShaderVariant variant = new();
+		Check.Equal(ShaderCasterInputs.Frame | ShaderCasterInputs.MovedVertices, variant.CasterInputs);
+		variant.CasterInputs = ShaderCasterInputs.Material;
+		Check.Equal(ShaderCasterInputs.Material, variant.CasterInputs);
+		using ShaderPragmas pragmas = new();
+		Check.Equal(-1f, pragmas.BoundsMargin);
+		pragmas.BoundsMargin = 0.5f;
+		Check.Equal(0.5f, pragmas.BoundsMargin);
+	}
+
+	[ConformanceTest]
 	internal static void CameraPropertiesRoundTrip() {
 		SceneObject eye = SceneSystem.CreateObject("Eye");
 		Camera camera = eye.AddComponent<Camera>();
@@ -96,6 +293,7 @@ static class RenderingTests {
 		Check.Equal(60f, camera.FieldOfViewDeg);
 		Check.Equal(BackgroundType.Sky, camera.BackgroundType);
 		Check.Equal(new RectF(0f, 0f, 1f, 1f), camera.ViewportRect);
+		Check.True(camera.OcclusionCulling, "culls by default");
 		camera.FieldOfViewDeg = 75f;
 		camera.NearPlane = 0.5f;
 		camera.FarPlane = 200f;
@@ -103,6 +301,7 @@ static class RenderingTests {
 		camera.BackgroundType = BackgroundType.SolidColor;
 		camera.ClearColor = new Color(0.1f, 0.2f, 0.3f, 1f);
 		camera.CullingMask = 5u;
+		camera.OcclusionCulling = false;
 		camera.ViewportRect = new RectF(0.25f, 0f, 0.5f, 1f);
 		camera.Iso = 400;
 		camera.ShutterSpeed = 0.01f;
@@ -114,6 +313,7 @@ static class RenderingTests {
 		Check.Equal(BackgroundType.SolidColor, camera.BackgroundType);
 		Check.Equal(new Color(0.1f, 0.2f, 0.3f, 1f), camera.ClearColor);
 		Check.Equal(5u, camera.CullingMask);
+		Check.True(!camera.OcclusionCulling, "culling off");
 		Check.Equal(new RectF(new Vec2(0.25f, 0f), new Vec2(0.5f, 1f)), camera.ViewportRect);
 		Check.Equal(400, camera.Iso);
 		Check.Equal(0.01f, camera.ShutterSpeed);
@@ -127,6 +327,27 @@ static class RenderingTests {
 		Check.Equal("Camera has 1 pass slot(s). Pass a slot from 0 to 1", Refusal(() => camera.SetPass(-1, null)));
 		List<Camera> cameras = new();
 		RenderSystem.GetCameras(cameras);
+		Retire(eye);
+	}
+
+	[ConformanceTest]
+	internal static void ViewTurnsOcclusionCullingOff() {
+		using ViewDesc view = new();
+		Check.True(view.OcclusionCulling, "culls by default");
+		view.OcclusionCulling = false;
+		Check.True(!view.OcclusionCulling, "culling off");
+	}
+
+	[ConformanceTest]
+	internal static void ViewNamesShadowCamera() {
+		SceneObject eye = SceneSystem.CreateObject("ShadowEye");
+		Camera camera = eye.AddComponent<Camera>();
+		using ViewDesc view = new();
+		Check.True(Gone(view.ShadowCamera), "no shadow camera");
+		view.ShadowCamera = camera;
+		Check.Same(camera, view.ShadowCamera);
+		view.ShadowCamera = null;
+		Check.True(Gone(view.ShadowCamera), "shadow camera cleared");
 		Retire(eye);
 	}
 
@@ -230,6 +451,101 @@ static class RenderingTests {
 		Retire(crate);
 		Retire(box);
 		BindingProbe.FreeAsset(meshId);
+	}
+
+	[ConformanceTest]
+	internal static void InstancedRendererStoresInstances() {
+		ulong meshId = BindingProbe.MakeMesh(0);
+		Mesh cube = ObjectCache.Find<Mesh>(meshId)!;
+		Material glow = AnimationTests.Stored<Material>(GLOW);
+		SceneObject grove = SceneSystem.CreateObject("Grove");
+		InstancedMeshRenderer renderer = grove.AddComponent<InstancedMeshRenderer>();
+		Check.True(Gone(renderer.Mesh), "no mesh");
+		Check.Equal(0u, renderer.InstanceCount);
+		renderer.Mesh = cube;
+		renderer.SetMaterial(0, glow);
+		Check.Same(cube, renderer.Mesh);
+		Check.Equal(1u, renderer.MaterialCount);
+		Check.Same(glow, renderer.GetMaterial(0));
+		Check.True(Gone(renderer.GetMaterial(3)), "no 4th slot");
+
+		MeshInstance far = new(new Vec3(4f, 0f, 0f), Quat.Identity, new Vec3(2f, 2f, 2f), new Color(1f, 0f, 0f, 1f));
+		renderer.AddInstance(new MeshInstance(new Vec3(1f, 0f, 0f)));
+		renderer.AddInstance(far);
+		Check.Equal(2u, renderer.InstanceCount);
+		Check.Equal(new Vec3(4f, 0f, 0f), renderer.GetInstance(1).position);
+		Check.Equal(new Color(1f, 0f, 0f, 1f), renderer.GetInstance(1).color);
+		Check.Equal(Vec3.One, renderer.GetInstance(0).scale);
+		Check.Equal(Vec3.One, renderer.GetInstance(9).scale);
+		Check.True(renderer.SetInstance(0, new MeshInstance(new Vec3(-1f, 0f, 0f))) && !renderer.SetInstance(5, far), "set once");
+		AABB mesh = cube.Bounds;
+		Check.Equal(mesh.min.x - 1f, renderer.Bounds.min.x);
+		Check.Equal(mesh.max.x * 2f + 4f, renderer.Bounds.max.x);
+		using Mat4 placed = far.ToMatrix();
+		using Mat4 expected = Mat4.TRS(far.position, far.rotation, far.scale);
+		Check.True(Mat4.Approximately(placed, expected, 0f), "instance's matrix");
+		MeshInstance[] listed = renderer.Instances;
+		Check.Equal(2, listed.Length);
+		Check.True(renderer.SetInstanceRange(1, [new MeshInstance(new Vec3(2f, 0f, 0f))]) && !renderer.SetInstanceRange(2, [far]), "range");
+		Check.Equal(2f, renderer.GetInstance(1).position.x);
+		Check.True(renderer.RemoveInstance(0) && !renderer.RemoveInstance(4), "removed once");
+		Check.Equal(1u, renderer.InstanceCount);
+		renderer.Instances = listed;
+		Check.Equal(4f, renderer.GetInstance(1).position.x);
+		renderer.ClearInstances();
+		Check.Equal(0u, renderer.InstanceCount);
+
+		Check.Equal(ShadowCasting.On, renderer.CastShadows);
+		renderer.CastShadows = ShadowCasting.TwoSided;
+		renderer.ReceiveShadows = false;
+		renderer.RenderingLayerMask = 5u;
+		Check.Equal(ShadowCasting.TwoSided, renderer.CastShadows);
+		Check.True(!renderer.ReceiveShadows, "receives none");
+		Check.Equal(5u, renderer.RenderingLayerMask);
+		Retire(grove);
+		BindingProbe.FreeAsset(meshId);
+	}
+
+	[ConformanceTest]
+	internal static void InstanceBatchDrawsForItsOwner() {
+		ulong meshId = BindingProbe.MakeMesh(0);
+		Mesh cube = ObjectCache.Find<Mesh>(meshId)!;
+		Material glow = AnimationTests.Stored<Material>(GLOW);
+		SceneObject owner = SceneSystem.CreateObject("Orchard");
+		using InstanceBatch batch = new();
+		Check.True(!batch.Drawn && Gone(batch.Owner) && Gone(batch.Mesh), "empty batch");
+		Check.True(batch.LODFade == 0 && !batch.LODFadeAbove, "no fade");
+		batch.SetLODFade(128, true);
+		Check.True(batch.LODFade == 128 && batch.LODFadeAbove, "fade kept");
+		batch.SetLODFade(0, false);
+		batch.Owner = owner;
+		batch.Mesh = cube;
+		batch.SetMaterials([glow, glow]);
+		Check.Equal(2u, batch.MaterialCount);
+		batch.SetMaterial(1, null);
+		Check.Same(glow, batch.GetMaterial(0));
+		Check.True(Gone(batch.GetMaterial(1)) && Gone(batch.GetMaterial(7)), "slot cleared");
+		batch.Instances = [new MeshInstance(new Vec3(1f, 0f, 0f)), new MeshInstance(new Vec3(3f, 0f, 0f))];
+		Check.Equal(2u, batch.InstanceCount);
+		Check.Equal(3f, batch.GetInstance(1).position.x);
+		Check.Equal(Vec3.One, batch.GetInstance(4).scale);
+		Check.True(batch.SetInstanceRange(0, [new MeshInstance(new Vec3(-2f, 0f, 0f))]) && !batch.SetInstanceRange(1, [Far(), Far()]), "range");
+		Check.Equal(cube.Bounds.min.x - 2f, batch.Bounds.min.x);
+		batch.ResizeInstances(3);
+		Check.Equal(3u, batch.InstanceCount);
+		Check.Equal(3, batch.Instances.Length);
+		batch.CastShadows = ShadowCasting.Off;
+		batch.ReceiveShadows = false;
+		batch.RenderingLayerMask = 2u;
+		Check.True(batch.CastShadows == ShadowCasting.Off && !batch.ReceiveShadows && batch.RenderingLayerMask == 2u, "settings");
+		batch.Drawn = true;
+		Check.True(batch.Drawn && ReferenceEquals(owner, batch.Owner), "drawn for owner");
+		Check.Equal(0u, owner.ComponentCount);
+		batch.Drawn = false;
+		Retire(owner);
+		BindingProbe.FreeAsset(meshId);
+
+		static MeshInstance Far() => new(new Vec3(9f, 0f, 0f));
 	}
 
 	[ConformanceTest]

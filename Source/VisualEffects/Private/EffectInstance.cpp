@@ -4,6 +4,7 @@
 
 #include "Shalltear/Core/Graphics/MaterialAsset.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
+#include "Shalltear/Core/Graphics/RenderSystem.h"
 #include "Shalltear/Core/Graphics/ShaderAsset.h"
 #include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Memory.h"
@@ -132,6 +133,9 @@ namespace Shalltear::VisualEffectsImpl {
 	bool EffectInstance::Build(const VisualEffectAsset& asset) {
 		Release();
 		const EffectDescription& description = EffectAssetAccess::Description(asset);
+		if (!description.systems.empty() && !RenderSystem::IsRenderingAvailable()) {
+			return false;
+		}
 		EffectAssetAccess::Meshes(asset, _meshes);
 		for (u32 s = 0; s < description.systems.size(); ++s) {
 			_systems.push_back(New<ParticleSystem>(MemTag::Graphics));

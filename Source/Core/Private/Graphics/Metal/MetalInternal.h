@@ -2,6 +2,7 @@
 
 #include "Graphics/CommandAudit.h"
 #include "Graphics/DeviceLossPolicy.h"
+#include "Graphics/PipelineBindings.h"
 #include "Graphics/PresentPolicy.h"
 #include "Graphics/RHIBackend.h"
 #include "Graphics/RHIResourcePool.h"
@@ -33,8 +34,7 @@
 
 namespace Shalltear::RHI {
 
-	inline constexpr u32 TRANSIENT_SET_BINDING_COUNT = 16;
-	inline constexpr u64 TRANSIENT_SET_BYTES = TRANSIENT_SET_BINDING_COUNT * sizeof(u64);
+	inline constexpr u32 MAX_TRANSIENT_BINDING_INDEX = 256;
 	inline constexpr u32 PUSH_CONSTANT_BUFFER_INDEX = 4;
 
 	inline constexpr u32 TABLE_BINDING_COUNT = 4;
@@ -146,6 +146,7 @@ namespace Shalltear::RHI {
 		ResourceState state = ResourceState::Undefined;
 		bool resident = false;
 		u64 residentSinceEpoch = 0;
+		u32 contentVersion = 1;
 	};
 
 	struct TextureResource {
@@ -165,6 +166,7 @@ namespace Shalltear::RHI {
 		bool external = false;
 		bool memoryless = false;
 		u64 residentSinceEpoch = 0;
+		u32 contentVersion = 1;
 	};
 
 	struct SamplerResource {
@@ -196,7 +198,13 @@ namespace Shalltear::RHI {
 		id<MTLArgumentEncoder> fragmentArgEncoders[TABLE_SET] = {};
 		id<MTLArgumentEncoder> computeArgEncoders[TABLE_SET] = {};
 #endif
-		Vector<DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Graphics)};
+		u32 setCount = 0;
+		u32 declaredSets = 0;
+		u64 setLayoutHash[TABLE_SET] = {};
+		PipelineBindings bindings;
+		u32 unwrittenReported[TABLE_SET] = {};
+		bool skipWarned = false;
+		str debugName;
 	};
 
 	struct PendingBufferUpload {
@@ -214,6 +222,7 @@ namespace Shalltear::RHI {
 		TextureHandle target{};
 		RectI region{};
 		u32 mipLevel = 0;
+		u32 layer = 0;
 		bool ownedStaging = true;
 	};
 
@@ -270,6 +279,12 @@ namespace Shalltear::RHI {
 		u64 used = 0;
 	};
 
+	struct BoundSet {
+		u64 layoutHash = 0;
+		u32 pushConstantSize = 0;
+		bool bound = false;
+	};
+
 	struct DeviceImpl;
 
 	struct CommandListImpl {
@@ -297,6 +312,8 @@ namespace Shalltear::RHI {
 
 		// compute bindings cached so encoder switches preserve state
 		TransientSet computeSets[TABLE_SET]{};
+		BoundSet boundSets[2][TABLE_SET]{};
+		bool setsChecked = false;
 		u8 computePushData[256]{};
 		u32 computePushSize = 0;
 		bool computePipelineApplied = false;
@@ -461,6 +478,26 @@ namespace Shalltear::RHI {
 		void FlushPendingUploads();
 		void DiscardPendingUploads();
 
+		struct UnwrittenTexture {
+			u32 key = 0;
+			id<MTLTexture> texture = nil;
+		};
+		id<MTLBuffer> unwrittenBuffer = nil;
+		id<MTLSamplerState> unwrittenSampler = nil;
+		std::vector<UnwrittenTexture> unwrittenTextures;
+
+		id<MTLTexture> GetUnwrittenTexture(const PipelineBinding& binding);
+		bool ResolveUnwritten(const PipelineBinding& binding, ResolvedWrite& out);
+
+		struct DepthClearEntry {
+			Format format = Format::Unknown;
+			u32 samples = 1;
+			id<MTLRenderPipelineState> pipeline = nil;
+		};
+		std::vector<DepthClearEntry> depthClearPipelines;
+		id<MTLDepthStencilState> depthClearState = nil;
+
+		id<MTLRenderPipelineState> DepthClearPipeline(Format depthFormat, u32 samples);
 		void WaitForSubmission(u64 targetValue);
 		void StopDisplayClock();
 		void MarkLost(const char* call);

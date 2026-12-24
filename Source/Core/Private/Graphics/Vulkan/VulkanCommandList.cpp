@@ -9,6 +9,50 @@ namespace Shalltear::RHI {
 
 		CommandAudit* _audit = nullptr;
 
+		bool LayoutMatches(const BoundSet& bound, const PipelineResource& pipeline, u32 set) {
+			return bound.layout == pipeline.setLayouts[set] && bound.pushConstantSize == pipeline.pushConstantSize;
+		}
+
+		// sets bound for an incompatible layout must be bound again
+		void NoteBoundSet(CommandListImpl& list, const PipelineResource& pipeline, u32 set) {
+			BoundSet* sets = list.boundSets[pipeline.bindPoint];
+			for (u32 lower = 0; lower < set; ++lower) {
+				if (!LayoutMatches(sets[lower], pipeline, lower)) {
+					sets[lower] = {pipeline.setLayouts[lower], pipeline.pushConstantSize, false};
+				}
+			}
+			if (!LayoutMatches(sets[set], pipeline, set)) {
+				std::fill(sets + set + 1, sets + MAX_DESCRIPTOR_SETS, BoundSet{});
+			}
+			sets[set] = {pipeline.setLayouts[set], pipeline.pushConstantSize, true};
+			list.setsChecked = false;
+		}
+
+		bool HasSets(DeviceImpl& d, CommandListImpl& list) {
+			if (list.setsChecked) {
+				return true;
+			}
+			if (list.boundPipelineIndex == 0) {
+				return false;
+			}
+			PipelineResource& pipeline = d.pipelines.slots[list.boundPipelineIndex].resource;
+			const BoundSet* sets = list.boundSets[pipeline.bindPoint];
+			bool compatible = true;
+			for (u32 set = 0; set < std::min(pipeline.setCount, TABLE_SET); ++set) {
+				compatible = compatible && LayoutMatches(sets[set], pipeline, set);
+				if (pipeline.bindings.OfSet(set).empty() || (compatible && sets[set].bound)) {
+					continue;
+				}
+				if (!pipeline.skipWarned) {
+					pipeline.skipWarned = true;
+					SLT_LOG_WARN("Graphics", "work with '{}' skipped (set {} isn't bound)", pipeline.debugName, set);
+				}
+				return false;
+			}
+			list.setsChecked = true;
+			return true;
+		}
+
 	} // anonymous namespace
 
 	void SetCommandAudit(CommandAudit* audit) {
@@ -39,6 +83,9 @@ namespace Shalltear::RHI {
 		if (!resource) {
 			SLT_LOG_WARN("Graphics", "TransitionBuffer: stale handle");
 			return;
+		}
+		if (newState == ResourceState::UnorderedAccess) {
+			++resource->contentVersion;
 		}
 		if (resource->state == newState) {
 			return;
@@ -77,6 +124,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::UnorderedAccess,
 							"an unordered access barrier on a buffer in another state. Transition it");
+		++resource->contentVersion;
 		if (d.lost) {
 			return;
 		}
@@ -123,6 +171,7 @@ namespace Shalltear::RHI {
 								"color attachment mip has no view (out of range, or the texture isn't a render target)");
 			_impl->passColorFormats[_impl->passColorCount++] = resource->format;
 			_impl->passSamples = resource->samples;
+			++resource->contentVersion;
 			VkRenderingAttachmentInfo& info = colorInfos[colorCount++];
 			info.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
 			info.imageView = resource->AttachmentView(attachment.layer, attachment.mip);
@@ -152,6 +201,7 @@ namespace Shalltear::RHI {
 			info.resolveMode = resource->format == Format::R32Uint ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_AVERAGE_BIT;
 			info.resolveImageView = target->AttachmentView(0);
 			info.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			++target->contentVersion;
 		}
 
 		VkRenderingAttachmentInfo depthInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -172,6 +222,7 @@ namespace Shalltear::RHI {
 			depthInfo.storeOp = desc.depth->store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 			depthInfo.clearValue.depthStencil = {desc.depth->clearDepth, 0};
 			_impl->passDepthFormat = resource->format;
+			++resource->contentVersion;
 			hasDepth = true;
 			if (colorCount == 0) {
 				_impl->passSamples = resource->samples;
@@ -236,10 +287,12 @@ namespace Shalltear::RHI {
 			d.fd.vkCmdBindPipeline(_impl->commandBuffer, resource->bindPoint, resource->pipeline);
 			if (resource->bindsTable) {
 				d.fd.vkCmdBindDescriptorSets(_impl->commandBuffer, resource->bindPoint, resource->layout, TABLE_SET, 1, &d.table.set, 0, nullptr);
+				NoteBoundSet(*_impl, *resource, TABLE_SET);
 			}
 		}
 		_impl->boundPipelineIndex = pipeline.index;
 		_impl->pipelineRefused = false;
+		_impl->setsChecked = false;
 		if (!compute) {
 			SetFrontFace(FrontFace::Clockwise);
 			if (resource->dynamicDepthBias && !d.lost) {
@@ -288,6 +341,9 @@ namespace Shalltear::RHI {
 
 	void CommandList::SetScissor(RectI rect) {
 		DeviceImpl& d = *_impl->device;
+		if (_audit) {
+			_audit->SetScissor(rect);
+		}
 		if (d.lost) {
 			return;
 		}
@@ -297,18 +353,44 @@ namespace Shalltear::RHI {
 		d.fd.vkCmdSetScissor(_impl->commandBuffer, 0, 1, &scissor);
 	}
 
+	void CommandList::ClearDepth(RectI rect, f32 depth) {
+		DeviceImpl& d = *_impl->device;
+		SLT_CORE_ASSERT_MSG(_impl->inRenderPass && _impl->passColorCount == 0 && _impl->passDepthFormat != Format::Unknown,
+							"ClearDepth outside a depth-only pass");
+		if (d.lost || rect.size.x <= 0 || rect.size.y <= 0) {
+			return;
+		}
+		VkClearAttachment attachment{};
+		attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		attachment.clearValue.depthStencil = {depth, 0};
+		VkClearRect region{};
+		region.rect.offset = {rect.position.x, rect.position.y};
+		region.rect.extent = {static_cast<u32>(rect.size.x), static_cast<u32>(rect.size.y)};
+		region.layerCount = 1;
+		d.fd.vkCmdClearAttachments(_impl->commandBuffer, 1, &attachment, 1, &region);
+	}
+
 	void CommandList::BindTransientSet(u32 setIndex, TransientSet set) {
 		DeviceImpl& d = *_impl->device;
 		if (d.lost || _impl->pipelineRefused) {
 			return;
 		}
-		if (!set.IsValid() || _impl->boundPipelineIndex == 0) {
+		if (_impl->boundPipelineIndex == 0 || setIndex >= TABLE_SET) {
 			SLT_LOG_WARN("Graphics", "BindTransientSet: invalid set or no pipeline bound");
 			return;
 		}
 		PipelineResource& pipeline = d.pipelines.slots[_impl->boundPipelineIndex].resource;
+		if (pipeline.bindings.OfSet(setIndex).empty()) {
+			return;
+		}
+		if (!set.IsValid()) {
+			_impl->boundSets[pipeline.bindPoint][setIndex].bound = false;
+			_impl->setsChecked = false;
+			return;
+		}
 		VkDescriptorSet vkSet = reinterpret_cast<VkDescriptorSet>(set.opaque);
 		d.fd.vkCmdBindDescriptorSets(_impl->commandBuffer, pipeline.bindPoint, pipeline.layout, setIndex, 1, &vkSet, 0, nullptr);
+		NoteBoundSet(*_impl, pipeline, setIndex);
 	}
 
 	void CommandList::PushConstants(std::span<const u8> data) {
@@ -342,7 +424,7 @@ namespace Shalltear::RHI {
 	void CommandList::Draw(u32 vertexCount, u32 instanceCount) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(_impl->inRenderPass, "Draw outside a render pass");
-		if (d.lost || _impl->pipelineRefused) {
+		if (d.lost || _impl->pipelineRefused || !HasSets(d, *_impl)) {
 			return;
 		}
 		d.fd.vkCmdDraw(_impl->commandBuffer, vertexCount, instanceCount, 0, 0);
@@ -351,7 +433,7 @@ namespace Shalltear::RHI {
 	void CommandList::DrawIndexed(u32 indexCount, u32 firstIndex, u32 instanceCount) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(_impl->inRenderPass, "DrawIndexed outside a render pass");
-		if (d.lost || _impl->pipelineRefused) {
+		if (d.lost || _impl->pipelineRefused || !HasSets(d, *_impl)) {
 			return;
 		}
 		d.fd.vkCmdDrawIndexed(_impl->commandBuffer, indexCount, instanceCount, firstIndex, 0, 0);
@@ -360,7 +442,7 @@ namespace Shalltear::RHI {
 	void CommandList::DrawIndirect(BufferHandle arguments, u64 offset) {
 		DeviceImpl& d = *_impl->device;
 		SLT_CORE_ASSERT_MSG(_impl->inRenderPass, "DrawIndirect outside a render pass");
-		if (d.lost || _impl->pipelineRefused) {
+		if (d.lost || _impl->pipelineRefused || !HasSets(d, *_impl)) {
 			return;
 		}
 		BufferResource* resource = d.buffers.Resolve(arguments);
@@ -393,6 +475,9 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "Dispatch: no compute pipeline bound");
 			return;
 		}
+		if (!HasSets(d, *_impl)) {
+			return;
+		}
 		d.fd.vkCmdDispatch(_impl->commandBuffer, groupsX, groupsY, groupsZ);
 	}
 
@@ -411,6 +496,9 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "DispatchIndirect: no compute pipeline bound");
 			return;
 		}
+		if (!HasSets(d, *_impl)) {
+			return;
+		}
 		SLT_CORE_ASSERT_MSG(HasFlag(resource->usage, BufferUsage::Indirect), "indirect arguments in a buffer created without Indirect usage");
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::IndirectArgument, "indirect arguments must be in the IndirectArgument state");
 		SLT_CORE_ASSERT_MSG(offset % 4 == 0 && offset + 12 <= resource->size, "indirect arguments run past the buffer or are misaligned");
@@ -426,6 +514,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferRegion: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		if (d.lost) {
 			return;
 		}
@@ -466,6 +555,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferToTexture: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "destination must be in TransferDst state");
 		if (d.lost) {
 			return;
@@ -496,6 +586,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyTextureToBuffer: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "source must be in TransferSrc state");
 		if (d.lost) {
 			return;
@@ -556,6 +647,7 @@ namespace Shalltear::RHI {
 			return;
 		}
 		CmdGenerateMips(d, _impl->commandBuffer, *resource);
+		++resource->contentVersion;
 	}
 
 	void CommandList::Breadcrumb(const char* name) {
@@ -597,6 +689,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "resolve source must be in TransferSrc state");
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "resolve destination must be in TransferDst state");
+		++dstResource->contentVersion;
 		if (d.lost) {
 			return;
 		}

@@ -19,7 +19,7 @@ namespace {
 			created = size;
 			createdFormat = format;
 			++createdCount;
-			return RHI::TextureHandle{1u, 1u};
+			return RHI::TextureHandle{createdCount, 1u};
 		}
 
 		void UpdateAtlas(RHI::TextureHandle, RectI region, std::span<const u8> pixels) override {
@@ -138,7 +138,7 @@ TEST(UIIconTest, AtlasPageReadableWhenPresent) {
 	EXPECT_EQ(page.entries, 2u);
 }
 
-TEST(UIIconTest, FullPageSaysSoNotReportingRoom) {
+TEST(UIIconTest, FullPageOpensAnother) {
 	MemoryAtlas atlas;
 	UI::VectorIconSystem::CreateInfo info;
 	info.backend = &atlas;
@@ -149,20 +149,30 @@ TEST(UIIconTest, FullPageSaysSoNotReportingRoom) {
 	MakeSquare(asset);
 	UI::IconQuery query;
 	query.asset = Handle<VectorAsset>(&asset);
-	UI::RasterizedIcon icon;
-
-	bool refused = false;
-	for (u32 i = 0; i < 64 && !refused; ++i) {
-		query.sizePx = 8.0f + static_cast<f32>(i);
-		refused = !icons.GetIcon(query, icon);
+	std::vector<std::pair<f32, UI::RasterizedIcon>> drawn;
+	for (u32 frame = 0; frame < 8; ++frame) {
+		for (const auto& [sizePx, first] : drawn) {
+			query.sizePx = sizePx;
+			UI::RasterizedIcon again;
+			ASSERT_TRUE(icons.GetIcon(query, again));
+			EXPECT_EQ(again.atlas, first.atlas) << sizePx;
+			EXPECT_EQ(again.uv, first.uv) << sizePx;
+		}
+		query.sizePx = 20.0f + static_cast<f32>(frame);
+		UI::RasterizedIcon icon;
+		ASSERT_TRUE(icons.GetIcon(query, icon));
+		drawn.emplace_back(query.sizePx, icon);
+		icons.EndFrame();
 	}
-	ASSERT_TRUE(refused);
-
+	const UI::IVectorIconSystem::Stats stats = icons.GetStats();
+	EXPECT_GE(stats.pageTurns, 1u);
+	EXPECT_EQ(stats.rasterizations, 8u);
+	EXPECT_EQ(stats.entries, 8u);
 	UI::AtlasPage page;
 	ASSERT_TRUE(icons.GetAtlasPage(page));
-	EXPECT_TRUE(page.full);
-	EXPECT_EQ(page.size, (Vec2I{64, 64}));
-	EXPECT_GT(page.entries, 0u);
+	EXPECT_EQ(page.texture, drawn.back().second.atlas);
+	EXPECT_EQ(page.livePages, stats.pageTurns + 1);
+	EXPECT_GE(stats.atlasBytes, 2u * 64u * 64u * 4u);
 }
 
 TEST(UIIconTest, KeyCoversSizePaletteAsset) {
@@ -232,7 +242,7 @@ TEST(UIIconTest, UnusedPaletteSlotsDoNotEnterKey) {
 	EXPECT_NE(a.palette, different);
 }
 
-TEST(UIIconTest, FullPageCompacts) {
+TEST(UIIconTest, UnusedIconsDropAtPageTurn) {
 	MemoryAtlas atlas;
 	UI::VectorIconSystem::CreateInfo info;
 	info.backend = &atlas;
@@ -258,7 +268,7 @@ TEST(UIIconTest, FullPageCompacts) {
 	}
 
 	ASSERT_TRUE(ask(44.0f, out));
-	EXPECT_EQ(icons.GetStats().compactions, 1u);
+	EXPECT_EQ(icons.GetStats().pageTurns, 1u);
 	EXPECT_EQ(icons.GetStats().entries, 1u);
 
 	const u32 before = icons.GetStats().rasterizations;
@@ -266,11 +276,12 @@ TEST(UIIconTest, FullPageCompacts) {
 	EXPECT_EQ(icons.GetStats().rasterizations, before);
 }
 
-TEST(UIIconTest, SmallPageStopsThrashing) {
+TEST(UIIconTest, OverfullFrameHeals) {
 	MemoryAtlas atlas;
 	UI::VectorIconSystem::CreateInfo info;
 	info.backend = &atlas;
 	info.atlasSize = {64, 64};
+	info.maxAtlasSize = 64;
 	UI::VectorIconSystem icons(info);
 
 	VectorAsset asset;
@@ -283,10 +294,17 @@ TEST(UIIconTest, SmallPageStopsThrashing) {
 		return icons.GetIcon(query, out);
 	};
 
-	EXPECT_TRUE(ask(40.0f));
-	EXPECT_FALSE(ask(44.0f));
+	for (const f32 sizePx : {40.0f, 42.0f, 44.0f, 46.0f}) {
+		EXPECT_TRUE(ask(sizePx)) << sizePx;
+	}
 	EXPECT_FALSE(ask(48.0f));
-	EXPECT_EQ(icons.GetStats().compactions, 1u);
+	EXPECT_FALSE(ask(61.0f));
+	EXPECT_EQ(atlas.createdCount, 4u);
+	icons.EndFrame();
+	EXPECT_TRUE(ask(48.0f));
+	EXPECT_TRUE(ask(40.0f));
+	EXPECT_EQ(icons.GetStats().rasterizations, 6u);
+	EXPECT_EQ(icons.GetStats().atlasBytes, 2u * 64u * 64u * 4u);
 }
 
 TEST(UIIconTest, DeadAssetDrawsNothing) {
@@ -356,7 +374,7 @@ TEST(UIIconTest, IconSizeScalesWithContext) {
 	UI::RenderList list;
 	ctx.BuildRenderList(list);
 	ASSERT_EQ(atlas.uploads.size(), 1u);
-	EXPECT_EQ(atlas.uploads[0].region.size, (Vec2I{20, 20}));
+	EXPECT_EQ(atlas.uploads[0].region.size, (Vec2I{24, 24}));
 }
 
 TEST(UIIconTest, PaintEmitsOneQuad) {

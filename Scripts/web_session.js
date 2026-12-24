@@ -8,8 +8,33 @@
 		const active = document.activeElement;
 		return active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA") ? active : null;
 	};
+	let posted = Promise.resolve();
+	const post = (text) => {
+		posted = posted.then(() => fetch("/log", { method: "POST", body: text }).catch(() => {}));
+	};
+	const watch = (id) => {
+		const element = document.getElementById(id);
+		if (!element) {
+			return;
+		}
+		let shown = !element.hidden;
+		post(`[session] ${id} ${shown ? "shown" : "hidden"}`);
+		new MutationObserver((records) => {
+			for (const record of records) {
+				if (record.type === "childList") {
+					post(`[session] ${id} text ${[...record.addedNodes].map((node) => node.textContent).join("")}`);
+				} else if (shown === element.hidden) {
+					shown = !element.hidden;
+					post(`[session] ${id} ${shown ? "shown" : "hidden"}`);
+				}
+			}
+		}).observe(element, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
+	};
 	for (const step of steps) {
 		await new Promise((done) => setTimeout(done, step.after ?? 0));
+		for (const id of step.watch ?? []) {
+			watch(id);
+		}
 		if (step.click) {
 			const rect = canvas().getBoundingClientRect();
 			const center = step.from !== "top-left";

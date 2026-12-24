@@ -198,6 +198,14 @@ namespace TestPlatform {
 		return false;
 	}
 
+	bool ShowsErrorDialogs() {
+		return false;
+	}
+
+	DialogRun RunUntilErrorDialog(const str&, u32) {
+		return {};
+	}
+
 	std::vector<IconImage> ReadWindowIcon(Handle<Window>) {
 		return {};
 	}

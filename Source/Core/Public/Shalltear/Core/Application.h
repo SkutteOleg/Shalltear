@@ -30,6 +30,8 @@ namespace Shalltear {
 		SHALLTEAR_CORE_API void Quit();
 		SHALLTEAR_CORE_API NativeApplicationHandle GetNativeHandle();
 		SHALLTEAR_CORE_API bool OpenURL(std::string_view url);
+		// blocking until closed (not on Android/Web)
+		SHALLTEAR_CORE_API bool ShowErrorDialog(std::string_view title, std::string_view text);
 	} // namespace Application
 
 } // namespace Shalltear

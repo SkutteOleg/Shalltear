@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Graphics/DeviceLossPolicy.h"
+#include "Graphics/PipelineBindings.h"
 #include "Graphics/PresentPolicy.h"
 #include "Graphics/RHIResourcePool.h"
 
@@ -35,7 +36,9 @@ namespace Shalltear::RHI {
 	inline constexpr u64 INDIRECT_ARGUMENT_STRIDE = 16;
 	inline constexpr u32 MAX_DYNAMIC_OFFSETS = 12;
 	inline constexpr u32 BASES_WORDS = static_cast<u32>(SLOT_SIZE / 4);
-	inline constexpr u32 BASES_PER_SET = 16;
+	// must match SHALLTEAR_BASE_BINDINGS in ShalltearAddress.hlsli
+	inline constexpr u32 BASES_PER_SET = 32;
+	inline constexpr u32 BASES_SETS = BASES_WORDS / BASES_PER_SET;
 	inline constexpr u32 SET3_PUSH_BINDING = 0;
 	inline constexpr u32 SET3_HEAP_BINDING = 1;
 	inline constexpr u32 SET3_BASES_BINDING = 2;
@@ -78,6 +81,7 @@ namespace Shalltear::RHI {
 		u64 dirtyBegin = 0;
 		u64 dirtyEnd = 0;
 		bool dirtyListed = false;
+		u32 contentVersion = 1;
 	};
 
 	struct TextureResource {
@@ -165,7 +169,9 @@ namespace Shalltear::RHI {
 		Vector<PipelineVariant> variants{GetMemoryResource(MemTag::Graphics)};
 		Vector<str> constantKeys{GetMemoryResource(MemTag::Graphics)};
 		Vector<u32> constantValues{GetMemoryResource(MemTag::Graphics)};
-		Vector<DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Graphics)};
+		PipelineBindings bindings;
+		// bit per slot
+		u32 unwrittenReported[MAX_DESCRIPTOR_SETS] = {};
 		u32 setCount = 0;
 		u32 pushConstantSize = 0;
 		BlendMode blend = BlendMode::Opaque;
@@ -186,6 +192,11 @@ namespace Shalltear::RHI {
 		bool IsLive() const { return compute ? computePipeline != nullptr : !variants.empty(); }
 	};
 
+	struct HeapBase {
+		u32 word;
+		u32 offset;
+	};
+
 	struct TransientRecord {
 		u32 setIndex = 0;
 		u32 layoutIndex = NO_LAYOUT;
@@ -193,12 +204,10 @@ namespace Shalltear::RHI {
 		WGPUBindGroup group = nullptr;
 		u32 dynamicOffsets[MAX_DYNAMIC_OFFSETS] = {};
 		u32 dynamicCount = 0;
-		struct Base {
-			u32 word = 0;
-			u32 offset = 0;
-		} bases[TransientSetWriter::MAX_WRITES];
+		// idx into FrameContext::bases/entries
+		u32 firstBase = 0;
 		u32 baseCount = 0;
-		WGPUBindGroupEntry entries[TransientSetWriter::MAX_WRITES] = {};
+		u32 firstEntry = 0;
 		u32 entryCount = 0;
 		// bit per heap entry, rebound after heap growth
 		u32 heapEntries = 0;
@@ -206,10 +215,10 @@ namespace Shalltear::RHI {
 	};
 
 	struct GroupKeyEntry {
-		u32 binding = 0;
-		u64 object = 0;
-		u64 offset = 0;
-		u64 size = 0;
+		u32 binding;
+		u64 object;
+		u64 offset;
+		u64 size;
 	};
 
 	struct CachedGroup {
@@ -317,15 +326,21 @@ namespace Shalltear::RHI {
 	};
 
 	struct FrameContext {
+		static constexpr u32 RECORD_SLOTS = 256;
+		static constexpr u32 RECORD_PROBES = 8;
+
 		CommandList commandList;
 		CommandListImpl commandListImpl;
 		DeletionQueue deletionQueue;
 		Vector<RingBlock> ring{GetMemoryResource(MemTag::Graphics)};
 		u32 ringActive = 0;
 		Vector<TransientRecord> records{GetMemoryResource(MemTag::Graphics)};
+		Vector<HeapBase> bases{GetMemoryResource(MemTag::Graphics)};
+		Vector<WGPUBindGroupEntry> entries{GetMemoryResource(MemTag::Graphics)};
 		Vector<StagingPage> staging{GetMemoryResource(MemTag::Graphics)};
 		Vector<ReadbackCopy> readbacks{GetMemoryResource(MemTag::Graphics)};
-		HashMap<u64, u32> recordByKey{GetMemoryResource(MemTag::Graphics)};
+		Vector<u64> recordKeys{GetMemoryResource(MemTag::Graphics)};
+		u32 recordSlots[RECORD_SLOTS] = {};
 	};
 
 	struct SwapChainImpl {
@@ -360,6 +375,7 @@ namespace Shalltear::RHI {
 		Mip = 0,
 		Table,
 		TableGreenFromAlpha,
+		DepthClear,
 	};
 
 	struct DeviceImpl {
@@ -386,7 +402,7 @@ namespace Shalltear::RHI {
 		bool deadPipelineWarned = false;
 		bool heapFullWarned = false;
 		str lostMessage;
-		str rebuildFailure;
+		str failure;
 		u32 failedRebuilds = 0;
 		u32 simulatedFailures = 0;
 		LossHistory losses;
@@ -491,7 +507,7 @@ namespace Shalltear::RHI {
 		bool BuildPipelineLayout(const ShaderInterface& shader, bool compute, PipelineResource& out, const char* name);
 		WGPUBindGroup Set3Group(const PipelineResource& pipeline, SlotRef push, SlotRef bases);
 		WGPUBindGroup FindOrCreateGroup(u32 layoutIndex, std::span<const WGPUBindGroupEntry> entries, std::string_view name);
-		bool RefreshRecord(TransientRecord& record, std::string_view name);
+		bool RefreshRecord(FrameContext& frame, TransientRecord& record, std::string_view name);
 		void ReleaseRecords(FrameContext& frame);
 		void DropCachedGroupsReferencing(u64 object);
 		void TrimGroupCache();
@@ -522,6 +538,7 @@ namespace Shalltear::RHI {
 		WGPURenderPipeline RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope);
 		bool EnsureBlitObjects();
 		WGPURenderPipeline BlitPipeline(WGPUTextureFormat format, BlitKind kind);
+		WGPURenderPipeline DepthClearPipeline(u32 samples);
 		void EncodeBlit(WGPUCommandEncoder encoder, WGPURenderPipeline pipeline, WGPUTextureView source, WGPUTextureView target);
 		void EncodeMips(WGPUCommandEncoder encoder, TextureResource& resource);
 

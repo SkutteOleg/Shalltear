@@ -159,6 +159,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "SpriteBorder" }],
 			"csharp": { "member": "Border", "kind": "setter" }
+		},
+		{
+			"id": "GetCode",
+			"cpp": "self->code",
+			"returns": "string",
+			"params": [],
+			"csharp": { "member": "Code", "kind": "getter" }
+		},
+		{
+			"id": "SetCode",
+			"cpp": "self->code = str(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "string" }],
+			"csharp": { "member": "Code", "kind": "setter" }
 		}
 	]
 }

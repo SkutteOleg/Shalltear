@@ -1,0 +1,13 @@
+{
+	"name": "dev.shalltear.terrain.physics3d",
+	"version": "1.0.0",
+	"displayName": "Terrain for Physics 3D",
+	"description": "Collision for Terrain through Physics 3D.",
+	"kind": "engine",
+	"stage": "FixedUpdate",
+	"bridge": true,
+	"dependencies": {
+		"dev.shalltear.physics3d": "1.0.0",
+		"dev.shalltear.terrain": "1.0.0"
+	}
+}

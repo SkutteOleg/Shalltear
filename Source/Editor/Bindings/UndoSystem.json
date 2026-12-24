@@ -84,6 +84,16 @@
 			"csharp": { "member": "Clear", "kind": "method" }
 		},
 		{
+			"id": "Forget",
+			"cpp": "::Shalltear::UndoSystem::Forget(matches)",
+			"returns": "u32",
+			"params": [
+				{ "name": "matches", "type": "fn<bool;IEditorCommand>", "cpp": "std::function<bool (const Shalltear::IEditorCommand &)>" }
+			],
+			"csharp": { "member": "Forget", "kind": "method" },
+			"doc": "Drop history entries with a command accepted by matches (undo/redo)."
+		},
+		{
 			"id": "GetUndoDepth",
 			"cpp": "::Shalltear::UndoSystem::GetUndoDepth()",
 			"returns": "u32",

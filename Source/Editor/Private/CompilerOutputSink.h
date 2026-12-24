@@ -25,6 +25,8 @@ namespace Shalltear {
 
 		void BeginCommand();
 
+		void SetConsoleRun(u64 run);
+
 		// a failed command's last unparsed lines, logged when it had no diagnostic
 		void PublishTail();
 
@@ -42,6 +44,7 @@ namespace Shalltear {
 		Vector<str> _pending;
 		Vector<str> _tail;
 		u32 _parsed = 0;
+		u64 _run = 0;
 		std::optional<CompilerDiagnostic> _open;
 	};
 

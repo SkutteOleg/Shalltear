@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using Shalltear.Interop;
 
@@ -127,6 +128,26 @@ static class SlotTests {
 		Check.Equal(2, SlotProbe.CountNamed(new[] { first, parent, second }, "SlotChild"));
 		parent.Destroy();
 		BindingProbe.EndFrame();
+	}
+
+	[ConformanceTest]
+	internal static unsafe void WideListsArriveAligned() {
+		byte* block = (byte*)NativeMemory.AlignedAlloc((nuint)(sizeof(ProbeWide) * 3 + 8), 16);
+		try {
+			Span<ProbeWide> wides = new(block + 8, 3);
+			for (int index = 0; index < wides.Length; ++index) {
+				wides[index] = new ProbeWide { corner = new Vec4(1f, 0f, 0f, 2f), weight = index + 1, on = false };
+			}
+			Check.Equal(12.0, SlotProbe.Weigh(wides));
+			SlotProbe.Stretch(wides, 3.0);
+			Check.Equal(9.0, wides[2].weight);
+			Check.True(wides[1].on, "stretched wides not written back");
+		} finally {
+			NativeMemory.AlignedFree(block);
+		}
+		Check.Equal(0.0, SlotProbe.Collect(null));
+		Check.Equal(7.0, SlotProbe.Collect(static () => [new ProbeWide { corner = new Vec4(1f, 0f, 0f, 0f), weight = 2.0 },
+														 new ProbeWide { corner = new Vec4(3f, 0f, 0f, 0f), weight = 1.0 }]));
 	}
 
 	[ConformanceTest]

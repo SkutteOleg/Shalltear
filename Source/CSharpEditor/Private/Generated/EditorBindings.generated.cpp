@@ -63,6 +63,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillComponentDropsBindings(SltEditorBindings& table);
 	void FillComponentGizmoFnBindings(SltEditorBindings& table);
 	void FillComponentInspectorFnBindings(SltEditorBindings& table);
+	void FillComponentInspectorSectionDescBindings(SltEditorBindings& table);
 	void FillComponentMenuBindings(SltEditorBindings& table);
 	void FillComponentRadiusBindings(SltEditorBindings& table);
 	void FillConsoleEntryBindings(SltEditorBindings& table);
@@ -256,6 +257,10 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillSceneObjectDragDataBindings(SltEditorBindings& table);
 	void FillSceneViewEffectsBindings(SltEditorBindings& table);
 	void FillSceneViewOverlaysBindings(SltEditorBindings& table);
+	void FillSceneViewToolsBindings(SltEditorBindings& table);
+	void FillSceneViewToolsModeDescBindings(SltEditorBindings& table);
+	void FillSceneViewToolsPointerEventBindings(SltEditorBindings& table);
+	void FillSceneViewToolsToolDescBindings(SltEditorBindings& table);
 	void FillScriptLanguageOpsBindings(SltEditorBindings& table);
 	void FillScriptLanguageOpsLanguageBindings(SltEditorBindings& table);
 	void FillScriptLanguageOpsLanguageChangeBindings(SltEditorBindings& table);
@@ -369,6 +374,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillComponentDropsBindings(table);
 		FillComponentGizmoFnBindings(table);
 		FillComponentInspectorFnBindings(table);
+		FillComponentInspectorSectionDescBindings(table);
 		FillComponentMenuBindings(table);
 		FillComponentRadiusBindings(table);
 		FillConsoleEntryBindings(table);
@@ -562,6 +568,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillSceneObjectDragDataBindings(table);
 		FillSceneViewEffectsBindings(table);
 		FillSceneViewOverlaysBindings(table);
+		FillSceneViewToolsBindings(table);
+		FillSceneViewToolsModeDescBindings(table);
+		FillSceneViewToolsPointerEventBindings(table);
+		FillSceneViewToolsToolDescBindings(table);
 		FillScriptLanguageOpsBindings(table);
 		FillScriptLanguageOpsLanguageBindings(table);
 		FillScriptLanguageOpsLanguageChangeBindings(table);

@@ -9,6 +9,29 @@
 	],
 	"class": "Shalltear.ProceduralContext",
 	"instance": "ProceduralContext",
+	"structs": [
+		{
+			"name": "ProceduralLODView",
+			"cpp": "::Shalltear::ProceduralLODView",
+			"size": 20,
+			"align": 4,
+			"fields": [
+				{ "name": "origin", "type": "Vec3", "offset": 0 },
+				{ "name": "scale", "type": "f32", "offset": 12 },
+				{ "name": "perspective", "type": "bool", "offset": 16 }
+			]
+		},
+		{
+			"name": "InstanceRange",
+			"cpp": "::Shalltear::InstanceRange",
+			"size": 8,
+			"align": 4,
+			"fields": [
+				{ "name": "first", "type": "u32", "offset": 0 },
+				{ "name": "count", "type": "u32", "offset": 4 }
+			]
+		}
+	],
 	"functions": [
 		{
 			"id": "GetItem",
@@ -54,6 +77,18 @@
 			"csharp": { "member": "DrawIndirect", "kind": "method" }
 		},
 		{
+			"id": "DrawIndexed",
+			"cpp": "self->DrawIndexed(pushConstants, indices, indexCount, instanceCount)",
+			"returns": "bool",
+			"params": [
+				{ "name": "pushConstants", "type": "list<u8>" },
+				{ "name": "indices", "type": "RHIBufferHandle" },
+				{ "name": "indexCount", "type": "u32" },
+				{ "name": "instanceCount", "type": "u32" }
+			],
+			"csharp": { "member": "DrawIndexed", "kind": "method" }
+		},
+		{
 			"id": "DrawTriangles",
 			"cpp": "self->DrawTriangles(vertices, receiveShadows)",
 			"returns": "bool",
@@ -62,6 +97,18 @@
 				{ "name": "receiveShadows", "type": "bool" }
 			],
 			"csharp": { "member": "DrawTriangles", "kind": "method" }
+		},
+		{
+			"id": "DrawInstances",
+			"cpp": "self->DrawInstances(*mesh, submesh, draws, ranges)",
+			"returns": "bool",
+			"params": [
+				{ "name": "mesh", "type": "Mesh" },
+				{ "name": "submesh", "type": "u32" },
+				{ "name": "draws", "type": "RHIBufferHandle" },
+				{ "name": "ranges", "type": "list<InstanceRange>" }
+			],
+			"csharp": { "member": "DrawInstances", "kind": "method" }
 		},
 		{
 			"id": "GetView",
@@ -92,6 +139,13 @@
 			"returns": "Vec2I",
 			"params": [],
 			"csharp": { "member": "Extent", "kind": "getter" }
+		},
+		{
+			"id": "GetLODView",
+			"cpp": "self->GetLODView()",
+			"returns": "ProceduralLODView",
+			"params": [],
+			"csharp": { "member": "LODView", "kind": "getter" }
 		}
 	]
 }

@@ -3,7 +3,7 @@
 
 #include "ScriptBridge.h"
 
-#define SLT_PHYSICS3D_LAYOUT_HASH 0x48c9a3250e8c0b07ull
+#define SLT_PHYSICS3D_LAYOUT_HASH 0x7b407538bad3237cull
 
 typedef struct SltRaycastHit {
 	uint64_t colliderId;
@@ -169,6 +169,19 @@ typedef struct SltPhysics3DBindings {
 	int32_t (*engineRaycastHitSetNormal)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*engineRaycastHitGetDistance)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*engineRaycastHitSetDistance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderAddField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderReplaceField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderRemoveField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderClearFields)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetFieldCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderHasField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetFieldLayout)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetFieldHeight)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetCellMaterials)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderSetCellMaterials)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderAddPrototypeShapes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderRemovePrototypeShapes)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*heightFieldColliderGetPrototypeShapesCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*hingeJointGetAxis)(uint64_t self, ::Shalltear::Vec3* outResult);
 	int32_t (*hingeJointSetAxis)(uint64_t self, float axisX, float axisY, float axisZ);
 	int32_t (*hingeJointGetUseSpring)(uint64_t self, uint8_t* outResult);

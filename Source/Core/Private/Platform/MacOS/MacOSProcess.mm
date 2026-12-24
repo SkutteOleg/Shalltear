@@ -100,4 +100,34 @@ namespace Shalltear::Platform {
 		}
 	}
 
+	bool Services::ShowErrorDialog(std::string_view title, std::string_view text) {
+		if (CGMainDisplayID() == kCGNullDirectDisplay) {
+			return false;
+		}
+		__block bool shown = false;
+		void (^present)() = ^{
+		  @autoreleasepool {
+			  NSString* caption = [[NSString alloc] initWithBytes:title.data() length:title.size() encoding:NSUTF8StringEncoding];
+			  NSString* message = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSUTF8StringEncoding];
+			  if (!caption || !message) {
+				  return;
+			  }
+			  [NSApplication sharedApplication];
+			  NSAlert* alert = [[NSAlert alloc] init];
+			  alert.alertStyle = NSAlertStyleCritical;
+			  alert.messageText = caption;
+			  alert.informativeText = message;
+			  [alert addButtonWithTitle:@"OK"];
+			  [alert runModal];
+			  shown = true;
+		  }
+		};
+		if ([NSThread isMainThread]) {
+			present();
+		} else {
+			dispatch_sync(dispatch_get_main_queue(), present);
+		}
+		return shown;
+	}
+
 } // namespace Shalltear::Platform

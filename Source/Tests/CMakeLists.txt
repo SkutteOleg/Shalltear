@@ -50,10 +50,13 @@ endif()
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Private)
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Core/Private)
+target_include_directories(ShalltearTests PRIVATE $<TARGET_PROPERTY:freetype,INTERFACE_INCLUDE_DIRECTORIES>)
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Editor/Private)
 
 target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/ImportPipeline/Private)
+
+target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/ImportPipelineEditor/Private)
 
 target_include_directories(ShalltearTests PRIVATE
     ${CMAKE_SOURCE_DIR}/Source/Graphs/Private
@@ -163,6 +166,32 @@ if(TARGET Network)
     target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Network/Private)
 endif()
 
+if(TARGET TerrainTools)
+    target_link_libraries(ShalltearTests PRIVATE TerrainTools)
+    target_include_directories(ShalltearTests PRIVATE
+        ${CMAKE_SOURCE_DIR}/Source/TerrainTools/Private
+        ${CMAKE_SOURCE_DIR}/Source/Terrain/Private)
+endif()
+
+if(TARGET Terrain)
+    if(SHALLTEAR_BUILD_SHARED)
+        add_dependencies(ShalltearTests Terrain)
+        target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/Terrain/Public)
+    else()
+        target_link_libraries(ShalltearTests PRIVATE Terrain)
+    endif()
+endif()
+
+if(TARGET TerrainPhysics3D)
+    if(SHALLTEAR_BUILD_SHARED)
+        add_dependencies(ShalltearTests TerrainPhysics3D)
+        target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/TerrainPhysics3D/Public)
+    else()
+        target_link_libraries(ShalltearTests PRIVATE TerrainPhysics3D)
+        target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/TerrainPhysics3D/Private)
+    endif()
+endif()
+
 if(TARGET CSharp)
     if(SHALLTEAR_BUILD_SHARED)
         add_dependencies(ShalltearTests CSharp)
@@ -172,7 +201,7 @@ if(TARGET CSharp)
     endif()
     target_include_directories(ShalltearTests PRIVATE ${CMAKE_SOURCE_DIR}/Source/CSharp/Private)
 endif()
-foreach(sltBridge Physics3DCSharp AudioCSharp AnimationCSharp NetworkCSharp PostProcessingCSharp VisualEffectsCSharp ImportPipelineCSharp)
+foreach(sltBridge Physics3DCSharp AudioCSharp AnimationCSharp NetworkCSharp PostProcessingCSharp VisualEffectsCSharp ImportPipelineCSharp TerrainCSharp TerrainPhysics3DCSharp TerrainEditorCSharp)
     if(TARGET ${sltBridge})
         if(SHALLTEAR_BUILD_SHARED)
             add_dependencies(ShalltearTests ${sltBridge})
@@ -212,6 +241,9 @@ if(TARGET ShalltearAudioScriptModuleV1)
 endif()
 if(TARGET ShalltearVisualEffectsScriptModule)
     add_dependencies(ShalltearTests ShalltearVisualEffectsScriptModule)
+endif()
+if(TARGET ShalltearTerrainScriptModule)
+    add_dependencies(ShalltearTests ShalltearTerrainScriptModule)
 endif()
 
 if(ANDROID)

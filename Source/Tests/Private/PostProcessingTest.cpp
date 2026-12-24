@@ -25,6 +25,7 @@
 #include "Shalltear/PostProcessing/PostProcessVolume.h"
 
 #include "PostProcessBlend.h"
+#include "PostProcessBloom.h"
 #include "PostProcessGrade.h"
 #include "PostProcessShader.h"
 #endif
@@ -286,6 +287,100 @@ TEST(PostProcessBlendTest, NonNumericOverrideSwitchesAtHalfContribution) {
 	EXPECT_TRUE(PostProcessOps::Blend(above).vignetteRounded);
 }
 
+TEST(PostProcessBlendTest, BloomFilterSwitchesAtHalfContribution) {
+	PostProcessProfile tent;
+	PostProcessProfile gaussian;
+	tent.bloom = true;
+	gaussian.bloom = true;
+	gaussian.bloomFilter = BloomFilter::Gaussian;
+	gaussian.bloomSkipIterations = 3;
+
+	PostProcessOps::VolumeSample below[2];
+	below[0] = {0.0f, 1.0f, &tent};
+	below[1] = {1.0f, 0.49f, &gaussian};
+	const PostProcessOps::ResolvedPostProcess low = PostProcessOps::Blend(below);
+	EXPECT_EQ(low.bloomFilter, BloomFilter::Tent);
+	EXPECT_EQ(low.bloomSkipIterations, 0);
+
+	PostProcessOps::VolumeSample above[2];
+	above[0] = {0.0f, 1.0f, &tent};
+	above[1] = {1.0f, 0.51f, &gaussian};
+	const PostProcessOps::ResolvedPostProcess high = PostProcessOps::Blend(above);
+	EXPECT_EQ(high.bloomFilter, BloomFilter::Gaussian);
+	EXPECT_EQ(high.bloomSkipIterations, 3);
+}
+
+TEST(PostProcessBloomTest, LevelCountFollowsLongestSide) {
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 6, 0), 6);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 10, 0), 8);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1080, 1920), 10, 0), 8);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 6, 3), 5);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(2560, 1440), 6, 3), 6);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(3840, 2160), 10, 3), 6);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(3840, 2160), 99, 0), 9);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(128, 128), 6, 0), 5);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(4096, 16), 10, 0), 10);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 6, 20), 1);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 6, -4), 6);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1920, 1080), 0, 0), 1);
+	EXPECT_EQ(PostProcessOps::BloomLevelCount(Vec2I(1, 1), 6, 0), 1);
+}
+
+TEST(PostProcessBloomTest, StepKindsMatchPlannedTargets) {
+	using PostProcessOps::BloomStep;
+	for (const BloomFilter filter : {BloomFilter::Tent, BloomFilter::Gaussian}) {
+		const bool gaussian = filter == BloomFilter::Gaussian;
+		EXPECT_TRUE(PostProcessOps::IsCompositeStep(PostProcessOps::BloomStepAt(filter, 0, 1)));
+		for (i32 levels = 1; levels <= PostProcessOps::MAX_BLOOM_LEVELS; ++levels) {
+			SCOPED_TRACE(::testing::Message() << (gaussian ? "Gaussian" : "Tent") << ' ' << levels);
+			PassPlan plan(Vec2I(1920, 1080), Vec3());
+			PostProcessOps::DeclareBloomPlan(plan, filter, levels);
+			const u32 count = static_cast<u32>(levels);
+			ASSERT_EQ(plan.GetStepCount(), gaussian ? 3 * count - 1 : 2 * count);
+			EXPECT_EQ(plan.GetTargetCount(), count == 1 ? 1u : (gaussian ? 2 * count : 2 * count - 1));
+
+			const auto divisor = [&plan](u8 target) -> u32 {
+				return target == PASS_SCENE_TARGET ? 1u : plan.GetTarget(target).divisor;
+			};
+			for (u32 index = 0; index < plan.GetStepCount(); ++index) {
+				const PassStep& step = plan.GetStep(index);
+				const BloomStep kind = PostProcessOps::BloomStepAt(filter, index, plan.GetStepCount());
+				EXPECT_EQ(PostProcessOps::IsCompositeStep(kind), index + 1 == plan.GetStepCount()) << index;
+				switch (kind) {
+				case BloomStep::Prefilter:
+				case BloomStep::PrefilterBilinear:
+					EXPECT_EQ(index, 0u);
+					EXPECT_EQ(divisor(step.target), 2u);
+					EXPECT_EQ(step.reads[0], PASS_NO_READ);
+					break;
+				case BloomStep::Downsample:
+				case BloomStep::BlurHorizontal:
+					EXPECT_EQ(divisor(step.target), 2 * divisor(step.reads[0])) << index;
+					break;
+				case BloomStep::BlurVertical:
+					EXPECT_EQ(divisor(step.target), divisor(step.reads[0])) << index;
+					EXPECT_EQ(step.reads[0], plan.GetStep(index - 1).target) << index;
+					break;
+				case BloomStep::Upsample:
+				case BloomStep::UpsampleBilinear:
+					EXPECT_EQ(divisor(step.reads[0]), 2 * divisor(step.target)) << index;
+					EXPECT_EQ(divisor(step.reads[1]), divisor(step.target)) << index;
+					break;
+				case BloomStep::Composite:
+				case BloomStep::CompositeBilinear:
+					EXPECT_EQ(step.target, PASS_SCENE_TARGET);
+					EXPECT_EQ(divisor(step.reads[0]), 2u);
+					break;
+				}
+				const bool bilinearKind = kind == BloomStep::PrefilterBilinear || kind == BloomStep::BlurHorizontal ||
+										  kind == BloomStep::BlurVertical || kind == BloomStep::UpsampleBilinear ||
+										  kind == BloomStep::CompositeBilinear;
+				EXPECT_EQ(bilinearKind, gaussian) << index;
+			}
+		}
+	}
+}
+
 TEST(PostProcessBlendTest, AGlobalVolumeContributesItsWeightAnywhere) {
 	const Mat4 identity = Mat4::Identity();
 	EXPECT_NEAR(VolumeContribution(true, identity, Vec3(1, 1, 1),
@@ -491,6 +586,9 @@ TEST(PostProcessRowTest, AProfileRoundTripsThroughItsDocument) {
 	written.highlights = Color(1.0f, 0.9f, 0.6f, 1.0f);
 	written.highlightsStart = 0.6f;
 	written.highlightsEnd = 1.5f;
+	written.bloom = true;
+	written.bloomFilter = BloomFilter::Gaussian;
+	written.bloomSkipIterations = 3;
 	ASSERT_TRUE(written.Export(file));
 
 	PostProcessProfile read;
@@ -516,6 +614,9 @@ TEST(PostProcessRowTest, AProfileRoundTripsThroughItsDocument) {
 	EXPECT_NEAR(read.highlights.b, 0.6f, 1e-4f);
 	EXPECT_NEAR(read.highlightsStart, 0.6f, 1e-4f);
 	EXPECT_NEAR(read.highlightsEnd, 1.5f, 1e-4f);
+	EXPECT_TRUE(read.bloom);
+	EXPECT_EQ(read.bloomFilter, BloomFilter::Gaussian);
+	EXPECT_EQ(read.bloomSkipIterations, 3);
 
 	std::error_code ec;
 	std::filesystem::remove_all(dir, ec);

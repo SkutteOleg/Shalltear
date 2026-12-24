@@ -98,7 +98,7 @@ static class PhysicsProbe {
 	}
 }
 
-static class PhysicsTests {
+static partial class PhysicsTests {
 	const int FIXED_STEPS = 6;
 	const float RADIUS = 0.5f;
 

@@ -12,6 +12,7 @@
 #include "Shalltear/PostProcessing/PostProcessVolume.h"
 
 #include "PostProcessBlend.h"
+#include "PostProcessBloom.h"
 #include "PostProcessGrade.h"
 #include "PostProcessShader.h"
 
@@ -48,21 +49,6 @@ namespace Shalltear {
 			u32 flags[4];
 		};
 		static_assert(sizeof(PostProcessGrade) == 160, "grade block is 10 float4s");
-
-		// shader reads these
-		enum class BloomStep : u32 {
-			Prefilter = 0,
-			Downsample = 1,
-			Upsample = 2,
-			Composite = 3
-		};
-
-		constexpr i32 BLOOM_MIN_LEVEL_TEXELS = 2;
-
-		// 2 chains of this many lvls must fit PassPlan::MAX_TARGETS
-		constexpr u32 MAX_BLOOM_LEVELS = 10;
-
-		constexpr RHI::Format BLOOM_FORMAT = RHI::Format::RGBA16Float;
 
 		// piecewise sRGB (not a 2.2 power)
 		f32 GammaToLinear(f32 value) {
@@ -220,33 +206,8 @@ namespace Shalltear {
 			plan.AddFullScreenStep(PASS_SCENE_TARGET);
 			return;
 		}
-
-		const Vec2I extent = plan.GetExtent();
-		const i32 shortAxis = Math::Min(extent.x, extent.y);
-		const i32 cap = Math::Clamp(resolved.bloomMaxIterations, 1, static_cast<i32>(MAX_BLOOM_LEVELS));
-		i32 levels = 1;
-		while (levels < cap && (shortAxis >> (levels + 1)) >= BLOOM_MIN_LEVEL_TEXELS) {
-			++levels;
-		}
-
-		u8 down[MAX_BLOOM_LEVELS] = {};
-		u8 up[MAX_BLOOM_LEVELS] = {};
-		for (i32 level = 0; level < levels; ++level) {
-			down[level] = plan.AddTarget(BLOOM_FORMAT, static_cast<u16>(1 << (level + 1)));
-		}
-		for (i32 level = 0; level + 1 < levels; ++level) {
-			up[level] = plan.AddTarget(BLOOM_FORMAT, static_cast<u16>(1 << (level + 1)));
-		}
-
-		plan.AddFullScreenStep(down[0]);
-		for (i32 level = 1; level < levels; ++level) {
-			plan.AddFullScreenStep(down[level], down[level - 1]);
-		}
-		for (i32 level = levels - 2; level >= 0; --level) {
-			const u8 lower = level == levels - 2 ? down[levels - 1] : up[level + 1];
-			plan.AddFullScreenStep(up[level], lower, down[level]);
-		}
-		plan.AddFullScreenStep(PASS_SCENE_TARGET, levels >= 2 ? up[0] : down[0]);
+		const i32 levels = PostProcessOps::BloomLevelCount(plan.GetExtent(), resolved.bloomMaxIterations, resolved.bloomSkipIterations);
+		PostProcessOps::DeclareBloomPlan(plan, resolved.bloomFilter, levels);
 	}
 
 	bool PostProcessPass::Cook(CookWriter& descriptor, CookWriter& payload) const {
@@ -273,17 +234,11 @@ namespace Shalltear {
 		}
 
 		const u32 stepCount = context.GetStepCount();
-		const u32 step = context.GetStep();
-		const u32 levels = stepCount / 2;
-		BloomStep kind = BloomStep::Composite;
-		if (levels > 0 && step + 1 < stepCount) {
-			kind = step == 0 ? BloomStep::Prefilter
-							 : (step < levels ? BloomStep::Downsample : BloomStep::Upsample);
-		}
+		const PostProcessOps::BloomStep kind = PostProcessOps::BloomStepAt(resolved.bloomFilter, context.GetStep(), stepCount);
 
 		PostProcessPush push{};
 		PostProcessGrade grade;
-		if (kind == BloomStep::Composite && BuildGrade(resolved, grade)) {
+		if (PostProcessOps::IsCompositeStep(kind) && BuildGrade(resolved, grade)) {
 			push.gradeAddress = UploadGrade(grade);
 		}
 
@@ -302,7 +257,7 @@ namespace Shalltear {
 		push.extentAndStep[2] = static_cast<f32>(static_cast<u32>(kind));
 		push.extentAndStep[3] = resolved.vignette ? 1.0f : 0.0f;
 
-		const bool hasPyramid = levels > 0;
+		const bool hasPyramid = stepCount >= 2;
 		push.bloomTintAndIntensity[0] = resolved.bloomTint.r;
 		push.bloomTintAndIntensity[1] = resolved.bloomTint.g;
 		push.bloomTintAndIntensity[2] = resolved.bloomTint.b;

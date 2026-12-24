@@ -17,11 +17,16 @@ namespace Shalltear {
 	struct PhysicsSettings;
 	class CharacterController;
 	class Collider;
+	class HeightFieldCollider;
 	class PhysicsMaterial;
 	class Joint;
 	class Component;
 	class Rigidbody;
 	class SceneObject;
+
+	namespace Physics3DImpl {
+		struct HeightFieldRecord;
+	} // namespace Physics3DImpl
 
 	inline constexpr u32 PHYSICS_DEFAULT_ISLAND = 0;
 
@@ -127,6 +132,15 @@ namespace Shalltear {
 
 		u32 GetShapeCountOnBodyOf(const Collider& collider) const;
 
+		u64 GetShapesMade() const { return _shapesMade; }
+
+		void NoteFieldBuild(HeightFieldCollider& collider);
+		void FlushFields();
+		void FlushFields(HeightFieldCollider& collider);
+		void DetachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
+		void AttachPrototypeShapes(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
+		void PushFieldSurfaces(HeightFieldCollider& collider);
+
 		bool CastRay(const Ray& ray, f32 maxDistance, const PhysicsQueryFilter& filter, RaycastHit& hit);
 
 		bool CastShape(const Vec3* points, u32 pointCount, f32 radius, const Vec3& direction,
@@ -168,6 +182,8 @@ namespace Shalltear {
 			bool ended = false;
 
 			bool announced = false;
+
+			bool recheck = false;
 		};
 
 		void DispatchContacts();
@@ -289,6 +305,28 @@ namespace Shalltear {
 
 		PhysicsBackend::BodyHandle AcquireStaticBody(Handle<SceneObject> object);
 		void ReleaseStaticBody(PhysicsBackend::BodyHandle body);
+		bool IsStaticBody(u64 bodyBits) const;
+
+		static HeightFieldCollider* AsFields(Collider* collider);
+		static bool IsFieldsOwner(u64 shapeOwner);
+		void AttachFields(HeightFieldCollider& collider);
+		void DetachFields(HeightFieldCollider& collider);
+		void AttachField(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+						 const PhysicsCategoryFilter& filter);
+		void DestroyFieldShape(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record);
+		void AttachPrototype(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, const Vec3& objectPosition,
+							 const PhysicsCategoryFilter& filter);
+		void AttachPrototypePart(HeightFieldCollider& collider, Physics3DImpl::HeightFieldRecord& record, SceneObject& root, SceneObject& node,
+								 PhysicsBackend::BodyHandle body, const PhysicsCategoryFilter& filter);
+		void AdoptBuilds(HeightFieldCollider& collider);
+		void FillCellSurfaces(const HeightFieldCollider& collider, u32 count);
+		void ApplyFieldSurfaces(HeightFieldCollider& collider);
+		void PushFieldFilter(HeightFieldCollider& collider);
+		void TrackFieldSurfaces(const HeightFieldCollider& collider);
+		void TrackMaterial(const Handle<PhysicsMaterial>& material);
+		void SyncFields();
+		void RecheckTouches(u64 owner);
+		void RecheckPairs();
 
 		void BeginPopulation();
 
@@ -350,6 +388,12 @@ namespace Shalltear {
 #endif
 
 		u32 _carrierCount = 0;
+
+		u64 _shapesMade = 0;
+
+		Vector<Handle<HeightFieldCollider>> _fieldColliders{GetMemoryResource(MemTag::Physics)};
+		Vector<PhysicsSurface> _cellSurfaces{GetMemoryResource(MemTag::Physics)};
+		bool _fieldBuildsPending = false;
 	};
 
 	PhysicsWorld& GetPhysicsWorld();

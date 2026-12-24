@@ -8,8 +8,10 @@
 #include "Shalltear/Editor/ProjectOps.h"
 #include "Shalltear/Editor/ScriptProjectOps.h"
 
+#include "EditorConfig.h"
 #include "GameModuleHost.h"
 #include "PanelEmptyState.h"
+#include "PanelHeader.h"
 
 #include <algorithm>
 #include <format>
@@ -48,6 +50,10 @@ namespace Shalltear {
 		return level == LogLevel::Info ? LogKind::Messages : LogKind::Trace;
 	}
 
+	bool ConsolePanel::IsEngineMessage(const ConsoleEntry& entry) {
+		return entry.fromEngine && entry.level < LogLevel::Warn;
+	}
+
 	bool& ConsolePanel::ShownFlag(LogKind kind) {
 		switch (kind) {
 		case LogKind::Trace:
@@ -74,8 +80,34 @@ namespace Shalltear {
 		}
 	}
 
+	void ConsolePanel::ToggleEngine() {
+		showEngine = !showEngine;
+		_rowsDirty = true;
+		if (UI::Context* context = GetPanelContext()) {
+			RefreshCounts(*context);
+		}
+	}
+
+	void ConsolePanel::OpenClearMenu(UI::Context& context) {
+		Vector<UI::Widgets::MenuItem> items{GetMemoryResource(MemTag::Editor)};
+		UI::Widgets::MenuItem onPlay;
+		onPlay.label = "Clear on Play";
+		onPlay.checked = EditorConfig::ReadGeneralPreferences().clearConsoleOnPlay;
+		onPlay.onSelect = []() {
+			EditorConfig::GeneralPreferences preferences = EditorConfig::ReadGeneralPreferences();
+			preferences.clearConsoleOnPlay = !preferences.clearConsoleOnPlay;
+			EditorConfig::WriteGeneralPreferences(preferences);
+		};
+		items.push_back(std::move(onPlay));
+		UI::Widgets::OpenMenu(context, context.GetPointerPosition(), items, UISystem::GetDefaultFont(),
+							  EditorTheme::GetMetric(MetricToken::FontBody));
+	}
+
 	bool ConsolePanel::PassesFilter(const ConsoleEntry& entry) const {
 		if (!IsShown(KindOf(entry.level))) {
+			return false;
+		}
+		if (!showEngine && IsEngineMessage(entry)) {
 			return false;
 		}
 		if (!textFilter.empty() &&
@@ -123,16 +155,23 @@ namespace Shalltear {
 		clearButton.label = "Clear";
 		clearButton.font = font;
 		clearButton.fontSizePx = EditorTheme::GetMetric(MetricToken::FontBody);
-		clearButton.onClick = [this]() {
-			EditorConsole::Clear();
-			_entries.clear();
-			_expanded.clear();
-			_rowsDirty = true;
-		};
+		clearButton.onClick = []() { EditorConsole::Clear(); };
 		UI::ElementHandle clear = UI::Widgets::Button(context, toolbar, clearButton);
 		UI::Style clearStyle = context.GetStyle(clear);
-		clearStyle.margin = {0.0f, 0.0f, 8.0f, 0.0f};
+		clearStyle.margin = {0.0f, 0.0f, 2.0f, 0.0f};
 		context.SetStyle(clear, clearStyle);
+
+		UI::Context* contextPtr = &context;
+		PanelHeader::ToolButtonDesc clearOptions;
+		clearOptions.icon = EditorIcons::Glyph::CaretDown;
+		clearOptions.fallback = "v";
+		clearOptions.tooltip = "Clear options";
+		clearOptions.onClick = [this, contextPtr]() { OpenClearMenu(*contextPtr); };
+		UI::ElementHandle clearMenu = PanelHeader::ToolButton(context, toolbar, clearOptions).button;
+		UI::Style clearMenuStyle = context.GetStyle(clearMenu);
+		clearMenuStyle.flexShrink = 0.0f;
+		clearMenuStyle.margin = {0.0f, 0.0f, 8.0f, 0.0f};
+		context.SetStyle(clearMenu, clearMenuStyle);
 
 		_autoscrollBox = UI::Widgets::Checkbox(context, toolbar, autoscroll, [this](bool value) {
 			autoscroll = value;
@@ -158,45 +197,26 @@ namespace Shalltear {
 		context.SetStyle(_droppedLabel, droppedStyle);
 		context.SetText(_droppedLabel, font, SmallFontPx(), EditorTheme::GetColor(ColorToken::TextDim), "");
 
+		UI::Style wellStyle;
+		wellStyle.flexDirection = UI::FlexDirection::Row;
+		wellStyle.alignItems = UI::Align::Center;
+		wellStyle.flexShrink = 0.0f;
+		UI::ElementHandle sources = context.CreateElement();
+		context.AppendChild(toolbar, sources);
+		context.AddClass(sources, EditorTheme::Class::SwitchGroup);
+		UI::Style sourcesStyle = wellStyle;
+		sourcesStyle.margin = {0.0f, 0.0f, 6.0f, 0.0f};
+		context.SetStyle(sources, sourcesStyle);
+		_engineSwitch = BuildSwitch(context, sources, "Engine messages", [this]() { ToggleEngine(); }, true);
+
 		UI::ElementHandle switches = context.CreateElement();
 		context.AppendChild(toolbar, switches);
 		context.AddClass(switches, EditorTheme::Class::SwitchGroup);
-		UI::Style switchesStyle;
-		switchesStyle.flexDirection = UI::FlexDirection::Row;
-		switchesStyle.alignItems = UI::Align::Center;
-		switchesStyle.flexShrink = 0.0f;
-		context.SetStyle(switches, switchesStyle);
+		context.SetStyle(switches, wellStyle);
 		const char* names[KIND_COUNT] = {"Trace and Debug", "Messages", "Warnings", "Errors"};
 		for (u32 index = 0; index < KIND_COUNT; ++index) {
 			const LogKind kind = static_cast<LogKind>(index);
-			KindSwitch& parts = _switches[index];
-			parts = KindSwitch{};
-
-			UI::Widgets::ButtonDesc desc;
-			desc.label = "0";
-			desc.font = font;
-			desc.fontSizePx = SmallFontPx();
-			desc.onClick = [this, kind]() { ToggleKind(kind); };
-			parts.button = UI::Widgets::Button(context, switches, desc);
-			context.AddClass(parts.button, EditorTheme::Class::ToolButton);
-			context.SetTooltip(parts.button, names[index]);
-			UI::Style buttonStyle = context.GetStyle(parts.button);
-			buttonStyle.flexShrink = 0.0f;
-			buttonStyle.margin = {index == 0 ? 0.0f : 2.0f, 0.0f, 0.0f, 0.0f};
-			context.SetStyle(parts.button, buttonStyle);
-
-			const UI::Element* pod = context.GetElement(parts.button);
-			parts.count = pod ? context.MakeHandle(pod->firstChild) : UI::ElementHandle{};
-			parts.icon = context.CreateElement();
-			context.AppendChild(parts.button, parts.icon);
-			context.SetHoverable(parts.icon, false);
-			UI::Style iconStyle;
-			iconStyle.flexShrink = 0.0f;
-			iconStyle.margin = {0.0f, 0.0f, EditorTheme::GetMetric(MetricToken::IconGap), 0.0f};
-			context.SetStyle(parts.icon, iconStyle);
-			if (context.IsAlive(parts.count)) {
-				context.AppendChild(parts.button, parts.count);
-			}
+			_switches[index] = BuildSwitch(context, switches, names[index], [this, kind]() { ToggleKind(kind); }, index == 0);
 		}
 
 		UI::Widgets::ScrollViewParts scroll = UI::Widgets::ScrollView(context, root);
@@ -389,8 +409,12 @@ namespace Shalltear {
 		for (u32& count : _counts) {
 			count = 0;
 		}
+		_engineCount = 0;
 		for (u32 index = 0; index < _entries.size(); ++index) {
 			++_counts[static_cast<u32>(KindOf(_entries[index].level))];
+			if (IsEngineMessage(_entries[index])) {
+				++_engineCount;
+			}
 			if (PassesFilter(_entries[index])) {
 				_visible.push_back(index);
 			}
@@ -437,35 +461,68 @@ namespace Shalltear {
 
 		const LogLevel faces[KIND_COUNT] = {LogLevel::Trace, LogLevel::Info, LogLevel::Warn, LogLevel::Error};
 		for (u32 index = 0; index < KIND_COUNT; ++index) {
-			KindSwitch& parts = _switches[index];
-			if (!context.IsAlive(parts.button)) {
-				continue;
-			}
-			const u32 count = _counts[index];
-			const bool shown = IsShown(static_cast<LogKind>(index));
-			if (count == parts.drawnCount && shown == parts.drawnShown) {
-				continue;
-			}
-			if (shown) {
-				context.AddClass(parts.button, EditorTheme::Class::ToolButtonOn);
-			} else {
-				context.RemoveClass(parts.button, EditorTheme::Class::ToolButtonOn);
-			}
-			const bool wasEmpty = parts.drawnCount == 0;
-			if (parts.drawnCount == 0xFFFFFFFFu || wasEmpty != (count == 0)) {
-				const EditorIcons::LogLevelFace face = EditorIcons::FaceForLogLevel(faces[index]);
-				EditorIcons::SetGlyphOrText(context, parts.icon, face.icon, face.tag,
-											count > 0 ? face.color : EditorTheme::GetColor(ColorToken::TextFaint),
-											RowFontPx(), SmallFontPx());
-			}
-			if (context.IsAlive(parts.count)) {
-				Handle<FontAsset> font = UISystem::IsInitialized() ? UISystem::GetDefaultFont() : Handle<FontAsset>{};
-				context.SetText(parts.count, font, SmallFontPx(),
-								EditorTheme::GetColor(shown ? ColorToken::Text : ColorToken::TextFaint), CountText(count));
-			}
-			parts.drawnCount = count;
-			parts.drawnShown = shown;
+			const EditorIcons::LogLevelFace face = EditorIcons::FaceForLogLevel(faces[index]);
+			DrawSwitch(context, _switches[index], face.icon, face.tag, face.color, _counts[index],
+					   IsShown(static_cast<LogKind>(index)));
 		}
+		DrawSwitch(context, _engineSwitch, EditorIcons::Glyph::Logo, "ENGINE", EditorTheme::GetColor(ColorToken::Text),
+				   _engineCount, showEngine);
+	}
+
+	ConsolePanel::KindSwitch ConsolePanel::BuildSwitch(UI::Context& context, UI::ElementHandle well, const char* tooltip,
+													   std::function<void()> onClick, bool first) {
+		KindSwitch parts;
+		UI::Widgets::ButtonDesc desc;
+		desc.label = "0";
+		desc.font = UISystem::IsInitialized() ? UISystem::GetDefaultFont() : Handle<FontAsset>{};
+		desc.fontSizePx = SmallFontPx();
+		desc.onClick = std::move(onClick);
+		parts.button = UI::Widgets::Button(context, well, desc);
+		context.AddClass(parts.button, EditorTheme::Class::ToolButton);
+		context.SetTooltip(parts.button, tooltip);
+		UI::Style buttonStyle = context.GetStyle(parts.button);
+		buttonStyle.flexShrink = 0.0f;
+		buttonStyle.margin = {first ? 0.0f : 2.0f, 0.0f, 0.0f, 0.0f};
+		context.SetStyle(parts.button, buttonStyle);
+
+		const UI::Element* pod = context.GetElement(parts.button);
+		parts.count = pod ? context.MakeHandle(pod->firstChild) : UI::ElementHandle{};
+		parts.icon = context.CreateElement();
+		context.AppendChild(parts.button, parts.icon);
+		context.SetHoverable(parts.icon, false);
+		UI::Style iconStyle;
+		iconStyle.flexShrink = 0.0f;
+		iconStyle.margin = {0.0f, 0.0f, EditorTheme::GetMetric(MetricToken::IconGap), 0.0f};
+		context.SetStyle(parts.icon, iconStyle);
+		if (context.IsAlive(parts.count)) {
+			context.AppendChild(parts.button, parts.count);
+		}
+		return parts;
+	}
+
+	void ConsolePanel::DrawSwitch(UI::Context& context, KindSwitch& parts, EditorIcons::Icon icon, const char* tag,
+								  Color color, u32 count, bool shown) {
+		if (!context.IsAlive(parts.button) || (count == parts.drawnCount && shown == parts.drawnShown)) {
+			return;
+		}
+		if (shown) {
+			context.AddClass(parts.button, EditorTheme::Class::ToolButtonOn);
+		} else {
+			context.RemoveClass(parts.button, EditorTheme::Class::ToolButtonOn);
+		}
+		const bool wasEmpty = parts.drawnCount == 0;
+		if (parts.drawnCount == 0xFFFFFFFFu || wasEmpty != (count == 0)) {
+			EditorIcons::SetGlyphOrText(context, parts.icon, icon, tag,
+										count > 0 ? color : EditorTheme::GetColor(ColorToken::TextFaint),
+										RowFontPx(), SmallFontPx());
+		}
+		if (context.IsAlive(parts.count)) {
+			Handle<FontAsset> font = UISystem::IsInitialized() ? UISystem::GetDefaultFont() : Handle<FontAsset>{};
+			context.SetText(parts.count, font, SmallFontPx(),
+							EditorTheme::GetColor(shown ? ColorToken::Text : ColorToken::TextFaint), CountText(count));
+		}
+		parts.drawnCount = count;
+		parts.drawnShown = shown;
 	}
 
 	void ConsolePanel::RefreshEmptyState(UI::Context& context) {
@@ -481,7 +538,7 @@ namespace Shalltear {
 		} else {
 			PanelEmptyState::Show(context, _emptyState, _scrollRoot,
 								  {EditorIcons::Glyph::EyeSlash, "All logs are hidden",
-								   "Turn on Trace, Messages, Warnings or Errors in the toolbar."});
+								   "Turn on Engine, Trace, Messages, Warnings or Errors in the toolbar."});
 		}
 	}
 
@@ -521,6 +578,16 @@ namespace Shalltear {
 	}
 
 	bool ConsolePanel::DrainStream() {
+		const u64 clears = EditorConsole::GetClearCount();
+		if (clears != _clearCount) {
+			_clearCount = clears;
+			if (!_entries.empty() || _lastSequence != 0) {
+				_entries.clear();
+				_expanded.clear();
+				_lastSequence = 0;
+				_rowsDirty = true;
+			}
+		}
 		Vector<ConsoleEntry> fresh{GetMemoryResource(MemTag::Editor)};
 		_lastSequence = EditorConsole::ReadSince(_lastSequence, fresh);
 		if (fresh.empty()) {

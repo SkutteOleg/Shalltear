@@ -334,6 +334,43 @@ TEST_F(CSharpAssembliesTest, DefinitionMistakesAreReported) {
 	EXPECT_EQ(set.problems.size(), 12u);
 }
 
+TEST_F(CSharpAssembliesTest, ClearKeepsCurrentDefinitionMistakes) {
+	SceneSystem::Initialize();
+	ASSERT_TRUE(Attach()) << _error;
+	Put("Assets/Kit/Kit.slassembly", "not json");
+	if (!Prepare()) {
+		SceneSystem::Terminate();
+		GTEST_SKIP() << "pinned .NET SDK not found";
+	}
+	const auto shown = []() {
+		Vector<ConsoleEntry> entries;
+		EditorConsole::ReadSince(0, entries);
+		return std::any_of(entries.begin(), entries.end(), [](const ConsoleEntry& entry) {
+			return entry.message.starts_with("'Assets/Kit/Kit.slassembly' isn't a JSON object (ignored)");
+		});
+	};
+
+	EditorConsole::Clear();
+	EXPECT_TRUE(shown());
+
+	Put("Assets/Kit/Kit.slassembly", "{\"assemblyName\": \"Game.Kit\"}");
+	ASSERT_TRUE(Prepare());
+	EXPECT_TRUE(shown());
+	EditorConsole::Clear();
+	EXPECT_FALSE(shown());
+
+	Put("Assets/Kit/Kit.slassembly", "not json");
+	ASSERT_TRUE(Prepare());
+	EditorConsole::Clear();
+	EXPECT_TRUE(shown());
+	_editor->shutdownAuthoring();
+	EditorConsole::Clear();
+	EXPECT_FALSE(shown());
+
+	_hooks->detach();
+	SceneSystem::Terminate();
+}
+
 TEST_F(CSharpAssembliesTest, EditorOnlyAssemblyReachesEditorAPI) {
 	SceneSystem::Initialize();
 	ASSERT_TRUE(Attach()) << _error;

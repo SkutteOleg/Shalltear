@@ -38,6 +38,19 @@
 				{ "name": "Declared", "value": 1 },
 				{ "name": "Clipping", "value": 2 }
 			]
+		},
+		{
+			"name": "ShaderCasterInputs",
+			"cpp": "::Shalltear::ShaderCasterInputs",
+			"underlying": "u8",
+			"values": [
+				{ "name": "None", "value": 0 },
+				{ "name": "Material", "value": 1 },
+				{ "name": "Frame", "value": 2 },
+				{ "name": "MovedVertices", "value": 4 },
+				{ "name": "DiscardedPixels", "value": 8 }
+			],
+			"flags": true
 		}
 	],
 	"natives": [
@@ -178,6 +191,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "list<u8>" }],
 			"csharp": { "member": "ComputeCode", "kind": "setter" }
+		},
+		{
+			"id": "GetCasterInputs",
+			"cpp": "self->casterInputs",
+			"returns": "ShaderCasterInputs",
+			"params": [],
+			"csharp": { "member": "CasterInputs", "kind": "getter" }
+		},
+		{
+			"id": "SetCasterInputs",
+			"cpp": "self->casterInputs = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "ShaderCasterInputs" }],
+			"csharp": { "member": "CasterInputs", "kind": "setter" }
 		}
 	]
 }

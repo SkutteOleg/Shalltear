@@ -205,6 +205,30 @@ public unsafe partial class Camera {
 		}
 	}
 
+	/// <summary>Skip renderers hidden behind others.</summary>
+	public bool OcclusionCulling {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Camera.OcclusionCulling");
+			}
+			byte result;
+			int status = Bindings.table.cameraGetOcclusionCulling(_id, &result);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Camera.OcclusionCulling");
+			}
+			return result != 0;
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("Camera.OcclusionCulling");
+			}
+			int status = Bindings.table.cameraSetOcclusionCulling(_id, value ? (byte)1 : (byte)0);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "Camera.OcclusionCulling");
+			}
+		}
+	}
+
 	internal Vec4 ViewportVector {
 		get {
 			if (Bridge.OffMainThread) {

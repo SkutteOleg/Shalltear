@@ -133,6 +133,19 @@ internal unsafe struct SltPhysics3DBindings {
 	public delegate* unmanaged<ulong*, ulong*, int> engineRaycastHitSetNormal;
 	public delegate* unmanaged<ulong*, ulong*, int> engineRaycastHitGetDistance;
 	public delegate* unmanaged<ulong*, ulong*, int> engineRaycastHitSetDistance;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderAddField;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderReplaceField;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderRemoveField;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderClearFields;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetFieldCount;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderHasField;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetFieldLayout;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetFieldHeight;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetCellMaterials;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderSetCellMaterials;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderAddPrototypeShapes;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderRemovePrototypeShapes;
+	public delegate* unmanaged<ulong*, ulong*, int> heightFieldColliderGetPrototypeShapesCount;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, Vec3*, int> hingeJointGetAxis;
 	public delegate* unmanaged<ulong, float, float, float, int> hingeJointSetAxis;
 	public delegate* unmanaged[SuppressGCTransition]<ulong, byte*, int> hingeJointGetUseSpring;
@@ -320,7 +333,7 @@ internal unsafe struct SltPhysics3DBindings {
 /// <summary>Called by generated code.</summary>
 [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 public static unsafe partial class Physics3DBindings {
-	internal const ulong LAYOUT_HASH = 0x48c9a3250e8c0b07;
+	internal const ulong LAYOUT_HASH = 0x7b407538bad3237c;
 
 	internal static SltPhysics3DBindings table;
 
@@ -330,6 +343,9 @@ public static unsafe partial class Physics3DBindings {
 	[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
 	public static void Attach() {
 		table = *(SltPhysics3DBindings*)Bridge.FindBindings("Physics3D", LAYOUT_HASH, sizeof(SltPhysics3DBindings));
+		if (sizeof(HeightFieldLayout) != 32) {
+			throw new EngineException("HeightFieldLayout size " + sizeof(HeightFieldLayout) + " (engine 32)");
+		}
 		if (sizeof(RaycastHit) != 56) {
 			throw new EngineException("RaycastHit size " + sizeof(RaycastHit) + " (engine 56)");
 		}
@@ -350,6 +366,7 @@ public static unsafe partial class Physics3DBindings {
 		ObjectCache.Wrap(CharacterController.ENGINE_TYPE, static id => new CharacterController(id));
 		ObjectCache.Wrap(CharacterJoint.ENGINE_TYPE, static id => new CharacterJoint(id));
 		ObjectCache.Wrap<Collider>(Collider.ENGINE_TYPE, static id => new OpaqueCollider(id));
+		ObjectCache.Wrap<HeightFieldCollider>(HeightFieldCollider.ENGINE_TYPE, static id => new OpaqueHeightFieldCollider(id));
 		ObjectCache.Wrap(HingeJoint.ENGINE_TYPE, static id => new HingeJoint(id));
 		ObjectCache.Wrap<Joint>(Joint.ENGINE_TYPE, static id => new OpaqueJoint(id));
 		ObjectCache.Wrap(FixedJoint.ENGINE_TYPE, static id => new FixedJoint(id));

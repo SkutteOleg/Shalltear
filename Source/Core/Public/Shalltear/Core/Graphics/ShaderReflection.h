@@ -108,6 +108,8 @@ namespace Shalltear {
 
 		RHI::ShaderStage stage = RHI::ShaderStage::None;
 		Vector<RHI::DescriptorBindingDesc> bindings{GetMemoryResource(MemTag::Asset)};
+		// bindings used by the code
+		Vector<RHI::DescriptorBindingDesc> reads{GetMemoryResource(MemTag::Asset)};
 		u32 pushConstantSize = 0;
 		Vec3I threadGroupSize{};
 
@@ -121,6 +123,8 @@ namespace Shalltear {
 	inline constexpr u32 SHADER_SHADOW_MOMENTS_CONSTANT_ID = 101;
 	// must match Color.hlsli's SHALLTEAR_GAMMA_COLOR_SPACE_CONSTANT
 	inline constexpr u32 SHADER_GAMMA_COLOR_SPACE_CONSTANT_ID = 102;
+	// must match Shadows.hlsli's SHALLTEAR_SHADOW_PCF_TAPS_CONSTANT
+	inline constexpr u32 SHADER_SHADOW_PCF_TAPS_CONSTANT_ID = 103;
 
 	// WGSL: blob compiled for that target, set 3 not reflected
 	SHALLTEAR_CORE_API SpirvReflection ReflectSpirv(std::span<const u8> blob, ShaderTarget target = ShaderTarget::Spirv);

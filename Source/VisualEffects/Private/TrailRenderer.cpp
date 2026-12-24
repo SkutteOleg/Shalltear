@@ -219,4 +219,8 @@ namespace Shalltear {
 		RecordRibbon(context, _trail->ribbon.points, shape, alignment, _trail->ribbon.transformZ, shadowBias, receiveShadows);
 	}
 
+	u64 TrailRenderer::GetCasterRevision(const ProceduralLODView&, f32) {
+		return NewRibbonRevision();
+	}
+
 } // namespace Shalltear

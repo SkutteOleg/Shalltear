@@ -22,8 +22,8 @@ typedef uint ShalltearAddressOffset;
 #define ShalltearAddressIsNull(address) ((address).x == 0u)
 #define ShalltearAddressFromWords(low, high) ShalltearAddress((low), 0u)
 
-// 1 word per binding, at set * 16 + binding
-#define SHALLTEAR_BASE_BINDINGS 16u
+// 1 word per binding (sets 0-1), must match BASES_PER_SET in WebGPUInternal.h
+#define SHALLTEAR_BASE_BINDINGS 32u
 [[vk::binding(2, 3)]] cbuffer ShalltearBases {
 	uint4 sltBases[16];
 };

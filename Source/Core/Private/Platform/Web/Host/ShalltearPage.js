@@ -93,6 +93,7 @@ if (ENVIRONMENT_IS_WEB) {
 		let measuring = 0;
 		const pending = new Map();
 		let lockWanted = false;
+		let openDialogs = 0;
 		let pasted = null;
 		let wake = null;
 		let wakeWanted = false;
@@ -207,6 +208,9 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 			if (document.pointerLockElement === canvas) {
 				return true;
+			}
+			if (openDialogs > 0) {
+				return false;
 			}
 			const ask = (options) => {
 				try {
@@ -978,6 +982,27 @@ if (ENVIRONMENT_IS_WEB) {
 			}
 		}
 
+		function showErrorDialog(title, text) {
+			const dialog = document.createElement("dialog");
+			const heading = document.createElement("h3");
+			const message = document.createElement("p");
+			const close = document.createElement("button");
+			heading.textContent = title;
+			message.textContent = text;
+			message.style.whiteSpace = "pre-line";
+			close.textContent = "OK";
+			close.onclick = () => dialog.close();
+			dialog.onclose = () => {
+				--openDialogs;
+				dialog.remove();
+			};
+			dialog.append(heading, message, close);
+			document.body.append(dialog);
+			++openDialogs;
+			dialog.showModal();
+			return true;
+		}
+
 		function send(path, body) {
 			sending = sending.then(() => fetch(path, { method: "POST", body: body })).catch(() => {});
 		}
@@ -1090,7 +1115,7 @@ if (ENVIRONMENT_IS_WEB) {
 			postSize: () => canvas && postSize(null, true), measureRefresh,
 			postFocus: () => post({ kind: KIND_FOCUS, values: [focused ? 1 : 0] }),
 			request, setCursor, pastedText, readClipboard, keepAwake, hasAPI, vibrate, sensors, beginText, setTextState, endText,
-			setAudio, audioContext: () => audioContext,
+			setAudio, audioContext: () => audioContext, showErrorDialog,
 		};
 	})();
 }

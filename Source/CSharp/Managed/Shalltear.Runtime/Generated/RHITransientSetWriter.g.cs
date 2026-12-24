@@ -39,7 +39,21 @@ public sealed unsafe partial class RHIDevice : NativeObject {
 }
 
 public unsafe partial class RHITransientSetWriter {
-	public const uint MAX_WRITES = 16;
+	public const uint MAX_WRITES = 32;
+
+	public bool Reads(uint binding) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHITransientSetWriter.Reads");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)binding;
+		int status = Bindings.table.rhiTransientSetWriterReads(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHITransientSetWriter.Reads");
+		}
+		return slots[2] != 0;
+	}
 
 	public RHITransientSetWriter WriteUniformBuffer(uint binding, in RHIBufferHandle buffer, ulong offset, ulong range) {
 		if (Bridge.OffMainThread) {

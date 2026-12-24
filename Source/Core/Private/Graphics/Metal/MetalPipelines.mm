@@ -1,6 +1,7 @@
 #include "Graphics/Metal/MetalInternal.h"
 #include "Graphics/RHIValidation.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <filesystem>
@@ -12,7 +13,7 @@ namespace Shalltear::RHI {
 	namespace {
 
 		constexpr u32 PIPELINE_CACHE_MAGIC = 0x434D4C53u; // "SLMC"
-		constexpr u32 PIPELINE_CACHE_VERSION = 3;
+		constexpr u32 PIPELINE_CACHE_VERSION = 4;
 
 		struct PipelineCacheHeader {
 			u32 magic = PIPELINE_CACHE_MAGIC;
@@ -33,11 +34,21 @@ namespace Shalltear::RHI {
 			char type = 'u';
 		};
 
+		struct ReadBindingEntry {
+			u32 set = 0;
+			u32 binding = 0;
+			TextureDimension dimension = TextureDimension::Texture2D;
+			bool integer = false;
+			bool multisampled = false;
+		};
+
 		struct ParsedMSLHeader {
 			str entry;
 			MTLSize threadGroupSize = MTLSizeMake(1, 1, 1);
 			SpecTypeEntry specTypes[MAX_SPECIALIZATION_CONSTANTS]{};
 			u32 specTypeCount = 0;
+			bool hasReads = false;
+			Vector<ReadBindingEntry> reads{GetMemoryResource(MemTag::Graphics)};
 		};
 
 		bool ParseU32(std::string_view token, u32& out) {
@@ -94,6 +105,58 @@ namespace Shalltear::RHI {
 						u32 id = 0;
 						if (colon != std::string_view::npos && colon + 1 < item.size() && ParseU32(item.substr(0, colon), id)) {
 							info.specTypes[info.specTypeCount++] = {id, item[colon + 1]};
+						}
+						if (comma == std::string_view::npos) {
+							break;
+						}
+						list.remove_prefix(comma + 1);
+					}
+				} else if (field.starts_with("reads=")) {
+					info.hasReads = true;
+					std::string_view list = field.substr(6);
+					while (!list.empty()) {
+						const size_t comma = list.find(',');
+						const std::string_view item = comma == std::string_view::npos ? list : list.substr(0, comma);
+						const size_t colon = item.find(':');
+						const size_t flagsColon = colon == std::string_view::npos ? std::string_view::npos : item.find(':', colon + 1);
+						const std::string_view bindingPart = colon == std::string_view::npos
+																 ? std::string_view{}
+																 : item.substr(colon + 1, flagsColon == std::string_view::npos ? item.size() - colon - 1
+																															   : flagsColon - colon - 1);
+						u32 set = 0;
+						u32 binding = 0;
+						if (colon != std::string_view::npos && ParseU32(item.substr(0, colon), set) && ParseU32(bindingPart, binding)) {
+							ReadBindingEntry entry{set, binding};
+							if (flagsColon != std::string_view::npos) {
+								for (char ch : item.substr(flagsColon + 1)) {
+									switch (ch) {
+									case '2':
+										entry.dimension = TextureDimension::Texture2D;
+										break;
+									case 'a':
+										entry.dimension = TextureDimension::Texture2DArray;
+										break;
+									case 'c':
+										entry.dimension = TextureDimension::Cube;
+										break;
+									case 'C':
+										entry.dimension = TextureDimension::CubeArray;
+										break;
+									case '3':
+										entry.dimension = TextureDimension::Texture3D;
+										break;
+									case 'i':
+										entry.integer = true;
+										break;
+									case 'm':
+										entry.multisampled = true;
+										break;
+									default:
+										break;
+									}
+								}
+							}
+							info.reads.push_back(entry);
 						}
 						if (comma == std::string_view::npos) {
 							break;
@@ -272,13 +335,71 @@ namespace Shalltear::RHI {
 			return MTLCullModeBack;
 		}
 
-		bool BindsTableSet(std::span<const DescriptorBindingDesc> bindings) {
-			for (const DescriptorBindingDesc& binding : bindings) {
-				if (binding.set == TABLE_SET) {
+		bool CollectMetalBindings(std::span<const DescriptorBindingDesc> declared, const ParsedMSLHeader& first, const ParsedMSLHeader* second,
+								  const char* call, const char* name, PipelineBindings& out) {
+			const bool hasAnyReads = first.hasReads || (second && second->hasReads);
+			auto addFromHeader = [&](const ParsedMSLHeader& header, ShaderStage stage) {
+				if (!header.hasReads) {
+					for (const DescriptorBindingDesc& binding : declared) {
+						out.Add({binding.set, binding.binding, binding.type, binding.stages, TextureDimension::Texture2D, false, false});
+					}
 					return true;
 				}
+				for (const ReadBindingEntry& read : header.reads) {
+					const auto desc = std::find_if(declared.begin(), declared.end(), [&read](const DescriptorBindingDesc& candidate) {
+						return candidate.set == read.set && candidate.binding == read.binding;
+					});
+					if (desc == declared.end()) {
+						SLT_LOG_ERROR("Graphics", "{}: '{}' reads set {} binding {} (not in its bindings)", call, name, read.set, read.binding);
+						return false;
+					}
+					out.Add({read.set, read.binding, desc->type, stage, read.dimension, read.integer, read.multisampled});
+				}
+				return true;
+			};
+			if (!hasAnyReads) {
+				for (const DescriptorBindingDesc& binding : declared) {
+					out.Add({binding.set, binding.binding, binding.type, binding.stages, TextureDimension::Texture2D, false, false});
+				}
+			} else {
+				if (!addFromHeader(first, second ? ShaderStage::Vertex : ShaderStage::Compute)) {
+					return false;
+				}
+				if (second && !addFromHeader(*second, ShaderStage::Pixel)) {
+					return false;
+				}
 			}
-			return false;
+			return out.Index(call, name);
+		}
+
+		u64 HashSetLayout(std::span<const PipelineBinding> setBindings) {
+			if (setBindings.empty()) {
+				return 0;
+			}
+			u64 hash = 1469598103934665603ull;
+			auto mix = [&hash](u64 value) {
+				hash ^= value;
+				hash *= 1099511628211ull;
+			};
+			for (const PipelineBinding& binding : setBindings) {
+				mix(binding.binding);
+				mix(static_cast<u64>(binding.type) << 8);
+				mix(static_cast<u64>(binding.stages) << 16);
+			}
+			return hash;
+		}
+
+		void AdoptMetalBindings(PipelineResource& resource, std::span<const DescriptorBindingDesc> declared, PipelineBindings&& bindings,
+								const char* name) {
+			resource.setCount = bindings.CountSets();
+			resource.declaredSets = CountDeclaredSets(declared);
+			resource.bindsTable = resource.setCount > TABLE_SET;
+			for (u32 s = 0; s < TABLE_SET; ++s) {
+				resource.setLayoutHash[s] = HashSetLayout(bindings.OfSet(s));
+			}
+			resource.bindings = std::move(bindings);
+			resource.skipWarned = false;
+			resource.debugName = name;
 		}
 
 		bool ValidateBindingSets(std::span<const DescriptorBindingDesc> bindings) {
@@ -311,6 +432,60 @@ namespace Shalltear::RHI {
 
 	} // anonymous namespace
 
+	id<MTLRenderPipelineState> DeviceImpl::DepthClearPipeline(Format depthFormat, u32 samples) {
+		if (lost || !device || depthFormat == Format::Unknown) {
+			return nil;
+		}
+		for (const DepthClearEntry& entry : depthClearPipelines) {
+			if (entry.format == depthFormat && entry.samples == samples) {
+				return entry.pipeline;
+			}
+		}
+		@autoreleasepool {
+			if (!depthClearState) {
+				MTLDepthStencilDescriptor* dsDesc = [[MTLDepthStencilDescriptor alloc] init];
+				dsDesc.depthCompareFunction = MTLCompareFunctionAlways;
+				dsDesc.depthWriteEnabled = YES;
+				depthClearState = [device newDepthStencilStateWithDescriptor:dsDesc];
+			}
+			static NSString* const ClearSource = @R"(
+#include <metal_stdlib>
+using namespace metal;
+vertex float4 ShalltearDepthClearVS(uint id [[vertex_id]]) {
+	float2 uv = float2((id << 1) & 2, id & 2);
+	return float4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+			MTLCompileOptions* options = [[MTLCompileOptions alloc] init];
+			options.languageVersion = MTLLanguageVersion3_1;
+			NSError* error = nil;
+			id<MTLLibrary> library = [device newLibraryWithSource:ClearSource options:options error:&error];
+			if (!library) {
+				SLT_LOG_ERROR("Graphics", "Metal ClearDepth shader compile failed: {}",
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+				return nil;
+			}
+			id<MTLFunction> vertexFn = [library newFunctionWithName:@"ShalltearDepthClearVS"];
+			if (!vertexFn) {
+				return nil;
+			}
+			MTLRenderPipelineDescriptor* psoDesc = [[MTLRenderPipelineDescriptor alloc] init];
+			psoDesc.label = @"ShalltearDepthClear";
+			psoDesc.vertexFunction = vertexFn;
+			psoDesc.fragmentFunction = nil;
+			psoDesc.rasterSampleCount = static_cast<NSUInteger>(samples);
+			psoDesc.depthAttachmentPixelFormat = ToMetalPixelFormat(depthFormat);
+			id<MTLRenderPipelineState> pipeline = [device newRenderPipelineStateWithDescriptor:psoDesc error:&error];
+			if (!pipeline) {
+				SLT_LOG_ERROR("Graphics", "Metal ClearDepth pipeline creation failed: {}",
+							  error ? error.localizedDescription.UTF8String : "unknown error");
+				return nil;
+			}
+			depthClearPipelines.push_back({depthFormat, samples, pipeline});
+			return pipeline;
+		}
+	}
+
 	PipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_MTL_ASSERT_MAIN_THREAD(impl);
@@ -328,6 +503,15 @@ namespace Shalltear::RHI {
 		@autoreleasepool {
 			const bool depthOnly = desc.pixelCode.empty();
 			const ParsedMSLHeader vertexHeader = ParseMSLHeader(desc.vertexCode, "VSMain");
+			ParsedMSLHeader pixelHeader;
+			if (!depthOnly) {
+				pixelHeader = ParseMSLHeader(desc.pixelCode, "PSMain");
+			}
+			PipelineBindings bindings;
+			if (!CollectMetalBindings(desc.bindings, vertexHeader, depthOnly ? nullptr : &pixelHeader, "CreateGraphicsPipeline",
+									  DebugNameOf(desc.debugName), bindings)) {
+				return {};
+			}
 			id<MTLFunction> vertexFn = CompileMetalFunction(impl->device, desc.vertexCode, vertexHeader, {}, desc.debugName);
 			if (!vertexFn) {
 				return {};
@@ -335,7 +519,6 @@ namespace Shalltear::RHI {
 
 			id<MTLFunction> fragmentFn = nil;
 			if (!depthOnly) {
-				const ParsedMSLHeader pixelHeader = ParseMSLHeader(desc.pixelCode, "PSMain");
 				fragmentFn = CompileMetalFunction(impl->device, desc.pixelCode, pixelHeader, desc.pixelConstants, desc.debugName);
 				if (!fragmentFn) {
 					return {};
@@ -412,7 +595,6 @@ namespace Shalltear::RHI {
 			resource.depthBiasSlope = desc.depthBiasSlope;
 			resource.dynamicDepthBias = desc.dynamicDepthBias;
 			resource.isCompute = false;
-			resource.bindsTable = BindsTableSet(desc.bindings);
 			resource.pushConstantSize = desc.pushConstantSize;
 			resource.colorFormatCount = desc.colorFormatCount;
 			for (u32 i = 0; i < desc.colorFormatCount; ++i) {
@@ -426,7 +608,7 @@ namespace Shalltear::RHI {
 				PopulateTier1Encoders(fragmentFn, reflection.fragmentBindings, resource.fragmentArgEncoders);
 			}
 #endif
-			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+			AdoptMetalBindings(resource, desc.bindings, std::move(bindings), DebugNameOf(desc.debugName));
 			return PipelineHandle{index, generation};
 		}
 	}
@@ -447,6 +629,10 @@ namespace Shalltear::RHI {
 
 		@autoreleasepool {
 			const ParsedMSLHeader header = ParseMSLHeader(desc.code, "CSMain");
+			PipelineBindings bindings;
+			if (!CollectMetalBindings(desc.bindings, header, nullptr, "CreateComputePipeline", DebugNameOf(desc.debugName), bindings)) {
+				return {};
+			}
 			id<MTLFunction> computeFn = CompileMetalFunction(impl->device, desc.code, header, {}, desc.debugName);
 			if (!computeFn) {
 				return {};
@@ -492,14 +678,13 @@ namespace Shalltear::RHI {
 			resource.computeState = computeState;
 			resource.threadsPerThreadgroup = header.threadGroupSize;
 			resource.isCompute = true;
-			resource.bindsTable = BindsTableSet(desc.bindings);
 			resource.pushConstantSize = desc.pushConstantSize;
 #if TARGET_OS_SIMULATOR
 			if (!impl->supportsTier2ArgumentBuffers && reflection) {
 				PopulateTier1Encoders(computeFn, reflection.bindings, resource.computeArgEncoders);
 			}
 #endif
-			resource.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+			AdoptMetalBindings(resource, desc.bindings, std::move(bindings), DebugNameOf(desc.debugName));
 			return PipelineHandle{index, generation};
 		}
 	}

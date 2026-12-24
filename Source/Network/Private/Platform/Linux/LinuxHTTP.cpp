@@ -6,6 +6,7 @@
 #include <cstring>
 #include <format>
 #include <mutex>
+#include <vector>
 
 namespace Shalltear::Net::HTTPBackend {
 
@@ -58,6 +59,7 @@ namespace Shalltear::Net::HTTPBackend {
 			CurlCode (*easySetopt)(CurlHandle*, int, ...) = nullptr;
 			CurlCode (*easyPerform)(CurlHandle*) = nullptr;
 			CurlCode (*easyGetinfo)(CurlHandle*, int, ...) = nullptr;
+			void (*easyReset)(CurlHandle*) = nullptr;
 			void (*easyCleanup)(CurlHandle*) = nullptr;
 			const char* (*easyStrerror)(CurlCode) = nullptr;
 			CurlList* (*slistAppend)(CurlList*, const char*) = nullptr;
@@ -85,12 +87,44 @@ namespace Shalltear::Net::HTTPBackend {
 				};
 				const bool all = bind(curl.globalInit, "curl_global_init") && bind(curl.easyInit, "curl_easy_init") &&
 								 bind(curl.easySetopt, "curl_easy_setopt") && bind(curl.easyPerform, "curl_easy_perform") &&
-								 bind(curl.easyGetinfo, "curl_easy_getinfo") && bind(curl.easyCleanup, "curl_easy_cleanup") &&
+								 bind(curl.easyGetinfo, "curl_easy_getinfo") && bind(curl.easyReset, "curl_easy_reset") &&
+								 bind(curl.easyCleanup, "curl_easy_cleanup") &&
 								 bind(curl.easyStrerror, "curl_easy_strerror") && bind(curl.slistAppend, "curl_slist_append") &&
 								 bind(curl.slistFreeAll, "curl_slist_free_all");
 				curl.loaded = all && curl.globalInit(GLOBAL_DEFAULT) == E_OK;
 			});
 			return curl;
+		}
+
+		// connections cached per easy handle
+		struct IdleHandles {
+			std::mutex lock;
+			std::vector<CurlHandle*> handles;
+		};
+
+		IdleHandles& Idle() {
+			[[clang::no_destroy]] static IdleHandles idle;
+			return idle;
+		}
+
+		CurlHandle* TakeHandle(const Curl& curl) {
+			IdleHandles& idle = Idle();
+			{
+				std::lock_guard<std::mutex> guard(idle.lock);
+				if (!idle.handles.empty()) {
+					CurlHandle* easy = idle.handles.back();
+					idle.handles.pop_back();
+					return easy;
+				}
+			}
+			return curl.easyInit();
+		}
+
+		void ReturnHandle(const Curl& curl, CurlHandle* easy) {
+			curl.easyReset(easy);
+			IdleHandles& idle = Idle();
+			std::lock_guard<std::mutex> guard(idle.lock);
+			idle.handles.push_back(easy);
 		}
 
 		struct Session {
@@ -148,9 +182,19 @@ namespace Shalltear::Net::HTTPBackend {
 		return Library().loaded;
 	}
 
+	void Shutdown() {
+		IdleHandles& idle = Idle();
+		std::lock_guard<std::mutex> guard(idle.lock);
+		for (CurlHandle* easy : idle.handles) {
+			Library().easyCleanup(easy);
+		}
+		// storage freed here, never by a destructor
+		std::vector<CurlHandle*>().swap(idle.handles);
+	}
+
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control) {
 		const Curl& curl = Library();
-		CurlHandle* easy = curl.loaded ? curl.easyInit() : nullptr;
+		CurlHandle* easy = curl.loaded ? TakeHandle(curl) : nullptr;
 		if (!easy) {
 			response.error = "libcurl couldn't start transfer";
 			return;
@@ -216,7 +260,7 @@ namespace Shalltear::Net::HTTPBackend {
 			const char* reason = errorText[0] ? errorText : curl.easyStrerror(code);
 			response.error = code == E_WRITE_ERROR && session.writeFailed ? str("can't write response body") : std::format("{} ({})", reason, code);
 		}
-		curl.easyCleanup(easy);
+		ReturnHandle(curl, easy);
 		if (headers) {
 			curl.slistFreeAll(headers);
 		}

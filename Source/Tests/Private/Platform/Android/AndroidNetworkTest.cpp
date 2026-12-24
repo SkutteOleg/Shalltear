@@ -3,6 +3,7 @@
 #include "Checkout.h"
 
 #include "UI/SystemFontFallback.h"
+#include "UI/TextClusters.h"
 
 #include "Shalltear/Core/Application.h"
 #include "Shalltear/Network/HTTP.h"
@@ -13,6 +14,10 @@
 #include <fstream>
 #include <functional>
 #include <thread>
+
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_COLOR_H
 
 #include <jni.h>
 
@@ -156,6 +161,30 @@ TEST(AndroidFontFallbackTest, FindsAFontForHan) {
 	EXPECT_NE(found->data, nullptr);
 	EXPECT_GT(found->size, 1024u);
 	EXPECT_EQ(fallback.Find(0x6C34, 400, false), found);
+}
+
+TEST(AndroidFontFallbackTest, EmojiQueryFindsColorFace) {
+	if (!Application::GetNativeHandle().javaVM) {
+		GTEST_SKIP() << "no activity (run with android_run.py --package)";
+	}
+	UI::SystemFontFallback fallback;
+	const UI::SystemFontFile* found = fallback.Find(0x1F600, 400, false, UI::EMOJI_SELECTOR);
+	ASSERT_NE(found, nullptr);
+	FT_Library library = nullptr;
+	ASSERT_EQ(FT_Init_FreeType(&library), 0);
+	FT_Face face = nullptr;
+	const bool opened =
+		FT_New_Memory_Face(library, found->data, static_cast<FT_Long>(found->size), static_cast<FT_Long>(found->faceIndex), &face) == 0;
+	FT_LayerIterator iterator{};
+	FT_UInt layer = 0;
+	FT_UInt color = 0;
+	const bool drawn = opened && FT_HAS_COLOR(face) &&
+					   (face->num_fixed_sizes > 0 || FT_Get_Color_Glyph_Layer(face, FT_Get_Char_Index(face, 0x1F600), &layer, &color, &iterator));
+	if (opened) {
+		FT_Done_Face(face);
+	}
+	FT_Done_FreeType(library);
+	EXPECT_TRUE(drawn);
 }
 
 TEST(AndroidFontFallbackTest, FindsNothingForANoncharacter) {

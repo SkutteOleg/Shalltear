@@ -12,15 +12,20 @@ SLT_DECLARE_LINKED_PACKAGE(Physics3D)
 SLT_DECLARE_LINKED_PACKAGE(Physics3DCSharp)
 SLT_DECLARE_LINKED_PACKAGE(Animation)
 SLT_DECLARE_LINKED_PACKAGE(AnimationCSharp)
+SLT_DECLARE_LINKED_PACKAGE(Terrain)
+SLT_DECLARE_LINKED_PACKAGE(TerrainCSharp)
+SLT_DECLARE_LINKED_PACKAGE(TerrainPhysics3D)
+SLT_DECLARE_LINKED_PACKAGE(TerrainPhysics3DCSharp)
 #endif
 
 namespace Shalltear::CSharpConformance {
 
 #ifdef SHALLTEAR_SHARED
 	namespace {
-		constexpr std::array<const char*, 4> Packages{"Physics3D", "Physics3DCSharp", "Animation", "AnimationCSharp"};
+		constexpr std::array<const char*, 8> Packages{"Physics3D", "Physics3DCSharp", "Animation", "AnimationCSharp", "Terrain", "TerrainCSharp", "TerrainPhysics3D", "TerrainPhysics3DCSharp"};
 
 		std::array<ModuleHandle, Packages.size()> _loaded;
+		ModuleHandle _editorBridge;
 	} // anonymous namespace
 #endif
 
@@ -40,9 +45,23 @@ namespace Shalltear::CSharpConformance {
 		SLT_CALL_LINKED_PACKAGE(Physics3DCSharp, owner);
 		SLT_CALL_LINKED_PACKAGE(Animation, owner);
 		SLT_CALL_LINKED_PACKAGE(AnimationCSharp, owner);
+		SLT_CALL_LINKED_PACKAGE(Terrain, owner);
+		SLT_CALL_LINKED_PACKAGE(TerrainCSharp, owner);
+		SLT_CALL_LINKED_PACKAGE(TerrainPhysics3D, owner);
+		SLT_CALL_LINKED_PACKAGE(TerrainPhysics3DCSharp, owner);
 		return true;
 #endif
 	}
+
+#ifdef SHALLTEAR_SHARED
+	bool StandUpEditorPackages() {
+		if (!StandUpPackages(nullptr)) {
+			return false;
+		}
+		_editorBridge = ModuleSystem::Load(Path(str("TerrainEditorCSharp") + SLT_TEST_DLL_SUFFIX), ModuleLoadPolicy::InPlace);
+		return ModuleSystem::IsLoaded(_editorBridge);
+	}
+#endif
 
 	bool UnloadBridge(std::string_view name) {
 #ifdef SHALLTEAR_SHARED

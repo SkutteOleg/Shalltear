@@ -71,6 +71,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t SpirvReflectionGetReads(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::SpirvReflection* const self = reinterpret_cast<::Shalltear::SpirvReflection*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<::Shalltear::RHI::DescriptorBindingDesc>(results, self->reads);
+			});
+		}
+
+		int32_t SpirvReflectionSetReads(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::SpirvReflection* const self = reinterpret_cast<::Shalltear::SpirvReflection*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const ::Shalltear::RHI::DescriptorBindingDesc> value(reinterpret_cast<const ::Shalltear::RHI::DescriptorBindingDesc*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->reads = Slots::ToVector<::Shalltear::RHI::DescriptorBindingDesc>(value);
+			});
+		}
+
 		int32_t SpirvReflectionGetPushConstantSize(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::SpirvReflection* const self = reinterpret_cast<::Shalltear::SpirvReflection*>(static_cast<uintptr_t>(arguments[0]));
@@ -142,6 +157,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.spirvReflectionSetStage = &SpirvReflectionSetStage;
 		table.spirvReflectionGetBindingsField = &SpirvReflectionGetBindingsField;
 		table.spirvReflectionSetBindingsField = &SpirvReflectionSetBindingsField;
+		table.spirvReflectionGetReads = &SpirvReflectionGetReads;
+		table.spirvReflectionSetReads = &SpirvReflectionSetReads;
 		table.spirvReflectionGetPushConstantSize = &SpirvReflectionGetPushConstantSize;
 		table.spirvReflectionSetPushConstantSize = &SpirvReflectionSetPushConstantSize;
 		table.spirvReflectionGetThreadGroupSize = &SpirvReflectionGetThreadGroupSize;

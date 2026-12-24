@@ -52,11 +52,12 @@ namespace Shalltear::UI {
 		Super
 	};
 
-	// paint for glyphs from glyph/outlineGlyph to next span
+	// paint for glyphs from glyph/outlineGlyph/colorGlyph to next span
 	struct ShapedSpan {
 		u32 glyph = 0;
 		u32 outlineGlyph = 0;
 		u16 paint = 0;
+		u32 colorGlyph = 0;
 	};
 
 	struct ShapedDecoration {
@@ -65,12 +66,22 @@ namespace Shalltear::UI {
 		TextDecoration kind = TextDecoration::Underline;
 	};
 
+	struct ShapedImage {
+		Rect rect;
+		// TextRun::image of its run
+		u16 image = 0;
+		u16 paint = 0;
+	};
+
 	struct ShapedRun {
 		Vector<ShapedGlyph> glyphs{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedGlyph> outlineGlyphs{GetMemoryResource(MemTag::UI)};
 		Vector<CaretStop> caretStops{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedSpan> spans{GetMemoryResource(MemTag::UI)};
 		Vector<ShapedDecoration> decorations{GetMemoryResource(MemTag::UI)};
+		Vector<ShapedImage> images{GetMemoryResource(MemTag::UI)};
+		// premultiplied RGBA from colorAtlas, drawn with text alpha only
+		Vector<ShapedGlyph> colorGlyphs{GetMemoryResource(MemTag::UI)};
 
 		Vec2 extent{};
 		f32 lineHeight = 0.0f;
@@ -79,6 +90,7 @@ namespace Shalltear::UI {
 		bool multiline = false;
 		bool truncated = false;
 		RHI::TextureHandle atlas;
+		RHI::TextureHandle colorAtlas;
 
 		SHALLTEAR_CORE_API CaretStop StopForByte(u32 byteOffset) const;
 		SHALLTEAR_CORE_API f32 CaretXForByte(u32 byteOffset) const;
@@ -104,6 +116,9 @@ namespace Shalltear::UI {
 		TextCase textCase = TextCase::Normal;
 		TextDecoration decoration = TextDecoration::None;
 		bool noBreak = false;
+		// width/height of 1 picture drawn for [begin, end), 1 em high
+		f32 imageAspect = 0.0f;
+		u16 image = 0;
 	};
 
 	// physical px
@@ -161,7 +176,18 @@ namespace Shalltear::UI {
 			return false;
 		}
 
+		virtual bool GetColorAtlasPage(AtlasPage& out) const {
+			(void)out;
+			return false;
+		}
+
 		virtual u32 GetAtlasGeneration() const { return 0; }
+
+		// run from older generation, return false to shape again
+		virtual bool TouchRun(const ShapedRun& run) {
+			(void)run;
+			return false;
+		}
 
 		// bumped when a font changes, re-measure cached text
 		virtual u32 GetMetricsGeneration() const { return 0; }

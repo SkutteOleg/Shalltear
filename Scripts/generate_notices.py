@@ -294,6 +294,16 @@ COMPONENTS: tuple[Component, ...] = (
 		),
 	),
 	Component(
+		name="Unicode Character Database",
+		scope="runtime",
+		license="Unicode License V3",
+		where="emoji and default ignorable properties of text clusters, "
+			  "generated from emoji-data.txt and DerivedCoreProperties.txt by "
+			  "Scripts/make_emoji_data.py. Linked into engine runtime",
+		version=lambda: capture("Scripts/make_emoji_data.py", r'VERSION = "([\d.]+)"')[0],
+		text=lambda: read("Source/Core/Private/UI/EmojiData.LICENSE.txt"),
+	),
+	Component(
 		name="miniaudio",
 		scope="runtime",
 		license="public domain (Unlicense) or MIT No Attribution (dual), either may be chosen",

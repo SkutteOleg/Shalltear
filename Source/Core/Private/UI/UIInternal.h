@@ -36,9 +36,11 @@ namespace Shalltear::UI {
 	bool ParseStyleColor(std::string_view value, Color& out);
 
 	// name out of name/"name"/url("name")
-	std::string_view FontNameOf(std::string_view value);
+	std::string_view AssetNameOf(std::string_view value);
 
 	bool ResolveFontName(std::string_view value, const StyleVars* vars, Handle<FontAsset>& out);
+
+	bool ResolveSpritesName(std::string_view value, const StyleVars* vars, Handle<TextureAsset>& out);
 
 	[[nodiscard]] inline bool IsKnownInk(const Rect& ink) {
 		return ink.w >= 0.0f;
@@ -107,6 +109,7 @@ namespace Shalltear::UI {
 
 	struct TextMetrics {
 		Handle<FontAsset> font;
+		Handle<TextureAsset> sprites;
 		f32 sizePhysical = -1.0f;
 		f32 outlineWidth = 0.0f;
 		f32 letterSpacing = 0.0f;
@@ -290,6 +293,7 @@ namespace Shalltear::UI {
 	inline constexpr u16 INHERIT_LETTER_SPACING = 1 << 6;
 	inline constexpr u16 INHERIT_LINE_HEIGHT = 1 << 7;
 	inline constexpr u16 INHERIT_FONT_WEIGHT = 1 << 8;
+	inline constexpr u16 INHERIT_TEXT_SPRITES = 1 << 9;
 
 	struct TextCascade {
 		u16 declared = 0;
@@ -300,6 +304,7 @@ namespace Shalltear::UI {
 		RichText text;
 		Vector<TextRun> runs{GetMemoryResource(MemTag::UI)};
 		TextMetrics runsFor;
+		Handle<TextureAsset> parsedSprites;
 		bool styled = false;
 		bool resolved = false;
 	};
@@ -374,6 +379,17 @@ namespace Shalltear::UI {
 		void WriteTextString(u32 index, std::string_view utf8);
 		void ResolveTextKey(u32 index, const TextKeyBinding& binding);
 		void RefreshTextKeys();
+
+		struct TextSheet {
+			SpriteCodeTable codes;
+			// texts re-read at this version (codes may be rebuilt sooner)
+			u32 settled = 0;
+		};
+		Vector<TextSheet> textSheets{GetMemoryResource(MemTag::UI)};
+		const SpriteCodeTable* CodesFor(Handle<TextureAsset> sheet);
+		void RefreshTextImages();
+		void ReleaseRichSlot(TextComponent& text);
+		u32 SnapToCaretStop(u32 elementIndex, u32 byte, bool forward);
 
 		HashMap<u32, ScrollBand> scrollShown{GetMemoryResource(MemTag::UI)};
 		Vector<ElementHandle> scrollMoved{GetMemoryResource(MemTag::UI)};

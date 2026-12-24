@@ -7,6 +7,9 @@
 #include "Shalltear/Core/NativeWindow.h"
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 
 #include <dlfcn.h>
 #include <link.h>
@@ -900,6 +903,55 @@ namespace TestPlatform {
 			return {};
 		}
 		return ReadNetWmIcon(target.x, target.display, target.window);
+	}
+
+	bool ShowsErrorDialogs() {
+		return true;
+	}
+
+	DialogRun RunUntilErrorDialog(const str& commandLine, u32 timeoutMs) {
+		namespace fs = std::filesystem;
+		DialogRun run;
+		std::error_code ec;
+		const fs::path tools = fs::temp_directory_path(ec) / ("shalltear_dialog_" + std::to_string(::getpid()));
+		fs::remove_all(tools, ec);
+		fs::create_directories(tools, ec);
+		fs::copy_file(fs::path(FileSystem::GetExecutablePath().ToString()).parent_path() / "ShalltearToolStandIn", tools / "zenity", ec);
+		if (ec) {
+			return run;
+		}
+		const str receipt = (tools / "receipt.txt").generic_string();
+		const str path = GetEnvironment("PATH");
+		const str display = GetEnvironment("DISPLAY");
+		SetEnvironment("PATH", tools.generic_string() + ":" + path);
+		SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", receipt);
+		if (display.empty()) {
+			SetEnvironment("DISPLAY", ":0");
+		}
+		const ProcessResult result = RunProcess(commandLine, timeoutMs);
+		SetEnvironment("DISPLAY", display);
+		SetEnvironment("SLT_TEST_STAND_IN_RECEIPT", "");
+		SetEnvironment("PATH", path);
+		run.exited = result.exited;
+		run.exitCode = result.exitCode;
+
+		std::ifstream file(receipt, std::ios::binary);
+		const str seen{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+		constexpr std::string_view Opening = "RUN --error --no-markup --title=";
+		constexpr std::string_view Text = " --text=";
+		for (size_t at = seen.find(Opening); at != str::npos; at = seen.find(Opening, at + 1)) {
+			const size_t title = at + Opening.size();
+			const size_t text = seen.find(Text, title);
+			const size_t end = seen.find("\nEND\n", title);
+			if (text == str::npos || end == str::npos || text > end) {
+				break;
+			}
+			++run.dialogs;
+			run.title = seen.substr(title, text - title);
+			run.text = seen.substr(text + Text.size(), end - text - Text.size());
+		}
+		fs::remove_all(tools, ec);
+		return run;
 	}
 
 	std::vector<IconImage> ReadWindowIcon(LaunchedProcess* process) {

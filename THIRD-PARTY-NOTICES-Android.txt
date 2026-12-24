@@ -27,20 +27,21 @@ CONTENTS
    3. FreeType BDF driver
    4. FreeType PCF driver
    5. stb_image
-   6. miniaudio
-   7. QOA (Quite OK Audio)
-   8. Interactive audio container
-   9. Opus (libopus)
-  10. Box3D
-  11. Vulkan Memory Allocator
-  12. Vulkan-Headers
-  13. Inter
-  14. GPU-Noise-Lib
-  15. libc++ and libc++abi (LLVM, for Android)
-  16. libunwind (LLVM, for Android)
-  17. compiler-rt builtins (LLVM, for Android)
-  18. bionic (Android's C library)
-  19. Vulkan validation layer (Khronos)
+   6. Unicode Character Database
+   7. miniaudio
+   8. QOA (Quite OK Audio)
+   9. Interactive audio container
+  10. Opus (libopus)
+  11. Box3D
+  12. Vulkan Memory Allocator
+  13. Vulkan-Headers
+  14. Inter
+  15. GPU-Noise-Lib
+  16. libc++ and libc++abi (LLVM, for Android)
+  17. libunwind (LLVM, for Android)
+  18. compiler-rt builtins (LLVM, for Android)
+  19. bionic (Android's C library)
+  20. Vulkan validation layer (Khronos)
 
 ============================================================================
 1. FreeType -> 2.14.3
@@ -366,7 +367,57 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ------------------------------------------------------------------------------
 
 ============================================================================
-6. miniaudio -> 0.11.25
+6. Unicode Character Database -> 18.0.0
+============================================================================
+
+License: Unicode License V3
+
+Where: emoji and default ignorable properties of text clusters, generated
+       from emoji-data.txt and DerivedCoreProperties.txt by
+       Scripts/make_emoji_data.py. Linked into engine runtime
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+============================================================================
+7. miniaudio -> 0.11.25
 ============================================================================
 
 License: public domain (Unlicense) or MIT No Attribution (dual), either may be chosen
@@ -424,7 +475,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-7. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
+8. QOA (Quite OK Audio) -> upstream blob 2d3a9d86
 ============================================================================
 
 License: MIT
@@ -455,7 +506,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-8. Interactive audio container -> derived, not vendored
+9. Interactive audio container -> derived, not vendored
 ============================================================================
 
 License: MIT
@@ -487,7 +538,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-9. Opus (libopus) -> upstream commit 22244de5
+10. Opus (libopus) -> upstream commit 22244de5
 ============================================================================
 
 License: BSD-3-Clause, with the royalty-free patent licenses in its text
@@ -542,7 +593,7 @@ Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
 
 ============================================================================
-10. Box3D -> fork commit 10f187eb
+11. Box3D -> fork commit 10f187eb
 ============================================================================
 
 License: MIT
@@ -573,7 +624,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ============================================================================
-11. Vulkan Memory Allocator -> 3.4.0
+12. Vulkan Memory Allocator -> 3.4.0
 ============================================================================
 
 License: MIT
@@ -601,7 +652,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ============================================================================
-12. Vulkan-Headers -> 1.4.350
+13. Vulkan-Headers -> 1.4.350
 ============================================================================
 
 License: MIT, elected from Apache-2.0 OR MIT
@@ -619,7 +670,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ============================================================================
-13. Inter -> vendored unmodified
+14. Inter -> vendored unmodified
 ============================================================================
 
 License: SIL Open Font License 1.1
@@ -725,7 +776,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ============================================================================
-14. GPU-Noise-Lib -> derived, not vendored
+15. GPU-Noise-Lib -> derived, not vendored
 ============================================================================
 
 License: no license. Use permitted with credit to the author
@@ -749,7 +800,7 @@ http://briansharpe.wordpress.com
 https://github.com/BrianSharpe
 
 ============================================================================
-15. libc++ and libc++abi (LLVM, for Android) -> LLVM 23.1.1
+16. libc++ and libc++abi (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1041,7 +1092,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-16. libunwind (LLVM, for Android) -> LLVM 23.1.1
+17. libunwind (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1329,7 +1380,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-17. compiler-rt builtins (LLVM, for Android) -> LLVM 23.1.1
+18. compiler-rt builtins (LLVM, for Android) -> LLVM 23.1.1
 ============================================================================
 
 License: Apache License 2.0 with LLVM Exceptions
@@ -1618,7 +1669,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
 SOFTWARE.
 
 ============================================================================
-18. bionic (Android's C library) -> NDK 30.0.16248370
+19. bionic (Android's C library) -> NDK 30.0.16248370
 ============================================================================
 
 License: BSD 2-Clause (Apache License 2.0 for pthread_atfork.h)
@@ -1676,7 +1727,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ============================================================================
-19. Vulkan validation layer (Khronos) -> 1.4.363.1
+20. Vulkan validation layer (Khronos) -> 1.4.363.1
 ============================================================================
 
 License: Apache License 2.0, parts under MIT/BSD 2-Clause/BSL-1.0

@@ -1016,7 +1016,7 @@ TEST_F(AnimationCurvePanelFixture, AudioKeyTakesDroppedSound) {
 	ASSERT_TRUE(harness.context.Events(box).onDragOver(payload));
 	harness.context.Events(box).onDrop(payload, {});
 	harness.Settle();
-	EXPECT_TRUE(harness.context.IsAlive(FindByText(harness.context, harness.root, "Step.txt")));
+	EXPECT_TRUE(harness.context.IsAlive(FindByText(harness.context, harness.root, "Step")));
 
 	ClickElement(harness.context, FindByText(harness.context, harness.root, "Save"));
 	const str written = ReadClip("Walk.anim");

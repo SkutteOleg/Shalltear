@@ -351,4 +351,46 @@ public unsafe partial class UITextRun {
 			}
 		}
 	}
+
+	public float ImageAspect {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiTextRunGetImageAspect(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UITextRun.ImageAspect");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = Bindings.table.uiTextRunSetImageAspect(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UITextRun.ImageAspect");
+			}
+		}
+	}
+
+	public ushort Image {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.uiTextRunGetImage(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UITextRun.Image");
+			}
+			return (ushort)slots[1];
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)value;
+			int status = Bindings.table.uiTextRunSetImage(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "UITextRun.Image");
+			}
+		}
+	}
 }

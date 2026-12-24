@@ -46,4 +46,18 @@ public unsafe partial class UIAtlasBackend {
 			}
 		}
 	}
+
+	public void DestroyAtlas(in RHITextureHandle atlas) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIAtlasBackend.DestroyAtlas");
+		}
+		RHITextureHandle atlasCopy = atlas;
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&atlasCopy;
+		int status = Bindings.table.uiAtlasBackendDestroyAtlas(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIAtlasBackend.DestroyAtlas");
+		}
+	}
 }

@@ -21,6 +21,7 @@
 
 #include "PassProbes.h"
 #include "ShadingHarness.h"
+#include "TestImages.h"
 #include "ZoneProbe.h"
 
 #include <atomic>
@@ -87,6 +88,29 @@ namespace {
 		"float4 PSMain(VSOutput input) : SV_Target {\n"
 		"\tfloat3 ramp = globalRamp.SampleLevel(globalRampSampler, float2(0.5, 0.5), 0).rgb;\n"
 		"\treturn float4(globalTint.rgb * globalScale + ramp * globalRampMix, 1.0);\n"
+		"}\n";
+
+	constexpr const char* GLOBAL_SAMPLERS_SHADER =
+		"#pragma shalltear_blend opaque\n"
+		"#pragma shalltear_depth off\n"
+		"#pragma shalltear_cull off\n"
+		"#include \"ShalltearGlobals.hlsli\"\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING, 0)]] Texture2D smoothRamp;\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING + 1, 0)]] SamplerState smoothRampSampler;\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING + 2, 0)]] Texture2D unreadRamp;\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING + 3, 0)]] SamplerState unreadRampSampler;\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING + 4, 0)]] Texture2D sharpRamp;\n"
+		"[[vk::binding(SHALLTEAR_GLOBAL_RESOURCE_BINDING + 5, 0)]] SamplerState sharpRampSampler;\n"
+		"struct VSOutput { float4 positionCS : SV_Position; };\n"
+		"VSOutput VSMain(uint vertexId : SV_VertexID) {\n"
+		"\tVSOutput output;\n"
+		"\tfloat2 corner = float2((vertexId << 1) & 2, vertexId & 2);\n"
+		"\toutput.positionCS = float4(corner * 2.0 - 1.0, 0.0, 1.0);\n"
+		"\treturn output;\n"
+		"}\n"
+		"float4 PSMain(VSOutput input) : SV_Target {\n"
+		"\tfloat2 uv = float2(0.49, 0.5);\n"
+		"\treturn float4(smoothRamp.SampleLevel(smoothRampSampler, uv, 0).r, sharpRamp.SampleLevel(sharpRampSampler, uv, 0).r, 0.0, 1.0);\n"
 		"}\n";
 
 	constexpr const char* GLOBAL_MESH_SHADER =
@@ -548,6 +572,39 @@ TEST_F(FullScreenPassFixture, ShaderGlobalsReachPass) {
 	ASSERT_TRUE(Render(rows, pixels, size));
 	EXPECT_EQ(TexelsOtherThan(pixels, size, Color32(0, 0, 0, 255)), 0u);
 	AssetDatabase::UnloadAsset(texture);
+}
+
+TEST_F(FullScreenPassFixture, GlobalSamplersFollowTheirTextures) {
+	InitializeAt(1);
+	if (!Ready()) {
+		GTEST_SKIP() << "no device or no grid shader";
+	}
+	if (!CompilerAvailable()) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable";
+	}
+	WriteProjectFile("Samplers.hlsl", GLOBAL_SAMPLERS_SHADER);
+	MaterialAsset* material = LoadMaterial("Samplers.mat", "Samplers.hlsl", "");
+	ASSERT_NE(material, nullptr);
+	const u8 blackWhite[] = {0, 0, 0, 255, 255, 255, 255, 255};
+	for (const char* name : {"smoothRamp", "unreadRamp", "sharpRamp"}) {
+		const str file = str(name) + ".tga";
+		TestImages::WriteTGA(_root / file, 2, 1, blackWhite);
+		auto* ramp = static_cast<TextureAsset*>(AssetDatabase::LoadAsset(Path("project://" + file)));
+		ASSERT_NE(ramp, nullptr);
+		ramp->settings.filter = std::string_view(name) == "sharpRamp" ? TextureFilter::Point : TextureFilter::Bilinear;
+		ShaderGlobals::SetTexture(name, Handle<TextureAsset>(ramp));
+	}
+	FullScreenPass row;
+	row.point = PassPoint::AfterOpaque;
+	row.material = Handle<MaterialAsset>(material);
+	const Handle<RenderPass> rows[] = {Handle<RenderPass>(&row)};
+	Vector<u8> pixels{GetMemoryResource(MemTag::Graphics)};
+	Vec2I size{};
+	ASSERT_TRUE(Render(rows, pixels, size));
+	const Color32 texel = TexelAt(pixels, size, size.x / 2, size.y / 2);
+	EXPECT_NEAR(texel.r, 186, 4);
+	EXPECT_EQ(texel.g, 0);
+	ShaderGlobals::ClearAll();
 }
 
 TEST_F(FullScreenPassFixture, ShaderGlobalsReachMeshMaterial) {

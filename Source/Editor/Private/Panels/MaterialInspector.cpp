@@ -256,10 +256,13 @@ namespace Shalltear {
 			UI::Widgets::VectorField(context, row, vector);
 		}
 
-		str TextureCaption(const MaterialAsset& material, std::string_view slot, std::string_view binds) {
-			TextureAsset* current = material.GetTexture(StringHash(slot)).Get();
-			Path texturePath = current ? AssetDatabase::LookupPath(current->assetId) : Path();
-			return texturePath.ToString().empty() ? std::format("None ({})", binds) : texturePath.GetFilename();
+		EditorPingTarget TextureIn(const MaterialAsset& material, std::string_view slot) {
+			for (const MaterialAsset::TextureParam& param : material.textures) {
+				if (param.name == slot) {
+					return {.asset = param.texture};
+				}
+			}
+			return {};
 		}
 
 		void BuildTextureRow(UI::Context& context, UI::ElementHandle row, MaterialAsset* target,
@@ -273,8 +276,9 @@ namespace Shalltear {
 			if (slotDimension != RHI::TextureDimension::Texture2D) {
 				binds += " " + str(RHI::TextureDimensionName(slotDimension));
 			}
-			str caption = TextureCaption(*target, slotName, binds);
-			field.caption = caption;
+			const str none = std::format("None ({})", binds);
+			field.type = TextureAsset::GetReflectType()->name;
+			field.placeholder = none;
 			auto takes = [slotDimension](const UI::DragPayload& payload) { return ObjectField::TakesTexture(payload, slotDimension); };
 			field.accepts = takes;
 			field.onDrop = [target, slotName, guidCopy, takes](const UI::DragPayload& payload, Vec2) {
@@ -288,17 +292,15 @@ namespace Shalltear {
 				target->SetTexture(slotName, Guid{});
 				NoteMaterialEdited(guidCopy);
 			};
-			field.resolveTarget = [target, slotName]() -> EditorPingTarget {
-				TextureAsset* bound = target->GetTexture(StringHash(std::string_view{slotName})).Get();
-				return {.asset = bound ? bound->assetId : Guid{}};
-			};
-			ObjectField::Parts parts = ObjectField::Build(context, row, field);
+			field.resolveTarget = [target, slotName]() { return TextureIn(*target, slotName); };
+			const ObjectField::Parts parts = ObjectField::Build(context, row, field);
 
-			PropertyDrawers::SetRowRefresh(context, row, [target, slotName, binds, captionText = parts.caption](UI::Context& ctx) {
-				str now = TextureCaption(*target, slotName, binds);
-				if (ctx.GetTextString(captionText) != now) {
-					ctx.SetTextString(captionText, now);
-				} }, nullptr);
+			PropertyDrawers::SetRowRefresh(
+				context, row,
+				[target, slotName, none, parts](UI::Context& ctx) {
+					ObjectField::SetTarget(ctx, parts, TextureIn(*target, slotName), TextureAsset::GetReflectType()->name, none);
+				},
+				nullptr);
 		}
 
 		bool NeedsNormalMapFix(const MaterialAsset& material, std::string_view slot, Path& texturePath) {

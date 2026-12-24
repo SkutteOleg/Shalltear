@@ -201,15 +201,18 @@ TEST_F(WebTargetTest, DefaultsAskForBothFamilies) {
 
 	Vector<BuildSettingDesc> settings{GetMemoryResource(MemTag::Editor)};
 	target->DescribeSettings(settings);
-	ASSERT_EQ(settings.size(), 10u);
+	ASSERT_EQ(settings.size(), 11u);
 	EXPECT_EQ(settings[0].key, "textureFamilies");
 	EXPECT_EQ(settings[0].defaultValue, "DesktopAndMobile");
 	EXPECT_EQ(settings[3].key, "maximumMemory");
 	EXPECT_EQ(settings[3].defaultValue, "2048");
-	EXPECT_EQ(settings[8].key, "aotCompile");
-	EXPECT_EQ(settings[8].defaultValue, "true");
-	EXPECT_EQ(settings[9].key, "keepPreviousBuilds");
-	EXPECT_EQ(settings[9].defaultValue, "false");
+	EXPECT_EQ(settings[5].key, "dataCaching");
+	EXPECT_EQ(settings[5].type, BuildSettingType::Bool);
+	EXPECT_EQ(settings[5].defaultValue, "true");
+	EXPECT_EQ(settings[9].key, "aotCompile");
+	EXPECT_EQ(settings[9].defaultValue, "true");
+	EXPECT_EQ(settings[10].key, "keepPreviousBuilds");
+	EXPECT_EQ(settings[10].defaultValue, "false");
 }
 
 TEST_F(WebTargetTest, OneFamilyWritesThePlainName) {

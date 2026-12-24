@@ -9,6 +9,11 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+public enum BloomFilter : byte {
+	Tent = 0,
+	Gaussian = 1,
+}
+
 [EngineType(ENGINE_TYPE)]
 public sealed partial class PostProcessProfile : Asset {
 	internal const string ENGINE_TYPE = "PostProcessProfile";
@@ -883,6 +888,33 @@ public unsafe partial class PostProcessProfile {
 		}
 	}
 
+	public BloomFilter BloomFilter {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("PostProcessProfile.BloomFilter");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = PostProcessingBindings.table.postProcessProfileGetBloomFilter(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PostProcessProfile.BloomFilter");
+			}
+			return (BloomFilter)(byte)slots[1];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("PostProcessProfile.BloomFilter");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = (ulong)(byte)value;
+			int status = PostProcessingBindings.table.postProcessProfileSetBloomFilter(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PostProcessProfile.BloomFilter");
+			}
+		}
+	}
+
 	public int BloomMaxIterations {
 		get {
 			if (Bridge.OffMainThread) {
@@ -906,6 +938,33 @@ public unsafe partial class PostProcessProfile {
 			int status = PostProcessingBindings.table.postProcessProfileSetBloomMaxIterations(slots, slots + 2);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "PostProcessProfile.BloomMaxIterations");
+			}
+		}
+	}
+
+	public int BloomSkipIterations {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("PostProcessProfile.BloomSkipIterations");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = PostProcessingBindings.table.postProcessProfileGetBloomSkipIterations(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PostProcessProfile.BloomSkipIterations");
+			}
+			return (int)slots[1];
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("PostProcessProfile.BloomSkipIterations");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = (ulong)(long)value;
+			int status = PostProcessingBindings.table.postProcessProfileSetBloomSkipIterations(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "PostProcessProfile.BloomSkipIterations");
 			}
 		}
 	}

@@ -125,6 +125,36 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t UIShapedRunGetImages(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<::Shalltear::UI::ShapedImage>(results, self->images);
+			});
+		}
+
+		int32_t UIShapedRunSetImages(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const ::Shalltear::UI::ShapedImage> value(reinterpret_cast<const ::Shalltear::UI::ShapedImage*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->images = Slots::ToVector<::Shalltear::UI::ShapedImage>(value);
+			});
+		}
+
+		int32_t UIShapedRunGetColorGlyphs(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::KeepList<::Shalltear::UI::ShapedGlyph>(results, self->colorGlyphs);
+			});
+		}
+
+		int32_t UIShapedRunSetColorGlyphs(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				const std::span<const ::Shalltear::UI::ShapedGlyph> value(reinterpret_cast<const ::Shalltear::UI::ShapedGlyph*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->colorGlyphs = Slots::ToVector<::Shalltear::UI::ShapedGlyph>(value);
+			});
+		}
+
 		int32_t UIShapedRunGetExtent(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
@@ -215,6 +245,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t UIShapedRunGetColorAtlas(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				Slots::StructOut<::Shalltear::RHI::TextureHandle>(results[0], self->colorAtlas);
+			});
+		}
+
+		int32_t UIShapedRunSetColorAtlas(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::UI::ShapedRun* const self = reinterpret_cast<::Shalltear::UI::ShapedRun*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RHI::TextureHandle value = Slots::Struct<::Shalltear::RHI::TextureHandle>(arguments[1]);
+				self->colorAtlas = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillUIShapedRunBindings(SltBindings& table) {
@@ -232,6 +277,10 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiShapedRunSetSpans = &UIShapedRunSetSpans;
 		table.uiShapedRunGetDecorations = &UIShapedRunGetDecorations;
 		table.uiShapedRunSetDecorations = &UIShapedRunSetDecorations;
+		table.uiShapedRunGetImages = &UIShapedRunGetImages;
+		table.uiShapedRunSetImages = &UIShapedRunSetImages;
+		table.uiShapedRunGetColorGlyphs = &UIShapedRunGetColorGlyphs;
+		table.uiShapedRunSetColorGlyphs = &UIShapedRunSetColorGlyphs;
 		table.uiShapedRunGetExtent = &UIShapedRunGetExtent;
 		table.uiShapedRunSetExtent = &UIShapedRunSetExtent;
 		table.uiShapedRunGetLineHeight = &UIShapedRunGetLineHeight;
@@ -244,6 +293,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiShapedRunSetTruncated = &UIShapedRunSetTruncated;
 		table.uiShapedRunGetAtlas = &UIShapedRunGetAtlas;
 		table.uiShapedRunSetAtlas = &UIShapedRunSetAtlas;
+		table.uiShapedRunGetColorAtlas = &UIShapedRunGetColorAtlas;
+		table.uiShapedRunSetColorAtlas = &UIShapedRunSetColorAtlas;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

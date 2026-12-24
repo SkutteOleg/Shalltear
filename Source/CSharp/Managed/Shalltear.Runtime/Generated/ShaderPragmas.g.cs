@@ -322,4 +322,25 @@ public unsafe partial class ShaderPragmas {
 			}
 		}
 	}
+
+	public float BoundsMargin {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.shaderPragmasGetBoundsMargin(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderPragmas.BoundsMargin");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = Bindings.table.shaderPragmasSetBoundsMargin(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderPragmas.BoundsMargin");
+			}
+		}
+	}
 }

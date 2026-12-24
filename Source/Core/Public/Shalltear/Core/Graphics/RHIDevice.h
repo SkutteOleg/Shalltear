@@ -15,7 +15,10 @@ namespace Shalltear::RHI {
 	// frame lifetime, never stored
 	class SHALLTEAR_CORE_API TransientSetWriter {
 	public:
-		static constexpr u32 MAX_WRITES = 16;
+		static constexpr u32 MAX_WRITES = 32;
+
+		// unread bindings need no write (ignored)
+		bool Reads(u32 binding) const;
 
 		TransientSetWriter& WriteUniformBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range);
 		TransientSetWriter& WriteStorageBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range);
@@ -25,23 +28,30 @@ namespace Shalltear::RHI {
 	private:
 		friend class Device;
 		friend struct DeviceImpl;
+		struct StagedWrite {
+			u64 offset;
+			u64 range;
+			u32 resourceIndex;
+			u32 resourceGeneration;
+			DescriptorType type;
+		};
+
+		u32 SlotOf(u32 binding) const;
+		u32 SearchSlot(u32 binding) const;
+		void Stage(u32 binding, const StagedWrite& write);
+
 		DeviceImpl* _device = nullptr;
 		u32 _pipelineIndex = 0;
 		u32 _setIndex = 0;
-		struct StagedWrite {
-			u32 binding;
-			DescriptorType type;
-			u64 a;
-			u64 b;
-			u32 resourceIndex;
-			u32 resourceGeneration;
-		} _writes[MAX_WRITES];
-		u32 _writeCount = 0;
+		u32 _written = 0;
+		// slot of each binding below 32
+		u8 _slots[32];
+		StagedWrite _writes[MAX_WRITES];
 	};
 
 	class SHALLTEAR_CORE_API Device {
 	public:
-		static Device* Create(const DeviceDesc& desc);
+		static Device* Create(const DeviceDesc& desc, str* outError = nullptr);
 		static void Destroy(Device* device);
 
 		std::span<const AdapterInfo> GetAdapters() const;
@@ -78,11 +88,14 @@ namespace Shalltear::RHI {
 		Format GetTextureFormat(TextureHandle texture) const;
 		TextureUsage GetTextureUsage(TextureHandle texture) const;
 		ResourceState GetTextureState(TextureHandle texture) const;
+		// incremented by uploads/GPU writes, 0 for mapped buffers
+		u32 GetContentVersion(BufferHandle buffer) const;
+		u32 GetContentVersion(TextureHandle texture) const;
 
 		// copy completes with the next submit
 		void UploadBuffer(BufferHandle target, std::span<const u8> data, u64 offset = 0);
 		void UploadTexture(TextureHandle target, std::span<const u8> data, u32 mipLevel = 0, u32 layer = 0);
-		void UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel = 0);
+		void UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel = 0, u32 layer = 0);
 		void GenerateMips(TextureHandle target); // mip 0 must be filled
 		void ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel = 0, u32 layer = 0);
 		void ReadbackBuffer(BufferHandle source, std::span<u8> out, u64 offset = 0);

@@ -7,6 +7,7 @@
 
 #include "Shalltear/Physics3D/CharacterController.h"
 #include "Shalltear/Physics3D/Colliders.h"
+#include "Shalltear/Physics3D/HeightFieldCollider.h"
 #include "Shalltear/Physics3D/Joints.h"
 #include "Shalltear/Physics3D/PhysicsMaterial.h"
 #include "Shalltear/Physics3D/Rigidbody.h"
@@ -64,6 +65,7 @@ namespace Shalltear {
 			SphereCollider::GetReflectType();
 			CapsuleCollider::GetReflectType();
 			MeshCollider::GetReflectType();
+			HeightFieldCollider::GetReflectType();
 			CharacterController::GetReflectType();
 			Joint::GetReflectType();
 			HingeJoint::GetReflectType();

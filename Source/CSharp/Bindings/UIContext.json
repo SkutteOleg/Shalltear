@@ -236,6 +236,16 @@
 			"csharp": { "member": "SetStyleFont", "kind": "method" }
 		},
 		{
+			"id": "SetStyleSprites",
+			"cpp": "self->SetStyleSprites(name, ::Shalltear::Handle<::Shalltear::TextureAsset>(sheet))",
+			"returns": "void",
+			"params": [
+				{ "name": "name", "type": "string" },
+				{ "name": "sheet", "type": "Texture", "optional": true }
+			],
+			"csharp": { "member": "SetStyleSprites", "kind": "method" }
+		},
+		{
 			"id": "GetStyleVars",
 			"cpp": "self->GetStyleVars()",
 			"returns": "UIStyleVars",

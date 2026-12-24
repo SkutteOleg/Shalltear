@@ -9,4 +9,7 @@
 	<ItemGroup>
 		<ProjectReference Include="../Shalltear.Runtime/Shalltear.Runtime.csproj" Private="false" />
 	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Shalltear.TerrainPhysics3D" />
+	</ItemGroup>
 </Project>

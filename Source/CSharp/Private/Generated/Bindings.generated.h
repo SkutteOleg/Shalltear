@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#define SLT_BRIDGE_LAYOUT_HASH 0xbf92408a857402e0ull
-#define SLT_BINDINGS_INPUT_DIGEST 0x8aaa618c37ad44f9ull
+#define SLT_BRIDGE_LAYOUT_HASH 0x912296d19146dca7ull
+#define SLT_BINDINGS_INPUT_DIGEST 0x2afd76a15b030eb1ull
 
 typedef struct SltString SltString;
 
@@ -108,6 +108,7 @@ typedef struct SltBindings {
 	int32_t (*applicationQuit)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationGetNativeHandle)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationOpenURL)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*applicationShowErrorDialog)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeSuspending)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeResumed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*applicationEventsSubscribeMemoryLow)(const uint64_t* arguments, uint64_t* results);
@@ -249,6 +250,8 @@ typedef struct SltBindings {
 	int32_t (*cameraSetClearColor)(uint64_t self, float clearColorR, float clearColorG, float clearColorB, float clearColorA);
 	int32_t (*cameraGetCullingMask)(uint64_t self, uint32_t* outResult);
 	int32_t (*cameraSetCullingMask)(uint64_t self, uint32_t cullingMask);
+	int32_t (*cameraGetOcclusionCulling)(uint64_t self, uint8_t* outResult);
+	int32_t (*cameraSetOcclusionCulling)(uint64_t self, uint8_t enabled);
 	int32_t (*cameraGetViewportVector)(uint64_t self, SltVec4* outResult);
 	int32_t (*cameraSetViewportVector)(uint64_t self, float valueX, float valueY, float valueZ, float valueW);
 	int32_t (*cameraGetIso)(uint64_t self, int32_t* outResult);
@@ -355,6 +358,10 @@ typedef struct SltBindings {
 	int32_t (*cookWriterGetReferences)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterSetResidency)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterGetResidency)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterSetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterGetTextureFamily)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterSetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*cookWriterGetReferencesNotedOnly)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cookWriterCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*cubeFaceCubeFaceView)(const uint64_t* arguments, uint64_t* results);
@@ -686,6 +693,8 @@ typedef struct SltBindings {
 	int32_t (*fontAssetSetFallbacks)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetGetSyntheticBoldSpacing)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetSetSyntheticBoldSpacing)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*fontAssetGetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*fontAssetSetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetGetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*fontAssetSetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*frameImageIsValid)(const uint64_t* arguments, uint64_t* results);
@@ -850,6 +859,8 @@ typedef struct SltBindings {
 	int32_t (*iWindowOverlayViewOutlineDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*iWindowOverlayViewOutlineNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageEncodingEncodePNG)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*imageEncodingEncodePNGFormat)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*imageEncodingDecodePNG)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventGetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventSetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*imageUnloadingEventImageUnloadingEventDelete)(const uint64_t* arguments, uint64_t* results);
@@ -894,6 +905,57 @@ typedef struct SltBindings {
 	int32_t (*inputSlotsGetMousePosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputSlotsSetGameplayInputRouted)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*inputSlotsSetGameplayPointerRouted)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetOwner)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetOwner)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMeshMatrix)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMeshMatrix)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMaterialCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetMaterials)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstanceCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetInstanceRange)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchResizeInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetBounds)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetDrawn)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetDrawn)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchSetLODFade)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchGetLODFade)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchIsLODFadeAbove)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchInstanceBatchDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instanceBatchInstanceBatchNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetMesh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMaterialCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetMaterial)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetCastShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetReceiveShadows)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstanceCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererAddInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererRemoveInstance)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererSetInstanceRange)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererClearInstances)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*instancedMeshRendererGetBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonJSONParse)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonJSONSerialize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*jsonValueIsNull)(const uint64_t* arguments, uint64_t* results);
@@ -1246,6 +1308,7 @@ typedef struct SltBindings {
 	int32_t (*meshBlendShapeFrameSetPositionDeltas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshBlendShapeFrameGetNormalDeltas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshBlendShapeFrameSetNormalDeltas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*meshInstanceToMatrix)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*meshRendererGetMesh)(uint64_t self, uint64_t* outResult);
 	int32_t (*meshRendererSetMesh)(uint64_t self, uint64_t mesh);
 	int32_t (*meshRendererGetMaterialCount)(uint64_t self, uint32_t* outResult);
@@ -1720,14 +1783,19 @@ typedef struct SltBindings {
 	int32_t (*proceduralContextGetValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDraw)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawIndirect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextDrawIndexed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextDrawTriangles)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextDrawInstances)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetProjection)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetCameraPosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralContextGetExtent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralContextGetLODView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanSetBounds)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddItem)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanAddViewStep)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralPlanKeepInCameraDepth)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralPlanHideObjectsBehind)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanRead)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanWrite)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralPlanProceduralViewDelete)(const uint64_t* arguments, uint64_t* results);
@@ -1735,12 +1803,15 @@ typedef struct SltBindings {
 	int32_t (*proceduralRendererDeclare)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererRecord)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererRecordView)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererGetCasterRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererIsCulled)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererGetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererSetRenderingLayerMask)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererGetInstanceDrawInfo)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetDeclare)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecord)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxySetRecordView)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralRendererProxySetGetCasterRevision)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralRendererProxyRegister)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewGetView)(const uint64_t* arguments, uint64_t* results);
@@ -1751,6 +1822,8 @@ typedef struct SltBindings {
 	int32_t (*proceduralViewSetCameraPosition)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewGetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*proceduralViewSetExtent)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralViewGetTime)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*proceduralViewSetTime)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerRegisterSite)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerEnter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*profilerLeave)(const uint64_t* arguments, uint64_t* results);
@@ -1835,6 +1908,7 @@ typedef struct SltBindings {
 	int32_t (*rhiCommandListSetDepthBias)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListSetViewportScissor)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListSetScissor)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiCommandListClearDepth)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListBindTransientSet)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListPushConstants)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiCommandListBindIndexBuffer)(const uint64_t* arguments, uint64_t* results);
@@ -1884,6 +1958,8 @@ typedef struct SltBindings {
 	int32_t (*rhiDeviceGetTextureFormat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetTextureUsage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceGetTextureState)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceGetContentVersion)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiDeviceGetContentVersion2)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadTexture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiDeviceUploadTextureRegion)(const uint64_t* arguments, uint64_t* results);
@@ -2034,6 +2110,7 @@ typedef struct SltBindings {
 	int32_t (*rhiTransientAllocationGetCPU)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientAllocationSetCPU)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetIsValid)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*rhiTransientSetWriterReads)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteUniformBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteStorageBuffer)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*rhiTransientSetWriterWriteTexture)(const uint64_t* arguments, uint64_t* results);
@@ -2112,10 +2189,12 @@ typedef struct SltBindings {
 	int32_t (*renderSystemSetPipelineCacheFile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemSetValidationDefault)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemIsRenderingAvailable)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemGetUnavailableReason)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetDevice)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemSetWindowOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetSampleCount)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*renderSystemIsMeshSurface)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetActiveProfile)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetReflectionProbeResolution)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*renderSystemGetColorSpace)(const uint64_t* arguments, uint64_t* results);
@@ -2428,6 +2507,8 @@ typedef struct SltBindings {
 	int32_t (*shaderAssetSetDepthProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDepthValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetDepthValue)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetGetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderAssetSetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetSetTarget)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderAssetGetDependencies)(const uint64_t* arguments, uint64_t* results);
@@ -2509,6 +2590,8 @@ typedef struct SltBindings {
 	int32_t (*shaderPragmasSetDepthProgram)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderPragmasGetDepthValue)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderPragmasSetDepthValue)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderPragmasGetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderPragmasSetBoundsMargin)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionUniformMemberTypeName)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionUniformMemberFloatCount)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderReflectionReflectSpirv)(const uint64_t* arguments, uint64_t* results);
@@ -2572,6 +2655,8 @@ typedef struct SltBindings {
 	int32_t (*shaderVariantSetDepthValuePixelCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantGetComputeCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantSetComputeCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantGetCasterInputs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*shaderVariantSetCasterInputs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderVariantNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*shaderVariantShaderPragmasDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2679,6 +2764,8 @@ typedef struct SltBindings {
 	int32_t (*slotProbeCountNamed)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeTones)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeHalves)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeWeigh)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeStretch)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeGetCounter)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeCounters)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeTotalOf)(const uint64_t* arguments, uint64_t* results);
@@ -2706,6 +2793,7 @@ typedef struct SltBindings {
 	int32_t (*slotProbeShareRecipe)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeCountShared)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeGather)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*slotProbeCollect)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeRecipeDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeRecipeNew)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*slotProbeProbeKitchenDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2731,6 +2819,8 @@ typedef struct SltBindings {
 	int32_t (*spirvReflectionSetStage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetBindingsField)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionSetBindingsField)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*spirvReflectionGetReads)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*spirvReflectionSetReads)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetPushConstantSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionSetPushConstantSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*spirvReflectionGetThreadGroupSize)(const uint64_t* arguments, uint64_t* results);
@@ -2766,16 +2856,16 @@ typedef struct SltBindings {
 	int32_t (*styleSheetAssetParse)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetGetSource)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetSetSource)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetGetFonts)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetSetFonts)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetGetAssets)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetSetAssets)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetGetVersion)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*styleSheetAssetSetVersion)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetStyleSheetFontDelete)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetAssetStyleSheetFontNew)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontGetSrc)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontSetSrc)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontGetFont)(const uint64_t* arguments, uint64_t* results);
-	int32_t (*styleSheetFontSetFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetStyleSheetAssetRefDelete)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetStyleSheetAssetRefNew)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefGetSrc)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefSetSrc)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefGetAsset)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*styleSheetAssetRefSetAsset)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceGetTag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceCreate)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*taggedMemoryResourceTaggedMemoryResourceDelete)(const uint64_t* arguments, uint64_t* results);
@@ -2877,6 +2967,8 @@ typedef struct SltBindings {
 	int32_t (*textureSpriteSetRect)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteGetBorder)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteSetBorder)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textureSpriteGetCode)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*textureSpriteSetCode)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteTextureSpriteDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*textureSpriteTextureSpriteNew)(const uint64_t* arguments, uint64_t* results);
 	float (*timeGetDeltaTime)(void);
@@ -2985,8 +3077,10 @@ typedef struct SltBindings {
 	int32_t (*u8ListToArray)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendCreateAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendUpdateAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiAtlasBackendDestroyAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxySetCreateAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxySetUpdateAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiAtlasBackendProxySetDestroyAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyGetBase)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyUIAtlasBackendProxyDelete)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiAtlasBackendProxyUIAtlasBackendProxyNew)(const uint64_t* arguments, uint64_t* results);
@@ -3018,6 +3112,7 @@ typedef struct SltBindings {
 	int32_t (*uiContextSetStyleVar)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetStyleVars)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextSetStyleFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiContextSetStyleSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVars)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVarColor)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiContextGetStyleVarFloat)(const uint64_t* arguments, uint64_t* results);
@@ -3333,7 +3428,9 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemGetLineHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemDescribeFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemTouchRun)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemGetTextStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemResetTextStats)(const uint64_t* arguments, uint64_t* results);
@@ -3342,7 +3439,9 @@ typedef struct SltBindings {
 	int32_t (*uiFontSystemProxySetGetLineHeight)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetDescribeFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetAtlasPage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemProxySetGetColorAtlasPage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetAtlasGeneration)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiFontSystemProxySetTouchRun)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetMetricsGeneration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetGetTextStats)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiFontSystemProxySetResetTextStats)(const uint64_t* arguments, uint64_t* results);
@@ -3490,6 +3589,10 @@ typedef struct SltBindings {
 	int32_t (*uiShapedRunSetSpans)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetDecorations)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetDecorations)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetImages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetImages)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetColorGlyphs)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetExtent)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetLineHeight)(const uint64_t* arguments, uint64_t* results);
@@ -3502,6 +3605,8 @@ typedef struct SltBindings {
 	int32_t (*uiShapedRunSetTruncated)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunGetAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiShapedRunSetAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunGetColorAtlas)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiShapedRunSetColorAtlas)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasAnyFlag)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSlotsHasFlag2)(const uint64_t* arguments, uint64_t* results);
@@ -3642,6 +3747,9 @@ typedef struct SltBindings {
 	int32_t (*uiStyleTryGetFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleClearFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleSetFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleTryGetTextSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleClearTextSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleSetTextSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleTryGetFontSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleClearFontSize)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleSetFontSize)(const uint64_t* arguments, uint64_t* results);
@@ -3727,6 +3835,8 @@ typedef struct SltBindings {
 	int32_t (*uiStyleVarsGetFloat)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleVarsSetFont)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiStyleVarsFindFont)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleVarsSetSprites)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiStyleVarsFindSprites)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoGetCommandList)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoSetCommandList)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiSubmitInfoGetTarget)(const uint64_t* arguments, uint64_t* results);
@@ -3841,6 +3951,10 @@ typedef struct SltBindings {
 	int32_t (*uiTextRunSetDecoration)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiTextRunGetNoBreak)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiTextRunSetNoBreak)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunGetImageAspect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunSetImageAspect)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunGetImage)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*uiTextRunSetImage)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemGetIcon)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemMeasureIcon)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*uiVectorIconSystemEndFrame)(const uint64_t* arguments, uint64_t* results);
@@ -4249,6 +4363,8 @@ typedef struct SltBindings {
 	int32_t (*viewDescSetShadowFitView)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetShadowFitProjection)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetShadowFitProjection)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescGetShadowCamera)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescSetShadowCamera)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetDebugOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetDebugOverlay)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetTime)(const uint64_t* arguments, uint64_t* results);
@@ -4267,6 +4383,8 @@ typedef struct SltBindings {
 	int32_t (*viewDescSetPick)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescGetRadianceCapture)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewDescSetRadianceCapture)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescGetOcclusionCulling)(const uint64_t* arguments, uint64_t* results);
+	int32_t (*viewDescSetOcclusionCulling)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineGetObject)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineSetObject)(const uint64_t* arguments, uint64_t* results);
 	int32_t (*viewOutlineGetColor)(const uint64_t* arguments, uint64_t* results);

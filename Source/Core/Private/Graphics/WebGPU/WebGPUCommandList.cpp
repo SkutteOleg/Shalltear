@@ -54,7 +54,7 @@ namespace Shalltear::RHI {
 				return false;
 			}
 			TransientRecord& record = frame.records[bound - 1];
-			if (record.layoutIndex != pipeline.groupLayouts[group] || !d.RefreshRecord(record, pipeline.debugName)) {
+			if (record.layoutIndex != pipeline.groupLayouts[group] || !d.RefreshRecord(frame, record, pipeline.debugName)) {
 				return false;
 			}
 			out = {record.group, record.dynamicOffsets, record.dynamicCount};
@@ -129,31 +129,42 @@ namespace Shalltear::RHI {
 			return ApplyGroups(d, list, pipeline, true);
 		}
 
-		void ComposeBases(DeviceImpl& d, CommandListImpl& list) {
+		bool ComposeBases(DeviceImpl& d, CommandListImpl& list, PipelineResource& pipeline) {
 			u32 words[BASES_WORDS] = {};
 			FrameContext& frame = d.frames[d.frameIndex];
-			for (u32 set = 0; set < TABLE_SET; ++set) {
-				const u32 bound = list.sets[set];
-				if (bound == 0 || bound > frame.records.size()) {
-					continue;
+			for (u32 set = 0; set < BASES_SETS; ++set) {
+				std::span<const HeapBase> bases;
+				if (const u32 bound = list.sets[set]; bound != 0 && bound <= frame.records.size()) {
+					const TransientRecord& record = frame.records[bound - 1];
+					bases = {frame.bases.data() + record.firstBase, record.baseCount};
 				}
-				const TransientRecord& record = frame.records[bound - 1];
-				for (u32 i = 0; i < record.baseCount; ++i) {
-					words[record.bases[i].word] = record.bases[i].offset;
+				for (const PipelineBinding& binding : pipeline.bindings.OfSet(set)) {
+					if (binding.type != DescriptorType::StorageBuffer) {
+						continue;
+					}
+					const u32 word = set * BASES_PER_SET + binding.binding;
+					const auto base = std::find_if(bases.begin(), bases.end(), [word](const HeapBase& candidate) { return candidate.word == word; });
+					// base 0 = another buffer's memory (holy shit)
+					if (base == bases.end()) {
+						WarnSkipped(pipeline, set);
+						return false;
+					}
+					words[word] = base->offset;
 				}
 			}
 			if (list.basesValid && std::memcmp(words, list.basesWords, sizeof(words)) == 0) {
-				return;
+				return true;
 			}
 			u8* cpu = nullptr;
 			const SlotRef slot = d.AllocateSlot(cpu);
 			if (!cpu) {
-				return;
+				return false;
 			}
 			std::memcpy(cpu, words, sizeof(words));
 			std::memcpy(list.basesWords, words, sizeof(words));
 			list.bases = slot;
 			list.basesValid = true;
+			return true;
 		}
 
 		bool EnsureComputePass(CommandListImpl& list) {
@@ -177,8 +188,8 @@ namespace Shalltear::RHI {
 				wgpuComputePassEncoderSetPipeline(list.computePass, pipeline.computePipeline);
 				list.appliedCompute = pipeline.computePipeline;
 			}
-			if (pipeline.basesBlock) {
-				ComposeBases(d, list);
+			if (pipeline.basesBlock && !ComposeBases(d, list, pipeline)) {
+				return false;
 			}
 			return ApplyGroups(d, list, pipeline, false);
 		}
@@ -247,6 +258,9 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "TransitionBuffer: stale handle");
 			return;
 		}
+		if (newState == ResourceState::UnorderedAccess) {
+			++resource->contentVersion;
+		}
 		resource->state = newState;
 	}
 
@@ -260,6 +274,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::UnorderedAccess,
 							"an unordered access barrier on a buffer in another state. Transition it");
+		++resource->contentVersion;
 	}
 
 	void CommandList::BeginRenderPass(const RenderPassDesc& desc) {
@@ -331,6 +346,7 @@ namespace Shalltear::RHI {
 			depth.depthStoreOp = desc.depth->store == StoreOp::Store ? WGPUStoreOp_Store : WGPUStoreOp_Discard;
 			depth.depthClearValue = desc.depth->clearDepth;
 			_impl->passDepthFormat = resource->format;
+			++resource->contentVersion;
 			hasDepth = true;
 			if (colorCount == 0) {
 				_impl->passSamples = resource->samples;
@@ -424,6 +440,9 @@ namespace Shalltear::RHI {
 	}
 
 	void CommandList::SetScissor(RectI rect) {
+		if (_audit) {
+			_audit->SetScissor(rect);
+		}
 		if (!_impl->renderPass) {
 			return;
 		}
@@ -436,12 +455,30 @@ namespace Shalltear::RHI {
 											static_cast<u32>(bottom - top));
 	}
 
+	void CommandList::ClearDepth(RectI rect, f32 depth) {
+		SLT_CORE_ASSERT_MSG(_impl->inRenderPass && _impl->passColorCount == 0 && _impl->passDepthFormat != Format::Unknown,
+							"ClearDepth outside a depth-only pass");
+		if (!_impl->renderPass || rect.size.x <= 0 || rect.size.y <= 0) {
+			return;
+		}
+		WGPURenderPipeline pipeline = _impl->device->DepthClearPipeline(_impl->passSamples);
+		if (!pipeline) {
+			return;
+		}
+		wgpuRenderPassEncoderSetViewport(_impl->renderPass, static_cast<f32>(rect.position.x), static_cast<f32>(rect.position.y),
+										 static_cast<f32>(rect.size.x), static_cast<f32>(rect.size.y), depth, depth);
+		SetScissor(rect);
+		wgpuRenderPassEncoderSetPipeline(_impl->renderPass, pipeline);
+		wgpuRenderPassEncoderDraw(_impl->renderPass, 3, 1, 0, 0);
+		ResetApplied(*_impl);
+	}
+
 	void CommandList::BindTransientSet(u32 setIndex, TransientSet set) {
 		DeviceImpl& d = *_impl->device;
 		if (d.lost || _impl->pipelineRefused) {
 			return;
 		}
-		if (!set.IsValid() || _impl->boundPipelineIndex == 0 || setIndex >= MAX_DESCRIPTOR_SETS || set.opaque > d.frames[d.frameIndex].records.size()) {
+		if (_impl->boundPipelineIndex == 0 || setIndex >= MAX_DESCRIPTOR_SETS || set.opaque > d.frames[d.frameIndex].records.size()) {
 			SLT_LOG_WARN("Graphics", "BindTransientSet: invalid set or no pipeline bound");
 			return;
 		}
@@ -595,6 +632,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_ERROR("Graphics", "CopyBufferRegion: {} bytes from {} to {} aren't whole 4-byte words (WebGPU copies words)", size, srcOffset, dstOffset);
 			return;
 		}
+		++dstResource->contentVersion;
 		u64 srcBase = 0;
 		WGPUBuffer source = d.GPUBufferOf(*srcResource, srcBase);
 		if (!source) {
@@ -680,6 +718,7 @@ namespace Shalltear::RHI {
 						  srcResource->mipLevels, srcResource->arrayLayers);
 			return;
 		}
+		++dstResource->contentVersion;
 		d.EndComputePass(*_impl);
 		const u32 block = FormatBlockSize(srcResource->format);
 		const u32 blocksX = (static_cast<u32>(std::max(1, srcResource->size.x >> mipLevel)) + block - 1) / block;

@@ -2307,6 +2307,38 @@ TEST_F(GraphEffectLibraryFixture, SamplingOperatorsReadTexturesPortsHold) {
 	EXPECT_NEAR(One(run, "alpha"), 128.0f / 255.0f, 1.0e-3f);
 }
 
+TEST_F(GraphEffectLibraryFixture, KernelSamplesNineTextures) {
+	if (!TestPlatform::CompilesShaders()) {
+		GTEST_SKIP() << "no shader compiler on this platform";
+	}
+	struct Stored {
+		std::string_view attribute;
+		std::string_view port;
+	};
+	constexpr Stored Attributes[] = {{"color", "Color"}, {"size", "Size"}, {"pivot", "Pivot"}, {"scale", "Scale"}, {"alpha", "Alpha"}, {"axisX", "AxisX"}, {"velocity", "Velocity"}, {"angle", "Angle"}, {"axisY", "AxisY"}};
+	std::deque<LoadableTexture> images;
+	Vector<HeldTexture> held{GetMemoryResource(MemTag::Graphics)};
+	str nodes;
+	str initialize;
+	for (u32 i = 0; i < std::size(Attributes); ++i) {
+		const u8 shade = static_cast<u8>(25 * (i + 1));
+		const u8 texel[] = {shade, shade, shade, shade};
+		images.emplace_back().Image(1, 1, texel);
+		const str guid = std::format("00000000000000a{0}-00000000000000c{0}", i);
+		held.push_back({Guid::FromString(guid), &images.back()});
+		nodes += std::format(R"({}{{"id":{},"def":"Sampling/SampleTexture2D","in":{{"Texture":{{"value":"{}"}},"UV":{{"value":[0.5,0.5]}}}}}})", i > 0 ? "," : "", 20 + i, guid);
+		initialize += std::format(R"({}{{"id":{},"def":"Block/SetAttribute","settings":{{"Attribute":"{}"}},"in":{{"{}":{{"from":[{},"s"]}}}}}})", i > 0 ? "," : "", 40 + i,
+								  Attributes[i].attribute, Attributes[i].port, 20 + i);
+	}
+	BlockRun run;
+	ASSERT_TRUE(Begin(run, EffectWith(nodes, initialize, ""), "NineTextures", held));
+	EXPECT_EQ(run.effect.systems[0].initializeTextures.size(), std::size(Attributes));
+	Advance(run, 0.0f, 0.1f, {1});
+	for (u32 i = 0; i < std::size(Attributes); ++i) {
+		EXPECT_NEAR(One(run, Attributes[i].attribute), static_cast<f32>(25 * (i + 1)) / 255.0f, 1.0e-3f) << Attributes[i].attribute;
+	}
+}
+
 TEST_F(GraphEffectLibraryFixture, VectorFieldPushesAsFormulaSays) {
 	if (!TestPlatform::CompilesShaders()) {
 		GTEST_SKIP() << "no shader compiler on this platform";

@@ -484,6 +484,14 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorThemeClassGetSceneToolStrip([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				Slots::StructOut<::Shalltear::StringHash>(results[0], ::Shalltear::EditorTheme::Class::SceneToolStrip);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorThemeClassGetPlayTint([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				Slots::StructOut<::Shalltear::StringHash>(results[0], ::Shalltear::EditorTheme::Class::PlayTint);
@@ -578,6 +586,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorThemeClassGetSceneOrientationCube = &EditorThemeClassGetSceneOrientationCube;
 		table.editorThemeClassGetSceneOverlay = &EditorThemeClassGetSceneOverlay;
 		table.editorThemeClassGetSceneOverlayCard = &EditorThemeClassGetSceneOverlayCard;
+		table.editorThemeClassGetSceneToolStrip = &EditorThemeClassGetSceneToolStrip;
 		table.editorThemeClassGetPlayTint = &EditorThemeClassGetPlayTint;
 		table.editorThemeClassGetUIDebugBand = &EditorThemeClassGetUIDebugBand;
 		table.editorThemeClassGetUIDebugValue = &EditorThemeClassGetUIDebugValue;

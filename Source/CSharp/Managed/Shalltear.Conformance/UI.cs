@@ -336,6 +336,111 @@ static class UITests {
 	}
 
 	[ConformanceTest]
+	internal static void TextSpritesCross() {
+		ulong sheetId = BindingProbe.MakeAsset("TextureAsset");
+		Texture sheet = ObjectCache.Find<Texture>(sheetId)!;
+		using (TextureSprite wave = new() { Name = "Wave", Code = ":wave:" }) {
+			sheet.Sprites = [wave];
+		}
+		Check.Equal(":wave:", sheet.Sprites[0].Code);
+		Check.Equal(":wave:", sheet.FindSprite("Wave")!.Code);
+
+		using UIStyleVars vars = new();
+		vars.SetSprites("emotes", sheet);
+		Check.True(vars.FindSprites("emotes", out Texture? named), "sheet found by name");
+		Check.Same(sheet, named);
+		Check.True(!vars.FindSprites("other", out _), "unknown name");
+
+		using UIStyle style = new();
+		Check.True(!style.TryGetTextSprites(out _), "unset");
+		style.SetTextSprites(sheet);
+		Check.True(style.TryGetTextSprites(out Texture? set), "sheet set");
+		Check.Same(sheet, set);
+		style.SetTextSprites(null);
+		Check.True(style.TryGetTextSprites(out Texture? none) && Gone(none), "none set");
+		style.ClearTextSprites();
+		Check.True(!style.TryGetTextSprites(out _), "cleared");
+
+		using UITextRun run = new() { ImageAspect = 2f, Image = 3 };
+		Check.Equal(2f, run.ImageAspect);
+		Check.Equal((ushort)3, run.Image);
+		using UIShapedRun shaped = new();
+		shaped.Images = [new UIShapedImage { rect = new UIRect { x = 1f, y = 2f, w = 30f, h = 15f }, image = 3, paint = 1 }];
+		UIShapedImage[] images = shaped.Images;
+		Check.Equal(1, images.Length);
+		Check.Equal(30f, images[0].rect.w);
+		Check.Equal((ushort)3, images[0].image);
+		Check.Equal((ushort)1, images[0].paint);
+		BindingProbe.FreeAsset(sheetId);
+	}
+
+	[ConformanceTest]
+	internal static void ColorGlyphsCross() {
+		ulong fontId = BindingProbe.MakeAsset("FontAsset");
+		FontAsset font = ObjectCache.Find<FontAsset>(fontId)!;
+		Check.Equal(ColorGlyphs.Color, font.ColorGlyphs);
+		font.ColorGlyphs = ColorGlyphs.Outline;
+		Check.Equal(ColorGlyphs.Outline, font.ColorGlyphs);
+		BindingProbe.FreeAsset(fontId);
+
+		using UIShapedRun shaped = new();
+		shaped.ColorGlyphs = [new UIShapedGlyph { rect = new UIRect { x = 1f, y = 2f, w = 30f, h = 28f } }];
+		shaped.Spans = [new UIShapedSpan { colorGlyph = 1, paint = 2 }];
+		Check.Equal(1, shaped.ColorGlyphs.Length);
+		Check.Equal(28f, shaped.ColorGlyphs[0].rect.h);
+		Check.Equal(1u, shaped.Spans[0].colorGlyph);
+		Check.Equal((ushort)2, shaped.Spans[0].paint);
+		Check.True(!shaped.ColorAtlas.IsValid, "no atlas yet");
+
+		using UIFontSystemProxy proxy = new();
+		UIFontSystem fonts = UIFontSystem.FromAddress(proxy.Address)!;
+		Check.True(!fonts.GetColorAtlasPage(out _), "no page without handler");
+		proxy.SetGetColorAtlasPage(page => {
+			page.Value.format = UIAtlasFormat.RGBA8;
+			page.Value.entries = 3;
+			return true;
+		});
+		Check.True(fonts.GetColorAtlasPage(out UIAtlasPage listed), "page from handler");
+		Check.Equal(UIAtlasFormat.RGBA8, listed.format);
+		Check.Equal(3u, listed.entries);
+		proxy.SetGetColorAtlasPage(null);
+		Check.True(!fonts.GetColorAtlasPage(out _), "handler cleared");
+	}
+
+	[ConformanceTest]
+	internal static void GlyphPagesCross() {
+		using UIFontSystemProxy proxy = new();
+		UIFontSystem fonts = UIFontSystem.FromAddress(proxy.Address)!;
+		proxy.SetGetAtlasPage(page => {
+			page.Value.livePages = 3;
+			return true;
+		});
+		Check.True(fonts.GetAtlasPage(out UIAtlasPage listed), "page from handler");
+		Check.Equal(3u, listed.livePages);
+
+		using UIShapedRun run = new() { LineHeight = 18f };
+		Check.True(!fonts.TouchRun(run), "no handler");
+		float height = 0f;
+		proxy.SetTouchRun(touched => {
+			height = touched.LineHeight;
+			return true;
+		});
+		Check.True(fonts.TouchRun(run), "handler's answer");
+		Check.Equal(18f, height);
+		proxy.SetTouchRun(null);
+		Check.True(!fonts.TouchRun(run), "handler cleared");
+
+		using UIAtlasBackendProxy pages = new();
+		RHITextureHandle atlas = new() { index = 7, generation = 2 };
+		pages.Base.DestroyAtlas(atlas);
+		RHITextureHandle destroyed = default;
+		pages.SetDestroyAtlas(page => destroyed = page);
+		pages.Base.DestroyAtlas(atlas);
+		Check.Equal(7u, destroyed.index);
+		Check.Equal(2u, destroyed.generation);
+	}
+
+	[ConformanceTest]
 	internal static void RepeatedUICallsAllocateNothing() {
 		UIPanelRenderer panel = Panel("Budget");
 		UIElement title = panel.FindElement("title");

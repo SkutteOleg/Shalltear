@@ -3250,3 +3250,113 @@ TEST_F(UIRenderFixture, InlineSurfaceFallbackRendersOffscreenBeforeSamplingAndRe
 
 	UISystem::DestroySurface(hudSurface);
 }
+
+TEST_F(UIRenderFixture, InlineSpriteReadBack) {
+	if (!RenderSystem::IsRenderingAvailable()) {
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	Handle<FontAsset> font = UISystem::GetDefaultFont();
+	if (!font.IsValid()) {
+		GTEST_SKIP() << "engine font not mounted";
+	}
+	RHI::Device* device = RenderSystem::GetDevice();
+	std::vector<u8> pixels;
+	for (u32 texel = 0; texel < 16; ++texel) {
+		const bool red = texel % 8 < 4;
+		pixels.insert(pixels.end(), {u8(red ? 255 : 0), 0, u8(red ? 0 : 255), 255});
+	}
+	RHI::TextureDesc sheetDesc;
+	sheetDesc.size = {8, 2};
+	sheetDesc.format = RHI::Format::RGBA8Unorm;
+	sheetDesc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
+	sheetDesc.debugName = "InlineSprites";
+	TextureAsset sheet;
+	sheet.size = {8, 2};
+	sheet.settings.filter = TextureFilter::Point;
+	sheet.texture = device->CreateTextureResource(sheetDesc);
+	ASSERT_TRUE(sheet.texture.IsValid());
+	device->UploadTexture(sheet.texture, pixels);
+	TextureSprite red;
+	red.name = "red";
+	red.rect = RectI(1, 0, 2, 2);
+	red.code = ":r:";
+	TextureSprite blue;
+	blue.name = "blue";
+	blue.rect = RectI(5, 0, 2, 2);
+	sheet.sprites.push_back(red);
+	sheet.sprites.push_back(blue);
+
+	const Vec2I size{240, 48};
+	UI::ContextDesc desc;
+	desc.sizePx = size;
+	desc.contentScale = 1.0f;
+	UI::Context ctx(desc, UISystem::GetFontSystem());
+	UI::Style style = FixedBox(240.0f, 48.0f);
+	style.textSprites = Handle<TextureAsset>(&sheet);
+	UI::ElementHandle label = MakeChild(ctx, ctx.GetRoot(), style);
+	ctx.SetText(label, font, 32.0f, Color::White(), "l:r:l<sprite name=blue>");
+	ctx.SetRichText(label, true);
+	ctx.Update();
+	UI::RenderList list;
+	ctx.BuildRenderList(list);
+	Vector<u8> bytes{GetMemoryResource(MemTag::Debug)};
+	if (!RenderListOffscreen(*device, list, size, bytes)) {
+		device->DestroyResource(sheet.texture);
+		GTEST_SKIP() << "engine://Shaders/UI.hlsl unavailable (dxcompiler not staged)";
+	}
+	const u16* halves = reinterpret_cast<const u16*>(bytes.data());
+	auto channel = [&](i32 x, i32 y, i32 c) { return HalfToFloat(halves[(static_cast<size_t>(y) * size.x + x) * 4 + c]); };
+
+	struct Box {
+		i32 left = 1 << 20;
+		i32 top = 1 << 20;
+		i32 right = -1;
+		i32 bottom = -1;
+
+		void Grow(i32 x, i32 y) {
+			left = std::min(left, x);
+			top = std::min(top, y);
+			right = std::max(right, x);
+			bottom = std::max(bottom, y);
+		}
+	};
+	Box redBox;
+	Box blueBox;
+	i32 firstWhite = size.x;
+	i32 lastWhite = -1;
+	u32 whiteBetween = 0;
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = 0; x < size.x; ++x) {
+			const f32 r = channel(x, y, 0);
+			const f32 g = channel(x, y, 1);
+			const f32 b = channel(x, y, 2);
+			if (channel(x, y, 3) < 0.9f) {
+				continue;
+			}
+			if (r > 0.9f && g < 0.1f && b < 0.1f) {
+				redBox.Grow(x, y);
+			} else if (b > 0.9f && r < 0.1f && g < 0.1f) {
+				blueBox.Grow(x, y);
+			} else if (r > 0.9f && g > 0.9f && b > 0.9f) {
+				firstWhite = std::min(firstWhite, x);
+				lastWhite = std::max(lastWhite, x);
+			}
+		}
+	}
+	for (i32 y = 0; y < size.y; ++y) {
+		for (i32 x = redBox.right + 1; x < blueBox.left; ++x) {
+			whiteBetween += channel(x, y, 0) > 0.9f && channel(x, y, 1) > 0.9f && channel(x, y, 3) > 0.9f ? 1u : 0u;
+		}
+	}
+	device->DestroyResource(sheet.texture);
+
+	ASSERT_LE(redBox.left, redBox.right);
+	ASSERT_LE(blueBox.left, blueBox.right);
+	EXPECT_EQ(redBox.right - redBox.left + 1, 32);
+	EXPECT_EQ(redBox.bottom - redBox.top + 1, 32);
+	EXPECT_EQ(blueBox.right - blueBox.left + 1, 32);
+	EXPECT_EQ(blueBox.top, redBox.top);
+	EXPECT_LT(firstWhite, redBox.left);
+	EXPECT_GT(whiteBetween, 20u);
+	EXPECT_LT(lastWhite, blueBox.left);
+}

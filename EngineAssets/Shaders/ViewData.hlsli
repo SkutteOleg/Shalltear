@@ -12,7 +12,7 @@ struct ShalltearViewData {
 	// game time in seconds, sin/cos taken in double
 	float4 time;
 	float4 projectionParams;
-	// xy = target size in pixels, zw = projection half extents at unit depth
+	// xy = view size in pixels, zw = projection half extents at unit depth
 	float4 screenParams;
 	ShalltearAddress exposureAddress;
 	float2 exposurePad;

@@ -162,6 +162,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t CookOpsPakAssetSourceGetReferencesNotedOnly(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::PakAssetSource* const self = reinterpret_cast<::Shalltear::CookOps::PakAssetSource*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = (self->referencesNotedOnly) ? 1 : 0;
+			});
+		}
+
+		int32_t CookOpsPakAssetSourceSetReferencesNotedOnly(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::CookOps::PakAssetSource* const self = reinterpret_cast<::Shalltear::CookOps::PakAssetSource*>(static_cast<uintptr_t>(arguments[0]));
+				const bool value = arguments[1] != 0;
+				self->referencesNotedOnly = value;
+			});
+		}
+
 		int32_t CookOpsPakAssetSourceGetFlags(const uint64_t* arguments, uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::CookOps::PakAssetSource* const self = reinterpret_cast<::Shalltear::CookOps::PakAssetSource*>(static_cast<uintptr_t>(arguments[0]));
@@ -215,6 +230,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.cookOpsPakAssetSourceSetPayloadAlignment = &CookOpsPakAssetSourceSetPayloadAlignment;
 		table.cookOpsPakAssetSourceGetResidency = &CookOpsPakAssetSourceGetResidency;
 		table.cookOpsPakAssetSourceSetResidency = &CookOpsPakAssetSourceSetResidency;
+		table.cookOpsPakAssetSourceGetReferencesNotedOnly = &CookOpsPakAssetSourceGetReferencesNotedOnly;
+		table.cookOpsPakAssetSourceSetReferencesNotedOnly = &CookOpsPakAssetSourceSetReferencesNotedOnly;
 		table.cookOpsPakAssetSourceGetFlags = &CookOpsPakAssetSourceGetFlags;
 		table.cookOpsPakAssetSourceSetFlags = &CookOpsPakAssetSourceSetFlags;
 		table.cookOpsPakAssetSourceGetDependencies = &CookOpsPakAssetSourceGetDependencies;

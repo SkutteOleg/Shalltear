@@ -141,6 +141,8 @@ namespace Shalltear::Net::HTTPBackend {
 		return true;
 	}
 
+	void Shutdown() {}
+
 	void Perform(const HTTP::Request& request, HTTP::Response& response, Control& control) {
 		str headers;
 		str dropped;

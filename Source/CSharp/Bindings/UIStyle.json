@@ -4,6 +4,7 @@
 	"include": [
 		"Shalltear/Core/UI/Style.h",
 		"Shalltear/Core/UI/FontAsset.h",
+		"Shalltear/Core/Graphics/TextureAsset.h",
 		"Shalltear/Core/Window/Window.h",
 		"Shalltear/Core/UI/UITypes.h"
 	],
@@ -514,6 +515,27 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "FontAsset", "optional": true }],
 			"csharp": { "member": "SetFont", "kind": "method" }
+		},
+		{
+			"id": "TryGetTextSprites",
+			"cpp": "Slots::Take(self->textSprites, found)",
+			"returns": "bool",
+			"params": [{ "name": "found", "type": "Texture", "out": true }],
+			"csharp": { "member": "TryGetTextSprites", "kind": "method" }
+		},
+		{
+			"id": "ClearTextSprites",
+			"cpp": "self->textSprites.reset()",
+			"returns": "void",
+			"params": [],
+			"csharp": { "member": "ClearTextSprites", "kind": "method" }
+		},
+		{
+			"id": "SetTextSprites",
+			"cpp": "self->textSprites = ::Shalltear::Handle<::Shalltear::TextureAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Texture", "optional": true }],
+			"csharp": { "member": "SetTextSprites", "kind": "method" }
 		},
 		{
 			"id": "TryGetFontSize",

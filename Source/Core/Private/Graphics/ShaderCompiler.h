@@ -48,6 +48,7 @@ namespace Shalltear {
 			ShaderCompileMode mode,
 			ShaderTarget target = ShaderTarget::Spirv);
 
+		// should change only with compiler/arguments/passes (import artifact keys)
 		static u64 GetCompilerStamp();
 
 		static void MarkCompileThread();

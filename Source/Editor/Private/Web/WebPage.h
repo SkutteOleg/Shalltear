@@ -16,6 +16,12 @@ namespace Shalltear::WebPage {
 	inline constexpr std::string_view IsolationScript = "isolation.js";
 	inline constexpr std::string_view BuildsFolder = "Build";
 
+	struct BuildFile {
+		str name;
+		u64 size = 0;
+		u64 hash = 0;
+	};
+
 	struct PageValues {
 		str title;
 		str buildFolder;
@@ -23,8 +29,10 @@ namespace Shalltear::WebPage {
 		str families;
 		str floor;
 		bool isolationWorker = true;
+		bool dataCaching = true;
 		bool icons = false;
 		Vec2I fixedAspect;
+		Vector<BuildFile> downloads{GetMemoryResource(MemTag::Editor)};
 	};
 
 	SHALLTEAR_EDITOR_API bool CheckTemplate(std::string_view page, std::string_view name, str& outError);
@@ -35,9 +43,9 @@ namespace Shalltear::WebPage {
 
 	SHALLTEAR_EDITOR_API str Manifest(std::string_view title, bool icons);
 
-	SHALLTEAR_EDITOR_API bool HashFolder(const str& folder, str& outId, str& outError);
+	SHALLTEAR_EDITOR_API bool HashFolder(const str& folder, str& outId, Vector<BuildFile>& outFiles, str& outError);
 
-	SHALLTEAR_EDITOR_API bool PlaceBuild(const str& builds, const str& staging, str& outId, u32& outOlder, str& outError,
+	SHALLTEAR_EDITOR_API bool PlaceBuild(const str& builds, const str& staging, str& outId, Vector<BuildFile>& outFiles, u32& outOlder, str& outError,
 										 bool keepPreviousBuilds = true);
 
 	SHALLTEAR_EDITOR_API bool StageTemplateAssets(const str& templateDir, const str& outputDir, str& outError);

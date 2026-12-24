@@ -418,6 +418,7 @@ namespace Shalltear::EditorTheme {
 		inline constexpr StringHash SceneOrientationCube = StringHash("ed-scene-orientation-cube");
 		inline constexpr StringHash SceneOverlay = StringHash("ed-scene-overlay");
 		inline constexpr StringHash SceneOverlayCard = StringHash("ed-scene-overlay-card");
+		inline constexpr StringHash SceneToolStrip = StringHash("ed-scene-tool-strip");
 		inline constexpr StringHash PlayTint = StringHash("ed-play-tint");
 		inline constexpr StringHash UIDebugBand = StringHash("ed-ui-debug-band");
 		inline constexpr StringHash UIDebugValue = StringHash("ed-ui-debug-value");

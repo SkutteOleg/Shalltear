@@ -171,6 +171,8 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillInputCodesBindings(SltBindings& table);
 	void FillInputMapBindings(SltBindings& table);
 	void FillInputSlotsBindings(SltBindings& table);
+	void FillInstanceBatchBindings(SltBindings& table);
+	void FillInstancedMeshRendererBindings(SltBindings& table);
 	void FillJSONBindings(SltBindings& table);
 	void FillJSONValueBindings(SltBindings& table);
 	void FillJobHandleBindings(SltBindings& table);
@@ -200,6 +202,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillMeshBindings(SltBindings& table);
 	void FillMeshBlendShapeBindings(SltBindings& table);
 	void FillMeshBlendShapeFrameBindings(SltBindings& table);
+	void FillMeshInstanceBindings(SltBindings& table);
 	void FillMeshRendererBindings(SltBindings& table);
 	void FillMeshRendererSlotsBindings(SltBindings& table);
 	void FillMeshSkinInfluenceBindings(SltBindings& table);
@@ -342,7 +345,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillStringTableAssetBindings(SltBindings& table);
 	void FillStringUtilBindings(SltBindings& table);
 	void FillStyleSheetAssetBindings(SltBindings& table);
-	void FillStyleSheetFontBindings(SltBindings& table);
+	void FillStyleSheetAssetRefBindings(SltBindings& table);
 	void FillTaggedMemoryResourceBindings(SltBindings& table);
 	void FillTextAssetBindings(SltBindings& table);
 	void FillTextAssetSlotsBindings(SltBindings& table);
@@ -575,6 +578,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillInputCodesBindings(table);
 		FillInputMapBindings(table);
 		FillInputSlotsBindings(table);
+		FillInstanceBatchBindings(table);
+		FillInstancedMeshRendererBindings(table);
 		FillJSONBindings(table);
 		FillJSONValueBindings(table);
 		FillJobHandleBindings(table);
@@ -604,6 +609,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillMeshBindings(table);
 		FillMeshBlendShapeBindings(table);
 		FillMeshBlendShapeFrameBindings(table);
+		FillMeshInstanceBindings(table);
 		FillMeshRendererBindings(table);
 		FillMeshRendererSlotsBindings(table);
 		FillMeshSkinInfluenceBindings(table);
@@ -746,7 +752,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		FillStringTableAssetBindings(table);
 		FillStringUtilBindings(table);
 		FillStyleSheetAssetBindings(table);
-		FillStyleSheetFontBindings(table);
+		FillStyleSheetAssetRefBindings(table);
 		FillTaggedMemoryResourceBindings(table);
 		FillTextAssetBindings(table);
 		FillTextAssetSlotsBindings(table);

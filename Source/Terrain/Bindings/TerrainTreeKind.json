@@ -1,0 +1,35 @@
+{
+	"area": "TerrainTreeKind",
+	"slots": true,
+	"include": [
+		"Shalltear/Core/Scene/Prefab.h",
+		"Shalltear/Terrain/TerrainAsset.h"
+	],
+	"class": "Shalltear.TerrainTreeKind",
+	"instance": "TerrainTreeKind",
+	"functions": [
+		{
+			"id": "GetPrefab",
+			"cpp": "self->prefab",
+			"returns": "Prefab",
+			"params": [],
+			"csharp": { "member": "Prefab", "kind": "getter" },
+			"doc": "Prefab drawn at each tree of the kind, with its LOD group + colliders."
+		},
+		{
+			"id": "SetPrefab",
+			"cpp": "self->prefab = ::Shalltear::Handle<::Shalltear::PrefabAsset>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Prefab", "optional": true }],
+			"csharp": { "member": "Prefab", "kind": "setter" }
+		},
+		{
+			"id": "IsFree",
+			"cpp": "self->IsFree()",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "IsFree", "kind": "getter" },
+			"doc": "Kind has no prefab (a removed kind's place)."
+		}
+	]
+}

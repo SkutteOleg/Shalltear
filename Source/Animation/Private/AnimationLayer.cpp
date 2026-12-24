@@ -35,8 +35,10 @@ namespace Shalltear {
 
 	void AnimationLayer::ClearMask() { mask.clear(); }
 
-	f32 AnimationLayer::WeightForBone(i32 bone) const {
-		const f32 base = Math::Clamp01(weight);
+	f32 AnimationLayer::WeightForBone(i32 bone) const { return MaskWeight(weight, bone); }
+
+	f32 AnimationLayer::MaskWeight(f32 value, i32 bone) const {
+		const f32 base = Math::Clamp01(value);
 		if (mask.empty() || bone < 0 || static_cast<size_t>(bone) >= mask.size()) {
 			return base;
 		}
@@ -153,6 +155,26 @@ namespace Shalltear {
 		auto found = std::lower_bound(rows.begin(), rows.end(), bone,
 									  [](const BoneBinding& row, i16 value) { return row.bone < value; });
 		return found != rows.end() && found->bone == bone ? &*found : nullptr;
+	}
+
+	bool AnimationLayer::Moves(i16 bone) const {
+		const auto moves = [bone](const MotionSlot& slot) { return slot.share > 0.0f && FindRow(slot.bones, bone); };
+		return _active && std::any_of(_motions.begin(), _motions.end(), moves);
+	}
+
+	void AnimationLayer::MarkShown(f32 animatorSpeed) {
+		_shown = _playId != 0;
+		_shownNormalized = _normalized;
+		_shownRate = _playing ? animatorSpeed * speed : 0.0f;
+		_shownWeight = weight;
+		_fadeMotions.clear();
+		_fadeValid = false;
+	}
+
+	void AnimationLayer::ClearShown() {
+		_shown = false;
+		_fadeMotions.clear();
+		_fadeDuration = 0.0f;
 	}
 
 	void AnimationLayer::ReleaseBindings() {

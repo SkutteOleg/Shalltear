@@ -18,7 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = ROOT_DIR / "Scripts"
 SAMPLES_DIR = ROOT_DIR / "Samples"
 SESSION_SAMPLE = "TouchPlayground"
-SAMPLES = (SESSION_SAMPLE, "CoinCollector")
+SAMPLES = (SESSION_SAMPLE, "CoinCollector", "TerrainIsland")
 SAMPLE_DIR = SAMPLES_DIR / SESSION_SAMPLE
 SESSION = SCRIPTS_DIR / "web_browser_session.json"
 EXE = ".exe" if os.name == "nt" else ""

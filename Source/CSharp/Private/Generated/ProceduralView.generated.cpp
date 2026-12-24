@@ -70,6 +70,21 @@ namespace Shalltear::CSharpImpl::Generated {
 			});
 		}
 
+		int32_t ProceduralViewGetTime(const uint64_t* arguments, uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ProceduralView* const self = reinterpret_cast<::Shalltear::ProceduralView*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = Slots::OfF32(self->time);
+			});
+		}
+
+		int32_t ProceduralViewSetTime(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			return ScriptRuntime::Guard([&] {
+				::Shalltear::ProceduralView* const self = reinterpret_cast<::Shalltear::ProceduralView*>(static_cast<uintptr_t>(arguments[0]));
+				const float value = Slots::ToF32(arguments[1]);
+				self->time = value;
+			});
+		}
+
 	} // anonymous namespace
 
 	void FillProceduralViewBindings(SltBindings& table) {
@@ -81,6 +96,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.proceduralViewSetCameraPosition = &ProceduralViewSetCameraPosition;
 		table.proceduralViewGetExtent = &ProceduralViewGetExtent;
 		table.proceduralViewSetExtent = &ProceduralViewSetExtent;
+		table.proceduralViewGetTime = &ProceduralViewGetTime;
+		table.proceduralViewSetTime = &ProceduralViewSetTime;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

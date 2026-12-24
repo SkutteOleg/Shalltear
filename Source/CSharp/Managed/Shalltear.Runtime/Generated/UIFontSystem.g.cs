@@ -92,6 +92,23 @@ public unsafe partial class UIFontSystem {
 		return slots[1] != 0;
 	}
 
+	public bool GetColorAtlasPage(out UIAtlasPage outValue) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIFontSystem.GetColorAtlasPage");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		outValue = default;
+		UIAtlasPage outValueOut = default;
+		slots[2] = (ulong)&outValueOut;
+		int status = Bindings.table.uiFontSystemGetColorAtlasPage(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIFontSystem.GetColorAtlasPage");
+		}
+		outValue = outValueOut;
+		return slots[1] != 0;
+	}
+
 	public uint AtlasGeneration {
 		get {
 			if (Bridge.OffMainThread) {
@@ -105,6 +122,21 @@ public unsafe partial class UIFontSystem {
 			}
 			return (uint)slots[1];
 		}
+	}
+
+	public bool TouchRun(UIShapedRun run) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIFontSystem.TouchRun");
+		}
+		ArgumentNullException.ThrowIfNull(run);
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = run.Pointer;
+		int status = Bindings.table.uiFontSystemTouchRun(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIFontSystem.TouchRun");
+		}
+		return slots[2] != 0;
 	}
 
 	public uint MetricsGeneration {

@@ -24,6 +24,10 @@
 #include <filesystem>
 #include <format>
 
+#if defined(SLT_WITH_EDITOR)
+#include "BlendImport.h"
+#endif
+
 namespace Shalltear {
 
 	namespace {
@@ -37,7 +41,12 @@ namespace Shalltear {
 			{".gltf", &ParseGLTF},
 			{".glb", &ParseGLTF},
 			{".fbx", &ParseFBX},
+#if defined(SLT_WITH_EDITOR)
+			{".blend", &ParseBlend},
+#endif
 		};
+
+		constexpr const char* DEFAULT_MATERIAL_PATH = "engine://Materials/Default.mat";
 
 	} // anonymous namespace
 
@@ -728,6 +737,7 @@ namespace Shalltear {
 			materialGuids.push_back(mint(std::move(key), draft));
 		}
 
+		Guid defaultMaterialGuid{};
 		Vector<Guid> meshGuids{GetMemoryResource(MemTag::Asset)};
 		meshGuids.reserve(parsed.meshes.size());
 		for (size_t i = 0; i < parsed.meshes.size(); ++i) {
@@ -762,6 +772,11 @@ namespace Shalltear {
 				Guid guid{};
 				if (fileMaterial >= 0 && static_cast<size_t>(fileMaterial) < materialGuids.size()) {
 					guid = materialGuids[static_cast<size_t>(fileMaterial)];
+				} else if (fileMaterial < 0) {
+					if (!defaultMaterialGuid.IsValid()) {
+						defaultMaterialGuid = AssetDatabase::EnsureAssetIdentity(Path(DEFAULT_MATERIAL_PATH));
+					}
+					guid = defaultMaterialGuid;
 				}
 				asset->defaultMaterials.push_back(guid);
 			}

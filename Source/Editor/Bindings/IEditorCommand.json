@@ -61,6 +61,13 @@
 			"returns": "Scene",
 			"params": [],
 			"csharp": { "member": "AffectedScene", "kind": "getter" }
+		},
+		{
+			"id": "GetMemoryBytes",
+			"cpp": "self->GetMemoryBytes()",
+			"returns": "u64",
+			"params": [],
+			"csharp": { "member": "MemoryBytes", "kind": "getter" }
 		}
 	]
 }

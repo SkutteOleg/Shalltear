@@ -43,6 +43,17 @@
 			"params": [{ "name": "url", "type": "string" }],
 			"csharp": { "member": "OpenURL", "kind": "method" },
 			"doc": "Opens url in the system's browser or its registered app (false when none)."
+		},
+		{
+			"id": "ShowErrorDialog",
+			"cpp": "::Shalltear::Application::ShowErrorDialog(title, text)",
+			"returns": "bool",
+			"params": [
+				{ "name": "title", "type": "string" },
+				{ "name": "text", "type": "string" }
+			],
+			"csharp": { "member": "ShowErrorDialog", "kind": "method" },
+			"doc": "Shows the system's error dialog until closed (returns at once on Android/Web, false when none)."
 		}
 	]
 }

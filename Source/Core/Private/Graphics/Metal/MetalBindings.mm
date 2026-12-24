@@ -270,35 +270,136 @@ namespace Shalltear::RHI {
 		writer._device = impl;
 		writer._pipelineIndex = pipeline.index;
 		writer._setIndex = setIndex;
+		static_assert(sizeof(writer._slots) == SLOT_TABLE_SIZE);
+		std::memcpy(writer._slots, resource->bindings.SlotsOf(setIndex), SLOT_TABLE_SIZE);
 		return writer;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteUniformBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::UniformBuffer, offset, range, buffer.index, buffer.generation};
+	id<MTLTexture> DeviceImpl::GetUnwrittenTexture(const PipelineBinding& binding) {
+		const u32 key = (static_cast<u32>(binding.dimension) << 2) | (binding.integer ? 2u : 0u) | (binding.multisampled ? 1u : 0u);
+		for (const UnwrittenTexture& made : unwrittenTextures) {
+			if (made.key == key) {
+				return made.texture;
+			}
 		}
-		return *this;
+		if (lost || !device) {
+			return nil;
+		}
+		@autoreleasepool {
+			MTLTextureDescriptor* desc = [[MTLTextureDescriptor alloc] init];
+			desc.pixelFormat = binding.integer ? MTLPixelFormatR32Uint : MTLPixelFormatRGBA8Unorm;
+			desc.width = 1;
+			desc.height = 1;
+			desc.depth = 1;
+			desc.mipmapLevelCount = 1;
+			desc.arrayLength = 1;
+			desc.sampleCount = binding.multisampled ? 4 : 1;
+			desc.usage = MTLTextureUsageShaderRead | (binding.multisampled ? MTLTextureUsageRenderTarget : 0);
+			desc.storageMode = binding.multisampled ? MTLStorageModePrivate : MTLStorageModeShared;
+
+			u32 sliceCount = 1;
+			switch (binding.dimension) {
+			case TextureDimension::Texture2D:
+				desc.textureType = binding.multisampled ? MTLTextureType2DMultisample : MTLTextureType2D;
+				break;
+			case TextureDimension::Texture2DArray:
+				desc.textureType = MTLTextureType2DArray;
+				break;
+			case TextureDimension::Cube:
+				desc.textureType = MTLTextureTypeCube;
+				sliceCount = 6;
+				break;
+			case TextureDimension::CubeArray:
+				desc.textureType = supportsCubeArray ? MTLTextureTypeCubeArray : MTLTextureTypeCube;
+				sliceCount = 6;
+				break;
+			case TextureDimension::Texture3D:
+				desc.textureType = MTLTextureType3D;
+				break;
+			default:
+				desc.textureType = MTLTextureType2D;
+				break;
+			}
+
+			id<MTLTexture> tex = [device newTextureWithDescriptor:desc];
+			if (!tex) {
+				return nil;
+			}
+			SetLabel(tex, "UnwrittenBinding");
+			if (binding.multisampled) {
+				MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
+				pass.colorAttachments[0].texture = tex;
+				pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+				pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+				pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
+				id<MTLCommandBuffer> cmd = [queue commandBuffer];
+				id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+				[enc endEncoding];
+				[cmd commit];
+				[cmd waitUntilCompleted];
+			} else {
+				const u8 zero[4] = {};
+				const MTLRegion region = MTLRegionMake3D(0, 0, 0, 1, 1, 1);
+				for (u32 slice = 0; slice < sliceCount; ++slice) {
+					[tex replaceRegion:region mipmapLevel:0 slice:slice withBytes:zero bytesPerRow:4 bytesPerImage:4];
+				}
+			}
+			unwrittenTextures.push_back({key, tex});
+			return tex;
+		}
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteStorageBuffer(u32 binding, BufferHandle buffer, u64 offset, u64 range) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::StorageBuffer, offset, range, buffer.index, buffer.generation};
+	bool DeviceImpl::ResolveUnwritten(const PipelineBinding& binding, ResolvedWrite& out) {
+		constexpr u64 UNWRITTEN_BUFFER_SIZE = 64ull << 10;
+		switch (binding.type) {
+		case DescriptorType::UniformBuffer:
+			if (!unwrittenBuffer) {
+				unwrittenBuffer = [device newBufferWithLength:static_cast<NSUInteger>(UNWRITTEN_BUFFER_SIZE) options:MTLResourceStorageModeShared];
+				if (!unwrittenBuffer) {
+					return false;
+				}
+				SetLabel(unwrittenBuffer, "UnwrittenBinding");
+				std::memset([unwrittenBuffer contents], 0, static_cast<size_t>(UNWRITTEN_BUFFER_SIZE));
+			}
+			out.slotValue = static_cast<u64>([unwrittenBuffer gpuAddress]);
+			out.bufferOffset = 0;
+			out.resource = unwrittenBuffer;
+			out.usage = MTLResourceUsageRead;
+			return true;
+		case DescriptorType::SampledTexture: {
+			id<MTLTexture> tex = GetUnwrittenTexture(binding);
+			if (!tex) {
+				return false;
+			}
+			out.slotValue = tex.gpuResourceID._impl;
+			out.resource = tex;
+			out.usage = MTLResourceUsageRead;
+			return true;
 		}
-		return *this;
+		case DescriptorType::Sampler:
+			if (!unwrittenSampler) {
+				MTLSamplerDescriptor* desc = [[MTLSamplerDescriptor alloc] init];
+				desc.supportArgumentBuffers = YES;
+				unwrittenSampler = [device newSamplerStateWithDescriptor:desc];
+				if (!unwrittenSampler) {
+					return false;
+				}
+			}
+			out.slotValue = unwrittenSampler.gpuResourceID._impl;
+			out.resource = nil;
+			out.sampler = unwrittenSampler;
+			out.usage = MTLResourceUsageRead;
+			return true;
+		// no stand-in for storage buffers (idx may run past it)
+		case DescriptorType::StorageBuffer:
+		case DescriptorType::Count:
+			break;
+		}
+		return false;
 	}
 
-	TransientSetWriter& TransientSetWriter::WriteTexture(u32 binding, TextureHandle texture) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::SampledTexture, 0, 0, texture.index, texture.generation};
-		}
-		return *this;
-	}
-
-	TransientSetWriter& TransientSetWriter::WriteSampler(u32 binding, SamplerHandle sampler) {
-		if (_device && _writeCount < MAX_WRITES) {
-			_writes[_writeCount++] = {binding, DescriptorType::Sampler, 0, 0, sampler.index, sampler.generation};
-		}
-		return *this;
+	u32 TransientSetWriter::SearchSlot(u32 binding) const {
+		return _device->pipelines.slots[_pipelineIndex].resource.bindings.SlotOf(_setIndex, binding);
 	}
 
 	TransientSet TransientSetWriter::Commit() {
@@ -306,92 +407,82 @@ namespace Shalltear::RHI {
 			return {};
 		}
 		DeviceImpl& impl = *_device;
+		PipelineResource& pipeline = impl.pipelines.slots[_pipelineIndex].resource;
+		if (_setIndex >= pipeline.declaredSets) {
+			SLT_LOG_WARN("Graphics", "TransientSetWriter: set {} not present on the pipeline", _setIndex);
+			return {};
+		}
+		const std::span<const PipelineBinding> bindings = pipeline.bindings.OfSet(_setIndex);
+		if (bindings.empty()) {
+			return {};
+		}
 
-		ResolvedWrite resolved[MAX_WRITES]{};
-		u32 count = 0;
-		bool sorted = true;
 		const u64 removalEpoch = impl.residentRemovalEpoch;
-
-		for (u32 i = 0; i < _writeCount; ++i) {
-			const StagedWrite& staged = _writes[i];
-			if (staged.binding >= TRANSIENT_SET_BINDING_COUNT) {
-				SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} exceeds limit {}", staged.binding, TRANSIENT_SET_BINDING_COUNT);
-				continue;
-			}
-			ResolvedWrite item{};
-			item.binding = staged.binding;
-			item.type = staged.type;
-			switch (staged.type) {
+		auto resolve = [&](const PipelineBinding& binding, const StagedWrite& staged, ResolvedWrite& item) {
+			switch (binding.type) {
 			case DescriptorType::UniformBuffer:
 			case DescriptorType::StorageBuffer: {
 				BufferResource* buf = impl.buffers.Resolve(BufferHandle{staged.resourceIndex, staged.resourceGeneration});
 				if (!buf || !buf->buffer) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer handle at binding {}", staged.binding);
-					continue;
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale buffer at binding {}", binding.binding);
+					return false;
 				}
-				if (staged.a % BINDING_OFFSET_ALIGNMENT != 0) {
-					SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {}", staged.a, staged.binding,
-								  BINDING_OFFSET_ALIGNMENT);
-					continue;
+				if (binding.type == DescriptorType::StorageBuffer && !HasFlag(buf->usage, BufferUsage::Storage) &&
+					!HasFlag(buf->usage, BufferUsage::Vertex)) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: the buffer at binding {} wasn't created with Storage usage", binding.binding);
+					return false;
 				}
-				item.slotValue = (buf->deviceAddress != 0 ? buf->deviceAddress : static_cast<u64>([buf->buffer gpuAddress])) + staged.a;
-				item.bufferOffset = staged.a;
+				if (staged.offset % BINDING_OFFSET_ALIGNMENT != 0) {
+					SLT_LOG_ERROR("Graphics", "TransientSetWriter: buffer offset {} at binding {} isn't a multiple of {}", staged.offset,
+								  binding.binding, BINDING_OFFSET_ALIGNMENT);
+					return false;
+				}
+				item.slotValue = (buf->deviceAddress != 0 ? buf->deviceAddress : static_cast<u64>([buf->buffer gpuAddress])) + staged.offset;
+				item.bufferOffset = staged.offset;
 				item.resource = buf->buffer;
-				item.usage = staged.type == DescriptorType::StorageBuffer ? (MTLResourceUsageRead | MTLResourceUsageWrite) : MTLResourceUsageRead;
+				item.usage = binding.type == DescriptorType::StorageBuffer ? (MTLResourceUsageRead | MTLResourceUsageWrite) : MTLResourceUsageRead;
 				item.residentSinceEpoch = buf->resident ? buf->residentSinceEpoch : 0;
 				item.residentRemovalEpoch = removalEpoch;
-				break;
+				return true;
 			}
 			case DescriptorType::SampledTexture: {
 				TextureResource* tex = impl.textures.Resolve(TextureHandle{staged.resourceIndex, staged.resourceGeneration});
 				if (!tex || !tex->view) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture handle at binding {}", staged.binding);
-					continue;
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale texture at binding {}", binding.binding);
+					return false;
 				}
 				if (tex->state != ResourceState::ShaderResource && tex->state != ResourceState::DepthRead) {
 					SLT_LOG_ERROR("Graphics", "TransientSetWriter: texture at binding {} is in {} state, not ShaderResource (missing TransitionTexture?)",
-								  staged.binding, ResourceStateName(tex->state));
+								  binding.binding, ResourceStateName(tex->state));
 				}
 				item.slotValue = tex->view.gpuResourceID._impl;
 				item.resource = tex->view;
 				item.usage = MTLResourceUsageRead;
 				item.residentSinceEpoch = tex->tableIndex != TABLE_NONE ? tex->residentSinceEpoch : 0;
 				item.residentRemovalEpoch = removalEpoch;
-				break;
+				return true;
 			}
 			case DescriptorType::Sampler: {
 				SamplerResource* samp = impl.samplers.Resolve(SamplerHandle{staged.resourceIndex, staged.resourceGeneration});
 				if (!samp || !samp->sampler) {
-					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler handle at binding {}", staged.binding);
-					continue;
+					SLT_LOG_WARN("Graphics", "TransientSetWriter: stale sampler at binding {}", binding.binding);
+					return false;
 				}
 				item.slotValue = samp->sampler.gpuResourceID._impl;
 				item.resource = nil;
 				item.sampler = samp->sampler;
 				item.usage = MTLResourceUsageRead;
+				return true;
+			}
+			case DescriptorType::Count:
 				break;
 			}
-			default:
-				continue;
-			}
-			if (count > 0 && item.binding < resolved[count - 1].binding) {
-				sorted = false;
-			}
-			resolved[count++] = item;
-		}
+			return false;
+		};
 
-		if (!sorted) {
-			for (u32 i = 1; i < count; ++i) {
-				const ResolvedWrite key = resolved[i];
-				u32 j = i;
-				while (j > 0 && resolved[j - 1].binding > key.binding) {
-					resolved[j] = resolved[j - 1];
-					--j;
-				}
-				resolved[j] = key;
-			}
-		}
-
+		ResolvedWrite resolved[MAX_WRITES]{};
+		const u32 count = static_cast<u32>(bindings.size());
+		u32 maxSlot = 0;
 		u64 hash = 1469598103934665603ull;
 		auto mix = [&hash](u64 value) {
 			hash ^= value;
@@ -403,12 +494,35 @@ namespace Shalltear::RHI {
 		}
 #endif
 		mix(_setIndex);
-		mix(count);
-		for (u32 i = 0; i < count; ++i) {
-			mix(resolved[i].binding);
-			mix(static_cast<u64>(resolved[i].type));
-			mix(resolved[i].slotValue);
+
+		for (u32 slot = 0; slot < count; ++slot) {
+			const PipelineBinding& binding = bindings[slot];
+			if (binding.binding >= MAX_TRANSIENT_BINDING_INDEX) {
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} exceeds limit {}", binding.binding, MAX_TRANSIENT_BINDING_INDEX);
+				return {};
+			}
+			ResolvedWrite& item = resolved[slot];
+			item = ResolvedWrite{};
+			item.binding = binding.binding;
+			item.type = binding.type;
+
+			const u32 bit = 1u << slot;
+			const bool written = (_written & bit) != 0;
+			const bool usable = written && _writes[slot].type == binding.type;
+			if (!usable && (pipeline.unwrittenReported[_setIndex] & bit) == 0) {
+				pipeline.unwrittenReported[_setIndex] |= bit;
+				SLT_LOG_ERROR("Graphics", "TransientSetWriter: binding {} of set {} {} ('{}')", binding.binding, _setIndex,
+							  written ? "is written as another type" : "isn't written", pipeline.debugName);
+			}
+			if ((!usable || !resolve(binding, _writes[slot], item)) && !impl.ResolveUnwritten(binding, item)) {
+				return {};
+			}
+			maxSlot = std::max(maxSlot, item.binding + 1);
+			mix(item.binding);
+			mix(static_cast<u64>(item.type));
+			mix(item.slotValue);
 		}
+		mix(count);
 
 		FrameContext& frame = impl.frames[impl.frameIndex];
 		constexpr size_t INITIAL_BUCKETS = 1024;
@@ -471,12 +585,13 @@ namespace Shalltear::RHI {
 		} else
 #endif
 		{
-			UploadRingBlock& block = impl.EnsureUploadSpace(TRANSIENT_SET_BYTES, 16);
+			const u64 argBytes = ((std::max<u64>(maxSlot, 1u) * sizeof(u64)) + 15u) & ~u64(15u);
+			UploadRingBlock& block = impl.EnsureUploadSpace(argBytes, 16);
 			const u64 offset = (block.used + 15) & ~u64(15);
-			block.used = offset + TRANSIENT_SET_BYTES;
+			block.used = offset + argBytes;
 
 			u64* slots = reinterpret_cast<u64*>(block.mapped + offset);
-			std::memset(slots, 0, static_cast<size_t>(TRANSIENT_SET_BYTES));
+			std::memset(slots, 0, static_cast<size_t>(argBytes));
 			for (u32 i = 0; i < count; ++i) {
 				slots[resolved[i].binding] = resolved[i].slotValue;
 			}

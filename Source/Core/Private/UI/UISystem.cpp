@@ -318,8 +318,8 @@ namespace Shalltear {
 
 			void OnDeviceRestored(const GraphicsDeviceRestoredEvent&) {
 				renderer->RestoreDeviceContent();
-				fontSystem->ForgetAtlasContents();
-				iconSystem->ReuploadAtlas();
+				fontSystem->ResetPages();
+				iconSystem->ResetPages();
 				for (UISurface& surface : surfaces) {
 					surface.textureRendered = false;
 				}
@@ -617,6 +617,23 @@ namespace Shalltear {
 		FrameStages::Register(
 			FrameStage::UIUpdate, FrameStagePosition::Normal,
 			[](const FrameStageArgs&, void*) { UISystem::Update(); },
+			nullptr, &_FRAME_STAGE_OWNER);
+		FrameStages::Register(
+			FrameStage::Render, FrameStagePosition::Early,
+			[](const FrameStageArgs&, void*) {
+				if (!_state) {
+					return;
+				}
+				SLT_PROFILE_ZONE("UI.RenderSettle");
+				for (WindowUI& entry : _state->windows) {
+					if (entry.window.Get()) {
+						entry.context->SettleLayout();
+					}
+				}
+				for (UISurface& surface : _state->surfaces) {
+					surface.context->SettleLayout();
+				}
+			},
 			nullptr, &_FRAME_STAGE_OWNER);
 		ScreenInternal::Initialize();
 		SLT_LOG_INFO("UI", "UISystem initialized{}", RenderSystem::IsRenderingAvailable() ? "" : " (headless)");
@@ -1435,8 +1452,7 @@ namespace Shalltear {
 		state.frameQuads = 0;
 
 		if (state.fontSystem) {
-			state.fontSystem->SweepFonts();
-			state.fontSystem->ReclaimIfFull();
+			state.fontSystem->BeginFrame();
 		}
 
 		ServiceDeferredOps();

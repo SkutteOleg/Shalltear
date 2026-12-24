@@ -20,7 +20,7 @@ namespace Shalltear::UI {
 		SystemFontFallback& operator=(const SystemFontFallback&) = delete;
 
 		// owned by this object, null when no installed font has codepoint
-		const SystemFontFile* Find(u32 codepoint, u16 weight, bool italic);
+		const SystemFontFile* Find(u32 codepoint, u16 weight, bool italic, u32 presentationSelector = 0);
 	private:
 		struct Impl;
 		Impl* _impl = nullptr;

@@ -97,6 +97,37 @@ namespace Shalltear::CSharpImpl::Slots {
 		std::memcpy(reinterpret_cast<void*>(static_cast<uintptr_t>(slot)), static_cast<const void*>(&value), sizeof(T));
 	}
 
+	// C# arrays 8 byte aligned, Vec4/Quat need 16
+	template <typename T>
+	class Aligned {
+		static_assert(std::is_trivially_copyable_v<std::remove_const_t<T>>);
+	public:
+		Aligned(u64 data, u64 count)
+			: _address(static_cast<uintptr_t>(data)), _count(static_cast<size_t>(count)) {
+			if (_count != 0 && _address % alignof(T) != 0) {
+				_copy.resize(_count);
+				std::memcpy(static_cast<void*>(_copy.data()), reinterpret_cast<const void*>(_address), _count * sizeof(T));
+			}
+		}
+		~Aligned() {
+			if constexpr (!std::is_const_v<T>) {
+				if (!_copy.empty()) {
+					std::memcpy(reinterpret_cast<void*>(_address), static_cast<const void*>(_copy.data()), _count * sizeof(T));
+				}
+			}
+		}
+		Aligned(const Aligned&) = delete;
+		Aligned& operator=(const Aligned&) = delete;
+
+		std::span<T> View() noexcept {
+			return _copy.empty() ? std::span<T>(reinterpret_cast<T*>(_address), _count) : std::span<T>(_copy.data(), _count);
+		}
+	private:
+		uintptr_t _address;
+		size_t _count;
+		Vector<std::remove_const_t<T>> _copy{GetMemoryResource(MemTag::Scripting)};
+	};
+
 	template <typename T>
 	u64 Pointer(const T* value) {
 		return static_cast<u64>(reinterpret_cast<uintptr_t>(value));

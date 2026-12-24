@@ -577,6 +577,60 @@ TEST_F(CSharpRuntimeFixture, FillModesCross) {
 	WindowSystem::Terminate();
 }
 
+TEST_F(CSharpRuntimeFixture, RegionUploadsCross) {
+	WindowSystem::Initialize();
+	RenderSystem::Initialize();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		RenderSystem::Terminate();
+		WindowSystem::Terminate();
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	EXPECT_EQ(Run("RenderingProbe.UploadsARegionToALayer", message), SLT_OK) << message;
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"layer 0 red 0 layer 1 red 255"}));
+	RenderSystem::Terminate();
+	WindowSystem::Terminate();
+}
+
+TEST_F(CSharpRuntimeFixture, PipelineReadsCross) {
+	WindowSystem::Initialize();
+	RenderSystem::Initialize();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		RenderSystem::Terminate();
+		WindowSystem::Terminate();
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	EXPECT_EQ(Run("RenderingProbe.AsksWhatAPipelineReads", message), SLT_OK) << message;
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"reads True False of 32"}));
+	RenderSystem::Terminate();
+	WindowSystem::Terminate();
+}
+
+TEST_F(CSharpRuntimeFixture, DepthClearsCross) {
+	WindowSystem::Initialize();
+	RenderSystem::Initialize();
+	if (!RenderSystem::IsRenderingAvailable()) {
+		RenderSystem::Terminate();
+		WindowSystem::Terminate();
+		GTEST_SKIP() << "no Vulkan device available";
+	}
+	ASSERT_TRUE(Attach()) << _error;
+	ASSERT_TRUE(LoadConformance()) << _log.Delivered().Joined();
+	_hooks->takeRecords();
+	str message;
+	EXPECT_EQ(Run("RenderingProbe.ClearsDepthAndCountsWrites", message), SLT_OK) << message;
+	EXPECT_EQ(_hooks->takeRecords(), (std::vector<str>{"depth True True counted True"}));
+	RenderSystem::Terminate();
+	WindowSystem::Terminate();
+}
+
 TEST_F(CSharpRuntimeFixture, DebugLinesReachTheSceneView) {
 	EditorGizmos::Initialize();
 	char owner = 0;

@@ -100,12 +100,20 @@ float4x4 ShalltearDrawWorldToObject(ShalltearPerDraw draw) {
 ShalltearSurfaceInput ShalltearBuildSurfaceInputRWS(float4 positionCS, float3 positionRWS, float3 normalWS, float4 tangentWS, float2 uv,
 													 float4 color, ShalltearAddress drawAddress) {
 	ShalltearSurfaceInput input;
+#ifdef SHALLTEAR_CASTER_INPUTS
+	input.positionWS = positionRWS;
+#else
 	input.positionWS = positionRWS + sltCameraPosition;
+#endif
 	input.normalWS = normalize(normalWS);
 	input.tangentWS = tangentWS;
 	input.uv = uv;
 	input.color = color;
+#ifdef SHALLTEAR_CASTER_INPUTS
+	input.viewDirectionWS = ShalltearViewDirection(positionRWS);
+#else
 	input.viewDirectionWS = ShalltearViewDirectionRWS(positionRWS);
+#endif
 	input.positionSS = positionCS.xy;
 	input.isFrontFace = true;
 
@@ -132,7 +140,7 @@ ShalltearVertexInput ShalltearBuildVertexInput(ShalltearPerDraw draw, ShalltearV
 	input.normalOS = vertex.normal;
 	input.tangentOS = vertex.tangent;
 	input.uv = float2(vertex.u, vertex.v);
-	input.color = ShalltearUnpackColor(vertex.color);
+	input.color = ShalltearUnpackColor(vertex.color) * ShalltearInstanceColor(draw);
 	input.vertexId = vertexId;
 
 	input.positionWS = ShalltearTransformPosition(draw, vertex.position).xyz;

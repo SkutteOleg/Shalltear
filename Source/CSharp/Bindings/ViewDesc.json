@@ -226,6 +226,20 @@
 			"csharp": { "member": "ShadowFitProjection", "kind": "setter" }
 		},
 		{
+			"id": "GetShadowCamera",
+			"cpp": "self->shadowCamera",
+			"returns": "Camera",
+			"params": [],
+			"csharp": { "member": "ShadowCamera", "kind": "getter" }
+		},
+		{
+			"id": "SetShadowCamera",
+			"cpp": "self->shadowCamera = ::Shalltear::Handle<::Shalltear::Camera>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Camera", "optional": true }],
+			"csharp": { "member": "ShadowCamera", "kind": "setter" }
+		},
+		{
 			"id": "GetDebugOverlay",
 			"cpp": "self->debugOverlay",
 			"returns": "DebugOverlay",
@@ -350,6 +364,20 @@
 			"returns": "void",
 			"params": [{ "name": "value", "type": "bool" }],
 			"csharp": { "member": "RadianceCapture", "kind": "setter" }
+		},
+		{
+			"id": "GetOcclusionCulling",
+			"cpp": "self->occlusionCulling",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "OcclusionCulling", "kind": "getter" }
+		},
+		{
+			"id": "SetOcclusionCulling",
+			"cpp": "self->occlusionCulling = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "OcclusionCulling", "kind": "setter" }
 		}
 	]
 }

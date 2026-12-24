@@ -1,5 +1,6 @@
 #include "TestsPCH.h"
 
+#include "DeviceLossHarness.h"
 #include "TestPlatform.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
@@ -54,6 +55,7 @@
 #include <fstream>
 #include <cwchar>
 #include <iterator>
+#include <sstream>
 #include <thread>
 
 using namespace Shalltear;
@@ -731,10 +733,10 @@ void PotionDrinker::OnEnable() {
 			}
 		};
 
-		const WebPlayerBuild& BuildWebPlayer(bool symbols = false) const {
-			static WebPlayerBuild builds[2];
+		const WebPlayerBuild& BuildWebPlayer(bool symbols = false, bool caching = true) const {
+			static WebPlayerBuild builds[3];
 			const bool second = symbols && _config != "Debug";
-			WebPlayerBuild& build = builds[second ? 1 : 0];
+			WebPlayerBuild& build = builds[!caching ? 2 : (second ? 1 : 0)];
 			if (build.attempted) {
 				return build;
 			}
@@ -768,10 +770,13 @@ void PotionDrinker::OnEnable() {
 			if (second) {
 				profile.SetString("copyDebugSymbols", "true");
 			}
+			if (!caching) {
+				profile.SetString("dataCaching", "false");
+			}
 			EXPECT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(build.project.generic_string(), "Page"), profile));
 			const str command = "\"" + EditorExecutable() + "\" --project \"" + build.project.generic_string() + "\" --build Page";
 			build.log = RunCommand(command, build.exitCode);
-			if (build.exitCode == 0 && !second) {
+			if (build.exitCode == 0 && !second && caching) {
 				build.rebuildLog = RunCommand(command, build.rebuildExitCode);
 			}
 			build.folder = build.project / "Builds" / "Page";
@@ -831,6 +836,55 @@ void PotionDrinker::OnEnable() {
 			std::filesystem::copy(from, to, std::filesystem::copy_options::recursive, ec);
 			EXPECT_FALSE(ec) << ec.message();
 			return to;
+		}
+
+		static bool WritePage(const std::filesystem::path& folder, std::string_view name, std::string_view from, std::string_view to) {
+			str page = ReadAllBytes(folder / "index.html");
+			const size_t at = page.find(from);
+			if (at == str::npos) {
+				return false;
+			}
+			page.replace(at, from.size(), to);
+			std::ofstream(folder / str(name), std::ios::binary) << page;
+			return true;
+		}
+
+		static Vector<u32> ContentRequests(const str& output) {
+			Vector<u32> counts{GetMemoryResource(MemTag::Editor)};
+			std::istringstream lines(output);
+			for (str line; std::getline(lines, line);) {
+				if (line.starts_with("[web_run] open ")) {
+					counts.push_back(0);
+				} else if (line.starts_with("[web_run] GET ") && line.find(".slpak 200") != str::npos) {
+					if (counts.empty()) {
+						counts.push_back(0);
+					}
+					++counts.back();
+				}
+			}
+			return counts;
+		}
+
+		static u32 Count(const str& output, std::string_view needle) {
+			u32 count = 0;
+			for (size_t at = output.find(needle); at != str::npos; at = output.find(needle, at + needle.size())) {
+				++count;
+			}
+			return count;
+		}
+
+		static Vector<str> SessionLines(const str& output, std::string_view prefix) {
+			Vector<str> found{GetMemoryResource(MemTag::Editor)};
+			std::istringstream lines(output);
+			for (str line; std::getline(lines, line);) {
+				if (!line.empty() && line.back() == '\r') {
+					line.pop_back();
+				}
+				if (line.starts_with(prefix)) {
+					found.push_back(line.substr(prefix.size()));
+				}
+			}
+			return found;
 		}
 	};
 
@@ -1458,6 +1512,16 @@ TEST_F(PlayerBuildIntegrationTest, PipelineRunsStaticPlayer) {
 	EXPECT_NE(exitCode, 0) << missingLog;
 }
 
+namespace {
+
+	bool CreatesDevice(str& outReason) {
+		RHI::Device* device = RHI::Device::Create({}, &outReason);
+		RHI::Device::Destroy(device);
+		return device != nullptr;
+	}
+
+} // anonymous namespace
+
 TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 	std::filesystem::path project = _root / "CloseProject";
 	std::filesystem::create_directories(project / "Assets");
@@ -1483,6 +1547,9 @@ TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 	std::filesystem::path playerExe = StagedPlayerExe(project / "Builds" / "Windows", "CloseProbe");
 	ASSERT_TRUE(std::filesystem::exists(playerExe)) << buildLog;
 
+	if (str reason; !CreatesDevice(reason)) {
+		GTEST_SKIP() << "no Vulkan device (" << reason << ")";
+	}
 	struct Game {
 		TestPlatform::LaunchedProcess* process = nullptr;
 		~Game() { TestPlatform::Terminate(process); }
@@ -1502,6 +1569,89 @@ TEST_F(PlayerBuildIntegrationTest, TheCloseButtonEndsAShippedGame) {
 
 	ASSERT_TRUE(TestPlatform::WaitForExit(game.process, 60000, gameExitCode));
 	EXPECT_EQ(gameExitCode, 0);
+}
+
+TEST_F(PlayerBuildIntegrationTest, PlayerSaysWhyItCannotStart) {
+	if (!TestPlatform::ShowsErrorDialogs()) {
+		GTEST_SKIP() << "no error dialogs on this host";
+	}
+	std::filesystem::path project = _root / "BlindProject";
+	std::filesystem::create_directories(project / "Assets");
+	{
+		Config projectFile;
+		projectFile.SetString("Project", "name", "BlindProbe");
+		ASSERT_TRUE(projectFile.Save(Path(project.generic_string() + "/Project.ini")));
+	}
+	{
+		BuildProfile profile;
+		profile.name = "Windows";
+		profile.target = SLT_TEST_HOST_TARGET;
+		profile.SetList("scenes", Vector<str>{});
+		profile.SetString("configuration", _config);
+		ASSERT_TRUE(BuildProfileOps::SaveProfile(BuildProfileOps::GetProfilePath(project.generic_string(), "Windows"), profile));
+	}
+	int exitCode = 0;
+	const str buildLog = RunCommand("\"" + EditorExecutable() + "\" --project \"" + project.generic_string() + "\" --build Windows", exitCode);
+	ASSERT_EQ(exitCode, 0) << buildLog;
+	const std::filesystem::path folder = project / "Builds" / "Windows";
+	const str player = "\"" + (folder / "BlindProbe" SLT_TEST_PLAYER_SUFFIX).generic_string() + "\"";
+
+	bool blind = false;
+	{
+		DeviceLossTest::ScopedMissingDriver missing;
+		str reason;
+		blind = !CreatesDevice(reason);
+		if (blind) {
+			const TestPlatform::DialogRun run = TestPlatform::RunUntilErrorDialog(player, 60000);
+			ASSERT_TRUE(run.exited);
+			EXPECT_EQ(run.exitCode, 1);
+			EXPECT_EQ(run.dialogs, 1u);
+			EXPECT_EQ(run.title, "BlindProbe");
+			EXPECT_EQ(run.text, "The graphics driver can't run this game. Update the graphics driver.\n\n" + reason);
+			EXPECT_EQ(run.windows, "");
+
+			const TestPlatform::DialogRun testRun = TestPlatform::RunUntilErrorDialog(player + " --frames 4", 60000);
+			ASSERT_TRUE(testRun.exited);
+			EXPECT_EQ(testRun.exitCode, 0);
+			EXPECT_EQ(testRun.dialogs, 0u) << testRun.text;
+		}
+	}
+
+	ASSERT_TRUE(std::filesystem::remove(folder / "Data" / "Content.slpak"));
+	const TestPlatform::DialogRun broken = TestPlatform::RunUntilErrorDialog(player, 60000);
+	ASSERT_TRUE(broken.exited);
+	EXPECT_EQ(broken.exitCode, 1);
+	EXPECT_EQ(broken.dialogs, 1u);
+	EXPECT_EQ(broken.title, "BlindProbe" SLT_TEST_PLAYER_SUFFIX);
+	EXPECT_EQ(broken.text.find("The game's files are missing/damaged. Install the game again.\n\n"), 0u) << broken.text;
+	EXPECT_NE(broken.text.find("Data/Content.slpak"), str::npos) << broken.text;
+	EXPECT_EQ(broken.windows, "");
+
+	const TestPlatform::DialogRun brokenTestRun = TestPlatform::RunUntilErrorDialog(player + " --frames 4", 60000);
+	ASSERT_TRUE(brokenTestRun.exited);
+	EXPECT_EQ(brokenTestRun.exitCode, 1);
+	EXPECT_EQ(brokenTestRun.dialogs, 0u) << brokenTestRun.text;
+	if (!blind) {
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+}
+
+TEST_F(PlayerBuildIntegrationTest, EditorSaysWhyItCannotStart) {
+	if (!TestPlatform::ShowsErrorDialogs()) {
+		GTEST_SKIP() << "no error dialogs on this host";
+	}
+	DeviceLossTest::ScopedMissingDriver missing;
+	str reason;
+	if (CreatesDevice(reason)) {
+		GTEST_SKIP() << "Vulkan loader ignores driver overrides in this process";
+	}
+	const TestPlatform::DialogRun run = TestPlatform::RunUntilErrorDialog("\"" + EditorExecutable() + "\"", 60000);
+	ASSERT_TRUE(run.exited);
+	EXPECT_EQ(run.exitCode, 1);
+	EXPECT_EQ(run.dialogs, 1u);
+	EXPECT_EQ(run.title, "Shalltear");
+	EXPECT_EQ(run.text, "The graphics driver can't run the editor. Update the graphics driver.\n\n" + reason);
+	EXPECT_EQ(run.windows, "");
 }
 
 TEST_F(PlayerBuildIntegrationTest, LinkMatchesEnabledPackages) {
@@ -1601,10 +1751,11 @@ TEST_F(PlayerBuildIntegrationTest, ProjectWithoutCSharpShipsNoCSharp) {
 	const char* const packageSymbol = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "9Shalltear10CSharpImpl" : "Shalltear::CSharpImpl::";
 	const char* const registrySymbol = std::string_view(SLT_TEST_HOST_TARGET) == "MacOS" ? "9Shalltear12TypeRegistry" : "Shalltear::TypeRegistry::";
 	constexpr const char* BRIDGED_PACKAGES = "dev.shalltear.animation;dev.shalltear.audio;dev.shalltear.physics3d;dev.shalltear.network;"
-											 "dev.shalltear.postprocessing;dev.shalltear.visualeffects";
-	constexpr const char* BRIDGED_OBJECTS[] = {"Animator.cpp.o", "AudioSystem.cpp.o", "PhysicsWorld.cpp.o", "Network.cpp.o", "PostProcessing.cpp.o", "VisualEffects.cpp.o"};
+											 "dev.shalltear.postprocessing;dev.shalltear.visualeffects;dev.shalltear.terrain";
+	constexpr const char* BRIDGED_OBJECTS[] = {"Animator.cpp.o", "AudioSystem.cpp.o", "PhysicsWorld.cpp.o", "Network.cpp.o", "PostProcessing.cpp.o", "VisualEffects.cpp.o", "Terrain.cpp.o", "TerrainCollider.cpp.o"};
 	constexpr const char* BRIDGE_OBJECTS[] = {"AnimationBindings.cpp.o", "AudioBindings.cpp.o", "PhysicsBindings.cpp.o",
-											  "NetworkCSharpPackage.cpp.o", "PostProcessingCSharpPackage.cpp.o", "VisualEffectsCSharpPackage.cpp.o"};
+											  "NetworkCSharpPackage.cpp.o", "PostProcessingCSharpPackage.cpp.o", "VisualEffectsCSharpPackage.cpp.o",
+											  "TerrainCSharpPackage.cpp.o", "TerrainPhysics3DCSharpPackage.cpp.o"};
 
 	std::filesystem::path project = _root / "ScriptlessProject";
 	std::filesystem::create_directories(project / "Assets");
@@ -1840,7 +1991,7 @@ TEST_F(PlayerBuildIntegrationTest, PlayerLinksNoneOfCoresImportTier) {
 	constexpr const char* TEXTURE_IMPORT_MARKER = "TextureAsset: '{}' unreadable";
 	constexpr const char* COMPILER_MARKER = "dxcompiler.dll";
 	constexpr const char* REFLECTION_MARKER = "not a SPIR-V module (bad magic)";
-	constexpr const char* DECODER_MARKER = "bad IHDR len";
+	constexpr const char* DECODER_MARKER = "bad DQT type";
 	constexpr const char* FORWARDER_MARKER = "(no ImportTier::Install in this process)";
 
 	std::filesystem::path project = _root / "TierStripProject";
@@ -2285,6 +2436,9 @@ TEST_F(PlayerBuildIntegrationTest, BuiltGameShowsIcon) {
 		}
 	}
 
+	if (str reason; !CreatesDevice(reason)) {
+		GTEST_SKIP() << "no Vulkan device (" << reason << ")";
+	}
 	struct Game {
 		TestPlatform::LaunchedProcess* process = nullptr;
 		~Game() { TestPlatform::Terminate(process); }
@@ -2578,6 +2732,15 @@ TEST_F(PlayerBuildIntegrationTest, WebPipelineWritesAFolder) {
 	EXPECT_NE(page.find("<script src=\"Build/" + id + "/ShalltearLoader.js\" data-module=\"PagedProbe\" data-families=\"Desktop Mobile\" data-isolation=\"1\""),
 			  str::npos)
 		<< page;
+	EXPECT_NE(page.find("data-caching=\"1\""), str::npos) << page;
+	const size_t listed = page.find("data-files=\"");
+	ASSERT_NE(listed, str::npos) << page;
+	const str downloads = page.substr(listed + 12, page.find('"', listed + 12) - listed - 12);
+	EXPECT_EQ(std::count(downloads.begin(), downloads.end(), ' '), 2) << downloads;
+	for (const char* name : {"PagedProbe.wasm", "Content.Desktop.slpak", "Content.Mobile.slpak"}) {
+		const str entry = std::format("{}:{}:", name, std::filesystem::file_size(folder / name));
+		EXPECT_NE(downloads.find(entry), str::npos) << entry << " in " << downloads;
+	}
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 	EXPECT_NE(build.rebuildLog.find("older build(s) kept in Build"), str::npos) << build.rebuildLog;
 	const str report = ReadAllBytes(BuildPipeline::GetCookReportPath(build.project.generic_string(), "Page"));
@@ -2734,4 +2897,184 @@ TEST_F(WebLoaderTest, MissingAdapterShowsTheFloorMessage) {
 	const str output = RunPage(build.folder, "--browser-arg=--disable-gpu", exitCode);
 	EXPECT_NE(exitCode, 0) << output;
 	EXPECT_NE(output.find("This browser can't run the game (a WebGPU adapter is missing). Use Chrome or Edge "), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, ReturningVisitReadsStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 0u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+}
+
+TEST_F(WebLoaderTest, CachingOffDownloadsEachVisit) {
+	const auto& build = BuildWebPlayer(false, false);
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "caching-off");
+	ASSERT_TRUE(WritePage(folder, "on.html", "data-caching=\"0\"", "data-caching=\"1\""));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--page on.html --then index.html --then on.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 3u) << output;
+}
+
+TEST_F(WebLoaderTest, NewContentReplacesStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "new-content");
+	str page = ReadAllBytes(folder / "index.html");
+	u32 changed = 0;
+	for (size_t at = page.find(".slpak:"); at != str::npos; at = page.find(".slpak:", at + 1)) {
+		const size_t hash = page.find(':', at + 7);
+		ASSERT_NE(hash, str::npos) << page;
+		page.replace(hash + 1, 16, "0123456789abcdef");
+		++changed;
+	}
+	EXPECT_EQ(changed, 2u) << page;
+	std::ofstream(folder / "changed.html", std::ios::binary) << page;
+	int exitCode = -1;
+	const str output = RunPage(folder, "--then changed.html --then index.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 3u) << output;
+}
+
+TEST_F(WebLoaderTest, ModuleUpdateReusesStoredContent) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "module-update");
+	const str page = ReadAllBytes(folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str id = page.substr(at + 19, 16);
+	const str next = id == "fedcba9876543210" ? str("0123456789abcdef") : str("fedcba9876543210");
+	std::error_code ec;
+	std::filesystem::copy(folder / "Build" / id, folder / "Build" / next, std::filesystem::copy_options::recursive, ec);
+	ASSERT_FALSE(ec) << ec.message();
+	ASSERT_TRUE(WritePage(folder, "update.html", "Build/" + id + "/", "Build/" + next + "/"));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--then update.html --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 0u})) << output;
+	EXPECT_NE(output.find("[web_run] GET Build/" + next + "/PagedProbe.wasm 200"), str::npos) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+}
+
+TEST_F(WebLoaderTest, UnreadableStorageStillLoads) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path folder = CopyFolder(build.folder, "unreadable-storage");
+	ASSERT_TRUE(WritePage(folder, "blocked.html", "<script src=\"Build/",
+						  "<script>addEventListener(\"unhandledrejection\", (event) => fetch(\"/log\", { method: \"POST\", body: `[page] unhandled "
+						  "${event.reason}` }));\nObject.defineProperty(self, \"caches\", { get() { throw new DOMException(\"The operation is "
+						  "insecure.\", \"SecurityError\"); } });</script>\n<script src=\"Build/"));
+	int exitCode = -1;
+	const str output = RunPage(folder, "--page blocked.html --reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+	EXPECT_EQ(output.find("[page] unhandled"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, NoStoreAnswerStoresNothing) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--no-store --reload --log-requests \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{1u, 1u})) << output;
+	EXPECT_EQ(Count(output, "player exited after"), 2u) << output;
+}
+
+TEST_F(WebLoaderTest, StallShowsRetryUntilBytesResume) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "watch.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"watch\": [\"shalltear-error\"] }]\n";
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--stall .slpak:65536:25 --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	const Vector<str> states = SessionLines(output, "[session] shalltear-error ");
+	const auto shown = std::find(states.begin(), states.end(), "text The download stalled.");
+	ASSERT_NE(shown, states.end()) << output;
+	EXPECT_NE(std::find(states.begin(), shown, "shown"), shown) << output;
+	EXPECT_EQ(states.back(), "hidden") << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
+}
+
+TEST_F(WebLoaderTest, EncodedModuleProgressEndsAtLastByte) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "watch.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"watch\": [\"shalltear-progress\"] }]\n";
+	int exitCode = -1;
+	const str output = RunPage(build.folder, "--encode .wasm --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	Vector<u32> shown{GetMemoryResource(MemTag::Editor)};
+	for (const str& state : SessionLines(output, "[session] shalltear-progress text ")) {
+		if (!state.empty()) {
+			shown.push_back(static_cast<u32>(std::stoul(state)));
+		}
+	}
+	ASSERT_GE(shown.size(), 3u) << output;
+	EXPECT_TRUE(std::is_sorted(shown.begin(), shown.end())) << output;
+	EXPECT_EQ(shown.back(), 100u) << output;
+	EXPECT_EQ(std::count(shown.begin(), shown.end(), 100u), 1) << output;
+}
+
+TEST_F(WebLoaderTest, ShortContentOffersRetry) {
+	const auto& build = BuildWebPlayer();
+	const str skip = build.skip.empty() ? BrowserSkip() : build.skip;
+	if (!skip.empty()) {
+		GTEST_SKIP() << skip;
+	}
+	ASSERT_EQ(build.exitCode, 0) << build.log;
+	const std::filesystem::path session = std::filesystem::path(Root()) / "retry.json";
+	std::ofstream(session, std::ios::binary) << "[{ \"after\": 3000, \"press\": \"#shalltear-error [data-shalltear-retry]\" }]\n";
+	int exitCode = -1;
+	const str output =
+		RunPage(build.folder, "--cut .slpak:65536 --log-requests --session \"" + session.generic_string() + "\" \"--args=--frames 120\"", exitCode);
+	EXPECT_EQ(exitCode, 0) << output;
+	const str page = ReadAllBytes(build.folder / "index.html");
+	const size_t at = page.find("<script src=\"Build/");
+	ASSERT_NE(at, str::npos) << page;
+	const str size = std::to_string(std::filesystem::file_size(build.folder / "Build" / page.substr(at + 19, 16) / "Content.Desktop.slpak"));
+	EXPECT_NE(output.find("The download failed (65536 of " + size + " B)."), str::npos) << output;
+	EXPECT_EQ(ContentRequests(output), (Vector<u32>{2u})) << output;
+	EXPECT_NE(output.find("player exited after"), str::npos) << output;
 }

@@ -122,4 +122,19 @@ public unsafe partial class IEditorCommand {
 			return ObjectCache.Find<Scene>(slots[1]);
 		}
 	}
+
+	public ulong MemoryBytes {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("IEditorCommand.MemoryBytes");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.iEditorCommandGetMemoryBytes(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "IEditorCommand.MemoryBytes");
+			}
+			return (ulong)slots[1];
+		}
+	}
 }

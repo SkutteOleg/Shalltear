@@ -113,6 +113,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t RHICommandListClearDepth(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::CommandList* const self = reinterpret_cast<::Shalltear::RHI::CommandList*>(static_cast<uintptr_t>(arguments[0]));
+				const ::Shalltear::RectI rect = Slots::Struct<::Shalltear::RectI>(arguments[1]);
+				const float depth = Slots::ToF32(arguments[2]);
+				self->ClearDepth(rect, depth);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t RHICommandListBindTransientSet(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::RHI::CommandList* const self = reinterpret_cast<::Shalltear::RHI::CommandList*>(static_cast<uintptr_t>(arguments[0]));
@@ -286,6 +297,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.rhiCommandListSetDepthBias = &RHICommandListSetDepthBias;
 		table.rhiCommandListSetViewportScissor = &RHICommandListSetViewportScissor;
 		table.rhiCommandListSetScissor = &RHICommandListSetScissor;
+		table.rhiCommandListClearDepth = &RHICommandListClearDepth;
 		table.rhiCommandListBindTransientSet = &RHICommandListBindTransientSet;
 		table.rhiCommandListPushConstants = &RHICommandListPushConstants;
 		table.rhiCommandListBindIndexBuffer = &RHICommandListBindIndexBuffer;

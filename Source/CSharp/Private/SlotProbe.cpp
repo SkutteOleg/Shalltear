@@ -15,6 +15,12 @@ namespace Shalltear::CSharpImpl::SlotProbe {
 		Counter _counters[3];
 		std::function<void(const Recipe&, Vec3)> _keptAction;
 
+		void ExpectAligned(const Wide* wides) {
+			if (reinterpret_cast<uintptr_t>(wides) % alignof(Wide) != 0) {
+				throw std::runtime_error("misaligned span of wides");
+			}
+		}
+
 	} // anonymous namespace
 
 	Recipe::Recipe() {
@@ -224,6 +230,23 @@ namespace Shalltear::CSharpImpl::SlotProbe {
 		return out;
 	}
 
+	f64 Weigh(std::span<const Wide> wides) {
+		ExpectAligned(wides.data());
+		f64 total = 0.0;
+		for (const Wide& wide : wides) {
+			total += wide.corner.w * wide.weight;
+		}
+		return total;
+	}
+
+	void Stretch(std::span<Wide> wides, f64 by) {
+		ExpectAligned(wides.data());
+		for (Wide& wide : wides) {
+			wide.weight *= by;
+			wide.on = !wide.on;
+		}
+	}
+
 	Counter& GetCounter() {
 		return _counters[0];
 	}
@@ -395,6 +418,16 @@ namespace Shalltear::CSharpImpl::SlotProbe {
 		if (recipes) {
 			for (const Recipe& recipe : recipes()) {
 				total += 100 * static_cast<i32>(recipe.steps.size());
+			}
+		}
+		return total;
+	}
+
+	f64 Collect(const std::function<Vector<Wide>()>& make) {
+		f64 total = 0.0;
+		if (make) {
+			for (const Wide& wide : make()) {
+				total += wide.corner.x + wide.weight;
 			}
 		}
 		return total;

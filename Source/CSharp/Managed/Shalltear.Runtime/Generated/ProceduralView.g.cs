@@ -95,4 +95,25 @@ public unsafe partial class ProceduralView {
 			}
 		}
 	}
+
+	public float Time {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = Bindings.table.proceduralViewGetTime(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralView.Time");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = Bindings.table.proceduralViewSetTime(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralView.Time");
+			}
+		}
+	}
 }

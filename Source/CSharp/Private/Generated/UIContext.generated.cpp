@@ -282,6 +282,17 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIContextSetStyleSprites(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::TextureAsset* const sheet = ResolveObject<::Shalltear::TextureAsset>(arguments[3]);
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
+				const std::string_view name = Slots::View(arguments + 1);
+				self->SetStyleSprites(name, ::Shalltear::Handle<::Shalltear::TextureAsset>(sheet));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIContextGetStyleVars(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::UI::Context* const self = reinterpret_cast<::Shalltear::UI::Context*>(static_cast<uintptr_t>(arguments[0]));
@@ -1169,6 +1180,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.uiContextSetStyleVar = &UIContextSetStyleVar;
 		table.uiContextSetStyleVars = &UIContextSetStyleVars;
 		table.uiContextSetStyleFont = &UIContextSetStyleFont;
+		table.uiContextSetStyleSprites = &UIContextSetStyleSprites;
 		table.uiContextGetStyleVars = &UIContextGetStyleVars;
 		table.uiContextGetStyleVarColor = &UIContextGetStyleVarColor;
 		table.uiContextGetStyleVarFloat = &UIContextGetStyleVarFloat;

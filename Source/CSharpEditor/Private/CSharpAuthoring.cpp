@@ -218,10 +218,11 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 
 		void ReadAssemblies(bool write, CSharpProjectFiles::Result* outWritten = nullptr) {
 			const CSharpProjectFiles::Options files = CSharpProjectFiles::GetDefaultOptions(_options.projectPath, _options.sdkRoot);
+			const u64 run = EditorConsole::BeginRun(_owner);
 			for (const CSharpAssemblies::Problem& problem : files.assemblies.problems) {
 				ConsoleOrigin origin;
 				origin.file = (fs::path(_options.projectPath) / problem.file).generic_string();
-				EditorConsole::Push(LogLevel::Error, "C#", std::format("'{}' {}", problem.file, problem.message), origin);
+				EditorConsole::Push(LogLevel::Error, "C#", std::format("'{}' {}", problem.file, problem.message), origin, run);
 			}
 			if (write) {
 				CSharpProjectFiles::Result written;
@@ -417,6 +418,7 @@ namespace Shalltear::CSharpEditor::CSharpAuthoring {
 		}
 		if (_active) {
 			CompileStatus::UnregisterOwnedBy(_owner);
+			EditorConsole::EndRunsOwnedBy(_owner);
 		}
 		_startedServers = false;
 		_buildFile.clear();

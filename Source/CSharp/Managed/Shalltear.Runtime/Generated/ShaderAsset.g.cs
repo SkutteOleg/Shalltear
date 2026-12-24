@@ -11,7 +11,7 @@ namespace Shalltear;
 
 public unsafe partial class ShaderAsset {
 	public const uint MATERIAL_DESCRIPTOR_SET = 1;
-	public const uint MAX_MATERIAL_SET_RESOURCES = 15;
+	public const uint MAX_MATERIAL_SET_RESOURCES = 31;
 	public const string ShaderAlphaClipKeyword = "SHALLTEAR_ALPHA_CLIP";
 	public const uint SHADER_BASE_VARIANT = 0;
 
@@ -809,6 +809,33 @@ public unsafe partial class ShaderAsset {
 			int status = Bindings.table.shaderAssetSetDepthValue(slots, slots + 2);
 			if (status != Bridge.OK) {
 				throw Bridge.Failure(status, "ShaderAsset.DepthValue");
+			}
+		}
+	}
+
+	public float BoundsMargin {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ShaderAsset.BoundsMargin");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			int status = Bindings.table.shaderAssetGetBoundsMargin(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderAsset.BoundsMargin");
+			}
+			return BitConverter.UInt32BitsToSingle((uint)slots[1]);
+		}
+		set {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ShaderAsset.BoundsMargin");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = _id;
+			slots[1] = BitConverter.SingleToUInt32Bits(value);
+			int status = Bindings.table.shaderAssetSetBoundsMargin(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ShaderAsset.BoundsMargin");
 			}
 		}
 	}

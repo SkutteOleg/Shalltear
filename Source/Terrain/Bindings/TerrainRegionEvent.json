@@ -1,0 +1,50 @@
+{
+	"area": "TerrainRegionEvent",
+	"slots": true,
+	"include": [
+		"Shalltear/Terrain/TerrainEvents.h"
+	],
+	"class": "Shalltear.TerrainRegionEvent",
+	"instance": "TerrainRegionEvent",
+	"natives": [
+		{
+			"name": "TerrainRegionEvent",
+			"cpp": "::Shalltear::TerrainRegionEvent",
+			"owned": true,
+			"create": true,
+			"doc": "Level 0 page of a terrain loaded or dropped."
+		}
+	],
+	"functions": [
+		{
+			"id": "GetTerrain",
+			"cpp": "self->terrain",
+			"returns": "Terrain",
+			"params": [],
+			"csharp": { "member": "Terrain", "kind": "getter" },
+			"doc": "Terrain of the page."
+		},
+		{
+			"id": "SetTerrain",
+			"cpp": "self->terrain = ::Shalltear::Handle<::Shalltear::Terrain>(value)",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Terrain", "optional": true }],
+			"csharp": { "member": "Terrain", "kind": "setter" }
+		},
+		{
+			"id": "GetBounds",
+			"cpp": "self->bounds",
+			"returns": "AABB",
+			"params": [],
+			"csharp": { "member": "Bounds", "kind": "getter" },
+			"doc": "Page's box in world space."
+		},
+		{
+			"id": "SetBounds",
+			"cpp": "self->bounds = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "AABB" }],
+			"csharp": { "member": "Bounds", "kind": "setter" }
+		}
+	]
+}

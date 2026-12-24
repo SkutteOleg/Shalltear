@@ -76,6 +76,15 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t IEditorCommandGetMemoryBytes(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::IEditorCommand* const self = reinterpret_cast<::Shalltear::IEditorCommand*>(static_cast<uintptr_t>(arguments[0]));
+				results[0] = static_cast<uint64_t>((static_cast<uint64_t>(self->GetMemoryBytes())));
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t IEditorCommandPropertySetCommandDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				::Shalltear::PropertySetCommand* const target = reinterpret_cast<::Shalltear::PropertySetCommand*>(static_cast<uintptr_t>(arguments[0]));
@@ -95,6 +104,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.iEditorCommandAsPropertySet = &IEditorCommandAsPropertySet;
 		table.iEditorCommandAsFieldState = &IEditorCommandAsFieldState;
 		table.iEditorCommandGetAffectedScene = &IEditorCommandGetAffectedScene;
+		table.iEditorCommandGetMemoryBytes = &IEditorCommandGetMemoryBytes;
 		table.iEditorCommandPropertySetCommandDelete = &IEditorCommandPropertySetCommandDelete;
 	}
 

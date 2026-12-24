@@ -1,13 +1,16 @@
 #pragma once
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Containers.h"
 #include "Shalltear/Core/Event.h"
 #include "Shalltear/Core/Graphics/TextureAsset.h"
+#include "Shalltear/Core/StringHash.h"
 #include "Shalltear/Core/UI/Context.h"
 #include "Shalltear/Core/UI/DragDrop.h"
 #include "Shalltear/Core/UI/UISystem.h"
 #include "Shalltear/Core/UI/Widgets.h"
 
+#include "Shalltear/Editor/EditorAPI.h"
 #include "Shalltear/Editor/EditorDragData.h"
 #include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorIcons.h"
@@ -19,7 +22,10 @@
 namespace Shalltear::ObjectField {
 
 	struct Desc {
+		// leave empty to show target's icon + name
 		std::string_view caption;
+		StringHash type;
+		std::string_view placeholder;
 
 		std::function<bool(const UI::DragPayload&)> accepts;
 		std::function<void(const UI::DragPayload&, Vec2)> onDrop;
@@ -33,10 +39,17 @@ namespace Shalltear::ObjectField {
 
 	struct Parts {
 		UI::ElementHandle root;
+		UI::ElementHandle icon;
 		UI::ElementHandle caption;
 		UI::ElementHandle picker;
 		UI::ElementHandle clear;
 	};
+
+	// dead target.object allowed (shown as "Missing (type)")
+	SHALLTEAR_EDITOR_API str GetCaption(const EditorPingTarget& target, StringHash type, std::string_view placeholder = {});
+
+	SHALLTEAR_EDITOR_API void SetTarget(UI::Context& context, const Parts& parts, const EditorPingTarget& target,
+										StringHash type, std::string_view placeholder = {});
 
 	namespace Detail {
 
@@ -71,14 +84,29 @@ namespace Shalltear::ObjectField {
 		context.AppendChild(parent, parts.root);
 		context.AddClass(parts.root, EditorTheme::Class::ObjectField);
 
+		parts.icon = context.CreateElement();
+		context.AppendChild(parts.root, parts.icon);
+		UI::Style iconStyle;
+		iconStyle.display = UI::Display::None;
+		iconStyle.flexShrink = 0.0f;
+		iconStyle.width = UI::Length::Pixel(EditorIcons::ComponentIcons::SizePx());
+		iconStyle.margin = {0.0f, 0.0f, EditorIcons::GutterGapPx(), 0.0f};
+		iconStyle.textAlign = UI::Align::Center;
+		context.SetStyle(parts.icon, iconStyle);
+		context.SetHoverable(parts.icon, false);
+
 		parts.caption = context.CreateElement();
 		context.AppendChild(parts.root, parts.caption);
 		context.AddClass(parts.caption, EditorTheme::Class::RowText);
 		UI::Style captionStyle;
+		captionStyle.width = UI::Length::Pixel(0.0f);
 		captionStyle.flexGrow = 1.0f;
 		context.SetStyle(parts.caption, captionStyle);
 		context.SetHoverable(parts.caption, false);
 		context.SetText(parts.caption, font, Detail::CaptionTextPx(), Detail::CaptionText(), desc.caption);
+		if (desc.caption.empty()) {
+			SetTarget(context, parts, desc.resolveTarget ? desc.resolveTarget() : EditorPingTarget{}, desc.type, desc.placeholder);
+		}
 
 		if (desc.accepts) {
 			context.Events(parts.root).onDragOver = desc.accepts;
@@ -89,6 +117,9 @@ namespace Shalltear::ObjectField {
 		if (desc.resolveTarget) {
 			context.Events(parts.root).onClick = [resolve = desc.resolveTarget]() {
 				EditorPingTarget target = resolve();
+				if (target.object != 0) {
+					target = PingTargetForInstance(target.object);
+				}
 				if (target.IsValid()) {
 					EditorEvents::PingRequested.Publish(EventBus::GetGlobal(), {target});
 				}

@@ -13,6 +13,7 @@
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
 #include "Shalltear/Core/Scene.h"
 #include "Shalltear/Core/UI.h"
+#include "Shalltear/Core/UI/VectorAsset.h"
 #include "Shalltear/Core/Window.h"
 
 #include <atomic>
@@ -526,7 +527,7 @@ TEST_F(DeviceRecoveryFixture, FramesWaitForDriverThenResume) {
 	RenderSystem::SetSceneCamerasRenderToWindows(true);
 }
 
-TEST_F(DeviceRecoveryFixture, UITextMatchesOnFirstFrameBack) {
+TEST_F(DeviceRecoveryFixture, UITextAndIconsSurviveLoss) {
 	if (!RenderSystem::IsRenderingAvailable()) {
 		GTEST_SKIP() << "no Vulkan device available";
 	}
@@ -549,6 +550,18 @@ TEST_F(DeviceRecoveryFixture, UITextMatchesOnFirstFrameBack) {
 	UI::ElementHandle label = context->CreateElement();
 	context->AppendChild(panel, label);
 	context->SetText(label, font, 18.0f, Color::White(), "Device 0123 lost & found");
+	VectorAsset triangle;
+	triangle.viewSize = {16.0f, 16.0f};
+	triangle.verbs = {VectorVerb::Move, VectorVerb::Line, VectorVerb::Line, VectorVerb::Close};
+	triangle.points = {{0.0f, 0.0f}, {16.0f, 8.0f}, {0.0f, 16.0f}};
+	VectorShape shape;
+	shape.verbCount = static_cast<u32>(triangle.verbs.size());
+	shape.pointCount = static_cast<u32>(triangle.points.size());
+	triangle.shapes.push_back(shape);
+	triangle.slotDefaults.push_back(Color(1.0f, 0.5f, 0.0f, 1.0f));
+	UI::ElementHandle icon = context->CreateElement();
+	context->AppendChild(panel, icon);
+	context->SetIcon(icon, Handle<VectorAsset>(&triangle), 24.0f);
 
 	auto frame = [&]() {
 		WindowSystem::PumpEvents();
@@ -570,6 +583,11 @@ TEST_F(DeviceRecoveryFixture, UITextMatchesOnFirstFrameBack) {
 	Vector<u8> before{GetMemoryResource(MemTag::Graphics)};
 	capture(before);
 	ASSERT_GT(DistinctTexels(before), 4u);
+	u32 orange = 0;
+	for (size_t i = 0; i < before.size(); i += 4) {
+		orange += before[i] > 200 && before[i + 2] < 60 ? 1u : 0u;
+	}
+	ASSERT_GT(orange, 100u);
 
 	ScopedLog log;
 	for (u32 round = 0; round < 2; ++round) {

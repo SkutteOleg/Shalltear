@@ -373,6 +373,16 @@ namespace Shalltear::RHI {
 		return resource ? resource->state : ResourceState::Undefined;
 	}
 
+	u32 Device::GetContentVersion(BufferHandle buffer) const {
+		BufferResource* resource = _impl->buffers.Resolve(buffer);
+		return resource && !resource->mapped ? resource->contentVersion : 0;
+	}
+
+	u32 Device::GetContentVersion(TextureHandle texture) const {
+		TextureResource* resource = _impl->textures.Resolve(texture);
+		return resource ? resource->contentVersion : 0;
+	}
+
 	SamplerHandle Device::CreateSamplerResource(const SamplerDesc& desc) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
@@ -536,9 +546,10 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "UploadBuffer: invalid handle or empty data");
 			return;
 		}
-		if (!CheckUploadBuffer(resource->size, data, offset)) {
+		if (!CheckUploadBuffer(resource->size, resource->access, data, offset)) {
 			return;
 		}
+		++resource->contentVersion;
 		if (impl->lost) {
 			return;
 		}
@@ -622,7 +633,8 @@ namespace Shalltear::RHI {
 				bool overlaps = false;
 				for (size_t j = sinceBarrier; j < k && !overlaps; ++j) {
 					const PendingTextureUpload& earlier = pendingTextureUploads[j];
-					overlaps = earlier.target == target && earlier.mipLevel == upload.mipLevel && earlier.region.Intersects(upload.region);
+					overlaps = earlier.target == target && earlier.mipLevel == upload.mipLevel && earlier.layer == upload.layer &&
+							   earlier.region.Intersects(upload.region);
 				}
 				if (overlaps) {
 					VkMemoryBarrier2 barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -640,6 +652,7 @@ namespace Shalltear::RHI {
 				VkBufferImageCopy2 copyRegion{VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2};
 				copyRegion.imageSubresource.aspectMask = isDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
 				copyRegion.imageSubresource.mipLevel = upload.mipLevel;
+				copyRegion.imageSubresource.baseArrayLayer = upload.layer;
 				copyRegion.imageSubresource.layerCount = 1;
 				copyRegion.imageOffset = {upload.region.position.x, upload.region.position.y, 0};
 				copyRegion.imageExtent = {static_cast<u32>(upload.region.size.x), static_cast<u32>(upload.region.size.y), 1};
@@ -687,6 +700,7 @@ namespace Shalltear::RHI {
 		if (!CheckUploadTexture({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 
 		u32 mipWidth = std::max(1, resource->size.x >> mipLevel);
 		u32 mipHeight = std::max(1, resource->size.y >> mipLevel);
@@ -724,7 +738,7 @@ namespace Shalltear::RHI {
 		vmaDestroyBuffer(impl->allocator, staging.buffer, staging.allocation);
 	}
 
-	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel) {
+	void Device::UploadTextureRegion(TextureHandle target, std::span<const u8> data, RectI region, u32 mipLevel, u32 layer) {
 		DeviceImpl* impl = _impl;
 		SLT_RHI_ASSERT_MAIN_THREAD(impl);
 		TextureResource* resource = impl->textures.Resolve(target);
@@ -733,9 +747,10 @@ namespace Shalltear::RHI {
 			return;
 		}
 		if (!CheckUploadTextureRegion({resource->size, resource->format, resource->mipLevels, resource->arrayLayers, resource->depth}, data, region,
-									  mipLevel)) {
+									  mipLevel, layer)) {
 			return;
 		}
+		++resource->contentVersion;
 		StagingBuffer staging = impl->lost ? StagingBuffer{} : CreateStaging(*impl, data.size(), false);
 		if (impl->lost) {
 			resource->state = ResourceState::ShaderResource;
@@ -743,7 +758,7 @@ namespace Shalltear::RHI {
 		}
 		std::memcpy(staging.mapped, data.data(), data.size());
 
-		impl->pendingTextureUploads.push_back({staging.buffer, staging.allocation, target, resource->state, region, mipLevel});
+		impl->pendingTextureUploads.push_back({staging.buffer, staging.allocation, target, resource->state, region, mipLevel, layer});
 		resource->state = ResourceState::ShaderResource;
 	}
 
@@ -844,6 +859,7 @@ namespace Shalltear::RHI {
 		}
 		impl->ImmediateSubmit([&](VkCommandBuffer cmd) { CmdGenerateMips(*impl, cmd, *resource); });
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void Device::ReadbackTexture(TextureHandle source, std::span<u8> out, u32 mipLevel, u32 layer) {

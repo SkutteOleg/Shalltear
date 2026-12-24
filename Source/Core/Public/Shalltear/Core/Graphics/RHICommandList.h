@@ -30,6 +30,8 @@ namespace Shalltear::RHI {
 		void SetDepthBias(f32 constant, f32 slope);
 		void SetViewportScissor(RectI rect);
 		void SetScissor(RectI rect);
+		// depth-only passes. Set viewport + pipeline again afterwards
+		void ClearDepth(RectI rect, f32 depth = 0.0f);
 		void BindTransientSet(u32 setIndex, TransientSet set);
 		void PushConstants(std::span<const u8> data);
 

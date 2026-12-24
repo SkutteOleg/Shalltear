@@ -183,6 +183,7 @@ namespace Shalltear {
 			str group;
 			str label;
 			StringHash component;
+			EditorSceneOps::CreateActionFn action;
 			const void* owner = nullptr;
 		};
 
@@ -557,17 +558,25 @@ namespace Shalltear {
 			return a->group != b->group ? a->group < b->group : a->label < b->label;
 		});
 		for (const CreateEntry* entry : entries) {
-			if (out.empty() || out.back().label != entry->group || out.back().children.empty()) {
-				UI::Widgets::MenuItem group;
-				group.label = entry->group;
-				out.push_back(std::move(group));
+			auto group = std::find_if(out.begin(), out.end(), [entry](const UI::Widgets::MenuItem& item) {
+				return item.label == entry->group && !item.children.empty();
+			});
+			if (group == out.end()) {
+				UI::Widgets::MenuItem made;
+				made.label = entry->group;
+				out.push_back(std::move(made));
+				group = out.end() - 1;
 			}
 			UI::Widgets::MenuItem item;
 			item.label = entry->label;
-			item.onSelect = [target, under, label = entry->label, component = entry->component]() {
-				SelectCreated(CreateWithComponent(label, component, target, under));
-			};
-			out.back().children.push_back(std::move(item));
+			if (entry->action) {
+				item.onSelect = [target, under, action = entry->action]() { SelectCreated(action(target, under)); };
+			} else {
+				item.onSelect = [target, under, label = entry->label, component = entry->component]() {
+					SelectCreated(CreateWithComponent(label, component, target, under));
+				};
+			}
+			group->children.push_back(std::move(item));
 		}
 	}
 
@@ -585,7 +594,25 @@ namespace Shalltear {
 				return false;
 			}
 		}
-		_createEntries->push_back({str(group), str(label), component, owner});
+		_createEntries->push_back({str(group), str(label), component, {}, owner});
+		return true;
+	}
+
+	bool EditorSceneOps::RegisterCreateAction(std::string_view group, std::string_view label, CreateActionFn action, const void* owner) {
+		if (group.empty() || label.empty() || !action || !owner) {
+			SLT_LOG_WARN("Editor", "ignoring Create menu action '{}/{}' (needs group/label, an action and an owner)", group, label);
+			return false;
+		}
+		if (!_createEntries) {
+			_createEntries = New<Vector<CreateEntry>>(MemTag::Editor, GetMemoryResource(MemTag::Editor));
+		}
+		for (const CreateEntry& entry : *_createEntries) {
+			if (entry.group == group && entry.label == label) {
+				SLT_LOG_WARN("Editor", "ignoring Create menu action '{}/{}' (already registered)", group, label);
+				return false;
+			}
+		}
+		_createEntries->push_back({str(group), str(label), StringHash{}, std::move(action), owner});
 		return true;
 	}
 

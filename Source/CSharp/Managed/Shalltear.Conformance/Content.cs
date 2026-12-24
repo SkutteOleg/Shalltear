@@ -32,4 +32,19 @@ static class ContentTests {
 		Check.True(error.Length > 0, "error text");
 		Check.True(!reader.IsOpen, "reader taken");
 	}
+
+	[ConformanceTest]
+	internal static void CookWriterCarriesFamilyAndReferences() {
+		U8List bytes = new();
+		PakStringPool strings = new();
+		CookWriter writer = CookWriter.Create(bytes, strings);
+		Check.Equal(TextureFamily.Desktop, writer.TextureFamily);
+		writer.TextureFamily = TextureFamily.Mobile;
+		Check.Equal(TextureFamily.Mobile, writer.TextureFamily);
+		Check.True(!writer.ReferencesNotedOnly, "loads followed");
+		writer.ReferencesNotedOnly = true;
+		Check.True(writer.ReferencesNotedOnly, "noted only");
+		GC.KeepAlive(bytes);
+		GC.KeepAlive(strings);
+	}
 }

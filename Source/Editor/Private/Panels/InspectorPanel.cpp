@@ -2,6 +2,7 @@
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
 #include "Shalltear/Core/Asset/AssetImporter.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Graphics/ReflectionProbe.h"
 #include "Shalltear/Core/Graphics/SkinnedMeshRenderer.h"
@@ -1373,6 +1374,7 @@ namespace Shalltear {
 		_eulerCache[objectId] = euler;
 		vectorRow("Rotation", "_localRotation"_hash, euler, Binding::Kind::EulerField);
 		vectorRow("Scale", "_localScale"_hash, object->GetLocalScale(), Binding::Kind::VectorField);
+		BuildTransformNotes(context, trs, objectHandle);
 
 		auto removedAt = [&](u32 slot, bool andPast) {
 			for (const PrefabInstanceDiff::RemovedComponent& removed : _overrides.removedComponents) {
@@ -1422,6 +1424,33 @@ namespace Shalltear {
 		if (!structural) {
 			MakeDisabled(context, addElement);
 		}
+	}
+
+	void InspectorPanel::BuildTransformNotes(UI::Context& context, UI::ElementHandle parent, Handle<SceneObject> object) {
+		UI::ElementHandle line = context.CreateElement();
+		context.AppendChild(parent, line);
+		context.SetHoverable(line, false);
+		context.SetText(line, UISystem::GetDefaultFont(), FieldFont(), TextDim(), "");
+		auto show = [object, line](UI::Context& target) {
+			Vector<str> notes{GetMemoryResource(MemTag::Editor)};
+			PropertyDrawers::GetTransformNotes(object, notes);
+			str text;
+			for (const str& note : notes) {
+				text += text.empty() ? note : "\n" + note;
+			}
+			if (target.GetTextString(line) != text) {
+				target.SetTextString(line, text);
+			}
+			UI::Style style = target.GetStyle(line);
+			const UI::Display display = text.empty() ? UI::Display::None : UI::Display::Flex;
+			if (style.display != display) {
+				style.display = display;
+				style.padding = {8.0f, 2.0f, 8.0f, 4.0f};
+				target.SetStyle(line, style);
+			}
+		};
+		show(context);
+		PropertyDrawers::SetRowRefresh(context, line, show, this);
 	}
 
 	void InspectorPanel::BuildComponentInsertStrip(UI::Context& context, Handle<SceneObject> owner, u32 index) {
@@ -1476,7 +1505,11 @@ namespace Shalltear {
 		if (!preserved && !customInspector) {
 			ForEachField(component, type, [&fields](const FieldInfo* field, const Variant*) { fields.push_back(field); }, FieldWalkFlagIncludeInherited | FieldWalkFlagExcludeHidden);
 		}
-		const bool hasBody = preserved || customInspector || !fields.empty();
+		Vector<ComponentInspectorSectionDesc> sections{GetMemoryResource(MemTag::Editor)};
+		if (!preserved) {
+			PropertyDrawers::GetComponentInspectorSections(type->name, sections);
+		}
+		const bool hasBody = preserved || customInspector || !fields.empty() || !sections.empty();
 
 		bool collapsed = !hasBody || _collapsedSections.contains(componentId);
 
@@ -1658,16 +1691,31 @@ namespace Shalltear {
 							"component returns as soon as a compile defines the type again.");
 			return;
 		}
+		InspectorPanel* previous = _buildingPanel;
+		_buildingPanel = this;
 		if (customInspector) {
-			InspectorPanel* previous = _buildingPanel;
-			_buildingPanel = this;
 			(*customInspector)(context, card, componentHandle);
-			_buildingPanel = previous;
-			return;
+		} else {
+			for (const FieldInfo* field : fields) {
+				BuildFieldRow(context, card, *field, componentTarget);
+			}
 		}
-		for (const FieldInfo* field : fields) {
-			BuildFieldRow(context, card, *field, componentTarget);
+		for (const ComponentInspectorSectionDesc& section : sections) {
+			UI::ElementHandle title = context.CreateElement();
+			context.AppendChild(card, title);
+			UI::Style titleStyle;
+			titleStyle.padding = {8.0f, 8.0f, 8.0f, 2.0f};
+			context.SetStyle(title, titleStyle);
+			context.SetHoverable(title, false);
+			context.SetText(title, font, FieldFont(), TextStrong(), section.label);
+			UI::ElementHandle body = context.CreateElement();
+			context.AppendChild(card, body);
+			UI::Style bodyStyle;
+			bodyStyle.flexDirection = UI::FlexDirection::Column;
+			context.SetStyle(body, bodyStyle);
+			section.draw(context, body, componentHandle);
 		}
+		_buildingPanel = previous;
 	}
 
 	void InspectorPanel::RefreshOverrides(Handle<SceneObject> object) {
@@ -2087,9 +2135,8 @@ namespace Shalltear {
 			}
 		};
 
-		field.resolveTarget = [slot]() -> EditorPingTarget {
-			return PingTargetForInstance(ReadSlot(slot));
-		};
+		field.type = pointeeName;
+		field.resolveTarget = [slot]() -> EditorPingTarget { return {.object = ReadSlot(slot)}; };
 
 		UI::Context* contextPtr = &context;
 		field.pickTooltip = tooltip;
@@ -2097,13 +2144,12 @@ namespace Shalltear {
 			OpenHandlePickerPopup(*contextPtr, slot, pointeeName, label, onAssigned);
 		};
 
-		ObjectField::Parts built = ObjectField::Build(context, row, field);
-
 		Binding binding;
-		binding.kind = Binding::Kind::HandleLabel;
+		binding.kind = Binding::Kind::Reference;
 		binding.target = slot.target;
 		binding.field = RefOn(slot.target, slot.field);
-		binding.element = built.caption;
+		binding.reference = ObjectField::Build(context, row, field);
+		binding.pointee = pointeeName;
 		binding.elementIndex = slot.element;
 		binding.nested = slot.nested;
 		_bindings.push_back(std::move(binding));
@@ -3654,7 +3700,7 @@ namespace Shalltear {
 				}
 				break;
 			}
-			case Binding::Kind::HandleLabel: {
+			case Binding::Kind::Reference: {
 				u64 id = 0;
 				if (binding.nested) {
 					if (void* at = ResolveNested(*binding.nested)) {
@@ -3665,32 +3711,7 @@ namespace Shalltear {
 				} else {
 					break;
 				}
-				str caption = "None";
-				if (id != 0) {
-					if (Object* pointee = ObjectRegistry::Resolve(id)) {
-						if (TypeRegistry::IsDerivedFrom(pointee->GetType(), SceneObject::GetReflectType())) {
-							caption = static_cast<SceneObject*>(pointee)->name;
-						} else if (const TypeInfo* assetBase = TypeRegistry::FindType(StringHash("Asset"));
-								   assetBase && TypeRegistry::IsDerivedFrom(pointee->GetType(), assetBase)) {
-							Asset* asset = static_cast<Asset*>(pointee);
-							Path path = AssetDatabase::LookupPath(asset->assetId);
-							if (!path.ToString().empty()) {
-								caption = path.GetFilename();
-							} else if (size_t mark = asset->virtualPath.find(" : "); mark != str::npos) {
-								caption = asset->virtualPath.substr(mark + 3);
-							} else {
-								caption = TypeLabel(pointee->GetType());
-							}
-						} else {
-							caption = TypeLabel(pointee->GetType());
-						}
-					} else {
-						caption = std::format("(missing {:#x})", id);
-					}
-				}
-				if (context.GetTextString(binding.element) != caption) {
-					context.SetTextString(binding.element, caption);
-				}
+				ObjectField::SetTarget(context, binding.reference, {.object = id}, binding.pointee);
 				break;
 			}
 			}
@@ -3711,6 +3732,30 @@ namespace Shalltear {
 		}
 	}
 
+	void BuildMeshRows(UI::Context& context, UI::ElementHandle parent, Handle<Object> target, const MeshAsset* mesh, InspectorPanel* panel) {
+		UI::ElementHandle meshRow = panel->MakeValueRow(context, parent, "Mesh", target, StringHash("_mesh"));
+		panel->BuildHandleRow(context, meshRow, target, StringHash("_mesh"),
+							  StringHash("MeshAsset"), "Mesh", -1,
+							  [target](u64 meshInstanceId) {
+								  EditorSceneOps::BindDefaultMaterials(target, meshInstanceId);
+							  });
+
+		u32 slotCount = 1;
+		if (mesh) {
+			for (const SubMesh& submesh : mesh->submeshes) {
+				if (submesh.materialSlot + 1 > slotCount) {
+					slotCount = submesh.materialSlot + 1;
+				}
+			}
+		}
+		for (u32 slot = 0; slot < slotCount; ++slot) {
+			str label = std::format("Material {}", slot);
+			UI::ElementHandle row = panel->MakeValueRow(context, parent, label, target, StringHash("_materials"), static_cast<i32>(slot));
+			panel->BuildHandleRow(context, row, target, StringHash("_materials"),
+								  StringHash("MaterialAsset"), label, static_cast<i32>(slot));
+		}
+	}
+
 	void RegisterBuiltInComponentInspectors() {
 		PropertyDrawers::Initialize();
 
@@ -3723,29 +3768,25 @@ namespace Shalltear {
 					return;
 				}
 				Handle<Object> target(static_cast<Object*>(renderer));
-
-				UI::ElementHandle meshRow = panel->MakeValueRow(context, parent, "Mesh", target, StringHash("_mesh"));
-				panel->BuildHandleRow(context, meshRow, target, StringHash("_mesh"),
-									  StringHash("MeshAsset"), "Mesh", -1,
-									  [target](u64 meshInstanceId) {
-										  EditorSceneOps::BindDefaultMaterials(target, meshInstanceId);
-									  });
-
-				u32 slotCount = 1;
-				if (MeshAsset* mesh = renderer->GetMesh().Get()) {
-					for (const SubMesh& submesh : mesh->submeshes) {
-						if (submesh.materialSlot + 1 > slotCount) {
-							slotCount = submesh.materialSlot + 1;
-						}
-					}
-				}
-				for (u32 slot = 0; slot < slotCount; ++slot) {
-					str label = std::format("Material {}", slot);
-					UI::ElementHandle row = panel->MakeValueRow(context, parent, label, target, StringHash("_materials"), static_cast<i32>(slot));
-					panel->BuildHandleRow(context, row, target, StringHash("_materials"),
-										  StringHash("MaterialAsset"), label, static_cast<i32>(slot));
-				}
+				BuildMeshRows(context, parent, target, renderer->GetMesh().Get(), panel);
 				BuildRendererRows(context, parent, MeshRenderer::GetReflectType(), target, panel);
+			});
+
+		PropertyDrawers::RegisterComponentInspector(
+			StringHash("InstancedMeshRenderer"),
+			[](UI::Context& context, UI::ElementHandle parent, Handle<Component> componentHandle) {
+				InstancedMeshRenderer* renderer = static_cast<InstancedMeshRenderer*>(componentHandle.Get());
+				InspectorPanel* panel = InspectorPanel::GetBuildingPanel();
+				if (!renderer || !panel) {
+					return;
+				}
+				Handle<Object> target(static_cast<Object*>(renderer));
+				BuildMeshRows(context, parent, target, renderer->GetMesh().Get(), panel);
+				const TypeInfo* type = InstancedMeshRenderer::GetReflectType();
+				BuildRendererRows(context, parent, type, target, panel);
+				if (const FieldInfo* instances = FindField(type, StringHash("_instances"))) {
+					panel->BuildFieldRow(context, parent, *instances, target);
+				}
 			});
 
 		PropertyDrawers::RegisterComponentInspector(

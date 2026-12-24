@@ -959,6 +959,7 @@ TEST_F(VisualEffectAssetFixture, StripSystemSurvivesCook) {
 
 #include "Shalltear/Core/Settings.h"
 
+#include "ArtifactKeys.h"
 #include "ScopedImportCostThreshold.h"
 
 namespace {
@@ -1059,6 +1060,22 @@ TEST_F(VisualEffectImportFixture, EffectGraphImportsCooksAndLoadsBack) {
 	AssetDatabase::UnloadAsset(asset);
 }
 
+TEST_F(VisualEffectImportFixture, EffectWithoutCompilerStampReimports) {
+	Write("Rated.sleffect", RatedFountain);
+	Asset* asset = AssetDatabase::LoadAsset(AssetPath("Rated.sleffect"));
+	if (!asset) {
+		GTEST_SKIP() << "import failed (dxcompiler.dll unavailable?)";
+	}
+	const Guid guid = asset->assetId;
+	AssetDatabase::Terminate();
+	AssetDatabase::Initialize();
+	const u64 plain = ArtifactKeys::PlainSettingsHash(AssetPath("Rated.sleffect"));
+	ASSERT_TRUE(ArtifactKeys::Rekey(guid, AssetPath("Rated.sleffect"), plain));
+
+	ASSERT_NE(nullptr, AssetDatabase::LoadAsset(AssetPath("Rated.sleffect")));
+	EXPECT_NE(ArtifactKeys::SettingsHashOf(guid), plain);
+}
+
 TEST_F(VisualEffectImportFixture, EffectImportsForWGSL) {
 	struct Translator {
 		bool installed = WebShaderTranslator::Install();
@@ -1088,6 +1105,46 @@ TEST_F(VisualEffectImportFixture, EffectImportsForWGSL) {
 	EXPECT_EQ(cookedText(*asset).find("@compute"), str::npos);
 	Delete(wgsl);
 	AssetDatabase::UnloadAsset(asset);
+}
+
+TEST_F(VisualEffectImportFixture, TemplatesImportForWeb) {
+	struct Translator {
+		bool installed = WebShaderTranslator::Install();
+		~Translator() { WebShaderTranslator::Uninstall(); }
+	} translator;
+	if (!translator.installed) {
+		GTEST_SKIP() << "Tint not found (python Scripts/fetch_prebuilt.py --web)";
+	}
+	u32 measured = 0;
+	for (u32 index = 0; index < EffectGraphEditOps::TemplateCount(); ++index) {
+		for (bool automatic : {false, true}) {
+			GraphDocument document;
+			str error;
+			ASSERT_TRUE(GraphDocumentOps::Read(EffectGraphEditOps::TemplateDocument(index), document, error)) << error;
+			for (GraphContext& context : document.contexts) {
+				if (automatic && context.node.def == GraphEffectInitialize) {
+					std::erase_if(context.node.settings, [](const GraphSetting& setting) { return setting.key == GraphEffectBoundsSettingMode; });
+					context.node.settings.push_back({str(GraphEffectBoundsSettingMode), "\"Automatic\""});
+					++measured;
+				}
+			}
+			const str name = std::format("Template{}{}.sleffect", index, automatic ? "Automatic" : "");
+			SCOPED_TRACE(name);
+			Write(name.c_str(), GraphDocumentOps::Write(document));
+			Asset* asset = AssetDatabase::LoadAsset(AssetPath(name.c_str()));
+			if (!asset && index > 0) {
+				GTEST_SKIP() << "import failed (dxcompiler.dll unavailable?)";
+			}
+			ASSERT_NE(asset, nullptr);
+			Asset* wgsl = AssetDatabase::ImportForShaderTarget(asset->assetId, ShaderTarget::WGSL);
+			EXPECT_NE(wgsl, nullptr);
+			if (wgsl) {
+				Delete(wgsl);
+			}
+			AssetDatabase::UnloadAsset(asset);
+		}
+	}
+	EXPECT_GT(measured, 0u);
 }
 
 TEST_F(VisualEffectImportFixture, TemplatesLoadFromPackage) {

@@ -393,6 +393,17 @@ TEST_F(LineRendererFixture, TrailAutodestructsWhenStill) {
 	EXPECT_FALSE(owner.IsValid());
 }
 
+TEST_F(LineRendererFixture, CasterRevisionIsNewEachCall) {
+	Handle<TrailRenderer> trail = MakeTrail(10.0f, 0.1f);
+	ASSERT_TRUE(trail.IsValid());
+	Handle<LineRenderer> line = trail->GetOwner()->AddComponent<LineRenderer>();
+	for (ProceduralRenderer* ribbon : {static_cast<ProceduralRenderer*>(trail.Get()), static_cast<ProceduralRenderer*>(line.Get())}) {
+		const u64 revision = ribbon->GetCasterRevision({}, 0.0f);
+		EXPECT_NE(revision, 0u);
+		EXPECT_NE(ribbon->GetCasterRevision({}, 0.0f), revision);
+	}
+}
+
 TEST_F(LineRendererFixture, LineSurvivesSerialization) {
 	_scene = SceneSystem::CreateScene("Saved");
 	Handle<SceneObject> object = SceneSystem::CreateObject("Line", _scene);

@@ -54,11 +54,25 @@
 			"csharp": { "member": "GetAtlasPage", "kind": "method" }
 		},
 		{
+			"id": "GetColorAtlasPage",
+			"cpp": "self->GetColorAtlasPage(outValue)",
+			"returns": "bool",
+			"params": [{ "name": "outValue", "type": "UIAtlasPage", "out": true }],
+			"csharp": { "member": "GetColorAtlasPage", "kind": "method" }
+		},
+		{
 			"id": "GetAtlasGeneration",
 			"cpp": "self->GetAtlasGeneration()",
 			"returns": "u32",
 			"params": [],
 			"csharp": { "member": "AtlasGeneration", "kind": "getter" }
+		},
+		{
+			"id": "TouchRun",
+			"cpp": "self->TouchRun(*run)",
+			"returns": "bool",
+			"params": [{ "name": "run", "type": "UIShapedRun" }],
+			"csharp": { "member": "TouchRun", "kind": "method" }
 		},
 		{
 			"id": "GetMetricsGeneration",

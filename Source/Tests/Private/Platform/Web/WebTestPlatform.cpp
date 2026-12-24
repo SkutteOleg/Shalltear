@@ -412,6 +412,14 @@ namespace TestPlatform {
 		}
 	}
 
+	bool ReadsThreadEntries() {
+		return false;
+	}
+
+	std::vector<u32> ListImageThreads(void*) {
+		return {};
+	}
+
 	bool IsArtifactKind(const str&, bool, str& outWhy) {
 		outWhy = "no players are built on this platform";
 		return false;
@@ -474,6 +482,14 @@ namespace TestPlatform {
 
 	bool CloseWindow(LaunchedProcess*) {
 		return false;
+	}
+
+	bool ShowsErrorDialogs() {
+		return false;
+	}
+
+	DialogRun RunUntilErrorDialog(const str&, u32) {
+		return {};
 	}
 
 	std::vector<IconImage> ReadWindowIcon(Handle<Window>) {

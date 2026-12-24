@@ -297,6 +297,22 @@ TEST_F(GraphicsImportFixture, ExternalGLTFWithBase64BufferImports) {
 	AssetDatabase::UnloadAsset(loaded);
 }
 
+TEST_F(GraphicsImportFixture, UnstatedMaterialImportsAsDefault) {
+	ASSERT_TRUE(StageFixture("animated.gltf"));
+	const Guid defaultMaterial = AssetDatabase::EnsureAssetIdentity(Path("engine://Materials/Default.mat"));
+	ASSERT_TRUE(defaultMaterial.IsValid());
+
+	Asset* loaded = AssetDatabase::LoadAsset(Path("project://animated.gltf"));
+	ASSERT_NE(loaded, nullptr);
+	Asset* meshAsset = ProductLookup::Load(Path("project://animated.gltf"), "Meshes/Tri");
+	ASSERT_NE(meshAsset, nullptr);
+	const MeshAsset* mesh = static_cast<MeshAsset*>(meshAsset);
+	ASSERT_EQ(mesh->defaultMaterials.size(), 1u);
+	EXPECT_EQ(mesh->defaultMaterials[0], defaultMaterial);
+	AssetDatabase::UnloadAsset(meshAsset);
+	AssetDatabase::UnloadAsset(loaded);
+}
+
 TEST_F(GraphicsImportFixture, TruncatedGlbIsRejected) {
 	ASSERT_TRUE(StageFixture("cube.glb"));
 	std::filesystem::path glb = _root / "cube.glb";

@@ -119,14 +119,6 @@ namespace Shalltear::RHI {
 			resource.layout = nullptr;
 		}
 
-		u32 SetCountOf(std::span<const DescriptorBindingDesc> bindings) {
-			u32 count = 0;
-			for (const DescriptorBindingDesc& binding : bindings) {
-				count = std::max(count, binding.set + 1);
-			}
-			return count;
-		}
-
 	} // anonymous namespace
 
 	WGPURenderPipeline DeviceImpl::RenderVariant(PipelineResource& pipeline, FrontFace face, f32 biasConstant, f32 biasSlope) {
@@ -243,8 +235,7 @@ namespace Shalltear::RHI {
 
 		PipelineResource created;
 		created.debugName = name;
-		created.bindings.assign(desc.bindings.begin(), desc.bindings.end());
-		created.setCount = SetCountOf(desc.bindings);
+		created.setCount = CountDeclaredSets(desc.bindings);
 		created.pushConstantSize = desc.pushConstantSize;
 		created.blend = desc.blend;
 		created.depth = desc.depth;
@@ -315,9 +306,19 @@ namespace Shalltear::RHI {
 		PipelineResource created;
 		created.compute = true;
 		created.debugName = name;
-		created.bindings.assign(desc.bindings.begin(), desc.bindings.end());
-		created.setCount = SetCountOf(desc.bindings);
+		created.setCount = CountDeclaredSets(desc.bindings);
 		created.pushConstantSize = desc.pushConstantSize;
+		for (const DescriptorBindingDesc& binding : desc.bindings) {
+			if (binding.type != DescriptorType::StorageBuffer || binding.set == TABLE_SET) {
+				continue;
+			}
+			if (binding.set >= BASES_SETS || binding.binding >= BASES_PER_SET) {
+				SLT_LOG_ERROR("Graphics", "CreateComputePipeline: '{}' declares a buffer at set {} binding {} (a WebGPU kernel takes sets 0-{}, bindings 0-{})",
+							  name, binding.set, binding.binding, BASES_SETS - 1, BASES_PER_SET - 1);
+				return {};
+			}
+			created.bindings.Add({binding.set, binding.binding, binding.type, ShaderStage::Compute});
+		}
 		if (!impl->BuildPipelineLayout(scanned, true, created, name)) {
 			ReleasePipelineObjects(created);
 			return {};

@@ -20,6 +20,8 @@ ENGINE_TAGS = ("Shalltear",)
 CRASH_TAGS = ("AndroidRuntime", "DEBUG", "libc")
 ANR_MARK = "ANR in "
 SETTLE_SECONDS = 1.5
+# game should also run on an emulator without a GPU
+SOAK_FRAMES = 10_000_000
 RESIZE_SIZES = ((1080, 1920), (900, 1600), (1600, 900))
 DEFAULT_GROWTH_PERCENT = 15.0
 GROWTH_FLOOR_KB = 16 * 1024
@@ -127,7 +129,7 @@ def run_steps(adb, steps, settle, sleep):
 def soak(adb, package, activity, cycles, say=print, settle=SETTLE_SECONDS, sleep=time.sleep, growth_percent=DEFAULT_GROWTH_PERCENT,
 		 log_path=None):
 	if not running(adb, package):
-		code, output = adb.shell(f"am start -W -n {package}/{activity}", timeout=120)
+		code, output = adb.shell(f"am start -W -n {package}/{activity} --es args '--frames {SOAK_FRAMES}'", timeout=120)
 		if code != 0 or "Error" in output:
 			raise SoakError(f"couldn't start {package}/{activity}: {output.strip()[:400]}")
 		sleep(settle * 2)

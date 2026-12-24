@@ -1,5 +1,7 @@
 #include "Shalltear/Physics3D/Colliders.h"
+#include "Shalltear/Physics3D/HeightFieldCollider.h"
 
+#include "HeightFields.h"
 #include "PhysicsBackend.h"
 #include "PhysicsWorld.h"
 
@@ -54,6 +56,13 @@ namespace Shalltear {
 		if (_shapeBits != 0) {
 			GetPhysicsWorld().RemoveCollider(*this);
 		}
+	}
+
+	bool Collider::IsInSimulation() const {
+		if (const auto* fields = dynamic_cast<const HeightFieldCollider*>(this)) {
+			return fields->_set && fields->_set->shapes > 0;
+		}
+		return _shapeBits != 0;
 	}
 
 	void Collider::OnEnable() {

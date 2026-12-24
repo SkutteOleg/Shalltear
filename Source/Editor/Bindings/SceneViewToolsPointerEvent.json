@@ -1,0 +1,110 @@
+{
+	"area": "SceneViewToolsPointerEvent",
+	"slots": true,
+	"include": [
+		"Shalltear/Editor/SceneViewTools.h",
+		"Shalltear/Core/Math/Geometry.h"
+	],
+	"class": "Shalltear.Editor.SceneViewToolsPointerEvent",
+	"instance": "SceneViewToolsPointerEvent",
+	"functions": [
+		{
+			"id": "GetKind",
+			"cpp": "self->kind",
+			"returns": "SceneViewToolsPointerKind",
+			"params": [],
+			"csharp": { "member": "Kind", "kind": "getter" }
+		},
+		{
+			"id": "SetKind",
+			"cpp": "self->kind = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "SceneViewToolsPointerKind" }],
+			"csharp": { "member": "Kind", "kind": "setter" }
+		},
+		{
+			"id": "GetRay",
+			"cpp": "self->ray",
+			"returns": "Ray",
+			"params": [],
+			"csharp": { "member": "Ray", "kind": "getter" }
+		},
+		{
+			"id": "SetRay",
+			"cpp": "self->ray = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Ray" }],
+			"csharp": { "member": "Ray", "kind": "setter" }
+		},
+		{
+			"id": "GetViewPosition",
+			"cpp": "self->viewPosition",
+			"returns": "Vec2",
+			"params": [],
+			"csharp": { "member": "ViewPosition", "kind": "getter" }
+		},
+		{
+			"id": "SetViewPosition",
+			"cpp": "self->viewPosition = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "Vec2" }],
+			"csharp": { "member": "ViewPosition", "kind": "setter" }
+		},
+		{
+			"id": "GetTime",
+			"cpp": "self->time",
+			"returns": "f64",
+			"params": [],
+			"csharp": { "member": "Time", "kind": "getter" }
+		},
+		{
+			"id": "SetTime",
+			"cpp": "self->time = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "f64" }],
+			"csharp": { "member": "Time", "kind": "setter" }
+		},
+		{
+			"id": "GetShift",
+			"cpp": "self->shift",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Shift", "kind": "getter" }
+		},
+		{
+			"id": "SetShift",
+			"cpp": "self->shift = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Shift", "kind": "setter" }
+		},
+		{
+			"id": "GetControl",
+			"cpp": "self->control",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Control", "kind": "getter" }
+		},
+		{
+			"id": "SetControl",
+			"cpp": "self->control = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Control", "kind": "setter" }
+		},
+		{
+			"id": "GetAlt",
+			"cpp": "self->alt",
+			"returns": "bool",
+			"params": [],
+			"csharp": { "member": "Alt", "kind": "getter" }
+		},
+		{
+			"id": "SetAlt",
+			"cpp": "self->alt = value",
+			"returns": "void",
+			"params": [{ "name": "value", "type": "bool" }],
+			"csharp": { "member": "Alt", "kind": "setter" }
+		}
+	]
+}

@@ -2149,6 +2149,62 @@ TEST_F(RetargetLiveFixture, LayerMaskUsesAuthoringRig) {
 	EXPECT_GT(Quat::Angle(pose[1].rotation, target->restPose[1].rotation), 40.0f);
 }
 
+TEST_F(RetargetLiveFixture, CutFadeContinuesOnRetargetedRig) {
+	SkeletonAsset* source = MakeRig({{"hips", -1, Vec3(0.0f, 1.0f, 0.0f), Quat::Identity()},
+									 {"arm", 0, Vec3(0.3f, 0.3f, 0.0f), Quat::Identity()},
+									 {"leg", 0, Vec3(0.0f, -0.5f, 0.0f), Quat::Identity()}});
+	SkeletonAsset* target = MakeRig({{"hips", -1, Vec3(0.0f, 0.5f, 0.0f), Quat::Identity()},
+									 {"leg", 0, Vec3(0.0f, -0.2f, 0.0f), Quat::Identity()},
+									 {"arm", 0, Vec3(0.2f, 0.1f, 0.0f), Quat::Identity()}});
+	const Handle<RetargetProfile> from(MakeProfile(source, {{"hips", {0}}, {"arm", {1}}, {"leg", {2}}}));
+	const Handle<RetargetProfile> onto(MakeProfile(target, {{"hips", {0}}, {"arm", {2}}, {"leg", {1}}}));
+	auto turned = [&](f32 degrees) {
+		AnimationClip* clip = MakeClip();
+		AddRotation(*clip, "arm", Quat::AngleAxis(degrees, Vec3::Up()));
+		AddRotation(*clip, "leg", Quat::Identity());
+		return Handle<AnimationClip>(clip);
+	};
+	const Handle<AnimationClip> first = turned(80.0f);
+	const Handle<AnimationClip> second = turned(0.0f);
+	const Handle<AnimationClip> third = turned(40.0f);
+
+	const Handle<SceneObject> objects[] = {MakeRigObject(target, "whole"), MakeRigObject(target, "cut")};
+	Handle<Animator> animators[2];
+	for (size_t index = 0; index < 2; ++index) {
+		animators[index] = objects[index]->AddComponent<Animator>();
+		animators[index]->SetApplyRootMotion(false);
+		animators[index]->SetRetarget(from, onto);
+		animators[index]->Play(first, 0.0f);
+	}
+	auto turn = [&](size_t index) {
+		return Quat::Angle(Quat::Identity(), objects[index]->GetComponent<Skeleton>()->GetLocalPose()[2].rotation);
+	};
+	RunUpdate(0.02f);
+	RunUpdate(0.02f);
+	ASSERT_TRUE(animators[0]->IsRetargeting());
+	ASSERT_NEAR(turn(0), 80.0f, 0.1f);
+
+	animators[0]->Play(second, 0.4f);
+	animators[1]->Play(second, 0.4f);
+	for (i32 frame = 0; frame < 4; ++frame) {
+		RunUpdate(0.02f);
+	}
+	animators[1]->Play(third, 0.4f);
+	RunUpdate(0.02f);
+	ASSERT_GT(turn(0), 55.0f);
+	EXPECT_NEAR(turn(1), turn(0), 0.1f);
+	for (i32 frame = 0; frame < 25; ++frame) {
+		RunUpdate(0.02f);
+	}
+	EXPECT_NEAR(turn(1), 40.0f, 0.1f);
+
+	animators[1]->Play(first, 0.4f);
+	animators[1]->ClearRetarget();
+	RunUpdate(0.02f);
+	EXPECT_FALSE(animators[1]->IsTransitioning());
+	EXPECT_NEAR(turn(1), 80.0f, 0.1f);
+}
+
 TEST_F(RetargetLiveFixture, ClearedRetargetRestoresRig) {
 	SkeletonAsset* rig = MakeRig({{"Hips", -1, Vec3(0.0f, 1.0f, 0.0f), Quat::Identity()},
 								  {"Spine", 0, Vec3(0.0f, 0.5f, 0.0f), Quat::Identity()}});

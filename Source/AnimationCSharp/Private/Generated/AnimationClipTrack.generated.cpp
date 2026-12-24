@@ -127,7 +127,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		int32_t AnimationClipTrackSetValues(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			return ScriptRuntime::Guard([&] {
 				::Shalltear::AnimationClip::Track* const self = reinterpret_cast<::Shalltear::AnimationClip::Track*>(static_cast<uintptr_t>(arguments[0]));
-				const std::span<const ::Shalltear::Vec4> value(reinterpret_cast<const ::Shalltear::Vec4*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				Slots::Aligned<const ::Shalltear::Vec4> valueAligned(arguments[1], arguments[2]);
+				const std::span<const ::Shalltear::Vec4> value = valueAligned.View();
 				self->values = Slots::ToVector<::Shalltear::Vec4>(value);
 			});
 		}

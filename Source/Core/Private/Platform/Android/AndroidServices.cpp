@@ -188,4 +188,9 @@ namespace Shalltear::Platform::Services {
 		return open && open(url);
 	}
 
+	bool ShowErrorDialog(std::string_view title, std::string_view text) {
+		const auto show = Android::Hooks().showErrorDialog;
+		return show && show(title, text);
+	}
+
 } // namespace Shalltear::Platform::Services

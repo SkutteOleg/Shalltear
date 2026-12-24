@@ -74,22 +74,27 @@ TEST_F(WebPageTest, MarksAreFilled) {
 	values.moduleName = "Coin Game";
 	values.floor = "Chrome or Edge 137, Firefox 153 or Safari 27";
 	values.icons = true;
+	values.downloads.push_back({"Coin Game.wasm", 9, 0x0123456789abcdefull});
+	values.downloads.push_back({"Content.Desktop.slpak", 7, 0xfull});
 	str page;
 	str error;
 	ASSERT_TRUE(WebPage::Fill(Template, values, page, error)) << error;
 	EXPECT_NE(page.find("<title>Coins &amp; &lt;Gems&gt;</title>"), str::npos) << page;
 	EXPECT_NE(page.find("<link rel=\"manifest\" href=\"manifest.webmanifest\">"), str::npos) << page;
 	EXPECT_NE(page.find("<script src=\"Build/0123456789abcdef/ShalltearLoader.js\" data-module=\"Coin%20Game\" data-families=\"Desktop Mobile\" "
-						"data-isolation=\"1\" data-floor=\"Chrome or Edge 137, Firefox 153 or Safari 27\"></script>"),
+						"data-isolation=\"1\" data-floor=\"Chrome or Edge 137, Firefox 153 or Safari 27\" data-caching=\"1\" "
+						"data-files=\"Coin%20Game.wasm:9:0123456789abcdef Content.Desktop.slpak:7:000000000000000f\"></script>"),
 			  str::npos)
 		<< page;
 	EXPECT_EQ(page.find("{{SHALLTEAR_"), str::npos) << page;
 
 	values.isolationWorker = false;
+	values.dataCaching = false;
 	values.icons = false;
 	values.fixedAspect = {16, 9};
 	ASSERT_TRUE(WebPage::Fill(Template, values, page, error)) << error;
 	EXPECT_NE(page.find("data-isolation=\"0\""), str::npos) << page;
+	EXPECT_NE(page.find("data-caching=\"0\""), str::npos) << page;
 	EXPECT_NE(page.find("aspect-ratio: 16 / 9"), str::npos) << page;
 	EXPECT_EQ(page.find("manifest.webmanifest"), str::npos) << page;
 
@@ -117,15 +122,31 @@ TEST_F(WebPageTest, BuildFolderNameIsItsFilesHash) {
 	str a;
 	str b;
 	str c;
+	Vector<WebPage::BuildFile> aFiles{GetMemoryResource(MemTag::Editor)};
+	Vector<WebPage::BuildFile> bFiles{GetMemoryResource(MemTag::Editor)};
+	Vector<WebPage::BuildFile> cFiles{GetMemoryResource(MemTag::Editor)};
 	str error;
-	ASSERT_TRUE(WebPage::HashFolder((_root / "a").generic_string(), a, error)) << error;
-	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, error)) << error;
-	ASSERT_TRUE(WebPage::HashFolder((_root / "c").generic_string(), c, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "a").generic_string(), a, aFiles, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, bFiles, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "c").generic_string(), c, cFiles, error)) << error;
 	EXPECT_EQ(a.size(), 16u);
 	EXPECT_EQ(a, b);
 	EXPECT_NE(a, c);
+	ASSERT_EQ(aFiles.size(), 5u);
+	EXPECT_EQ(aFiles[0].name, "Content.Desktop.slpak");
+	EXPECT_EQ(aFiles[0].size, 7u);
+	EXPECT_EQ(aFiles[0].hash, 0xe177654e8aeb6b13ull);
+	EXPECT_EQ(aFiles[3].name, "Game.wasm");
+	EXPECT_EQ(aFiles[3].size, 6u);
+	EXPECT_EQ(aFiles[3].hash, 0x43e6a23362b6daddull);
+	ASSERT_EQ(cFiles.size(), 5u);
+	EXPECT_EQ(cFiles[3].hash, 0x43e6823362b6a47dull);
+	for (size_t at : {0u, 1u, 2u, 4u}) {
+		EXPECT_EQ(cFiles[at].name, aFiles[at].name);
+		EXPECT_EQ(cFiles[at].hash, aFiles[at].hash) << aFiles[at].name;
+	}
 	fs::rename(_root / "b" / "Content.Mobile.slpak", _root / "b" / "Content.Mobilf.slpak");
-	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, error)) << error;
+	ASSERT_TRUE(WebPage::HashFolder((_root / "b").generic_string(), b, bFiles, error)) << error;
 	EXPECT_NE(a, b);
 }
 
@@ -133,29 +154,38 @@ TEST_F(WebPageTest, OlderBuildIsKept) {
 	const fs::path builds = _root / "Build";
 	str first;
 	str second;
+	Vector<WebPage::BuildFile> files{GetMemoryResource(MemTag::Editor)};
 	u32 older = 0;
 	str error;
 	StageBuild(builds / ".staging", "first");
-	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), first, older, error)) << error;
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), first, files, older, error)) << error;
 	EXPECT_EQ(older, 0u);
 	StageBuild(builds / ".staging", "second");
-	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), second, older, error)) << error;
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), second, files, older, error)) << error;
 	EXPECT_NE(first, second);
 	EXPECT_EQ(older, 1u);
 	EXPECT_TRUE(fs::is_regular_file(builds / first / "Game.wasm"));
 	EXPECT_TRUE(fs::is_regular_file(builds / second / "Game.wasm"));
 	EXPECT_FALSE(fs::exists(builds / ".staging"));
+	ASSERT_EQ(files.size(), 5u);
+	EXPECT_EQ(files[3].name, "Game.wasm");
+	EXPECT_EQ(files[3].size, 6u);
 
 	StageBuild(builds / ".staging", "second");
 	str again;
-	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), again, older, error)) << error;
+	Vector<WebPage::BuildFile> againFiles{GetMemoryResource(MemTag::Editor)};
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), again, againFiles, older, error)) << error;
 	EXPECT_EQ(again, second);
 	EXPECT_EQ(older, 1u);
 	EXPECT_FALSE(fs::exists(builds / ".staging"));
+	ASSERT_EQ(againFiles.size(), 5u);
+	EXPECT_EQ(againFiles[3].hash, files[3].hash);
 
 	StageBuild(builds / ".staging", "third");
 	str third;
-	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), third, older, error, false)) << error;
+	Vector<WebPage::BuildFile> thirdFiles{GetMemoryResource(MemTag::Editor)};
+	ASSERT_TRUE(WebPage::PlaceBuild(builds.generic_string(), (builds / ".staging").generic_string(), third, thirdFiles, older, error, false))
+		<< error;
 	EXPECT_NE(third, first);
 	EXPECT_NE(third, second);
 	EXPECT_EQ(older, 0u);

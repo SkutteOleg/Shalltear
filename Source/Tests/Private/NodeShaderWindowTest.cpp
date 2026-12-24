@@ -29,9 +29,11 @@
 #include "Shalltear/Editor/AssetOpeners.h"
 #include "Shalltear/Editor/EditorDocuments.h"
 #include "Shalltear/Editor/EditorExtensions.h"
+#include "Shalltear/Editor/EditorEvents.h"
 #include "Shalltear/Editor/EditorIcons.h"
 #include "Shalltear/Editor/EditorPreviews.h"
 #include "Shalltear/Editor/EditorSelection.h"
+#include "Shalltear/Editor/EditorTheme.h"
 #include "Shalltear/Editor/GraphDocument.h"
 #include "Shalltear/Editor/PanelManager.h"
 #include "Shalltear/Editor/UndoSystem.h"
@@ -939,6 +941,46 @@ TEST_F(NodeShaderWindowFixture, CustomFunctionIsEditedInInspector) {
 		}
 	}
 	EXPECT_EQ(body, "Out = 1.0;\nOut = 2.0;");
+}
+
+TEST_F(NodeShaderWindowFixture, FunctionFileClickPingsIt) {
+	std::filesystem::create_directories(_root / "Assets");
+	WriteProjectFile("Assets/Ripples.hlsl", "void Ripples_float(out float4 Out)\n{\n\tOut = 1.0;\n}\n");
+	AssetDatabase::ScanProjectDirectory();
+	const Guid file = AssetDatabase::LookupGuid(Path("project://Assets/Ripples.hlsl"));
+	ASSERT_TRUE(file.IsValid());
+	NodeShaderWindow* window = Open(StageGraph("Filed.slshader"));
+	ASSERT_NE(window, nullptr);
+	const u32 node = Pick(*window, "Custom Function", {-300.0f, 0.0f});
+	ASSERT_NE(node, 0u);
+	Frame();
+	Frame();
+	UI::Context* context = ContextShowing("Source");
+	ASSERT_NE(context, nullptr);
+	EditorTheme::ApplyToContext(*context);
+	EXPECT_TRUE(context->IsAlive(FindByText(*context, FieldAfter(*context, "Source"), "None (Shader)")));
+
+	ASSERT_TRUE(window->Edit("Source", [&](GraphDocument& document) {
+		return Ops::SetNodeSetting(document, node, GraphCustomFunctionSource, Ops::Quote(file.ToString()));
+	}));
+	Frame();
+	Frame();
+	context = ContextShowing("Source");
+	ASSERT_NE(context, nullptr);
+	const UI::ElementHandle caption = FindByText(*context, FieldAfter(*context, "Source"), "Ripples");
+	ASSERT_TRUE(context->IsAlive(caption));
+
+	class Listener final : public Object {
+	public:
+		Guid asset;
+
+		void OnPing(const EditorPingRequestedEvent& event) { asset = event.target.asset; }
+	};
+	Listener* listener = New<Listener>(MemTag::Editor);
+	EditorEvents::PingRequested.Subscribe(EventBus::GetGlobal(), Handle<Listener>(listener), &Listener::OnPing);
+	ClickElement(*context, caption);
+	EXPECT_EQ(listener->asset, file);
+	Delete(listener);
 }
 
 TEST_F(NodeShaderWindowFixture, FailedFunctionShownOnNode) {

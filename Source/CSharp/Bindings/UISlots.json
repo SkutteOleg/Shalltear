@@ -442,14 +442,15 @@
 		{
 			"name": "UIAtlasPage",
 			"cpp": "::Shalltear::UI::AtlasPage",
-			"size": 28,
+			"size": 32,
 			"align": 4,
 			"fields": [
 				{ "name": "texture", "type": "RHITextureHandle", "offset": 0 },
 				{ "name": "size", "type": "Vec2I", "offset": 8 },
 				{ "name": "format", "type": "UIAtlasFormat", "offset": 16 },
 				{ "name": "entries", "type": "u32", "offset": 20 },
-				{ "name": "full", "type": "bool", "offset": 24 }
+				{ "name": "full", "type": "bool", "offset": 24 },
+				{ "name": "livePages", "type": "u32", "offset": 28 }
 			]
 		},
 		{
@@ -523,7 +524,7 @@
 			"fields": [
 				{ "name": "entries", "type": "u32", "offset": 0 },
 				{ "name": "rasterizations", "type": "u32", "offset": 4 },
-				{ "name": "compactions", "type": "u32", "offset": 8 },
+				{ "name": "pageTurns", "type": "u32", "offset": 8 },
 				{ "name": "atlasBytes", "type": "u32", "offset": 12 }
 			]
 		},
@@ -562,12 +563,13 @@
 		{
 			"name": "UIShapedSpan",
 			"cpp": "::Shalltear::UI::ShapedSpan",
-			"size": 12,
+			"size": 16,
 			"align": 4,
 			"fields": [
 				{ "name": "glyph", "type": "u32", "offset": 0 },
 				{ "name": "outlineGlyph", "type": "u32", "offset": 4 },
-				{ "name": "paint", "type": "u16", "offset": 8 }
+				{ "name": "paint", "type": "u16", "offset": 8 },
+				{ "name": "colorGlyph", "type": "u32", "offset": 12 }
 			]
 		},
 		{
@@ -579,6 +581,17 @@
 				{ "name": "rect", "type": "UIRect", "offset": 0 },
 				{ "name": "paint", "type": "u16", "offset": 16 },
 				{ "name": "kind", "type": "UITextDecoration", "offset": 18 }
+			]
+		},
+		{
+			"name": "UIShapedImage",
+			"cpp": "::Shalltear::UI::ShapedImage",
+			"size": 20,
+			"align": 4,
+			"fields": [
+				{ "name": "rect", "type": "UIRect", "offset": 0 },
+				{ "name": "image", "type": "u16", "offset": 16 },
+				{ "name": "paint", "type": "u16", "offset": 18 }
 			]
 		},
 		{

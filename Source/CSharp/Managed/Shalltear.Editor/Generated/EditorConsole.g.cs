@@ -85,24 +85,49 @@ public static unsafe partial class EditorConsole {
 	}
 
 	[System.Runtime.CompilerServices.SkipLocalsInit]
-	public static void Push(LogLevel level, string category, string message, ConsoleOrigin origin) {
+	public static void Push(LogLevel level, string category, string message, ConsoleOrigin origin, ulong run = 0) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("EditorConsole.Push");
 		}
 		using UTF8Scratch categoryText = new(category, stackalloc byte[UTF8Scratch.STACK_BYTES]);
 		using UTF8Scratch messageText = new(message, stackalloc byte[UTF8Scratch.STACK_BYTES]);
 		ArgumentNullException.ThrowIfNull(origin);
-		ulong* slots = stackalloc ulong[6];
+		ulong* slots = stackalloc ulong[7];
 		slots[0] = (ulong)(long)(int)level;
 		slots[1] = (ulong)categoryText.Text.ptr;
 		slots[2] = (ulong)categoryText.Text.length;
 		slots[3] = (ulong)messageText.Text.ptr;
 		slots[4] = (ulong)messageText.Text.length;
 		slots[5] = origin.Pointer;
-		int status = EditorBindings.table.editorConsolePush(slots, slots + 6);
+		slots[6] = (ulong)run;
+		int status = EditorBindings.table.editorConsolePush(slots, slots + 7);
 		if (status != Bridge.OK) {
 			throw Bridge.Failure(status, "EditorConsole.Push");
 		}
+	}
+
+	public static ulong BeginRun() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorConsole.BeginRun");
+		}
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.editorConsoleBeginRun(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "EditorConsole.BeginRun");
+		}
+		return (ulong)slots[0];
+	}
+
+	public static uint EndRunsOwnedBy() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("EditorConsole.EndRunsOwnedBy");
+		}
+		ulong* slots = stackalloc ulong[1];
+		int status = EditorBindings.table.editorConsoleEndRunsOwnedBy(slots, slots);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "EditorConsole.EndRunsOwnedBy");
+		}
+		return (uint)slots[0];
 	}
 
 	public static ulong ReadSince(ulong sinceSequence, out ConsoleEntry[] outValue) {
@@ -152,6 +177,20 @@ public static unsafe partial class EditorConsole {
 		int status = EditorBindings.table.editorConsoleClear(slots, slots);
 		if (status != Bridge.OK) {
 			throw Bridge.Failure(status, "EditorConsole.Clear");
+		}
+	}
+
+	public static ulong ClearCount {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorConsole.ClearCount");
+			}
+			ulong* slots = stackalloc ulong[1];
+			int status = EditorBindings.table.editorConsoleGetClearCount(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorConsole.ClearCount");
+			}
+			return (ulong)slots[0];
 		}
 	}
 

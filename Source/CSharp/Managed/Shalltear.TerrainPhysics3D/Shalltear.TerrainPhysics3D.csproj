@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>$(ShalltearTargetFramework)</TargetFramework>
+		<RootNamespace>Shalltear</RootNamespace>
+		<IsAotCompatible>true</IsAotCompatible>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="../Shalltear.Runtime/Shalltear.Runtime.csproj" Private="false" />
+		<ProjectReference Include="../Shalltear.Physics3D/Shalltear.Physics3D.csproj" Private="false" />
+		<ProjectReference Include="../Shalltear.Terrain/Shalltear.Terrain.csproj" Private="false" />
+	</ItemGroup>
+</Project>

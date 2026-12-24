@@ -10,6 +10,8 @@
 		<Compile Include="../Shalltear.Conformance/Check.cs" Link="Check.cs" />
 		<ProjectReference Include="../Shalltear.Runtime/Shalltear.Runtime.csproj" Private="false" />
 		<ProjectReference Include="../Shalltear.Editor/Shalltear.Editor.csproj" Private="false" />
+		<ProjectReference Include="../Shalltear.Terrain/Shalltear.Terrain.csproj" Private="false" />
+		<ProjectReference Include="../Shalltear.TerrainEditor/Shalltear.TerrainEditor.csproj" Private="false" />
 		<ProjectReference Include="../Shalltear.Generators/Shalltear.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 </Project>

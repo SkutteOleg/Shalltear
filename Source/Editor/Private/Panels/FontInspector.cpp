@@ -33,6 +33,8 @@ namespace Shalltear {
 			Vector<Guid> savedFallbacks{GetMemoryResource(MemTag::Editor)};
 			SyntheticBoldSpacing boldSpacing = SyntheticBoldSpacing::Widened;
 			SyntheticBoldSpacing savedBoldSpacing = SyntheticBoldSpacing::Widened;
+			ColorGlyphs colorGlyphs = ColorGlyphs::Color;
+			ColorGlyphs savedColorGlyphs = ColorGlyphs::Color;
 		};
 		FontDraft* _draft = nullptr;
 
@@ -52,6 +54,8 @@ namespace Shalltear {
 				_draft->savedFallbacks.assign(font.fallbacks.begin(), font.fallbacks.end());
 				_draft->boldSpacing = font.syntheticBoldSpacing;
 				_draft->savedBoldSpacing = font.syntheticBoldSpacing;
+				_draft->colorGlyphs = font.colorGlyphs;
+				_draft->savedColorGlyphs = font.colorGlyphs;
 			}
 			return *_draft;
 		}
@@ -95,6 +99,25 @@ namespace Shalltear {
 			return row;
 		}
 
+		void AddChoice(Context& context, ElementHandle parent, std::string_view label, std::span<const std::string_view> items, u32 selected,
+					   std::function<void(u32)> onSelect) {
+			ElementHandle row = AddRow(context, parent);
+			ElementHandle caption = context.CreateElement();
+			context.AppendChild(row, caption);
+			Style captionStyle;
+			captionStyle.margin = {0.0f, 0.0f, 8.0f, 0.0f};
+			context.SetStyle(caption, captionStyle);
+			context.SetHoverable(caption, false);
+			context.SetText(caption, UISystem::GetDefaultFont(), BodyPx(), EditorTheme::GetColor(ColorToken::WidgetText), label);
+			Widgets::DropdownDesc dropdown;
+			dropdown.items = items;
+			dropdown.selected = selected;
+			dropdown.font = UISystem::GetDefaultFont();
+			dropdown.fontSizePx = BodyPx();
+			dropdown.onSelect = std::move(onSelect);
+			Widgets::Dropdown(context, row, dropdown);
+		}
+
 		void AddLine(Context& context, ElementHandle parent, std::string_view text) {
 			ElementHandle line = context.CreateElement();
 			context.AppendChild(parent, line);
@@ -106,10 +129,7 @@ namespace Shalltear {
 							EditorTheme::GetColor(ColorToken::WidgetTextDim), text);
 		}
 
-		str Caption(const Guid& fallback) {
-			const Path path = AssetDatabase::LookupPath(fallback);
-			return path.ToString().empty() ? std::format("Missing ({})", fallback.ToString()) : str(path.GetFilename());
-		}
+		str Caption(const Guid& font) { return ObjectField::GetCaption({.asset = font}, FontAsset::GetReflectType()->name); }
 
 		bool TakesFont(const DragPayload& payload, const Guid& self) {
 			if (payload.type != "Asset"_hash || !payload.data.Is<AssetDragData>()) {
@@ -143,11 +163,10 @@ namespace Shalltear {
 						  const std::function<void()>& rebuild) {
 			ElementHandle row = AddRow(context, parent);
 			const Guid entry = (_draft->*list)[index];
-			const str caption = Caption(entry);
 			Context* contextPtr = &context;
 
 			ObjectField::Desc field;
-			field.caption = caption;
+			field.type = FontAsset::GetReflectType()->name;
 			field.accepts = [self](const DragPayload& payload) { return TakesFont(payload, self); };
 			field.onDrop = [self, list, index, rebuild](const DragPayload& payload, Vec2) {
 				if (_draft && index < (_draft->*list).size() && TakesFont(payload, self)) {
@@ -259,26 +278,21 @@ namespace Shalltear {
 
 			AddInspectorHeader(context, parent, "Synthetic Bold", EditorTheme::GetColor(ColorToken::TextStrong));
 			AddLine(context, parent, "Thickened glyphs for bold text when no face is bold");
-			ElementHandle spacingRow = AddRow(context, parent);
-			ElementHandle spacingLabel = context.CreateElement();
-			context.AppendChild(spacingRow, spacingLabel);
-			Style labelStyle;
-			labelStyle.margin = {0.0f, 0.0f, 8.0f, 0.0f};
-			context.SetStyle(spacingLabel, labelStyle);
-			context.SetHoverable(spacingLabel, false);
-			context.SetText(spacingLabel, UISystem::GetDefaultFont(), BodyPx(), EditorTheme::GetColor(ColorToken::WidgetText), "Spacing");
 			static constexpr std::string_view Spacings[] = {"Widened", "Regular"};
-			Widgets::DropdownDesc spacing;
-			spacing.items = Spacings;
-			spacing.selected = static_cast<u32>(_draft->boldSpacing);
-			spacing.font = UISystem::GetDefaultFont();
-			spacing.fontSizePx = BodyPx();
-			spacing.onSelect = [](u32 index) {
+			AddChoice(context, parent, "Spacing", Spacings, static_cast<u32>(_draft->boldSpacing), [](u32 index) {
 				if (_draft) {
 					_draft->boldSpacing = index == 1 ? SyntheticBoldSpacing::Regular : SyntheticBoldSpacing::Widened;
 				}
-			};
-			Widgets::Dropdown(context, spacingRow, spacing);
+			});
+
+			AddInspectorHeader(context, parent, "Color Glyphs", EditorTheme::GetColor(ColorToken::TextStrong));
+			AddLine(context, parent, "Vector emoji drawn in color/as outlines in text color (bitmap emoji always in color)");
+			static constexpr std::string_view Modes[] = {"Color", "Outline"};
+			AddChoice(context, parent, "Draw As", Modes, static_cast<u32>(_draft->colorGlyphs), [](u32 index) {
+				if (_draft) {
+					_draft->colorGlyphs = index == 1 ? ColorGlyphs::Outline : ColorGlyphs::Color;
+				}
+			});
 
 			ElementHandle row = AddRow(context, parent);
 			Style end = context.GetStyle(row);
@@ -304,12 +318,13 @@ namespace Shalltear {
 			apply.fontSizePx = BodyPx();
 			apply.onClick = [path, rebuild]() {
 				if (!_draft || (_draft->faces == _draft->savedFaces && _draft->fallbacks == _draft->savedFallbacks &&
-								_draft->boldSpacing == _draft->savedBoldSpacing)) {
+								_draft->boldSpacing == _draft->savedBoldSpacing && _draft->colorGlyphs == _draft->savedColorGlyphs)) {
 					return;
 				}
 				const Vector<Guid> faces = _draft->faces;
 				const Vector<Guid> fallbacks = _draft->fallbacks;
-				FontInspectorOps::Apply(path, {faces.data(), faces.size()}, {fallbacks.data(), fallbacks.size()}, _draft->boldSpacing);
+				FontInspectorOps::Apply(path, {faces.data(), faces.size()}, {fallbacks.data(), fallbacks.size()}, _draft->boldSpacing,
+										_draft->colorGlyphs);
 				_draft->asset = Guid{};
 				rebuild();
 			};

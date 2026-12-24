@@ -22,6 +22,20 @@
       },
       "shalltear.runtime": {
         "type": "Project"
+      },
+      "shalltear.terrain": {
+        "type": "Project",
+        "dependencies": {
+          "Shalltear.Runtime": "[1.0.0, )"
+        }
+      },
+      "shalltear.terrainphysics3d": {
+        "type": "Project",
+        "dependencies": {
+          "Shalltear.Physics3D": "[1.0.0, )",
+          "Shalltear.Runtime": "[1.0.0, )",
+          "Shalltear.Terrain": "[1.0.0, )"
+        }
       }
     }
   }

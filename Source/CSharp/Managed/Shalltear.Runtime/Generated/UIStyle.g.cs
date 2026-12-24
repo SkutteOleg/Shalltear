@@ -867,6 +867,45 @@ public unsafe partial class UIStyle {
 		}
 	}
 
+	public bool TryGetTextSprites(out Texture? found) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIStyle.TryGetTextSprites");
+		}
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		int status = Bindings.table.uiStyleTryGetTextSprites(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIStyle.TryGetTextSprites");
+		}
+		found = ObjectCache.Find<Texture>(slots[2]);
+		return slots[1] != 0;
+	}
+
+	public void ClearTextSprites() {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIStyle.ClearTextSprites");
+		}
+		ulong* slots = stackalloc ulong[1];
+		slots[0] = Pointer;
+		int status = Bindings.table.uiStyleClearTextSprites(slots, slots + 1);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIStyle.ClearTextSprites");
+		}
+	}
+
+	public void SetTextSprites(Texture? value = null) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIStyle.SetTextSprites");
+		}
+		ulong* slots = stackalloc ulong[2];
+		slots[0] = Pointer;
+		slots[1] = value is null ? 0UL : value._id;
+		int status = Bindings.table.uiStyleSetTextSprites(slots, slots + 2);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIStyle.SetTextSprites");
+		}
+	}
+
 	public bool TryGetFontSize(out UILength found) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("UIStyle.TryGetFontSize");

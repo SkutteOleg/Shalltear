@@ -231,6 +231,27 @@ public unsafe partial class CookOpsPakAssetSource {
 		}
 	}
 
+	public bool ReferencesNotedOnly {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.cookOpsPakAssetSourceGetReferencesNotedOnly(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakAssetSource.ReferencesNotedOnly");
+			}
+			return slots[1] != 0;
+		}
+		set {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = value ? 1UL : 0UL;
+			int status = EditorBindings.table.cookOpsPakAssetSourceSetReferencesNotedOnly(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "CookOpsPakAssetSource.ReferencesNotedOnly");
+			}
+		}
+	}
+
 	public ushort Flags {
 		get {
 			ulong* slots = stackalloc ulong[2];

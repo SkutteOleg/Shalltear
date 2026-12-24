@@ -23,6 +23,14 @@ namespace Shalltear::CSharpImpl::Generated {
 					updateAtlas(a0, a1, a2);
 				}
 			}
+			std::function<void(Shalltear::RHI::TextureHandle)> destroyAtlas;
+			void DestroyAtlas(Shalltear::RHI::TextureHandle a0) override {
+				if (destroyAtlas) {
+					destroyAtlas(a0);
+				} else {
+					::Shalltear::UI::IAtlasBackend::DestroyAtlas(a0);
+				}
+			}
 		};
 
 	} // anonymous namespace
@@ -75,6 +83,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t UIAtlasBackendProxySetDestroyAtlas(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				UIAtlasBackendProxy* const self = reinterpret_cast<UIAtlasBackendProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<void(Shalltear::RHI::TextureHandle)> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold](const auto& a0) -> Slots::ResultOf<std::function<void(Shalltear::RHI::TextureHandle)>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						callArguments[0] = Slots::Pointer<::Shalltear::RHI::TextureHandle>(a0);
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return;
+						}
+					};
+				}
+				self->destroyAtlas = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t UIAtlasBackendProxyGetBase(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				UIAtlasBackendProxy* const self = reinterpret_cast<UIAtlasBackendProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -106,6 +134,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	void FillUIAtlasBackendProxyBindings(SltBindings& table) {
 		table.uiAtlasBackendProxySetCreateAtlas = &UIAtlasBackendProxySetCreateAtlas;
 		table.uiAtlasBackendProxySetUpdateAtlas = &UIAtlasBackendProxySetUpdateAtlas;
+		table.uiAtlasBackendProxySetDestroyAtlas = &UIAtlasBackendProxySetDestroyAtlas;
 		table.uiAtlasBackendProxyGetBase = &UIAtlasBackendProxyGetBase;
 		table.uiAtlasBackendProxyUIAtlasBackendProxyDelete = &UIAtlasBackendProxyUIAtlasBackendProxyDelete;
 		table.uiAtlasBackendProxyUIAtlasBackendProxyNew = &UIAtlasBackendProxyUIAtlasBackendProxyNew;

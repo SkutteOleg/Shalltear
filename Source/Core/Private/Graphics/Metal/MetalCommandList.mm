@@ -2,12 +2,56 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace Shalltear::RHI {
 
 	namespace {
 
 		CommandAudit* _audit = nullptr;
+
+		bool LayoutMatches(const BoundSet& bound, const PipelineResource& pipeline, u32 set) {
+			return bound.layoutHash == pipeline.setLayoutHash[set] && bound.pushConstantSize == pipeline.pushConstantSize;
+		}
+
+		void NoteBoundSet(CommandListImpl& list, const PipelineResource& pipeline, u32 set) {
+			BoundSet* sets = list.boundSets[pipeline.isCompute ? 1u : 0u];
+			for (u32 lower = 0; lower < set; ++lower) {
+				if (!LayoutMatches(sets[lower], pipeline, lower)) {
+					sets[lower] = {pipeline.setLayoutHash[lower], pipeline.pushConstantSize, false};
+				}
+			}
+			if (!LayoutMatches(sets[set], pipeline, set)) {
+				std::fill(sets + set + 1, sets + TABLE_SET, BoundSet{});
+			}
+			sets[set] = {pipeline.setLayoutHash[set], pipeline.pushConstantSize, true};
+			list.setsChecked = false;
+		}
+
+		bool HasSets(DeviceImpl& d, CommandListImpl& list) {
+			if (list.setsChecked) {
+				return true;
+			}
+			if (list.boundPipelineIndex == 0) {
+				return false;
+			}
+			PipelineResource& pipeline = d.pipelines.slots[list.boundPipelineIndex].resource;
+			const BoundSet* sets = list.boundSets[pipeline.isCompute ? 1u : 0u];
+			bool compatible = true;
+			for (u32 set = 0; set < std::min(pipeline.setCount, TABLE_SET); ++set) {
+				compatible = compatible && LayoutMatches(sets[set], pipeline, set);
+				if (pipeline.bindings.OfSet(set).empty() || (compatible && sets[set].bound)) {
+					continue;
+				}
+				if (!pipeline.skipWarned) {
+					pipeline.skipWarned = true;
+					SLT_LOG_WARN("Graphics", "work with '{}' skipped (set {} isn't bound)", pipeline.debugName, set);
+				}
+				return false;
+			}
+			list.setsChecked = true;
+			return true;
+		}
 
 		MTLLoadAction ToMetalLoadAction(LoadOp op) {
 			switch (op) {
@@ -216,6 +260,9 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "TransitionBuffer: stale handle");
 			return;
 		}
+		if (newState == ResourceState::UnorderedAccess) {
+			++resource->contentVersion;
+		}
 		const ResourceState oldState = resource->state;
 		resource->state = newState;
 		if (d.lost) {
@@ -237,6 +284,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::UnorderedAccess,
 							"an unordered access barrier on a buffer in another state. Transition it");
+		++resource->contentVersion;
 		if (d.lost) {
 			return;
 		}
@@ -273,6 +321,7 @@ namespace Shalltear::RHI {
 				SLT_CORE_ASSERT_MSG(attachment.layer < resource->arrayLayers, "color attachment layer is out of range");
 				_impl->passColorFormats[_impl->passColorCount++] = resource->format;
 				_impl->passSamples = resource->samples;
+				++resource->contentVersion;
 
 				MTLRenderPassColorAttachmentDescriptor* colorAtt = passDesc.colorAttachments[colorCount++];
 				colorAtt.texture = resource->texture;
@@ -298,6 +347,7 @@ namespace Shalltear::RHI {
 					colorAtt.resolveTexture = target->texture;
 					colorAtt.resolveLevel = 0;
 					colorAtt.resolveSlice = 0;
+					++target->contentVersion;
 					hasResolve = true;
 				}
 				colorAtt.storeAction = ToMetalStoreAction(attachment.store, hasResolve);
@@ -319,6 +369,7 @@ namespace Shalltear::RHI {
 				passDesc.depthAttachment.storeAction = desc.depth->store == StoreOp::Store ? MTLStoreActionStore : MTLStoreActionDontCare;
 				passDesc.depthAttachment.clearDepth = desc.depth->clearDepth;
 				_impl->passDepthFormat = resource->format;
+				++resource->contentVersion;
 				if (colorCount == 0) {
 					_impl->passSamples = resource->samples;
 					area = resource->size;
@@ -337,6 +388,8 @@ namespace Shalltear::RHI {
 			_impl->boundPipelineIndex = 0;
 			_impl->pipelineRefused = false;
 			_impl->frontFaceSet = false;
+			std::fill(std::begin(_impl->boundSets[0]), std::end(_impl->boundSets[0]), BoundSet{});
+			_impl->setsChecked = false;
 			SetViewportScissor(_impl->passArea);
 		}
 	}
@@ -350,6 +403,7 @@ namespace Shalltear::RHI {
 		_impl->inRenderPass = false;
 		_impl->boundPipelineIndex = 0;
 		_impl->pipelineRefused = false;
+		_impl->setsChecked = false;
 	}
 
 	void CommandList::SetPipeline(PipelineHandle pipeline) {
@@ -367,6 +421,7 @@ namespace Shalltear::RHI {
 			}
 			_impl->boundPipelineIndex = 0;
 			_impl->pipelineRefused = true;
+			_impl->setsChecked = false;
 			return;
 		}
 		SLT_CORE_ASSERT_MSG(!resource->isCompute || !_impl->inRenderPass, "a compute pipeline bound inside a render pass");
@@ -382,6 +437,7 @@ namespace Shalltear::RHI {
 #endif
 		_impl->boundPipelineIndex = pipeline.index;
 		_impl->pipelineRefused = false;
+		_impl->setsChecked = false;
 		if (d.lost) {
 			return;
 		}
@@ -457,6 +513,9 @@ namespace Shalltear::RHI {
 
 	void CommandList::SetScissor(RectI rect) {
 		DeviceImpl& d = *_impl->device;
+		if (_audit) {
+			_audit->SetScissor(rect);
+		}
 		if (d.lost || !_impl->renderEncoder) {
 			return;
 		}
@@ -474,26 +533,70 @@ namespace Shalltear::RHI {
 		[_impl->renderEncoder setScissorRect:sc];
 	}
 
+	void CommandList::ClearDepth(RectI rect, f32 depth) {
+		DeviceImpl& d = *_impl->device;
+		SLT_CORE_ASSERT_MSG(_impl->inRenderPass && _impl->passColorCount == 0 && _impl->passDepthFormat != Format::Unknown,
+							"ClearDepth outside a depth-only pass");
+		if (d.lost || !_impl->renderEncoder || rect.size.x <= 0 || rect.size.y <= 0) {
+			return;
+		}
+		id<MTLRenderPipelineState> pipeline = d.DepthClearPipeline(_impl->passDepthFormat, _impl->passSamples);
+		if (!pipeline || !d.depthClearState) {
+			return;
+		}
+		MTLViewport vp{};
+		vp.originX = static_cast<f64>(rect.position.x);
+		vp.originY = static_cast<f64>(rect.position.y);
+		vp.width = static_cast<f64>(rect.size.x);
+		vp.height = static_cast<f64>(rect.size.y);
+		vp.znear = static_cast<f64>(depth);
+		vp.zfar = static_cast<f64>(depth);
+		[_impl->renderEncoder setViewport:vp];
+		SetScissor(rect);
+		[_impl->renderEncoder setRenderPipelineState:pipeline];
+		[_impl->renderEncoder setDepthStencilState:d.depthClearState];
+		[_impl->renderEncoder setCullMode:MTLCullModeNone];
+		[_impl->renderEncoder setTriangleFillMode:MTLTriangleFillModeFill];
+		[_impl->renderEncoder setDepthBias:0.0f slopeScale:0.0f clamp:0.0f];
+		[_impl->renderEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+		_impl->boundPipelineIndex = 0;
+		_impl->setsChecked = false;
+	}
+
 	void CommandList::BindTransientSet(u32 setIndex, TransientSet set) {
 		DeviceImpl& d = *_impl->device;
 		if (d.lost || _impl->pipelineRefused) {
 			return;
 		}
-		if (!set.IsValid() || _impl->boundPipelineIndex == 0 || setIndex >= TABLE_SET) {
+		if (_impl->boundPipelineIndex == 0 || setIndex >= TABLE_SET) {
 			SLT_LOG_WARN("Graphics", "BindTransientSet: invalid set or no pipeline bound");
 			return;
 		}
 		PipelineResource& pipeline = d.pipelines.slots[_impl->boundPipelineIndex].resource;
+		if (pipeline.bindings.OfSet(setIndex).empty()) {
+			return;
+		}
+		if (!set.IsValid()) {
+			const u32 point = pipeline.isCompute ? 1u : 0u;
+			_impl->boundSets[point][setIndex].bound = false;
+			if (pipeline.isCompute) {
+				_impl->computeSets[setIndex] = TransientSet{};
+			}
+			_impl->setsChecked = false;
+			return;
+		}
 		if (pipeline.isCompute) {
 			_impl->computeSets[setIndex] = set;
 			if (_impl->computeEncoder) {
 				BindTransientSetToCompute(d, *_impl, setIndex, set);
 			}
+			NoteBoundSet(*_impl, pipeline, setIndex);
 			return;
 		}
 		if (_impl->renderEncoder) {
 			BindTransientSetToRender(d, *_impl, setIndex, set);
 		}
+		NoteBoundSet(*_impl, pipeline, setIndex);
 	}
 
 	void CommandList::PushConstants(std::span<const u8> data) {
@@ -557,6 +660,9 @@ namespace Shalltear::RHI {
 		if (d.lost || _impl->pipelineRefused || !_impl->renderEncoder || _impl->boundPipelineIndex == 0 || vertexCount == 0 || instanceCount == 0) {
 			return;
 		}
+		if (!HasSets(d, *_impl)) {
+			return;
+		}
 		const PipelineResource& pipeline = d.pipelines.slots[_impl->boundPipelineIndex].resource;
 		[_impl->renderEncoder drawPrimitives:pipeline.primitiveType
 								 vertexStart:0
@@ -569,6 +675,9 @@ namespace Shalltear::RHI {
 		SLT_CORE_ASSERT_MSG(_impl->inRenderPass, "DrawIndexed outside a render pass");
 		if (d.lost || _impl->pipelineRefused || !_impl->renderEncoder || !_impl->indexBuffer || _impl->boundPipelineIndex == 0 ||
 			indexCount == 0 || instanceCount == 0) {
+			return;
+		}
+		if (!HasSets(d, *_impl)) {
 			return;
 		}
 		const PipelineResource& pipeline = d.pipelines.slots[_impl->boundPipelineIndex].resource;
@@ -594,6 +703,9 @@ namespace Shalltear::RHI {
 		SLT_CORE_ASSERT_MSG(HasFlag(resource->usage, BufferUsage::Indirect), "indirect arguments in a buffer created without Indirect usage");
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::IndirectArgument, "indirect arguments must be in the IndirectArgument state");
 		SLT_CORE_ASSERT_MSG(offset % 4 == 0 && offset + 16 <= resource->size, "indirect arguments run past the buffer or are misaligned");
+		if (!HasSets(d, *_impl)) {
+			return;
+		}
 		const PipelineResource& pipeline = d.pipelines.slots[_impl->boundPipelineIndex].resource;
 		[_impl->renderEncoder drawPrimitives:pipeline.primitiveType
 							  indirectBuffer:resource->buffer
@@ -611,6 +723,9 @@ namespace Shalltear::RHI {
 			return;
 		}
 		if (groupsX == 0 || groupsY == 0 || groupsZ == 0) {
+			return;
+		}
+		if (!HasSets(d, *_impl)) {
 			return;
 		}
 		id<MTLComputeCommandEncoder> encoder = EnsureComputeEncoder(*_impl);
@@ -640,6 +755,9 @@ namespace Shalltear::RHI {
 		SLT_CORE_ASSERT_MSG(HasFlag(resource->usage, BufferUsage::Indirect), "indirect arguments in a buffer created without Indirect usage");
 		SLT_CORE_ASSERT_MSG(resource->state == ResourceState::IndirectArgument, "indirect arguments must be in the IndirectArgument state");
 		SLT_CORE_ASSERT_MSG(offset % 4 == 0 && offset + 12 <= resource->size, "indirect arguments run past the buffer or are misaligned");
+		if (!HasSets(d, *_impl)) {
+			return;
+		}
 		id<MTLComputeCommandEncoder> encoder = EnsureComputeEncoder(*_impl);
 		if (!encoder) {
 			return;
@@ -659,6 +777,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferRegion: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		if (d.lost || size == 0) {
 			return;
 		}
@@ -681,6 +800,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyBufferToTexture: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "destination must be in TransferDst state");
 		if (d.lost) {
 			return;
@@ -713,6 +833,7 @@ namespace Shalltear::RHI {
 			SLT_LOG_WARN("Graphics", "CopyTextureToBuffer: stale handle");
 			return;
 		}
+		++dstResource->contentVersion;
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "source must be in TransferSrc state");
 		if (d.lost) {
 			return;
@@ -757,6 +878,7 @@ namespace Shalltear::RHI {
 			}
 		}
 		resource->state = ResourceState::ShaderResource;
+		++resource->contentVersion;
 	}
 
 	void CommandList::ResolveTexture(TextureHandle src, TextureHandle dst) {
@@ -780,6 +902,7 @@ namespace Shalltear::RHI {
 		}
 		SLT_CORE_ASSERT_MSG(srcResource->state == ResourceState::TransferSrc, "resolve source must be in TransferSrc state");
 		SLT_CORE_ASSERT_MSG(dstResource->state == ResourceState::TransferDst, "resolve destination must be in TransferDst state");
+		++dstResource->contentVersion;
 		if (d.lost || !_impl->commandBuffer) {
 			return;
 		}

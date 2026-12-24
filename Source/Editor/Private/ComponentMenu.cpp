@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/Environment.h"
 #include "Shalltear/Core/Graphics/Light.h"
+#include "Shalltear/Core/Graphics/InstancedMeshRenderer.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
 #include "Shalltear/Core/Graphics/ProceduralRenderer.h"
 #include "Shalltear/Core/Graphics/ReflectionProbe.h"
@@ -64,6 +65,7 @@ namespace Shalltear::ComponentMenu {
 			Plant(Light::GetReflectType()->name, "Rendering", onlyAbsent);
 			Plant(Environment::GetReflectType()->name, "Rendering", onlyAbsent);
 			Plant(MeshRenderer::GetReflectType()->name, "Rendering", onlyAbsent);
+			Plant(InstancedMeshRenderer::GetReflectType()->name, "Rendering", onlyAbsent);
 			Plant(SkinnedMeshRenderer::GetReflectType()->name, "Rendering", onlyAbsent);
 			Plant(LODGroup::GetReflectType()->name, "Rendering", onlyAbsent);
 			Plant(ObjectShadow::GetReflectType()->name, "Rendering", onlyAbsent);

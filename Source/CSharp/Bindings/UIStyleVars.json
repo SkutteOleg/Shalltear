@@ -4,6 +4,7 @@
 	"include": [
 		"Shalltear/Core/UI/Style.h",
 		"Shalltear/Core/UI/FontAsset.h",
+		"Shalltear/Core/Graphics/TextureAsset.h",
 		"Shalltear/Core/StringHash.h"
 	],
 	"class": "Shalltear.UIStyleVars",
@@ -108,6 +109,26 @@
 				{ "name": "outValue", "type": "FontAsset", "out": true }
 			],
 			"csharp": { "member": "FindFont", "kind": "method" }
+		},
+		{
+			"id": "SetSprites",
+			"cpp": "self->SetSprites(name, ::Shalltear::Handle<::Shalltear::TextureAsset>(sheet))",
+			"returns": "void",
+			"params": [
+				{ "name": "name", "type": "string" },
+				{ "name": "sheet", "type": "Texture", "optional": true }
+			],
+			"csharp": { "member": "SetSprites", "kind": "method" }
+		},
+		{
+			"id": "FindSprites",
+			"cpp": "self->FindSprites(name, Slots::HandleOut<::Shalltear::TextureAsset>(outValue))",
+			"returns": "bool",
+			"params": [
+				{ "name": "name", "type": "string" },
+				{ "name": "outValue", "type": "Texture", "out": true }
+			],
+			"csharp": { "member": "FindSprites", "kind": "method" }
 		}
 	]
 }

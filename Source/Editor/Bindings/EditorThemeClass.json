@@ -421,6 +421,13 @@
 			"csharp": { "member": "SceneOverlayCard", "kind": "getter" }
 		},
 		{
+			"id": "GetSceneToolStrip",
+			"cpp": "::Shalltear::EditorTheme::Class::SceneToolStrip",
+			"returns": "StringHash",
+			"params": [],
+			"csharp": { "member": "SceneToolStrip", "kind": "getter" }
+		},
+		{
 			"id": "GetPlayTint",
 			"cpp": "::Shalltear::EditorTheme::Class::PlayTint",
 			"returns": "StringHash",

@@ -313,9 +313,8 @@ namespace Shalltear::RHI {
 
 	bool DeviceImpl::CreateCore(bool rebuild) {
 		auto fail = [&](const str& reason) {
-			if (rebuild) {
-				rebuildFailure = reason;
-			} else {
+			failure = reason;
+			if (!rebuild) {
 				SLT_LOG_ERROR("Graphics", "Device::Create failed: {}", reason);
 			}
 			DestroyCore();
@@ -385,7 +384,9 @@ namespace Shalltear::RHI {
 		for (const RequiredFeature& feature : required) {
 			if (feature.name && !feature.present) {
 				SLT_LOG_ERROR("Graphics", "  adapter 0: '{}' rejected: {} missing", described.name, feature.name);
-				return fail("no adapter satisfies the WebGPU feature contract");
+				fail("no adapter satisfies the WebGPU feature contract");
+				failure = described.name + ": " + feature.name + " missing";
+				return false;
 			}
 		}
 		const bool swizzle = wgpuAdapterHasFeature(adapter, WGPUFeatureName_TextureComponentSwizzle) != 0;
@@ -664,7 +665,7 @@ namespace Shalltear::RHI {
 
 	bool DeviceImpl::RestoreObjects() {
 		if (!CreateObjects()) {
-			rebuildFailure = "object creation failed";
+			failure = "object creation failed";
 			return false;
 		}
 		for (u32 index = 1; index < buffers.slots.size(); ++index) {
@@ -673,7 +674,7 @@ namespace Shalltear::RHI {
 				continue;
 			}
 			if (!CreateBufferObject(slot.resource, nullptr)) {
-				rebuildFailure = "buffer creation failed";
+				failure = "buffer creation failed";
 				return false;
 			}
 			if (slot.resource.access == MemoryAccess::CPUToGPU) {
@@ -682,26 +683,26 @@ namespace Shalltear::RHI {
 		}
 		for (auto& slot : textures.slots) {
 			if (slot.alive && !CreateTextureObjects(slot.resource, nullptr)) {
-				rebuildFailure = "texture creation failed";
+				failure = "texture creation failed";
 				return false;
 			}
 			slot.resource.tableFilled = false;
 		}
 		for (auto& slot : samplers.slots) {
 			if (slot.alive && !CreateSamplerObject(slot.resource)) {
-				rebuildFailure = "sampler creation failed";
+				failure = "sampler creation failed";
 				return false;
 			}
 		}
 		ConfigureSurfaces();
 		if (lost) {
-			rebuildFailure = "lost again";
+			failure = "lost again";
 			return false;
 		}
 		return true;
 	}
 
-	Device* Device::Create(const DeviceDesc& desc) {
+	Device* Device::Create(const DeviceDesc& desc, str* outError) {
 		DeviceImpl* impl = New<DeviceImpl>(MemTag::Graphics);
 		impl->desc = desc;
 		impl->mainThread = std::this_thread::get_id();
@@ -709,11 +710,17 @@ namespace Shalltear::RHI {
 			if (impl->instance) {
 				wgpuInstanceRelease(impl->instance);
 			}
+			if (outError) {
+				*outError = std::move(impl->failure);
+			}
 			Delete(impl);
 			return nullptr;
 		}
 		if (!impl->CreateObjects()) {
 			SLT_LOG_ERROR("Graphics", "Device::Create failed: object creation failed");
+			if (outError) {
+				*outError = "object creation failed";
+			}
 			impl->ReleaseObjects();
 			impl->DestroyCore();
 			wgpuInstanceRelease(impl->instance);
@@ -805,7 +812,7 @@ namespace Shalltear::RHI {
 		bool rebuilt = false;
 		if (impl->simulatedFailures > 0) {
 			--impl->simulatedFailures;
-			impl->rebuildFailure = "simulated";
+			impl->failure = "simulated";
 		} else {
 			rebuilt = impl->CreateCore(true) && impl->RestoreObjects();
 		}
@@ -820,7 +827,7 @@ namespace Shalltear::RHI {
 			}
 			++impl->failedRebuilds;
 			if (LogsFailedRebuild(impl->failedRebuilds)) {
-				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->rebuildFailure, impl->failedRebuilds,
+				SLT_LOG_WARN("Graphics", "couldn't rebuild device ({}, {} attempt(s) in {} s). Retrying", impl->failure, impl->failedRebuilds,
 							 std::chrono::duration_cast<std::chrono::seconds>(started - lostAt).count());
 			}
 			return false;

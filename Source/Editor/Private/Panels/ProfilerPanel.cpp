@@ -185,8 +185,8 @@ namespace Shalltear {
 		if (context.IsAlive(_renderLabel)) {
 			GraphicsStats stats = RenderSystem::GetStats();
 			context.SetTextString(_renderLabel,
-								  std::format("Render: {} draws ({} saved by batching), {} tris, extracted on {} lane(s)   VRAM {} / {} MiB   {} tex, {} buf, {} pso",
-											  stats.drawCalls, stats.drawCallsSaved, stats.triangles, stats.extractionLanes,
+								  std::format("Render: {} draws ({} saved by batching), {} renderers hidden, {} tris, extracted on {} lane(s)   VRAM {} / {} MiB   {} tex, {} buf, {} pso",
+											  stats.drawCalls, stats.drawCallsSaved, stats.renderersOccluded, stats.triangles, stats.extractionLanes,
 											  stats.vramUsedBytes >> 20, stats.vramBudgetBytes >> 20,
 											  stats.liveTextures, stats.liveBuffers, stats.livePipelines));
 		}

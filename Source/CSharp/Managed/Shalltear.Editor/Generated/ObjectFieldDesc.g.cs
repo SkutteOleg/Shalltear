@@ -33,6 +33,53 @@ public unsafe partial class ObjectFieldDesc {
 		}
 	}
 
+	public StringHash Type {
+		get {
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			StringHash result = default;
+			slots[1] = (ulong)&result;
+			int status = EditorBindings.table.objectFieldDescGetType(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ObjectFieldDesc.Type");
+			}
+			return result;
+		}
+		set {
+			StringHash valueCopy = value;
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			slots[1] = (ulong)&valueCopy;
+			int status = EditorBindings.table.objectFieldDescSetType(slots, slots + 2);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ObjectFieldDesc.Type");
+			}
+		}
+	}
+
+	public string Placeholder {
+		get {
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			int status = EditorBindings.table.objectFieldDescGetPlaceholder(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ObjectFieldDesc.Placeholder");
+			}
+			return SlotValues.Text(slots + 1);
+		}
+		set {
+			using UTF8Scratch valueText = new(value, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+			ulong* slots = stackalloc ulong[3];
+			slots[0] = Pointer;
+			slots[1] = (ulong)valueText.Text.ptr;
+			slots[2] = (ulong)valueText.Text.length;
+			int status = EditorBindings.table.objectFieldDescSetPlaceholder(slots, slots + 3);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ObjectFieldDesc.Placeholder");
+			}
+		}
+	}
+
 	public void SetAccepts(Func<UIDragPayload, bool>? value) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ObjectFieldDesc.SetAccepts");

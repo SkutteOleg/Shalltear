@@ -11,9 +11,19 @@
 
 namespace Shalltear::CSharpImpl::Generated {
 
-	static_assert(static_cast<uint64_t>(::Shalltear::RHI::TransientSetWriter::MAX_WRITES) == 16ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::RHI::TransientSetWriter::MAX_WRITES) == 32ull);
 
 	namespace {
+
+		int32_t RHITransientSetWriterReads(const uint64_t* arguments, uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				::Shalltear::RHI::TransientSetWriter* const self = reinterpret_cast<::Shalltear::RHI::TransientSetWriter*>(static_cast<uintptr_t>(arguments[0]));
+				const uint32_t binding = static_cast<uint32_t>(arguments[1]);
+				results[0] = (self->Reads(binding)) ? 1 : 0;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
 
 		int32_t RHITransientSetWriterWriteUniformBuffer(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
@@ -92,6 +102,7 @@ namespace Shalltear::CSharpImpl::Generated {
 	} // anonymous namespace
 
 	void FillRHITransientSetWriterBindings(SltBindings& table) {
+		table.rhiTransientSetWriterReads = &RHITransientSetWriterReads;
 		table.rhiTransientSetWriterWriteUniformBuffer = &RHITransientSetWriterWriteUniformBuffer;
 		table.rhiTransientSetWriterWriteStorageBuffer = &RHITransientSetWriterWriteStorageBuffer;
 		table.rhiTransientSetWriterWriteTexture = &RHITransientSetWriterWriteTexture;

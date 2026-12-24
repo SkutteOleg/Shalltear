@@ -14,9 +14,17 @@
 
 #include "ZoneProbe.h"
 
+#ifndef SHALLTEAR_SHARED
+#include "Graphics/SpirvFloatChecks.h"
+#endif
+
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstring>
+#include <format>
+#include <span>
 
 using namespace Shalltear;
 
@@ -201,6 +209,80 @@ namespace {
 		return out;
 	}
 
+	constexpr u32 SPECIAL_FLOATS[] = {0x7FC00000u, 0x7F800001u, 0xFFFFFFFFu, 0x7F800000u, 0xFF800000u, 0x00000000u, 0x80000000u, 0x3F800000u,
+									  0xC0200000u, 0x7F7FFFFFu, 0xFF7FFFFFu, 0x00800000u, 0x00000001u, 0x807FFFFFu, 0xFFC00001u, 0x7FBFFFFFu};
+
+	Vector<u32> FloatCheckInputs() {
+		Vector<u32> inputs{GetMemoryResource(MemTag::Graphics)};
+		inputs.assign(std::begin(SPECIAL_FLOATS), std::end(SPECIAL_FLOATS));
+		u32 state = 12345u;
+		while (inputs.size() < 1000) {
+			state = state * 1664525u + 1013904223u;
+			inputs.push_back(state);
+		}
+		return inputs;
+	}
+
+	u32 FloatCheckFlags(std::span<const u32> inputs, u32 i) {
+		const u32 count = static_cast<u32>(inputs.size());
+		const auto value = [&](u32 offset) { return std::bit_cast<f32>(inputs[(i + offset) % count]); };
+		const auto lanes = [](std::span<const f32> values, auto check) {
+			u32 bits = 0;
+			for (size_t lane = 0; lane < values.size(); ++lane) {
+				bits |= check(values[lane]) ? 1u << lane : 0u;
+			}
+			return bits;
+		};
+		const auto nan = [](f32 v) { return std::isnan(v); };
+		const auto infinite = [](f32 v) { return std::isinf(v); };
+		const auto finite = [](f32 v) { return std::isfinite(v); };
+		const f32 x[] = {value(0)};
+		const f32 near[] = {value(0), value(1), value(2)};
+		const f32 far[] = {value(3), value(0), value(5), value(7)};
+		u32 flags = lanes(x, nan) | lanes(x, infinite) << 1 | lanes(x, finite) << 2;
+		flags |= lanes(near, nan) << 3 | lanes(near, infinite) << 6 | lanes(near, finite) << 9;
+		flags |= lanes(far, nan) << 12 | lanes(far, infinite) << 16 | lanes(far, finite) << 20;
+		flags |= (lanes(near, finite) == 7u ? 1u : 0u) << 24 | (lanes(far, nan) != 0 ? 1u : 0u) << 25;
+		return flags;
+	}
+
+	void ExpectFloatChecks(RHI::Device& device, const ShaderAsset& kernel, std::span<const u8> code) {
+		RHI::ComputePipelineDesc desc;
+		desc.code = code;
+		desc.bindings = {kernel.bindings.data(), kernel.bindings.size()};
+		desc.pushConstantSize = kernel.pushConstantSize;
+		desc.debugName = "FloatCheckFixture";
+		RHI::PipelineHandle pipeline = device.CreateComputePipeline(desc);
+		ASSERT_TRUE(pipeline.IsValid());
+
+		const Vector<u32> inputs = FloatCheckInputs();
+		const u32 count = static_cast<u32>(inputs.size());
+		RHI::BufferHandle values = MakeKernelBuffer(device, count * 2);
+		device.UploadBuffer(values, {reinterpret_cast<const u8*>(inputs.data()), inputs.size() * 4});
+		RHI::CommandList* cmd = device.BeginFrame();
+		cmd->TransitionBuffer(values, RHI::ResourceState::UnorderedAccess);
+		cmd->SetPipeline(pipeline);
+		cmd->BindTransientSet(0, device.CreateTransientSet(pipeline, 0).WriteStorageBuffer(0, values, 0, static_cast<u64>(count) * 8).Commit());
+		cmd->PushConstants({reinterpret_cast<const u8*>(&count), sizeof(count)});
+		cmd->Dispatch((count + 63) / 64);
+		device.EndFrame();
+		device.WaitIdle();
+
+		const Vector<u32> flags = ReadValues(device, values, count, count);
+		u32 wrong = 0;
+		u32 first = count;
+		for (u32 i = 0; i < count; ++i) {
+			const bool right = flags[i] == FloatCheckFlags({inputs.data(), inputs.size()}, i);
+			wrong += right ? 0u : 1u;
+			first = right || first < count ? first : i;
+		}
+		EXPECT_EQ(wrong, 0u) << std::format("input {} = 0x{:08x}: flags 0x{:07x}, expected 0x{:07x}", first, first < count ? inputs[first] : 0u,
+											first < count ? flags[first] : 0u, first < count ? FloatCheckFlags({inputs.data(), inputs.size()}, first) : 0u);
+		device.DestroyResource(pipeline);
+		device.DestroyResource(values);
+		FlushDeferredDeletes(device);
+	}
+
 } // anonymous namespace
 
 TEST_F(RHIFixture, SelectsAnAdapterAndReportsIt) {
@@ -377,6 +459,41 @@ TEST_F(RHIFixture, APartialUploadRefusesAVolume) {
 	EXPECT_EQ(readback, zeroed);
 
 	_device->DestroyResource(volume);
+}
+
+TEST_F(RHIFixture, ARegionUploadWritesOneLayer) {
+	RHI::TextureDesc desc;
+	desc.size = {4, 4};
+	desc.arrayLayers = 3;
+	desc.dimension = RHI::TextureDimension::Texture2DArray;
+	desc.format = RHI::Format::RGBA8Unorm;
+	desc.usage = RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst | RHI::TextureUsage::TransferSrc;
+	desc.debugName = "layers";
+	RHI::TextureHandle array = _device->CreateTextureResource(desc);
+	ASSERT_TRUE(array.IsValid());
+
+	std::array<u8, 4 * 4 * 4> zeroed{};
+	for (u32 layer = 0; layer < 3; ++layer) {
+		_device->UploadTexture(array, zeroed, 0, layer);
+	}
+	std::array<u8, 2 * 2 * 4> patch{};
+	patch.fill(0xFF);
+	_device->UploadTextureRegion(array, patch, RectI{{1, 2}, {2, 2}}, 0, 1);
+	_device->UploadTextureRegion(array, patch, RectI{{0, 0}, {2, 2}}, 0, 3);
+
+	std::array<u8, 4 * 4 * 4> written = zeroed;
+	for (i32 y = 2; y < 4; ++y) {
+		for (i32 x = 1; x < 3; ++x) {
+			std::fill_n(written.begin() + (y * 4 + x) * 4, 4, u8{0xFF});
+		}
+	}
+	for (u32 layer = 0; layer < 3; ++layer) {
+		std::array<u8, 4 * 4 * 4> readback{};
+		readback.fill(0xAB);
+		_device->ReadbackTexture(array, readback, 0, layer);
+		EXPECT_EQ(readback, layer == 1 ? written : zeroed) << "layer " << layer;
+	}
+	_device->DestroyResource(array);
 }
 
 TEST_F(RHIFixture, MipGenerationAveragesDown) {
@@ -634,6 +751,32 @@ TEST_F(RHIFixture, BufferUploadReachesGPUMemory) {
 
 	_device->DestroyResource(gpu);
 	_device->DestroyResource(readback);
+}
+
+TEST_F(RHIFixture, AMidBufferUploadRefusesPartialWords) {
+	RHI::BufferDesc desc;
+	desc.size = 62;
+	desc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferDst | RHI::BufferUsage::TransferSrc;
+	const RHI::BufferHandle buffer = _device->CreateBufferResource(desc);
+	ASSERT_TRUE(buffer.IsValid());
+	std::array<u8, 62> expected{};
+	expected.fill(0xAA);
+	_device->UploadBuffer(buffer, expected);
+
+	const std::array<u8, 6> partial{5, 5, 5, 5, 5, 5};
+	_device->UploadBuffer(buffer, partial, 8);
+	_device->UploadBuffer(buffer, std::span<const u8>(partial).first(4), 2);
+	const std::array<u8, 8> whole{1, 2, 3, 4, 5, 6, 7, 8};
+	_device->UploadBuffer(buffer, whole, 16);
+	std::copy(whole.begin(), whole.end(), expected.begin() + 16);
+	_device->UploadBuffer(buffer, partial, 56);
+	std::copy(partial.begin(), partial.end(), expected.begin() + 56);
+	_device->WaitIdle();
+
+	std::array<u8, 62> read{};
+	_device->ReadbackBuffer(buffer, read);
+	EXPECT_EQ(read, expected);
+	_device->DestroyResource(buffer);
 }
 
 TEST_F(RHIFixture, QueuedUploadsLandFirst) {
@@ -1371,6 +1514,121 @@ TEST_F(RHIFixture, DepthPassFeedsComparison) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, DepthClearCoversOnlyItsRect) {
+	constexpr i32 SIZE = 32;
+	RHI::TextureDesc desc;
+	desc.size = {SIZE, SIZE};
+	desc.format = RHI::Format::D32Float;
+	desc.usage = RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferSrc;
+	desc.debugName = "ClearedDepth";
+	const RHI::TextureHandle depth = _device->CreateTextureResource(desc);
+	ASSERT_TRUE(depth.IsValid());
+
+	const RectI wide(4, 8, 16, 4);
+	const RectI corner(24, 24, 8, 8);
+	for (const bool first : {true, false}) {
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(depth, RHI::ResourceState::DepthWrite);
+		RHI::RenderPassDesc::DepthAttachment attachment;
+		attachment.texture = depth;
+		attachment.load = first ? RHI::LoadOp::Clear : RHI::LoadOp::Load;
+		attachment.clearDepth = 0.25f;
+		RHI::RenderPassDesc pass;
+		pass.depth = &attachment;
+		cmd->BeginRenderPass(pass);
+		if (!first) {
+			cmd->ClearDepth(wide, 0.75f);
+			cmd->ClearDepth(corner);
+		}
+		cmd->EndRenderPass();
+		cmd->TransitionTexture(depth, RHI::ResourceState::ShaderResource);
+		_device->EndFrame();
+	}
+	_device->WaitIdle();
+
+	Vector<u8> bytes = MakePixelBuffer(SIZE, SIZE);
+	_device->ReadbackTexture(depth, {bytes.data(), bytes.size()});
+	const f32* texels = reinterpret_cast<const f32*>(bytes.data());
+	u32 wrong = 0;
+	for (i32 y = 0; y < SIZE; ++y) {
+		for (i32 x = 0; x < SIZE; ++x) {
+			const f32 expected = wide.Contains({x, y}) ? 0.75f : corner.Contains({x, y}) ? 0.0f
+																						 : 0.25f;
+			wrong += texels[y * SIZE + x] != expected ? 1u : 0u;
+		}
+	}
+	EXPECT_EQ(wrong, 0u);
+
+	_device->DestroyResource(depth);
+	FlushDeferredDeletes(*_device);
+}
+
+TEST_F(RHIFixture, ContentVersionCountsWrites) {
+	RHI::BufferDesc bufferDesc;
+	bufferDesc.size = 64;
+	bufferDesc.usage = RHI::BufferUsage::Storage | RHI::BufferUsage::TransferDst | RHI::BufferUsage::TransferSrc;
+	const RHI::BufferHandle source = _device->CreateBufferResource(bufferDesc);
+	const RHI::BufferHandle copy = _device->CreateBufferResource(bufferDesc);
+	RHI::TextureDesc textureDesc;
+	textureDesc.size = {4, 4};
+	textureDesc.format = RHI::Format::RGBA8Unorm;
+	textureDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::Sampled | RHI::TextureUsage::TransferDst;
+	const RHI::TextureHandle texture = _device->CreateTextureResource(textureDesc);
+	ASSERT_TRUE(source.IsValid() && copy.IsValid() && texture.IsValid());
+
+	const std::array<u8, 64> bytes{};
+	u32 before = _device->GetContentVersion(source);
+	_device->UploadBuffer(source, bytes);
+	EXPECT_GT(_device->GetContentVersion(source), before);
+	before = _device->GetContentVersion(texture);
+	_device->UploadTexture(texture, bytes);
+	EXPECT_GT(_device->GetContentVersion(texture), before);
+
+	RHI::BufferDesc mappedDesc;
+	mappedDesc.size = 64;
+	mappedDesc.usage = RHI::BufferUsage::Storage;
+	mappedDesc.access = RHI::MemoryAccess::CPUToGPU;
+	const RHI::BufferHandle mapped = _device->CreateBufferResource(mappedDesc);
+	ASSERT_TRUE(mapped.IsValid());
+	EXPECT_EQ(_device->GetContentVersion(mapped), 0u);
+	_device->DestroyResource(mapped);
+
+	const u32 read = _device->GetContentVersion(source);
+	before = _device->GetContentVersion(copy);
+	RHI::CommandList* cmd = _device->BeginFrame();
+	cmd->CopyBufferRegion(source, copy, 0, 0, 64);
+	EXPECT_EQ(_device->GetContentVersion(source), read);
+	EXPECT_GT(_device->GetContentVersion(copy), before);
+	before = _device->GetContentVersion(copy);
+	cmd->TransitionBuffer(copy, RHI::ResourceState::UnorderedAccess);
+	EXPECT_GT(_device->GetContentVersion(copy), before);
+	before = _device->GetContentVersion(copy);
+	cmd->TransitionBuffer(copy, RHI::ResourceState::ShaderResource);
+	EXPECT_EQ(_device->GetContentVersion(copy), before);
+
+	before = _device->GetContentVersion(texture);
+	cmd->TransitionTexture(texture, RHI::ResourceState::RenderTarget);
+	EXPECT_EQ(_device->GetContentVersion(texture), before);
+	RHI::RenderPassDesc::Attachment attachment;
+	attachment.texture = texture;
+	RHI::RenderPassDesc pass;
+	pass.colorAttachments = {&attachment, 1};
+	cmd->BeginRenderPass(pass);
+	cmd->EndRenderPass();
+	EXPECT_GT(_device->GetContentVersion(texture), before);
+	before = _device->GetContentVersion(texture);
+	cmd->TransitionTexture(texture, RHI::ResourceState::ShaderResource);
+	EXPECT_EQ(_device->GetContentVersion(texture), before);
+	_device->EndFrame();
+
+	_device->DestroyResource(source);
+	_device->DestroyResource(copy);
+	_device->DestroyResource(texture);
+	EXPECT_EQ(_device->GetContentVersion(source), 0u);
+	EXPECT_EQ(_device->GetContentVersion(texture), 0u);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST_F(RHIFixture, DepthPipelineHasNoPixelStage) {
 	constexpr i32 SIZE = 16;
 	constexpr f32 TRIANGLE_DEPTH = 0.5f;
@@ -1519,6 +1777,146 @@ TEST_F(RHIFixture, DepthComparePassesFragmentsNameSays) {
 	FlushDeferredDeletes(*_device);
 }
 
+TEST_F(RHIFixture, MomentBlurAveragesNeighborTexels) {
+	constexpr i32 TILE = 32;
+	const RectI tile(TILE, 0, TILE, TILE);
+	ShaderAsset triangle;
+	ShaderAsset resolve;
+	if (!ImportFixtureShader(triangle, "DepthOnlyTriangle.hlsl") ||
+		!ImportFixtureShader(resolve, "../../../../EngineAssets/Shaders/MomentResolve.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	const ShaderVariant& base = triangle.variants[SHADER_BASE_VARIANT];
+	RHI::GraphicsPipelineDesc depthOnly;
+	depthOnly.vertexCode = {base.vertexCode.data(), base.vertexCode.size()};
+	depthOnly.bindings = {triangle.bindings.data(), triangle.bindings.size()};
+	depthOnly.pushConstantSize = triangle.pushConstantSize;
+	depthOnly.depth = RHI::DepthMode::TestWrite;
+	depthOnly.cull = RHI::CullMode::Off;
+	depthOnly.depthFormat = RHI::Format::D32Float;
+	depthOnly.samples = 4;
+	depthOnly.debugName = "MomentCasters";
+	const RHI::PipelineHandle casters = _device->CreateGraphicsPipeline(depthOnly);
+	const RHI::PipelineHandle moments = MakeFixturePipeline(*_device, resolve, "MomentResolve", RHI::Format::RGBA32Float, RHI::Format::Unknown, 1);
+	ASSERT_TRUE(casters.IsValid());
+	ASSERT_TRUE(moments.IsValid());
+
+	RHI::TextureDesc depthDesc;
+	depthDesc.size = {TILE, TILE};
+	depthDesc.format = RHI::Format::D32Float;
+	depthDesc.usage = RHI::TextureUsage::DepthStencil | RHI::TextureUsage::Sampled;
+	depthDesc.samples = 4;
+	const RHI::TextureHandle depth = _device->CreateTextureResource(depthDesc);
+	RHI::TextureDesc atlasDesc;
+	atlasDesc.size = {2 * TILE, TILE};
+	atlasDesc.format = RHI::Format::RGBA32Float;
+	atlasDesc.usage = RHI::TextureUsage::RenderTarget | RHI::TextureUsage::TransferSrc;
+	const RHI::TextureHandle atlas = _device->CreateTextureResource(atlasDesc);
+	const RHI::SamplerHandle sampler = _device->CreateSamplerResource(RHI::SamplerDesc{});
+	ASSERT_TRUE(depth.IsValid());
+	ASSERT_TRUE(atlas.IsValid());
+
+	struct Push {
+		i32 tileOriginX, tileOriginY, tileSizeX, tileSizeY;
+		f32 positiveExponent, negativeExponent;
+		i32 radius;
+		u32 samples;
+	};
+	constexpr f32 UNTOUCHED = -7.0f;
+	auto resolved = [&](i32 radius, const RectI& scissor) {
+		RHI::CommandList* cmd = _device->BeginFrame();
+		cmd->TransitionTexture(depth, RHI::ResourceState::DepthWrite);
+		RHI::RenderPassDesc::DepthAttachment depthAttachment;
+		depthAttachment.texture = depth;
+		depthAttachment.clearDepth = 0.0f;
+		RHI::RenderPassDesc depthPass;
+		depthPass.depth = &depthAttachment;
+		cmd->BeginRenderPass(depthPass);
+		cmd->SetPipeline(casters);
+		for (const RectI& rect : {RectI(3, 2, 11, 9), RectI(9, 14, 20, 17), RectI(21, 1, 5, 6), RectI(0, 25, 4, 7)}) {
+			cmd->SetViewportScissor(rect);
+			cmd->Draw(3);
+		}
+		cmd->EndRenderPass();
+		cmd->TransitionTexture(depth, RHI::ResourceState::ShaderResource);
+
+		cmd->TransitionTexture(atlas, RHI::ResourceState::RenderTarget);
+		RHI::RenderPassDesc::Attachment attachment;
+		attachment.texture = atlas;
+		attachment.clearColor = Color(UNTOUCHED, UNTOUCHED, UNTOUCHED, UNTOUCHED);
+		RHI::RenderPassDesc pass;
+		pass.colorAttachments = {&attachment, 1};
+		cmd->BeginRenderPass(pass);
+		cmd->SetViewportScissor(tile);
+		cmd->SetScissor(scissor);
+		cmd->SetPipeline(moments);
+		cmd->BindTransientSet(1, _device->CreateTransientSet(moments, 1).WriteTexture(0, depth).WriteSampler(1, sampler).Commit());
+		const Push push{tile.Left(), tile.Top(), TILE, TILE, 2.0f, 1.0f, radius, 4u};
+		cmd->PushConstants({reinterpret_cast<const u8*>(&push), sizeof(push)});
+		cmd->Draw(3);
+		cmd->EndRenderPass();
+		_device->EndFrame();
+		_device->WaitIdle();
+		std::vector<Vec4> texels(static_cast<size_t>(2 * TILE) * TILE);
+		_device->ReadbackTexture(atlas, {reinterpret_cast<u8*>(texels.data()), texels.size() * sizeof(Vec4)});
+		return texels;
+	};
+	auto at = [](const std::vector<Vec4>& texels, i32 x, i32 y) { return texels[static_cast<size_t>(y) * 2 * TILE + x]; };
+
+	const std::vector<Vec4> sharp = resolved(0, tile);
+	const Vec4 open = at(sharp, TILE + 16, 0);
+	const Vec4 caster = at(sharp, TILE + 3, 10);
+	EXPECT_NEAR(open.x, std::exp(2.0f), 1e-4f);
+	EXPECT_NEAR(open.y, std::exp(4.0f), 1e-3f);
+	EXPECT_NEAR(open.z, -std::exp(-1.0f), 1e-5f);
+	EXPECT_NEAR(open.w, std::exp(-2.0f), 1e-5f);
+	EXPECT_NEAR(caster.x, 1.0f, 1e-5f);
+	EXPECT_NEAR(caster.z, -1.0f, 1e-5f);
+	u32 mixed = 0;
+	for (i32 y = 0; y < TILE; ++y) {
+		for (i32 x = 0; x < TILE; ++x) {
+			const f32 value = at(sharp, TILE + x, y).x;
+			mixed += value > caster.x + 0.1f && value < open.x - 0.1f ? 1u : 0u;
+		}
+	}
+	EXPECT_GT(mixed, 10u);
+
+	const RectI part(TILE + 1, 3, 29, 24);
+	for (i32 radius = 1; radius <= 2; ++radius) {
+		const std::vector<Vec4> soft = resolved(radius, part);
+		u32 blurred = 0;
+		for (i32 y = 0; y < TILE; ++y) {
+			for (i32 x = 0; x < 2 * TILE; ++x) {
+				const Vec4 got = at(soft, x, y);
+				if (!part.Contains({x, y})) {
+					ASSERT_EQ(got.x, UNTOUCHED) << radius << ": " << x << ' ' << y;
+					continue;
+				}
+				Vec4 sum(0.0f, 0.0f, 0.0f, 0.0f);
+				for (i32 dy = -radius; dy <= radius; ++dy) {
+					for (i32 dx = -radius; dx <= radius; ++dx) {
+						sum = sum + at(sharp, TILE + std::clamp(x - TILE + dx, 0, TILE - 1), std::clamp(y + dy, 0, TILE - 1));
+					}
+				}
+				const Vec4 wanted = sum * (1.0f / static_cast<f32>((2 * radius + 1) * (2 * radius + 1)));
+				ASSERT_NEAR(got.x, wanted.x, 1e-4f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.y, wanted.y, 1e-3f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.z, wanted.z, 1e-5f) << radius << ": " << x << ' ' << y;
+				ASSERT_NEAR(got.w, wanted.w, 1e-5f) << radius << ": " << x << ' ' << y;
+				blurred += std::abs(got.x - at(sharp, x, y).x) > 0.1f ? 1u : 0u;
+			}
+		}
+		EXPECT_GT(blurred, 60u) << radius;
+	}
+
+	_device->DestroyResource(depth);
+	_device->DestroyResource(atlas);
+	_device->DestroyResource(sampler);
+	_device->DestroyResource(casters);
+	_device->DestroyResource(moments);
+	FlushDeferredDeletes(*_device);
+}
+
 TEST_F(RHIFixture, FrontFaceLastsUntilNextPipeline) {
 	constexpr i32 SIZE = 16;
 	constexpr f32 TRIANGLE_DEPTH = 0.5f;
@@ -1630,6 +2028,30 @@ TEST_F(RHIFixture, KernelDispatchWritesWhatBufferReadsBack) {
 	_device->DestroyResource(values);
 	FlushDeferredDeletes(*_device);
 }
+
+TEST_F(RHIFixture, KernelChecksNaNAndInfinity) {
+	ShaderAsset kernel;
+	if (!ImportFixtureShader(kernel, "FloatCheckFixture.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	const Vector<u8>& code = kernel.variants[SHADER_BASE_VARIANT].computeCode;
+	ExpectFloatChecks(*_device, kernel, {code.data(), code.size()});
+}
+
+#ifndef SHALLTEAR_SHARED
+TEST_F(RHIFixture, ChecksByBitsMatchNativeChecks) {
+	if (!TestPlatform::RendersWithVulkan()) {
+		GTEST_SKIP() << "kernels aren't SPIR-V on this platform";
+	}
+	ShaderAsset kernel;
+	if (!ImportFixtureShader(kernel, "FloatCheckFixture.hlsl")) {
+		GTEST_SKIP() << "dxcompiler.dll unavailable and shader cache cold";
+	}
+	Vector<u8> code = kernel.variants[SHADER_BASE_VARIANT].computeCode;
+	EXPECT_GE(CheckFloatsByBits(code), 6u);
+	ExpectFloatChecks(*_device, kernel, {code.data(), code.size()});
+}
+#endif
 
 TEST_F(RHIFixture, IndirectDispatchRunsGroupCountKernelWrote) {
 	ShaderAsset kernel;

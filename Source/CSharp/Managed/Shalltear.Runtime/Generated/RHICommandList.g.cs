@@ -158,6 +158,22 @@ public unsafe partial class RHICommandList {
 		}
 	}
 
+	/// <summary>Clears part of a depth-only pass. Set viewport + pipeline again afterwards.</summary>
+	public void ClearDepth(in RectI rect, float depth = 0f) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("RHICommandList.ClearDepth");
+		}
+		RectI rectCopy = rect;
+		ulong* slots = stackalloc ulong[3];
+		slots[0] = Pointer;
+		slots[1] = (ulong)&rectCopy;
+		slots[2] = BitConverter.SingleToUInt32Bits(depth);
+		int status = Bindings.table.rhiCommandListClearDepth(slots, slots + 3);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "RHICommandList.ClearDepth");
+		}
+	}
+
 	public void BindTransientSet(uint setIndex, in RHITransientSet set) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("RHICommandList.BindTransientSet");

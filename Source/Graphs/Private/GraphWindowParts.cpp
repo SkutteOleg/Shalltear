@@ -6,6 +6,7 @@
 #include "NodeShaderEditOps.h"
 
 #include "Shalltear/Core/Asset/AssetDatabase.h"
+#include "Shalltear/Core/Asset/AssetImporter.h"
 #include "Shalltear/Core/Memory.h"
 #include "Shalltear/Core/Serialization/JSON.h"
 #include "Shalltear/Core/StringUtil.h"
@@ -228,15 +229,8 @@ namespace Shalltear::GraphWindowParts {
 	}
 
 	str AssetCaption(const GraphSettingDefinition& setting, std::string_view json) {
-		if (json.empty()) {
-			return str(setting.defaultText);
-		}
 		const str text = ReadString(json);
-		if (text.empty()) {
-			return "None";
-		}
-		const Path path = AssetDatabase::LookupPath(Guid::FromString(text));
-		return path.ToString().empty() ? text + " (missing)" : str(std::filesystem::path(path.ToString()).stem().generic_string());
+		return ObjectField::GetCaption({.asset = text.empty() ? Guid{} : Guid::FromString(text)}, {}, json.empty() ? setting.defaultText : "None");
 	}
 
 	bool TakesAsset(const GraphSettingDefinition& setting, const UI::DragPayload& payload) {
@@ -395,7 +389,7 @@ namespace Shalltear::GraphWindowParts {
 				});
 				break;
 			case GraphSettingKind::Asset: {
-				const str caption = AssetCaption(setting, json);
+				const IAssetImporter* importer = setting.options.empty() ? nullptr : AssetImporterRegistry::FindByExtension(setting.options.front());
 				Vector<str> extensions{setting.options.begin(), setting.options.end(), GetMemoryResource(MemTag::Editor)};
 				auto takes = [extensions](const UI::DragPayload& payload) {
 					Vector<std::string_view> views{extensions.begin(), extensions.end(), GetMemoryResource(MemTag::Editor)};
@@ -404,7 +398,7 @@ namespace Shalltear::GraphWindowParts {
 					return TakesAsset(kind, payload);
 				};
 				ObjectField::Desc field;
-				field.caption = caption;
+				field.type = importer ? importer->GetAssetType() : StringHash{};
 				field.accepts = takes;
 				field.onDrop = [editor, id, key, takes](const UI::DragPayload& payload, Vec2) {
 					if (!takes(payload)) {

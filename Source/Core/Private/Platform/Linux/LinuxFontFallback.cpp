@@ -33,6 +33,7 @@ namespace Shalltear::UI {
 	X(void, FcPatternDestroy, (FcPattern*))                                           \
 	X(int, FcPatternAddInteger, (FcPattern*, const char*, int))                       \
 	X(int, FcPatternAddBool, (FcPattern*, const char*, int))                          \
+	X(int, FcPatternAddString, (FcPattern*, const char*, const unsigned char*))       \
 	X(int, FcPatternAddCharSet, (FcPattern*, const char*, const FcCharSet*))          \
 	X(FcCharSet*, FcCharSetCreate, ())                                                \
 	X(int, FcCharSetAddChar, (FcCharSet*, unsigned int))                              \
@@ -127,7 +128,7 @@ namespace Shalltear::UI {
 			return mapped->data ? mapped : nullptr;
 		}
 
-		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic) {
+		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic, u32 selector) {
 			FcPattern* pattern = FcPatternCreate();
 			FcCharSet* wanted = FcCharSetCreate();
 			if (!pattern || !wanted) {
@@ -138,6 +139,12 @@ namespace Shalltear::UI {
 			FcPatternAddInteger(pattern, "weight", FcWeightFromOpenType(weight));
 			FcPatternAddInteger(pattern, "slant", italic ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
 			FcPatternAddBool(pattern, "scalable", 1);
+			if (selector != 0) {
+				FcPatternAddBool(pattern, "color", selector == 0xFE0F ? 1 : 0);
+			}
+			if (selector == 0xFE0F) {
+				FcPatternAddString(pattern, "lang", reinterpret_cast<const unsigned char*>("und-zsye"));
+			}
 			FcConfigSubstitute(config, pattern, FC_MATCH_PATTERN);
 			FcDefaultSubstitute(pattern);
 
@@ -184,7 +191,7 @@ namespace Shalltear::UI {
 		}
 	}
 
-	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic) {
+	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic, u32 presentationSelector) {
 		if (!_attempted) {
 			_attempted = true;
 			_impl = Impl::Create();
@@ -192,11 +199,12 @@ namespace Shalltear::UI {
 		if (!_impl) {
 			return nullptr;
 		}
-		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48);
+		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48) |
+						(static_cast<u64>(presentationSelector & 0xFFu) << 49);
 		if (auto known = _impl->matches.find(key); known != _impl->matches.end()) {
 			return known->second;
 		}
-		const SystemFontFile* found = _impl->Match(codepoint, weight, italic);
+		const SystemFontFile* found = _impl->Match(codepoint, weight, italic, presentationSelector);
 		_impl->matches.emplace(key, found);
 		return found;
 	}

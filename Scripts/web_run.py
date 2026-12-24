@@ -7,6 +7,7 @@ import base64
 import collections
 import contextlib
 import fnmatch
+import gzip
 import hashlib
 import http.server
 import itertools
@@ -374,7 +375,8 @@ def output_excerpt(path, edge=20):
 SOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 ECHOED_HEADERS = ("User-Agent", "X-Custom")
 SESSION_SCRIPT = Path(__file__).resolve().parent / "web_session.js"
-ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once", defaults=(True, None, None))
+ServerOptions = collections.namedtuple("ServerOptions", "isolation wasm_type fail_once stall cut encode log_requests cache_control",
+									   defaults=(True, None, None, None, None, None, False, "no-store"))
 LOG_LEVELS = ("trace", "debug", "info", "warn", "error", "fatal")
 SESSION_TAG = b'<script src="/test/session.js"></script>'
 
@@ -394,6 +396,8 @@ def without_level(line):
 def serve(root, sink, port=0, files=None, session=None, options=ServerOptions()):
 	root = Path(root).resolve()
 	failed = set()
+	stalled = set()
+	cut = set()
 
 	class Handler(http.server.BaseHTTPRequestHandler):
 		protocol_version = "HTTP/1.1"
@@ -401,10 +405,15 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 		def log_message(self, *_):
 			pass
 
+		def note(self, name, status):
+			if options.log_requests:
+				sink.events.put(("lines", f"[web_run] GET {name} {status}"))
+
 		def send_common(self, length, kind):
-			self.send_header("Content-Length", str(length))
+			if length is not None:
+				self.send_header("Content-Length", str(length))
 			self.send_header("Content-Type", kind)
-			self.send_header("Cache-Control", "no-store")
+			self.send_header("Cache-Control", options.cache_control)
 			if options.isolation:
 				self.send_header("Cross-Origin-Opener-Policy", "same-origin")
 				self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
@@ -518,12 +527,14 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 			name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or SUITE_PAGE
 			path = (root / name).resolve()
 			if (root != path and root not in path.parents) or not path.is_file():
+				self.note(name, 404)
 				self.send_response(404)
 				self.send_common(0, "text/plain")
 				self.end_headers()
 				return
 			if options.fail_once and name.endswith(options.fail_once) and name not in failed:
 				failed.add(name)
+				self.note(name, 503)
 				self.send_response(503)
 				self.send_common(0, "text/plain")
 				self.end_headers()
@@ -532,10 +543,39 @@ def serve(root, sink, port=0, files=None, session=None, options=ServerOptions())
 			if session and path.suffix.lower() == ".html":
 				data = data.replace(b"</body>", SESSION_TAG + b"</body>", 1)
 			kind = options.wasm_type if options.wasm_type and path.suffix.lower() == ".wasm" else TYPES.get(path.suffix.lower(), "application/octet-stream")
+			self.note(name, 200)
 			self.send_response(200)
+			if options.cut and name.endswith(options.cut[0]) and name not in cut:
+				cut.add(name)
+				# no length -> body ends at close
+				self.send_common(None, kind)
+				self.send_header("Connection", "close")
+				self.end_headers()
+				self.close_connection = True
+				with contextlib.suppress(ConnectionError):
+					self.wfile.write(data[:options.cut[1]])
+				return
+			if options.encode and name.endswith(options.encode):
+				self.send_common(None, kind)
+				self.send_header("Content-Encoding", "gzip")
+				self.send_header("Transfer-Encoding", "chunked")
+				self.end_headers()
+				encoded = gzip.compress(data)
+				with contextlib.suppress(ConnectionError):
+					for at in range(0, len(encoded), 65536):
+						piece = encoded[at:at + 65536]
+						self.wfile.write(f"{len(piece):X}\r\n".encode() + piece + b"\r\n")
+					self.wfile.write(b"0\r\n\r\n")
+				return
 			self.send_common(len(data), kind)
 			self.end_headers()
 			with contextlib.suppress(ConnectionError):
+				if options.stall and name.endswith(options.stall[0]) and name not in stalled:
+					stalled.add(name)
+					self.wfile.write(data[:options.stall[1]])
+					self.wfile.flush()
+					time.sleep(options.stall[2])
+					data = data[options.stall[1]:]
 				self.wfile.write(data)
 
 		def do_POST(self):
@@ -736,6 +776,22 @@ def suite_folder(target):
 	return target / "bin" if (target / "bin").is_dir() else target
 
 
+def stall_option(text):
+	suffix, size, seconds = text.rsplit(":", 2)
+	return suffix, int(size), float(seconds)
+
+
+def cut_option(text):
+	suffix, size = text.rsplit(":", 1)
+	return suffix, int(size)
+
+
+def announce(log, text):
+	print(text, flush=True)
+	with open(log, "ab") as combined:
+		combined.write((text + "\n").encode("utf-8"))
+
+
 def main(argv=None):
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("target", type=Path, help="a web tree (its bin/ is served) or a folder with the page")
@@ -746,10 +802,20 @@ def main(argv=None):
 	parser.add_argument("--headed", action="store_true",
 						help="give the browser a window (on Windows, on a separate desktop, never on the user's screen)")
 	parser.add_argument("--reload", action="store_true", help="open the page again on the same profile after it ends")
+	parser.add_argument("--then", action="append", default=[], metavar="PAGE",
+						help="page to open next on the same profile and port (repeat for more)")
 	parser.add_argument("--session", type=Path, help="steps a page folder's 1st run plays (clicks, text, keys), a JSON list")
 	parser.add_argument("--no-isolation", action="store_true", help="serve without the 2 isolation headers (the loader's worker adds them)")
 	parser.add_argument("--wasm-type", help="content type for .wasm files (application/wasm when not given)")
 	parser.add_argument("--fail-once", help="answer 503 to the 1st request for a path ending with this")
+	parser.add_argument("--stall", type=stall_option, metavar="SUFFIX:BYTES:SECONDS",
+						help="pause the 1st answer for a path ending with SUFFIX after BYTES, for SECONDS")
+	parser.add_argument("--cut", type=cut_option, metavar="SUFFIX:BYTES",
+						help="end the 1st answer for a path ending with SUFFIX after BYTES, with no length")
+	parser.add_argument("--encode", metavar="SUFFIX", help="send paths ending with this gzip encoded, with no length")
+	parser.add_argument("--log-requests", action="store_true", help="print each GET with its status")
+	parser.add_argument("--no-store", action="store_true",
+						help="send a page folder's files with Cache-Control: no-store, as the editor's server does (no-cache otherwise)")
 	parser.add_argument("--browser-arg", action="append", default=[], help="extra switch for the browser (repeat for more)")
 	parser.add_argument("--software-adapter", action="store_true",
 						help="WebGPU on SwiftShader (Chrome or Edge), for a host without a GPU")
@@ -763,6 +829,10 @@ def main(argv=None):
 	if not (folder / args.page).is_file():
 		print(f"no {folder / args.page}. Build the tree")
 		return 1
+	for page in args.then:
+		if not (folder / page).is_file():
+			print(f"no {folder / page}")
+			return 1
 	try:
 		browser, kind = find_browser(args.browser)
 	except RunError as error:
@@ -775,12 +845,16 @@ def main(argv=None):
 	log = (args.log or testing / "web.log").resolve()
 	log.parent.mkdir(parents=True, exist_ok=True)
 	log.write_bytes(b"")
+	pages = [args.page] + args.then + ([args.page] if args.reload else [])
+	page_mode = len(pages) > 1 or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE)
+	options = ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once, args.stall, args.cut, args.encode, args.log_requests,
+							"no-cache" if page_mode and not args.no_store else "no-store")
 	runner = PageRunner(folder, args.page, browser, kind, log.parent / "web-profiles", args.headed, software=args.software_adapter,
 						files=(args.files or log.parent / "web-files").resolve(), session=args.session.resolve() if args.session else None,
-						options=ServerOptions(not args.no_isolation, args.wasm_type, args.fail_once), browser_args=args.browser_arg)
+						options=options, browser_args=args.browser_arg)
 	started = time.monotonic()
 
-	if args.reload or not ((folder / SUITE_SCRIPT).is_file() and args.page == SUITE_PAGE):
+	if page_mode:
 		if (folder / SUITE_SCRIPT).is_file():
 			try:
 				prepare_suite(folder)
@@ -788,12 +862,18 @@ def main(argv=None):
 				print(error)
 				return 1
 		arguments = [part for part in args.args.split(" ") if part]
-		code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=runner.new_profile() if args.reload else None)
-		results = [code if killed is None else None]
-		if args.reload and killed is None:
-			code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=runner.profile, reloaded=True)
+		profile = runner.new_profile() if len(pages) > 1 else None
+		results = []
+		for index, page in enumerate(pages):
+			if profile:
+				announce(log, f"[web_run] open {page}")
+			runner.page = page
+			code, _, killed = run_page(runner, arguments, args.timeout, log, keep_profile=profile, reloaded=index > 0)
 			results.append(code if killed is None else None)
-			shutil.rmtree(runner.profile, ignore_errors=True)
+			if killed is not None:
+				break
+		if profile:
+			shutil.rmtree(profile, ignore_errors=True)
 		print(f"{args.page}: " + ", then ".join(run_suite.describe(result) for result in results) +
 			  f" in {time.monotonic() - started:.0f} s")
 		return 0 if all(result == 0 for result in results) else 1

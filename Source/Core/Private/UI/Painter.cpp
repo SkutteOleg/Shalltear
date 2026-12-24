@@ -580,6 +580,41 @@ namespace Shalltear::UI {
 						 style.borderColor, opacity, z, clipRect, clipRadii);
 		}
 
+		[[gnu::noinline]] void EmitTextImages(PaintState& state, const TextComponent& text, const Element& element, Color textColor, Vec2 origin,
+											  f32 opacity, i32 z, const Rect& clipRect, const Radii& clipRadii) {
+			if (text.richSlot == INVALID_UI_INDEX) {
+				return;
+			}
+			const RichText& rich = state.ctx->richSlots[text.richSlot].text;
+			for (const ShapedImage& shown : text.shaped.images) {
+				const RichImage* image = shown.image < rich.images.size() ? &rich.images[shown.image] : nullptr;
+				const TextureAsset* sheet = image ? image->sheet.Get() : nullptr;
+				if (!sheet || !sheet->texture.IsValid() || image->version != sheet->version || image->sprite >= sheet->sprites.size() ||
+					sheet->size.x <= 0 || sheet->size.y <= 0) {
+					continue;
+				}
+				const RectI& texels = sheet->sprites[image->sprite].rect;
+				const f32 invW = 1.0f / static_cast<f32>(sheet->size.x);
+				const f32 invH = 1.0f / static_cast<f32>(sheet->size.y);
+				Color color = Color::White();
+				if (image->tint) {
+					color = shown.paint < rich.paints.size() ? PaintColor(rich.paints[shown.paint], textColor) : textColor;
+				}
+				if (image->hasColor) {
+					color = color * image->color;
+				}
+				EmitParams params;
+				params.rect = {shown.rect.x + origin.x, shown.rect.y + origin.y, shown.rect.w, shown.rect.h};
+				params.snap = false;
+				params.texture = sheet->texture;
+				params.uv = {static_cast<f32>(texels.position.x) * invW, static_cast<f32>(texels.position.y) * invH,
+							 static_cast<f32>(texels.size.x) * invW, static_cast<f32>(texels.size.y) * invH};
+				params.sampler = ImageSampler(sheet->settings.filter);
+				params.colorSRGB = color * element.tint;
+				EmitRect(*state.list, state.ink, params, opacity, z, clipRect, clipRadii);
+			}
+		}
+
 		void EmitText(PaintState& state, u32 index, f32 opacity, i32 z,
 					  const Rect& clipRect, const Radii& clipRadii) {
 			ContextImpl& ctx = *state.ctx;
@@ -591,7 +626,8 @@ namespace Shalltear::UI {
 			}
 			ctx.EnsureShaped(index);
 			const ShapedRun& run = text->shaped;
-			if (run.glyphs.empty() && run.outlineGlyphs.empty() && run.decorations.empty() && !focusedInput) {
+			if (run.glyphs.empty() && run.outlineGlyphs.empty() && run.colorGlyphs.empty() && run.decorations.empty() && run.images.empty() &&
+				!focusedInput) {
 				return;
 			}
 
@@ -717,11 +753,38 @@ namespace Shalltear::UI {
 				}
 			};
 
+			auto emitColorGlyphs = [&](const Vector<ShapedGlyph>& glyphs, RHI::TextureHandle atlas, Vec2 at, const Vector<ShapedSpan>* spans,
+									   f32 alpha) {
+				size_t span = 0;
+				for (size_t g = 0; g < glyphs.size(); ++g) {
+					for (; spans && span < spans->size() && (*spans)[span].colorGlyph <= g; ++span) {
+						const RichPaint* paint = paintOf((*spans)[span].paint);
+						alpha = paint ? PaintColor(*paint, textColor).a : textColor.a;
+					}
+					const ShapedGlyph& glyph = glyphs[g];
+					EmitParams params;
+					params.rect = {glyph.rect.x + at.x, glyph.rect.y + at.y, glyph.rect.w, glyph.rect.h};
+					params.snap = false;
+					params.uv = glyph.uv;
+					params.texture = atlas;
+					params.sampler = SamplerKind::NearestClamp;
+					params.colorSRGB = Color(1.0f, 1.0f, 1.0f, alpha) * element.tint;
+					params.premultiplied = true;
+					EmitRect(*state.list, state.ink, params, opacity, z, clipRect, clipRadii);
+				}
+			};
+
 			emitDecorations(true);
 			if (!run.outlineGlyphs.empty()) {
 				emitGlyphs(run.outlineGlyphs, style.textOutlineColor.value_or(InitialOutlineColor), true);
 			}
 			emitGlyphs(run.glyphs, textColor, false);
+			if (!run.colorGlyphs.empty()) {
+				emitColorGlyphs(run.colorGlyphs, run.colorAtlas, {dx, dy}, paints ? &run.spans : nullptr, textColor.a);
+			}
+			if (!run.images.empty()) {
+				EmitTextImages(state, *text, element, textColor, origin, opacity, z, clipRect, clipRadii);
+			}
 			emitDecorations(false);
 
 			if (focusedInput) {
@@ -745,6 +808,7 @@ namespace Shalltear::UI {
 							params.glyph = true;
 							EmitRect(*state.list, state.ink, params, opacity, z, clipRect, clipRadii);
 						}
+						emitColorGlyphs(tail->colorGlyphs, tail->colorAtlas, {x, y}, nullptr, completionColor.a);
 					}
 				}
 			}

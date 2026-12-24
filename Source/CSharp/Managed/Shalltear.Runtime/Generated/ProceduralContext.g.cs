@@ -9,6 +9,24 @@ using Shalltear.Interop;
 
 namespace Shalltear;
 
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 20)]
+public partial struct ProceduralLODView {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public Vec3 origin;
+	[System.Runtime.InteropServices.FieldOffset(12)]
+	public float scale;
+	[System.Runtime.InteropServices.FieldOffset(16)]
+	public bool perspective;
+}
+
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 8)]
+public partial struct InstanceRange {
+	[System.Runtime.InteropServices.FieldOffset(0)]
+	public uint first;
+	[System.Runtime.InteropServices.FieldOffset(4)]
+	public uint count;
+}
+
 public unsafe partial class ProceduralContext {
 	public uint Item {
 		get {
@@ -94,6 +112,27 @@ public unsafe partial class ProceduralContext {
 		}
 	}
 
+	public bool DrawIndexed(ReadOnlySpan<byte> pushConstants, in RHIBufferHandle indices, uint indexCount, uint instanceCount) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralContext.DrawIndexed");
+		}
+		RHIBufferHandle indicesCopy = indices;
+		ulong* slots = stackalloc ulong[7];
+		slots[0] = Pointer;
+		slots[3] = (ulong)&indicesCopy;
+		slots[4] = (ulong)indexCount;
+		slots[5] = (ulong)instanceCount;
+		fixed (byte* pushConstantsData = pushConstants) {
+			slots[1] = (ulong)pushConstantsData;
+			slots[2] = (ulong)pushConstants.Length;
+			int status = Bindings.table.proceduralContextDrawIndexed(slots, slots + 6);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralContext.DrawIndexed");
+			}
+			return slots[6] != 0;
+		}
+	}
+
 	public bool DrawTriangles(ReadOnlySpan<MeshVertex> vertices, bool receiveShadows) {
 		if (Bridge.OffMainThread) {
 			Bridge.ThrowOffMainThread("ProceduralContext.DrawTriangles");
@@ -109,6 +148,28 @@ public unsafe partial class ProceduralContext {
 				throw Bridge.Failure(status, "ProceduralContext.DrawTriangles");
 			}
 			return slots[4] != 0;
+		}
+	}
+
+	public bool DrawInstances(Mesh mesh, uint submesh, in RHIBufferHandle draws, ReadOnlySpan<InstanceRange> ranges) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("ProceduralContext.DrawInstances");
+		}
+		ArgumentNullException.ThrowIfNull(mesh);
+		RHIBufferHandle drawsCopy = draws;
+		ulong* slots = stackalloc ulong[7];
+		slots[0] = Pointer;
+		slots[1] = mesh._id;
+		slots[2] = (ulong)submesh;
+		slots[3] = (ulong)&drawsCopy;
+		fixed (InstanceRange* rangesData = ranges) {
+			slots[4] = (ulong)rangesData;
+			slots[5] = (ulong)ranges.Length;
+			int status = Bindings.table.proceduralContextDrawInstances(slots, slots + 6);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralContext.DrawInstances");
+			}
+			return slots[6] != 0;
 		}
 	}
 
@@ -169,6 +230,23 @@ public unsafe partial class ProceduralContext {
 				throw Bridge.Failure(status, "ProceduralContext.Extent");
 			}
 			return SlotValues.Vec2I(slots + 1);
+		}
+	}
+
+	public ProceduralLODView LODView {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("ProceduralContext.LODView");
+			}
+			ulong* slots = stackalloc ulong[2];
+			slots[0] = Pointer;
+			ProceduralLODView result = default;
+			slots[1] = (ulong)&result;
+			int status = Bindings.table.proceduralContextGetLODView(slots, slots + 1);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "ProceduralContext.LODView");
+			}
+			return result;
 		}
 	}
 }

@@ -49,26 +49,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
-		int32_t StyleSheetAssetGetFonts(const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t StyleSheetAssetGetAssets(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::StyleSheetAsset* const self = ResolveObject<::Shalltear::StyleSheetAsset>(arguments[0]);
 			if (!self) {
 				return SLT_ERR_DESTROYED;
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
-				Slots::KeepPointers(results, self->fonts);
+				Slots::KeepPointers(results, self->assets);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
 		}
 
-		int32_t StyleSheetAssetSetFonts(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t StyleSheetAssetSetAssets(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			::Shalltear::StyleSheetAsset* const self = ResolveObject<::Shalltear::StyleSheetAsset>(arguments[0]);
 			if (!self) {
 				return SLT_ERR_DESTROYED;
 			}
 			const int32_t status = ScriptRuntime::Guard([&] {
-				const std::span<::Shalltear::StyleSheetFont* const> value(reinterpret_cast<::Shalltear::StyleSheetFont* const*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
-				self->fonts = Slots::Copies<::Shalltear::Vector<::Shalltear::StyleSheetFont>>(value);
+				const std::span<::Shalltear::StyleSheetAssetRef* const> value(reinterpret_cast<::Shalltear::StyleSheetAssetRef* const*>(static_cast<uintptr_t>(arguments[1])), static_cast<size_t>(arguments[2]));
+				self->assets = Slots::Copies<::Shalltear::Vector<::Shalltear::StyleSheetAssetRef>>(value);
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -99,18 +99,18 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
-		int32_t StyleSheetAssetStyleSheetFontDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+		int32_t StyleSheetAssetStyleSheetAssetRefDelete(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
-				::Shalltear::StyleSheetFont* const target = reinterpret_cast<::Shalltear::StyleSheetFont*>(static_cast<uintptr_t>(arguments[0]));
+				::Shalltear::StyleSheetAssetRef* const target = reinterpret_cast<::Shalltear::StyleSheetAssetRef*>(static_cast<uintptr_t>(arguments[0]));
 				Slots::ForgetFields(target), delete target;
 			});
 			ManagedTypes::FlushDirty();
 			return status;
 		}
 
-		int32_t StyleSheetAssetStyleSheetFontNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
+		int32_t StyleSheetAssetStyleSheetAssetRefNew([[maybe_unused]] const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
-				results[0] = Slots::Pointer<::Shalltear::StyleSheetFont>(new ::Shalltear::StyleSheetFont());
+				results[0] = Slots::Pointer<::Shalltear::StyleSheetAssetRef>(new ::Shalltear::StyleSheetAssetRef());
 			});
 			ManagedTypes::FlushDirty();
 			return status;
@@ -122,12 +122,12 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.styleSheetAssetParse = &StyleSheetAssetParse;
 		table.styleSheetAssetGetSource = &StyleSheetAssetGetSource;
 		table.styleSheetAssetSetSource = &StyleSheetAssetSetSource;
-		table.styleSheetAssetGetFonts = &StyleSheetAssetGetFonts;
-		table.styleSheetAssetSetFonts = &StyleSheetAssetSetFonts;
+		table.styleSheetAssetGetAssets = &StyleSheetAssetGetAssets;
+		table.styleSheetAssetSetAssets = &StyleSheetAssetSetAssets;
 		table.styleSheetAssetGetVersion = &StyleSheetAssetGetVersion;
 		table.styleSheetAssetSetVersion = &StyleSheetAssetSetVersion;
-		table.styleSheetAssetStyleSheetFontDelete = &StyleSheetAssetStyleSheetFontDelete;
-		table.styleSheetAssetStyleSheetFontNew = &StyleSheetAssetStyleSheetFontNew;
+		table.styleSheetAssetStyleSheetAssetRefDelete = &StyleSheetAssetStyleSheetAssetRefDelete;
+		table.styleSheetAssetStyleSheetAssetRefNew = &StyleSheetAssetStyleSheetAssetRefNew;
 	}
 
 } // namespace Shalltear::CSharpImpl::Generated

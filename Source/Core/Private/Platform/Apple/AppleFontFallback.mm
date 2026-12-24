@@ -122,19 +122,23 @@ namespace Shalltear::UI {
 			return face;
 		}
 
-		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic) {
-			UniChar chars[2];
-			CFIndex charCount = 0;
+		const SystemFontFile* Match(u32 codepoint, u16 weight, bool italic, u32 selector) {
+			UniChar chars[3];
+			CFIndex baseCount = 0;
 			if (codepoint <= 0xFFFFu) {
 				chars[0] = static_cast<UniChar>(codepoint);
-				charCount = 1;
+				baseCount = 1;
 			} else if (codepoint <= 0x10FFFFu) {
 				const u32 shifted = codepoint - 0x10000u;
 				chars[0] = static_cast<UniChar>(0xD800u + (shifted >> 10));
 				chars[1] = static_cast<UniChar>(0xDC00u + (shifted & 0x3FFu));
-				charCount = 2;
+				baseCount = 2;
 			} else {
 				return nullptr;
+			}
+			CFIndex charCount = baseCount;
+			if (selector != 0 && selector <= 0xFFFFu) {
+				chars[charCount++] = static_cast<UniChar>(selector);
 			}
 
 			CFStringRef sample = CFStringCreateWithCharacters(kCFAllocatorDefault, chars, charCount);
@@ -176,7 +180,7 @@ namespace Shalltear::UI {
 					if (charset) {
 						CFRelease(charset);
 					}
-					if (hasChar && CTFontGetGlyphsForCharacters(matched, chars, glyphs, charCount) && glyphs[0] != 0) {
+					if (hasChar && CTFontGetGlyphsForCharacters(matched, chars, glyphs, baseCount) && glyphs[0] != 0) {
 						CFStringRef targetPS = CTFontCopyPostScriptName(matched);
 						const str psName = CopyCoreFoundationString(targetPS);
 						const bool isLastResort = psName.find("LastResort") != str::npos;
@@ -231,7 +235,7 @@ namespace Shalltear::UI {
 		}
 	}
 
-	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic) {
+	const SystemFontFile* SystemFontFallback::Find(u32 codepoint, u16 weight, bool italic, u32 presentationSelector) {
 		if (!_attempted) {
 			_attempted = true;
 			_impl = New<Impl>(MemTag::UI);
@@ -239,11 +243,12 @@ namespace Shalltear::UI {
 		if (!_impl) {
 			return nullptr;
 		}
-		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48);
+		const u64 key = static_cast<u64>(codepoint) | (static_cast<u64>(weight) << 32) | (static_cast<u64>(italic ? 1 : 0) << 48) |
+						(static_cast<u64>(presentationSelector & 0xFFu) << 49);
 		if (auto known = _impl->matches.find(key); known != _impl->matches.end()) {
 			return known->second;
 		}
-		const SystemFontFile* found = _impl->Match(codepoint, weight, italic);
+		const SystemFontFile* found = _impl->Match(codepoint, weight, italic, presentationSelector);
 		_impl->matches.emplace(key, found);
 		return found;
 	}

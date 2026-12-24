@@ -14,7 +14,7 @@
 namespace Shalltear::CSharpImpl::Generated {
 
 	static_assert(static_cast<uint64_t>(::Shalltear::MATERIAL_DESCRIPTOR_SET) == 1ull);
-	static_assert(static_cast<uint64_t>(::Shalltear::MAX_MATERIAL_SET_RESOURCES) == 15ull);
+	static_assert(static_cast<uint64_t>(::Shalltear::MAX_MATERIAL_SET_RESOURCES) == 31ull);
 	static_assert(std::string_view(::Shalltear::ShaderAlphaClipKeyword) == std::string_view("SHALLTEAR_ALPHA_CLIP"));
 	static_assert(static_cast<uint64_t>(::Shalltear::SHADER_BASE_VARIANT) == 0ull);
 
@@ -703,6 +703,31 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t ShaderAssetGetBoundsMargin(const uint64_t* arguments, uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				results[0] = Slots::OfF32(self->boundsMargin);
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
+		int32_t ShaderAssetSetBoundsMargin(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
+			if (!self) {
+				return SLT_ERR_DESTROYED;
+			}
+			const int32_t status = ScriptRuntime::Guard([&] {
+				const float value = Slots::ToF32(arguments[1]);
+				self->boundsMargin = value;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t ShaderAssetGetTarget(const uint64_t* arguments, uint64_t* results) noexcept {
 			::Shalltear::ShaderAsset* const self = ResolveObject<::Shalltear::ShaderAsset>(arguments[0]);
 			if (!self) {
@@ -835,6 +860,8 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.shaderAssetSetDepthProgram = &ShaderAssetSetDepthProgram;
 		table.shaderAssetGetDepthValue = &ShaderAssetGetDepthValue;
 		table.shaderAssetSetDepthValue = &ShaderAssetSetDepthValue;
+		table.shaderAssetGetBoundsMargin = &ShaderAssetGetBoundsMargin;
+		table.shaderAssetSetBoundsMargin = &ShaderAssetSetBoundsMargin;
 		table.shaderAssetGetTarget = &ShaderAssetGetTarget;
 		table.shaderAssetSetTarget = &ShaderAssetSetTarget;
 		table.shaderAssetGetDependencies = &ShaderAssetGetDependencies;

@@ -1,0 +1,12 @@
+{
+	"name": "dev.shalltear.terrain.csharp",
+	"version": "1.0.0",
+	"displayName": "Terrain for C#",
+	"description": "The C# API of Terrain.",
+	"kind": "engine",
+	"bridge": true,
+	"dependencies": {
+		"dev.shalltear.terrain": "1.0.0",
+		"dev.shalltear.csharp": "1.0.0"
+	}
+}

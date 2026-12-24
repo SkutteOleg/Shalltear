@@ -16,6 +16,7 @@ namespace Shalltear {
 
 	class Component;
 	class Asset;
+	class SceneObject;
 
 	using PropertyDrawerFn = std::function<void(UI::Context& context, UI::ElementHandle row,
 												FieldRef field, EditTarget target)>;
@@ -46,6 +47,14 @@ namespace Shalltear {
 		AssetInspectorSectionFn draw;
 	};
 
+	struct ComponentInspectorSectionDesc {
+		str label;
+		i32 order = 0;
+		ComponentInspectorFn draw;
+	};
+
+	using TransformNoteFn = std::function<str(Handle<Component> component)>;
+
 	class SHALLTEAR_EDITOR_API PropertyDrawers {
 	public:
 		static void Initialize();
@@ -67,6 +76,15 @@ namespace Shalltear {
 												  const void* owner = nullptr);
 
 		static void GetAssetInspectorSections(StringHash assetTypeName, Vector<AssetInspectorSection>& out);
+
+		// drawn after component's rows, each under its label
+		static bool RegisterComponentInspectorSection(StringHash componentTypeName, ComponentInspectorSectionDesc desc,
+													  const void* owner = nullptr);
+		static void GetComponentInspectorSections(StringHash componentTypeName, Vector<ComponentInspectorSectionDesc>& out);
+
+		// a note's line shown under Transform rows while not empty
+		static bool RegisterTransformNote(StringHash componentTypeName, TransformNoteFn note, const void* owner = nullptr);
+		static void GetTransformNotes(Handle<SceneObject> object, Vector<str>& out);
 
 		static std::function<void()> GetInspectorRebuilder();
 

@@ -3,6 +3,7 @@
 #include "Shalltear/Core/Graphics/Camera.h"
 #include "Shalltear/Core/Graphics/MeshAsset.h"
 #include "Shalltear/Core/Graphics/MeshRenderer.h"
+#include "Shalltear/Core/Log.h"
 #include "Shalltear/Core/Reflection.h"
 #include "Shalltear/Core/Scene/Component.h"
 #include "Shalltear/Core/Scene/Scene.h"
@@ -20,6 +21,13 @@
 namespace Shalltear::EditorViewportOps {
 
 	namespace {
+
+		struct PlacementSurface {
+			PlacementSurfaceFn surface;
+			const void* owner = nullptr;
+		};
+
+		Vector<PlacementSurface>* _surfaces = nullptr;
 
 		struct PickContext {
 			Ray ray;
@@ -473,6 +481,16 @@ namespace Shalltear::EditorViewportOps {
 		PickContext pick;
 		pick.ray = ray;
 		CastAtScene(pick);
+		if (_surfaces) {
+			const Vector<PlacementSurface> surfaces = *_surfaces;
+			for (const PlacementSurface& entry : surfaces) {
+				f32 distance = 0.0f;
+				if (entry.surface(ray, distance) && distance >= 0.0f && (!pick.hit || distance < pick.bestDistance)) {
+					pick.hit = true;
+					pick.bestDistance = distance;
+				}
+			}
+		}
 		if (pick.hit) {
 			outWorld = ray.GetPoint(pick.bestDistance);
 			return true;
@@ -487,6 +505,30 @@ namespace Shalltear::EditorViewportOps {
 		}
 		outWorld = ray.GetPoint(distance);
 		return true;
+	}
+
+	bool RegisterPlacementSurface(PlacementSurfaceFn surface, const void* owner) {
+		if (!surface || !owner) {
+			SLT_LOG_WARN("Editor", "ignoring a placement surface with no owner to sweep it with, or nothing to ask");
+			return false;
+		}
+		if (!_surfaces) {
+			_surfaces = New<Vector<PlacementSurface>>(MemTag::Editor, GetMemoryResource(MemTag::Editor));
+		}
+		_surfaces->push_back({std::move(surface), owner});
+		return true;
+	}
+
+	u32 UnregisterPlacementSurfacesOwnedBy(const void* owner) {
+		if (!_surfaces || !owner) {
+			return 0;
+		}
+		const u32 removed = static_cast<u32>(std::erase_if(*_surfaces, [owner](const PlacementSurface& entry) { return entry.owner == owner; }));
+		if (_surfaces->empty()) {
+			Delete(_surfaces);
+			_surfaces = nullptr;
+		}
+		return removed;
 	}
 
 	bool FindNearestVertexIn(std::span<const Handle<SceneObject>> roots, const Mat4& viewProjection,

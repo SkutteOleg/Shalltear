@@ -61,6 +61,17 @@ namespace {
 		return started;
 	}
 
+	std::vector<u32> InImage(const std::vector<u32>& threads, const void* code) {
+		if (!TestPlatform::ReadsThreadEntries()) {
+			return threads;
+		}
+		std::vector<u32> image = TestPlatform::ListImageThreads(TestPlatform::ImageOf(code));
+		std::sort(image.begin(), image.end());
+		std::vector<u32> inImage;
+		std::set_intersection(threads.begin(), threads.end(), image.begin(), image.end(), std::back_inserter(inImage));
+		return inImage;
+	}
+
 } // namespace
 
 #ifndef SHALLTEAR_SHARED
@@ -198,6 +209,7 @@ TEST_F(Physics3DThreadingFixture, DefaultAsksMachineNotTakingZeroLiterally) {
 TEST_F(Physics3DThreadingFixture, WorkersMatchThreads) {
 	PhysicsSettings* settings = MutableSettings();
 	ASSERT_NE(settings, nullptr);
+	const void* packageCode = reinterpret_cast<const void*>(&GetPhysicsWorld);
 
 	size_t serial = 0;
 	size_t threaded = 0;
@@ -205,14 +217,14 @@ TEST_F(Physics3DThreadingFixture, WorkersMatchThreads) {
 	for (int attempt = 0; attempt < 5; ++attempt) {
 		settings->workerCount = 1;
 		Recreate(settings);
-		serial = SettledThreads().size();
+		serial = InImage(SettledThreads(), packageCode).size();
 
 		settings->workerCount = 4;
 		Recreate(settings);
-		threaded = SettledThreads().size();
+		threaded = InImage(SettledThreads(), packageCode).size();
 
 		GetPhysicsWorld().Shutdown();
-		after = SettledThreads().size();
+		after = InImage(SettledThreads(), packageCode).size();
 		if (threaded == serial + 3 && after == serial) {
 			break;
 		}
@@ -228,15 +240,16 @@ TEST_F(Physics3DThreadingFixture, ShutdownIsIdempotent) {
 	settings->workerCount = 4;
 	Recreate(settings);
 	ASSERT_EQ(GetPhysicsWorld().GetWorkerCount(), 4u);
+	const void* packageCode = reinterpret_cast<const void*>(&GetPhysicsWorld);
 
-	const std::vector<u32> before = SettledThreads();
+	const std::vector<u32> before = InImage(SettledThreads(), packageCode);
 	GetPhysicsWorld().Shutdown();
-	const std::vector<u32> after = SettledThreads();
+	const std::vector<u32> after = InImage(SettledThreads(), packageCode);
 	EXPECT_LT(after.size(), before.size());
 
 	GetPhysicsWorld().Shutdown();
 	GetPhysicsWorld().Shutdown();
-	EXPECT_EQ(StartedSince(after), std::vector<u32>{});
+	EXPECT_EQ(InImage(StartedSince(after), packageCode), std::vector<u32>{});
 }
 
 TEST_F(Physics3DThreadingFixture, LiveCountEditReported) {
@@ -341,17 +354,18 @@ TEST_F(Physics3DShutdownHookFixture, ShutdownJoinsBeforeDetach) {
 	ShalltearModuleAPI* api = LoadAndGetAPI();
 	ASSERT_NE(api, nullptr);
 	ASSERT_NE(api->shutdown, nullptr);
+	const void* packageCode = reinterpret_cast<const void*>(api->shutdown);
 
-	const std::vector<u32> started = StartedSince(beforeLoad);
+	const std::vector<u32> started = InImage(StartedSince(beforeLoad), packageCode);
 	if (started.empty()) {
 		GTEST_SKIP();
 	}
 
 	api->shutdown();
-	EXPECT_EQ(StillRunning(started), std::vector<u32>{});
+	EXPECT_EQ(InImage(StillRunning(started), packageCode), std::vector<u32>{});
 
 	api->shutdown();
-	EXPECT_EQ(StillRunning(started), std::vector<u32>{});
+	EXPECT_EQ(InImage(StillRunning(started), packageCode), std::vector<u32>{});
 }
 
 #endif

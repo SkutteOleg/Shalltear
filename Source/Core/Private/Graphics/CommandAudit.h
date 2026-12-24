@@ -12,6 +12,7 @@ namespace Shalltear::RHI {
 		virtual void Breadcrumb(const char* name) = 0;
 		virtual void BeginRenderPass(const RenderPassDesc& desc) = 0;
 		virtual void Resolve(TextureHandle source, TextureHandle destination) = 0;
+		virtual void SetScissor(const RectI&) {}
 	};
 
 	SHALLTEAR_CORE_API void SetCommandAudit(CommandAudit* audit);

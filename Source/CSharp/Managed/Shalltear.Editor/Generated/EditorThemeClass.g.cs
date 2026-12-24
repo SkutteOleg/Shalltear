@@ -951,6 +951,22 @@ public static unsafe partial class EditorThemeClass {
 		}
 	}
 
+	public static StringHash SceneToolStrip {
+		get {
+			if (Bridge.OffMainThread) {
+				Bridge.ThrowOffMainThread("EditorThemeClass.SceneToolStrip");
+			}
+			ulong* slots = stackalloc ulong[1];
+			StringHash result = default;
+			slots[0] = (ulong)&result;
+			int status = EditorBindings.table.editorThemeClassGetSceneToolStrip(slots, slots);
+			if (status != Bridge.OK) {
+				throw Bridge.Failure(status, "EditorThemeClass.SceneToolStrip");
+			}
+			return result;
+		}
+	}
+
 	public static StringHash PlayTint {
 		get {
 			if (Bridge.OffMainThread) {

@@ -269,7 +269,7 @@ TEST_F(Physics3DEditorFixture, UnloadSweepTakesEveryRegistrationPackageMade) {
 	ASSERT_TRUE(LoadEditorExtensions());
 
 	const u32 removed = EditorExtensions::Unload(_moduleBase);
-	EXPECT_EQ(removed, 25u);
+	EXPECT_EQ(removed, 26u);
 	EXPECT_EQ(EditorGizmos::FindComponentGizmo(StringHash("BoxCollider")), nullptr);
 	EXPECT_EQ(EditorGizmos::FindComponentGizmo(StringHash("CharacterController")), nullptr);
 	EXPECT_EQ(PropertyDrawers::FindFieldDrawerFor(StringHash("Collider"), StringHash("_categories")), nullptr);

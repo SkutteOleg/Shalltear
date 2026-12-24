@@ -158,3 +158,16 @@ public partial struct BoneTransform {
 	/// <summary>No offset, rotation or scaling.</summary>
 	public static BoneTransform Identity => new(Vec3.Zero, Quat.Identity, Vec3.One);
 }
+
+public partial struct MeshInstance {
+	/// <summary>Instance at position with no rotation, a scale of 1 and no tint.</summary>
+	public MeshInstance(Vec3 position) : this(position, Quat.Identity, Vec3.One, Color.White) {}
+
+	/// <summary>Instance at position with rotation, scale + tint.</summary>
+	public MeshInstance(Vec3 position, Quat rotation, Vec3 scale, Color color) {
+		this.position = position;
+		this.rotation = rotation;
+		this.scale = scale;
+		this.color = color;
+	}
+}

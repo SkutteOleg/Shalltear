@@ -555,6 +555,14 @@ namespace TestPlatform {
 		return threads;
 	}
 
+	bool ReadsThreadEntries() {
+		return false;
+	}
+
+	std::vector<u32> ListImageThreads(void*) {
+		return {};
+	}
+
 	bool IsArtifactKind(const str& file, bool, str& outWhy) {
 		std::ifstream stream(file, std::ios::binary);
 		mach_header_64 header{};

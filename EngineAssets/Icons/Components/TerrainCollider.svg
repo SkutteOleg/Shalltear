@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
+	<title id="t">Terrain Collider</title>
+	<path fill="#6ee06e" d="M4 50 L20 27 L28 37 L42 16 L60 50 Z"/>
+	<path fill="#a8f0a8" d="M4 50 L20 27 L24 32 L14 50 Z"/>
+	<path fill="#3f9e4f" d="M42 16 L60 50 L50 50 L40 19 Z"/>
+	<rect fill="#2f7a3a" x="4" y="50" width="56" height="9" rx="2"/>
+</svg>

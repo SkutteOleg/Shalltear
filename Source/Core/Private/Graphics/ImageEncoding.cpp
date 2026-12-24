@@ -1,8 +1,12 @@
 #include "Shalltear/Core/Graphics/ImageEncoding.h"
 
+#include "Asset/ImportTierInternal.h"
+#include "Shalltear/Core/Log.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cstring>
 
 namespace Shalltear::ImageEncoding {
 
@@ -197,23 +201,23 @@ namespace Shalltear::ImageEncoding {
 			return toUp <= toUpLeft ? up : upLeft;
 		}
 
-		void FilterRows(std::span<const u8> rgba, u32 width, u32 height, Vector<u8>& out) {
-			const size_t stride = static_cast<size_t>(width) * 4;
+		void FilterRows(std::span<const u8> pixels, u32 width, u32 height, u32 pixelBytes, Vector<u8>& out) {
+			const size_t stride = static_cast<size_t>(width) * pixelBytes;
 			Vector<u8> candidate{GetMemoryResource(MemTag::Core)};
 			candidate.resize(stride + 1);
 			Vector<u8> best{GetMemoryResource(MemTag::Core)};
 			best.resize(stride + 1);
 			for (u32 y = 0; y < height; ++y) {
-				const u8* row = rgba.data() + static_cast<size_t>(y) * stride;
+				const u8* row = pixels.data() + static_cast<size_t>(y) * stride;
 				const u8* above = y > 0 ? row - stride : nullptr;
 				u64 bestScore = ~u64{0};
 				for (u8 filter = 0; filter < 5; ++filter) {
 					candidate[0] = filter;
 					u64 score = 0;
 					for (size_t i = 0; i < stride; ++i) {
-						const u8 left = i >= 4 ? row[i - 4] : 0;
+						const u8 left = i >= pixelBytes ? row[i - pixelBytes] : 0;
 						const u8 up = above ? above[i] : 0;
-						const u8 upLeft = above && i >= 4 ? above[i - 4] : 0;
+						const u8 upLeft = above && i >= pixelBytes ? above[i - pixelBytes] : 0;
 						u8 predicted = 0;
 						switch (filter) {
 						case 1:
@@ -252,20 +256,43 @@ namespace Shalltear::ImageEncoding {
 			Put32BigEndian(out, CRC32({out.data() + start, out.size() - start}));
 		}
 
-		void WritePNG(std::span<const u8> rgba, u32 width, u32 height, Vector<u8>& out) {
+		u32 PixelBytes(ImagePixels format) {
+			switch (format) {
+			case ImagePixels::Gray8:
+				return 1;
+			case ImagePixels::Gray16:
+				return 2;
+			case ImagePixels::RGBA8:
+				return 4;
+			}
+			return 0;
+		}
+
+		void WritePNG(std::span<const u8> pixels, u32 width, u32 height, ImagePixels format, Vector<u8>& out) {
 			constexpr u8 SIGNATURE[] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 			out.insert(out.end(), std::begin(SIGNATURE), std::end(SIGNATURE));
 
-			// 8 bit RGBA, deflate, adaptive filters, no interlace
-			constexpr u8 FORMAT[] = {8, 6, 0, 0, 0};
+			const u8 layout[] = {static_cast<u8>(format == ImagePixels::Gray16 ? 16 : 8), static_cast<u8>(format == ImagePixels::RGBA8 ? 6 : 0), 0, 0, 0};
 			Vector<u8> header{GetMemoryResource(MemTag::Core)};
 			Put32BigEndian(header, width);
 			Put32BigEndian(header, height);
-			header.insert(header.end(), std::begin(FORMAT), std::end(FORMAT));
+			header.insert(header.end(), std::begin(layout), std::end(layout));
 			PutChunk(out, "IHDR", header);
 
+			Vector<u8> ordered{GetMemoryResource(MemTag::Core)};
+			if (format == ImagePixels::Gray16) {
+				// PNG samples of 16 bits are big endian
+				ordered.resize(pixels.size());
+				for (size_t at = 0; at + 1 < pixels.size(); at += 2) {
+					u16 sample = 0;
+					std::memcpy(&sample, pixels.data() + at, sizeof(sample));
+					ordered[at] = static_cast<u8>(sample >> 8);
+					ordered[at + 1] = static_cast<u8>(sample);
+				}
+				pixels = ordered;
+			}
 			Vector<u8> filtered{GetMemoryResource(MemTag::Core)};
-			FilterRows(rgba, width, height, filtered);
+			FilterRows(pixels, width, height, PixelBytes(format), filtered);
 			Vector<u8> stream{GetMemoryResource(MemTag::Core)};
 			stream.push_back(0x78);
 			stream.push_back(0x01);
@@ -278,11 +305,24 @@ namespace Shalltear::ImageEncoding {
 	} // anonymous namespace
 
 	bool EncodePNG(std::span<const u8> rgba8, Vec2I size, Vector<u8>& out) {
-		if (size.x <= 0 || size.y <= 0 || rgba8.size() != static_cast<size_t>(size.x) * static_cast<size_t>(size.y) * 4) {
+		return EncodePNG(rgba8, size, ImagePixels::RGBA8, out);
+	}
+
+	bool EncodePNG(std::span<const u8> pixels, Vec2I size, ImagePixels format, Vector<u8>& out) {
+		const u32 pixelBytes = PixelBytes(format);
+		if (pixelBytes == 0 || size.x <= 0 || size.y <= 0 || pixels.size() != static_cast<size_t>(size.x) * static_cast<size_t>(size.y) * pixelBytes) {
 			return false;
 		}
-		WritePNG(rgba8, static_cast<u32>(size.x), static_cast<u32>(size.y), out);
+		WritePNG(pixels, static_cast<u32>(size.x), static_cast<u32>(size.y), format, out);
 		return true;
+	}
+
+	bool DecodePNG(std::span<const u8> file, ImagePixels format, Vector<u8>& outPixels, Vec2I& outSize) {
+		if (const ImportTierTable* tier = ImportTierInternal::Get(); tier && tier->decodePNG) {
+			return tier->decodePNG(file, format, outPixels, outSize);
+		}
+		SLT_LOG_ERROR("Graphics", "ImageEncoding: can't decode a PNG (no ImportTier::Install in this process)");
+		return false;
 	}
 
 } // namespace Shalltear::ImageEncoding

@@ -392,6 +392,23 @@ public unsafe partial class UIContext {
 		}
 	}
 
+	[System.Runtime.CompilerServices.SkipLocalsInit]
+	public void SetStyleSprites(string name, Texture? sheet = null) {
+		if (Bridge.OffMainThread) {
+			Bridge.ThrowOffMainThread("UIContext.SetStyleSprites");
+		}
+		using UTF8Scratch nameText = new(name, stackalloc byte[UTF8Scratch.STACK_BYTES]);
+		ulong* slots = stackalloc ulong[4];
+		slots[0] = Pointer;
+		slots[1] = (ulong)nameText.Text.ptr;
+		slots[2] = (ulong)nameText.Text.length;
+		slots[3] = sheet is null ? 0UL : sheet._id;
+		int status = Bindings.table.uiContextSetStyleSprites(slots, slots + 4);
+		if (status != Bridge.OK) {
+			throw Bridge.Failure(status, "UIContext.SetStyleSprites");
+		}
+	}
+
 	public UIStyleVars StyleVars {
 		get {
 			if (Bridge.OffMainThread) {

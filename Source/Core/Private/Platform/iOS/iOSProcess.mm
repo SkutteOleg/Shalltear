@@ -170,4 +170,8 @@ namespace Shalltear::Platform {
 		}
 	}
 
+	bool Services::ShowErrorDialog(std::string_view, std::string_view) {
+		return false;
+	}
+
 } // namespace Shalltear::Platform

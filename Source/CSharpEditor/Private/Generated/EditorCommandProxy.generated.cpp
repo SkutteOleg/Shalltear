@@ -46,6 +46,10 @@ namespace Shalltear::CSharpImpl::Generated {
 			Shalltear::Handle<Shalltear::Scene> GetAffectedScene() const override {
 				return getAffectedScene ? getAffectedScene() : ::Shalltear::IEditorCommand::GetAffectedScene();
 			}
+			std::function<Shalltear::u64()> getMemoryBytes;
+			Shalltear::u64 GetMemoryBytes() const override {
+				return getMemoryBytes ? getMemoryBytes() : ::Shalltear::IEditorCommand::GetMemoryBytes();
+			}
 		};
 
 	} // anonymous namespace
@@ -191,6 +195,26 @@ namespace Shalltear::CSharpImpl::Generated {
 			return status;
 		}
 
+		int32_t EditorCommandProxySetGetMemoryBytes(const uint64_t* arguments, [[maybe_unused]] uint64_t* results) noexcept {
+			const int32_t status = ScriptRuntime::Guard([&] {
+				EditorCommandProxy* const self = reinterpret_cast<EditorCommandProxy*>(static_cast<uintptr_t>(arguments[0]));
+				std::function<Shalltear::u64()> handler;
+				if (const auto handlerHold = Slots::HoldCallback(arguments[1])) {
+					handler = [handlerHold]() -> Slots::ResultOf<std::function<Shalltear::u64()>> {
+						uint64_t callArguments[1]{};
+						uint64_t callResults[1]{};
+						if (Slots::InvokeCallback(*handlerHold, callArguments, callResults) != SLT_OK) {
+							return Slots::ResultOf<std::function<Shalltear::u64()>>();
+						}
+						return Slots::FromBits<Slots::ResultOf<std::function<Shalltear::u64()>>>(callResults[0]);
+					};
+				}
+				self->getMemoryBytes = handler;
+			});
+			ManagedTypes::FlushDirty();
+			return status;
+		}
+
 		int32_t EditorCommandProxyGetBase(const uint64_t* arguments, uint64_t* results) noexcept {
 			const int32_t status = ScriptRuntime::Guard([&] {
 				EditorCommandProxy* const self = reinterpret_cast<EditorCommandProxy*>(static_cast<uintptr_t>(arguments[0]));
@@ -227,6 +251,7 @@ namespace Shalltear::CSharpImpl::Generated {
 		table.editorCommandProxySetAsPropertySet = &EditorCommandProxySetAsPropertySet;
 		table.editorCommandProxySetAsFieldState = &EditorCommandProxySetAsFieldState;
 		table.editorCommandProxySetGetAffectedScene = &EditorCommandProxySetGetAffectedScene;
+		table.editorCommandProxySetGetMemoryBytes = &EditorCommandProxySetGetMemoryBytes;
 		table.editorCommandProxyGetBase = &EditorCommandProxyGetBase;
 		table.editorCommandProxyEditorCommandProxyDelete = &EditorCommandProxyEditorCommandProxyDelete;
 		table.editorCommandProxyEditorCommandProxyNew = &EditorCommandProxyEditorCommandProxyNew;

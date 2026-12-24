@@ -215,6 +215,22 @@
 			"csharp": { "member": "GetTextureState", "kind": "method" }
 		},
 		{
+			"id": "GetContentVersion",
+			"cpp": "self->GetContentVersion(buffer)",
+			"returns": "u32",
+			"params": [{ "name": "buffer", "type": "RHIBufferHandle" }],
+			"csharp": { "member": "GetContentVersion", "kind": "method" },
+			"doc": "Incremented by uploads/GPU writes (0 for mapped buffers)."
+		},
+		{
+			"id": "GetContentVersion2",
+			"cpp": "self->GetContentVersion(texture)",
+			"returns": "u32",
+			"params": [{ "name": "texture", "type": "RHITextureHandle" }],
+			"csharp": { "member": "GetContentVersion", "kind": "method" },
+			"doc": "Incremented by uploads/GPU writes."
+		},
+		{
 			"id": "UploadBuffer",
 			"cpp": "self->UploadBuffer(target, data, offset)",
 			"returns": "void",
@@ -239,13 +255,14 @@
 		},
 		{
 			"id": "UploadTextureRegion",
-			"cpp": "self->UploadTextureRegion(target, data, region, mipLevel)",
+			"cpp": "self->UploadTextureRegion(target, data, region, mipLevel, layer)",
 			"returns": "void",
 			"params": [
 				{ "name": "target", "type": "RHITextureHandle" },
 				{ "name": "data", "type": "list<u8>" },
 				{ "name": "region", "type": "RectI" },
-				{ "name": "mipLevel", "type": "u32" }
+				{ "name": "mipLevel", "type": "u32" },
+				{ "name": "layer", "type": "u32", "default": 0 }
 			],
 			"csharp": { "member": "UploadTextureRegion", "kind": "method" }
 		},
